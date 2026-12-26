@@ -17672,8 +17672,17 @@ Card G, a dead tab's message, asked on its own after the six:
   yet. It would only help on pages where the game barely runs anyway."
 - Decision: "State it as a limit". D1286, written in #1309, has the same answer to the same question of 2026-12-23; the
   figures below are new.
-- Second question, 4: it said that nothing is lost. That holds for the repeats on the old socket. The same entry of the limits
-  page says what an older tab still in use, or a held row, can lose; the question did not name it.
+- Second question, 4: it said that nothing is lost. That holds for the repeats on the old socket only, so what the same entry
+  of the limits page says an older tab can lose was asked as a fourth question the same day: "Should this short gap in an
+  older second tab stay a stated limit?"
+- Figures given: an older tab that another tab of its session replaces misses messages for 1 to 8 ms normally (10 runs,
+  nothing missed); about 3 s when its server process freezes for 3 s (10 runs, all 48 to 55 missed); about 14 s when that
+  process does not hear of the takeover (over 20 runs; only messages about the user's own data and answers to document
+  edits). The newer tab missed nothing. Also named: a message that waits for a connection still opening is lost if that
+  connection never opens.
+- Options: A "State it as a limit (my recommendation). It only affects a tab that's being replaced anyway." B "Repair it
+  before 1.0. We haven't looked at how big that would be. The gain is small, because the newer tab already has everything."
+- Decision: "A". Not named in the question: a waiting message is also lost when 64 newer ones wait or the process stops.
 - Second question, 2: it said that the latest 128 messages are kept. The page keeps the first 128; a later one misses the
   player, except that of a latest-value stream only the newest is kept.
 - First question, 4: put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
