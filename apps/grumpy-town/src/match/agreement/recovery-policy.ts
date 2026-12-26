@@ -4,6 +4,8 @@ import type { TownCheckpoint, TownMatchAuthority, TownMatchCheckpoints } from '.
 interface RecoveryReports {
     readonly authority: TownMatchAuthority;
     readonly checkpoint: TownCheckpoint | undefined;
+    /** At least one of the reports says that all had confirmed it. */
+    readonly confirmed: boolean;
     readonly reportedBy: ReadonlySet<string>;
 }
 
@@ -28,13 +30,13 @@ export function isAcknowledgedByAll(
 }
 
 /** Whether every present player of the recovery checkpoint has reported it, the host among them. */
-export function isReportedByEveryone({ authority, checkpoint, reportedBy }: RecoveryReports): boolean {
+export function isReportedByEveryone({ authority, checkpoint, confirmed, reportedBy }: RecoveryReports): boolean {
     const present = authority.members.filter((member) =>
         checkpoint?.state.members.some((previous) =>
             previous.sessionId === member.sessionId && previous.id === member.id
         )
     );
-    return present.length >= 2 && present.some((member) => member.sessionId === authority.sessionId) &&
+    return confirmed && present.length >= 2 && present.some((member) => member.sessionId === authority.sessionId) &&
         present.every((member) => reportedBy.has(member.sessionId));
 }
 
@@ -47,4 +49,13 @@ export function computeRetainedProposals(
     return accepted && (!latest || isLaterCheckpoint(accepted, latest))
         ? [accepted, ...retained].slice(0, 2)
         : retained;
+}
+
+/** Whether this page hosts, has a state to go on from, and another player is there to confirm the next one. */
+export function canHostGoOnFrom(
+    recoveryCheckpoint: TownCheckpoint | undefined,
+    authority: TownMatchAuthority,
+    localSessionId: string
+): boolean {
+    return recoveryCheckpoint !== undefined && authority.sessionId === localSessionId && authority.members.length >= 2;
 }
