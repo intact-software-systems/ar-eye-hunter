@@ -75,7 +75,9 @@ async function relayWithRooms(...rooms: readonly GroupSnapshot[]) {
         await expect.poll(() => timing.length, { timeout: 2_000, interval: 1 }).toBe(handedCount + 1);
         expect(timing.at(-1)?.status).toBe('ok');
         const isPublished = bus.published.some((notice) => JSON.stringify(notice).includes(JSON.parse(signal).id.msgId));
-        return receiver.sent.includes(signal) || isPublished ? 'relayed' : 'refused';
+        const outcome = receiver.sent.includes(signal) || isPublished ? 'relayed' : 'refused';
+        expect(timing.at(-1)?.operation === 'undelivered').toBe(outcome === 'refused');
+        return outcome;
     };
     const write = (room: GroupSnapshot): void => {
         store.set(toGroupStateSnapshotRepositoryKey(room.group), room);
@@ -148,16 +150,16 @@ describe('the RTC signaling relay and a room it has just read', () => {
 
     it('refuses a guest whose access ends while the room is remembered at that moment', async () => {
         const room = createRtcSignalingRoom(['receiver', 'sender']);
-        const access = { admittedAtEpochMs: Date.now() - 60_000, expiresAtEpochMs: Date.now() + 30_000 };
+        const access = { admittedAtEpochMs: Date.now() - 60_000, expiresAtEpochMs: Date.now() + 10_000 };
         const { wallClock, send } = await relayWithRooms({
             ...room,
             members: room.members.map((member) => member.principalId === 'sender' ? { ...member, guestLease: access } : member)
         });
         expect(await send()).toBe('relayed');
 
-        wallClock.offsetMs = 29_000;
+        wallClock.offsetMs = 9_000;
         expect(await send()).toBe('relayed');
-        wallClock.offsetMs = 30_001;
+        wallClock.offsetMs = 10_001;
 
         expect(await send()).toBe('refused');
     });
