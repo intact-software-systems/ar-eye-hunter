@@ -1782,13 +1782,17 @@ fault that was only read before building its repair.
   updates for it, but a second layout can follow. A shorter time must not report a
   neighbour that this page has only just begun to dial again. [run: #1289]
 - The bounds of the room messages that wait for a late room state (D1326: 64 copies for a neighbour, 128 for a room, 256
-  for the page) are too low for the page that hosts a full AR Eye Hunter match. Counted on 2026-12-25 with the server's
-  own planner and the page's own classes, a tree of 16 players, all firing, the state 1.7 s late: one neighbour brings
-  190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
-  its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
-  1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
+  for the page) are too low for a full AR Eye Hunter match. Counted again on 2026-12-26 at `main` 49f0f4669, everybody
+  firing all the time and the page holding every copy it gets: with 16 players, a mesh, a room's 128 last about 0.4 s
+  with the trigger held and 0.7 s at three clicks a second, on the worst page 0.2 and 0.5 s. The longest absence seen,
+  1.5 s, is not covered. With 15 players, a tree, the director's page is the worst, 0.6 and 1.3 s; a leaf's bounds last
+  2.3 and 4 s. D1358 bundles only what the director sends; each other player still sends shots and hits one by one, up
+  to 10 a second, and in a mesh about two copies of each pass through every page. The rates are from real matches of 4,
+  spread to 16 with the planner and the page's own forwarding; a match of 16 was too much for the machine. Without the
+  relayed positions, up to 10 a second for each player with no direct connection to the director. What is refused is mostly
+  sent again, so shots come late rather than never. Larger bounds were not counted again. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
   by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
-  names the bound that was reached belongs with it. Not for 1.0 unless the maintainer rules otherwise on the bounds. [run: #1385]
+  names the bound that was reached belongs with it. Not for 1.0 unless the maintainer rules otherwise on the bounds. [run: this entry]
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes. [read in code, not run]
