@@ -1221,6 +1221,7 @@ describe('random-k fanout', () => {
 
     it.each([
         { shape: 'differ only in their last character', peerIds: ['b', 'c', 'd', 'g'] },
+        { shape: 'have the same sum of characters times 31', peerIds: ['peer-Aa', 'peer-BB'] },
         { shape: 'count up', peerIds: Array.from({ length: 10 }, (_, index) => `peer-${index}`) },
         { shape: 'are UUIDs', peerIds: Array.from({ length: 4 }, (_, index) => toUuid(10_000 + index)) },
         { shape: 'are sixteen UUIDs', peerIds: Array.from({ length: 16 }, (_, index) => toUuid(20_000 + index)) }

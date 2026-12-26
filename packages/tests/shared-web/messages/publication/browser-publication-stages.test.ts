@@ -68,7 +68,7 @@ function stageDelivery(
             if (fixture.rejectedLegs.has(msgId)) {
                 throw new Error('The leg rejected.');
             }
-            return { kind: 'admitted', durable: false, queuedAttempts: 1 };
+            return { carrier: 'rtc', verdict: { kind: 'admitted', durable: false, queuedAttempts: 1 } };
         }
     });
 }

@@ -2,6 +2,7 @@ import type { BrowserDeliverySettlements } from '@shared-web/browser/connection/
 import type { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import {
     AL_MESSAGE_RESOURCE_LIMITS,
     computeALMessageEnvelopeBytes
@@ -45,6 +46,12 @@ export interface BrowserPublicationRequest extends BrowserPublicationPacing {
 const PUBLICATION_STAGE_TASK_ID = 'al-outbound-publication-stage';
 
 export namespace BrowserPublicationStages {
+    /** What the last carrier a leg was offered to answered. */
+    export interface LegVerdict {
+        readonly carrier: ALDeliveryCarrier;
+        readonly verdict: ALDeliveryAdmissionVerdict;
+    }
+
     export interface LiveDelivery extends BrowserRallarMessageDispatch.Delivery {
         readonly publication: BrowserPublicationRequest;
     }
@@ -55,9 +62,9 @@ export namespace BrowserPublicationStages {
         readonly epoch: BrowserDeliverySettlements.Epoch;
         /**
          * Writes the delivery's carrier leg once an opportunity selects it; it states its own failure as a settlement.
-         * Answers the verdict of the last carrier it was offered to, undefined when its epoch closed before one.
+         * Answers what the last carrier it was offered to answered, undefined when its epoch closed before one.
          */
-        readonly writeLeg: () => Promise<ALDeliveryAdmissionVerdict | undefined>;
+        readonly writeLeg: () => Promise<LegVerdict | undefined>;
     }
 }
 
@@ -176,7 +183,7 @@ export class BrowserPublicationStages {
         return selected.filter((_, index) => {
             const outcome = outcomes[index];
             return outcome?.status === 'fulfilled' && outcome.value !== undefined &&
-                isALDeliverySessionLimitRefusal(outcome.value);
+                isALDeliverySessionLimitRefusal(outcome.value.carrier, outcome.value.verdict);
         });
     }
 

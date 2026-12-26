@@ -195,7 +195,7 @@ export class BrowserRallarMessageDispatch {
     private async writeOpportunityLeg(
         delivery: BrowserPublicationStages.LiveDelivery,
         epoch: BrowserDeliverySettlements.Epoch
-    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
+    ): Promise<BrowserPublicationStages.LegVerdict | undefined> {
         const refusal = this.readAdmissionRefusal(delivery);
         const { stampAtOpportunity } = delivery.publication;
         if (refusal !== undefined || stampAtOpportunity === undefined) {
@@ -238,7 +238,7 @@ export class BrowserRallarMessageDispatch {
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch,
         refusal: CapturedMessageAdmission | undefined
-    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
+    ): Promise<BrowserPublicationStages.LegVerdict | undefined> {
         const { message, context } = delivery;
         const canAdmit = refusal === undefined ||
             (delivery.canFallback && isALDeliveryAdmissionFallbackVerdict(refusal.verdict));
@@ -284,7 +284,7 @@ export class BrowserRallarMessageDispatch {
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch,
         refusal: CapturedMessageAdmission | undefined
-    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
+    ): Promise<BrowserPublicationStages.LegVerdict | undefined> {
         return await this.input.deliveries.runInTrackOrder(
             refusal === undefined && isTrackOrderedLeg(delivery) ? toALSequenceTrackKey(delivery.message) : undefined,
             async (turn) => await this.writeTurnLeg(delivery, { lifetime, turn }, refusal)
@@ -296,7 +296,7 @@ export class BrowserRallarMessageDispatch {
         delivery: BrowserRallarMessageDispatch.Delivery,
         scope: LegScope,
         refusal: CapturedMessageAdmission | undefined
-    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
+    ): Promise<BrowserPublicationStages.LegVerdict | undefined> {
         const { lifetime } = scope;
         return await this.writeCapturedMessage(delivery, scope, refusal).catch((caught) => {
             const verdict: ALDeliveryAdmissionVerdict = { kind: 'failed', detail: toError(caught).message };
@@ -311,7 +311,7 @@ export class BrowserRallarMessageDispatch {
                     trackedReceiptAlgo: 'none'
                 });
             }
-            return verdict;
+            return { carrier: delivery.carrier, verdict };
         });
     }
 
@@ -323,7 +323,7 @@ export class BrowserRallarMessageDispatch {
         delivery: BrowserRallarMessageDispatch.Delivery,
         scope: LegScope,
         refusal: CapturedMessageAdmission | undefined
-    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
+    ): Promise<BrowserPublicationStages.LegVerdict | undefined> {
         const { lifetime, turn } = scope;
         if (!lifetime.isOpen()) {
             return undefined;
@@ -367,7 +367,7 @@ export class BrowserRallarMessageDispatch {
         if (end) {
             sink(end);
         }
-        return result.verdict;
+        return { carrier: delivery.carrier, verdict: result.verdict };
     }
 
     /**

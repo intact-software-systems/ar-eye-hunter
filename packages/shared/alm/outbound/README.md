@@ -2004,7 +2004,11 @@ refusal. [`ALOutboundPublicationLedger`](./publication/al-outbound-publication-l
 values and staged bytes of every lane against the stage's `ALPublicationStageLimits` (the composition root passes
 `AL_PUBLICATION_STAGE_LIMITS`, 64 / 1 000 / 4 MiB) and reads the stream as retention would leave it, so a value that
 displaces its stream's oldest frees that value's share; a value that would still pass a limit, checked streams, then
-values, then bytes, is refused `capacity` with that `limit` and settles nothing either (D477). Otherwise it settles
+values, then bytes, is refused `capacity` with that `limit` and settles nothing either (D477). At the limit of streams
+the lane's turns decide who holds a place (D1381): a value whose stream has an earlier turn than the last stream of the
+lane that holds values takes that one's place, and the values that leave settle `admission` `refused`, `capacity` with
+limit `streams`. Any other value is refused, and its stream keeps its turn. A value that would pass another limit in the
+place it takes is refused for that limit, and no stream gives way. Otherwise the value settles
 `staged` at once, and a value that pushes its stream past `retainNewest` displaces the
 stream's oldest, which settles `superseded` with the new value's `msgId` as `replacementMsgId`; the stage appends
 the value and keeps the newest `retainNewest` with [`retainNewest`](../../cache/retain-newest.ts), the primitive the
@@ -2026,11 +2030,15 @@ sibling's next pass:
 deadline passed `expired`, then takes the streams in turn, each oldest first, until the
 next value would pass `drain.messages` or `drain.bytes`; the rest wait (D478). A stream joins the turns at the end when it
 is first staged and goes back to the end once its turn is used (D1381). Its turn is not used when its values expire or are
-cancelled first, nor when a limit of the session refuses them
+cancelled first, when the stage's limit of streams refuses them, nor when a limit of the session refuses them
 ([`isALDeliverySessionLimitRefusal`](../delivery/is-al-delivery-session-limit-refusal.ts): the carrier's send rate, its
-open circuit, or the number of messages the session holds): the stream keeps its place, holding nothing there, and is
+open circuit, a full WS socket, or the number or bytes of the messages the session holds): the stream keeps its place, holding nothing there, and is
 served first when it is staged again. A refusal for the value's own sake uses the turn, so it holds up no other stream. A
-lane keeps the places of at most 1,024 such streams. The selection goes to the caller's `submit` port, which answers the
+lane keeps the places of at most 1,024 streams, those that hold nothing included; past it, the first stream that holds
+nothing loses its place. A lane that a limit of the session refused in the last 10 s hands its selection over in the
+order of the turns. Any other lane starts at another stream each time
+([`computeALPublicationHandOver`](./publication/compute-al-publication-hand-over.ts)), because the WS server refuses what
+is over its rate and does not tell the page in time; the turns themselves do not change. The selection goes to the caller's `submit` port, which answers the
 values a limit refused; a `submit`
 that throws settles each selected value `admission` `failed` with its message, and the opportunity writes one
 payload-free `publication-opportunity` diagnostic (`laneKey`, `atMs`, `selected`, `deferred`, `expired`,

@@ -1,3 +1,5 @@
+import { fnv1a32 } from '../encoding/fnv1a32.ts';
+import { toMixedBits } from '../encoding/to-mixed-bits.ts';
 import type { ALMessage, ALTargets } from './al-contract.ts';
 import { isALFrozenMulticastRecipient } from './al-frozen-multicast-audience.ts';
 
@@ -819,21 +821,5 @@ function isExpired(
 
 /** The same rank for one message and peer on every plan, and no lasting preference among a message's peers. */
 function stableRank(input: string): number {
-    let value = 0;
-
-    for (let i = 0; i < input.length; i += 1) {
-        value = (value * 31 + input.charCodeAt(i)) >>> 0;
-    }
-
-    return toMixedBits(value);
-}
-
-/**
- * MurmurHash3's 32-bit finalizer. The sum above moves two ids that differ in one character by one fixed amount in every
- * message, so without it one of them outranks the other nearly always.
- */
-function toMixedBits(value: number): number {
-    const high = Math.imul(value ^ (value >>> 16), 0x85ebca6b);
-    const low = Math.imul(high ^ (high >>> 13), 0xc2b2ae35);
-    return (low ^ (low >>> 16)) >>> 0;
+    return toMixedBits(fnv1a32(input));
 }

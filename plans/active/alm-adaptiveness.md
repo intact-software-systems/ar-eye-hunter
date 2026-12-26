@@ -676,8 +676,9 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
 - Part 2, defects, each reproduced by a failing test first: the skew of `random-k`, and the `live` streams served first
   every time. The receipts under `semantic-key` were listed here too; the maintainer ruled "A: Keep and document" (D1382).
 - Result of part 2, 2026-12-26 (D1381, D1382): `random-k` and the `live` streams are repaired. The `live` fault was wider
-  than the table: over `ws`, 40 streams at 1 Hz met it too, where the page does not learn what the server refused. That,
-  the meaning of a `semantic-key` receipt, and `fanoutLimit`, which always keeps the same first neighbours, are stated on the
+  than the table: it also met more than 64 streams, and `ws`, where the page does not learn what the server refused. Over
+  36 settings a carrier, those with a stream below a quarter of the mean went from 18 to 0 on `rtc` and from 36 to 1 on
+  `ws`, and no stream gets nothing. The uneven shares left on `ws`, the meaning of a `semantic-key` receipt, and `fanoutLimit`, which always keeps the same first neighbours, are stated on the
   limits page. Whether `fanoutLimit` should choose other neighbours in each message is for the maintainer.
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
