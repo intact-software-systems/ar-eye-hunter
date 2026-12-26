@@ -14,7 +14,7 @@ The runs use the [bench without a browser](alm-edge-reliable-rtc-large-room-benc
 - **Not used:** how often messages are late, percentiles, processor time, the server's copies (right to a factor of 2 at best). Where one is printed it says so.
 - **Above 30 pages nothing was ever compared with a browser.** That holds for every figure at 50, 100 and 200 below.
 
-**Limit added during the runs (it changes no run and no line).** The bench's code takes no time, so it cannot show a page or a server whose processor is overloaded. Browser runs of 15 pages have shown rooms that collapse once one page is too busy: reported for 1 of 14 runs of today's delivery, with no pair missed in it, and for 4 of 21 runs of two ways that hand over earlier (`alm-edge-reliable-rtc-early-handover.md` on branch `claude/edge-rtc-early-handover`; not yet recomputed by a second reader). The same page reports that at 30 pages today's delivery itself missed 18 and 50 pairs in two rounds that were void because the machine was 98 % busy. So "no problem on the bench" does not rule out a collapse that starts with a busy page.
+**Limit added during the runs (it changes no run and no line).** The bench's code takes no time, so it cannot show what an overloaded page or server does. In browsers, rooms of 15 pages can collapse, today's delivery included, and at 30 pages today's delivery itself missed 18 and 50 pairs in two rounds that were void because the machine was 98 % busy (`alm-edge-reliable-rtc-early-handover.md` on branch `claude/edge-rtc-early-handover`, commit 0f2db06). Those counts do not rank the ways of delivery. So "no problem on the bench" does not rule out a collapse that starts with a busy page.
 
 ## The settings, set before the runs
 
