@@ -153,7 +153,7 @@ export class TownMatchExchange {
     private async propose(): Promise<void> {
         const working = this.round.simulation?.getState();
         if (
-            !working || this.connection.waitsForOthers ||
+            !working || this.connection.getView().holdsLobby ||
             (working.phase === 'lobby' && working === this.round.checkpoints?.getState().committed?.state)
         ) {
             return;

@@ -118,6 +118,34 @@ describe('the wait of a host for missing reports', () => {
         expect(host.getState().recovered).toBe(false);
     });
 
+    it('does not count the time in which the host is cut off itself', () => {
+        const host = openNewHost([alice, bob]);
+        host.observeWait(10_000);
+        host.interruptWait();
+        host.observeWait(20_000);
+        expect(host.getState().recovered).toBe(false);
+        host.observeWait(24_500);
+        expect(host.getState().recovered).toBe(true);
+    });
+
+    it('gives no word of its own to a host that waited in vain as a guest before', () => {
+        const page = new TownMatchCheckpoints({ epoch: 1, sessionId: 'alice-session', members: [alice, bob] }, 'bob-session');
+        page.propose(confirmed, 'alice-session');
+        page.observeWait(10_000);
+        page.observeWait(14_500);
+        expect(page.getState().waitedInVain).toBe(true);
+        page.changeAuthority({ epoch: 2, sessionId: 'bob-session', members: [alice, bob] });
+        const own: TownCheckpoint = { epoch: 2, sequence: 9, digest: 'c'.repeat(64), state: lobby };
+        expect(page.propose(own, 'bob-session').right).toBe(true);
+        page.acknowledge(own, 'bob-session');
+        page.commit(own, 'bob-session');
+        page.observeWait(30_000);
+        page.commit(own, 'bob-session');
+        expect(page.getState().committed).toBeUndefined();
+        page.acknowledge(own, 'alice-session');
+        expect(page.getState().committed).toBe(own);
+    });
+
     it('confirms nothing without the answer of everyone who is there', () => {
         const host = openNewHost([alice, bob]);
         host.observeWait(10_000);

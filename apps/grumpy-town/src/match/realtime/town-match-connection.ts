@@ -1,6 +1,7 @@
 import type { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
 import type { TownMatchCheckpoints } from '../agreement/match-checkpoints.ts';
+import { TownLobbyHold } from '../agreement/town-lobby-hold.ts';
 import { permitsGuestFrame } from '../guest-round-clock.ts';
 import type { TownMatchFrame } from '../match-protocol.ts';
 import type { TownMatchRoom } from '../town-match-room.ts';
@@ -25,7 +26,7 @@ export class TownMatchConnection {
     private appointmentError = '';
     private recoveryError = '';
     private appointing = false;
-    private lobbyRequested = false;
+    private readonly lobbyHold = new TownLobbyHold();
     private readonly dependencies: TownMatchSession.Dependencies;
     private readonly room: TownMatchRoom;
     private readonly round: TownMatchRound;
@@ -52,6 +53,12 @@ export class TownMatchConnection {
         const match = checkpoint?.committed?.state;
         const authorityAligned = checkpoint?.authority.epoch === director.appointment?.epoch &&
             checkpoint?.authority.sessionId === director.appointment?.sessionId;
+        const isAlone = members.length < 2;
+        const holdsLobby = this.lobbyHold.holds({
+            isHost: director.isDirector,
+            hasMatch: match !== undefined,
+            isAlone
+        });
         const { interruption, recovering } = this.round.recovery.status({
             match,
             available,
@@ -72,8 +79,11 @@ export class TownMatchConnection {
             interruption,
             inputGeneration: this.round.generation,
             error: this.error || this.recoveryError || (director.isFresh ? '' : this.appointmentError),
-            appointmentEligibility: this.waitsForOthers ? { allowed: true, status: 'allowed' } : appointmentEligibility,
+            appointmentEligibility: holdsLobby && isAlone
+                ? { allowed: true, status: 'allowed' }
+                : appointmentEligibility,
             appointing: this.appointing,
+            holdsLobby,
             livePoses: available && !recovering
                 ? this.round.livePoses.resolve(match, this.dependencies.timers.nowMs())
                 : undefined,
@@ -82,19 +92,9 @@ export class TownMatchConnection {
         };
     }
 
-    /**
-     * A page that took the host role by itself and is alone has no round yet: the others can still bring it. It opens a
-     * lobby only once its player asks for one.
-     */
-    get waitsForOthers(): boolean {
-        const { director, members } = this.room.getView();
-        return director.isDirector && members.length < 2 && !this.lobbyRequested &&
-            this.round.checkpoints?.getState().committed === undefined;
-    }
-
     /** The player asks to host. */
     appoint(): Promise<void> {
-        this.lobbyRequested = true;
+        this.lobbyHold.request();
         return this.claimHostRole();
     }
 
@@ -130,9 +130,14 @@ export class TownMatchConnection {
 
     async recoverConnection(): Promise<void> {
         const view = this.getView();
+        const { director, members } = this.room.getView();
+        this.lobbyHold.observe({
+            isHost: view.available && view.isDirector,
+            hasMatch: view.match !== undefined,
+            isAlone: members.length < 2
+        }, this.dependencies.timers.nowMs());
         if (!view.recovering) {
             this.round.recovery.resetWait();
-            const { director, members } = this.room.getView();
             // The others wait for the first in line, also when its page was loaded again and has no match to recover.
             const mayHaveToHost = view.match !== undefined ||
                 (director.appointment !== undefined && members.length > 1);

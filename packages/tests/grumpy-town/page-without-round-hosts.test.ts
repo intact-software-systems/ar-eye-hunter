@@ -64,6 +64,39 @@ it.each([0, 3_000, 9_000])('keeps the round of a player lost %d ms before the re
     await expectRoundGoesOn(town, ['alice', 'bob'], matchId);
 });
 
+it.each([50, 300, 1_200])('keeps the round when it hears %d ms late that the other player is back', async (delayMs) => {
+    const { town, matchId } = await openRound(['alice', 'bob']);
+    town.cutOff('bob', 'closed');
+    await town.reload('alice', 1_000);
+    await town.pass(15_000);
+
+    town.delayRoomNews('alice', delayMs);
+    town.bringBack('bob');
+    await expectRoundGoesOn(town, ['alice', 'bob'], matchId);
+});
+
+it('does not count the time in which it is cut off itself', async () => {
+    const { town, matchId } = await openRound(['alice', 'bob']);
+    town.cutOff('bob', 'closed');
+    await town.reload('alice', 1_000);
+    await town.pass(3_000);
+    expect(town.view('alice').isDirector).toBe(true);
+    town.cutOff('alice', 'closed');
+    await town.pass(5_000);
+    town.bringBack('alice');
+    await town.pass(500);
+    town.bringBack('bob');
+    await expectRoundGoesOn(town, ['alice', 'bob'], matchId);
+});
+
+it('opens a lobby when the other player has no round either', async () => {
+    const { town, matchId } = await openRound(['alice', 'bob']);
+    await town.reload('bob', 1_000);
+    await town.reload('alice', 1_000);
+    await town.until('both have a lobby', () => ['alice', 'bob'].every((player) => town.view(player).match?.phase === 'lobby'), PLAYS_ON_WITHIN_MS);
+    expect(town.view('alice').match?.matchId).not.toBe(matchId);
+});
+
 it('opens a lobby for a player who hosts alone and presses for it', async () => {
     const { town, matchId } = await openRound(['alice', 'bob']);
     town.cutOff('bob', 'closed');

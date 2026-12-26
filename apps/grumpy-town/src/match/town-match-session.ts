@@ -57,6 +57,8 @@ export namespace TownMatchSession {
         readonly error: string;
         readonly appointmentEligibility: RallarGroupDirectorAppointmentEligibility;
         readonly appointing: boolean;
+        /** This host keeps back a new lobby, because the others may still bring a match. */
+        readonly holdsLobby: boolean;
         readonly livePoses: TownMatchLivePoses.Sample | undefined;
         readonly liveSend: TownMatchTransport.LiveSend;
         /** Carrier of the last authenticated control frame received by this host, not an acknowledgement. */
