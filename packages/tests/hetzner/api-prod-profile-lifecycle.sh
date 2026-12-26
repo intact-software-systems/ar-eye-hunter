@@ -25,7 +25,7 @@ if [[ "${1:-}" == --inspect-query ]]; then
 fi
 
 if [[ "${1:-}" != --inside ]]; then
-	for scenario in deploy-success deploy-initial deploy-stop-api-fail deploy-still-active deploy-configuration-refused deploy-migration-fail deploy-secret-directory \
+	for scenario in deploy-success deploy-initial deploy-stop-api-fail deploy-still-active deploy-configuration-refused deploy-migration-fail deploy-secret-directory deploy-api-on-control-host \
 		deploy-control-success deploy-games-success \
 		rollout-success rollout-metered-preserve rollout-configuration-refused rollout-install-fail rollout-migration-fail rollout-secret-directory rollout-secret-syntax \
 		rollout-public-preserve rollout-public-missing rollout-public-malformed rollout-public-mirror \
@@ -212,6 +212,10 @@ if [[ "${TEST_SCENARIO}" == rollout-* || "${TEST_SCENARIO}" == deploy-success ||
 		printf '[Service]\nWorkingDirectory=/fixture/checkout/apps/api-v1\n' >"/etc/systemd/system/${service}"
 	done
 fi
+# An API host from before the control server had a host of its own has both units.
+if [[ "${TEST_SCENARIO}" == deploy-success ]]; then
+	printf '[Service]\nWorkingDirectory=/fixture/checkout/apps/rallar-black-box-control-server\n' >/etc/systemd/system/rallar-black-box-control.service
+fi
 
 # A build that nothing uses any more.
 unused_build="/fixture/releases/$(printf 'b%.0s' {1..40})-unused"
@@ -219,6 +223,10 @@ mkdir -p "${unused_build}/apps"
 
 case "${TEST_SCENARIO}" in
 deploy-initial) rm /etc/rallar/api-v1.env ;;
+deploy-api-on-control-host)
+	rm /etc/rallar/api-v1.env
+	printf '[Service]\nWorkingDirectory=/fixture/checkout/apps/rallar-black-box-control-server\n' >/etc/systemd/system/rallar-black-box-control.service
+	;;
 deploy-secret-directory | rollout-secret-directory) mkdir /etc/rallar/api-v1.secrets.env ;;
 rollout-secret-syntax) printf 'export DATABASE_URL=unsupported\n' >/etc/rallar/api-v1.secrets.env ;;
 esac
@@ -350,6 +358,7 @@ deploy-success | deploy-initial | rollout-success | rollout-metered-preserve | r
 	if [[ "${TEST_SCENARIO}" == deploy-success ]]; then
 		[[ "$(grep -c 'stopped in' <<<"${commands}")" == 3 ]]
 		assert_every 'stopped in' 'stopped in /fixture/checkout/apps/api-v1$'
+		[[ ! -e /etc/systemd/system/rallar-black-box-control.service ]]
 	fi
 	if [[ "${TEST_SCENARIO}" != deploy-initial ]]; then
 		assert_before 'systemd-run ' 'systemctl stop rallar-api-v1.service'
@@ -408,6 +417,11 @@ deploy-games-success)
 	assert_before 'systemctl enable --now rallar-relic-hunter-server-v1.service' 'curl -fsS http://127.0.0.1:8090/api/config'
 	[[ ! -e /etc/rallar/relic-hunter-server-v1.store-failure ]]
 	[[ ! -e /etc/rallar/ar-eye-hunter-server-v1.store-failure ]]
+	;;
+deploy-api-on-control-host)
+	[[ "$(ls /etc/systemd/system)" == rallar-black-box-control.service ]]
+	[[ -z "${commands}" && -e "${unused_build}" ]]
+	grep -Fq 'Set RALLAR_CONTROLLER_ROLE=control' /fixture/output.log
 	;;
 deploy-migration-fail | rollout-migration-fail)
 	[[ -e /etc/rallar/api-v1.store-failure ]]

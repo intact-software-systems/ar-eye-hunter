@@ -532,9 +532,9 @@ It performs:
 
 The script refuses to replace a build whose files were changed on the VM. If the download, dependency install, cache warmup, SPA build, or
 configuration check fails, the services remain running on the previous process. If failure happens after
-the services are stopped, the script attempts to start them again, except a server whose unit
-names the new build while its store is not migrated. `/etc/rallar/<server>.store-failure` says so from before the
-unit changes until the migration has succeeded. The script reports it as an `::error::`
+the services are stopped, the script attempts to start them again, except a server whose store
+failure file is there. The script writes `/etc/rallar/<server>.store-failure` right before that server's
+unit changes, and the migration removes it when it has succeeded. The script reports it as an `::error::`
 (`07-status-controller.sh` shows the API's), and the server stays stopped until a rollout
 succeeds. Each unit carries `ConditionPathExists=!` with that file, so systemd skips
 starting the server at boot or by hand while it exists, also after a rollout that was killed. When the first
@@ -547,6 +547,8 @@ leaves no stray replica claiming AppInbox work from the shared store. They remov
 `rallar-black-box-control.service` from an API host in the same way: the control
 server has a host of its own. `/etc/rallar/control-server.env` and
 `/var/lib/rallar-black-box-control` stay, because the api role still reads them.
+On a host that has the control server's unit and no API unit, `02-deploy-controller.sh`
+refuses the role api, which is the default, before it changes anything.
 
 #### The folder of each build
 
@@ -579,7 +581,8 @@ grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
   that was killed. A folder it cannot remove costs a warning, not the rollout. To
   remove one by hand, run `git -C /opt/rallar/ar-eye-hunter worktree repair` and then
   `git -C /opt/rallar/ar-eye-hunter worktree remove --force --force` with the folder,
-  never `rm`. `02-deploy-controller.sh` removes older folders in the same way.
+  never `rm`. Put nothing of your own at the path of a build: the repair takes it for
+  that build, and it goes. `02-deploy-controller.sh` removes older folders in the same way.
 - A build takes about 1 GB. The host keeps the running and the previous one, and one
   more while the headless workers' unit names an older one.
 - To go back, roll out the older commit. A commit from before the build folders uses
@@ -588,6 +591,8 @@ grep -H '^WorkingDirectory=' /etc/systemd/system/rallar-*.service
 
 A rollout that is killed keeps the controller lock until the command it was running
 has ended. A rollout started in that time says `Controller mutation already in progress.`
+On api, one that is killed right after the stop can leave `/etc/rallar/api-v1.env.new`, with
+the same secrets and the same mode 0600 as the live file; the next rollout replaces it.
 
 #### The configuration check
 

@@ -1092,10 +1092,11 @@ not counted.
   like any other, with its own install of about 45 s.
 - **Removal.** At the start of a rollout, before the new folder is made. Kept is every folder that a unit
   file of the host names and every folder in which a process runs; the rest goes, by
-  `git worktree remove`, which refuses anything that is not a worktree of the clone and the clone
-  itself. A removal that was killed leaves a folder without its `.git` file, which git refuses too; so
-  `git worktree repair` runs first, which writes that file again for the worktrees git knows. The script has
-  no `rm` of its own for a build folder. When the units cannot be read nothing is removed. The clone's own `node_modules` goes when
+  `git worktree remove`, which by itself refuses the clone and anything that is not a worktree of it. A
+  removal that was killed leaves a folder without its `.git` file, which git refuses too; so
+  `git worktree repair` runs first, which writes that file again for the worktrees git knows. It also does
+  so when somebody replaced a build by hand with a worktree of another repository at the same path, and
+  that one would go. The script has no `rm` of its own for a build folder. When the units cannot be read nothing is removed. The clone's own `node_modules` goes when
   nothing runs from it.
 - **Disk.** One build is about 1 GB (0.7 to 0.8 GB packages, 155 MB files; the history is shared). A host holds the
   running and the previous build, one more when the headless workers' unit names an older one. The hosts
@@ -1108,7 +1109,8 @@ not counted.
 | Killed                                                   | What runs              | After a crash or a reboot                                                                                |
 | -------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------- |
 | Before the stop, at any step                             | The old build          | The old build. The next rollout removes the rest                                                         |
-| Between the stop and a server's new unit                 | Nothing                | The old build, on its database                                                                           |
+| Between the stop and a server's store failure file       | Nothing                | The old build, on its database                                                                           |
+| Between that file and the server's new unit              | Nothing                | Nothing: the old unit has the same condition. The next rollout brings it up                              |
 | Between a server's new unit and the end of its migration | Nothing                | Nothing: its store failure file is there before the unit, and only a migration that succeeded removes it |
 | The same, for the other game                             | Nothing                | The first game: the new build, migrated. The second: the old build, on its database                      |
 | After it                                                 | The new build, in part | The new build                                                                                            |

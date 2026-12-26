@@ -63,8 +63,8 @@ export interface ControllerHost {
     /** Merges a build with this name; a build without the check is one from before the servers could be asked. */
     readonly merge: (name: string, hasCheck: boolean) => Promise<string>;
     readonly rollOut: (run: ControllerRun) => Promise<OwnedTestProcessOutcome>;
-    /** Starts the headless workers of this host, as a workflow does after a rollout. */
-    readonly startWorkers: () => Promise<OwnedTestProcessOutcome>;
+    /** Starts the headless workers of this host, as a workflow does after a rollout, or as another role by mistake. */
+    readonly startWorkers: (asRole?: ControllerRole) => Promise<OwnedTestProcessOutcome>;
     /** The commands of the last run that reach outside the script, in order. */
     readonly readCommands: () => Promise<readonly string[]>;
     /** Puts bash lines in front of a command: they may end the call, or leave it to the command itself. */
@@ -185,7 +185,7 @@ export async function createControllerHost(context: TestContext, role: Controlle
         checkedEnvironmentFile: at('checked.env'),
         temporaryDir: at('tmp'),
         merge,
-        startWorkers: async () => {
+        startWorkers: async (asRole = role) => {
             await writeFile(at('commands.log'), '');
             return await runOwnedTestProcess(context, {
                 executable: 'bash',
@@ -194,6 +194,7 @@ export async function createControllerHost(context: TestContext, role: Controlle
                     cwd: directory,
                     env: {
                         ...environment,
+                        RALLAR_CONTROLLER_ROLE: asRole,
                         RALLAR_HEADLESS_ENV_FILE: at('env/workers.env'),
                         RALLAR_BLACK_BOX_USERNAME: 'worker',
                         RALLAR_BLACK_BOX_PASSWORD: 'synthetic',

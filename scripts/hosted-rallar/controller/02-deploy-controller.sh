@@ -20,6 +20,14 @@ source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-configuration-check.sh"
 apply_rallar_controller_role
 
+# The api role is the default, and installing it removes the control server's unit. An API host that still has that unit
+# from before the two had hosts of their own has its own units too.
+unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+if [[ "${RALLAR_CONTROLLER_ROLE}" == api && -e "${unit_dir}/rallar-black-box-control.service" && ! -e "${unit_dir}/rallar-api-v1.service" ]]; then
+	echo "This is the control server's host; refusing to install the role api. Set RALLAR_CONTROLLER_ROLE=control." >&2
+	exit 1
+fi
+
 RALLAR_REPO_URL="${RALLAR_REPO_URL:-https://github.com/intact-software-systems/ar-eye-hunter.git}"
 RALLAR_REPO_REF="${RALLAR_REPO_REF:-main}"
 RALLAR_CHECKOUT_DIR="${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}"

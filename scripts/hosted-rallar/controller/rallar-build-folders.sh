@@ -19,7 +19,7 @@ read_rallar_running_build_dir() {
 	# The last one counts. A leading "-" lets systemd start without the folder.
 	app_dir="$(sed -n 's/^WorkingDirectory=-\{0,1\}//p' "${unit_path}" "${drop_ins[@]}" | tail -n 1)" || app_dir=''
 	if [[ "${app_dir}" != /*/apps/* ]]; then
-		echo "${unit_path} names no build. Run 02-deploy-controller.sh first." >&2
+		echo "${unit_path} names no build of the role ${RALLAR_CONTROLLER_ROLE}. Set RALLAR_CONTROLLER_ROLE to this host's role: api, control or games. Only a host without any build needs 02-deploy-controller.sh first, with that role." >&2
 		return 1
 	fi
 	printf '%s\n' "${app_dir%/apps/*}"

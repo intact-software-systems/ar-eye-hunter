@@ -300,6 +300,14 @@ describe('a rollout that ends after the stop', () => {
         }
     });
 
+    it('lets only root read the API environment, which holds the secrets', async (context) => {
+        const host = await createControllerHost(context, 'api');
+
+        await host.rollOut(GOOD_RUN);
+
+        expect((await stat(host.apiEnvironmentFile)).mode & 0o777).toBe(0o600);
+    });
+
     it('goes on with the old build when the checked API environment cannot be written', async (context) => {
         const host = await createControllerHost(context, 'api');
         await host.merge('second', true);
@@ -376,6 +384,18 @@ fi`
 });
 
 describe('the headless workers of a host', () => {
+    // The api role is the scripts' default, so a call without a role on the control server's host is a likely slip.
+    it('are refused under a role the host does not have, with the role to set', async (context) => {
+        const host = await createControllerHost(context, 'control');
+
+        await expect(host.startWorkers('api')).rejects.toThrow(
+            /rallar-api-v1\.service names no build of the role api\. Set RALLAR_CONTROLLER_ROLE to this host's role/
+        );
+
+        expect((await host.readCommands()).filter((command) => /^(npm|systemctl) /.test(command))).toEqual([]);
+        expect(await readdir(host.unitDir)).toEqual([controlService]);
+    });
+
     it('run from the build of its servers, which keeps its packages, and hold that build', async (context) => {
         const host = await createHostRunning(context, ['second']);
         const second = await host.readRunningBuildDir();

@@ -69,7 +69,7 @@ runs:
         # A unit that names no folder gives "/.", which is no repository.
         installed_commit="$(ssh -i ~/.ssh/hetzner "root@${HETZNER_HOST}" \
           "git -c safe.directory='*' -C \"\$(systemctl show --property=WorkingDirectory --value ${SERVICE})/.\" rev-parse HEAD")" || {
-          echo "::error::Could not sign in to ${HETZNER_HOST} and read the build its unit names. Nothing was changed. The line above gives the cause; for a refused login or host key, set HETZNER_${ROLE^^}_SSH_PRIVATE_KEY and HETZNER_${ROLE^^}_KNOWN_HOSTS again." >&2
+          echo "::error::Could not sign in to ${HETZNER_HOST} and read the build its unit names. Nothing was changed. The line above gives the cause: for a refused login or host key, set HETZNER_${ROLE^^}_SSH_PRIVATE_KEY and HETZNER_${ROLE^^}_KNOWN_HOSTS again; for \"not a git repository\", ${SERVICE} names no build on that server." >&2
           exit 1
         }
         {
@@ -80,7 +80,7 @@ runs:
             running="$(curl -fsS --max-time 10 "${url}" | jq -r '.build.id // "not stated"')" || running='no answer'
             printf -- '- Running on %s before this run: `%s`\n' "$(cut -d/ -f3 <<< "${url}")" "${running}"
           done
-          printf '\nTo go back, run this workflow with the commit from a "Running on" line above. Where that line says "not stated", use the installed one.\n\n'
+          printf '\nTo go back, run this workflow with the commit from a "Running on" line above. Where that line says "not stated", use the installed one; where it says "no answer", use the one from the summary of an earlier run.\n\n'
         } | tee -a "${GITHUB_STEP_SUMMARY}"
 
     - name: Copy controller scripts
