@@ -207,7 +207,9 @@ export function changeRoomEvent(input: RoomEvent.ChangeInput): RoomEvent {
     if ((command.action === 'close' || command.action === 'remove') && principalId !== event.organizerId) { throw new TypeError('Organizer permission required.'); }
     const next = command.action === 'settle' ? settled : offerCourts(applyCommand({ ...input, event: settled }), nowEpochMs);
     if (next === event) { return event; }
+    // Expiry can issue several ordered offers before a command stamps its own revision (for example alert consent).
+    const commandRevision = command.action === 'settle' ? event.revision + 1 : settled.revision + 1;
     return { ...retainCurrentGuestTransfers(next, nowEpochMs),
         ...(next.organizerRecovery && (next.closed || next.organizerId !== event.organizerId) &&
-            { organizerRecovery: { ...next.organizerRecovery, loss: null } }), revision: event.revision + 1 };
+            { organizerRecovery: { ...next.organizerRecovery, loss: null } }), revision: Math.max(commandRevision, next.revision) };
 }
