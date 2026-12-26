@@ -1,0 +1,90 @@
+# A live lifetime that stretches to a limit the app sets: the trial
+
+The trial of D1382, for the [Adaptive ALM plan](../../plans/active/alm-adaptiveness.md). It changes nothing in the product.
+
+## 1. The scenario on unchanged `main`
+
+Measured on 2026-12-26 on 49f0f466, before the rules of section 2 were written. Five players in one room, each sending ten
+`live` values a second that live 250 ms. **One session a case, so nothing here says how much runs differ.** A player's link has
+a delay up and one down, which its server connection and its peer connections share. "175" is 175 ms each way to the
+server and 350 ms from player to player.
+
+| Case                       | `ws`              | `rtc`, after 20 s                                               | With fallback |
+| -------------------------- | ----------------- | --------------------------------------------------------------- | ------------- |
+| All 175 ms                 | 0%                | 0%                                                              | 0%            |
+| All 140 ms, all 125 ms     | 0%                | 0 to 4%                                                         | 0 to 4%       |
+| All 110 ms                 | 2 to 10%          | 94 to 100% to a direct neighbour, 0% to a player two links away | the same      |
+| Three at 10 ms, two at 300 | near 100%, far 0% | near 100%, far 0%                                               | the same      |
+| 50 up and 300 down         | 0%                | 0%                                                              | 0%            |
+| 300 up and 50 down         | 0%                | 0%                                                              | 0%            |
+| All 10 ms                  | 100%              | 100%                                                            | 100%          |
+
+- **Dropped at the receiver.** Over `ws` it refuses every copy as expired. Over `rtc` a neighbour does, and a page that relays
+  does not pass an expired copy on, so a player further away never sees one. The lifetime has to cover the whole way.
+- **"Expired" is not the copy's age.** A receiver judges by the latest time its server clock could show, which runs ahead by its
+  own delay up to the server: 190 ms at 175, 315 at 300. The sender's head start works the other way. So with two far players
+  their values reached the near ones at an age of 343 ms, all of them, and values the other way were refused at 348 ms, all
+  of them.
+- **The sender is told nothing.** The receiver plans a NACK `expired`, and ends the copy before anything is written
+  (`al-inbound-message-admission.ts`, `ATTEMPT_EXPIRED`). A throwaway test of the RTC receive path saw none leave, with or without
+  a receipt, while an ACK left. The link estimate has no latency sample, since `live` asks for no receipt. Each value's
+  handle ends `transport-accepted`. A page's clock sample holds its own way to the server and no other player's.
+- **Just after connecting, `rtc` at 350 ms carries nothing useful for about 14 s, whatever the lifetime.** Copies came 2.5 to 3.3 s
+  late for 4 s, then none for 10 s, which fits the carrier's circuit breaker (inferred). A bare data channel of the browser,
+  without ALM, needed 14 s to carry the same 22 kB/s, and at 125 ms no time at all.
+- **Ages tell delay from a full queue; the share that expired does not.** At 175 ms the refused copies were 356 to 363 ms old. With an
+  uplink of 30 kB/s they were 0.2 to 3.4 s old, and packets were dropped.
+
+## 2. The rules of the trial, written before any candidate ran
+
+**What is compared.** In one session the same five pages send with each lifetime in turn, over each carrier.
+
+- **T, today:** 250 ms, the app's target.
+- **L, the app simply chooses its limit:** 1,000 ms, fixed.
+- **M, between them:** 500 ms, fixed.
+- **S, the rule:** 250 ms, stretched towards 1,000 ms. It is run only where it can still win, as follows.
+
+**Why S comes last.** At any moment S is some lifetime between T and L. If L is best, or as good as M and T, in every case, no rule that
+picks between them can beat it, and S has no reason to exist. S is built for the trial only if L is worse than M or T somewhere.
+
+**Measures,** for each segment and each receiver, over the values sent in the judged part:
+
+- **share:** of the values the four others sent, those that reached the player;
+- **age held:** the age of the newest value the player holds of another, read every 20 ms, its median. An age above 2 s
+  counts as 2 s, so that a player who got nothing has a figure.
+
+Each segment is judged by its worst-off player: the lowest share and the highest age held. Reported and not judged: the
+95th percentile, and the share of delivered values older than 250 ms, which is what the short target prevents.
+
+**Smallest gain worth having:** 100 ms of age held, or 10 points of share.
+
+**Harm:** 50 ms of age held or 5 points of share lost, and clear. It is looked for with near players, on a good network, with a
+full link and in the 3 s after a route recovers.
+
+**Cases,** five sessions each, the order of the lifetimes rotated from session to session:
+
+| Case        | Links                                                              | Carriers        | Judged                |
+| ----------- | ------------------------------------------------------------------ | --------------- | --------------------- |
+| far         | all 175 ms                                                         | all three       | gain                  |
+| some far    | three at 10 ms, two at 300 ms                                      | all three       | gain; harm to near    |
+| good        | all 10 ms                                                          | all three       | harm                  |
+| full        | all 10 ms, uplink 30 kB/s, and 150 kB/s; values of 1,500 bytes     | `rtc`, fallback | harm                  |
+| full `ws`   | all 10 ms, uplink 15 kB/s; values of 1,500 bytes, not compressible | `ws`            | harm                  |
+| recovers    | 175 ms, then 10 ms; and at 10 ms a stall of 1.5 s                  | all three       | harm in the 3 s after |
+| larger room | ten players at 60 ms                                               | `ws`, `rtc`     | gain, by links passed |
+
+A session warms `rtc` up for 20 s before anything is judged. The first 14 s after connecting are not part of the comparison.
+
+**Clear** is section 7 of the plan: for each case and carrier the five differences within a session; their mean is clear
+when it is further from zero than 2.78 times their standard deviation divided by the square root of 5. Sessions are not joined over
+cases. A difference that is close is reported as not shown. With this many comparisons about one in twenty looks clear by chance.
+
+**What ends it.** If L is nowhere clearly worse than T or M by the size of a harm, the adaptive rule is dropped, and the finding is
+that the app's own choice of a longer lifetime does the same. If L is worse somewhere, S is run in every case. S is worth showing
+the maintainer only if it beats L there by the smallest gain and is nowhere clearly worse than L by the size of a harm.
+
+**S, as it would run:** every 0.5 s each player tells each other which of its last values arrived, which were refused, and when. A
+sender uses 1,000 ms as soon as one player got less than half of the last second's values, unless the ages of the refused copies
+spread over more than 100 ms, which is a queue. It returns to the smallest lifetime that covers 1.25 times the oldest age
+reported, never below 250 ms, after 5 s in which that holds. The telling is done by the trial's page over the product's own
+messages; nothing in the product does it today.
