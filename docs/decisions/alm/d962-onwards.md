@@ -9901,6 +9901,107 @@ Record, the question as it was put and the answer, word for word:
 >
 > Answer: "Stop all, start all, as today"
 
+### D1274
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: carries out D1264 ("Private CA in the deploy scripts"); follows D1265 and D1268.
+  Departs from D1260's second point, "The address a process publishes is one that another host can
+  reach, not a loopback address", until there is a second host. That point was worded by the session
+  that asked, not by the maintainer.
+- Question: live delivery, slice 3. Where does the link authority live, how long do its certificates
+  last, and what renews them?
+- Options:
+  1. An authority on each controller host, long-lived leafs, renewed by a rollout.
+  2. The same with short-lived leafs (90 days) and a timer that renews them and restarts the servers.
+  3. One authority key outside the servers, for example in the workflow's secrets, with the leafs
+     copied to the hosts.
+- Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
+  - The authority lasts 3,650 days, a leaf 730. A rollout issues a new leaf when less than 365 days
+    are left, and a new authority when the present one would end before a new leaf.
+  - The authority's key stays in `/etc/rallar/replica-link-ca`, for root only. The leaf is in
+    `/etc/rallar-replica-link`, readable by the group `rallar`.
+  - The processes of a host share the leaf. It names `127.0.0.1`, and each process listens at its
+    HTTP port plus 100.
+  - New files are prepared beside the live ones and put in place by renames. In a rollout
+    (`08-rollout-controller.sh`) that is after the new build has accepted them (D1276);
+    `02-deploy-controller.sh`, which writes a host's live files anyway, does it before it asks.
+- What the lifetimes guarantee: a little over one year after the last rollout, because a rollout keeps
+  a leaf that has 366 to 729 days left. The status script warns below 180 days, and only someone who
+  runs it sees that.
+- Reason: the servers read the files once at start and do not start with an expired certificate, so
+  option 2 adds restarts of live servers and an outage when the timer fails. The leaf's key opens a
+  loopback port on the host that holds it, so a short life protects little there. Option 3 sends a key
+  over the network that no second host needs today. Evidence: with the files the scripts wrote, three
+  API processes hold 2 links each; a second run changes no byte; a renewal under the same authority
+  is linked again after stop all, start all. When API processes run on separate hosts (D1260), one
+  authority must sign for all of them and this entry is due again.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-replica-link.sh`,
+  `packages/tests/hetzner/replica-link-certificates-script.test.ts`,
+  `packages/tests/hetzner/api-replica-units-script.test.ts`.
+- Source: the session that built the deploy scripts' part of slice 3, 2026-12-25;
+  `plans/active/live-delivery.md`, "Link certificates and the check before the stop".
+
+### D1275
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: follows D1274; changes none. The entry that sends RTC signals over the direct links
+  only records that the maintainer was told of option 2: a server that runs alone may turn the pub/sub
+  off instead, except on `prod-hardened`.
+- Question: live delivery, slice 3. A game server is one process with its own database and has no
+  peer. Does it get a link certificate, or does it run without PostgreSQL pub/sub?
+- Options:
+  1. A certificate and the six settings, as an API process has. The link listens and has no peer.
+  2. `RALLAR_DB_PUBSUB=disabled`, no certificate.
+- Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
+- Reason: room creation on a Relic Hunter server did not differ beyond the noise (p50 48, 48, 47 ms
+  with pub/sub; 47, 51, 37 ms without; 41, 48, 38 ms with pub/sub and a certificate). Option 2 saves
+  one database connection, one loopback port and the need to renew a certificate. Against it: the
+  `prod-hardened` profile refuses it, a second process beside the first would reach none of its
+  sessions and nothing would say so, and it moves RTC signals from memory to the database inbox. That
+  last reason is true only until the first traffic step takes signals out of that inbox. Option 1 costs
+  an outage at a restart when no rollout ran for a little over a year; the status script warns from 180
+  days before, to whoever runs it. The maintainer can overrule this. To change to option 2, one line in the environment
+  file and one in the unit writer change.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-games-prod-profile.sh`,
+  `packages/tests/hetzner/rollout-configuration-check.test.ts`.
+- Source: as D1274.
+
+### D1276
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: follows D1265 ("Stop all, start all, as today"); changes none.
+- Question: live delivery, slice 3. A new build may refuse the configuration a server has. When does
+  a rollout find out?
+- Options:
+  1. Before the first stop: the new build's own configuration reader runs through `systemd-run` with
+     the unit's properties.
+  2. Before the first stop: the script compares the settings with a list of required names.
+  3. After the start, and then return to the old build.
+- Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
+  - A refusal ends the rollout. The services, the units, the environment files and the certificates
+    stay as they were. The checkout does not: it already holds the new build.
+  - A build without the check is refused before the checkout changes. The alternative was to roll it
+    out with a warning. Evidence: each of the four workflows that roll out runs the scripts of the
+    commit it rolls out (`deploy-hetzner-controller.yml` and the recipe runner check out `inputs.ref`,
+    `deploy-hetzner-games.yml` takes them from `git archive` of the commit, and
+    `hetzner-headless-browsers.yml`, which took them from its own branch, checks out `inputs.ref` since
+    this entry when it is to roll out), and the scripts from before this entry hold no check. So only a rollout by hand with other scripts than the commit's, or
+    a check file that was renamed, could meet the warning, and then it would switch the check off.
+  - systemd drop-in files of a unit are not in the check, which reads the unit the scripts write.
+- Reason: before this, a run of the whole rollout script stopped both game servers and started the
+  new build without asking it. Option 2 repeats the reader's rules and drifts from them; it also
+  cannot see a certificate that is expired or for another host. Option 3 has already migrated the
+  database when it finds out.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-configuration-check.sh`,
+  `scripts/hosted-rallar/controller/08-rollout-controller.sh`,
+  `apps/api-v1/src/runtime/check-api-process-configuration.ts`,
+  `packages/tests/hetzner/rollout-configuration-check.test.ts`,
+  `apps/api-v1/test/runtime/check-api-process-configuration.test.ts`.
+- Source: as D1274.
+
 ### D1266
 
 - Status: no decision. The id was given to a one-off process ruling of 2026-12-24, whether one

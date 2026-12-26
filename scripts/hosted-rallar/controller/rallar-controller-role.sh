@@ -159,7 +159,9 @@ read_rallar_checkout_build() {
 # Writes the api role's api-v1 replica systemd units and removes those the list no longer names.
 # Every replica learns the replica count, so it enforces its share of each per-client limit the env file names.
 # Each replica binds its own loopback port (from RALLAR_API_REPLICA_PORTS) and shares the one Postgres
-# store in the env file. Each states the checkout's commit and its commit time as its build on every clock answer.
+# store in the env file, and each listens for its replica links on a loopback port of its own. Each states
+# the checkout's commit and its commit time as its build on every clock answer.
+# Needs rallar-replica-link.sh, which the caller loads: a workflow streams this file without the files beside it.
 write_rallar_api_replica_units() {
 	local api_replica_index=0 api_replica_port RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 	local unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
@@ -178,12 +180,13 @@ Type=simple
 User=rallar
 Group=rallar
 WorkingDirectory=${RALLAR_CHECKOUT_DIR}/apps/api-v1
-EnvironmentFile=/etc/rallar/api-v1.env
+EnvironmentFile=${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}
 EnvironmentFile=-/etc/rallar/api-v1.secrets.env
 Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_API_REPLICA_HOSTNAME}
 Environment=RALLAR_API_REPLICA_COUNT=${#RALLAR_ROLE_APP_SERVICES[@]}
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
+$(print_rallar_replica_link_environment "${api_replica_port}")
 ExecStart=/usr/bin/env PORT=${api_replica_port} /usr/local/bin/bun run src/main.ts
 SyslogIdentifier=${api_replica_service%.service}
 Restart=always
