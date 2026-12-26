@@ -55,7 +55,6 @@ export class ArenaDirectorPoseSender {
     }
 }
 
-(globalThis as any).__trialUsage = () => { try { return rallar.messages.readUsage(); } catch (error) { return String(error); } };
 export function openArenaPoseChannel(roomRef: GroupRef): RallarTypedMessageChannel<GameRealtimeMessage> {
     return rallar.messages.room<GameRealtimeMessage>({
         topicId: GAME_DIRECTOR_TOPIC_ID,
