@@ -102,7 +102,6 @@ test(
             apiListenBaseUrl: toFullStackApiListenBaseUrl(apiBaseUrl, networkRelays.apiListenPort)
         };
         const file = await recordStream(profileRun);
-        if (process.env.TRIAL_NO_CELLS) return;
         // The stream's record is written: nothing that becomes of a cell can take it away.
         test.setTimeout(testInfo.timeout + CELLS_TIMEOUT_MS);
         await runAlmSevereCells({
