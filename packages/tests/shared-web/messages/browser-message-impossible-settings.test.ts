@@ -5,7 +5,6 @@ import type {
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { BrowserTypedChannelPolicy } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
 import { RallarValidationError } from '@shared/api/rallar-validation.ts';
 import { describe, expect, it } from 'vitest';
 
@@ -21,7 +20,6 @@ const COMMAND: BrowserTypedChannelPolicy = {
     publication: undefined,
     order: undefined
 };
-const LATEST_WINS: ALQosPolicyRequest = { supersedence: { algo: 'latest-wins' } };
 
 /** What the page throws at the call, as path and code; an empty list is a send the page takes. */
 async function readRefusals(options: SendOptions, strategy: RallarTypedMessageSendStrategy): Promise<readonly string[]> {
@@ -84,11 +82,7 @@ describe('a send whose settings can never deliver is refused at the call', () =>
         { shape: 'one hop', options: { ttlHops: 1 } },
         { shape: 'a freshness of 0 that ttl-only never reads', options: { qos: { expiry: { algo: 'ttl-only', opts: { maxStalenessMs: 0 } } } } },
         { shape: 'an ACK timeout of 0, which D64 gives a meaning', options: { qos: { ack: { algo: 'receiver', opts: { timeoutMs: 0 } } } } },
-        { shape: 'a fixed list that keeps one session', options: { recipientPeerIds: ['b', 'c'], exceptPeerIds: ['b'] } },
-        {
-            shape: 'latest-wins beside semantic-key by the resource, which works when each message names a new one',
-            options: { resourceId: 'order-1', qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key' } } }
-        }
+        { shape: 'a fixed list that keeps one session', options: { recipientPeerIds: ['b', 'c'], exceptPeerIds: ['b'] } }
     ])('but takes $shape', async ({ options }) => {
         expect(await readRefusals(options, 'rtc-with-ws-fallback')).toEqual([]);
     });

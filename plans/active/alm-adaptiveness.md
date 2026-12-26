@@ -673,8 +673,8 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
   not happen.
 - Part 1, refusals: only what cannot work on any network or in any room. A refusal changes the public
   surface, so its list goes to the maintainer before it merges. The maintainer answered "A: Refuse all eight" on
-  2026-12-26 (D1384), and six of them are refused at the call; the two on `semantic-key` are explained in the documents
-  instead, because they also hit a use that works. A receipt timeout of 0 is not among them: D64 gives it a
+  2026-12-26 (D1384), and six of them are refused at the call; the two on `semantic-key` fall away, because 1.0 ships
+  without it (D1388). A receipt timeout of 0 is not among them: D64 gives it a
   meaning.
 - Part 2, defects, each reproduced by a failing test first: the skew of `random-k`, and the `live` streams served first
   every time. The receipts under `semantic-key` were listed here too; the maintainer ruled "A: Keep and document" (D1382).

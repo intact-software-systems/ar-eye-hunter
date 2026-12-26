@@ -17600,7 +17600,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - "B: Refuse all but 6 and 7. Those two would only be explained in the documentation, so an app could still lose nearly
     all its updates without noticing."
   - "C: Refuse none. Everything stays as it is."
-- Decision: "A: Refuse all eight". Each is refused where it is stated, with a validation issue that names the setting.
+- Decision: "A: Refuse all eight". 1 to 5 and 8 are refused where they are stated, with a validation issue that names the
+  setting; 6 and 7 fell away, see below.
 - The eight, and what an app saw before. Simulated over RTC with no delay and no loss, except that 4 and 8 end in
   the page before any carrier:
   1. `ttlMs: 0`: every send `expired`.
@@ -17612,19 +17613,14 @@ Card G, a dead tab's message, asked on its own after the six:
   6. `semantic-key` dedup without a `semanticKey` or a `windowMs` on a `live` channel: recipients got 1 of 10 values.
   7. The same beside `latest-wins` without a `supersedenceKey`, on a named resource: 1 of 4 values.
   8. A `live` `drain.bytes` below 512, less than the smallest envelope: every send `rejected`, `oversized`.
-- 6 and 7 are not refused after all. After the answer above it was found that an application that names a new resource
-  for every message, such as an order id, works today and would have been refused. Run over `ws` in memory, each message
-  sent twice, on a normal and on a `live` send: every value reached the application exactly once. The page sees one send
-  at a time and cannot tell such an application from one that keeps its resource and loses values. ANSWER-TO-QUOTE
-- What helps such an application that loses values: a `semanticKey` per value, or a stated `windowMs` shorter than the gap
-  between values (50 ms with a value each 100 ms delivered 10 of 10).
-- `semantic-key` without a key stays allowed on every other send, as the maintainer was told; D1382 says what its receipt
-  means.
+- 6 and 7 are not refused after all: they fall away, because 1.0 ships without `semantic-key` (D1388, draft #1432).
+  Asked on 2026-12-26 whether that removal stands, so that these settings are dropped, the maintainer answered: "We remove
+  it in 1.0, but it is a limit and work continues to find better alternatives. The work is not dead, the work continues as
+  research for better approaches." Six refusals stay: 1 to 5 and 8.
 - Left alone, because each can work or already has a meaning: a receipt timeout of 0 (D64), no retry, no repair, a dedup
   window of 0, `ttlHops: 1`, `ttlMs: 1`, a cadence longer than the lifetime. A deadline in the past and a lifetime too long
   for a date are already told at the send.
-- Known and left alone, because the answer covered eight: one key given as both `semanticKey` and `supersedenceKey` loses
-  values as in 7 (1 of 10 delivered), and a list that names only the sender itself reaches nobody and reads
+- Known and left alone, because the answer covered eight: a list that names only the sender itself reaches nobody and reads
   `acknowledged`, which belongs to the D553 question.
 - Settings a channel cannot carry are refused by name on the handle, as before (D42, D166), and stay there.
 - Not part of this change, each answered separately by the maintainer and built on its own: a receipted send whose list
@@ -17642,7 +17638,6 @@ Card G, a dead tab's message, asked on its own after the six:
 - A recipe states a `ttlMs` of 1 or more.
 - Code: `packages/shared-web/browser/messages/send-validation/validate-deliverable-settings.ts`,
   `packages/shared-web/browser/messages/browser-message-input-validator.ts`,
-  `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`,
   `packages/shared/al-contracts/publication/al-publication-policy.ts`, `packages/shared-test/rallar-bb-test/schema.ts`.
 - Tests: `packages/tests/shared-web/messages/browser-message-impossible-settings.test.ts`,
   `packages/tests/shared/al-contracts/publication/al-publication-policy.test.ts`.

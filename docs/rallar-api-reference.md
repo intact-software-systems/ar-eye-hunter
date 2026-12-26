@@ -1230,13 +1230,6 @@ handle opens, with an issue that names the setting (D1384):
 | `fanoutLimit: 0` on `rtc`, `rtc-with-ws-fallback` or `ws-then-rtc` | `$.fanoutLimit` `invalid-fanout-limit`                        |
 | every session of `recipientPeerIds` also in `exceptPeerIds`        | `$.recipientPeerIds` `empty-audience`                         |
 
-Not refused, but easily wrong: `semantic-key` dedup without a `semanticKey`, on a
-`live` channel or beside `latest-wins`. Repeats are dropped by the resource for
-60 s, so when the resource stays the same, a newer value never replaces the older
-one and is lost. State a `semanticKey` per value, or a `windowMs` shorter than the
-gap between two values. It works when each message names a resource of its own,
-such as an order id.
-
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
 on every strategy and on both lanes: `send()` throws one `$.contextId` issue,
