@@ -196,3 +196,8 @@ each run of A the stretches in which all `live` went over the server. In E1 at 1
 9.8 and 10.8 s, and those three have the higher shares in time (31 to 41 %, against 22 and 23 %).
 That they are the breaker is concluded from their length; the runs do not record its state.
 C1 at 3 players has none longer than 1.2 s: there each `command` that gets through resets the breaker.
+
+**A full link to one weak player may also cost the healthy players each other's messages.** The shed trial (#1415) saw it once, in a
+room of 8 over `rtc` alone: 27 % of the healthy players' `live` to each other in time. Its cause is not proven. So the report splits every
+figure of the rows at 7 players by healthy and weak receiver and gives the sends that ended `superseded`. The retries of a waiting copy are
+not recorded in the series; the runner's copy for the extra rows records them.
