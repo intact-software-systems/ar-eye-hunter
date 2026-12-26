@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EdgeReceiverStreams } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-receiver-streams.ts';
-import { EdgeRelayCache, type EdgeCachedFrame } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-relay-cache.ts';
+import { EdgeRelayCache, toLiveFrames, type EdgeCachedFrame } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-relay-cache.ts';
 import { EdgeSenderStream } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/edge-sender-stream.ts';
 import { toRangesFrom, toRangesWith, type PositionRange } from '../../../../../tests/playwright/alm/edge-reliable-rtc/ledger/position-ranges.ts';
 
@@ -161,7 +161,7 @@ describe('the relay cache', () => {
 
     function readPayloads(cache: EdgeRelayCache<string>, requester: string, ranges: readonly PositionRange[], nowMs = 0) {
         const statement = { senderId: 'a', stream: 's', ranges, lowestOpenPosition: 1 };
-        return cache.readFramesFor(requester, [statement], nowMs).map(({ payload }) => payload);
+        return cache.readFramesFor(requester, { statements: [statement], wants: 'everything' }, nowMs).map(({ payload }) => payload);
     }
 
     it('lends what the requester lacks, and only to a member of the signed audience', () => {
@@ -170,6 +170,17 @@ describe('the relay cache', () => {
 
         expect(readPayloads(cache, 'b', [[2, 2]])).toEqual(['m1', 'm3']);
         expect(readPayloads(cache, 'stranger', [])).toEqual([]);
+    });
+
+    it('lends a page that asks for its gaps none of the frames that may still be under way to it', () => {
+        const cache = new EdgeRelayCache<string>(POLICY);
+        [1, 2, 3, 4].forEach((position) => cache.keep(toFrame(position), 100, 0));
+        cache.keep({ ...toFrame(1), stamp: { ...toStamp(1), senderId: 'z' }, payload: 'z1' }, 100, 0);
+        const statements = [{ senderId: 'a', stream: 's', ranges: [[1, 1], [3, 3]], lowestOpenPosition: 1 }] as const;
+        const readFor = (wants: 'gaps' | 'everything') => cache.readFramesFor('b', { statements, wants }, 0).map(({ payload }) => payload);
+
+        expect(readFor('gaps')).toEqual(['m2']);
+        expect(readFor('everything')).toEqual(['m2', 'm4', 'z1']);
     });
 
     it('keeps the first copy, whose audience a resend narrows', () => {
@@ -189,5 +200,42 @@ describe('the relay cache', () => {
         expect(readPayloads(cache, 'b', [], 12_000)).toEqual(['m3']);
         cache.keep({ ...toFrame(4), expiresAtMs: 12_500 }, 400, 12_000);
         expect(readPayloads(cache, 'b', [], 12_500)).toEqual(['m3']);
+    });
+
+    it.each(
+        [
+            { reason: 'nothing-missing', held: [toFrame(1)], ranges: [[1, 3]] },
+            { reason: 'nothing-missing', held: [], ranges: [[1, 1]] },
+            { reason: 'not-held', held: [toFrame(1)], ranges: [[1, 1], [3, 3]] },
+            { reason: 'held-for-others', held: [toFrame(2, ['c'])], ranges: [[1, 1], [3, 3]] }
+        ] as const
+    )('names $reason as the reason it lends nothing', ({ reason, held, ranges }) => {
+        const cache = new EdgeRelayCache<string>(POLICY);
+        held.forEach((frame) => cache.keep(frame, 100, 0));
+        const request = {
+            statements: [{ senderId: 'a', stream: 's', ranges, lowestOpenPosition: 1 }],
+            wants: 'everything'
+        } as const;
+
+        expect(cache.readFramesFor('b', request, 0)).toEqual([]);
+        expect(cache.resolveMissReason(request)).toBe(reason);
+    });
+
+    it('lends a frame up to the deadline of its message and not after, as the carrier delivers it', () => {
+        const frames = [{ ...toFrame(1), expiresAtMs: 30_001 }, { ...toFrame(2), expiresAtMs: 30_000 }];
+
+        expect(toLiveFrames(frames, 30_000).map(({ payload }) => payload)).toEqual(['m1']);
+    });
+
+    it('does not take a frame that may still be under way for one held for others', () => {
+        const cache = new EdgeRelayCache<string>(POLICY);
+        [1, 2, 4, 5].forEach((position) => cache.keep(toFrame(position), 100, 0));
+        const request = {
+            statements: [{ senderId: 'a', stream: 's', ranges: [[1, 2], [4, 4]], lowestOpenPosition: 1 }],
+            wants: 'gaps'
+        } as const;
+
+        expect(cache.readFramesFor('b', request, 0)).toEqual([]);
+        expect(cache.resolveMissReason(request)).toBe('not-held');
     });
 });

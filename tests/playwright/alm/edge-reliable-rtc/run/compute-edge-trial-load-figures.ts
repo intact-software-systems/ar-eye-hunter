@@ -6,7 +6,7 @@ import {
     type EdgeTrialCacheCounts,
     type EdgeTrialWebSocketDirection
 } from '../edge-trial-contract.ts';
-import type { EdgeTrialParticipant } from './run-edge-trial.ts';
+import type { EdgeTrialParticipant, EdgeTrialRun } from './run-edge-trial.ts';
 
 /** A page measured for less than this says little about a rate. */
 const LEAST_MEASURED_MS = 10_000;
@@ -45,15 +45,17 @@ export interface EdgeTrialLoadFigures {
 }
 
 export function computeEdgeTrialLoadFigures(
-    participants: readonly EdgeTrialParticipant[],
+    { participants, input: { drainMs } }: EdgeTrialRun,
     messages: number
 ): EdgeTrialLoadFigures {
     const measured = participants.filter(({ measuredMs }) => measuredMs > LEAST_MEASURED_MS);
     const cpuShares = measured.map(({ taskMs, measuredMs }) => taskMs / measuredMs);
-    const bytesPerSecond = measured.map((participant) =>
-        sumFrames([participant], () => true, 'bytes') / participant.measuredMs * 1_000
-    );
-    const sum = (field: 'signatures' | 'verifications' | 'lostFrames' | 'resends') =>
+    // A page that stayed was read after the drain, and its frames were counted until then.
+    const bytesPerSecond = measured.map((participant) => {
+        const countedMs = participant.measuredMs + (participant.leftAtMs === undefined ? drainMs : 0);
+        return sumFrames([participant], () => true, 'bytes') / countedMs * 1_000;
+    });
+    const sum = (field: 'signatures' | 'verifications' | 'lostFrames') =>
         participants.reduce((total, participant) => total + participant[field], 0);
     return {
         dataFramesPerMessage: toHundredths(sumFrames(participants, isDataType, 'frames') / messages),
@@ -69,7 +71,7 @@ export function computeEdgeTrialLoadFigures(
         verificationsPerMessage: toHundredths(sum('verifications') / messages),
         lostFrames: sum('lostFrames'),
         cache: sumCacheCounts(participants, messages),
-        resends: sum('resends'),
+        resends: participants.reduce((total, { resends }) => total + resends.length, 0),
         longestLedgerDelayMs: Math.max(...participants.map(({ longestLedgerDelayMs }) => longestLedgerDelayMs))
     };
 }
@@ -108,11 +110,18 @@ function sumCacheCounts(
     participants: readonly EdgeTrialParticipant[],
     messages: number
 ): EdgeTrialLoadFigures['cache'] {
-    const sum = (field: keyof EdgeTrialCacheCounts) =>
+    const sum = (field: Exclude<keyof EdgeTrialCacheCounts, 'misses'>) =>
         participants.reduce((total, { cache }) => total + cache[field], 0);
+    const sumMisses = (reason: keyof EdgeTrialCacheCounts['misses']) =>
+        participants.reduce((total, { cache }) => total + cache.misses[reason], 0);
     return {
-        requests: sum('requests'),
-        misses: sum('misses'),
+        gapRequests: sum('gapRequests'),
+        newNeighbourRequests: sum('newNeighbourRequests'),
+        misses: {
+            'nothing-missing': sumMisses('nothing-missing'),
+            'not-held': sumMisses('not-held'),
+            'held-for-others': sumMisses('held-for-others')
+        },
         lentFrames: sum('lentFrames'),
         doubleRepairs: sum('doubleRepairs'),
         peakBytesOfOnePage: Math.max(...participants.map(({ cache }) => cache.peakBytes)),

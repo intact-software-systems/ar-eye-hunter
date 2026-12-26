@@ -117,7 +117,7 @@ describe('the figures of a run that closed the link between x and r', () => {
             createTrialParticipant('x', { linkObservation: createObservation({}) }),
             createTrialParticipant('r', {
                 linkObservation: createObservation({}),
-                receipts: ['before', 'told-wrong'].map((key) => ({ key, atMs: CLOSED_AT_MS + 1_010 }))
+                receipts: ['before', 'told-wrong'].map((key) => ({ key, atMs: CLOSED_AT_MS + 1_010, way: 'first-copy' as const }))
             })
         ], { closedLink: CLOSED_LINK }));
 

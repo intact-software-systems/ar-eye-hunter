@@ -1,8 +1,6 @@
-import type { EdgeTrialSendRecord } from '../edge-trial-contract.ts';
+import type { EdgeTrialReceiptRecord, EdgeTrialSendRecord } from '../edge-trial-contract.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun } from './run-edge-trial.ts';
 
-/** A pair counts only when both ends stayed this long after the send: a message is given up after 8 s. */
-const PAIR_STAY_MS = 9_000;
 /** An arrival later than this was repaired, or waited for a link. */
 const LATE_ARRIVAL_MS = 500;
 /** A receipt runs out after 8 s, so a send that failed sooner was refused by the carrier and never left the page. */
@@ -10,9 +8,19 @@ const REFUSED_WITHIN_MS = 1_000;
 /** A pair whose recipient joined this shortly before the send. */
 const JUST_JOINED_MS = 3_000;
 
+/** One recipient that stayed to the message's end. */
+export interface EdgeTrialPairOutcome {
+    readonly recipientId: string;
+    /** Undefined when the message never reached it. */
+    readonly arrival: { readonly afterMs: number; readonly way: EdgeTrialReceiptRecord['way']; } | undefined;
+}
+
 /** What became of one message whose sender stayed to its end. */
 export interface EdgeTrialMessageOutcome {
+    readonly key: string;
+    readonly senderId: string;
     readonly sentAtMs: number;
+    readonly pairOutcomes: readonly EdgeTrialPairOutcome[];
     readonly state: string;
     /** The recipients that stayed to the message's end, each a pair with its sender. */
     readonly pairs: number;
@@ -32,14 +40,16 @@ export interface EdgeTrialMessageOutcome {
 
 interface ObservedRoom {
     readonly startedAtMs: number;
+    readonly pairStayMs: number;
     readonly participantBySession: ReadonlyMap<string, EdgeTrialParticipant>;
-    /** When each session first got each message key. */
-    readonly arrivalsBySession: ReadonlyMap<string, ReadonlyMap<string, number>>;
+    /** How each session first got each message key. */
+    readonly arrivalsBySession: ReadonlyMap<string, ReadonlyMap<string, EdgeTrialReceiptRecord>>;
 }
 
 export function computeEdgeTrialMessageOutcomes(run: EdgeTrialRun): readonly EdgeTrialMessageOutcome[] {
-    const { participants, startedAtMs } = run;
+    const { participants, startedAtMs, input: { pairStayMs } } = run;
     const room: ObservedRoom = {
+        pairStayMs,
         startedAtMs,
         participantBySession: new Map(participants.map((participant) => [participant.sessionId, participant])),
         arrivalsBySession: new Map(
@@ -47,20 +57,31 @@ export function computeEdgeTrialMessageOutcomes(run: EdgeTrialRun): readonly Edg
         )
     };
     return participants.flatMap((sender) =>
-        sender.sends.filter(({ audience, atMs }) => audience.length > 0 && staysAfter(sender, atMs))
-            .map((send) => computeMessageOutcome(send, room))
+        sender.sends.filter(({ audience, atMs }) => audience.length > 0 && staysAfter(sender, atMs + pairStayMs))
+            .map((send) => computeMessageOutcome(sender.sessionId, send, room))
     );
 }
 
-function computeMessageOutcome(send: EdgeTrialSendRecord, room: ObservedRoom): EdgeTrialMessageOutcome {
-    const { participantBySession, arrivalsBySession, startedAtMs } = room;
+function computeMessageOutcome(
+    senderId: string,
+    send: EdgeTrialSendRecord,
+    room: ObservedRoom
+): EdgeTrialMessageOutcome {
+    const { participantBySession, arrivalsBySession, startedAtMs, pairStayMs } = room;
     const recipients = send.audience.flatMap((sessionId) => participantBySession.get(sessionId) ?? [])
-        .filter((recipient) => staysAfter(recipient, send.atMs));
-    const arrivals = recipients.map(({ sessionId }) => arrivalsBySession.get(sessionId)?.get(send.key));
-    const losers = recipients.filter((_, index) => arrivals[index] === undefined);
+        .filter((recipient) => staysAfter(recipient, send.atMs + pairStayMs));
+    const pairOutcomes = recipients.map(({ sessionId }) => {
+        const receipt = arrivalsBySession.get(sessionId)?.get(send.key);
+        const arrival = receipt && { afterMs: receipt.atMs - send.atMs, way: receipt.way };
+        return { recipientId: sessionId, arrival };
+    });
+    const losers = recipients.filter((_, index) => pairOutcomes[index]!.arrival === undefined);
     const neverSent = send.state === 'failed' && send.endedAtMs! - send.atMs < REFUSED_WITHIN_MS;
     return {
+        key: send.key,
+        senderId,
         sentAtMs: send.atMs,
+        pairOutcomes,
         state: send.state,
         pairs: recipients.length,
         missed: losers.length,
@@ -69,8 +90,8 @@ function computeMessageOutcome(send: EdgeTrialSendRecord, room: ObservedRoom): E
             ? 0
             : losers.filter(({ joinedAtMs }) => joinedAtMs > startedAtMs && send.atMs - joinedAtMs < JUST_JOINED_MS)
                 .length,
-        lateArrivalsMs: arrivals.flatMap((atMs) =>
-            atMs !== undefined && atMs - send.atMs > LATE_ARRIVAL_MS ? [atMs - send.atMs] : []
+        lateArrivalsMs: pairOutcomes.flatMap(({ arrival }) =>
+            arrival !== undefined && arrival.afterMs > LATE_ARRIVAL_MS ? [arrival.afterMs] : []
         ),
         falselyAcknowledged: send.state === 'acknowledged' && losers.length > 0,
         falseFailure: resolveFalseFailure(send, room)
@@ -89,14 +110,14 @@ function resolveFalseFailure(
     return oneLeft ? 'one-left' : 'all-stayed';
 }
 
-function staysAfter(participant: EdgeTrialParticipant, sentAtMs: number): boolean {
-    return participant.leftAtMs === undefined || participant.leftAtMs > sentAtMs + PAIR_STAY_MS;
+function staysAfter(participant: EdgeTrialParticipant, atMs: number): boolean {
+    return participant.leftAtMs === undefined || participant.leftAtMs > atMs;
 }
 
-function toFirstArrivals(receipts: EdgeTrialParticipant['receipts']): ReadonlyMap<string, number> {
-    const arrivals = new Map<string, number>();
-    for (const { key, atMs } of receipts) {
-        arrivals.set(key, arrivals.get(key) ?? atMs);
+function toFirstArrivals(receipts: EdgeTrialParticipant['receipts']): ReadonlyMap<string, EdgeTrialReceiptRecord> {
+    const arrivals = new Map<string, EdgeTrialReceiptRecord>();
+    for (const receipt of receipts) {
+        arrivals.set(receipt.key, arrivals.get(receipt.key) ?? receipt);
     }
     return arrivals;
 }

@@ -2,6 +2,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
+import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
+
 import type { ClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
@@ -17,8 +19,17 @@ const { values } = parseArgs({
         drain: { type: 'string', default: '11' },
         churn: { type: 'string', default: '6500' },
         'ack-delay': { type: 'string', default: '250' },
+        /** Today's schedule for an at-least-once RTC send: resent at 2, 4 and 6 s, given up at 8 s. */
+        'ack-timeout': { type: 'string', default: '2000' },
+        resends: { type: 'string', default: '3' },
+        'gap-wait': { type: 'string', default: '300' },
+        /** A condition of the severe-environment profile. */
+        condition: { type: 'string', default: 'good' },
+        'pair-stay': { type: 'string', default: '9000' },
+        'confirmation-ttl': { type: 'string', default: '5000' },
         loss: { type: 'string', default: '0' },
         forget: { type: 'string', default: '0' },
+        degree: { type: 'string', default: '5' },
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
         /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
@@ -53,19 +64,26 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
     // The order turns from round to round, so no arm always runs first.
     const order = arms.map((_, index) => arms[(index + round) % arms.length]!);
     for (const arm of order) {
-        const name = `${values.pages}p-${values.interval}ms-${round}-${arm}`;
+        const name = `${values.condition}-${values.pages}p-${values.interval}ms-${round}-${arm}`;
         const run = await runEdgeTrial({
             arm,
+            condition: values.condition as AlmSevereConditionName,
             seed: 1_000 + round,
             pageCount: Number(values.pages),
             durationMs: Number(values.seconds) * 1_000,
             drainMs: Number(values.drain) * 1_000,
+            pairStayMs: Number(values['pair-stay']),
             churnEveryMs: Number(values.churn),
             sendIntervalMs: Number(values.interval),
             payloadBytes: 200,
             ackDelayMs: Number(values['ack-delay']),
+            confirmationTtlMs: Number(values['confirmation-ttl']),
+            ackTimeoutMs: Number(values['ack-timeout']),
+            maxResends: Number(values.resends),
+            gapWaitMs: Number(values['gap-wait']),
             lossShare: Number(values.loss),
             cacheForgetShare: Number(values.forget),
+            degreeLimit: Number(values.degree),
             meshMinSize: Number(values.mesh),
             closedLink,
             port: Number(values.port),

@@ -1,6 +1,4 @@
 import {
-    EDGE_TRIAL_ACK_TIMEOUT_MS,
-    EDGE_TRIAL_MAX_RESENDS,
     type EdgeTrialHop,
     type EdgeTrialPageRecord,
     type EdgeTrialRoomView
@@ -14,13 +12,9 @@ import { isSameLink, type EdgeTrialLink } from './narrow-send-path.ts';
 import type { ClosedLinkRecord } from './run-closed-link.ts';
 
 /** A link that dies in silence fills the queue of the page that still sends into it, which is the fault and not the load. */
-export const CONGESTION_REFUSAL = /congested/;
+export const CONGESTION_REFUSAL = /congest/;
 /** A frame sent just before the link closed may still arrive. */
 const IN_FLIGHT_MS = 500;
-const REPEATS_AFTER_MS = Array.from(
-    { length: EDGE_TRIAL_MAX_RESENDS },
-    (_, index) => (index + 1) * EDGE_TRIAL_ACK_TIMEOUT_MS
-);
 
 export interface ClosedLinkMessageFigures {
     readonly messages: number;
@@ -43,7 +37,7 @@ export interface ProbeFigures {
     readonly lastLostAfterMs: number | undefined;
     /** From the first position of a row of lost ones to the next one that arrived, or to the last one sent. */
     readonly longestOutageMs: number;
-    /** Lost ones of which the copies sent at each time a reliable send is repeated, 2, 4 and 6 s later, were lost too. */
+    /** Lost ones of which the copies sent at each time the run repeats a reliable send were lost too. */
     readonly lostWithEveryRepeat: number;
 }
 
@@ -94,7 +88,7 @@ export function computeClosedLinkFigures(run: EdgeTrialRun): ClosedLinkFigures |
         )
             .map((atMs) => atMs - closedAtMs)
             .toSorted((left, right) => left - right),
-        probe: computeProbeFigures(participants, closedLink),
+        probe: computeProbeFigures(run, closedLink),
         whileClosed: computeMessageFigures(outcomes.filter(({ sentAtMs }) => isWhileClosed(sentAtMs))),
         otherwise: computeMessageFigures(outcomes.filter(({ sentAtMs }) => !isWhileClosed(sentAtMs)))
     };
@@ -198,9 +192,10 @@ function countLayoutChanges(views: readonly EdgeTrialRoomView[], { fromMs, toMs 
 }
 
 function computeProbeFigures(
-    participants: readonly EdgeTrialParticipant[],
+    { participants, input: { ackTimeoutMs, maxResends } }: EdgeTrialRun,
     { probePair, closedAtMs }: ClosedLinkRecord
 ): ProbeFigures {
+    const repeatsAfterMs = Array.from({ length: maxResends }, (_, index) => (index + 1) * ackTimeoutMs);
     const probeSends = findParticipant(participants, probePair.from).linkObservation!.probeSends
         .filter(({ toSessionId }) => toSessionId === probePair.to);
     const { probeReceipts } = findParticipant(participants, probePair.to).linkObservation!;
@@ -228,7 +223,7 @@ function computeProbeFigures(
         lastLostAfterMs: lostSinceClosing.length === 0 ? undefined : lostSinceClosing.at(-1)!.atMs - closedAtMs,
         longestOutageMs,
         lostWithEveryRepeat: lost.filter(({ atMs }) =>
-            REPEATS_AFTER_MS.every((afterMs) => {
+            repeatsAfterMs.every((afterMs) => {
                 const repeat = probeSends.find((send) => send.atMs >= atMs + afterMs);
                 return repeat !== undefined && !arrivedNumbers.has(repeat.number);
             })

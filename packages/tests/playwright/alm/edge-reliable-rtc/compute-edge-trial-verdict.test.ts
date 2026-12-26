@@ -3,19 +3,22 @@ import { describe, expect, it } from 'vitest';
 import type { EdgeTrialArm, EdgeTrialHop } from '../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
 import {
     computeEdgeTrialRounds,
+    computeLateShare,
     computeSignFlipPValue,
     toJudgedEdgeTrialRun
 } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/compute-edge-trial-verdict.ts';
-import type { EdgeTrialRun } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
+import type { EdgeTrialParticipant, EdgeTrialRun } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
 import { createTrialParticipant, createTrialRun, createTrialSend } from './edge-trial-run-fixture.ts';
 
 const RATE_REFUSAL = '{"kind":"unroutable","reason":"rate-limited"}';
 const CONGESTION_REFUSAL = '{"kind":"refused","reason":"congested"}';
 const ROUTE_REFUSAL = '{"kind":"unroutable","reason":"no-route"}';
 
+const GOOD_NETWORK = createTrialRun([]).network;
+
 interface RoundCase {
     readonly name: string;
-    readonly today: Partial<Omit<EdgeTrialRun, 'participants'>> & { readonly refusals?: Readonly<Record<string, number>>; };
+    readonly today: Partial<Omit<EdgeTrialRun, 'participants'>> & Partial<Pick<EdgeTrialParticipant, 'refusals' | 'contactedHosts'>>;
     readonly verdict: 'counted' | 'void';
 }
 
@@ -24,13 +27,38 @@ const ROUND_CASES: readonly RoundCase[] = [
     { name: 'voids a round whose host was busier than that', today: { hostBusyShare: 0.901 }, verdict: 'void' },
     { name: 'voids a round with a rate refusal', today: { refusals: { [RATE_REFUSAL]: 1 } }, verdict: 'void' },
     { name: 'voids a round with a congestion refusal', today: { refusals: { [CONGESTION_REFUSAL]: 1 } }, verdict: 'void' },
-    { name: 'counts a round with a refusal for want of a route', today: { refusals: { [ROUTE_REFUSAL]: 9 } }, verdict: 'counted' }
+    { name: 'counts a round with a refusal for want of a route', today: { refusals: { [ROUTE_REFUSAL]: 9 } }, verdict: 'counted' },
+    {
+        name: 'counts a round with a congestion refusal on a network that was made bad, which is what the round measures',
+        today: { refusals: { [CONGESTION_REFUSAL]: 1 }, network: { ...GOOD_NETWORK, condition: 'poor' } },
+        verdict: 'counted'
+    },
+    {
+        name: 'voids a round in which some traffic went beside the relays',
+        today: { network: { ...GOOD_NETWORK, bypassIssues: ['no peer connection sent through it'] } },
+        verdict: 'void'
+    },
+    {
+        name: 'counts a round whose pages contacted their own server and the relay before the API',
+        today: { contactedHosts: ['localhost:5199', 'localhost:18091'] },
+        verdict: 'counted'
+    },
+    {
+        name: 'voids a round in which a page contacted the API past its relay',
+        today: { contactedHosts: ['localhost:5199', 'localhost:18091', 'localhost:18092'] },
+        verdict: 'void'
+    }
 ];
 
 describe('the rounds of an edge trial', () => {
     it.each(ROUND_CASES)('$name, for both arms though one alone had it', ({ today, verdict }) => {
-        const { refusals = {}, ...observed } = today;
-        const runs = [createRun('today', 1_020, observed, refusals), createRun('ends-only', 1_020), createRun('today', 1_021), createRun('ends-only', 1_021)];
+        const { refusals = {}, contactedHosts = [], ...observed } = today;
+        const runs = [
+            createRun('today', 1_020, observed, { refusals, contactedHosts }),
+            createRun('ends-only', 1_020),
+            createRun('today', 1_021),
+            createRun('ends-only', 1_021)
+        ];
 
         const rounds = computeEdgeTrialRounds(runs.map((run) => toJudgedEdgeTrialRun('7-slow', run)), ['today', 'ends-only']);
 
@@ -92,6 +120,23 @@ describe('the rounds of an edge trial', () => {
     });
 });
 
+describe('the delays a judged run is read for', () => {
+    it('are of every counted pair, with one that never came later than any that did', () => {
+        const receipt = { key: 'a-1', atMs: 120_040, way: 'first-copy' } as const;
+        const run = createTrialRun([
+            createTrialParticipant('a', { sends: [createTrialSend()] }),
+            createTrialParticipant('b', { receipts: [receipt] }),
+            createTrialParticipant('c')
+        ]);
+
+        const { pairDelaysMs } = toJudgedEdgeTrialRun('7-slow', run);
+
+        expect(pairDelaysMs).toEqual([40, Infinity]);
+        expect(computeLateShare(pairDelaysMs, 39)).toBe(1);
+        expect(computeLateShare(pairDelaysMs, 40)).toBe(0.5);
+    });
+});
+
 describe('the exact one-sided sign-flip test', () => {
     // By hand: of the 8 signings of 3, 2 and 1, whose sum is 6, one reaches 6, two reach 4 and three reach 2.
     it.each([
@@ -130,8 +175,8 @@ function createRun(
     arm: EdgeTrialArm,
     seed: number,
     observed: Partial<Omit<EdgeTrialRun, 'participants'>> = {},
-    refusals: Readonly<Record<string, number>> = {}
+    page: Partial<EdgeTrialParticipant> = {}
 ): EdgeTrialRun {
-    const run = createTrialRun([createTrialParticipant('a', { sends: [createTrialSend()], refusals })], observed);
+    const run = createTrialRun([createTrialParticipant('a', { sends: [createTrialSend()], ...page })], observed);
     return { ...run, input: { ...run.input, arm, seed } };
 }
