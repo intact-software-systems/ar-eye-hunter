@@ -138,11 +138,11 @@ EOF_ENV
 write_rallar_headless_worker_unit() {
 	local service_name="$1"
 	local env_file="$2"
-	local checkout_dir="$3"
-	local npm_bin
+	local build_dir="$3"
+	local npm_bin unit_path="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/$1"
 
 	npm_bin="$(command -v npm)"
-	cat >"/etc/systemd/system/${service_name}" <<EOF_SERVICE
+	cat >"${unit_path}.new" <<EOF_SERVICE || return 1
 [Unit]
 Description=Rallar Black Box headless browser worker
 After=network-online.target rallar-black-box-control.service
@@ -152,7 +152,7 @@ Wants=network-online.target
 Type=simple
 User=rallar
 Group=rallar
-WorkingDirectory=${checkout_dir}
+WorkingDirectory=${build_dir}
 Environment=CI=1
 Environment=HOME=/opt/rallar
 EnvironmentFile=${env_file}
@@ -167,6 +167,7 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 EOF_SERVICE
+	mv -f -- "${unit_path}.new" "${unit_path}" || return 1
 
 	systemctl daemon-reload
 	systemctl enable "${service_name}" >/dev/null

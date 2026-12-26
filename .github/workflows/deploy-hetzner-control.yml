@@ -52,6 +52,7 @@ jobs:
         with:
           role: control
           host: control.rallar.intactss.com
+          service: rallar-black-box-control.service
           build-urls: https://control.rallar.intactss.com/health
           commit: ${{ inputs.commit }}
           private-key: ${{ secrets.HETZNER_CONTROL_SSH_PRIVATE_KEY }}

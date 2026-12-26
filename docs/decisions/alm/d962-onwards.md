@@ -10127,7 +10127,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1276
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1277
 - Other entries: follows D1265 ("Stop all, start all, as today"); changes none.
 - Question: live delivery, slice 3. A new build may refuse the configuration a server has. When does
   a rollout find out?
@@ -10157,6 +10157,46 @@ Record, the question as it was put and the answer, word for word:
   `packages/tests/hetzner/rollout-configuration-check.test.ts`,
   `apps/api-v1/test/runtime/check-api-process-configuration.test.ts`.
 - Source: as D1274.
+
+### D1277
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1276 (a refusal now leaves the running build's files as they were too) and
+  D1371 (the workflow states the installed commit, not the checked-out one); follows D1265.
+- Question: live delivery, slice 3. A rollout moved the host's one checkout and replaced its packages
+  while the servers ran, so a server that ended before the rollout did, or after it failed, could not
+  start, or started the new code. Where does a new build go?
+- Options:
+  1. A new folder for each build, a git worktree of the host's clone, which the systemd unit names.
+  2. The one checkout, put back and installed again after a failed rollout.
+  3. Two fixed folders, used in turn.
+  4. As option 1, with a `current` link that the units name.
+- Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a
+  card.
+  - The folder is always new, also for a commit that ran before. Going back costs an install (about
+    45 s), as it did.
+  - The units are put in place after the stop, no longer before it, whole, by renames. Before a unit
+    names the new build, the store failure file of its store is there, so nothing starts on a store
+    that is not migrated. Each game's unit changes right before its own migration.
+  - The next rollout removes older folders. A folder that a unit file names, or that a process runs
+    in, stays, and only git removes one: `git worktree repair` first, which makes the rest of a killed
+    removal removable, then `git worktree remove`. A living process that does not show its folder
+    counts as one that runs in every folder: nothing is removed.
+  - The `npm_ci` option of the headless workers is gone: it replaced the running servers' packages.
+  - It holds for every host: the API, the games, and the control server, whose workflow (D1371) runs the
+    same script. The two workflows that stated the checked-out commit now read the installed one from the
+    folder that the server's unit names, because the clone stays on the commit it was made with.
+- Reason: measured with real API processes. With the one checkout, a server killed during or after an
+  `npm ci` that failed ended again at once ("Cannot find package"), with a unit that still stated the
+  old build. Option 2 leaves that state for the length of an install and can fail itself. In option 3
+  the headless workers' unit can hold one folder while the servers hold the other. Option 4 adds a
+  second record of what runs.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-build-folders.sh`,
+  `scripts/hosted-rallar/controller/08-rollout-controller.sh`,
+  `packages/tests/hetzner/build-folders-script.test.ts`.
+- Source: the plan's section
+  ["Each build in its own folder"](../../../plans/active/live-delivery.md#each-build-in-its-own-folder).
 
 ### D1266
 
@@ -13656,9 +13696,9 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1371
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; amended by D1277
 - Other entries: D1247 and D1319, the games server's workflow, whose steps it shares; D1276, whose configuration check
-  now also covers this server
+  now also covers this server; D1277, which gives each build a folder on this host too
 - Question: how is the black-box control server (`control.rallar.intactss.com`) updated? No workflow rolled it out. On
   2026-12-26 it refused a hosted run (51919478965) because its build did not know the manifest's `clockFrom`.
 - Options, weighed by the implementing session:
@@ -17941,3 +17981,27 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/alm/inbound/al-inbound-cross-carrier-duplicate.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1393
+
+- Date: 2026-12-26
+- Status: In force
+- Question: who states the caller's address to the games servers, and where do those servers listen?
+- Options: not recorded
+- Decision, approved by the maintainer:
+  - Caddy states the caller's address for Relic and AR Eye, as it does for the API: it sets `X-Real-IP` from the
+    connection and removes `Cf-Connecting-Ip` and `Forwarded`. One function writes these lines for all three.
+  - Both games servers listen on `127.0.0.1` only, as the API replicas do. Their units say so, not their environment
+    files: a rollout writes the units again and leaves those files as they are.
+- Reason: the games servers have the API's sign-in routes and its limits per client address, and Caddy is what sees the
+  caller's connection. The rollout's health checks use the local address, and its public checks go through Caddy.
+- Condition: callers connect to Caddy directly. The maintainer, asked on 2026-12-26 whether traffic to
+  `relic.rallar.intactss.com` and `ar-eye.rallar.intactss.com` passes through another proxy first: "No, straight to
+  Hetzner". If that changes, Caddy would see that proxy's address for everyone, and these lines have to be looked at
+  again.
+- Database writes outside AppInbox: none.
+- Code and tests: `scripts/hosted-rallar/controller/rallar-controller-role.sh` (`print_rallar_caller_address_headers`),
+  `scripts/hosted-rallar/controller/rallar-games-prod-profile.sh`, `packages/tests/hetzner/spa-env-script.test.ts`,
+  `packages/tests/hetzner/bun-server-units-script.test.ts`
+- Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
+  [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)

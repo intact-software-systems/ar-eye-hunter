@@ -479,8 +479,8 @@ server and the distributed-artifact analysis for the figure's name found nothing
    validates `recipe.load` across the catalogue. They are off the rung's path. Not fixed here: deleting them,
    expressing them by duration, or raising the limit is a choice, and none can be shown green without a browser run.
 2. **Proven: the dispatch helper cannot start the campaign's mode.** Read and ran (`bash -n` only): it takes
-   another workflow's name (`--workflow`), but sends seven inputs the GitHub Free workflow does not declare
-   (`agent_count`, `headless_entry`, `rollout_before_run`, `npm_ci`, `wait_for_agents`, `stop_after_run`, `ref`).
+   another workflow's name (`--workflow`), but sends six inputs the GitHub Free workflow does not declare
+   (`agent_count`, `headless_entry`, `rollout_before_run`, `wait_for_agents`, `stop_after_run`, `ref`).
 3. **Proven: manifest 23 cannot finish in `hetzner-control` mode.** Its terminal bound, 5,425 s, exceeds the agent
    job's 75-minute cap, as the campaign document already says.
 4. **Container only, not defects:** four test files fail here for want of Docker, a PostgreSQL the inspect test can
