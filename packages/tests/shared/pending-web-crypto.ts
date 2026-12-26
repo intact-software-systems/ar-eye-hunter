@@ -25,8 +25,8 @@ export async function settlePendingWebCrypto(): Promise<boolean> {
 }
 
 /** Every page and server double of a test shares the prototype, whichever `SubtleCrypto` it was handed. */
-function observeWebCrypto(prototype: Record<string, (...input: unknown[]) => Promise<unknown>>): void {
-    // Each method but the constructor is an operation, and each returns a promise.
+function observeWebCrypto(prototype: Record<string, SubtleCrypto['digest']>): void {
+    // Each method but the constructor is an operation that returns a promise; `digest` stands for the type of them all.
     for (const name of Object.getOwnPropertyNames(prototype).filter((name) => name !== 'constructor')) {
         const operation = prototype[name]!;
         prototype[name] = function (this: SubtleCrypto, ...input) {
