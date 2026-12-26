@@ -6,7 +6,8 @@ Gate** for repository validation and deploy nothing.
 Server hosting is on Hetzner across three controller VMs. The API server is rolled
 out with the **Deploy Hetzner Controller** workflow. The game servers are updated
 by **Deploy Hetzner Games**, which **Deploy Web + API** calls after the pages are
-live and which can be started by hand. The
+live and which can be started by hand. The black-box control server is updated by
+**Deploy Hetzner Control Server**, by hand. The
 [controller scripts](../scripts/hosted-rallar/controller/README.md) cover every
 server, the control server included.
 The browser apps are Cloudflare Workers that serve static assets, deployed by
@@ -91,6 +92,6 @@ connection was added back; remove it in the Cloudflare dashboard.
 2. Confirm the resulting `main` commit runs **Deploy Web + API**, that each
    `Deploy <worker> to Cloudflare` job ran after its release gate, and that the
    Workers serve the new build.
-3. Roll the API and control servers out on Hetzner from that exact commit SHA. The
-   game servers follow by themselves when their code changed: confirm that the
+3. Roll the API and control servers out on Hetzner from that exact commit SHA, with
+   **Deploy Hetzner Controller** and **Deploy Hetzner Control Server**. The game servers follow by themselves when their code changed: confirm that the
    run's `Games server` jobs are green or skipped.

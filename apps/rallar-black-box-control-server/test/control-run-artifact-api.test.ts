@@ -8,14 +8,18 @@ import {
     parseControlServerMessage,
     RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 
+import { BUILD, BUILD_ENVIRONMENT } from '../../../packages/tests/shared/api/platform-build-environment-spellings.ts';
 import { registerAgent, waitForJsonl, waitForSocketClose, waitForSocketOpen } from './support/control-api-test-agent.ts';
 import { reportEnvelope } from './support/control-api-test-fixtures.ts';
 import { ADMIN_TOKEN, adminHeaders, canBindLoopback, getJson, startControlServer } from './support/control-api-test-server.ts';
 
 interface HealthResponse {
-    readonly ok?: boolean;
-    readonly app?: string;
+    readonly ok: boolean;
+    readonly app: string;
+    readonly protocolVersion: number;
+    readonly build: PlatformBuild | null;
 }
 
 test('REST API enforces tokens, queues commands, and exports run artifacts', async () => {
@@ -24,13 +28,17 @@ test('REST API enforces tokens, queues commands, and exports run artifacts', asy
     }
 
     const server = await startControlServer({
+        ...BUILD_ENVIRONMENT,
         RALLAR_BLACK_BOX_ADMIN_TOKEN: ADMIN_TOKEN,
         RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN: '1'
     });
     try {
-        const health = await getJson<HealthResponse>(server.baseUrl, '/health');
-        expect(health.ok).toEqual(true);
-        expect(health.app).toEqual('rallar-black-box-control-server');
+        expect(await getJson<HealthResponse>(server.baseUrl, '/health')).toEqual({
+            ok: true,
+            app: 'rallar-black-box-control-server',
+            protocolVersion: 1,
+            build: BUILD
+        });
 
         const unauthorizedCommand = await fetch(
             `${server.baseUrl}/runs/http-run/agents/agent-a/commands`,
