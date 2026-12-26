@@ -94,7 +94,7 @@ describe('publication workload verdict command', () => {
         await writePublicationWorkloadVerdict(input);
         expect(await readRecord(input.outDir, 'publication-workload-verdict.json')).toMatchObject({
             outcome: 'failed',
-            failures: ['agent-of-third-9 lost 1 of the 600 frames of agent-of-third-1 it was owed: 312'],
+            failures: [`${manifest.group.groupId}-3: agent-of-third-9 lost 1 of the 600 frames of agent-of-third-1 it was owed: 312`],
             rooms: toFiveRooms(manifest.group).map((group) => ({ group }))
         });
     });

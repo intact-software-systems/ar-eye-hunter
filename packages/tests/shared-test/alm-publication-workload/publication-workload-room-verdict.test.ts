@@ -354,9 +354,9 @@ describe('publication workload room verdict', () => {
         it('judges each room by its own publisher and subscribers', () => {
             expect(computeFailures(toTwoRooms({}, {}))).toEqual([]);
             expect(computeFailures(toTwoRooms({}, { arrivedSeqs: { 'agent-2': without(7), 'agent-3': ALL_SEQS } })))
-                .toEqual(['agent-of-second-2 lost 1 of the 60 frames of agent-of-second-1 it was owed: 7']);
+                .toEqual(['second-room: agent-of-second-2 lost 1 of the 60 frames of agent-of-second-1 it was owed: 7']);
             expect(computeFailures(toTwoRooms({ arrivedSeqs: { 'agent-2': ALL_SEQS, 'agent-3': without(8) } }, {})))
-                .toEqual(['agent-3 lost 1 of the 60 frames of agent-1 it was owed: 8']);
+                .toEqual([`${GROUP.groupId}: agent-3 lost 1 of the 60 frames of agent-1 it was owed: 8`]);
         });
 
         it('refuses a frame of the other room\'s publisher', () => {
