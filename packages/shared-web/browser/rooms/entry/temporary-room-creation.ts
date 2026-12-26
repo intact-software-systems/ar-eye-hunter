@@ -91,10 +91,10 @@ export class TemporaryRoomCreation {
         const raw = await this.storage.readOrCreate(key, proposed);
         const attempt: ApiJsonValue = JSON.parse(raw);
         assertCreationAttempt(attempt, collection, this.scope);
+        this.savedAttempt = { key, value: raw };
         if (!sameProposal(candidate.match, attempt.match)) {
             throw new Error('A different event creation is pending. Recover or abandon it before hosting another.');
         }
-        this.savedAttempt = { key, value: raw };
         try {
             return await this.admit(collection, attempt, { authSession, signal });
         }

@@ -52,6 +52,31 @@ it('recovers the exact host request with the source credential on its original e
     await reload.clear();
 });
 
+it('lets a reloaded host abandon only the pending match they observed before hosting privately', async () => {
+    configureApiClient({ apiBaseUrl: 'https://abandon.example' });
+    await saveEventGuestAccess(guestRoomProofKey(source), access);
+    const requests: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        expect(JSON.parse(String(init.body)).match).toEqual(requests.length ? undefined : match);
+        requests.push(url);
+        throw new Error('Response lost');
+    });
+    await expect(new TemporaryRoomCreation(source).startEvent({ ...event, match })).rejects.toThrow('Response lost');
+    const reload = new TemporaryRoomCreation(source);
+    const otherTab = new TemporaryRoomCreation(source);
+    await expect(reload.startEvent(event)).rejects.toThrow(/pending/i);
+    await expect(otherTab.startEvent(event)).rejects.toThrow(/pending/i);
+    expect(requests).toHaveLength(1);
+
+    await reload.clear();
+    await expect(reload.startEvent(event)).rejects.toThrow('Response lost');
+    await otherTab.clear();
+    await expect(reload.startEvent(event)).rejects.toThrow('Response lost');
+    expect(requests[1]).not.toBe(requests[0]);
+    expect(requests[2]).toBe(requests[1]);
+    await reload.clear();
+});
+
 it('cannot silently resume an ordinary creation as a matched event', async () => {
     configureApiClient({ apiBaseUrl: 'https://ordinary.example' });
     await saveEventGuestAccess(guestRoomProofKey(source), access);
