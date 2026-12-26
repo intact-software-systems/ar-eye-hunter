@@ -9,7 +9,7 @@ did the job alone and the cache added little on one machine without network dela
 room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
 lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
 lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic, on a good network. On a poor one the default is better
-([third check](#2-contract-and-cutover-design)). A comparison with a cheaper fix is running; the maintainer's go or stop follows it.
+([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. All checks are in; the maintainer's go or stop is next.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -561,7 +561,13 @@ resend in today's path.
 - The ledger must also give what this plan had not listed: the `no-leader` answer, "not subscribed" apart from "missing", the ends that edge
   order reads, and `superseded`. Whether it can was not shown.
 - **Today's 8 s are four waits of 2 s.** In the main case the resends between them cannot help, as a relay whose row is complete forwards nothing.
-  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. This plan is compared with it before a go ([D1374](../../docs/decisions/alm/d962-onwards.md#d1374)).
+  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. It was compared with this plan ([result](alm-edge-reliable-rtc-early-handover.md), [D1374](../../docs/decisions/alm/d962-onwards.md#d1374)):
+  "undecided" by the marks set beforehand. It takes 29 added lines in 2 product files. On the good network no pair took longer than 5.4 s, against 8.5 s at 7 pages and 17.5 s at 15 today; the ends alone stay under 3 s.
+  On the bad networks it was the best of the three. It lowers no traffic: in a mesh of 30 the ends alone send 71 % fewer ACK frames and 42 % fewer RTC bytes than today, with half the CPU on the busiest page (4 rounds).
+
+**Recommendation after all checks, not ruled yet: ship the cheaper fix, and park this design.** The long tail and the good network's gains no longer carry it.
+What is left for it is the load of rooms of about 30. It is worth taking up again when such rooms matter, and then with the server as a second way and a resend time that follows the round trip.
+Before the fix ships, a hand-over with no resend at all is measured at 15 and 30 pages and on the poor network: at 7 pages it was better still (slowest 2.6 s), at about 1.6 times the server traffic.
 
 **Second check, done: a link that stays closed does defeat a resend in a real mesh room** ([result](alm-edge-reliable-rtc-closed-link-check.md)).
 
