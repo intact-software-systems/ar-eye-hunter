@@ -80,6 +80,8 @@ export interface MatchmakingInput {
 }
 
 export interface MatchmakingTransition {
+    /** A delayed command can expire a whole unit before it appears in either pool snapshot. */
+    readonly expiredArrival?: MatchmakingUnit;
     readonly partySearches: readonly MatchmakingPartySearch[];
     readonly pool: MatchmakingPool;
     readonly finished: readonly MatchmakingFinished[];

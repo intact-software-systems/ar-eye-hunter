@@ -274,6 +274,19 @@ proposal. Taking a private invitation slot withdraws that source's pending searc
 AppInbox transaction. Closing the invitation never resumes the search. Client recovery uses
 room-access notices, active roster changes and server-relative deadlines.
 
+The host passes the panel's source, search ID and deadline to
+`TemporaryRoomCreation.startEvent` as `match`. The SDK authenticates with the source grant and
+replays the original creation request. [RM8](decisions/rooms.md#rm8) binds the new organizer
+session, the matching roster terms and both invitation slots in the same guarded commit as the
+lobby, courts and settlement. `EventInvitations` handles recipient acceptance and individual
+claims. The host has one place. Generic invitations and nearby access remain unavailable even if
+the organizer changes. A transferring player uses the lobby reference and a separate transfer code.
+
+The server records committed `matchmaking-outcome` timings by format. Wait is per selected
+unit. Search and confirmation expiry are separate. For rotating events, `hosted` measures
+proposal to lobby creation and `started` measures creation to recipient acceptance. For fixed
+matches the final player confirmation starts the match. No identifiers appear in timing labels.
+
 ## Trusted individual tournaments
 
 `TournamentService` registers authenticated intent and private reconciliation with AppInbox. Its

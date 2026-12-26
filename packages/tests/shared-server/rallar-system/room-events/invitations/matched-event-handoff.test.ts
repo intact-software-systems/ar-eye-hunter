@@ -119,6 +119,23 @@ it('rolls back the whole handoff when the proposal expires after reading both ma
     expect((await fixture.matchmaking.read(scope)).pool.proposals).toHaveLength(1);
 });
 
+it.each(['accept', 'decline'] as const)('keeps gathering names private before and after %s', async (action) => {
+    const context = await createAccountParties();
+    const { invitations, submit } = context;
+    const { sender, recipient, command, host } = await proposeMatch(context);
+    expect((await host(command)).right).toEqual({ revision: 1 });
+    const pending = await invitations.view(recipient);
+    expect.soft(pending).toMatchObject({ status: 'pending', counterpart: null });
+    expect.soft(await invitations.view(sender)).toMatchObject({ status: 'pending', counterpart: null });
+    const request = { action, invitationId: pending!.invitationId };
+    const result = await submit({ ...recipient, requestId: 'decide-matched-event-001', request });
+    const status = action === 'accept' ? 'accepted' : 'declined';
+    expect(result?.status).toBe(status);
+    for (const manager of [sender, recipient]) {
+        expect.soft(await invitations.view(manager)).toMatchObject({ status, counterpart: null });
+    }
+});
+
 it('only the winning host request creates a lobby when two requests race on the same proposal', async () => {
     const context = await createAccountParties();
     const { fixture, groups, invitations } = context;
@@ -159,8 +176,19 @@ it.each(['before', 'at'] as const)('enforces the voluntary entry window when acc
     beforeNextCommit(fixture, () => {
         fixture.clock.now = expiresAtEpochMs - (when === 'before' ? 1 : 0);
     });
-    const accepted = await submit({ ...recipient, requestId: 'accept-matched-event-001', request: { action: 'accept', invitationId } });
+    fixture.clock.now += 250;
+    const accept = { ...recipient, requestId: 'accept-matched-event-001', request: { action: 'accept', invitationId } } as const;
+    const accepted = await submit(accept);
     expect(accepted?.status).toBe(when === 'before' ? 'accepted' : 'unavailable');
+    expect(await submit(accept)).toEqual(accepted);
+    const outcomes = fixture.timing.filter((event) => event.component === 'matchmaking-outcome');
+    expect(outcomes).toMatchObject(
+        when === 'before'
+            ? [
+                { operation: 'started', durationMs: 250, details: { format: 'event' } }
+            ]
+            : []
+    );
     expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
     fixture.clock.now = expiresAtEpochMs + 1000;
     const session = await nearbyGuestSession(lobby, 'd', fixture.clock.now);
