@@ -1628,13 +1628,22 @@ before distributed artifacts exist. No AI analysis is required to distinguish
 those failures.
 
 For the `run` and `full` phases the same artifact also carries `api-journal.log`
-and `control-journal.log`: the redacted raw journals of every API replica unit
+and `control-journal.log`: this run's lines of the redacted raw journals of every API replica unit
 the api role installs (`rallar-api-v1.service`, `rallar-api-v1-2.service`,
 `rallar-api-v1-3.service`, interleaved in one file, each line naming its replica
 in its syslog identifier) and of `rallar-black-box-control.service` since the
 run phase began on the controller, each file capped at its last 50 000 lines. The remote run phase records
-its start and exports both through `17-export-run-journals.sh` when it exits,
-whatever the recipe's outcome. The agents disconnect after the recipe reports
+its start and exports both through `22-export-own-run-journals.sh` when it exits,
+whatever the recipe's outcome. That script keeps the lines that name the run or a
+user registered for its own room. Of a line that names only the room, or shares a
+request or trace with a kept one, of a sample of the process and of a service's own failure, it keeps
+what names nobody. It takes only a run id and a room that the workflow made: a run
+in a room given by hand, or of the manifest, has only the lines that name the
+distributed run. The servers serve other people too, so everything else stays on the
+host: root reads the full journals in `/var/lib/rallar-run-journals/<distributed-run-id>`
+until the first export a week later, or older lines with
+`rallar-logs --raw --services api --since <time>`. The three artifacts of a run are
+kept for 7 days. The server's part of `rtc-signaling.json` is therefore incomplete. The agents disconnect after the recipe reports
 its terminal state, so the export re-reads the API journal every 5 s until every
 WS connect it logged since the run start has its end, a disconnect or the abandon
 of a connect whose outcome the API never saw, for at most 120 s,

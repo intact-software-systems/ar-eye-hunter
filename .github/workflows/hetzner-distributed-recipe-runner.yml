@@ -142,9 +142,9 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      # The requested ref can be older than this workflow, as in a rollback, so the rule by which the run restarts the API
-      # and the check of its manifest come from this workflow's own commit.
-      - name: Checkout the restart rule and the manifest check
+      # The requested ref can be older than this workflow, as in a rollback, so the rule by which the run restarts the API,
+      # the check of its manifest and the export of its journals come from this workflow's own commit.
+      - name: Checkout the restart rule, the manifest check and the journal export
         uses: actions/checkout@v7
         with:
           path: .rallar-workflow
@@ -441,23 +441,28 @@ jobs:
           chmod 600 ~/.ssh/config
 
       - name: Copy controller scripts and manifest
+        id: controller_scripts
         shell: bash
         env:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
           HETZNER_USER: ${{ secrets.HETZNER_USER }}
+          DISTRIBUTED_RUN_ID: ${{ steps.ids.outputs.distributed_run_id }}
           MANIFEST_PATH: ${{ steps.manifest_materialization.outputs.manifest_path }}
         run: |
           set -euo pipefail
           ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-            bash -s <<'REMOTE'
+            bash -s -- "${DISTRIBUTED_RUN_ID}" <<'REMOTE'
           set -euo pipefail
           rallar_script_dir="${HOME}/rallar-controller"
+          # An earlier run of the same id can have left its journals here, and this run copies what it finds.
+          rm -rf -- "/tmp/rallar-distributed-operations/${1:?}"
           rm -rf "${rallar_script_dir}"
           mkdir -p "${rallar_script_dir}"
           REMOTE
           scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
             "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
-          for script in rallar-api-rollout-cause.sh rallar-control-server.sh; do
+          for script in rallar-api-rollout-cause.sh rallar-control-server.sh \
+            17-export-run-journals.sh 22-export-own-run-journals.sh; do
             scp -i ~/.ssh/hetzner ".rallar-workflow/scripts/hosted-rallar/controller/${script}" \
               "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
           done
@@ -746,7 +751,7 @@ jobs:
 
           run_phase_started_at="@$(date -u +%s)"
           export_run_journals() {
-            ./17-export-run-journals.sh \
+            ./22-export-own-run-journals.sh \
               --since "${run_phase_started_at}" \
               --output-dir "/tmp/rallar-distributed-operations/${RALLAR_DISTRIBUTED_RUN_ID}" ||
               echo "Run journal export failed with code $?." >&2
@@ -814,7 +819,7 @@ jobs:
             'cd "${HOME}/rallar-controller" && ./21-start-api-replicas.sh'
 
       - name: Copy run journals
-        if: always() && inputs.operator_phase != 'prepare' && steps.manifest_materialization.outcome == 'success'
+        if: always() && inputs.operator_phase != 'prepare' && steps.controller_scripts.outcome == 'success'
         shell: bash
         env:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
@@ -866,6 +871,7 @@ jobs:
           name: hetzner-distributed-${{ steps.ids.outputs.distributed_run_id }}
           path: .artifacts/hetzner-distributed/${{ steps.ids.outputs.distributed_run_id }}
           if-no-files-found: warn
+          retention-days: 7
 
       - name: Check distributed artifact availability
         id: artifact_status
@@ -970,6 +976,7 @@ jobs:
           name: hetzner-distributed-analysis-${{ steps.ids.outputs.distributed_run_id }}
           path: .artifacts/hetzner-distributed/${{ steps.ids.outputs.distributed_run_id }}/analysis
           if-no-files-found: warn
+          retention-days: 7
 
       - name: Generate Hetzner operation diagnostics
         id: operation_diagnostics
@@ -1030,6 +1037,7 @@ jobs:
           name: hetzner-operation-${{ steps.ids.outputs.distributed_run_id }}
           path: .artifacts/hetzner-operation/${{ steps.ids.outputs.distributed_run_id }}
           if-no-files-found: error
+          retention-days: 7
 
       - name: Stop headless browsers
         if: always() && inputs.stop_after_run && inputs.agent_source != 'external' && steps.run_recipe.outputs.worker_lifecycle_started == 'true'

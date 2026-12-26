@@ -380,7 +380,7 @@ The GitHub Free workflow has the same rule in its prepare job:
 Pass `--server-timing` to attribute where a run's time goes on the server. It
 sends `server_timing=true`, the run rolls the API out with its timing and
 AppInbox phase timing logs on, and the operation artifact's `api-journal.log`
-then carries one line per HTTP request and per AppInbox phase. The flag is sent
+then carries the run's own HTTP requests and AppInbox phases. The flag is sent
 only when given, so the helper still dispatches a ref whose workflow has no such
 input. The next run without it rolls the API out uninstrumented again.
 

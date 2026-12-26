@@ -5,6 +5,7 @@ import {
     cp,
     mkdir,
     mkdtemp,
+    readdir,
     readFile,
     rename,
     rm,
@@ -439,9 +440,10 @@ async function createRemoteRecipeFixture(context: TestContext): Promise<RemoteRe
         [
             '#!/usr/bin/env bash',
             'set -euo pipefail',
+            'while [[ "$#" -gt 0 && "$1" != -- ]]; do shift; done',
             'cat > "${OWNED_REMOTE_BODY}"',
             // Execute the remote body as stdin, like production SSH; sourcing it adds a shell function frame around EXIT cleanup.
-            '{ printf \'source "%s"\\n\' "${OWNED_REMOTE_BOUNDARIES}"; cat "${OWNED_REMOTE_BODY}"; } | bash --noprofile --norc -s'
+            '{ printf \'source "%s"\\n\' "${OWNED_REMOTE_BOUNDARIES}"; cat "${OWNED_REMOTE_BODY}"; } | bash --noprofile --norc -s "$@"'
         ].join('\n')
     );
     await chmod(sshPath, 0o755);
@@ -463,6 +465,9 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
     for (const step of steps.filter(({ uses, with: input }) => uses?.startsWith('actions/checkout@') && input?.path !== undefined)) {
         const checkedOutPath = String(step.with?.['sparse-checkout']);
         await cp(path.join(repoRoot, checkedOutPath), path.join(checkout, String(step.with?.path), checkedOutPath), { recursive: true });
+        // The journal export is a boundary of these tests, also where the workflow's own commit gives it.
+        const exportScript = '22-export-own-run-journals.sh';
+        await copyFile(path.join(checkedOutController, exportScript), path.join(checkout, String(step.with?.path), checkedOutPath, exportScript));
     }
     const scpPath = path.join(fixture.directory, 'scp');
     await writeFile(
@@ -479,6 +484,10 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
     const linkPath = path.join(fixture.directory, 'ln');
     await writeFile(linkPath, '#!/usr/bin/env bash\n');
     await chmod(linkPath, 0o755);
+    // The step names this folder of the host itself.
+    const earlierJournals = `/tmp/rallar-distributed-operations/dist-owned-${path.basename(fixture.directory)}`;
+    context.onTestFinished(() => rm(earlierJournals, { recursive: true, force: true }));
+    await mkdir(earlierJournals, { recursive: true });
     await runOwnedTestProcess(context, {
         executable: 'bash',
         args: ['-c', steps.find(({ name }) => name === 'Copy controller scripts and manifest')?.run ?? 'exit 1'],
@@ -490,11 +499,13 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
                 HETZNER_USER: 'owned-user',
                 HETZNER_HOST: 'owned-host',
                 MANIFEST_PATH: fixture.manifestPath,
+                DISTRIBUTED_RUN_ID: path.basename(earlierJournals),
                 OWNED_REMOTE_BODY: path.join(fixture.directory, 'remote-body.sh'),
                 OWNED_REMOTE_BOUNDARIES: '/dev/null'
             }
         }
     });
+    await expect(readdir(earlierJournals)).rejects.toMatchObject({ code: 'ENOENT' });
 }
 
 async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): Promise<void> {
@@ -505,7 +516,7 @@ async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): P
         '09-start-headless-workers.sh': 'printf "start|%s|%s\\n" "${RALLAR_WRITE_HEADLESS_ENV}" "${RALLAR_INSTALL_PLAYWRIGHT}" >> "${OWNED_EFFECTS}"',
         '16-wait-for-control-agents.sh': 'printf "wait\\n" >> "${OWNED_EFFECTS}"',
         '14-run-distributed-recipe.sh': 'printf "recipe\\n" >> "${OWNED_EFFECTS}"; exit "${OWNED_RECIPE_EXIT}"',
-        '17-export-run-journals.sh': 'printf "journals|%s\\n" "$*" >> "${OWNED_EFFECTS}"',
+        '22-export-own-run-journals.sh': 'printf "journals|%s\\n" "$*" >> "${OWNED_EFFECTS}"',
         'rallar-control-server.sh':
             'check_control_server_accepts_manifest() { printf "manifest-check|%s\\n" "$1" >> "${OWNED_EFFECTS}"; return "${OWNED_MANIFEST_CHECK_EXIT}"; }',
         'rallar-deployment-readiness.sh': 'validate_rallar_deployment_readiness() { printf "deployment|%s\\n" "$2" >> "${OWNED_EFFECTS}"; }'
@@ -879,7 +890,7 @@ describe('Hetzner workflow contracts and effects', () => {
         const steps = (await readWorkflow(distributedRunnerWorkflowPath)).jobs.run.steps ?? [];
         const stepIndex = (name: string) => steps.findIndex((step) => step.name === name);
         expect(steps[stepIndex('Copy run journals')]?.if).toBe(
-            'always() && inputs.operator_phase != \'prepare\' && steps.manifest_materialization.outcome == \'success\''
+            'always() && inputs.operator_phase != \'prepare\' && steps.controller_scripts.outcome == \'success\''
         );
         expect(stepIndex('Copy run journals')).toBeGreaterThan(stepIndex('Run distributed recipe'));
         expect(stepIndex('Copy run journals')).toBeLessThan(stepIndex('Generate Hetzner operation diagnostics'));
@@ -1381,6 +1392,14 @@ describe('Hetzner workflow contracts and effects', () => {
         expect(
             preflightJob?.steps?.some((step) => step.run?.includes('validate-hetzner-shared-preparation.mjs'))
         ).toBe(true);
+    });
+
+    it('keeps the artifacts of a run for a week', async () => {
+        const uploads = Object.values((await readWorkflow(distributedRunnerWorkflowPath)).jobs)
+            .flatMap((job) => job.steps ?? [])
+            .filter((step) => step.uses?.startsWith('actions/upload-artifact@'));
+
+        expect(uploads.map((step) => step.with?.['retention-days'])).toEqual([7, 7, 7]);
     });
 
     it('stops headless browsers by default after artifact analysis publication', async () => {
