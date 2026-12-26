@@ -629,7 +629,7 @@ its own slices.
 
 ### The search for the best way, proposed
 
-Step 1 was started on 2026-12-26 at the maintainer's word. The later steps wait for its result. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
+Step 1 was started on 2026-12-26 at the maintainer's word. Step 2 is approved for when the bench can be trusted ("Start step 2 when the bench can be trusted", the same day). The orchestrating session checks the bench's report itself first. Steps 3 and 4 wait. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
 the baseline to beat, and "today's is good enough" is a possible answer. The runs so far cannot settle it:
 
 - **They stop at 30 pages**, with four rounds there.
