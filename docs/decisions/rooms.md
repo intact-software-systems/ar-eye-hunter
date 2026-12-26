@@ -190,11 +190,12 @@
 - Question: How can an event rotate opponents without splitting or exposing either gathering?
 - Options: Preassign permanent pairs, run a separate queue per side or constrain the existing court choice.
 - Decision: Keep one event queue. Opposing players request one seat each. Use each private claim's
-  side to fill the oldest compatible human vacancy by offer revision, breaking ties in court order.
+  side to fill the oldest compatible human vacancy by offer revision. When no opponent is
+  waiting, take the first empty court. One-seat computer tables need no opponent.
   Within one mutation, each opposing offer advances the logical revision to preserve queue order
   across simultaneous releases and expiries. The storage guard still uses the entry revision.
-  Then take the first empty court. One-seat computer tables need no opponent. Device transfer moves
-  the claim together with the offer. Ordinary events retain multi-player queue entries.
+  Device transfer moves the claim together with the offer. Ordinary events retain multi-player
+  queue entries.
 - Reason, as the tests show: Capacity alone seats the first two arrivals together even when both
   came from one gathering. Requiring one claim per queued player also prevents a bundled request
   from bypassing the order. Expiry, removal and requeue continue through the existing allocator.
