@@ -541,7 +541,10 @@ starting API-v1 at boot or by hand while that file exists.
 On the api role, `02-deploy-controller.sh` and `08-rollout-controller.sh` write one
 unit per replica the role lists, and disable, stop and delete every
 `rallar-api-v1*.service` the list no longer names, so a shorter replica list
-leaves no stray replica claiming AppInbox work from the shared store.
+leaves no stray replica claiming AppInbox work from the shared store. They remove
+`rallar-black-box-control.service` from an API host in the same way: the control
+server has a host of its own. `/etc/rallar/control-server.env` and
+`/var/lib/rallar-black-box-control` stay, because the api role still reads them.
 
 #### The configuration check
 
