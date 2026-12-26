@@ -205,3 +205,21 @@ C1 at 3 players has none longer than 1.2 s: there each `command` that gets throu
 room of 8 over `rtc` alone: 27 % of the healthy players' `live` to each other in time. Its cause is not proven. So the report splits every
 figure of the rows at 7 players by healthy and weak receiver and gives the sends that ended `superseded`. The retries of a waiting copy are
 not recorded in the series; the runner's copy for the extra rows records them.
+
+**H fails rule 4 in C7 as it is built.** This is the author's reading, before the independent review of the figures. The weak player's
+server path is silent from 30 s to 60 s of the bad time, and copies of its `command` that never arrived were:
+
+| Way | Seeds 1 to 5       | Of 900 |
+| --- | ------------------ | ------ |
+| A   | 7, 5, 4, 5, 3      | 24     |
+| H   | 14, 32, 14, 14, 32 | 106    |
+
+- All missing copies were sent in the silent half minute, and every one was told `failed` or `expired`. So the sender knows, but the promise is kept less often.
+- Under H a hold sends every attempt of a message to the server. The lost ones record 5 attempts and no change of path; under A
+  they record 6 attempts over both paths. The page notices the silent socket after 12 s in three runs and after 26 s in two, and those two lost most.
+- `live` in time is still higher over the whole bad time (61 to 67 %, against 22 to 35 %), but lower in the first 10 s of the silence (0 %, against 16 to 26 %).
+- No change follows yet. Two candidates to weigh when the series is complete, neither built nor measured: hold only `live`, or let
+  a held `command` whose attempt over the server got no receipt use the peer link for the next one.
+
+In C5, where no path is enough, both ways lose most of what the weak player sends: `command` copies missed are 378 of 900 under A and 398
+under H, with the difference going both ways between seeds. In the other finished rows with three players, neither way missed a `command` copy.
