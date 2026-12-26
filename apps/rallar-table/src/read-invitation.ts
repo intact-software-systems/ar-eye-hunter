@@ -115,7 +115,12 @@ function readGuestInvitation(kind: 'event' | 'party', link: string, base: URL) {
     return guestLink(kind, invitation, base) === link ? invitation : undefined;
 }
 
-function readLobbyFields(kind: 'event' | 'party' | 'event-transfer', link: string) {
+interface LobbyFields {
+    readonly lobby: GroupRef;
+    readonly invitationSecret: string | null;
+}
+
+function readLobbyFields(kind: 'event' | 'party' | 'event-transfer', link: string): LobbyFields | undefined {
     const marker = '#rallar-' + kind + '?';
     const fragment = URL.parse(link)?.hash;
     if (!fragment?.startsWith(marker)) {

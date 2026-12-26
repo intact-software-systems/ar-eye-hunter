@@ -11,6 +11,7 @@ import {
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import type { WelcomeProps } from './lobby.tsx';
+import type { GameNightChoices } from './pending-creation.ts';
 import {
     isNightGame,
     nightGames,
@@ -30,7 +31,7 @@ interface AdmissionForm {
     submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
 }
 
-function readHostChoices(form: FormData, displayName: string) {
+function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
     const match = gameNightNavigation.match;
     const game = match ? matchedNight.game : form.get('game');
     if (!isNightGame(game)) {
@@ -47,7 +48,7 @@ function readHostChoices(form: FormData, displayName: string) {
         : form.has('twoTables')
         ? 'double'
         : 'single';
-    return { match, game, displayName, layout, timed } as const;
+    return { match, game, displayName, layout, timed };
 }
 
 function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {
