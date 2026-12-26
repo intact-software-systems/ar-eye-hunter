@@ -168,7 +168,7 @@ function rollOutControl(context: TestContext, host: ServerHost, rollout: ServerR
         job: 'deploy',
         stepNames: rollout.stepNames,
         expressions: {
-            'inputs.commit || github.event.workflow_run.head_sha': rollout.commit,
+            'inputs.commit': rollout.commit,
             'secrets.HETZNER_CONTROL_SSH_PRIVATE_KEY': rollout.privateKey ?? privateKey,
             'secrets.HETZNER_CONTROL_KNOWN_HOSTS': 'control.rallar.intactss.com ssh-ed25519 fixture',
             'runner.temp': host.environment.RUNNER_TEMP

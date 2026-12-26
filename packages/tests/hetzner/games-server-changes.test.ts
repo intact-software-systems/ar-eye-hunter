@@ -9,18 +9,13 @@ import type { TestContext } from 'vitest';
 import { runOwnedTestProcess } from './owned-test-process.ts';
 import { runWorkflowSteps } from './run-workflow-steps.ts';
 
-interface ServerWorkflow {
+interface GamesWorkflow {
     readonly on: {
         readonly workflow_dispatch: { readonly inputs: Readonly<Record<string, object>>; };
-        /** Absent for a workflow that another one calls. */
-        readonly workflow_run?: object;
     };
     readonly concurrency: object;
-    readonly env: Readonly<Record<string, string>>;
-    readonly jobs: {
-        readonly changes: { readonly if: string; };
-        readonly deploy: { readonly needs: string; readonly if: string; };
-    };
+    readonly env: { readonly GAMES_SERVER_PATHS: string; };
+    readonly jobs: { readonly deploy: { readonly needs: string; readonly if: string; }; };
 }
 
 interface MainHistory {
@@ -41,7 +36,7 @@ const serverFile = 'packages/shared/resilience/either.ts';
 const pageFile = 'apps/relic-hunters-v1/src/app.tsx';
 
 async function createMainHistory(context: TestContext): Promise<MainHistory> {
-    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-server-changes-'));
+    const directory = await mkdtemp(path.join(tmpdir(), 'rallar-games-changes-'));
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const source = path.join(directory, 'source');
     await mkdir(source);
@@ -52,7 +47,6 @@ async function createMainHistory(context: TestContext): Promise<MainHistory> {
 case "\${!#}" in
 https://relic.rallar.intactss.com/api/time) build="$RELIC_BUILD" ;;
 https://ar-eye.rallar.intactss.com/api/time) build="$AR_EYE_BUILD" ;;
-https://control.rallar.intactss.com/health) build="$CONTROL_BUILD" ;;
 esac
 [[ "$build" != unreachable ]] || exit 22
 [[ "$build" == unstated ]] && echo '{"build":null}' || printf '{"build":{"id":"%s"}}' "$build"
@@ -86,59 +80,35 @@ esac
     return { directory, commit, checkOut };
 }
 
-interface ServerUpdate {
-    readonly workflow: string;
-    /** The expression the workflow takes the commit from. */
-    readonly commitExpression: string;
-    readonly deployed: string;
-    readonly builds: Readonly<Record<string, string>>;
-}
-
 /** Runs the workflow's own decision and returns whether it asks for a rollout, with the summary it wrote. */
-async function readServerDecision(
+async function readDecision(
     context: TestContext,
     history: MainHistory,
-    update: ServerUpdate
+    deployed: string,
+    running: RunningBuilds
 ): Promise<{ readonly outputs: string; readonly summary: string; }> {
     const at = (name: string) => path.join(history.directory, name);
-    await history.checkOut(update.deployed);
+    await history.checkOut(deployed);
     await writeFile(at('outputs'), '');
     await writeFile(at('summary'), '');
     await runWorkflowSteps(context, {
-        workflow: update.workflow,
+        workflow: 'deploy-hetzner-games.yml',
         job: 'changes',
-        expressions: { [update.commitExpression]: update.deployed },
+        expressions: { 'inputs.commit': deployed },
         cwd: at('source'),
         environment: {
             PATH: `${at('bin')}:${process.env.PATH}`,
             GITHUB_OUTPUT: at('outputs'),
             GITHUB_STEP_SUMMARY: at('summary'),
-            ...update.builds
+            RELIC_BUILD: running.relic,
+            AR_EYE_BUILD: running.arEye
         }
     });
     return { outputs: await readFile(at('outputs'), 'utf8'), summary: await readFile(at('summary'), 'utf8') };
 }
 
-function readDecision(context: TestContext, history: MainHistory, deployed: string, running: RunningBuilds) {
-    return readServerDecision(context, history, {
-        workflow: 'deploy-hetzner-games.yml',
-        commitExpression: 'inputs.commit',
-        deployed,
-        builds: { RELIC_BUILD: running.relic, AR_EYE_BUILD: running.arEye }
-    });
-}
-
-function readControlDecision(context: TestContext, history: MainHistory, deployed: string, running: string) {
-    return readServerDecision(context, history, {
-        workflow: 'deploy-hetzner-control.yml',
-        commitExpression: 'github.event.workflow_run.head_sha',
-        deployed,
-        builds: { CONTROL_BUILD: running }
-    });
-}
-
-async function readServerWorkflow(name: string): Promise<ServerWorkflow> {
-    return load(await readFile(path.join(repoRoot, '.github/workflows', name), 'utf8')) as ServerWorkflow;
+async function readGamesWorkflow(): Promise<GamesWorkflow> {
+    return load(await readFile(path.join(repoRoot, '.github/workflows/deploy-hetzner-games.yml'), 'utf8')) as GamesWorkflow;
 }
 
 describe('the automatic update of the games server', () => {
@@ -168,7 +138,7 @@ describe('the automatic update of the games server', () => {
 
             const decision = await readDecision(context, history, deployed, { relic: running, arEye: running });
             expect(decision.outputs).toBe('run_rollout=false\n');
-            expect(decision.summary).toContain('No code the server runs changed');
+            expect(decision.summary).toContain('No code the game servers run changed');
         }
     );
 
@@ -200,7 +170,7 @@ describe('the automatic update of the games server', () => {
     });
 
     it('decides only for an automatic update; a run started by hand always rolls out and is never dropped from the queue', async () => {
-        const workflow = await readServerWorkflow('deploy-hetzner-games.yml');
+        const workflow = await readGamesWorkflow();
 
         expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(['commit']);
         expect(workflow.jobs.deploy.needs).toBe('changes');
@@ -209,60 +179,9 @@ describe('the automatic update of the games server', () => {
         );
         expect(workflow.concurrency).toEqual({ group: 'hetzner-games-deploy', 'cancel-in-progress': false, queue: 'max' });
     });
-});
 
-describe('the automatic update of the control server', () => {
-    it.for([
-        { name: 'its own code', file: 'apps/rallar-black-box-control-server/src/main.ts', expected: 'true' },
-        { name: 'the recipe schema', file: 'packages/shared-test/rallar-bb-test/schema/a.ts', expected: 'true' },
-        { name: 'a page', file: pageFile, expected: 'false' }
-    ])('asks for a rollout: $expected, when $name changed', async ({ file, expected }, context) => {
-        const history = await createMainHistory(context);
-        const running = await history.commit(serverFile);
-        const deployed = await history.commit(file);
-
-        expect((await readControlDecision(context, history, deployed, running)).outputs).toBe(`run_rollout=${expected}\n`);
-    });
-
-    it('never takes the server back to an older commit', async (context) => {
-        const history = await createMainHistory(context);
-        const deployed = await history.commit(serverFile);
-        const newer = await history.commit(serverFile);
-
-        expect((await readControlDecision(context, history, deployed, newer)).outputs).toBe('run_rollout=false\n');
-    });
-
-    it('follows a green deployment of a merge, only while it is switched on; a run started by hand always rolls out', async () => {
-        const workflow = await readServerWorkflow('deploy-hetzner-control.yml');
-
-        expect(workflow.on.workflow_run).toEqual({ workflows: ['Deploy Web + API'], types: ['completed'], branches: ['main'] });
-        expect(workflow.jobs.changes.if.replace(/\s+/g, ' ')).toBe(
-            '${{ github.event_name == \'workflow_run\' && vars.CONTROL_SERVER_AUTOMATIC_UPDATE == \'on\' && ' +
-                'github.event.workflow_run.conclusion == \'success\' && github.event.workflow_run.event == \'push\' }}'
-        );
-        expect(workflow.jobs.deploy.needs).toBe('changes');
-        expect(workflow.jobs.deploy.if).toBe(
-            '${{ !cancelled() && (github.event_name == \'workflow_dispatch\' || needs.changes.outputs.run_rollout == \'true\') }}'
-        );
-    });
-});
-
-describe('the code an automatic update looks at', () => {
-    it.for([
-        {
-            workflow: 'deploy-hetzner-games.yml',
-            variable: 'GAMES_SERVER_PATHS',
-            entryPoints: ['apps/relic-hunter-server-v1/src/main.ts', 'apps/ar-eye-hunter-server-v1/src/main.ts'],
-            leastFiles: 1_000
-        },
-        {
-            workflow: 'deploy-hetzner-control.yml',
-            variable: 'CONTROL_SERVER_PATHS',
-            entryPoints: ['apps/rallar-black-box-control-server/src/main.ts'],
-            leastFiles: 200
-        }
-    ])('counts every source file the servers of $workflow load', async ({ workflow, variable, entryPoints, leastFiles }, context) => {
-        const paths = (await readServerWorkflow(workflow)).env[variable]!.trim().split('\n');
+    it('counts every source file the two game servers load as their code', async (context) => {
+        const paths = (await readGamesWorkflow()).env.GAMES_SERVER_PATHS.trim().split('\n');
         const { stdout } = await runOwnedTestProcess(context, {
             executable: 'git',
             args: ['ls-files', '--', ...paths],
@@ -271,7 +190,7 @@ describe('the code an automatic update looks at', () => {
         const counted = new Set(stdout.trim().split('\n'));
         const { metafile } = buildSync({
             absWorkingDir: repoRoot,
-            entryPoints,
+            entryPoints: ['apps/relic-hunter-server-v1/src/main.ts', 'apps/ar-eye-hunter-server-v1/src/main.ts'],
             outdir: 'unwritten',
             bundle: true,
             platform: 'node',
@@ -284,7 +203,7 @@ describe('the code an automatic update looks at', () => {
         });
         const loaded = Object.keys(metafile.inputs).filter((file) => !file.includes('node_modules/'));
 
-        expect(loaded.length).toBeGreaterThan(leastFiles);
+        expect(loaded.length).toBeGreaterThan(1_000);
         expect(loaded.filter((file) => !counted.has(file))).toEqual([]);
     }, 30_000);
 });

@@ -1368,15 +1368,6 @@ mv control-snapshot.json control-snapshot.json.newer
 cp -p control-snapshot.json.before-<UTC time> control-snapshot.json
 ```
 
-### Its automatic update, off for now
-
-With the repository variable `CONTROL_SERVER_AUTOMATIC_UPDATE` set to `on`, this
-workflow also starts after each green **Deploy Web + API** run of a merge. It
-then does what "The automatic update" says of the games server: nothing when no
-code the server runs changed, or when the server states a newer commit. Without
-the variable, or with any other value, such a run ends with both jobs skipped.
-Switch it off before going back by hand.
-
 ### Setting the control key up once
 
 Follow "Setting the games key up once" above, with these differences:
