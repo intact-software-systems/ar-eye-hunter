@@ -492,6 +492,10 @@ or join later while the invitation is active. A private gathering name stays wit
 A matched lobby admits people through these choices and lets an existing guest move their place
 to another device. A general link or a nearby listing cannot admit extra players.
 
+Choose **Play next** individually. On a two-seat table your opponent comes from the other
+gathering. If both tables need someone from their side, the oldest waiting player gets the next
+opponent. Moving your place to another device keeps your side and your remaining seat time.
+
 ## Friends and invitations
 
 AR Eye and Relic share an account-wide friend list. Enter an exact username to send a request;

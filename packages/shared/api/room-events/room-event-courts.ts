@@ -1,109 +1,188 @@
+import { requirePositiveInteger } from '../exact-object-decoding.ts';
+import { opposingSides, resolveOpposingCourt } from './opposing-courts.ts';
 import { withoutEventAlerts } from './room-event-alerts.ts';
 import { clearEventHandover } from './room-event-handover.ts';
 import type { RoomEvent } from './room-event.ts';
-import { requirePositiveInteger } from '../exact-object-decoding.ts';
 
-export function assertCourtCapacity(capacity: number): void {
+export function assertCourtCapacity(capacity: unknown): asserts capacity is number {
     requirePositiveInteger(capacity, 'Court capacity');
-    if (capacity === Number.MAX_SAFE_INTEGER) throw new TypeError('Court capacity must leave space for its administrative membership.');
+    if (capacity === Number.MAX_SAFE_INTEGER) {
+        throw new TypeError('Court capacity must leave space for its administrative membership.');
+    }
 }
 
 export function playerOffer(event: RoomEvent, principalId: string): RoomEvent.Offer | null {
     for (const court of event.courts) {
-        const seat = court.seats.find(candidate => candidate.principalId === principalId);
-        if (seat) return { groupId: court.groupId, occurrence: court.occurrence, partyId: seat.partyId, offerRevision: seat.offerRevision, deadline: seat.deadline };
+        const seat = court.seats.find((candidate) => candidate.principalId === principalId);
+        if (seat) {
+            return {
+                groupId: court.groupId,
+                occurrence: court.occurrence,
+                partyId: seat.partyId,
+                offerRevision: seat.offerRevision,
+                deadline: seat.deadline
+            };
+        }
     }
     return null;
 }
 
 /** A late expiry worker cannot make an elapsed seat claimable in the private read model. */
-export function projectPlayerOffers(event: RoomEvent, principalId: string, now?: number): Pick<RoomEvent.View, 'offer' | 'lastExpiredOffer'> {
+export function projectPlayerOffers(
+    event: RoomEvent,
+    principalId: string,
+    now?: number
+): Pick<RoomEvent.View, 'offer' | 'lastExpiredOffer'> {
     const offer = playerOffer(event, principalId);
     if (offer && offer.deadline !== null && now !== undefined && now >= offer.deadline) {
         return { offer: null, lastExpiredOffer: { ...offer, deadline: offer.deadline } };
     }
-    return { offer, lastExpiredOffer: event.expiredOffers?.find(entry => entry.principalId === principalId)?.offer ?? null };
+    return {
+        offer,
+        lastExpiredOffer: event.expiredOffers?.find((entry) => entry.principalId === principalId)?.offer ?? null
+    };
 }
 
 /** Queue order is the order of final consent, including when two commands share a clock reading. */
 export function offerCourts(event: RoomEvent, now: number): RoomEvent {
+    if (!event.queue.length) {
+        return event;
+    }
     const queue: RoomEvent.Party[] = [];
     const courts = [...event.courts];
+    const sides = opposingSides(event);
     for (const party of event.queue) {
-        const court = courts.find(candidate => candidate.capacity - candidate.seats.length >= party.players.length);
-        if (!court) { queue.push(party); continue; }
+        const court = sides
+            ? resolveOpposingCourt(courts, party, sides)
+            : courts.find((candidate) => candidate.capacity - candidate.seats.length >= party.players.length);
+        if (!court) {
+            queue.push(party);
+            continue;
+        }
         const deadline = now + Math.min(event.claimWindowMs, event.closesAt - now);
-        const places = party.players.map(principalId => ({ principalId, partyId: party.id, offerRevision: event.revision + 1, deadline }));
+        const places = party.players.map((principalId) => ({
+            principalId,
+            partyId: party.id,
+            offerRevision: event.revision + 1,
+            deadline
+        }));
         courts[courts.indexOf(court)] = { ...court, seats: [...court.seats, ...places] };
     }
     return queue.length === event.queue.length ? event : { ...event, courts, queue };
 }
 
 export function forgetExpiredOffers(event: RoomEvent, principals: readonly string[]): RoomEvent {
-    if (!event.expiredOffers) return event;
+    if (!event.expiredOffers) {
+        return event;
+    }
     const { expiredOffers, ...rest } = event;
-    const retained = expiredOffers.filter(entry => !principals.includes(entry.principalId));
-    return retained.length === expiredOffers.length ? event : retained.length ? { ...rest, expiredOffers: retained } : rest;
+    const retained = expiredOffers.filter((entry) => !principals.includes(entry.principalId));
+    return retained.length === expiredOffers.length
+        ? event
+        : retained.length
+        ? { ...rest, expiredOffers: retained }
+        : rest;
 }
 
 export function settleOffers(event: RoomEvent, now: number): RoomEvent {
-    if (event.closed) return event;
-    if (event.closesAt <= now) return closeEvent(event);
-    const expired = new Map(event.expiredOffers?.map(entry => [entry.principalId, entry]));
-    const courts = event.courts.map(court => {
-        const seats = court.seats.filter(seat => {
-            if (seat.deadline === null || seat.deadline > now) return true;
-            expired.set(seat.principalId, { principalId: seat.principalId, offer: { groupId: court.groupId, occurrence: court.occurrence,
-                partyId: seat.partyId, offerRevision: seat.offerRevision, deadline: seat.deadline } });
+    if (event.closed) {
+        return event;
+    }
+    if (event.closesAt <= now) {
+        return closeEvent(event);
+    }
+    const expired = new Map(event.expiredOffers?.map((entry) => [entry.principalId, entry]));
+    const courts = event.courts.map((court) => {
+        const seats = court.seats.filter((seat) => {
+            if (seat.deadline === null || seat.deadline > now) {
+                return true;
+            }
+            expired.set(seat.principalId, {
+                principalId: seat.principalId,
+                offer: {
+                    groupId: court.groupId,
+                    occurrence: court.occurrence,
+                    partyId: seat.partyId,
+                    offerRevision: seat.offerRevision,
+                    deadline: seat.deadline
+                }
+            });
             return false;
         });
         return afterSeatRemoval(court, seats);
     });
     return courts.some((court, i) => court !== event.courts[i])
-        ? offerCourts({ ...event, expiredOffers: [...expired.values()], courts }, now) : event;
+        ? offerCourts({ ...event, expiredOffers: [...expired.values()], courts }, now)
+        : event;
 }
 
 export function removeCourtPlayer(court: RoomEvent.Court, principalId: string): RoomEvent.Court {
-    return afterSeatRemoval(court, court.seats.filter(seat => seat.principalId !== principalId));
+    return afterSeatRemoval(court, court.seats.filter((seat) => seat.principalId !== principalId));
 }
 
 function afterSeatRemoval(court: RoomEvent.Court, seats: readonly RoomEvent.Seat[]): RoomEvent.Court {
-    if (seats.length === court.seats.length) return court;
+    if (seats.length === court.seats.length) {
+        return court;
+    }
     // A surviving reservation remains valid. An emptied court starts a new occurrence before allocating again.
     return { ...court, seats, occurrence: seats.length ? court.occurrence : court.occurrence + 1 };
 }
 
 export function closeEvent(event: RoomEvent): RoomEvent {
     const { expiredOffers, ...closing } = event;
-    return { ...withoutEventAlerts(clearEventHandover(closing), () => true), closed: true, proposals: [], queue: [], courts: event.courts.map(court => ({ ...court, seats: [] })) };
+    return {
+        ...withoutEventAlerts(clearEventHandover(closing), () => true),
+        closed: true,
+        proposals: [],
+        queue: [],
+        courts: event.courts.map((court) => ({ ...court, seats: [] }))
+    };
 }
 
-export function changeCourt(event: RoomEvent, command: Extract<RoomEvent.Command, {groupId: string}>, player: string): RoomEvent {
-    const court = event.courts.find(candidate => candidate.groupId === command.groupId);
-    if (!court || court.occurrence !== command.occurrence) throw new TypeError('Court occurrence has changed.');
+export function changeCourt(
+    event: RoomEvent,
+    command: Extract<RoomEvent.Command, { groupId: string; }>,
+    player: string
+): RoomEvent {
+    const court = event.courts.find((candidate) => candidate.groupId === command.groupId);
+    if (!court || court.occurrence !== command.occurrence) {
+        throw new TypeError('Court occurrence has changed.');
+    }
     let next = court;
     let queue = event.queue;
     if (command.action === 'release') {
         next = { ...court, occurrence: court.occurrence + 1, seats: [] };
-        if (command.requeue) queue = [...queue, ...returningParties(court)];
-    } else {
-        const seat = court.seats.find(candidate => candidate.principalId === player && candidate.partyId === command.partyId && candidate.offerRevision === command.offerRevision);
-        if (!seat || seat.deadline === null) throw new TypeError('No matching court offer.');
+        if (command.requeue) {
+            queue = [...queue, ...returningParties(court)];
+        }
+    }
+    else {
+        const seat = court.seats.find((candidate) =>
+            candidate.principalId === player && candidate.partyId === command.partyId &&
+            candidate.offerRevision === command.offerRevision
+        );
+        if (!seat || seat.deadline === null) {
+            throw new TypeError('No matching court offer.');
+        }
         next = command.action === 'claim'
-            ? { ...court, seats: court.seats.map(current => current === seat ? { ...seat, deadline: null } : current) }
+            ? {
+                ...court,
+                seats: court.seats.map((current) => current === seat ? { ...seat, deadline: null } : current)
+            }
             : removeCourtPlayer(court, player);
     }
-    return { ...event, queue, courts: event.courts.map(current => current === court ? next : current) };
+    return { ...event, queue, courts: event.courts.map((current) => current === court ? next : current) };
 }
 
 function returningParties(court: RoomEvent.Court): RoomEvent.Party[] {
     const groups = new Map<string, string[]>();
     for (const seat of court.seats) {
-        if (seat.deadline !== null) continue;
+        if (seat.deadline !== null) {
+            continue;
+        }
         const party = groups.get(seat.partyId) ?? [];
         party.push(seat.principalId);
         groups.set(seat.partyId, party);
     }
     return Array.from(groups, ([id, players]) => ({ id, players }));
 }
-

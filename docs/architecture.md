@@ -282,6 +282,11 @@ lobby, courts and settlement. `EventInvitations` handles recipient acceptance an
 claims. The host has one place. Generic invitations and nearby access remain unavailable even if
 the organizer changes. A transferring player uses the lobby reference and a separate transfer code.
 
+[RM9](decisions/rooms.md#rm9) keeps the event queue in final consent order. For an opposing
+event each player requests one seat. The allocator reads the side from the private claim and
+prefers the oldest compatible waiting opponent, then the first empty court. A move to another
+device replaces the player on the same claim. The game never needs the source room to seat a player.
+
 The server records committed `matchmaking-outcome` timings by format. Wait is per selected
 unit. Search and confirmation expiry are separate. For rotating events, `hosted` measures
 proposal to lobby creation and `started` measures creation to recipient acceptance. For fixed
