@@ -10165,7 +10165,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1201
 
 - Date: 2026-12-23
-- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
+- Status: In force; widened by D1375. Not the maintainer's own answer: decided under delegation, and open to being
   overturned by the maintainer.
 - Question, as the working session put it to the coordinating session: "When a host loses connection
   just after confirming a moment the other player never saw confirmed, whose ending counts?"
@@ -16532,8 +16532,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1375
 
 - Date: 2026-12-26
-- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being overturned by the
-  maintainer.
+- Status: In force. How far a returning player goes back is the maintainer's answer; the rest was decided under
+  delegation and is open to being overturned by the maintainer.
 - In short: in Grumpy Town every present player must confirm each state of a match before it counts, so one page that
   keeps refusing stops everybody. Two things now end that. A host that knows less than the others is shown what they
   confirmed, and goes on from there. A page that still agrees with nobody after 4.5 s gives way and follows the host.
@@ -16542,11 +16542,18 @@ Card G, a dead tab's message, asked on its own after the six:
     host.
   - "Away" is "never read from a gap in messages": the 4.5 s are such a gap. It is safe here because the host is shown
     this page's state during that time, so the page rarely gives way to a host that knows less.
+  - It widens D1201, by which a returning host gives up at most 4.5 s of play, and only for a round that has ended: after
+    4.5 s of waiting any returning player gives up what it has after the host's moment, in a running round too.
   - It ends D1376's "Open defect", the quick reload named there, and the causes counted there.
 - Question: D1376 left 22 of 600 random sequences in which the players never agreed again, for five different causes. Is
   each cause repaired by its own rule, or is there one way out?
 - Decision: the coordinating session, 2026-12-25: "ONE bounded way out", which players do not notice and which drops no
   round that would have gone on.
+- Question to the maintainer: a returning player can have confirmed more of the round than the one the others go on from.
+  It refuses to go back, so everybody stays paused. Options, with the figures below: "A", after 4.5 s of waiting it
+  follows the host to its moment of the round, running or ended, and loses what came after it, in rare cases nearly a
+  whole round; "A2", the same but by at most 4.5 s of play, so that the large case stays stuck until a reload.
+- Decision: the maintainer, 2026-12-26, relayed by the coordinating session: "A: Nobody stays stuck".
 - As built:
   - A page that does not agree with the host sends it the last state it knows to be confirmed, about once a second, until
     they agree (message `show`).
@@ -16554,7 +16561,8 @@ Card G, a dead tab's message, asked on its own after the six:
     than its own: a later appointment first, then a higher message number. If two players show different states, the later
     one wins, whichever arrives first. Two different states with the same number cannot come from unchanged pages; there
     the first stays.
-  - A page that has waited 4.5 s for an agreement follows the host as if it had been away. Only time in which it can hear
+  - A page that has waited 4.5 s for an agreement follows the host as if it had been away, and to an earlier moment of the
+    same round as well. A round that had already finished on its screen can become "Round interrupted" this way. Only time in which it can hear
     that host counts; a new host, or a host that turns to another match, starts the 4.5 s once more. It is the time after
     which the game already shows "Connection paused".
   - Message numbers start from the clock, so they keep rising when a page is loaded again. Dropworks did this already; its
@@ -16570,17 +16578,16 @@ Card G, a dead tab's message, asked on its own after the six:
 - Measured in a simulated town, sequences of random outages, returns, reloads and new rounds; "fails" is not all playing
   together four minutes after everyone is back. The first set shaped the repair, the others were drawn afterwards:
 
-  | 600 sequences each                       | With D1376 | As built |
-  | ---------------------------------------- | ---------- | -------- |
-  | The set of D1376                         | 22         | 0        |
-  | Fresh set                                | 25         | 1        |
-  | Second fresh set                         | 21         | 1        |
-  | Fresh set in which everybody may be away | 24         | 1        |
+  | 600 sequences each                       | With D1376 | Without A | As built |
+  | ---------------------------------------- | ---------- | --------- | -------- |
+  | The set of D1376                         | 22         | 0         | 0        |
+  | Fresh set                                | 25         | 1         | 0        |
+  | Second fresh set                         | 21         | 1         | 0        |
+  | Fresh set in which everybody may be away | 24         | 1         | 0        |
 
-  In the three that are left, a returning player had confirmed a slightly later moment of the same round than the one the
-  others went on from (0.2, 0.2 and 1.0 s of play), and refuses to go back. The same happens when the first player back
-  has ended the round alone; that was seen in Chromium too (one run). Whether such a player gives way is with the
-  maintainer.
+  In the three that failed without A the returning player was ahead by 0.2, 0.2 and 1.0 s of play. A2 also ended all three,
+  but not the case in which the first player back has ended the round alone and another returns with more of it.
+  @@EVERYBODY@@
 - Measured in the same town, rounds of three players nobody is missing from, with a disturbed network or late timers,
   three runs each, watched for up to 600 s. None was left, restarted or set back, and no host took over a state:
 

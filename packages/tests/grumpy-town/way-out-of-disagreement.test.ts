@@ -146,6 +146,21 @@ describe('a host whose page is loaded again', () => {
     });
 });
 
+describe('a player who returns with more of the round than the host has', () => {
+    it('accepts the end that the first player back gave the round alone, after everybody was away', async () => {
+        const { town } = await openRound(['zoe', 'bob', 'carol']);
+        town.cutOff('bob', 'closed');
+        await town.pass(18_000);
+        town.cutOff('zoe', 'closed');
+        town.cutOff('carol', 'closed');
+        await town.pass(15_000);
+        town.bringBack('bob');
+        await town.until('bob ended it alone', () => town.view('bob').match?.phase === 'interrupted', 60_000);
+        town.bringBack('carol');
+        await town.until('both see it ended', () => town.view('carol').match?.phase === 'interrupted', 30_000);
+    });
+});
+
 describe('a round nobody is missing from', () => {
     it.each([{ delaysMs: [30] }, { delaysMs: [200, 1_500, 400, 900, 60] }, { delaysMs: [2_000] }])(
         'never takes the way out when messages take $delaysMs ms in turn',

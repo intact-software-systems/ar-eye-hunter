@@ -114,6 +114,25 @@ describe('a player without an agreement', () => {
         expect(guest.propose(otherMatch, 'carol-session').right).toBe(true);
     });
 
+    it.each([{ phase: 'playing' as const }, { phase: 'interrupted' as const }])(
+        'goes back to an earlier moment of its round, $phase, only after that time',
+        ({ phase }) => {
+            const guest = openWaitingGuest();
+            const ahead = confirmed.state.tick;
+            const earlier: TownCheckpoint = {
+                ...toPlayingAt(2, 9),
+                state: { ...toPlayingAt(2, 1).state, tick: ahead - 40, phase }
+            };
+            guest.observeWait(10_000);
+            guest.observeWait(14_499);
+            guest.propose(earlier, 'carol-session');
+            expect(guest.getState().pending?.checkpoint.state.phase).toBe(undefined);
+            guest.observeWait(14_500);
+            confirm(guest, earlier);
+            expect(guest.getState().committed?.state).toMatchObject({ matchId: 'round', phase, tick: ahead - 40 });
+        }
+    );
+
     it('gives another host its own 4.5 s', () => {
         const guest = openWaitingGuest();
         guest.observeWait(10_000);

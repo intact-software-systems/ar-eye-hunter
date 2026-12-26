@@ -197,7 +197,9 @@ a lobby and watches a round that is already running, while the others pause for 
 host and a returning guest (D1376). It also joins the lobby of a new host that never saw the round start confirmed (D1210).
 If a host is behind the others, because it came back just before it was appointed or its page was loaded again, a player
 who stayed shows it the last state the others confirmed and the round goes on from there. A page that has agreed with
-nobody for 4.5 seconds under a present host follows that host as if it had been away (D1375). The host believes a present
+nobody for 4.5 seconds under a present host follows that host as if it had been away, also back to an earlier moment of
+the same round, running or ended. It then loses the points it had after that moment, in rare cases those of nearly a
+whole round, so that nobody stays stuck (D1375). The host believes a present
 player: nothing proves that a shown state was confirmed by all, so a changed page could move or stop the round of a host
 on which the others have not agreed yet.
 An old host can return as an observer after two survivors appoint a replacement;

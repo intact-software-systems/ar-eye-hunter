@@ -38,6 +38,10 @@ export function validateCheckpointProposal(proposal: CheckpointProposal): Either
         return Either.ofLeft('Checkpoint sequence must advance within the appointment.');
     }
     const confirmed = state.recoveryCheckpoint ?? state.committed;
+    // Nobody stays stuck: this player gives up what it confirmed after the host's moment, however much that is (D1375).
+    if (confirmed && state.waitedInVain && isLaterCheckpoint(checkpoint, confirmed)) {
+        return Either.ofRight(true);
+    }
     if (
         confirmed && catchingUp && checkpoint.epoch > confirmed.epoch &&
         isEndingOfConfirmedRound(confirmed.state, checkpoint.state)

@@ -50,6 +50,8 @@ export namespace TownMatchCheckpoints {
          * waited in vain for an agreement under the present host.
          */
         readonly returning: boolean;
+        /** This player agreed with nobody for too long under the present host, and now goes on wherever that host is. */
+        readonly waitedInVain: boolean;
     }
 }
 
@@ -90,6 +92,7 @@ export class TownMatchCheckpoints {
             recoveryCheckpoint: this.recoveryCheckpoint,
             retainedProposals: this.retainedProposals,
             catchingUp: (this.resynchronizing || this.lostTouch) && this.localSessionId !== this.authority.sessionId,
+            waitedInVain: this.wait.inVain && this.localSessionId !== this.authority.sessionId,
             returning: this.lostTouch && this.localSessionId !== this.authority.sessionId,
             recovered: this.recoveryCommitWitness && recoveryMembers.length >= 2 &&
                 recoveryMembers.some((member) => member.sessionId === this.authority.sessionId) &&
