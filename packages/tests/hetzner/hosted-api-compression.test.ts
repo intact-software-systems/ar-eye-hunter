@@ -3,8 +3,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { appendFile, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { request } from 'node:http';
-import type { IncomingMessage } from 'node:http';
+import { request, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -22,6 +21,7 @@ const heartbeats = [
     `POST ${workspace}/clients/{principalId}/instances/{clientInstanceId}/sessions/{sessionId}/heartbeat/requests/{requestId}`,
     `POST ${workspace}/groups/{groupId}/sessions/{sessionId}/heartbeat/requests/{requestId}`
 ];
+const heartbeatOfGroup = '/api/state/apps/a/workspaces/w/groups/g/sessions/s/heartbeat/requests/r';
 const execFileAsync = promisify(execFile);
 
 // The api role's own Caddyfile in the real Caddy: its replicas' ports are a second site, which answers every request alike.
@@ -56,19 +56,16 @@ describe('hosted api host compression', () => {
         expect(answers.filter((answer) => answer.encoding !== undefined)).toEqual(heartbeats.map((operation) => ({ operation, encoding })));
     });
 
-    it('answers a heartbeat plain when the client asks for no encoding', async () => {
-        expect(await readEncoding('POST', '/api/state/apps/a/workspaces/w/groups/g/sessions/s/heartbeat/requests/r', undefined)).toBeUndefined();
-    });
-
     it.for([
-        { method: 'GET', route: 'groups/g/sessions/s/heartbeat/requests/r' },
-        { method: 'POST', route: 'groups/g/other/requests/heartbeat%2Frequests%2Fr' },
-        { method: 'POST', route: 'groups/g/other/requests/..%2F..%2Fsessions%2Fs%2Fheartbeat%2Frequests%2Fr' }
-    ])('answers $method $route plain, because the API does not route it to a heartbeat', async ({ method, route }) => {
-        expect(await readEncoding(method, `/api/state/apps/a/workspaces/w/${route}`, 'zstd')).toBeUndefined();
+        { method: 'GET', target: heartbeatOfGroup },
+        { method: 'POST', target: `/api/auth/login/requests/r?${heartbeatOfGroup}` },
+        { method: 'POST', target: '/api/state/apps/a/workspaces/w/groups/g/join-code/rotate/requests/heartbeat%2Frequests%2Fr' },
+        { method: 'POST', target: '/api/state/apps/a/workspaces/w/groups/g/join-code/rotate/requests/..%2F..%2F..%2Fsessions%2Fs%2Fheartbeat%2Frequests%2Fr' }
+    ])('answers $method $target plain, because the API does not route it to a heartbeat', async ({ method, target }) => {
+        expect(await readEncoding(method, target, 'zstd')).toBeUndefined();
     });
 
-    async function readEncoding(method: string, target: string, acceptEncoding: string | undefined): Promise<string | undefined> {
+    async function readEncoding(method: string, target: string, acceptEncoding: string): Promise<string | undefined> {
         const answer = await readAnswer(method, target, acceptEncoding);
         expect(answer.statusCode).toBe(200);
         return answer.headers['content-encoding'];

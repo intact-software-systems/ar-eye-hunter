@@ -235,9 +235,10 @@ remove_leftover_rallar_control_server_unit() {
 }
 
 # Writes the role's Caddyfile: each server only serves the hosts its role owns.
-# The api host compresses only the answers to the client and group session heartbeats, which it finds by {uri}: the path
-# as the API routes it, in which an encoded slash is still encoded. An answer to any other request is compressed only
-# once it is added here, and one that holds a credential must not be: its compressed size can reveal the credential (BREACH).
+# The api host compresses only the answers to the client and group session heartbeats, which it finds by {uri}: the
+# request target as Caddy forwards it, with encoded slashes still encoded and the query included. So the expression needs
+# its ^ and excludes ?, or a query could make another answer match. An answer to any other request is compressed only
+# once it is added here, and one that gives access must not be: its compressed size can reveal the credential (BREACH).
 write_rallar_role_caddyfile() {
 	local caddyfile caddy_dir tmp_file spa_origin
 	caddyfile="${RALLAR_CADDYFILE:-/etc/caddy/Caddyfile}"
