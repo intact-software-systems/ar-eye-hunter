@@ -123,13 +123,13 @@ describe('materializing a hosted manifest of several rooms', () => {
         expect(materialized.metadata.furtherRooms).toEqual(roomIds.slice(1));
     });
 
-    it('refuses a recipe in no declared room, naming the recipe and what it holds instead of the closest room', async () => {
+    it('refuses a recipe in no declared room, naming the recipe, the room it is compared with and what it holds instead', async () => {
         const [publisher, , ...others] = AUTHORED_MANIFEST.recipes;
         const stray = { recipeId: 'stray', recipe: { commands: [{ kind: 'configure', config: { roomId: 'stray-room' } }] } };
 
         await expectRefused({ ...AUTHORED_MANIFEST, recipes: [publisher, stray, ...others] }, [
             '$.recipes[1] is in none of the declared rooms ' +
-            '"template-room", "template-room-2", "template-room-3", "template-room-4", "template-room-5"; the closest is "template-room"',
+            '"template-room", "template-room-2", "template-room-3", "template-room-4", "template-room-5"; compared with "template-room"',
             '$.recipes[1].recipe.commands[0].config.roomId is "stray-room"; expected "template-room"'
         ]);
     });
@@ -146,7 +146,7 @@ describe('materializing a hosted manifest of several rooms', () => {
 
         await expectRefused({ ...AUTHORED_MANIFEST, recipes: [...AUTHORED_MANIFEST.recipes, mixed] }, [
             '$.recipes[6] is in none of the declared rooms ' +
-            '"template-room", "template-room-2", "template-room-3", "template-room-4", "template-room-5"; the closest is "template-room-3"',
+            '"template-room", "template-room-2", "template-room-3", "template-room-4", "template-room-5"; compared with "template-room-3"',
             '$.recipes[6].recipe.commands[0].config.roomId is "template-room-2"; expected "template-room-3"'
         ]);
     });

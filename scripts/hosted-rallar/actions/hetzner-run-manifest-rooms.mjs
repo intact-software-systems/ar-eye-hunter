@@ -129,7 +129,7 @@ function validateRecipeRoom(issuesByRoom, recipeIndex, rooms) {
     const declared = rooms.map((room) => JSON.stringify(room.groupId)).join(', ');
     return [
         `$.recipes[${recipeIndex}] is in none of the declared rooms ${declared}; ` +
-        `the closest is ${JSON.stringify(rooms[closest].groupId)}`,
+        `compared with ${JSON.stringify(rooms[closest].groupId)}`,
         ...issuesByRoom[closest]
     ];
 }
