@@ -210,15 +210,14 @@ function createConnectOptions(
  * any order and would let one of a sender's messages pass another.
  */
 function createInOrderSubtle(subtle: SubtleCrypto): SubtleCrypto {
-    let last: Promise<unknown> = Promise.resolve();
+    let last: Promise<void> = Promise.resolve();
     return new Proxy(subtle, {
-        get: (target, name) => {
-            const call: unknown = Reflect.get(target, name, target);
-            return typeof call !== 'function' ? call : (...input: readonly unknown[]) => {
-                const result = last.then(() => Reflect.apply(call, target, input));
-                last = result.catch(() => {});
-                return result;
-            };
+        // Each property is an operation that returns a promise; `digest` stands for the type of them all.
+        get: (target, name): SubtleCrypto['digest'] => (...input) => {
+            const operation: SubtleCrypto['digest'] = Reflect.get(target, name, target);
+            const result = last.then(async () => await operation.apply(target, input));
+            last = result.then(() => {}, () => {});
+            return result;
         }
     });
 }
