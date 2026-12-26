@@ -25,6 +25,7 @@ import {
 const scope = { applicationId: ref.applicationId, workspaceId: ref.workspaceId };
 const first = { ref, leader: 'alice', partner: 'bob' };
 const second = { ref: { ...scope, partyId: 'party-two' }, leader: 'carol', partner: 'dan' };
+const bobPresence = { ...scope, principalId: 'bob', clientInstanceId: 'browser-bob', sessionId: 'session-bob' };
 
 interface Pair {
     readonly ref: PartyRef;
@@ -199,6 +200,8 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
             }));
             expect((await fixture.matchmaking.read(scope)).pool.proposals).toEqual([]);
             await fixture.runMatch(fixture.matchCommand('dan', 'dan-search', { action: 'start', searchId: 'dan-search' }));
+            // A solo confirmation requires the login, independently of party presence.
+            await disconnect(fixture, 'carol');
             const proposal = (await fixture.matchmaking.read(scope)).pool.proposals[0]!;
             expect(proposal.participants.map((member) => member.principalId).sort()).toEqual(['alice', 'bob', 'carol', 'dan']);
             for (const member of proposal.participants) {
@@ -250,8 +253,82 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
         }
     });
 
+    it('reserves no party seats if a member’s presence expires while starting the search', async () => {
+        const storage = await createResourceInboxTestStorage('party_start_presence_expiry');
+        try {
+            const fixture = await createRuntime(storage, 4);
+            await formParty(fixture);
+            const expiresAt = fixture.clock.now + 15_000;
+            await setBobExpiry(fixture, expiresAt);
+            beforeNextCommit(fixture, () => {
+                fixture.clock.now = expiresAt;
+            });
+            const command = fixture.matchCommand('alice', 'start-race', {
+                action: 'start-party',
+                partyId: ref.partyId,
+                rosterRevision: 1,
+                searchId: 'lost-presence',
+                opponents: true
+            });
+            const result = await drainAppInbox(fixture.queue.reader, fixture.matchService.mutate.submit({ command, traceId: 'expired-search' }));
+            expect(result.right).toMatchObject({ status: 'refused', code: 'party-member-away' });
+            expect((await fixture.matchmaking.read(scope)).pool.searching).toEqual([]);
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
+    it('rebases the whole proposal when a confirmed player disconnects before the admission commit', async () => {
+        const storage = await createResourceInboxTestStorage('party_disconnect_race');
+        try {
+            const fixture = await createRuntime(storage, 4);
+            const { proposal, command } = await prepareFinalConfirmation(fixture);
+            beforeNextCommit(fixture, () => disconnect(fixture, 'bob'));
+            const final = fixture.matchService.mutate.submit({ command, traceId: 'lost-presence' });
+            expect((await drainAppInbox(fixture.queue.reader, final)).right).toMatchObject({ status: 'applied' });
+            expect(await fixture.groups.readSnapshot(proposal.roomRef)).toBeUndefined();
+            expect(await storage.sql`select ri_attempts::int from resource_inbox where ri_resource_id = ${command.requestId}`)
+                .toEqual([{ ri_attempts: 2 }]);
+            for (const { principalId } of proposal.participants) {
+                const current = await fixture.matchmaking.readCurrent({ scope, principalId, nowEpochMs: fixture.clock.now });
+                expect(current.finished).toMatchObject({ reason: 'admission-denied', roomRef: null });
+            }
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
+    it.each([false, true])('uses a different connected session only with its own active login (authenticated: %s)', async (authenticated) => {
+        const storage = await createResourceInboxTestStorage('party_presence_alternative');
+        try {
+            const fixture = await createRuntime(storage, 4);
+            const { proposal, command } = await prepareFinalConfirmation(fixture);
+            const bob = (await fixture.clients.findSessionEntry(bobPresence))!;
+            const sessionId = 'second-bob';
+            await fixture.clients.insertSession({ ...bob.value, sessionId, generationId: 'generation-second' });
+            if (authenticated) {
+                await fixture.auth.putSession({ ...fixture.sessions[1]!, sessionId, accessToken: 'second-bob-test-only' });
+            }
+            await disconnect(fixture, 'bob');
+            await fixture.runMatch(command);
+            const room = await fixture.groups.readSnapshot(proposal.roomRef);
+            if (authenticated) {
+                expect(room?.members).toHaveLength(4);
+            }
+            else {
+                expect(room).toBeUndefined();
+            }
+        }
+        finally {
+            await storage.close();
+        }
+    });
+
     it.each([
         { deadline: 'proposal', reason: 'confirmation-timeout' },
+        { deadline: 'presence', reason: 'admission-denied' },
         { deadline: 'session', reason: 'admission-denied' }
     ])('admits neither side when a $deadline expires between the final read and commit', async ({ deadline, reason }) => {
         const storage = await createResourceInboxTestStorage(`party_confirmation_${deadline}_race`);
@@ -259,7 +336,10 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
             const fixture = await createRuntime(storage, 4);
             const bobExpiresAt = deadline === 'session' ? fixture.clock.now + 15_000 : undefined;
             const { proposal, command } = await prepareFinalConfirmation(fixture, bobExpiresAt);
-            const expiresAt = bobExpiresAt ?? proposal.expiresAtEpochMs;
+            const expiresAt = deadline === 'proposal' ? proposal.expiresAtEpochMs : fixture.clock.now + 15_000;
+            if (deadline === 'presence') {
+                await setBobExpiry(fixture, expiresAt);
+            }
             beforeNextCommit(fixture, () => {
                 fixture.clock.now = expiresAt;
             });
@@ -397,6 +477,29 @@ describe('party matchmaking through authenticated AppInbox', { timeout: 30_000 }
         }
     });
 });
+
+async function setBobExpiry(fixture: PartyServiceFixture, expiresAtEpochMs: number): Promise<void> {
+    const bob = (await fixture.clients.findSessionEntry(bobPresence))!;
+    expect(await fixture.clients.updateSession({ ...bob.value, expiresAtEpochMs }, bob.entry.revision))
+        .toMatchObject({ status: 'applied' });
+}
+
+async function disconnect(fixture: PartyServiceFixture, principalId: string): Promise<void> {
+    const session = (await fixture.clients.findSessionEntry({
+        ...scope,
+        principalId,
+        clientInstanceId: `browser-${principalId}`,
+        sessionId: `session-${principalId}`
+    }))!;
+    expect(
+        await fixture.clients.updateSession({
+            ...session.value,
+            disconnectedAtEpochMs: fixture.clock.now,
+            status: 'disconnected',
+            disconnectReason: 'closed'
+        }, session.entry.revision)
+    ).toMatchObject({ status: 'applied' });
+}
 
 async function startOpposingMatch(fixture: PartyServiceFixture) {
     for (const party of [first, second]) {

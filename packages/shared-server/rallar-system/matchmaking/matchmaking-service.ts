@@ -8,8 +8,11 @@ import { jsonEquals } from '@shared/repository/state-utils.ts';
 
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
-import type { AppInboxCommandAttempt, AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
-import { toAppInboxCommandAttempt } from '../app-inbox/app-inbox-contracts.ts';
+import {
+    toAppInboxCommandAttempt,
+    type AppInboxCommandAttempt,
+    type AppInboxMessageContext
+} from '../app-inbox/app-inbox-contracts.ts';
 import type { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import type { PersistedAuthSession } from '../auth/persistence/persisted-auth-session.ts';
 import type { ClientStateRepository } from '../client-state/persistence/client-state-repository.ts';
@@ -28,9 +31,17 @@ import {
     writeMatchmakingMutation,
     writeMatchmakingSettlement
 } from './compute-matchmaking-mutation.ts';
-import { readEventMatchAuthority, readEventMatchView, type EventMatchAuthority } from './event-match-authority.ts';
+import {
+    readEventMatchAuthority,
+    readEventMatchView,
+    type EventMatchAuthority
+} from './event-match-authority.ts';
 import { readMatchmakingAdmission } from './matchmaking-admission.ts';
-import { decodeMatchmakingCommand, decodeMatchmakingResult, type MatchmakingCommand } from './matchmaking-command.ts';
+import {
+    decodeMatchmakingCommand,
+    decodeMatchmakingResult,
+    type MatchmakingCommand
+} from './matchmaking-command.ts';
 import { decodeMatchmakingDeadline, type MatchmakingDeadline } from './matchmaking-deadline.ts';
 import { readMatchmakingPartyAuthority, type MatchmakingPartyAuthority } from './matchmaking-party-authority.ts';
 import type { MatchmakingFinished, MatchmakingProposal } from './matchmaking-pool.ts';
@@ -51,7 +62,7 @@ export namespace MatchmakingService {
         readonly appInbox: RallarServerAppInbox;
         readonly repository: MatchmakingRepository;
         readonly parties: PartyRepository;
-        readonly clients: Pick<ClientStateRepository, 'readPrincipalSnapshot'>;
+        readonly clients: Pick<ClientStateRepository, 'readPrincipalSnapshot' | 'findSessionEntry'>;
         readonly authSessions: Pick<AuthSessionPersistence, 'findSessionBySessionIdEntry'>;
         readonly groups: GroupStateRepository;
         readonly nowEpochMs: () => number;
@@ -64,7 +75,8 @@ export namespace MatchmakingService {
         readonly pool: MatchmakingRepository.Read;
         readonly nowEpochMs: number;
         readonly actor: RuntimeStateEntryValue<PersistedAuthSession> | undefined;
-        readonly partySessions: readonly RuntimeStateEntryValue<PersistedAuthSession>[];
+        readonly proposal: MatchmakingProposal | null;
+        readonly partyAuthority: MatchmakingPartyAuthority;
     }
 
     export interface Read {
@@ -261,28 +273,25 @@ export class MatchmakingService {
                 formats: this.config.policiesByApplication[command.scope.applicationId]?.eventFormats ?? []
             }, command)
             : null;
+        const current = pool.pool.proposals.find((row) =>
+            row.participants.some((player) =>
+                player.principalId === command.principalId && player.searchId === command.request.searchId
+            )
+        );
+        const proposal = pendingAdmission(current, command, nowEpochMs);
         const partyAuthority = await readMatchmakingPartyAuthority({
             command,
             pool,
             requestedParty,
             parties: this.dependencies.parties,
             clients: this.dependencies.clients,
-            authSessions: this.dependencies.authSessions
+            current,
+            finalConfirmation: proposal !== null
         });
-        const { admission, sessions } = await this.readAdmission({
-            command,
-            attempt,
-            pool,
-            nowEpochMs,
-            actor,
-            partySessions: partyAuthority.sessions
-        });
+        const observed = { command, attempt, pool, nowEpochMs, partyAuthority };
+        const { admission, sessions } = await this.readAdmission({ ...observed, actor, proposal });
         return {
-            command,
-            attempt,
-            nowEpochMs,
-            pool,
-            partyAuthority,
+            ...observed,
             eventAuthority,
             finished,
             sessions,
@@ -294,8 +303,7 @@ export class MatchmakingService {
     private async readAdmission(
         input: MatchmakingService.AdmissionRead
     ): Promise<Pick<MatchmakingService.Read, 'admission' | 'sessions'>> {
-        const { command, pool, nowEpochMs, attempt, actor, partySessions } = input;
-        const proposal = pendingAdmission(pool.pool.proposals, command, nowEpochMs);
+        const { command, pool, nowEpochMs, attempt, actor, partyAuthority, proposal } = input;
         const admission = proposal === null ? null : await readMatchmakingAdmission({
             lobbyDefault: roomLobbyApplicationDefault(
                 this.config.lobbyPoliciesByApplication,
@@ -309,43 +317,33 @@ export class MatchmakingService {
             ...attempt,
             finishedRetentionMs: this.config.finishedRetentionMs
         });
-        const sessions = [...new Map([...(actor === undefined ? [] : [actor]), ...partySessions]
-            .map((session) => [session.value.sessionId, session])).values()];
-        if (proposal !== null) {
-            const readSessionIds = new Set([command.sessionId]);
-            for (const participant of proposal.participants) {
-                if (readSessionIds.has(participant.sessionId)) {
-                    continue;
-                }
-                readSessionIds.add(participant.sessionId);
-                const session = await this.dependencies.authSessions.findSessionBySessionIdEntry(participant.sessionId);
-                if (session !== undefined) {
-                    sessions.push(session);
-                }
-            }
-        }
+        const sessionIds = new Set([
+            ...partyAuthority.presence.flatMap((member) => member.sessions.map(({ value }) => value.sessionId)),
+            ...proposal?.participants.map((member) => member.sessionId) ?? []
+        ]);
+        sessionIds.delete(command.sessionId);
+        const entries = await Promise.all(
+            [...sessionIds].map((id) => this.dependencies.authSessions.findSessionBySessionIdEntry(id))
+        );
+        const sessions = [actor, ...entries].filter((entry) => entry !== undefined);
         return { admission, sessions };
     }
 }
 
 function pendingAdmission(
-    proposals: readonly MatchmakingProposal[],
+    proposal: MatchmakingProposal | undefined,
     command: MatchmakingCommand,
     nowEpochMs: number
 ): MatchmakingProposal | null {
-    if (command.request.action !== 'confirm') {
+    if (
+        command.request.action !== 'confirm' || !proposal || proposal.expiresAtEpochMs <= nowEpochMs ||
+        proposal.participants.some((player) =>
+            player.principalId !== command.principalId && player.confirmedAtEpochMs === null
+        )
+    ) {
         return null;
     }
-    const proposal = proposals.find((proposal) =>
-        proposal.expiresAtEpochMs > nowEpochMs &&
-        proposal.participants.some((player) =>
-            player.principalId === command.principalId && player.searchId === command.request.searchId
-        ) &&
-        proposal.participants.every((player) =>
-            player.principalId === command.principalId || player.confirmedAtEpochMs !== null
-        )
-    );
-    return proposal === undefined ? null : {
+    return {
         ...proposal,
         participants: proposal.participants.map((player) =>
             player.principalId !== command.principalId ? player : {
