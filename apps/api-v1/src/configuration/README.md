@@ -92,7 +92,10 @@ routing on the accepted layout alone.
 
 ## Environment allowlist
 
-The configuration reader recognizes only these operational overrides:
+[The environment reader](./read-api-v1-configuration-environment.ts) defines the complete allowlist.
+`readProfileName` selects the profile, `ENVIRONMENT_SETTINGS` applies overrides, and `SECRET_SETTING_KEYS`
+maps server secrets. The notes below explain selected settings. See the
+[deployment guide](../../../../docs/environment-variables.md#appsapi-v1) for examples and requirements.
 
 - Profile: `RALLAR_API_CONFIGURATION_PROFILE`.
 - HTTP and public URLs: `RALLAR_HTTP_HOSTNAME`, `RALLAR_API_REPLICA_COUNT`, `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
@@ -133,12 +136,12 @@ The configuration reader recognizes only these operational overrides:
   overrides that.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
-- Group: `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON`, `RALLAR_EVENT_HANDOVER_WINDOW_MS`, `RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON`, `RALLAR_GROUP_DEFAULT_MAX_MEMBERS`,
-  `RALLAR_GROUP_CURRENT_SNAPSHOT_CACHE_MAX_ENTRIES`,
-  `RALLAR_GROUP_JOIN_ADMISSION_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_JOIN_ADMISSION_GROUP_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_GROUP_RATE_LIMIT`.
+- `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
+  Set `workspaceId` in an application's policy to restrict hosting to one workspace.
+  Ordinary temporary rooms use `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` independently.
+  See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
+  for room limits, data bindings and tournament profiles.
+- [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.
 - Topology: `RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT`,
   `RALLAR_RTC_RTT_REPORTING_DEGREE_LIMIT`, `RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE`,
   `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE`, `RALLAR_RTC_TOPOLOGY_MESH_PARAM_K`,
@@ -202,6 +205,7 @@ These secrets are read separately and never belong in committed JSON:
 - `RALLAR_AUTH_CREDENTIAL_SECRET`
 - `METERED_API_KEY`
 - `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`
+- `RALLAR_WEB_PUSH_VAPID_JSON`
 
 Errors and startup summaries report only safe source names, paths, modes, URLs, origins, and applied
 override names. They never contain secret values, credential-bearing database URLs, secret lengths,
