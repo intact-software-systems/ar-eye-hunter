@@ -11,6 +11,7 @@ import {
 } from '@shared-server/rallar-system/group-state/mutation/membership/guest-admission-change.ts';
 import { transitionGroupMemberLifecycle } from '@shared-server/rallar-system/group-state/mutation/membership/transition-group-member-lifecycle.ts';
 import { computeGroupMembershipWrite } from '@shared-server/rallar-system/group-state/mutation/write/compute-group-membership-write.ts';
+import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
 import { GROUP_GUEST_SEAT_DEADLINE_TOPIC } from '@shared-server/rallar-system/group-state/schedule/group-guest-seat-deadline.ts';
 import { RuntimeStateWriteConflictError } from '@shared-server/runtime-state/optimistic-runtime-state-write.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
@@ -18,8 +19,13 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import { decodeViewInvalidationMessage } from '@shared/api/views/view-invalidation.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
+import { decodeCanonicalGroupPresenceSummaryEntry, GROUP_PRESENCE_SUMMARY_TOPIC } from '@shared/queuebox/GroupPresenceSummaryEntryContract.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { decideGroupSnapshotCausalRevision } from '@shared/repository/group-state-snapshot-revision.ts';
+import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 
 import { createNearbyRoom, joinNearbyRoom, nearbyGuestSession } from '../../nearby/create-nearby-room.ts';
+import { decodeGroupStateDeltaRow, readSummaryWork, toSummaryExpansion } from '../presence/group-presence-test-runtime.ts';
 import {
     commitMutation,
     createRetentionDatabaseFixture,
@@ -68,6 +74,58 @@ function admissionNotices(write: GroupMutationComputedWrite) {
         .filter(({ resource }) => resource === 'room-access' || resource === 'room-event-organizer');
 }
 
+async function publishedDelta(fixture: RetentionDatabaseFixture, change: GroupMutationComputedWrite) {
+    const worker = new GroupPresenceSummaryWork({
+        outboxQueueReader: new OutboxQueueReader(new InMemoryQueueBox()),
+        recomputeDebounceMs: 0,
+        recomputeMaxWaitMs: 0,
+        runtimeRepository: fixture.runtime,
+        now: () => fixture.nowEpochMs,
+        serviceId: 'summary-worker',
+        senderPeerId: 'ws-service'
+    });
+    const row = change.outboxWrites.find(({ entry }) => entry.key.topicId === GROUP_PRESENCE_SUMMARY_TOPIC);
+    if (!row) {
+        throw new Error('Missing group summary');
+    }
+    const command = decodeCanonicalGroupPresenceSummaryEntry(row.entry);
+    const read = await readSummaryWork(worker, command, fixture.nowEpochMs);
+    const computed = worker.compute(toSummaryExpansion(command, read));
+    return decodeGroupStateDeltaRow(computed.downstreamOutboxWrites[0].entry);
+}
+
+it.each(['request', 'cancel', 'decline'] as const)('keeps the public roster stable as a guest %s expires', async (action) => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        const guest = await visitor(fixture);
+        const room = await fixture.repository.readSnapshot(RETENTION_REF);
+        if (action !== 'request') {
+            await commitMutation(fixture, await guest.prepare('request'));
+        }
+        const stamp = action + '-' + 'a'.repeat(64);
+        const change = await guest.prepare(action, stamp);
+        await commitMutation(fixture, change);
+        const before = await fixture.repository.readSnapshot(RETENTION_REF);
+        const after = await fixture.repository.readVersionedSnapshot(fixture.runtime, RETENTION_REF, guest.expiresAtEpochMs);
+        if (!before || !after.snapshot) {
+            throw new Error('Missing room snapshot');
+        }
+        expect(after.snapshot.causalRevision).toEqual(before.causalRevision);
+        expect(before.group.rosterVersion).toEqual(room?.group.rosterVersion);
+        const delta = await publishedDelta(fixture, change);
+        expect(delta.event).toMatchObject({ eventType: 'group-updated', requestId: null, actor: { kind: 'service' } });
+        expect(delta.members).toEqual([]);
+        expect(JSON.stringify(delta)).not.toContain(guest.principalId);
+        expect(JSON.stringify(delta)).not.toContain(stamp);
+        expect(before.members.map((member) => member.principalId)).toEqual([guest.host]);
+        expect(JSON.stringify(before)).not.toContain(stamp);
+        expect(decideGroupSnapshotCausalRevision(before, after.snapshot)).toBe('duplicate');
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
 it.each(['room', 'event'] as const)('notifies only the %s owner once per pending guest change until approval', async (kind) => {
     const fixture = await createRetentionDatabaseFixture();
     try {
@@ -99,7 +157,7 @@ it.each(['room', 'event'] as const)('parks without granting access, then commits
     try {
         const guest = await visitor(fixture, kind);
         const pending = await guest.prepare('request');
-        expect(pending.event?.eventType).toBe('member-admission-requested');
+        expect(pending.event).toMatchObject({ eventType: 'group-updated', requestId: null, payload: {} });
         expect(pending.presenceAdmission).toBeNull();
         await commitMutation(fixture, pending);
         const parked = (await guest.read('approve')).read;
@@ -113,6 +171,9 @@ it.each(['room', 'event'] as const)('parks without granting access, then commits
         fixture.nowEpochMs += 100;
         const approval = await guest.prepare('approve');
         await commitMutation(fixture, approval);
+        const delta = await publishedDelta(fixture, approval);
+        expect(delta.members).toMatchObject([{ principalId: guest.principalId, status: 'active' }]);
+        expect((await fixture.repository.readSnapshot(RETENTION_REF))?.members).toContainEqual(delta.members[0]);
         const admitted = (await guest.read('cancel')).read;
         const expiresAtEpochMs = fixture.nowEpochMs + ROOM_GUEST_LIFETIME_MS;
         expect(admitted.group?.value.activeMemberCount).toBe(2);

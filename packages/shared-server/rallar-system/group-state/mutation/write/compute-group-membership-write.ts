@@ -32,9 +32,12 @@ export interface ComputeGroupMembershipWriteInput {
     readonly subscriptionEffects: readonly GroupTopicSubscriptionDeleteEffect[];
 }
 
-function computeMembershipGroup(input: ComputeGroupMembershipWriteInput, current: Group): Group {
+function computeMembershipGroup(
+    input: ComputeGroupMembershipWriteInput,
+    current: Group,
+    privateRequest: boolean
+): Group {
     const { command, eventMembership, read, facts, members, eventType } = input;
-    const audit = auditStamp(command, facts, command.input.actorPrincipalId ?? undefined);
     const activeMemberCount = computeActiveMemberCount(current.activeMemberCount, read, members);
     const ownerPrincipalId = resolveOwnerPrincipalId(current, members, eventType);
     assertOwnerTransition(members, ownerPrincipalId);
@@ -51,8 +54,10 @@ function computeMembershipGroup(input: ComputeGroupMembershipWriteInput, current
         activeMemberCount,
         ownerPrincipalId,
         snapshotVersion: current.snapshotVersion + 1,
-        rosterVersion: current.rosterVersion + 1,
-        updated: audit
+        rosterVersion: current.rosterVersion + Number(!privateRequest),
+        updated: privateRequest
+            ? current.updated
+            : auditStamp(command, facts, command.input.actorPrincipalId ?? undefined)
     };
     for (const member of members) {
         const previous = findKnownMember(read, member.principalId);
@@ -67,7 +72,8 @@ export function computeGroupMembershipWrite(input: ComputeGroupMembershipWriteIn
     const { command, eventMembership, read, facts, members, eventType, publicationGrantEffects, subscriptionEffects } =
         input;
     const stored = requireGroup(read, command.aggregateRef);
-    const group = computeMembershipGroup(input, stored.value);
+    const privateRequest = members.length === 1 && isGuestAdmissionRequest(stored.value, members[0]!);
+    const group = computeMembershipGroup(input, stored.value, privateRequest);
     return computeGroupMutationWriteResult({
         eventGuestTransportSession: eventMembership?.transport,
         command,
@@ -81,14 +87,14 @@ export function computeGroupMembershipWrite(input: ComputeGroupMembershipWriteIn
         },
         members,
         initialPresenceSummary: null,
-        presenceAdmission: !read.targetAdmission && members.length === 1 && isGuestAdmissionRequest(group, members[0]!)
+        presenceAdmission: !read.targetAdmission && privateRequest
             ? null
             : computeMemberPresenceAdmission({
                 read,
                 members: eventMembership?.departingPlayer ? [eventMembership.departingPlayer] : members,
                 facts
             }),
-        eventType,
+        eventType: privateRequest ? 'group-updated' : eventType,
         lifecyclePolicy: null,
         presenceSummaryWork: 'enqueue',
         publicationGrantEffects,
