@@ -12,6 +12,7 @@ import type { GameRealtimeMessage, PlayerPose } from '../../../arena-contracts.t
 import { isArenaPoseIntentFromSender } from '../../../rallar-game-match-adapter.ts';
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
 import { toValidatedPlayerPose } from '../../state/to-validated-player-pose.ts';
+import type { ArenaHeldPlaces } from '../arena-held-places.ts';
 import type { ArenaMatchRuntimeInput } from '../create-arena-match-runtime.ts';
 import {
     isReplacingAcceptedPose,
@@ -27,6 +28,7 @@ export interface ArenaMatchInputOwner {
     readonly input: ArenaMatchRuntimeInput;
     readonly generation: number;
     readonly acceptedPoses: Map<string, ArenaAcceptedPose>;
+    readonly heldPlaces: ArenaHeldPlaces;
     /** When the director last answered a page that had not heard of an elimination. */
     readonly missedEliminationAnswer: { sentAtMonotonicMs?: number; };
 }
@@ -70,6 +72,7 @@ export async function acceptArenaMatchInput(
             nowEpochMs
         );
         input.setArenaSnapshot(next);
+        recordHeldPlace(owner, { held: next, pose, nowMonotonicMs });
     }
 
     if (isMissingElimination(previous, pose)) {
@@ -78,6 +81,22 @@ export async function acceptArenaMatchInput(
 
     acceptedPoses.set(pose.sessionId, { pose, acceptedAtMonotonicMs: nowMonotonicMs });
     await input.arenaMatchRef.current?.publishLive(toArenaDirectorPoseFrame(acceptedPoses, nowMonotonicMs));
+}
+
+/** A pose from before the player's return is dropped, so only one the arena now holds is a place of the player. */
+function recordHeldPlace(
+    { input, heldPlaces }: ArenaMatchInputOwner,
+    { held, pose, nowMonotonicMs }: Readonly<{ held: ArenaSnapshot; pose: PlayerPose; nowMonotonicMs: number; }>
+): void {
+    const player = held.players.find((candidate) => candidate.sessionId === pose.sessionId);
+    if (player?.seq === pose.seq) {
+        heldPlaces.record({
+            player,
+            players: held.players,
+            directorEpoch: input.arenaMatchRef.current?.status().directorEpoch,
+            nowMonotonicMs
+        });
+    }
 }
 
 /** The director counts the kills it accepts. A pose can be from before one, also the director's own from that frame. */

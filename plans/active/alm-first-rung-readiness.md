@@ -122,7 +122,7 @@ without #1289 has the same gap. D1326 lets such a frame wait for the layout.
 D1326 kept two frames in these eight runs: one was let in, the other is among the 5 lost. All 5 come from the limit of D1230. The
 layout changed twice within a second, and the page that fed two others got a newer layout than the one its room state had named, so
 it no longer took frames from its old neighbour nor passed them to its old child. The new link opened 10 ms too late. The four
-fault runs wait for D1326, D1352, D1353, D1354 and D1359, all on `main` since 2026-12-26, to be live, and for the repeat of the local fault runs; the other 12 do not.
+fault runs wait for D1326, D1352, D1353, D1354 and D1359, all on `main` since 2026-12-26, to be live; the other 12 do not. The repeat of the local fault runs with all five is done, see the end of this section.
 
 On the final head with newer `main` (1fdaa96ab) manifest 33 passed and **manifest 32 failed**: 1 lost, 4 overtaken. Frame 439
 was sent 160 s after the stop, while the layout changed. The lost page's new relay had the frame 0.3 s before the link between
@@ -137,6 +137,12 @@ stopped, and the judge said void.
 
 The same `main` (60d8d1356) without #1289 failed all four runs, with every dropped page back within 1.4 s: manifest 33 lost 53
 and 17 deliveries, manifest 32 lost 29 and 54, of frames sent in the first 5 s after the stop.
+
+**Repeated with all repairs on 2026-12-26** (`main` 590dd705a, one of three API processes stopped for 30 s; the coordinating session's
+runs, read here and not run): manifest 32 passed 8 of 8 and manifest 33 passed 8 of 8. All 134,400 deliveries arrived, none lost,
+overtaken, twice or later than 1 s; the slowest took 891 ms. The longest time a page was away was 1,471 ms, and the publisher sat on the
+stopped process in 6 of the 16 runs. Sixteen runs without a loss leave room for a rare one: at 95 % confidence the share of runs that lose
+something is below about 17 %. These updates ask for no receipt; four runs with receipts follow.
 
 Only a hosted run proves: SSH as the deploy user and a cancelled job, Caddy's switch of live sockets, reconnects and
 relayed pairs over the internet, and real players on the stopped replica.
@@ -166,7 +172,7 @@ In this order:
 1. Done: fault 1's hosted parts are on `main` (#1360, f6421b480), and so is #1289 (dfc9c2184).
 2. D1326 live; it is on `main` since 2026-12-25 (#1362, af78fa93e). Its local fault runs are done (section 4).
 3. D1352 live; it is on `main` since 2026-12-25 (#1381, 0999df569): the maintainer ruled the repair of D1230 in on 2026-12-25. Three other causes are repaired
-   separately: a relay without a layout (D1354, on `main` since 2026-12-25, #1393), and a new connection that opens late (D1353, on `main` since 2026-12-25, #1384), which cost 3 of 67,200 deliveries in eight runs with D1352's first version. The sender's side of the latter is D1359: a page's own messages over a link that is still opening, ruled 2026-12-25 "Build it for 1.0", on `main` since 2026-12-26 (#1399, 590dd705a). With all four on `main` the local fault runs are repeated once, before the go-ahead: sixteen runs, started on 2026-12-26. Only the four runs that stop a replica wait for 2 and 3.
+   separately: a relay without a layout (D1354, on `main` since 2026-12-25, #1393), and a new connection that opens late (D1353, on `main` since 2026-12-25, #1384), which cost 3 of 67,200 deliveries in eight runs with D1352's first version. The sender's side of the latter is D1359: a page's own messages over a link that is still opening, ruled 2026-12-25 "Build it for 1.0", on `main` since 2026-12-26 (#1399, 590dd705a). With all four on `main` the local fault runs were repeated on 2026-12-26: 16 of 16 passed (section 4). Only the four runs that stop a replica wait for 2 and 3.
 4. The maintainer's go-ahead for the runs.
 
 `GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it

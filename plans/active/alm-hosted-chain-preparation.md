@@ -325,16 +325,16 @@ prerequisite 13 now say 16. As found before the ruling: the same document's sect
 make fault 2 six runs and the rung 16. Section 2.5 (`:109`), section 4 (`:166-167`) and prerequisite 13 (`:228`)
 said two carriers and 14.
 
-| #      | Point (15 agents, one room, one publisher at 2 messages a second, 5-minute window) | Carrier                | Runs | Manifest exists | What else it needs                                                |
-| ------ | ---------------------------------------------------------------------------------- | ---------------------- | ---- | --------------- | ----------------------------------------------------------------- |
-| 1, 2   | Steady state                                                                       | `rtc`                  | 2    | Yes: 26         | Nothing more to build                                             |
-| 3, 4   | Steady state                                                                       | `ws`                   | 2    | Yes: 27         | Nothing more to build                                             |
-| 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | Yes: 28         | Nothing more to build                                             |
-| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | Yes: 32         | The repeat of the local fault runs; the fault step is built (4.3) |
-| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 33         | The repeat of the local fault runs                                |
-| 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | Yes: 29         | A hosted read of seeded loss                                      |
-| 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 31         | A hosted read of seeded loss                                      |
-| 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | Yes: 30         | A hosted read of seeded loss                                      |
+| #      | Point (15 agents, one room, one publisher at 2 messages a second, 5-minute window) | Carrier                | Runs | Manifest exists | What else it needs                                                                                                 |
+| ------ | ---------------------------------------------------------------------------------- | ---------------------- | ---- | --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1, 2   | Steady state                                                                       | `rtc`                  | 2    | Yes: 26         | Nothing more to build                                                                                              |
+| 3, 4   | Steady state                                                                       | `ws`                   | 2    | Yes: 27         | Nothing more to build                                                                                              |
+| 5, 6   | Steady state                                                                       | `rtc-with-ws-fallback` | 2    | Yes: 28         | Nothing more to build                                                                                              |
+| 7, 8   | Fault 1: one API replica stopped for 30 s                                          | `rtc`                  | 2    | Yes: 32         | The go-ahead; the fault step is built (4.3), and the repeat of the local fault runs passed on 2026-12-26, 16 of 16 |
+| 9, 10  | Fault 1                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 33         | The go-ahead; the repeat of the local fault runs passed on 2026-12-26, 16 of 16                                    |
+| 11, 12 | Fault 2: 10 % seeded loss                                                          | `rtc`                  | 2    | Yes: 29         | A hosted read of seeded loss                                                                                       |
+| 13, 14 | Fault 2                                                                            | `rtc-with-ws-fallback` | 2    | Yes: 31         | A hosted read of seeded loss                                                                                       |
+| 15, 16 | Fault 2 (a tenth of the frames lost, nothing repairs them)                         | `ws`                   | 2    | Yes: 30         | A hosted read of seeded loss                                                                                       |
 
 Each run: `Run GitHub Free Distributed Recipe`, `hetzner-control` mode, `target_agent_count` 15, five agent jobs and
 the prepare, plan and operator jobs. Expected length: about 11 minutes of wall time and about 50 job-minutes, an
@@ -587,7 +587,7 @@ Not ready, in the order the chain needs them:
 1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
 2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them.
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
-4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for one repeat of the local fault runs, started on 2026-12-26, with the repairs D1326, D1352, D1353, D1354 and D1359, all on `main` since that day; the other 12 do not.
+4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the go-ahead like the other 12, and for the repairs D1326, D1352, D1353, D1354 and D1359 to be live, all on `main` since 2026-12-26. With them the repeat of the local fault runs passed on 2026-12-26, 16 of 16 (`alm-first-rung-readiness.md`, section 4).
 5. The recorders: on `main` with #1342 (section 6), not yet run hosted. Those of the API replicas' memory and the store's row counts are
    built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`).
 6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.

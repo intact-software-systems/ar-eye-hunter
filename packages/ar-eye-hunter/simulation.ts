@@ -396,10 +396,16 @@ export type PlayerHitResolution =
     | Readonly<{ accepted: false; state: ArenaSimulationState; reason: PlayerHitRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedHit: PlayerHitAccepted; }>;
 
+export interface ResolvePlayerHitIntentInput {
+    readonly state: ArenaSimulationState;
+    readonly intent: PlayerHitIntent;
+    readonly nowEpochMs: number;
+    /** Where the target was for the page that fired. Without it the shot is judged where the target is now. */
+    readonly shownTargetPosition?: Vec3Tuple;
+}
+
 export function resolvePlayerHitIntent(
-    state: ArenaSimulationState,
-    intent: PlayerHitIntent,
-    nowEpochMs: number
+    { state, intent, nowEpochMs, shownTargetPosition }: ResolvePlayerHitIntentInput
 ): PlayerHitResolution {
     const attacker = state.players.find((player) => player.sessionId === intent.shot.sessionId);
     const target = state.players.find((player) => player.sessionId === intent.targetSessionId);
@@ -417,7 +423,12 @@ export function resolvePlayerHitIntent(
     }
 
     const weapon = getWeaponStats(attacker.loadout.weaponKind);
-    const hit = findPlayerHit({ target, origin: intent.shot.origin, direction: intent.shot.direction, weapon });
+    const hit = findPlayerHit({
+        targetPosition: shownTargetPosition ?? target.position,
+        origin: intent.shot.origin,
+        direction: intent.shot.direction,
+        weapon
+    });
     if (!hit || blocksShot(state.layout, intent.shot.origin, hit.point)) {
         return { accepted: false, state, reason: 'missed-player' };
     }
@@ -870,24 +881,24 @@ function ensureTargetBudget({ targets, seed, wave, nowEpochMs }: EnsureTargetBud
 }
 
 interface FindPlayerHitInput {
-    readonly target: PlayerArenaState;
+    readonly targetPosition: Vec3Tuple;
     readonly origin: Vec3Tuple;
     readonly direction: Vec3Tuple;
     readonly weapon: WeaponStats;
 }
 
 function findPlayerHit(
-    { target, origin, direction, weapon }: FindPlayerHitInput
+    { targetPosition, origin, direction, weapon }: FindPlayerHitInput
 ): Readonly<{ distance: number; point: Vec3Tuple; }> | undefined {
     const ray = normalize3(direction);
-    const toTarget = sub3(target.position, origin);
+    const toTarget = sub3(targetPosition, origin);
     const along = dot3(toTarget, ray);
     if (along < 0 || along > weapon.range) {
         return undefined;
     }
     const closestPoint = add3(origin, scale3(ray, along));
     const targetRadius = 0.78 + weapon.spreadRadians * 4;
-    const miss = distance3(closestPoint, target.position);
+    const miss = distance3(closestPoint, targetPosition);
     if (miss > targetRadius) {
         return undefined;
     }
