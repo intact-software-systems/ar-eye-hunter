@@ -5685,7 +5685,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1256
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1278
 - Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
   D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
   holds for a signal as well); D1252 (no public result name is added).
@@ -5781,7 +5781,7 @@ The question and its options, word for word as put to the maintainer:
   - Order ruled by the maintainer, 2026-12-26, shown the figures below beside "the check and the follow-up at once" and
     "the check without a follow-up": "A: check now, then memory (Recommended)". The check is merged first and the
     follow-up is built directly after it.
-  - The follow-up is not built. It belongs to [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380).
+  - The follow-up is D1278 ([#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380)).
     A member that just left would pass for up to that second.
   - Its reason to exist is a mass reconnect, measured on 2026-12-26: every member of one room lost its connection for 25 s
     and came back at once. One API process and one PostgreSQL 16 shared a 4-core machine with the pages, which a script
@@ -5837,6 +5837,100 @@ The question and its options, word for word as put to the maintainer:
   `packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`;
   `apps/api-v1/test/composition/rtc-signal-room-members.test.ts`.
 - Source: the live delivery orchestrating session, 2026-12-24; `plans/active/live-delivery.md`, slice 1.
+
+### D1278
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: amends D1256 (its room read for each signal becomes a room read that answers for one second; who may
+  signal whom, the 1 s deadline and the rest of D1256 stand).
+- Question, as put to the maintainer after D1256's figures: "Before your server passes a connection signal between two
+  people, it will look in the database: 'are both in this room right now?' That is the check. It takes about 3 ms, one
+  after another. If 150 people reconnect at the same moment, there are about 10,000 signals, so the looking up adds up
+  and everyone waits longer (44-51 s instead of 23-29 s). 'Memory' means the server keeps the answer for 1 second and
+  does not look again for the same two people, so big rooms are fast again. The price: someone who has just left or been
+  removed can still pass signals for up to 1 second. A and B end in the same place; only the order differs. Which one?"
+- Options, summarized by the session: A, merge the check, then build the memory; B, both at once.
+- Decision: the maintainer: "A: check now, then memory (Recommended)". Earlier, on 2026-12-25: "We keep the read, but
+  make a followup of "Remember a successful check for about 1 second" If we want to support large rooms > 100, then it
+  might be an issue." This entry is that memory ([#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380)).
+- Reason, as the question gives it: big rooms are fast again.
+- The rule, as built and worded by the session:
+  - A room read answers for the signals after it for 1,000 ms, counted from the moment the read **started**
+    (`RTC_SIGNALING_ROOM_MEMORY_MS`). A member's leave that the database held before the read started is in the read. So
+    no session passes for more than one second after its leave was stored, and the time the read took is inside that
+    second. Counted from the read's end, a read of 900 ms would let it pass for 1.9 s.
+  - Only a yes is given from memory. A pair the remembered room does not show as two current members is read at once, so
+    a refusal is never remembered, and a member who just joined does not wait for the second to end.
+  - A failed read and a late read are not remembered. An answer that arrives when the read is 1 s old counts as late by
+    the clock, also when the process was too busy to end the wait on time; before, such an answer was still used.
+  - Using a remembered room does not make its second longer. A newer read of the room replaces it, also when that read
+    refuses the pair it was made for or finds the room gone.
+  - The time of day still decides at each signal: a guest's access, a presence or a room that ends within the second
+    ends then.
+  - The second is counted on a clock of elapsed time, which a change of the time of day does not move. It can stand
+    still while the whole machine is suspended; what a process remembered then lasts for the rest of its second after
+    the machine goes on.
+  - Each API process remembers for itself, on the process of the sender. A signal for a recipient on another process has
+    its way through the cluster notice after that, as in D1256.
+- Chosen by the session on the maintainer's standing instruction ("choose recommended option for me if it is based on
+  evidence and clearly the correct way"):
+  - **What is remembered is the room as the read showed it, not the pair.** The question said "the same two people". The
+    price is the same second for both, and both ask the same rule for each pair. The difference is the number of reads.
+    In a reconnect of 150 members (750 links) a memory of pairs still needed 1,049 to 1,088 reads and the pairs came
+    back after 49.2 to 54.6 s (two runs, the slower one with some other work on the machine); the memory of the room
+    needed 15 to 21 reads and 32.7 to 42.1 s, as without the check (36.4 to 44.6 s). A pair sends few signals within
+    one second, so most of them would find nothing remembered.
+  - **At most 256 rooms** in each process (`RTC_SIGNALING_REMEMBERED_ROOMS`). Past it the room remembered first is
+    forgotten, which costs its next signal one read. There is no timer: an ended second is noticed at the next use of
+    the room, and later reads clear away the others. A remembered room is one snapshot, about 130 KB as JSON for 150
+    members; the process's current-snapshot cache, 512 rooms by default, normally holds the same object already.
+  - **A room change that passes through the process does not end the second early.** Every presence change and
+    heartbeat is a room change, so in a mass reconnect each returning member would end it and cause a new read. It would
+    also help only when the change was made on the sender's process.
+  - **No read is shared by signals that wait at the same moment.** The relay handles one signal at a time, so no two
+    signals of it wait for a read together. A caller that checks many signals at once needs that.
+- Measured on 2026-12-26 as D1256 describes: every member of one room loses its connection for 25 s and comes back at
+  once; one API process, PostgreSQL 16 and the script that plays the pages share one 4-core machine; ten links for each
+  member. "no check" is `main` before D1256.
+  One script played every build, in alternating order, three runs for each size, each started on a quiet machine. The
+  machine was slower than on the day of D1256's table, so the two tables are not to be compared with each other.
+
+  | Members (links) | Build      | Signals sent | Expired        | All pairs answered after | Room reads     |
+  | --------------- | ---------- | ------------ | -------------- | ------------------------ | -------------- |
+  | 10 (40)         | no check   | 320          | 0              | 2.5 to 2.7 s             | none           |
+  | 10 (40)         | the check  | 320–334      | 0              | 2.8 to 3.4 s             | 320 to 334     |
+  | 10 (40)         | the memory | 320          | 0              | 2.1 to 2.6 s             | 2              |
+  | 50 (250)        | no check   | 2,504–2,590  | 0              | 11.8 to 12.4 s           | none           |
+  | 50 (250)        | the check  | 2,764–2,848  | 0              | 17.3 to 19.2 s           | 2,764 to 2,848 |
+  | 50 (250)        | the memory | 2,538–2,624  | 0              | 11.8 to 13.5 s           | 7 to 9         |
+  | 100 (500)       | no check   | 5,390–5,574  | 0              | 23.7 to 28.1 s           | none           |
+  | 100 (500)       | the check  | 6,622–6,774  | 158 to 963     | 39.5 to 53.6 s           | 5,811 to 6,464 |
+  | 100 (500)       | the memory | 5,276–5,948  | 0              | 24.6 to 27.8 s           | 12 to 17       |
+  | 150 (750)       | no check   | 8,226–8,488  | 0              | 36.4 to 44.6 s           | none           |
+  | 150 (750)       | the check  | 9,851–10,099 | 2,354 to 2,910 | 62.1 to 75.3 s           | 6,941 to 7,631 |
+  | 150 (750)       | the memory | 7,728–8,410  | 0              | 32.7 to 42.1 s           | 15 to 21       |
+
+  - All offers at one instant, watched for about 33 s, 150 members: with the memory all 750 pairs were done after 23.7
+    to 27.9 s and no signal was lost; without the check after 24.6 to 32.8 s, and in one of the three runs 373 of 9,864
+    signals had not arrived; with the check 345 to 368 pairs were done.
+  - A read is slow while 50 members or more come back: 0.14 to 0.35 s in the mean, and in most runs a few passed the 1 s
+    deadline, with the check as with the memory. Up to 42 signals in a reconnect were then handed to the relay again;
+    with the memory none was lost.
+  - 200 members (1,000 links): 48.7 and 52.4 s with the memory (two runs), 113.0 and 124.0 s with the check, where 41
+    and 44 % of the signals expired, and 60.4 s without the check (one quiet run; three more were set aside, because
+    other work used the machine, and took 64 to 76 s). All offers at one instant are more than the relay carries in 30 s
+    at this size, also without the check: 749 of 1,000 pairs were done after 33 s, 860 and 978 with the memory, 252 and
+    289 with the check.
+- Limit: a session that left, was removed or was banned can pass signals of the room, and be sent them, for up to one
+  second after that was stored.
+- Code and tests: `packages/shared-server/rallar-system/communication/rtc-signal-room-check.ts`,
+  `is-rtc-signal-between-room-members.ts` and `install-rtc-signaling-ws-topic.ts` beside it;
+  `apps/api-v1/src/composition/create-api-v1-system-installers.ts`;
+  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-memory.test.ts`,
+  `rtc-signaling-room-read-deadline.test.ts`, `rtc-signaling-repeated-offer.test.ts`;
+  `apps/api-v1/test/composition/rtc-signal-room-members.test.ts`.
+- Source: the live delivery orchestrating session, 2026-12-26; `plans/active/live-delivery.md`, slice 1.
 
 ### D1254
 
