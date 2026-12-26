@@ -109,7 +109,7 @@ describe and decide nothing.
 | X1 | Good network, and the publisher also sends one 60 kB `command` every 10 s: can one large message start the hold?                   | 3       | A, H |
 | X2 | C1's kind of uplink, and the publisher sends 30 small best-effort messages a second: the server takes 20 a second from one session | 3       | A, H |
 | X3 | Good network, and one receiver vanishes without closing                                                                            | 3       | A, H |
-| X4 | Good network, with only `live`, or only `command`, over the server                                                                 | 3, 7    | W    |
+| X4 | Good network, with only `live`, or only `command`, over the server; the rows written are counted, also under A                     | 3, 7    | A, W |
 | X5 | C1 with both publishers weak                                                                                                       | 3       | A, H |
 
 The lane (L1) scripts a full link and does not fill one, and the hold does not read the script. So L1 shows that nothing else broke,
@@ -134,6 +134,9 @@ Five seeds for each row, room size and way (D1347). All ways of one seed run in 
 - **Void:** a room that did not form, or a machine more than 85 % busy. Then the seed is run again for all its ways. A page
   that crashes or a room that breaks after it has formed is a result. Voids are listed for each way. If 15 or 30 players are
   mostly void in a trial of A and W, that size is dropped and said so.
+
+If H or S is chosen, its code is first corrected by the review's smaller points. The deciding rows, C1 at 3 players and E1, are then run
+again on the corrected build, before it is proposed for merging.
 
 ## What decides
 
