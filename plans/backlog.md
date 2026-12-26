@@ -108,6 +108,13 @@ and it has no status list.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class.
+- Chromium now and then refuses a new peer connection's `setLocalDescription()` ("Fingerprint provided but no
+  identity available"); the product repairs that with a fresh connection (RTC2, D1310). On blank pages under
+  load the form without an argument was refused 49 times in 4,405 offers, and
+  `setLocalDescription(await createOffer())` 0 times in 4,395. Find out whether the
+  second form avoids the refusal in `qrtc-peer-connection.ts`. Open: answers were
+  not measured, and the form without an argument protects against a signalling
+  race, because the browser picks offer or answer as it applies it.
 - All release-gate and games-gate jobs check out with `fetch-depth: 0`, which fetches every branch and
   tag: 409 MiB on 25 December 2026, against 36 MiB for the wanted commit alone. A
   crawling connection costs a job that much more time. Find per lane whether its commands read
@@ -1604,6 +1611,9 @@ and it has no status list.
   shots at 2.4 and 6.2 to 6.7 s were dropped, the one at 9.9 s was sent; without
   it, 7.0 s dropped and 10.0 s sent (2026-12-23). The test tries a shot about
   every 3.5 s. The cause was not looked for.
+- AR Eye Hunter can show the arena its player just left again until the next connection, when the platform reports its
+  rooms between Leave without a connection and the page's change to "rejoining" (`rooms.onChange` in
+  `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser.
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
   `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.
@@ -1760,6 +1770,31 @@ and it has no status list.
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
+- In Grumpy Town one page that cannot agree stops everybody: every present player must confirm each state, a watching
+  player too. D1376 removed the case of a player who returns during another match. These are left, all seen only in a
+  simulated town (2026-12-25), on `main` too, and not run in a browser. The counts are of the 22 in 600 random sequences
+  that still failed. One way out is that a watching or silent page has no veto; that needs a decision.
+  - 9: a player who was away becomes host before it has caught up, because the host drops out just then. It knows only
+    the old round, or an earlier moment, which those who stayed refuse: stuck for the 120 s watched in 12 of 12 cases.
+    This one is ruled to be repaired before a page keeps trying to return (D1376). Its player may not know that it was
+    away: a short silence closes nothing.
+  - 5: the host's page is loaded again. It knows no round and opens a new match, which a player who was never away
+    refuses.
+  - None of the 22, tried by itself: the host's page is back within the 0.5 s for which the server keeps the role. It
+    keeps its appointment and numbers from 1 again, so the others refuse it: stuck for the 300 s watched. Goes with the
+    first one.
+  - 6: a player misses another one's answer to a state, for example while it drops out for a moment. It waits for that
+    answer and refuses every later state, while the other one has moved on and no longer sends it.
+  - 1: a host returns to the same round just after another player took over. It has confirmed a moment that the new host
+    has not reached yet and refuses the earlier one, and a player who stayed can follow it. D1201 accepts an earlier
+    moment only of an ended round. A page that keeps trying to return makes this easier to reach.
+  - Not counted, seen in earlier runs of the same check: the round goes on for the others, but a returned page stays on
+    "Connection paused" until it ends. Probably its own "interrupted" mark, which `town-match-recovery-window.ts` keeps
+    when the same host simply continues; from reading the code, not isolated.
+  - 1: a page is loaded again and the roster changes before it holds any state. It refuses the running round, because
+    it waits for an agreement that it cannot take part in.
+- Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
+  says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
   After the old host's outage ended, the other two pages showed "Connection
   paused" for 6.2 to 7.8 s at the longest (4 of 4 runs on `main` 2eb95672d, 25 s
@@ -1899,3 +1934,37 @@ and it has no status list.
 - Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
   who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
   second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
+- Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
+  dropped (D1366, which has the table). Two causes:
+  - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its
+    receipt has run out. A prototype handed it over at the refusal: over 5 s fell from 95 of 212 deliveries to 0 of 212,
+    the longest from 11.8 to 4.1 s. It is one more case in `resolve-al-delivery-fallback-trigger.ts` (an `acknowledgement`
+    that names refused recipients). Before it is built: 15 of 326 messages read `expired` although everyone still there
+    had them, and ordered streams got slower when the layout was late too.
+  - Three of six players are dropped at once: 10 of 343 deliveries took over 5 s, up to 9.0 s. The cause is not known, and
+    the prototype does not help (13 of 378).
+- A page that reconnects takes its room layout away and accepts the same one again, because the server writes the new room
+  revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. The version alone is not enough to go by: with no
+  earlier layout stored the server starts again at 1 (read in the code). With D1354
+  the runs lost no update to it.
+- Shorten the silence when a player who passes updates on closes the tab. In a room of 15 pages in a tree, one update a
+  second each, 759 closings in 40 runs (2026-12-25, one machine with 4 cores, `main` with and without D1354):
+  - 111 closings, about 1 in 7, came with silences over 2.5 s, where 1 s is normal: 3.0 s in the median, 5.2 s at the
+    longest. In the median 14 pairs of players lost sight of each other, at most 91. In 33 of the 111 a second page
+    closed within the same 3 s.
+  - It depends on the place in the tree: 12 of 478 closings of a page with at most one neighbour, 99 of 281 of one with
+    two or more.
+  - Noticing is fast: the first neighbour saw its link closed after 0.06 s. The first layout without the page came from
+    the server after 0.94 s and was in use at a silent page 0.36 s later. The silence ended another 1.06 s after that,
+    which includes waiting for the next update (medians, which do not add up). How much of it is a new link opening was
+    not split.
+  - A page that leaves with `rooms.leave` passes updates on until the layout without it is there (D1038). A closed tab
+    does not: no `pagehide` listener of `packages/shared-web/browser` leaves the room (read in the code). A page that
+    closes cannot wait, so the time to win is in the new layout and the links it needs.
+  - Not measured: a faster stream, and whether the updates of the gap could have gone another way.
+- D1369's leftover: a new number with the same neighbours (a new room name, a changed kind or degree setting) within 7.5
+  s of a real change still ends the use of the layout before, and a message can be lost or come late. In one forced
+  double change, 0.49 s apart, 14 pages missed a message because the open link of the layout before was not used; with
+  D1359 it waits for the new link instead. Comparing the neighbours alone would cover it with less code; then `takes
+  each of two published layouts in turn when both arrive before the snapshot that names the first` fails, cause not
+  examined, and D1369's test for a newer number with the same neighbours has to change.

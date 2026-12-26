@@ -59,8 +59,8 @@ checks authenticated diagnostics, and its three mobile projects retain the
 landscape controls and portrait rotation checks. No database migration is
 required for that fixture.
 
-The director sends the shots and judged hits of its room as one message each 125 ms
-(`match/arena-combat-tick.ts`, D1358), so that it stays below the 20 sends a second
+The director sends the shots, judged hits and enemies' hits of its room as one message each 125 ms
+(`match/arena-combat-tick.ts`, D1358, D1365), so that it stays below the 20 sends a second
 its RTC connection hands on. Every other director event, and the end of the match,
 sends the open tick first (`match/create-arena-match-handle.ts`). While the page
 hands its room over, leaves it or goes to another, nothing waits for a tick. In a hidden page a
@@ -102,6 +102,9 @@ whose only way to the director runs through such a player receives or sends litt
 or nothing (2 of 4 trial runs with 6 players).
 The generic game envelope still identifies rooms by `roomId`; this app fallback
 repair does not claim full scope isolation for that separate shared protocol.
+
+Damage that the host has accepted stays, for guests as for the host: an older position message that arrives after the
+damage does not take it back (D1362).
 
 An eliminated player comes back after 1.65 s at a spawn point. The player's own page and the director's page
 apply the same rule, `toRespawnedPlayer` in `packages/ar-eye-hunter/simulation.ts`, and its result depends only on the

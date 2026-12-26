@@ -68,6 +68,8 @@ const RETRIES_ENDED_MS = 12_000;
 const HANDED_OVER_MS = 12_500;
 /** Past every retry of the longest receipt window. */
 const LONG_TTL_MS = 200_000;
+/** Outlasts filling the bound with 128 sends, 50 ms apart; kept longer, the copies cost seconds of runtime. */
+const FILLING_TTL_MS = 10_000;
 const CARRIER_GAPS: readonly RtcCarrierGapAdmission[] = ['hold', 'hand-over'];
 
 interface FrameInput {
@@ -593,7 +595,7 @@ describe.each(CARRIER_GAPS)('a page\'s own send while the channel to one neighbo
         async (durability) => {
             const page = createPage(['b']);
             for (let index = 0; index < RTC_LATE_CHILD_MAX_COPIES; index += 1) {
-                await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, ttlMs: LONG_TTL_MS, name: `kept-${index}` }), carrierGap);
+                await page.manager.enqueueLegIfAbsent(createFrame({ ...PLAIN_FRAME, ttlMs: FILLING_TTL_MS, name: `kept-${index}` }), carrierGap);
                 await vi.advanceTimersByTimeAsync(50);
             }
             const message = createFrame({

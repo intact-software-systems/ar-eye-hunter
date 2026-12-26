@@ -2,6 +2,7 @@ import * as Playwright from '@playwright/test';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { text } from 'node:stream/consumers';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { NetworkImpairmentDatagramRelay } from '@shared-test/network-impairment/network-impairment-datagram-relay.ts';
@@ -24,27 +25,44 @@ const AUTH_SESSION = {
 };
 /**
  * What stands where the app would be: a page whose own script gathers a candidate of a peer connection as soon as
- * it runs, and shows the registered workbench the agent helper waits for only once it has gathered one.
+ * it runs, and shows the registered workbench the agent helper waits for only once it has gathered one. Chromium
+ * can refuse the local description of a new connection, and a fresh one takes it (RTC2, D1310); after four refusals the
+ * page tells the test why it gathers nothing.
  */
 const APP_STAND_IN_PAGE = `<!doctype html><title>app stand-in</title><script>
     localStorage.setItem('auth.session', ${JSON.stringify(JSON.stringify(AUTH_SESSION))});
-    const connection = new RTCPeerConnection();
-    connection.createDataChannel('probe');
-    connection.addEventListener('icecandidate', ({ candidate }) => {
-        if (candidate !== null) {
-            document.body.innerHTML = '<button role="tab" aria-selected="true">Advanced</button>' +
-                '<div id="panel-local-workbench"><div class="control-panel">registered</div></div>';
+    const gather = async (earlierRefusals) => {
+        const connection = new RTCPeerConnection();
+        connection.createDataChannel('probe');
+        connection.addEventListener('icecandidate', ({ candidate }) => {
+            if (candidate !== null) {
+                document.body.innerHTML = '<button role="tab" aria-selected="true">Advanced</button>' +
+                    '<div id="panel-local-workbench"><div class="control-panel">registered</div></div>';
+            }
+        });
+        try {
+            await connection.setLocalDescription();
         }
-    });
-    void connection.setLocalDescription();
+        catch (refusal) {
+            connection.close();
+            await (earlierRefusals === 3
+                ? fetch('/gathered-nothing', { method: 'POST', body: refusal.message })
+                : gather(earlierRefusals + 1));
+        }
+    };
+    void gather(0);
 </script>`;
 
 let browser: Playwright.Browser;
 let appStandIn: Server;
+const gatheredNothing = Promise.withResolvers<never>();
 
 beforeAll(async () => {
     browser = await Playwright.chromium.launch({ headless: true });
-    appStandIn = createServer((_request, response) => {
+    appStandIn = createServer(async (request, response) => {
+        if (request.url === '/gathered-nothing') {
+            gatheredNothing.reject(new Error(`The app stand-in gathered no candidate: ${await text(request)}`));
+        }
         response.writeHead(200, { 'content-type': 'text/html' }).end(APP_STAND_IN_PAGE);
     });
     appStandIn.listen(0, '127.0.0.1');
@@ -73,7 +91,7 @@ describe('a full-stack agent context behind the datagram relay', () => {
         const endpoints = RelayedPeerEndpoints.createDefault(relay);
         const config = readFullStackConfig();
 
-        const opened = await openBrowserControlAgent({
+        const opening = openBrowserControlAgent({
             browser,
             config,
             user: config.userA,
@@ -82,6 +100,7 @@ describe('a full-stack agent context behind the datagram relay', () => {
             groupId: 'room',
             relayedPeerConnections: toRelayedPeerConnections('receiver', endpoints)
         });
+        const opened = await Promise.race([opening, gatheredNothing.promise]);
         try {
             // The page showed its workbench after it gathered, so the registration is on its way or has arrived.
             await vi.waitFor(() => expect(endpoints.getStandIns().map(({ ownerLabel }) => ownerLabel)).toEqual(['receiver']));

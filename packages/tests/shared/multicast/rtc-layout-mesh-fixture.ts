@@ -20,6 +20,8 @@ export type SessionNextHops = Readonly<Record<string, readonly string[]>>;
 export interface RoomLayout {
     readonly tree: SessionNextHops;
     readonly version: number;
+    /** The room revision the layout is stamped with; absent, the one the fixture's layout was planned from. */
+    readonly groupRevision?: number;
 }
 
 /** The snapshot naming a layout accepted, and that layout as one session holds it. */
@@ -83,15 +85,20 @@ export function toPromotedLayout(tree: SessionNextHops): RoomLayout {
 
 /** A re-plan keeps the causal revision the fixture's layout was planned from: only the layout version moves. */
 export function toAcceptedLayout(snapshot: GroupSnapshot, layout: RoomLayout, sessionId: string): AcceptedLayout {
+    const revision = { groupRevision: layout.groupRevision ?? 1, presenceRevision: 1 };
     return {
         snapshot: {
             ...snapshot,
             group: {
                 ...snapshot.group,
-                acceptedLayoutIdentity: { groupRevision: 1, presenceRevision: 1, version: layout.version, state: 'active' }
+                acceptedLayoutIdentity: { ...revision, version: layout.version, state: 'active' }
             }
         },
-        overlay: { ...createOriginOverlay(layout.tree[sessionId] ?? [], layout.tree), overlayVersion: layout.version }
+        overlay: {
+            ...createOriginOverlay(layout.tree[sessionId] ?? [], layout.tree),
+            sourceGroupStateCausalRevision: revision,
+            overlayVersion: layout.version
+        }
     };
 }
 

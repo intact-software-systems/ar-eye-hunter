@@ -96,7 +96,7 @@ export namespace WebRtcRxStreamerService {
          * copy again through the full check; false when the answer is final or the copy is given up.
          */
         afterInboundAdmission(copy: JudgedRoomCopy): Promise<boolean>;
-        /** Gives up every copy of the peer that still waits for its room; those whose turn is to come are admitted in it. */
+        /** Gives up the peer's copies that wait to be shown; one shown already, or whose turn is to come, is admitted again. */
         removePeer(peerId: PeerId): void;
         dispose(): void;
     }

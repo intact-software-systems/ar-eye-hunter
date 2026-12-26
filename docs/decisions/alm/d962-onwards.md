@@ -10227,8 +10227,8 @@ Record, the question as it was put and the answer, word for word:
 ### D1210
 
 - Date: 2026-12-23
-- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
-  overturned by the maintainer.
+- Status: In force; amended by D1376. Not the maintainer's own answer: decided under delegation, and open to
+  being overturned by the maintainer.
 - Question: a host loses its connection and another player takes over. When the first host comes back,
   that player is already in a new lobby, or is back in the lobby because it never saw the round start
   confirmed. What does the returning page do?
@@ -10998,7 +10998,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1352
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1369
 - Other entries: supersedes D1230; amends D645 (the record of the replaced layout is no longer cleared when a newer layout
   than the named one arrives, or when a later snapshot names a newer one), D648 (an own volatile send may leave while no
   accepted layout is held; the same record) and D96 (a volatile `rtc` send in one kind of gap has a route). Found
@@ -15467,6 +15467,57 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: decided by the orchestrating session under the maintainer's delegation; #1362.
 
+### D1369
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D645 and D1352 (which layout counts as the one replaced last).
+- Question: when the server states a room's layout again, the same number and neighbours under a newer room revision,
+  does that end the use of the layout really replaced before it?
+- Options: repair it before 1.0; or leave it for after 1.0, with the loss stated in the limits.
+- Decision: the orchestrating session under the maintainer's delegation, 2026-12-25: repaired before 1.0. A layout with
+  the number and the whole adjacency of the one it takes over from is no replacement. The layout replaced before it stays
+  the newest one, from the instant it was replaced, so its window is not extended. The same number with any other
+  neighbour, and a newer number with the same neighbours, are replacements as before.
+- Reason, as the chosen option gives it: messages are lost that the overlap of D645 and D1352 is there to save, also with
+  the repair of D1359. A page forwards over its accepted layout and the one replaced last, for 7.5 s. It recorded every
+  newer stamp as a replacement, so a layout stated again counted as its own predecessor and the page stopped using the
+  one really replaced, although no edge had changed. The adjacency is compared too because a room planned with no stored
+  layout counts from one again.
+- Cost: after a layout is stated again a page sends its extra copies over the replaced layout for the rest of the 7.5 s,
+  as it does when the layout is not stated again.
+- Found through one failure of the device-clock browser test (D1166) in CI. Asked for the same layout twice, that test
+  failed in 4 of 4 runs before the repair and passed in 4 of 4 with it. What caused the CI failure is not shown.
+- Evidence from a simulated room of five pages, a probe that is not in the repository: a real change, the same layout
+  stated again a second later, a frame half a second after that. When it reaches the page behind the new connection:
+
+  | Frame, and the new connection     | Before | With D1359's repair | With this one, with or without D1359's |
+  | --------------------------------- | ------ | ------------------- | -------------------------------------- |
+  | Relayed, opens 2 s after the send | 2.3 s  | 2.3 s               | 0.15 s                                 |
+  | Relayed, does not open in time    | lost   | lost                | 0.15 s                                 |
+  | Own, opens 2 s after the send     | lost   | about 2.3 s         | 0.1 s                                  |
+  | Own, does not open in time        | lost   | lost                | 0.1 s                                  |
+
+  - The same without a receipt, with `hop` and with `receiver`, except that an own frame with `receiver` arrives after
+    4.2 s where the table says "lost" for a connection that opens. The same for lifetimes of 5 s and 30 s, and whether
+    the layout or the room state naming it arrives first. When the layout is not stated again every frame arrives within
+    0.15 s. The tests in the repository cover the rows "does not open in time", without a receipt.
+- How often, from the logs of another session's local runs: while players join and leave, 7.5 to 7.9 % of real layout
+  changes are followed by the same layout under a newer stamp within 7.5 s, after 1.5 to 2.4 s in the median; in runs
+  with a stopped process none. The page's own neighbours were the same in all 990 cases; the others' were not compared.
+  At most 0.7 % of the missed updates fall into such a window with the needed connection still closed.
+- Not repaired: the server also raises the number when only the room's name, the topology kind or the degree limit
+  changes. Within 7.5 s of a real change such a layout still ends the use of the one before, with the same loss (shown in
+  the simulated room); how often is not counted. It takes a new name or a changed setting. The kind also changes by
+  itself with the room's size, sometimes later than the join, but in 15,600 plans of 400 random rooms the neighbours then
+  stayed the same only in rooms of two, where one direct link is all there is. Rooms with reported dead links and rooms
+  with their own size settings were not among them. While the room state names a stamp whose layout has not arrived, the
+  slot is empty as in D1352.
+- Code and tests: `compute-accepted-layout-transitions.ts` and `overlays-repository.ts` in `packages/shared/repository/`;
+  `overlays-repository-layout-transitions.test.ts` and `rtc-layout-late-link-delivery.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session, 2026-12-25.
+
 ### D1355
 
 - Date: 2026-12-25
@@ -15548,6 +15599,173 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-server/rallar-system/group-state/retention/group-retention-row-expiry.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's task of 2026-12-24.
+
+### D1354
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1326 (a frame waits for its room; it named this case as not covered), D1355 (the turns in which waiting
+  frames are judged), D1353 (a relay's copy for a child whose link is still opening)
+- Question: A page holds no accepted layout for a moment, because its room names one that has not arrived or that the page
+  has just taken away. A frame that comes straight from its author is shown, and passed on to nobody, since the page knows
+  no neighbour. What should happen to that frame?
+- Decision: The page shows it at once, keeps it, and judges it again when the layout is there. It is then a duplicate that
+  was never forwarded, and this is its first forward: a neighbour whose connection opens later gets it then (D1353). The
+  frame waits where D1326 lets a relayed one wait, with the same bounds and expiry. It waits again when the room names yet
+  another layout, and it stays when its author's connection ends. Decided by the orchestrating session under the maintainer's
+  delegation.
+- A room frame that asks for a `hop` or `subtree` receipt waits before it is shown, as a relayed one does. Once shown under
+  such a receipt it is only acknowledged again, never passed on. A `subtree` receipt would also have been given although
+  the pages behind had nothing. No product caller asks for either.
+- A page that is leaving keeps routing over the layout it holds, so it passes such a frame on at once and keeps nothing.
+- Options:
+  - Keep the frame and pass it on when the layout is there. Chosen: the author needs to know nothing and no receipt is
+    needed.
+  - Show no frame until the layout is there. Rejected: the page's own player would see each such update late.
+  - State it as a limit. Rejected on the count below.
+- How often, 15 pages in a tree, each sending one unreceipted update a second, on `main` (7e5a68bd2) with D1353
+  (fe33e462d). It happened in 4 of 9 runs, 162 deliveries in all:
+
+  |                                                   | API processes stopped, 4 runs | Players join and leave, 5 runs |
+  | ------------------------------------------------- | ----------------------------- | ------------------------------ |
+  | Stops, or joins                                   | 12                            | 174                            |
+  | Times a page had dropped its layout for a new one | 297, longest 264 ms           | 3,854, longest 138 ms          |
+  | Updates straight from their author in them        | 12                            | 12                             |
+  | Deliveries lost by it                             | 138 (87, 0, 0, 51)            | 24 (1, 0, 0, 0, 23)            |
+  | All deliveries missed                             | 138 of 119,252                | 5,354 of 126,976               |
+
+  - With stopped processes these were all the deliveries missed. Each time one page had just reconnected, taken its layout
+    away and accepted the same version again 65 to 122 ms later.
+  - This repair does not touch the other 5,330 deliveries missed while players joined and left. 45 of them came from
+    pages that were leaving; the rest was not looked into.
+  - None of the 162 was replaced by a newer update. The receiver saw nothing new from that player for 1.47 s in the median,
+    2.61 s at the longest, where 1 s is normal; 146 missed one update, 16 two in a row. At this rate one such loss is
+    about one missed beat. A faster stream can lose several in a row; that was not measured.
+  - It had been decided before the first run to repair this if two different runs lost something.
+  - On an overloaded machine (two updates a second, not counted) such moments lasted up to 1 s. A slow device is probably hit
+    more often; that was not measured.
+- After, by a pass line written first, 28 runs with 15 real pages, one unreceipted update a second each. Before is `main`
+  with #1384 and #1385 (bf5e69146), after is the same with this decision (83411d202). A case is an update that reached a
+  page without its layout and had somebody behind that page:
+
+  |                        | Runs, before / after | Cases, before / after | Deliveries lost by it, before / after | Other missed, before / after        |
+  | ---------------------- | -------------------- | --------------------- | ------------------------------------- | ----------------------------------- |
+  | Forced: layout held    | 4 / 4                | 73 / 58               | 230 / 0                               | 0 / 0                               |
+  | API processes stopped  | 4 / 6                | 13 / 8                | 148 / 0                               | 0 / 0                               |
+  | Players join and leave | 5 / 5                | 4 / 6                 | 0 / 0                                 | 4,158 of 128,579 / 4,346 of 129,794 |
+
+  - Nothing arrived twice and no page reported an error. In 36 cases after, the neighbour's link opened only after the
+    layout, and this page then brought it the message.
+  - The four planned runs with stopped processes had no case after, so two more followed by a rule fixed before. All 8
+    cases come from those two.
+  - Standstill, the time in which a receiver sees nothing new from a player, is the measure that counts for a live value.
+    Where updates were lost before, it was 2.3 s (forced) and 1.7 s (stopped) in the median, where 1 s is normal. Over all
+    receivers it shows no gain; it moves with the load of the runs.
+  - Open: while players join and leave, silences over 2.5 s were more common after than before. The first five runs a side
+    gave 0.41 and 0.20 %. Five more pairs, on `main` at 9a6713c05 with and without this decision (aa231d4f3), gave 0.42 and
+    0.27 %, higher in 4 of 5 pairs; by the criterion written before them that is not shown (p = 0.067, needed 0.05). All ten
+    pairs together, which contain the runs that raised the question: 0.41 and 0.23 %, p = 0.025. Updates missed: 3.6 and
+    3.4 %. The five added pairs had 9 cases after and lost none.
+  - The logs do not decide whether this decision is the cause. Over the ten pairs there were 1,093 such silences after and
+    612 before, in 37 and 28 moments. During 852 after and 602 before, no page of the room handled an author's update
+    without its layout (a relayed one is seen only if it is passed on later); during 241 after and 10 before, some page
+    did. So about half of the increase falls together with the situation this decision handles; 171 of the 241 come from
+    two moments of one run.
+  - Those two moments do not look like updates held back: nearly the whole room was silent both ways, and none ended with
+    a burst of older updates. In both, a page closed its tab within a second of the start. Three large moments before have
+    the same shape and such a closing too. Five moments picked for their size do not prove that this is all of it. In the
+    code and in a run of the page's receive path, a kept update holds no later one back while it waits.
+  - Ten more pairs (5bd75a60b against `main` at 042afdeac), by a rule written before them: no harm is shown, and a small
+    rise is not excluded. Moments with a silence over 2.5 s: 32 after, 26 before (1.23 times, p = 0.156, the range
+    reaches up to 1.97; harm was set at 1.25 times with p at most 0.05). Such silences: 0.21 % after, 0.24 % before.
+    Updates missed: 3.14 and 3.21 %. The case this decision repairs cost 21 deliveries before and none after. All 20
+    pairs together have 69 and 54 moments, p = 0.026, which includes the ten that raised the question.
+  - In 111 of the 123 moments, before and after alike, a page closed its tab within 3 s of the start; by chance it would
+    be a bit over a quarter. `plans/backlog.md` has the figures.
+- Known and left:
+  - A frame past the bounds, one that expires first and one that states no expiry is not passed on; under `hop` or
+    `subtree` it is not shown either.
+  - Frames kept only to be passed on count towards the bounds, so 64 of them from one neighbour in one such moment keep out a
+    relayed frame that the page has not shown yet.
+  - A frame taken in just before the page drops its layout, and not sent yet, is not passed on.
+  - A frame whose author has left the room before the layout arrives is not passed on, as a relayed one is not.
+  - A frame whose author's connection ended is judged once more only: when the room names another layout just before its
+    turn, it is not passed on.
+  - A frame that arrives while the layout does can be passed on twice; the next page drops the second copy.
+  - Frames kept to be passed on are judged again before a frame that arrives with or after the layout, so the page shows
+    that one only behind them (D1355). It keeps the order of a stream. The delay was not measured for this case.
+  - A frame whose first store write fails three times while the layout is missing is shown later from its stored row, and
+    is not passed on if the layout is still missing then. Nobody is told: the page's diagnostics say only that the frame
+    was stored for later (`pending-admission`). With a receipt from all recipients the author sends it again to those who
+    did not confirm it; without one it is lost. Found by reading.
+  - When a stored frame comes again after it was passed on, and no neighbour's link is open, the page takes it for never
+    passed on. The store answers that it was, so nothing is sent twice; only the diagnostic is wrong.
+- Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
+  same neighbours and keeps the version, but writes the new room revision into the layout. The page compares both, so it
+  drops the layout it holds until the new copy arrives. Seen in a separate run with 6 pages and a log line at each place
+  that removes a layout: 10 of 15 removals after a process was killed were of this kind, the others were real changes. It
+  was not checked in the 9 runs above. This decision does not change it.
+- Code: `rtc-group-snapshot-refresh.ts`; `rtc-room-snapshot-admission.ts` (`hop` and `subtree`);
+  `web-rtc-overlay-multicast-manager.ts` (`forwardRetriedCopy`).
+- Tests: `rtc-author-frame-between-layouts.test.ts`, `al-outbound-admitted-message-lane.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's answers of 2026-12-25, and #1393.
+
+### D1366
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1176 (a page's room messages wait until its new connection is known), D1221 (messages sent while a player
+  is away). Neither is changed.
+- Question, word for word: "Should this be recorded as a known limit for 1.0: A or B?", asked under "What should Rallar
+  promise for the moment right after a player's connection drops and comes back? For example, when the server restarts or
+  a device in the network closes the connection."
+- Options, word for word:
+  - "A: State it as a limit (my recommendation). Nothing gets built for 1.0. The documentation gives these times and says
+    how a game can wait until the player is properly back."
+  - "B: Build the repair for 1.0. If someone joins or leaves at that moment, it cuts the wait from 12 to about 4 seconds. If
+    several players are dropped at once, it doesn't help. It also sometimes tells the sender "expired" although everyone
+    still there got the message (15 of 326)."
+- Decision: the maintainer, 2026-12-25, relayed by the orchestrating session: "State it as a limit".
+- Reason, as given with the recommendation: "the repair only helps in one rare case, misses what is probably the more common
+  one, and brings a new inaccuracy with it. A better solution stays possible after 1.0, because all the figures are kept."
+- Measured: 6 real pages on one machine with PostgreSQL, the code of #1393 (c5831ec93) without and with a prototype of
+  option B, 12 connection losses in each run. The player whose connection drops sends over `rtc-with-ws-fallback` with a
+  receipt from all recipients. Counted are its unordered messages of the 4 s after each loss that it sent before it was
+  ready again; the times are at the other players.
+
+  | What happened                                    | Median, longest, today | Over 5 s, today | Over 5 s, prototype |
+  | ------------------------------------------------ | ---------------------- | --------------- | ------------------- |
+  | Natural: one connection closed                   | 0.4 s, 1.1 s           | 0 of 190        | 0 of 170            |
+  | Natural: one connection went silent              | 0.1 s, 0.6 s           | 0 of 155        | 0 of 160            |
+  | Natural: all 6 closed at once                    | 0.05 s, 3.3 s          | 0 of 373        | 0 of 346            |
+  | Natural: 3 of 6 closed at once                   | 0.5 s, 9.0 s           | 10 of 343       | 13 of 378           |
+  | Forced: closed as another player joins or leaves | 0.5 s, 11.8 s          | 95 of 212       | 0 of 212            |
+  | Forced: silent as another joins or leaves        | 0.1 s, 8.9 s           | 12 of 209       | 3 of 192            |
+  | Forced: closed, the layout held back 1 s         | 0.4 s, 1.2 s           | 0 of 190        | 0 of 200            |
+  | Forced: closed, both together                    | 0.6 s, 10.4 s          | 91 of 231       | 4 of 254            |
+
+  - No message arrived twice, and no ordered stream lost its order.
+  - In the natural runs with several players dropped, 2 of 345 and 2 of 375 deliveries did not arrive, although the sender
+    read `acknowledged`. Each missing player had been dropped too and was not back in the room when the server took the
+    message, so it was not among the recipients the receipt waited for (D1221). All 16 such deliveries of these runs,
+    with and without the prototype, are of this kind. In the runs in which players join and leave, the copies for a
+    player who had left are missing too.
+  - The others see the dropped player stand still, median and longest: 0.70 and 1.14 s when one connection is closed,
+    0.36 and 0.69 s when it goes silent, 1.23 and 1.80 s with 3 of 6 closed, 1.03 and 2.14 s with all 6 closed. As another
+    player joins or leaves (forced): 0.93 and 2.06 s.
+- Cause of the long wait when another player joins or leaves: a page that knows the new room state, but not yet the
+  sender's new connection, refuses the message for good (`membership-fenced`). RTC resends nothing through that page, and
+  the message goes to WS only when its receipt has run out, about 8 s later. The cause of the cases with 3 of 6 dropped is
+  not known; they end `receipt-exhausted` too, and the prototype does not change them.
+- The prototype hands the message to WS as soon as a page refuses it. Its costs: 15 of 326 unordered messages read
+  `expired`, nearly all because a player who had left did not confirm them, and with both forced causes together more
+  ordered deliveries took over 5 s (80 of 120, against 36 of 108).
+- Not measured: a real network outage, more pages, slow devices, and a message sent only after `restored`.
+- Database writes outside AppInbox: none.
+- Code and tests: none changed. The limits entry "right after a player's connection drops" in `docs/rallar-alm-limits.md`;
+  "Receipts" in `docs/rallar-alm-guide.md`; the open work in `plans/backlog.md`.
+- Source: the maintainer's answer of 2026-12-25 to a question of the orchestrating session, relayed by it; #1393.
 
 ### D1344
 
@@ -15854,6 +16072,99 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/ar-eye-hunter/simulation.ts`; `packages/tests/ar-eye-hunter/pickup-places.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25.
+
+### D1336
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under the maintainer's delegation, not by the maintainer
+- Other entries: closes the known limit that [D1332](#d1332) names
+- Question: AR Eye Hunter: what happens to an elimination when an older pose of the same player arrives late?
+- Finding: The director's page took the player's state from every pose. A pose sent before the player's page had heard of
+  the elimination took the elimination back, and the player was then eliminated a second time.
+- Decision: An older pose that arrives late takes neither an elimination, nor the return from it, nor a pickup back. A
+  player whose page missed the news of an elimination hears of it with the next snapshot, within about a second.
+- As built: While the director's page holds a player as eliminated, an older pose leaves the held state as it is. Once
+  the player has returned, a pose from before the return is dropped whole.
+- Why the return too: before, late poses undid the elimination, so it did not come to a return. With the elimination
+  kept, poses from the wait would have eliminated the player again for as long as they were on their way, and each time
+  they returned anew.
+- The snapshot that waits: the director sends at most one scheduled snapshot a second to the whole room. One that waited
+  for its turn was thrown away as soon as a pose had changed the arena, so a player could hear of an elimination only
+  together with the return. Now the arena held at that moment goes out. It stays back while a page that directs anew
+  still asks its players for the room's arena.
+- The answer: when a pose shows that its player has not heard of an elimination, the director sends the arena at once to
+  the players it has a direct connection with, at most once a second for all of them together. With the waiting snapshot
+  alone, 19 of 28 players who had missed both messages were held again only later than 1.5 s after their return.
+- The pickup: a snapshot that goes out later can carry what an older pose has just put back. So the held weapon stays
+  when it was picked up later than the weapon of the pose and later than the player's last return.
+- The kill: the director's own pose, made just before its kill, put the old count back. A second kill judged before the
+  next frame then started from the old count, and one was missing for good. The count the director holds stays. A newly
+  appointed director starts from what it holds.
+- Unchanged: the return after 1.65 s, a rematch, and an arena that another page takes over from a snapshot, each with a
+  test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
+  as before; the player still returns. The server-run tournament steps its own arena and was never affected.
+- Known limits: a director's page of the old version behaves as before until it is reloaded. A page that misses both the
+  elimination and the return goes on sending older poses; the director's page keeps the player at the spawn point
+  until the answer or the next snapshot reaches that page, and the other pages can show the player at the old place for
+  that time. A player without a direct connection gets no answer, only the snapshots of the room. A snapshot from before
+  the elimination that reaches the player's page after the news of it can still take the elimination back, as before;
+  this was shown in a test only, not between pages.
+- Measured with two Chromium pages: before, late poses took back 113 of 113 eliminations of a guest, within 138 ms, with
+  enemy damage raised and 0, 40 or 100 ms added to each message. In a 7-minute duel at normal enemy damage with 40 ms
+  added, one run each, the director's page counted 42 eliminations of a guest who was out 27 times; with the change it
+  counted 18 of 18, and 5 of 5 in a run with 200 ms added. These runs are from before the parts
+  on the waiting snapshot, the answer, the pickup and the kill.
+- Measured with both messages withheld from the guest's page, 28 times, 40 ms added: the director's page took the
+  guest's poses again after a median of 0.7 s and at most 1.21 s after the return; without the waiting snapshot and the
+  answer it was over 3 s in 9 of 28. With nothing withheld, the guest's page showed the elimination in 8 of 8 rounds;
+  before, in 5 of 8.
+- Measured with four pages without a direct connection, 2 minutes, two runs each: 0.43 and 0.52 snapshots a second
+  before, 0.54 and 0.55 after. The server refused no message in either.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts`; under `apps/ar-eye-hunter-v1/src/game/arena-runtime/`,
+  `transport/use-arena-network-transport-support.ts` and `match/acceptance/accept-arena-match-input.ts`; under
+  `packages/tests/ar-eye-hunter-v1/`, `arena-elimination-order.test.ts`, `arena-respawn.test.ts`,
+  `arena-scheduled-snapshot.test.ts`, `arena-missed-elimination-answer.test.ts`, `arena-pickup-order.test.ts` and
+  `arena-frame-publication.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
+
+### D1362
+
+- Date: 2026-12-25
+- Status: In force; decided by the maintainer
+- Other entries: extends [D1336](#d1336) from eliminations, pickups and kills to damage
+- Question: "How should AR Eye handle damage to guests? Which one do you want: A, B, C or D?"
+- Options:
+  - "A: the same damage for all, enemies stay as they are (my recommendation)"
+  - "B: the same damage for all, but enemies half as strong"
+  - "C: #1375 without the damage rule"
+  - "D: no change for now"
+- Decision: "A". Damage that the host has accepted stays, for guests as for the host.
+- Finding: an older pose that arrived after the damage took it back. The host's
+  own player was not affected, as its poses do not travel. So a guest lost less health than the host from the same hits.
+- As built: the director's page recognises a pose sent before the damage and keeps the damage it has accepted.
+- What players notice: a guest is hurt as much as the host. Against enemies alone a guest was never out before and is
+  now out about twice in 7 minutes, as the host is; in duels guests are out more often than before. For the host nothing
+  gets harder.
+- Measured with two Chromium pages and scripted players, 40 ms added to each message, enemies as shipped, 3 runs of 7
+  minutes for each figure. "Out" is the sum of the 3 runs.
+
+  | Case                         | Before | D1336 alone | With this rule |
+  | ---------------------------- | ------ | ----------- | -------------- |
+  | Enemies: damage that stayed  | 26 %   | 7 %         | 98 %           |
+  | Enemies: guest out, host out | 0, 6   | 0, 5        | 6, 7           |
+  | Duels: damage that stayed    | 65 %   | 57 %        | 100 %          |
+  | Duels: guest out, host out   | 48, 46 | 43, 48      | 66, 47         |
+
+- Limits of the figures: few eliminations against enemies, so 6 and 7 mean about equal. Scripted players move and aim
+  unlike people. In duels a guest is out more often than the host because more of the host's shots hit (80 % to
+  39 % before, 77 % to 39 % with this rule); this decision does not change that.
+- Known limit: another page can show too much health for up to about a second after an enemy's hit, until the next
+  snapshot reaches it. [D1365](#d1365) shortens that.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-damage-order.test.ts` and `arena-frame-publication.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25; #1375. The scripts that ran the figures are not in the repository.
 
 ### D1350
 
@@ -16218,6 +16529,78 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them.
 
+### D1376
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D1210, which let a returning player join only a lobby, and only of a host appointed later than
+  the one it knew
+- Question: "how should Grumpy Town treat a player who loses the network for a long time?"
+- Options, word for word, in the order shown:
+  - "A (recommended): the full fix. The page keeps trying for 15 minutes, says that the connection is lost, and offers a
+    Reconnect button. A player who returns during a new round watches it, and the others pause for a few seconds. This
+    changes the earlier rule D1210, which only let a returning player join a lobby."
+  - "B: automatic return and the bug fix, without the message or button."
+  - "C: only the message and button. The bug that gets everyone stuck could still happen."
+  - "D: leave it as it is."
+- Decision: the maintainer, 2026-12-25, relayed by the coordinating session: "yes, do the full fix for Grumpy Town".
+- Order, set by the coordinating session: four pull requests. First the player who returns during a new round (#1397),
+  recorded below under "As built"; then the returning player who is made host, see "Open defect"; then the page that keeps
+  trying and says so, which may not come before those two; last the saved town that a registered player's tab forgets
+  during an outage.
+- Found: every player must confirm each state. A returning page still held its old round and refused every state of
+  another one, so nobody could go on. In a browser with three players it happened in 9 of 9 runs, on `main` too, and the
+  others were still stuck when the watch ended, up to 120 s after the return.
+- As built: a player who was away follows the current host to a different match when that host sent it later than the
+  last state the player confirmed: under a later appointment, or under the same appointment with a higher message number.
+- Found after the answer: a guest who was away finds the same host, so D1210's condition "an older or equal host's lobby
+  must still be refused" kept it out of the new lobby as well, also in a town of two. For an equal host that condition is
+  reversed here; an older host is still refused. The coordinating session, 2026-12-25: the maintainer approved it
+  "without a difference between host and guest, so the guest case is inside the ruling".
+- "Away" is a fact about the page itself: its connection ended, the room no longer lists it as present, or it was
+  replaced as host. It is never read from a gap in messages.
+- Measured with #1397 in Chromium on an idle machine, two runs of each case, watched for 60 to 100 s after the return:
+
+  | Who returns, and to what    | `main`       | As built                                                    |
+  | --------------------------- | ------------ | ----------------------------------------------------------- |
+  | A guest, to a running round | stuck 2 of 2 | watches after 2.9 and 3.0 s; the others pause 1.5 to 2.0 s  |
+  | A host, to a running round  | stuck 2 of 2 | watches after 8.0 and 20.0 s; the others pause 0.4 to 1.4 s |
+  | A guest, to a lobby of two  | stuck 2 of 2 | in the lobby after 2.1 and 2.3 s                            |
+  | A host, to a lobby of two   | in the lobby | in the lobby after 3.1 and 4.1 s (`main`: 4.2 and 4.6 s)    |
+
+- Random outages, returns, page reloads and new rounds in a simulated town, 600 sequences on both, half of them with
+  uneven delays: four minutes after everyone was back, not all played together in 135 on `main` and in 22 with #1397, in
+  none that did not fail on `main` too. The causes of the 22, read from what each page held at the end:
+  - 9: a player that was behind the others is host, see "Open defect";
+  - 5: the host's page was loaded again and opens a new match, and a player who was never away keeps its round, which is
+    the rule below under "Unchanged";
+  - 6: a player missed another one's answer to an earlier state;
+  - 1: the former host came back with a later moment than the new host had, and a player who stayed followed it;
+  - 1: a page loaded again after the roster changed refuses the running round.
+- A host whose page is loaded again numbers its messages from 1. In a browser, one run each: with a
+  guest present the guest took over, and with the guest away the reloaded page was appointed again. Both times the next
+  host had a later appointment, which decides. A page back within the 0.5 s
+  for which the server keeps the role would keep its appointment and be refused. That was not reached in a browser; in a
+  simulated town all stayed stuck for the 300 s watched, on `main` too.
+- Unchanged: a player who was never away keeps its round; what an earlier host sent, or the same host before the state
+  the player confirmed, is refused; a lobby of the same match needs a later appointment.
+- Why D1210 measured 2 of 2 joining a round that was already played: most likely those were rounds started again after a
+  lost start. Such a round keeps its id, and the old rule follows it (shown in a simulated town, back in 1.8 s). On the
+  build that merged D1210 a different round got stuck too, 2 of 2. The scripts of those two runs were not kept.
+- Open defect, not repaired by #1397: a player who was away can be made host before it has caught up with the others. Its
+  page then offers the old round, those who stayed refuse it, and nobody can go on. In a simulated town all stayed stuck
+  for the 120 s watched in 12 of 12 cases, on `main` too; not seen in a browser yet. The coordinating session,
+  2026-12-25: it is inside the ruling, gets a pull request of its own, and that one comes before the page that keeps
+  trying. The quick reload goes with it.
+- Known limits, older than this entry: the other causes counted above. Seen in a simulated town only; `plans/backlog.md`
+  lists them.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/match/agreement/checkpoint-policy.ts`,
+  `apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts`,
+  `packages/tests/grumpy-town/return-to-another-match.test.ts`,
+  `packages/tests/grumpy-town/returning-host-ending.test.ts`.
+- Source: the maintainer's answer of 2026-12-25 to the coordinating session's question, relayed word for word.
+
 ### D1358
 
 - Date: 2026-12-25
@@ -16275,3 +16658,64 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; issue #1311.
+
+### D1365
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under delegation
+- Other entries: extends [D1358](#d1358) by the enemies' hits; shortens the known limit of [D1362](#d1362)
+- Question: how does another page of AR Eye Hunter learn that an enemy hit a player?
+- Options: with the next arena snapshot, as before; with a message of its own; or with the tick that already carries the
+  shots and judged hits.
+- Decision: with the tick. A message of its own would pass the director's RTC limit in time (D1358).
+- Finding: the page that directs sent no message about an enemy's hit. An unused message kind is removed.
+- As built: `director-combat-tick` has a list `eyeHits`, absent when no enemy hit anybody. The director's page adds a hit
+  once its arena is published with it. A page that gets the tick and the snapshot takes the hit once, whichever comes
+  first, and also when an enemy's and a player's hit share a tick.
+- Measured with four fighting Chromium pages on one overloaded machine (10 to 26 frames a second, drawing switched off),
+  three runs of 125 s each with and without the list, waves up to the fourth, before D1358 was on `main`:
+
+  | From an enemy's hit until another page shows it | Without   | With      |
+  | ----------------------------------------------- | --------- | --------- |
+  | Median                                          | 260 ms    | 221 ms    |
+  | 90 % within                                     | 576 ms    | 377 ms    |
+  | Longest                                         | 1,104 ms  | 667 ms    |
+  | Over 500 ms                                     | 50 of 302 | 14 of 340 |
+
+- The director's sends in the same runs: 12.9 to 13.8 a second without and 13.0 to 14.1 with the list, at most 18 and 17
+  in one second. The unit test of D1358 now collects enemies' hits as well and stays within the limit.
+- Limits: the times are longer than on a computer that is not overloaded; only the comparison holds. Some hits were not
+  seen before a later one took their place, 43 without and 29 with the list. Later waves were not run in a browser. Pages
+  loaded before this change do not read the list and show the hit with the snapshot, as before.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts` (`stepArenaWorld`, `applyEyeAttackAccepted`),
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts` and `arena-combat-tick.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
+
+### D1367
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: [D1116](#d1116) Q9 (a new or reloaded director's snapshot during a completed match), D1353 (the relay
+  that keeps a copy until a link opens)
+- Question: what does an AR Eye Hunter page do with a director snapshot that arrives after newer events of the same
+  director?
+- Options: take it, as before; refuse every snapshot of an older revision; or refuse one only while the same director
+  page goes on sending.
+- Decision: the third, by the orchestrating session under delegation. The page refuses a snapshot whose revision is lower
+  than the arena it holds, if the director epoch and the sender's page generation are those of the last snapshot it
+  took. After a director change or a reload of the director the first snapshot is taken whatever its revision, because
+  that page may hold an older arena; one behind a completed match is still refused (D1116 Q9).
+- Known limit: the first snapshot after a director change can still show an older arena.
+- Why: a director snapshot that arrives after newer events sets the arena back until the next one, normally within about a
+  second. Snapshots and events are two streams, and the order is kept within each of them only.
+- Evidence: in simulated rooms where a relay's link to a child opened 3.9 to 8 s late, 34 of 150 runs had such a snapshot,
+  27 of them for more than 100 ms and the longest for 740 ms; where it opened after 1 or 3 s, none of 60. How often a link
+  opens that late in played rooms was not measured.
+- Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
+  the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
+- Code: `createDirectorSnapshotAcceptance` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
+- Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
+- Database writes outside AppInbox: none.
