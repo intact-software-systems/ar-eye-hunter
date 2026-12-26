@@ -122,6 +122,16 @@ For the list in the plan. None was built.
 
 **For step 2:** use it for traffic, for losses it does find, and for the causes of late pairs, with ranges over rounds. Do not rank ways on it by percentiles or by the share of late pairs, above all not on the bad networks.
 
+## Checked again by the orchestrating session
+
+On 2026-12-26, on rounds that nothing had used (3700 to 3705, 3710 and 3720), at the merged code. The text of the marks is the same in all commits since the first.
+
+- **One seed gives one run:** two runs of round 3700 differ in the name of their output folder and in nothing else.
+- **Good, 7 pages, 3 rounds:** T has 0.30 % of its pairs later than 5 s, 22 of those 23 brought by the server, and none reached by a resend. All 179 late pairs of E came at 1.9 to 2.3 s. ACK frames 13.3 and 9.3.
+- **Good, 30 pages, 1 round:** ACK frames 279 and 77, E's share of T's bytes 0.60. The server sent on 0.97 copies a message, against 2.37 in the browser: that figure is no guide, as said above.
+- **Poor, 3 rounds:** T missed none, E 31 of 1,266 (2.4 %), again more than the browser's 0.7 %. **Mobile-like, 1 round:** E ahead at the 95th percentile, 4.1 against 4.6 s, where the browser has T ahead.
+- **A hint only:** one poor round was run by mistake with a message every second in place of every 4 s, and with E's timer at 2 s in place of 15. T then missed 4 of 2,285 pairs and E 1,343. It is no comparison, but it shows that the load matters on a poor network, for today's way too.
+
 ## How to run it
 
 `npx tsx tests/playwright/alm/edge-reliable-rtc/room-bench/main.ts --arm today-fallback --pages 7 --round 0` makes one run in one process, with the options of the browser runs. `summarize-runs.ts <directory>...` beside it prints the figures of stored
