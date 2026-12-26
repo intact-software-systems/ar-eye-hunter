@@ -93,7 +93,6 @@ jobs:
       headless_entry: headless
       browser_engine: chromium
       install_playwright: true
-      npm_ci: false
       wait_for_agents: false
       ready_timeout_seconds: '120'
       stop_after_run: false
@@ -131,7 +130,6 @@ jobs:
       headless_entry: headless
       browser_engine: chromium
       install_playwright: false
-      npm_ci: false
       wait_for_agents: true
       ready_timeout_seconds: '120'
       stop_after_run: true

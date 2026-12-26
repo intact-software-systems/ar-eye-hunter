@@ -65,6 +65,7 @@ EOF
 
 # Writes a game server's systemd unit, mirroring the api-v1 unit shape (Bun entry point in the
 # app dir, env-file from /etc/rallar, rallar user, restart policy, the Bun sandbox, and a store-failure fence).
+# It binds only loopback, where Caddy reaches it, as an api-v1 replica does.
 # It states the checkout's build on every clock answer, as an api-v1 replica does. It has no peer, so its replica link
 # settings serve no link: they keep it on the one start contract every server on PostgreSQL pub/sub has.
 write_rallar_game_server_unit() {
@@ -72,13 +73,13 @@ write_rallar_game_server_unit() {
 	local app_dir="$2"
 	local env_file="$3"
 	local failure_file="$4"
-	local checkout_dir="$5"
+	local build_dir="$5"
 	local port="$6"
 	local RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 
-	read_rallar_checkout_build "${checkout_dir}" || return 1
+	read_rallar_checkout_build "${build_dir}" || return 1
 
-	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/${service}" <<EOF
+	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/${service}" <<EOF || return 1
 [Unit]
 Description=Rallar ${service%%.service} game server
 After=network-online.target postgresql.service
@@ -89,8 +90,9 @@ ConditionPathExists=!${failure_file}
 Type=simple
 User=rallar
 Group=rallar
-WorkingDirectory=${checkout_dir}/${app_dir}
+WorkingDirectory=${build_dir}/${app_dir}
 EnvironmentFile=${env_file}
+Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_LOOPBACK_SERVER_HOSTNAME}
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
 $(print_rallar_replica_link_environment "${port}")
@@ -105,18 +107,17 @@ EOF
 }
 
 # Resolves (or generates) one game server's loopback DATABASE_URL and stable secrets, then
-# writes its env file and systemd unit. The store itself is provisioned/migrated by the caller.
-write_rallar_game_server_surface() {
-	local app_dir="$1"
-	local service="$2"
-	local env_file="$3"
-	local failure_file="$4"
-	local host="$5"
-	local port="$6"
-	local role="$7"
-	local name="$8"
-	local cors_origins="$9"
-	local bindings_json="${10}"
+# writes its env file. The store itself is provisioned/migrated by the caller.
+write_rallar_game_server_environment() {
+	local service="$1"
+	local env_file="$2"
+	local failure_file="$3"
+	local host="$4"
+	local port="$5"
+	local role="$6"
+	local name="$7"
+	local cors_origins="$8"
+	local bindings_json="$9"
 
 	local database_url auth_secret existing_auth operator_token_secret operator_client_ids
 	local existing_operator_token existing_operator_ids ws_compression_assignment
@@ -143,7 +144,6 @@ write_rallar_game_server_surface() {
 	if [[ -n "${ws_compression_assignment}" ]]; then
 		printf '%s\n' "${ws_compression_assignment}" >>"${env_file}"
 	fi
-	write_rallar_game_server_unit "${service}" "${app_dir}" "${env_file}" "${failure_file}" "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}" "${port}"
 }
 
 rallar_games_prod_profile_self_test() {

@@ -31,7 +31,7 @@ compatibility window"; "no legacy is retained").
      workflow is dispatched by hand with a ref
      ([`deploy-hetzner-controller.yml`](../.github/workflows/deploy-hetzner-controller.yml),
      `on: workflow_dispatch`). On the api server its rollout builds the SPA, stops every API
-     replica, publishes the SPA, and starts every replica on the one checkout
+     replica, publishes the SPA, and starts every replica from the folder of the new build
      ([`08-rollout-controller.sh`](../scripts/hosted-rallar/controller/08-rollout-controller.sh),
      "Stopping services for publish/start"; steps 4, 6, 7 and 11 of "Controlled Rollout" in the
      [controller README](../scripts/hosted-rallar/controller/README.md#controlled-rollout)). So

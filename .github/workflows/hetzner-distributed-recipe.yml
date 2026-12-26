@@ -91,10 +91,6 @@ on:
         description: Install/update the selected Playwright browser and Linux dependencies before starting
         type: boolean
         default: true
-      npm_ci:
-        description: Run npm ci before starting the headless worker
-        type: boolean
-        default: false
       wait_for_agents:
         description: Wait until requested agents are connected in the control server
         type: boolean
@@ -145,7 +141,6 @@ jobs:
       headless_entry: ${{ inputs.headless_entry }}
       browser_engine: ${{ inputs.browser_engine }}
       install_playwright: ${{ inputs.install_playwright }}
-      npm_ci: ${{ inputs.npm_ci }}
       wait_for_agents: ${{ inputs.wait_for_agents }}
       ready_timeout_seconds: ${{ format('{0}', inputs.ready_timeout_seconds) }}
       terminal_timeout_seconds: ${{ inputs.terminal_timeout_seconds }}
