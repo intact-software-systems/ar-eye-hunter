@@ -16355,6 +16355,8 @@ Card G, a dead tab's message, asked on its own after the six:
   can be trusted in part only. It reproduces the traffic between pages, and not how often messages are late (`plans/active/alm-edge-reliable-rtc-large-room-bench.md`). So the condition was not met.
 - Asked then: "Shall I start the smaller step 2, for traffic and lost messages only?", beside finding out first why the bench shows too few late messages. Decision, 2026-12-26: "start both in separate sub-sessions".
   The smaller step measures today's way only and can name no winner. Steps 3 and 4 still wait for the maintainer.
+- Asked the same day: "Shall I have that session build the trial, for measurement only?" The trial hands a message to the server for the recipients that are missing it, and not for the whole room.
+  Decision: "Build the trial". It is not approved to ship, and the rest of steps 3 and 4 still waits.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-26, in the session that ran the trial.
 
