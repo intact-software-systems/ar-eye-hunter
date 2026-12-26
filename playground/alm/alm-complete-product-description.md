@@ -1651,12 +1651,10 @@ by release.
 1. The same scenario suite runs over RTC and WS and produces equivalent logical
    admission, ordering, reliability, ACK, repair, expiry, and terminal outcomes.
 
-   **Partial.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
+   **Met.** Evidenced: one scenario catalog runs over `ws`, `rtc` and
    `rtc-with-ws-fallback` and asserts the same logical outcome on every carrier a scenario names
    (`tests/playwright/rallar-black-box/full-stack-alm-conformance.spec.ts`), and its `smoke`
-   and `full` scopes are required over every carrier (D702, D794, D1236). Not evidenced: 3 proofs of
-   the carrier matrix are `unproven`, each for a sender that left before it sent
-   (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
+   and `full` scopes are required over every carrier (D702, D794, D1236). The 3 proofs of the carrier matrix that were `unproven` on 2026-11-27, each for a sender that left before it sent, are closed since #1173; none is left (`packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts`).
 2. Every live/persisted envelope and control message is bounded, decoded, and
    identity-bound before admitted-state mutation. Pure compute/validate and
    immutable write/send candidates preserve the same decisions across carriers.
