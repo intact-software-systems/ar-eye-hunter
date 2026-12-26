@@ -8,6 +8,9 @@ import {
 } from './native-rtc-connection-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from './ungated-test-peer-admission.ts';
 
+/** The channel's own policy drops a new send from here on. */
+const FULL_CHANNEL_BYTES = 64 * 1024;
+
 interface HeartbeatRuntime {
     readonly service: WebRtcHeartbeatService;
     readonly channel: SimulatedNativeRtcDataChannel;
@@ -47,7 +50,45 @@ describe('WebRtcHeartbeatService', () => {
         expect(runtime.missedPeers).toEqual([]);
         await vi.advanceTimersByTimeAsync(5);
         expect(runtime.missedPeers).toEqual(['peer-1']);
-        expect(runtime.channel.sent).toHaveLength(2);
+    });
+
+    it('goes on pinging a silent peer, reports each silence once, and ends it with the next pong', async () => {
+        const runtime = await createHeartbeatRuntime(2);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(runtime.channel.sent).toHaveLength(10);
+        expect(runtime.missedPeers).toEqual(['peer-1']);
+
+        await runtime.channel.receive(toPong(runtime.channel.sent.at(-1)));
+        expect(runtime.reports).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(15);
+        expect(runtime.missedPeers).toEqual(['peer-1', 'peer-1']);
+    });
+
+    it('measures again once a channel that dropped every ping has room', async () => {
+        const runtime = await createHeartbeatRuntime(2);
+        runtime.channel.bufferedAmount = FULL_CHANNEL_BYTES;
+        await vi.advanceTimersByTimeAsync(50);
+        expect(runtime.channel.sent).toEqual([]);
+
+        runtime.channel.bufferedAmount = 0;
+        await vi.advanceTimersByTimeAsync(5);
+        await runtime.channel.receive(toPong(runtime.channel.sent.at(-1)));
+        expect(runtime.reports).toHaveLength(1);
+    });
+
+    it('measures each late pong against its own ping, the newest pong last', async () => {
+        const runtime = await createHeartbeatRuntime(2);
+        let now = 1_000;
+        vi.spyOn(performance, 'now').mockImplementation(() => now);
+        await vi.advanceTimersByTimeAsync(5);
+        now = 6_000;
+        await vi.advanceTimersByTimeAsync(5);
+        now = 6_100;
+        for (const ping of [...runtime.channel.sent]) {
+            await runtime.channel.receive(toPong(ping));
+        }
+        expect(runtime.reports.map(({ rttMsecs }) => rttMsecs)).toEqual([5_100, 100]);
+        expect(runtime.reports[1]!.version).toBeGreaterThan(runtime.reports[0]!.version);
     });
 
     it('stops reporting when the native data channel closes', async () => {
@@ -72,6 +113,10 @@ describe('WebRtcHeartbeatService', () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 });
+
+function toPong(ping: unknown): string {
+    return String(ping).replace('"pingType":"ping"', '"pingType":"pong"');
+}
 
 async function createHeartbeatRuntime(maxMissedPings: number): Promise<HeartbeatRuntime> {
     vi.useFakeTimers();

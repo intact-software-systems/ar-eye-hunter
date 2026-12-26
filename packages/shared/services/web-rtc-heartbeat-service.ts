@@ -140,9 +140,9 @@ export class WebRtcHeartbeatService {
             this.stop();
             return;
         }
-        if (this.status.missedPings >= this.input.maxMissedPings) {
+        // A silent peer is reported once and still pinged: a full channel drops pings and pongs, and only a pong ends the silence.
+        if (this.status.missedPings === this.input.maxMissedPings) {
             await callbacks.onMissedHeartbeat(this.input.peerSessionId);
-            return;
         }
 
         this.status.missedPings++;
