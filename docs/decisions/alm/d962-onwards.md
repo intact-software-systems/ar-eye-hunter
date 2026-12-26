@@ -16327,6 +16327,8 @@ Card G, a dead tab's message, asked on its own after the six:
   only. This is not an approval to ship it, nor a go for slice 2.
 - Result, 2026-12-26: "undecided" by the marks set before the runs. The smaller change removes the tail beyond 6 s and was best on the bad networks; the new design is
   far lighter in rooms of 30. `plans/active/alm-edge-reliable-rtc-early-handover.md` has the figures. Neither is approved to ship.
+- Later runs, 2026-12-26: at 30 pages the smaller change gained nothing and the server sent on 2.6 times the data. One round at 15 pages, void by the rule for a busy machine, stopped delivering under it and missed
+  1,254 pairs. That session withdrew its recommendation to ship it. The collapses are too few to rank the ways.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
 

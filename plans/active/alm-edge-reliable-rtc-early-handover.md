@@ -25,11 +25,17 @@ since shipping the change is not approved.
    uses half the CPU, and its median delivery takes 0.14 s in place of 0.35 s. The smaller change gives none of that. These are four rounds.
 6. **No arm lost a pair on the good network** or handed an application a message twice, in any counted round.
 
-**The recommendation below is withdrawn** ([D1380](../../docs/decisions/alm/d962-onwards.md#d1380)): rooms of 2 to 200 matter, and nothing here was measured above 30.
+7. **Later runs found the danger of handing over early: a room that collapses.** In one round at 15 pages the smaller change missed 1,254 pairs, with the
+   machine only 83 % busy, while Today missed none on the same seed. Handing over with no resend did the same twice in seven rounds
+   ([below](#handing-over-at-the-first-missed-deadline-in-rotated-rounds)). The tables here leave that round out, since it is void by the rule.
 
-**Recommendation: the smaller change now, the new design later.** This is a judgement and not what the marks say. The long tail alone is no
-longer a reason for the larger plan. What is left for it is load in large rooms, plain `rtc`, no message data through the server, and a simpler
-relay. Before a go it needs a way past a slow RTC path, which the plan's fallback for the missing recipients could be.
+**Recommendation, changed after those runs: do not ship an earlier hand-over yet, with one resend or with none.** It works well in rooms of 7, on good
+and bad networks. In rooms of 15 and more it can turn one slow page into a room that stops delivering. The likely remedy is to hand over only the recipients that
+are missing, as the plan intends, in place of the whole room; that was not tried. The new design had no collapse in its 12 runs at 15 and 30 pages, which speaks for it. This is a judgement: the
+collapses are few.
+
+**Read with it, added by the plan's session:** the counts of collapsed runs, 1 of 14 for Today, 2 of 14 for Early and 2 of 7 without a resend, are within chance of each other (one-sided Fisher test 0.50 and 0.25). So a collapse is shown
+to happen with an earlier hand-over, and not shown to happen more often than today. These figures were not recomputed by a second agent; that has been asked for.
 
 ## The comparison
 
@@ -225,7 +231,69 @@ Five runs each on seeds of cells 1 and 4, made after the main cells, so machine 
 | Told undelivered, one left         |             10 |         1 |           5 |           47 |                109 |        96 |
 
 **Handing over at the first missed deadline** looks better than one resend in both settings, at about 1.6 times the server traffic at 7 pages. It
-was not run at 15 or 30 pages, where a confirmation often takes longer than 2 s, nor on the poor network. It needs those runs before anyone chooses it.
+was not run at 15 or 30 pages, where a confirmation often takes longer than 2 s, nor on the poor network. The next part has those runs.
+
+## Handing over at the first missed deadline, in rotated rounds
+
+The marks and settings here were written and committed before the first of these runs. The two settings above suggested the question. Arms: Today, Early (one resend) and **Zero** (`deadline-fallback`, no resend: RTC ends at 2 s). Rotated, new seeds, the settings of the
+cells above.
+
+| Cell | Network, pages | A message a page every | Rounds | Seeds        | A pair counts when both stayed |
+| ---- | -------------- | ---------------------: | -----: | ------------ | -----------------------------: |
+| 6    | good, 15       |                  2.5 s |      6 | 1520 to 1525 |                            9 s |
+| 7    | good, 30, mesh |                   45 s |      5 | 1540 to 1544 |                            9 s |
+| 8    | poor, 7        |                    4 s |      6 | 1560 to 1565 |                           31 s |
+
+The rules for a void round are the same, each replaced once. A void round is also reported with the arm that was too busy, since a burst of hand-overs may be its cause.
+
+**Zero is better than Early** when, in every cell: it misses no more pairs and gives nothing twice; its time lost to late pairs is lower, with p at most
+0.05 in cells 6 and 8; its 99th percentile is not higher; the server sends on at most 1.5 times the data of Early; and its busiest page's CPU is at most
+1.1 times Early's.
+
+**Early is better** when Zero misses more pairs in any cell, or the server sends on more than twice Early's data in two cells, or Zero
+has more rounds that are void for a busy machine than Early.
+
+**Undecided** is everything else. Needless hand-overs are reported against the 10 % mark that Early already missed on poor.
+
+### Results
+
+Counted rounds. Cell 6 has 5 rounds and cell 7 has 4, since the replacements 1526 and 1545 were void too.
+
+| Figure                                     | 15 pages: Today |    Early |     Zero | 30 pages, mesh: Today |     Early |     Zero | poor, 7: Today |      Early |     Zero |
+| ------------------------------------------ | --------------: | -------: | -------: | --------------------: | --------: | -------: | -------------: | ---------: | -------: |
+| Pairs                                      |          31,508 |   31,523 |   31,500 |                 6,314 |     6,311 |    6,308 |          3,127 |      3,064 |    2,973 |
+| Missed; given twice                        |            0; 0 |     0; 0 |     0; 0 |                  0; 0 |      0; 0 |     0; 0 |           0; 0 |       0; 0 |     0; 0 |
+| Later than 0.5 s                           |             977 |      708 |    1,249 |                 2,446 |     3,024 |    2,872 |          2,817 |      2,699 |    2,565 |
+| Later than 3 s; than 5 s                   |        117; 106 |   158; 0 |     0; 0 |                 29; 7 |   129; 17 |    59; 2 |   1,429; 1,021 | 1,331; 263 | 409; 122 |
+| 99th percentile; slowest, s                |        2.1; 9.4 | 2.0; 4.9 | 2.1; 2.6 |              2.5; 9.4 | 3.8; 13.0 | 2.9; 5.4 |     11.5; 13.1 |   7.7; 9.7 | 6.3; 7.7 |
+| Time lost to late pairs, ms a pair         |              43 |       28 |       24 |                   208 |       344 |      300 |          3,269 |      2,274 |    1,473 |
+| Messages                                   |           2,578 |    2,579 |    2,575 |                   229 |       229 |      229 |            839 |        827 |      814 |
+| Handed over after RTC; of these all had it |          147; 0 |   192; 1 |   224; 2 |                 19; 0 |    70; 19 |  126; 58 |       649; 123 |   718; 166 | 749; 156 |
+| Data the server sent on a message          |            0.83 |     1.10 |     1.27 |                   2.3 |       8.5 |     15.4 |            4.1 |        4.5 |      4.9 |
+| RTC bytes a message                        |          87,456 |   85,127 |   85,503 |               608,455 |   599,032 |  551,254 |         34,959 |     25,846 |   15,884 |
+| Busiest page's CPU                         |            68 % |     68 % |     72 % |                  58 % |      69 % |     64 % |           43 % |       18 % |      8 % |
+
+- **By the marks, Early is better than Zero**, on a thin count: Zero had three runs void for a busy machine, Early two. Zero could not pass as "better" either: its gain in time
+  lost at 15 pages is not proven (p = 0.34), and at 30 pages the server sent on 1.8 times Early's data where 1.5 was allowed.
+- **On the poor network Zero is the best of all arms**, with a third less time lost than Early (p = 0.016) and half the CPU.
+- **At 30 pages neither helps.** A confirmation often takes longer than 2 s there. Over all eight counted rounds at 30 pages Early lost more time to late pairs than
+  Today (253 against 191 ms a pair, p = 0.08) and the server sent on 2.6 times the data (p = 0.016).
+
+**The collapses.** Every run at 15 pages of both days in which more than 1,000 pairs took longer than 3 s, the void rounds included:
+
+| Arm   | Runs | Collapsed         | Pairs missed in them | Machine busy |
+| ----- | ---: | ----------------- | -------------------: | -----------: |
+| Today |   14 | 1: 1422           |                    0 |         88 % |
+| Early |   14 | 2: 1423, **1526** |             1; 1,254 |   96 %, 83 % |
+| Zero  |    7 | 2: 1520, 1526     |              29; 719 |   91 %, 91 % |
+| Ends  |    7 | none              |                    - |            - |
+
+- In 1526 one page used 94 % of a processor and its requests to the API took up to 11 s. Within 20 s three of four messages were handed over. Each goes through the server to
+  the whole room, and each page has to take and answer that copy too. RTC frames fell to a tenth, links were lost, and the room did not recover when the slow
+  page left. 1,208 of the 1,254 pairs belonged to messages that expired. Today handed over 27 of 511 messages on that seed and stayed calm.
+- That the hand-overs keep the collapse going is what the order of events suggests. It was not proved by taking them away.
+- 30 pages on this machine say less: there Today itself missed 18 and 50 pairs in the void rounds 1542 and 1545, at 98 % busy, Early 5 in 1440, and Zero and Ends none.
+- All pages share one machine here. With a processor each, a room may tip later, or not at all. A player on a slow device could still be the page that starts it.
 
 ## A possible platform fault, not proven
 
