@@ -8,6 +8,7 @@ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialHandOvers } from './compute-edge-trial-hand-overs.ts';
 import { computeEdgeTrialMessageOutcomes } from './compute-edge-trial-message-outcomes.ts';
+import { computeEdgeTrialStatedReceipts } from './compute-edge-trial-stated-receipts.ts';
 import { computeEdgeTrialRounds, computeSignFlipPValue, toJudgedEdgeTrialRun } from './compute-edge-trial-verdict.ts';
 import type { EdgeTrialRun } from './run-edge-trial.ts';
 
@@ -48,6 +49,7 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
     const later = (lateMs: number) => pairDelaysMs.filter((delayMs) => delayMs > lateMs).length;
     const { messages, webSocket } = figures;
     const handOvers = computeEdgeTrialHandOvers(run);
+    const stated = computeEdgeTrialStatedReceipts(run);
     return {
         pairDelaysMs,
         acknowledgedAfterMs: outcomes.flatMap(({ key, sentAtMs, state }) => {
@@ -77,6 +79,9 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
             'handed over, all had it': handOvers.allHadIt,
             'handed over, only a leaver missing': handOvers.onlyLeaverMissing,
             'given to the application twice': figures.duplicates,
+            'told confirmed, never had it': stated.confirmedWithoutIt,
+            'told acknowledged, not naming all': stated.acknowledgedNotNamingAll,
+            serverCpu: run.server === undefined ? Number.NaN : run.server.cpuMs / run.server.measuredMs * 100,
             ackFrames: figures.ackFramesPerMessage * messages,
             dataFrames: figures.dataFramesPerMessage * messages,
             rtcBytes: figures.bytesPerMessage * messages,
@@ -170,7 +175,9 @@ const FIGURE_ROWS: readonly FigureRow[] = [
         'handed over after RTC',
         'handed over, all had it',
         'handed over, only a leaver missing',
-        'given to the application twice'
+        'given to the application twice',
+        'told confirmed, never had it',
+        'told acknowledged, not naming all'
     ].map(toSumRow),
     toRatioRow('WS data a page sent, a message', ['wsSentData', 'messages'], 3),
     toRatioRow('WS data the server sent on, a message', ['wsReceivedData', 'messages'], 3),
@@ -182,6 +189,7 @@ const FIGURE_ROWS: readonly FigureRow[] = [
     toRatioRow('busiest RTC upload, bytes a second', ['busiestUpload', 'one']),
     toRatioRow('busiest page, CPU %', ['busiestCpu', 'one'], 1),
     toRatioRow('mean page, CPU %', ['meanCpu', 'one'], 1),
+    toRatioRow('server process, CPU %', ['serverCpu', 'one'], 1),
     toRatioRow('host busy %', ['hostBusy', 'one'], 1)
 ];
 
@@ -193,6 +201,8 @@ const TESTED: readonly (readonly [key: string, by: string])[] = [
     ['lostMs', 'pairs'],
     ['handed over, all had it', 'messages'],
     ['wsSentData', 'messages'],
+    ['wsReceivedData', 'messages'],
+    ['wsReceivedBytes', 'messages'],
     ['rtcBytes', 'messages'],
     ['busiestCpu', 'one']
 ];

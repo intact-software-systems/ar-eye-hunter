@@ -54,6 +54,7 @@ export function createTrialSend(observed: Partial<EdgeTrialSendRecord> = {}): Ed
         endedAtMs: TRIAL_SENT_AT_MS + 100,
         missing: [],
         handedOver: undefined,
+        receipt: undefined,
         ...observed
     };
 }
@@ -86,7 +87,9 @@ export function createTrialRun(
             degreeLimit: 5,
             apiLogPath: '',
             profilePathPrefix: undefined,
-            chromiumPath: undefined
+            chromiumPath: undefined,
+            writesServerTiming: false,
+            slowStretch: undefined
         },
         startedAtMs: TRIAL_STARTED_AT_MS,
         stoppedAtMs: TRIAL_STARTED_AT_MS + 90_000,
@@ -94,6 +97,8 @@ export function createTrialRun(
         failedJoins: [],
         network: { condition: 'good', stalls: [], stretches: [], bypassIssues: [] },
         hostBusyShare: 0.5,
+        server: undefined,
+        slowPage: undefined,
         ...observed
     };
 }

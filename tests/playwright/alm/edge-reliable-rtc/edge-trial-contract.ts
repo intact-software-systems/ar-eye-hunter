@@ -4,12 +4,15 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
  * `today` sends with the `receiver` receipt over RTC alone, `today-fallback` over Rallar's default carrier, RTC with the
  * WebSocket as its fallback; `ends-only` is the ledger of the two ends; `ends-and-cache` adds the relay cache.
  * `early-fallback` is `today-fallback` handing over after one resend, `deadline-fallback` at the first missed deadline.
+ * `today-missing` and `early-missing` are the first two with a copy for the unconfirmed recipients alone.
  */
 export type EdgeTrialArm =
     | 'today'
     | 'today-fallback'
     | 'early-fallback'
     | 'deadline-fallback'
+    | 'today-missing'
+    | 'early-missing'
     | 'ends-only'
     | 'ends-and-cache';
 
@@ -58,6 +61,13 @@ export interface EdgeTrialSendRecord {
     missing: readonly string[];
     /** When and why today's carrier handed the message to the server; undefined when it did not. */
     handedOver: EdgeTrialHandOver | undefined;
+    /** Whom today's receipt last stated confirmed and unconfirmed; undefined in the arms of the two ends. */
+    receipt: EdgeTrialStatedReceipt | undefined;
+}
+
+export interface EdgeTrialStatedReceipt {
+    readonly confirmed: readonly string[];
+    readonly unconfirmed: readonly string[];
 }
 
 export interface EdgeTrialHandOver {
@@ -169,7 +179,10 @@ export interface EdgeTrialPageRecord {
 
 export interface EdgeTrialPage {
     enter(input: EdgeTrialPageInput): Promise<string>;
+    readSessionId(): string;
     readActiveSessionCount(): number;
+    /** The sessions this page has an open link to. */
+    readNeighbourIds(): readonly string[];
     startSending(
         input: { readonly delayMs: number; readonly intervalMs: number; readonly payloadBytes: number; }
     ): void;

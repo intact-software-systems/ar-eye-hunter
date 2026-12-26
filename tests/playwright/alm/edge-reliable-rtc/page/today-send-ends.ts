@@ -10,7 +10,12 @@ export class TodaySendEnds {
     follow(record: EdgeTrialSendRecord, handle: RallarMessageHandle): void {
         this.handleByRecord.set(record, handle);
         handle.onEvent((lifecycle) => {
-            Object.assign(record, toSendEnd(record, lifecycle, Date.now()), { handedOver: toHandOver(lifecycle) });
+            const { confirmedRecipientPeerIds: confirmed, unconfirmedRecipientPeerIds: unconfirmed } =
+                lifecycle.evidence;
+            Object.assign(record, toSendEnd(record, lifecycle, Date.now()), {
+                handedOver: toHandOver(lifecycle),
+                receipt: { confirmed, unconfirmed }
+            });
         });
     }
 

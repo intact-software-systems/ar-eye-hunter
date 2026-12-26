@@ -101,6 +101,8 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
         case 'today-fallback':
         case 'early-fallback':
         case 'deadline-fallback':
+        case 'today-missing':
+        case 'early-missing':
             return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
         default:
             return createEdgeSend(input);
@@ -192,7 +194,8 @@ function sendOne(filler: string): void {
         state: 'open',
         endedAtMs: undefined,
         missing: [],
-        handedOver: undefined
+        handedOver: undefined,
+        receipt: undefined
     };
     sends.push(record);
     if (record.audience.length > 0) {
@@ -229,6 +232,8 @@ const page: EdgeTrialPage = {
         }
         return sessionId;
     },
+    readSessionId: () => sessionId,
+    readNeighbourIds: () => rallar.rtc.activePeerIds(),
     readActiveSessionCount: () => rallar.rooms.current()?.activeSessions.length ?? 0,
     startSending: ({ delayMs, intervalMs, payloadBytes }) => {
         const filler = 'x'.repeat(payloadBytes);

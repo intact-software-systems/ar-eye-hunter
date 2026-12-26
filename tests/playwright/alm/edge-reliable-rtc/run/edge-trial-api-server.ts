@@ -1,13 +1,19 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { openSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 
 import { createFullStackApiProfileEnvironment } from '../../../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 
 const API_START_TIMEOUT_MS = 60_000;
 const HIGH_AUTH_LIMIT = '2000';
 
+/** The kernel counts a process's CPU time in hundredths of a second. */
+const CPU_TICK_MS = 10;
+
 export interface EdgeTrialApiServer {
+    /** Processor time the server has used since it started, over all its threads. */
+    readCpuMs(): Promise<number>;
     stop(): Promise<void>;
 }
 
@@ -21,6 +27,8 @@ export async function startEdgeTrialApiServer(input: {
     /** The room size from which the server plans a mesh and no longer a tree; its own default is 16. */
     readonly meshMinSize: number;
     readonly degreeLimit: number;
+    /** Has the server write its own timing rows to the log. */
+    readonly writesTiming: boolean;
 }): Promise<EdgeTrialApiServer> {
     const listenBaseUrl = `http://localhost:${input.listenPort}`;
     if (await doesApiAnswer(listenBaseUrl)) {
@@ -40,11 +48,13 @@ export async function startEdgeTrialApiServer(input: {
             RALLAR_API_BASE_URL: input.advertisedBaseUrl,
             RALLAR_WS_BASE_URL: input.advertisedBaseUrl.replace('http', 'ws'),
             CORS_ORIGINS: input.pageOrigin,
-            PORT: String(input.listenPort)
+            PORT: String(input.listenPort),
+            ...(input.writesTiming ? { RALLAR_TIMING_LOGS: 'true' } : {})
         }
     });
     await waitUntilApiAnswers(api, listenBaseUrl);
     return {
+        readCpuMs: async () => toProcessCpuMs(await readFile(`/proc/${api.pid}/stat`, 'utf8')),
         stop: async () => {
             if (api.exitCode === null) {
                 const exited = once(api, 'exit');
@@ -53,6 +63,12 @@ export async function startEdgeTrialApiServer(input: {
             }
         }
     };
+}
+
+/** User and system time, the 14th and 15th field; the second, the name in brackets, may hold blanks. */
+function toProcessCpuMs(stat: string): number {
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return (Number(fields[11]) + Number(fields[12])) * CPU_TICK_MS;
 }
 
 async function waitUntilApiAnswers(api: ChildProcess, baseUrl: string): Promise<void> {

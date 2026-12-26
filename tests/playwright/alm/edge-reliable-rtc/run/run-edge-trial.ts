@@ -16,9 +16,10 @@ import {
     type EdgeTrialPage,
     type EdgeTrialPageRecord
 } from '../edge-trial-contract.ts';
-import { startEdgeTrialApiServer } from './edge-trial-api-server.ts';
+import { startEdgeTrialApiServer, type EdgeTrialApiServer } from './edge-trial-api-server.ts';
 import { EdgeTrialNetwork, type EdgeTrialNetworkEvidence } from './edge-trial-network.ts';
-import { createFallbackLegResendsPlugin, resolveFallbackLegResends } from './fallback-leg-resends-plugin.ts';
+import { createFallbackArmPlugin, resolveFallbackArm } from './fallback-arm-plugin.ts';
+import { resolveMostReliedPage, type EdgeTrialLinks, type EdgeTrialReliedPage } from './resolve-most-relied-page.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_PORT = 5_199;
@@ -63,6 +64,24 @@ export interface EdgeTrialRunInput {
     readonly profilePathPrefix: string | undefined;
     /** Undefined for the browser Playwright itself installed. */
     readonly chromiumPath: string | undefined;
+    readonly writesServerTiming: boolean;
+    /** Undefined when every page keeps its speed. */
+    readonly slowStretch: EdgeTrialSlowStretch | undefined;
+}
+
+/**
+ * The page the most others rely on runs this many times slower for a while. The browser holds the page's thread back,
+ * so the slow page costs the machine less, not more. It never leaves.
+ */
+export interface EdgeTrialSlowStretch {
+    readonly timesSlower: number;
+    /** From the first send. */
+    readonly fromMs: number;
+    readonly forMs: number;
+}
+
+export interface EdgeTrialSlowPage extends EdgeTrialReliedPage {
+    readonly links: EdgeTrialLinks;
 }
 
 export interface EdgeTrialParticipant extends EdgeTrialPageRecord {
@@ -88,6 +107,10 @@ export interface EdgeTrialRun {
     readonly network: EdgeTrialNetworkEvidence;
     /** The share of the machine's CPU in use while the room was sending; near 1, the run measures the machine. */
     readonly hostBusyShare: number;
+    /** What the server process used while the room was sending; undefined in a run recorded before the trial read it. */
+    readonly server: { readonly cpuMs: number; readonly measuredMs: number; } | undefined;
+    /** The page that was slowed, and the room's links just before; undefined when none was. */
+    readonly slowPage: EdgeTrialSlowPage | undefined;
 }
 
 interface OpenParticipant {
@@ -102,7 +125,7 @@ interface OpenParticipant {
 }
 
 export async function bundleEdgeTrialPage(arm: EdgeTrialArm): Promise<string> {
-    const fallbackLegResends = resolveFallbackLegResends(arm);
+    const fallbackArm = resolveFallbackArm(arm);
     const result = await build({
         absWorkingDir: REPOSITORY_ROOT,
         entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
@@ -112,7 +135,7 @@ export async function bundleEdgeTrialPage(arm: EdgeTrialArm): Promise<string> {
         platform: 'browser',
         target: 'es2022',
         write: false,
-        plugins: fallbackLegResends === undefined ? [] : [createFallbackLegResendsPlugin(fallbackLegResends)],
+        plugins: fallbackArm === undefined ? [] : [createFallbackArmPlugin(fallbackArm)],
         logLevel: 'error'
     });
     return result.outputFiles[0]!.text;
@@ -128,13 +151,14 @@ export async function runEdgeTrial(input: EdgeTrialRunInput, script: string): Pr
             pageOrigin: PAGE_ORIGIN,
             meshMinSize: input.meshMinSize,
             degreeLimit: input.degreeLimit,
-            logPath: input.apiLogPath
+            logPath: input.apiLogPath,
+            writesTiming: input.writesServerTiming
         });
         try {
             const { port: advertisedPort, condition, seed } = input;
             const network = await EdgeTrialNetwork.open({ advertisedPort, apiListenPort, condition, seed });
             try {
-                return await runInBrowser(input, network);
+                return await runInBrowser(input, network, api);
             }
             finally {
                 await network.close();
@@ -154,10 +178,14 @@ function toAdvertisedBaseUrl({ port }: EdgeTrialRunInput): string {
     return `http://localhost:${port}`;
 }
 
-async function runInBrowser(input: EdgeTrialRunInput, network: EdgeTrialNetwork): Promise<EdgeTrialRun> {
+async function runInBrowser(
+    input: EdgeTrialRunInput,
+    network: EdgeTrialNetwork,
+    api: EdgeTrialApiServer
+): Promise<EdgeTrialRun> {
     const browser = await chromium.launch({ executablePath: input.chromiumPath });
     try {
-        return await new EdgeTrialRoom(input, network, browser).run();
+        return await new EdgeTrialRoom({ input, network, browser, api }).run();
     }
     finally {
         await browser.close();
@@ -176,20 +204,30 @@ async function startPageServer(script: string): Promise<Server> {
     return server;
 }
 
+interface EdgeTrialRoomInput {
+    readonly input: EdgeTrialRunInput;
+    readonly network: EdgeTrialNetwork;
+    readonly browser: Browser;
+    readonly api: EdgeTrialApiServer;
+}
+
 class EdgeTrialRoom {
     private readonly input: EdgeTrialRunInput;
     private readonly network: EdgeTrialNetwork;
     private readonly browser: Browser;
+    private readonly api: EdgeTrialApiServer;
     private readonly random: () => number;
     private readonly ended: EdgeTrialParticipant[] = [];
     private readonly failedJoins: string[] = [];
     private present: OpenParticipant[] = [];
     private opened = 0;
+    private slowPage: EdgeTrialSlowPage | undefined;
 
-    constructor(input: EdgeTrialRunInput, network: EdgeTrialNetwork, browser: Browser) {
+    constructor({ input, network, browser, api }: EdgeTrialRoomInput) {
         this.input = input;
         this.network = network;
         this.browser = browser;
+        this.api = api;
         this.random = createSeededRandom(input.seed);
     }
 
@@ -201,9 +239,11 @@ class EdgeTrialRoom {
         }
         await this.waitUntilRoomFormed();
         const { durationMs, drainMs } = this.input;
+        this.slowPage = await this.readSlowPage();
         const condition = this.network.startCondition(durationMs + drainMs + CONDITION_MARGIN_MS);
         const startedAtMs = Date.now();
         const hostAtStart = readHostCpuTimes();
+        const serverAtStartMs = await this.api.readCpuMs();
         this.present = await Promise.all(this.present.map(async (participant) => ({
             ...participant,
             measuredFromMs: startedAtMs,
@@ -213,10 +253,13 @@ class EdgeTrialRoom {
             await Promise.all(this.present.map(({ cdp }) => startProfile(cdp)));
         }
         await Promise.all(this.present.map((participant) => this.startSending(participant)));
+        const slowed = this.slowDown(startedAtMs);
         await this.churnUntil(startedAtMs + durationMs);
+        await slowed;
         await Promise.all(this.present.map(({ page }) => evaluateTrialPage(page, 'stopSending')));
         const stoppedAtMs = Date.now();
         const hostAtStop = readHostCpuTimes();
+        const serverCpuMs = await this.api.readCpuMs() - serverAtStartMs;
         const taskMs = await Promise.all(this.present.map(({ cdp }) => readTaskMs(cdp)));
         await this.writeProfiles();
         await delay(drainMs);
@@ -233,8 +276,38 @@ class EdgeTrialRoom {
             participants: this.ended,
             failedJoins: this.failedJoins,
             network,
-            hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total)
+            hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total),
+            server: { cpuMs: serverCpuMs, measuredMs: stoppedAtMs - startedAtMs },
+            slowPage: this.slowPage
         };
+    }
+
+    private async readSlowPage(): Promise<EdgeTrialSlowPage | undefined> {
+        if (this.input.slowStretch === undefined) {
+            return undefined;
+        }
+        const read = await Promise.all(this.present.map(async ({ name, page }) => ({
+            name,
+            sessionId: await evaluateTrialPage(page, 'readSessionId'),
+            neighbourIds: await evaluateTrialPage(page, 'readNeighbourIds')
+        })));
+        const nameById = new Map(read.map(({ sessionId, name }) => [sessionId, name]));
+        const links = Object.fromEntries(
+            read.map(({ name, neighbourIds }) => [name, neighbourIds.flatMap((id) => nameById.get(id) ?? [])])
+        );
+        return { ...resolveMostReliedPage(links), links };
+    }
+
+    private async slowDown(startedAtMs: number): Promise<void> {
+        const { slowStretch } = this.input;
+        const slowed = this.present.find(({ name }) => name === this.slowPage?.name);
+        if (slowStretch === undefined || slowed === undefined) {
+            return;
+        }
+        await delay(startedAtMs + slowStretch.fromMs - Date.now());
+        await slowed.cdp.send('Emulation.setCPUThrottlingRate', { rate: slowStretch.timesSlower });
+        await delay(slowStretch.forMs);
+        await slowed.cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     }
 
     private async writeProfiles(): Promise<void> {
@@ -259,9 +332,11 @@ class EdgeTrialRoom {
         await delay(endAtMs - Date.now());
     }
 
-    /** Closes a random tab but the first, whose player owns the room. */
+    /** Closes a random tab but the first, whose player owns the room, and the slow one. */
     private async leave(): Promise<void> {
-        const [participant] = this.present.splice(1 + Math.floor(this.random() * (this.present.length - 1)), 1);
+        const leavers = this.present.slice(1).filter(({ name }) => name !== this.slowPage?.name);
+        const participant = leavers[Math.floor(this.random() * leavers.length)];
+        this.present = this.present.filter((each) => each !== participant);
         const leftAtMs = Date.now();
         this.ended.push(
             await toEnded(participant!, { leftAtMs, endedAtMs: leftAtMs, taskMs: await readTaskMs(participant!.cdp) })
