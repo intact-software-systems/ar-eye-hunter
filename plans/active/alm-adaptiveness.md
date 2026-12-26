@@ -676,6 +676,11 @@ not show. The weaknesses it looks for:
   work.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
+- **What the addendum of the baseline's report changes** (2026-12-26, AR Eye Hunter behind one capped uplink). Judging `live`
+  alone, by a fixed limit or by a measured rate, was not shown to help. Removing the room record that the game's match runtime
+  writes into every message, and sending over the server what goes to several players, are plain corrections and come
+  first. The server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails
+  alone and comes back by itself.
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
   [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.

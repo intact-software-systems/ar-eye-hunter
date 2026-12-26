@@ -70,7 +70,7 @@ arrived within 1 s, at each of the two other players:
 **One uplink for everything, as on a phone.** The same game, now with shots, and one cap for the director's WebSocket and all its
 peer links together; its few HTTP requests are not capped. The capped path holds up to 1 s of traffic, which was chosen,
 as in "narrow". So on a full link messages arrive about 1 s old, close to the limit of 1 s that the shares below use, and
-that makes equal runs differ much. At 2.5 Mbit/s today's build got 100% through in both runs.
+that makes equal runs differ much. At 2.5 Mbit/s f9eb799ef7 got 100% through in both runs.
 
 Lowest and highest over both players and two runs, on afc142671a, which contains #1395, with switches in a throwaway copy
 (b0e7025a10, taken back by the next commit):
