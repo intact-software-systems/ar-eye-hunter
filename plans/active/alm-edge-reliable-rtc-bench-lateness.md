@@ -54,7 +54,7 @@ T, good, 7 pages, rounds 4000 to 4019. Ten rounds left the question open by the 
 ## Why any pair is late
 
 **Every late pair was sent while the room was changing its layout**: before a joiner's first frame, or within about a second after a leave. For a joiner the rule has almost no exceptions. A message goes wrong when it names the joiner and its sender does not hold the layout with the joiner yet: 364 of 387 such pairs, against 8 of 111 when the sender held it.
-Then the distance in the new layout decides how late it is. At one or two hops the resend after 2 s repairs it, 185 of 187. At three or more it takes the server, about 8 s, 185 of 187 again. So the late share is the length of that wait, times how much is sent, times how many senders stand three hops away.
+Then the distance in the new layout decides how late it is. At one or two hops the resend after 2 s repairs it, 185 of 187. At three or more it takes the server, about 8 s, 183 of 185, and the other two came at 6 s. So the late share is the length of that wait, times how much is sent, times how many senders stand three hops away.
 
 The wait has a floor made on purpose: the server lets a room settle for 500 ms before it plans a new layout (`formationDebounceMs`), but tells the others of the joiner at once.
 
