@@ -285,7 +285,7 @@ With one, each session, and where the loss lies in points of all healthy `live`:
 - The round-trip probe travels in the channel that is full. Where the weak player's link was measured at all, the probes stopped within seconds of the bad time, and the
   server kept the last 1 to 2 ms for up to 60 s, without weighing its age. After that it had no value, which starts nothing.
 - After five probes without an answer a page never probes that link again, also when the network is good. Shown by a test on the real class
-  for ten good minutes; a repair of three lines exists as a local patch. It waits for the maintainer, as it changes one line of an existing test.
+  for ten good minutes; a repair of three lines waits for the maintainer, as it changes one line of an existing test.
 - A true reading would not be enough. On the real planner, 40 seeded rooms of 8 without a leader for each case, the weak relay became a leaf in 0 % when every link of the
   layout had a reading, and in 23 to 63 % when about 60 % of the healthy links had one. A link nobody measured weighs as much as the slowest measured one, so the
   way around the weak player looks as slow as the way through it, and the rule of 25 % refuses. If the weak player is the leader: 0 %.
@@ -301,11 +301,17 @@ Found while asking why the planner's records lacked readings. It needs no weak p
 - **Since when:** #381 of 2026-08-31 split one record into a planned and an accepted one, emptied the planned one on acceptance, and let the pick read the planned one. Before it
   there was one record.
 - **Size, calculated:** a link is measured with a chance of about 5 / (N - 1): all links up to 6 players, 71 % at 8 (56 % seen), 17 % at 30, 2.5 % at 200.
-- **Repair, local patch only:** one reading of "the layout to measure" for the three places. The test with 30 players fails on `main` and passes with it.
+- **Repair:** one reading of "the layout to measure" for the three places. The test with 30 players fails on `main` and passes with it.
 - **It must not go in alone.** With readings on every link the planner moved no weak relay to a leaf in the seeded rooms above, with readings on some it moved 23 to 63 %. The
   fault behind that is the planner's rule for a link nobody measured, not the better reading.
 - **Other readers of the planned record** (read, not run): dialling reads both records; the sending side and the room formation handle want the plan that is ahead, and nothing is what they
   expect after acceptance. None was found that goes wrong the same way.
+
+- **A limit left as it is:** the page cuts its pick to the limit before it leaves out the links the other side measures. A limit below its number of neighbours can so leave a link
+  unmeasured. With the defaults, 5 and 5, it does not happen.
+
+**Where the repairs are.** As two commits on the branch of #1415, with their tests. They are kept there only so that they are not lost: #1415 stays a draft and is not merged as it is. A pull request of
+their own is cut from them if the maintainer allows it.
 
 **Both repairs in the browser.** Room of 8 over `rtc`, the weak player joins last, 150 s of good network after the bad time. The pick is repaired in all four sessions, the
 probe that goes on in two:
