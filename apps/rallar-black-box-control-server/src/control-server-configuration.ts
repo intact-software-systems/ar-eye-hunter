@@ -2,6 +2,9 @@ import { isBlackBoxControlProductionHardeningEnabled } from '@shared-server/http
 import { DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS } from '@shared-server/process/default-server-shutdown-deadline-ms.ts';
 import { RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { ControlRunSnapshotBounds } from '@shared-test/rallar-bb-test/control-snapshots.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
+import { decodePlatformBuildEnvironment } from '@shared/api/decode-platform-build-environment.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 
 import {
     DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG,
@@ -11,6 +14,8 @@ import {
 export type BlackBoxControlEnvironment = Readonly<Record<string, string | undefined>>;
 
 export interface BlackBoxControlServerConfiguration {
+    /** The build the process was started from, null without one; left holds what is wrong with the one stated. */
+    readonly build: Either<readonly string[], PlatformBuild | null>;
     readonly artifactRecorder: ControlArtifactRecorderConfig;
     readonly allowedOrigins: readonly string[];
     readonly requireTls: boolean;
@@ -81,6 +86,7 @@ export function readBlackBoxControlServerConfiguration(
         !isBlackBoxControlProductionHardeningEnabled(environment);
     return {
         ...readAccessConfiguration(environment),
+        build: decodePlatformBuildEnvironment(environment),
         // The coordinated 75-agent native trace exceeded the 160 MiB queue by 105 MiB before a flush.
         artifactRecorder: isolatedSignaling
             ? { ...DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG, maxPendingBytes: 512 * 1024 * 1024 }
@@ -135,6 +141,7 @@ export function validateBlackBoxControlServerConfiguration(
     configuration: BlackBoxControlServerConfiguration
 ): readonly string[] {
     return [
+        ...(configuration.build.left ?? []),
         ...(configuration.maxRequestBytes < RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES
             ? [
                 `RALLAR_BLACK_BOX_MAX_REQUEST_BYTES must be at least ${RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES}, the frame limit agents send to; got ${configuration.maxRequestBytes}.`

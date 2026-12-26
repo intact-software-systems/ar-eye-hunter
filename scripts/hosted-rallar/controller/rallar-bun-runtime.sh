@@ -181,9 +181,13 @@ EOF
 	done
 }
 
+# States the checkout's build in the unit. Needs rallar-controller-role.sh for that, which the caller loads.
 write_rallar_control_server_unit() {
 	local checkout_dir="$1"
 	local storage_dir="$2"
+	local RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
+
+	read_rallar_checkout_build "${checkout_dir}" || return 1
 
 	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/rallar-black-box-control.service" <<EOF
 [Unit]
@@ -197,6 +201,8 @@ User=rallar
 Group=rallar
 WorkingDirectory=${checkout_dir}/apps/rallar-black-box-control-server
 EnvironmentFile=/etc/rallar/control-server.env
+Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
+Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
 ExecStart=/usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5

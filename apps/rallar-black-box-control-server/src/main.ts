@@ -99,7 +99,8 @@ const routeDependencies = {
     commandDestinations: security,
     retentionMaxRuns: security.retentionMaxRuns,
     runTokenTtlMs: security.runTokenTtlMs,
-    now: timers.nowMs
+    now: timers.nowMs,
+    build: security.build.right ?? null
 };
 
 const restoredSnapshot = await snapshotPersistence.restore();

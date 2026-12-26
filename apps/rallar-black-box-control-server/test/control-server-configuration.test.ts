@@ -8,6 +8,11 @@ import {
     validateBlackBoxControlServerConfiguration
 } from '../src/control-server-configuration.ts';
 
+import {
+    BUILD,
+    PLATFORM_BUILD_ENVIRONMENT_SPELLINGS
+} from '../../../packages/tests/shared/api/platform-build-environment-spellings.ts';
+
 function readMaxRequestBytesIssues(value: string | undefined): readonly string[] {
     const configuration = readBlackBoxControlServerConfiguration({
         RALLAR_BLACK_BOX_MAX_REQUEST_BYTES: value
@@ -79,3 +84,29 @@ test('the isolated signaling recorder can absorb the observed burst without expa
         expect(readBlackBoxControlServerConfiguration(environment).artifactRecorder.maxPendingBytes).toBe(160 * 1024 * 1024);
     }
 });
+
+test('a control server started without a build states none, as local development and tests do', () => {
+    const configuration = readBlackBoxControlServerConfiguration({});
+
+    expect(configuration.build.right).toBeNull();
+    expect(validateBlackBoxControlServerConfiguration(configuration)).toEqual([]);
+});
+
+test.each(PLATFORM_BUILD_ENVIRONMENT_SPELLINGS.filter((spelling) => spelling.refusedName === undefined))(
+    'the rollout\'s two build values give the control server its build, for $name',
+    ({ environment }) => {
+        const configuration = readBlackBoxControlServerConfiguration(environment);
+
+        expect(configuration.build.right).toEqual(BUILD);
+        expect(validateBlackBoxControlServerConfiguration(configuration)).toEqual([]);
+    }
+);
+
+test.each(PLATFORM_BUILD_ENVIRONMENT_SPELLINGS.filter((spelling) => spelling.refusedName !== undefined))(
+    'the control server refuses to start with $name',
+    ({ environment, refusedName }) => {
+        expect(validateBlackBoxControlServerConfiguration(readBlackBoxControlServerConfiguration(environment))).toEqual([
+            expect.stringMatching(new RegExp(`^${refusedName}: `))
+        ]);
+    }
+);

@@ -2,7 +2,8 @@
 
 The Bun service that queues commands for browser black-box agents, dispatches them over WebSocket, keeps each
 run's results, events, stats, reports and heartbeats, judges distributed runs and exports their artifacts. Its HTTP
-surface is documented by the server itself at `/swagger-ui`; the agent protocol lives in
+surface is documented by the server itself at `/swagger-ui`; `GET /health` states the build the process was started
+from (`RALLAR_BUILD_ID` and `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`, `null` without them); the agent protocol lives in
 `packages/shared-test/rallar-bb-test/control-protocol.ts`.
 
 ```sh
