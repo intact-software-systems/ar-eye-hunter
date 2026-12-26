@@ -15,7 +15,7 @@ nothing. The maintainer decides on slice 3 of the [Adaptive ALM plan](../../plan
 
 ## After the baseline: what holds on `main`
 
-Local runs of 2026-12-25 and 26 on f9eb799ef7, which contains #1374, or where stated on afc142671a; one machine, one or two
+Local runs of 2026-12-25 and 26 on f9eb799ef7, which contains #1374, or where stated on afc142671a or 8a7124d1bf; one machine, one or two
 runs each. They are no part of the
 baseline and claim no clear difference.
 
@@ -140,6 +140,37 @@ cheaper there, and moving the positions alone took the hand-over away from the e
 - #1395 alone shows no improvement in what gets through. Events offered fell from 28 to about 13 kB/s; the runs before it
   also had more shots.
 
+**A switch that holds does nearly as well as (d), and leaves a good network alone.** On 8a7124d1bf, which contains #1406; the
+rules as switches in a throwaway copy (e927b50b13, taken back by the next commit), without the circuit breaker's part. The rule: once any
+peer link has 64 KiB unsent, today's own limit, every message with fallback goes to the server, until the links have been
+empty for 5 s. Three players, two runs each; positions within 1 s, and late events that a receiver dropped:
+
+| Rule                                 | 1.0 Mbit/s    | 1.25 Mbit/s    | No cap | Weak server path, good peer links       | Events dropped a run, capped |
+| ------------------------------------ | ------------- | -------------- | ------ | --------------------------------------- | ---------------------------- |
+| Today                                | 54 to 61%     | 25 to 57%      | 100%   | 100%                                    | 9 to 25                      |
+| The switch that holds                | **98 to 99%** | **95 to 100%** | 100%   | 100%                                    | 0 to 1                       |
+| Always the server, (d)               | **100%**      | **100%**       | 100%   | 98 to 100%, median age 0.56 s, not 0.13 | 0                            |
+| The switch, with a wait that doubles | 83 to 88%     | 87 to 91%      | 100%   | not run                                 | 0 to 4                       |
+
+- **A cap of 1.0 Mbit/s that came and went every 60 s:** while capped 31 to 38% and 63 to 70% today, 97 to 100% with the switch;
+  while free 99 to 100% with either. Today dropped 52 to 59 late events in the four minutes, the switch none.
+- **It switches over in time and comes back badly.** Over: within about a second in most runs, at the latest after 3.8 s. Back: in
+  one run 11 s after the link was free, in the other not in the first free minute and 53 s into the second, since small receipts keep a peer link from being empty.
+  Ignoring them brought it back while the link was still weak: 7 changes a minute, and each cost late messages. A
+  better condition for the way back has to be found.
+- **16 KiB is no sign of a full link.** In pilot runs that limit also fired without a cap: a snapshot and a position frame
+  together pass it.
+- **What the server carries for the room:** without a cap nothing with the switch; with (d) about 5 kB/s in and 13 kB/s out, 6.5 to
+  each other player, who then receives 81 to 94 kB/s over the peer links and not 155 to 181. Its processor time was not measured. At
+  1.0 Mbit/s the switch costs the same as (d).
+- **Without the room record,** (a), the switch gave 94 to 96%: the link fills more slowly, so it comes later.
+- **(a) and the director's own position once, at the full frame rate and without a rule,** gave 28 to 43% and 64 to 90%. By sending less
+  alone the frame rate would have to come down; with the switch it need not.
+- **Order, from reading.** Events carry their place in the sender's stream on either carrier; a receiver waits up to 3 s for a
+  missing one and then drops it. Positions are latest-wins. So one change of carrier is harmless and many are not.
+- **Not measured:** peer links and server path weak at once, where a switch that holds may hold the worse one; packet loss; more
+  than three players. Six were tried and are not usable: this machine could not carry their pages.
+
 **What an app can learn today about a full link, from reading:**
 
 - It can ask: `rallar.rtc.status()` (`packages/shared-web/browser/rallar-rtc-facade.ts`) gives each channel's unsent bytes, and
@@ -150,11 +181,11 @@ cheaper there, and moving the positions alone took the hand-over away from the e
   message that arrives too late reads as sent at its sender, since it asks no receipt.
 - Nothing knows that all links share one uplink, and nothing reduces what is offered: `cadenceMs` is fixed by the app.
 
-**Judgement: two corrections come before anything adaptive.** First remove the waste, (a). Then let the choice of carrier count
-what a message costs the uplink: a message to several players is cheaper over the server. Only always sending it there, (d),
-brought the game back; (c), which decides again for each message, did not. Neither needs a measured figure, but the second changes
-what `rtc` with fallback means and moves load to the server, which nobody has measured. (b) is the game's choice, and a signal
-that tells an app to send less is what remains after them.
+**Judgement: two corrections come before anything adaptive.** First remove the waste, (a). Then let a full uplink move what has a
+fallback to the server and keep it there for a while: that brought the game back without a measured figure, without a cost where
+the network is good, and without fewer frames. (c), which decides again for each message, did not. Before it is built, the
+way back and the case of two weak paths need an answer, and it changes what `rtc` with fallback means, so it is the
+maintainer's to decide. (b) is the game's choice.
 
 ## A slow device
 
@@ -221,13 +252,13 @@ one of the existing browser tests of ALM.
 The order and the costs are judgement. "Small" is one place and its tests, "medium" is several places. Every correction
 changes what the product does, so each needs the maintainer's ruling and a comparison against a new run of this profile.
 
-| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                                                                                                                                                 | Cost                                                                             | Weakness |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------- |
-| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly                                                                                                                                     | #1379 is merged; for every app small to medium                                   | 7        |
-| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Two: name the room by its ids instead of its whole record, and send over the server what goes to several players. Always doing so brought the game back; only once a link fills did not. Tried on a full uplink alone, without loss | The first small; the second small to medium, and it must weigh the server's load | 4        |
-| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here                                                                                                                                | Small, but it reopens D1346. #1373 may replace it                                | 1, 2, 5  |
-| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                                                                                                                                           | Small, and it only measures                                                      | 3        |
-| Actions of others come later and later on a narrow connection                   | Nobody known, since #1374. Before it: apps that send large messages over `ws`                                                              | None now. The server would send no second copy while the first still waits                                                                                                                                                          | Medium: the server does not know what waits                                      | 6        |
+| What the player notices                                                         | Who meets it today                                                                                                                         | Smallest correction                                                                                                                                                                                                                                                          | Cost                                                                             | Weakness |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | -------- |
+| The network is back, but the room does not come back by itself                  | A page that only receives; the games as listed in 7                                                                                        | #1379 for AR Eye Hunter and Relic Hunters. For every app: a visible page goes on trying, slowly                                                                                                                                                                              | #1379 is merged; for every app small to medium                                   | 7        |
+| Others freeze or jump most of the time on a poor or a full network              | AR Eye Hunter, whose director sends everyone's positions as `live` with fallback; every app with `live` channels                           | Two: name the room by its ids instead of its whole record, and send over the server what goes to several players. Once a link is full, and held there for a while, this brought the game back; deciding for each message did not. Tried on a full uplink alone, without loss | The first small; the second small to medium, and it must weigh the server's load | 4        |
+| An action takes seconds, is lost, or is reported as failed although it happened | Lost or falsely failed: apps that send `command` over `rtc` alone. Slow, inferred: AR Eye Hunter's hits and match start too, with fallback | Do not charge a try for a copy that never left. Until then: send with fallback, which lost none here                                                                                                                                                                         | Small, but it reopens D1346. #1373 may replace it                                | 1, 2, 5  |
+| Others stand still for some seconds after a stall                               | AR Eye Hunter; apps that use `live` over `rtc`, with fallback as well                                                                      | None can be named: the cause is not known. First one run with the browser's transport log                                                                                                                                                                                    | Small, and it only measures                                                      | 3        |
+| Actions of others come later and later on a narrow connection                   | Nobody known, since #1374. Before it: apps that send large messages over `ws`                                                              | None now. The server would send no second copy while the first still waits                                                                                                                                                                                                   | Medium: the server does not know what waits                                      | 6        |
 
 **What the games use, from reading:**
 
