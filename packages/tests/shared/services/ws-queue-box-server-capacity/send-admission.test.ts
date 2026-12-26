@@ -187,8 +187,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
         const first = withDedup({ algo: 'msg-id', opts: { windowMs: 60_000 } }, 'hello', T0 + 1_000);
         const copies = [
             withDedup({ algo: 'msg-id+sender', opts: { windowMs: 60_000 } }, 'hello', T0 + 1_000),
-            withDedup({ algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'K1' } }, 'hello', T0 + 1_000),
-            withDedup({ algo: 'semantic-key', opts: { windowMs: 0, semanticKey: 'K2' } }, 'hello', T0 + 1_000)
+            withDedup({ algo: 'msg-id+sender', opts: { windowMs: 0 } }, 'hello', T0 + 1_000)
         ];
 
         for (const message of [first, ...copies]) {
@@ -245,27 +244,11 @@ describe('the WS server sender gate: rates and the ledger', () => {
         expect(state.ledger.readReport(T0).usage).toMatchObject({ admissions: 1, bytes: toUtf8Bytes(small) });
     });
 
-    it('charges two ids under one named semantic key as two live messages', () => {
-        const state = createState();
-        for (const msgId of ['m-1', 'm-2']) {
-            admit({
-                message: {
-                    ...toSend({ msgId, deadlineAtMs: T0 + 30_000 }),
-                    qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'shared-key' } } }
-                },
-                state
-            });
-        }
-
-        expect(state.ledger.readReport(T0).usage.admissions).toBe(2);
-    });
-
     it('charges a data message whose claimed sender id is of any length once, under every dedup mode', () => {
         const claimed = 'c'.repeat(20_000);
         const dedups: readonly NonNullable<ALMessage['qos']>['dedup'][] = [
             { algo: 'msg-id', opts: { windowMs: 60_000 } },
-            { algo: 'msg-id+sender', opts: { windowMs: 60_000 } },
-            { algo: 'semantic-key', opts: { windowMs: 60_000 } }
+            { algo: 'msg-id+sender', opts: { windowMs: 60_000 } }
         ];
 
         for (const dedup of dedups) {

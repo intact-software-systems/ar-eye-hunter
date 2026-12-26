@@ -9,7 +9,7 @@ import {
 import { PSqlAdmissionWorkBackend } from '@shared-server/al-runtime/postgres/p-sql-admission-work-backend.ts';
 import { createTestALInboundWorkPort } from '@shared-test/shared/create-test-al-inbound-work-port.ts';
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
+import { planALMessageHandling, type ALDedupAlgo } from '@shared/al-contracts/al-policy.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { computeALInboundAdmission } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
 import { createALInboundAdmissionStore, type ALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
@@ -135,11 +135,11 @@ describe('Postgres inbound live message id', () => {
     postgresIt('answers a copy under another dedup key on another connection as a duplicate of the live id, writing no owner row', async () => {
         const [firstStores, secondStores] = await createStores();
         const message = createMessage('live-id-sender', 1);
-        const underK1 = withSemanticKey(message, 'K1');
-        expect(await firstStores.admissionStore.commitBundle((await readDecision(firstStores.admissionStore, underK1)).bundle))
+        const underMsgId = withDedup(message, 'msg-id');
+        expect(await firstStores.admissionStore.commitBundle((await readDecision(firstStores.admissionStore, underMsgId)).bundle))
             .toBe('committed');
 
-        const copy = await readDecision(secondStores.admissionStore, withSemanticKey(message, 'K2'));
+        const copy = await readDecision(secondStores.admissionStore, withDedup(message, 'msg-id+sender'));
 
         expect(copy.read.dedupExpiresAt).toBeUndefined();
         expect(copy.plan.dropReasonCode).toBe('duplicate');
@@ -149,8 +149,8 @@ describe('Postgres inbound live message id', () => {
     });
 });
 
-function withSemanticKey(message: ALMessage, semanticKey: string): ALMessage {
-    return { ...message, qos: { ...message.qos, dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey } } } };
+function withDedup(message: ALMessage, algo: ALDedupAlgo): ALMessage {
+    return { ...message, qos: { ...message.qos, dedup: { algo, opts: { windowMs: 60_000 } } } };
 }
 
 async function createStores(): Promise<readonly [ALInboundRuntimeStores, ALInboundRuntimeStores]> {

@@ -8,20 +8,18 @@ const MAX_CHARACTERS = 128;
 interface SenderKeys {
     readonly msgId: string;
     readonly orderingKey: string;
-    readonly semanticKey: string;
     readonly supersedenceKey: string;
     readonly replacesMsgId: string;
 }
 
 describe('the WS server id rule', () => {
-    it('passes each of the five sender-chosen keys at its limit', () => {
+    it('passes each of the four sender-chosen keys at its limit', () => {
         const atLimit = 'k'.repeat(MAX_CHARACTERS);
 
         expect(validateWsQueueBoxServerMessageKeys(
             toKeyedMessage({
                 msgId: atLimit,
                 orderingKey: atLimit,
-                semanticKey: atLimit,
                 supersedenceKey: atLimit,
                 replacesMsgId: atLimit
             }),
@@ -33,12 +31,12 @@ describe('the WS server id rule', () => {
         const over = 'k'.repeat(MAX_CHARACTERS + 1);
 
         const refusals = validateWsQueueBoxServerMessageKeys(
-            toKeyedMessage({ msgId: over, orderingKey: over, semanticKey: over, supersedenceKey: over, replacesMsgId: over }),
+            toKeyedMessage({ msgId: over, orderingKey: over, supersedenceKey: over, replacesMsgId: over }),
             MAX_CHARACTERS
         );
 
         expect(refusals).toEqual(
-            ['message-id', 'ordering-key', 'semantic-key', 'supersedence-key', 'replaces-message-id'].map((field) => ({
+            ['message-id', 'ordering-key', 'supersedence-key', 'replaces-message-id'].map((field) => ({
                 code: 'capacity',
                 limit: 'id-length',
                 message: `The ${field} is 129 characters, over the limit of 128.`
@@ -78,7 +76,6 @@ function toKeyedMessage(keys: SenderKeys): ALMessage {
         id: { ...message.id, msgId: keys.msgId },
         ordering: { orderingKey: keys.orderingKey, seq: 1 },
         qos: {
-            dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: keys.semanticKey } },
             supersedence: { algo: 'latest-wins', opts: { supersedenceKey: keys.supersedenceKey, replacesMsgId: keys.replacesMsgId } }
         }
     };

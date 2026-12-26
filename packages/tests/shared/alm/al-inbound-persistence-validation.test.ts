@@ -586,6 +586,15 @@ describe('inbound admission persisted values', () => {
         await expect(store.readBufferedRelease({ trackKey: snapshot.trackKey, seq: 2, nowMs: Date.now() })).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
+    // A build before D1388 wrote the default dedup key into every plan, so each slot it left behind is refused.
+    it('refuses a stored buffered slot whose plan an older build wrote with a dedup key', async () => {
+        const { plan, ...slot } = createBufferedSnapshot();
+        const dedup = { ...plan.effective.dedup, opts: { ...plan.effective.dedup.opts, semanticKey: 'sender/chat/room' } };
+
+        await expect(readStoredBufferedSlot({ ...slot, plan: { ...plan, effective: { ...plan.effective, dedup } } }))
+            .rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+    });
+
     it.each([
         // A plan without congestion retains its absent cause.
         { label: 'no cause', congestion: { overloaded: false, action: 'none', priority: 0 } },

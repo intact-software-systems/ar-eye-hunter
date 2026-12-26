@@ -17375,7 +17375,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1382
 
 - Date: 2026-12-26
-- Status: In force
+- Status: Superseded by D1388
 - Question, put by the orchestrating session: "What should a receipt say when the message was dropped as a repeat: A or B?"
   It concerns `qos.dedup: 'semantic-key'`: a recipient that has a message drops a later one with the same key and another
   id, and answers `delivered` for it.
@@ -17487,7 +17487,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Second question to the maintainer, the same day: "Should these ten points be stated as limits for 1.0?" The ten:
   1. a confirmed message is reported as "failed" and the last player still gets it up to 1.7 s later; an app that sends
      again as a new message gives it twice; 10 of 1,928;
-  2. if a direct connection opens late, only 128 messages are kept for that player, about 4.6 s of traffic in a room of
+  2. if a direct connection opens late, only the latest 128 messages are kept for that player, about 4.6 s of traffic in a room of
      15; local connections took 2.2 s at most;
   3. after two quick layout changes in a certain order a message is missing; 0 of 17,136, only a built test triggers it;
   4. an old frozen tab still gets chat and notices too; nothing is lost;
@@ -17503,7 +17503,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - In 2 the question said that the latest 128 messages are kept. The page keeps the first 128; a later one misses the
   player, except that of a latest-value stream only the newest is kept.
 - Row 4 was put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
-  send 0.3 to 1.7 s after that. The limits page states this apart; it is number 1 of the second question below. One run before D1372 (689cefd02) had 2
+  send 0.3 to 1.7 s after that. The limits page states this apart; it is number 1 of the second question above. One run before D1372 (689cefd02) had 2
   such sends of 241, so it is not an effect of that repair. With `subtree` 59 of 1,920 read `failed`; in 2 every player
   had the send already, in 25 the last one got it up to 2.0 s later.
 - Row 3 was put too favourably: after a reload the page's application has no handle, so it is not told. The page's
@@ -17533,5 +17533,30 @@ Card G, a dead tab's message, asked on its own after the six:
 - Not seen on this code: a send confirmed with only the connection of an earlier layout open, 0 of 105 simulated.
   D1359 had seen it for 1 of 14 `subtree` sends in browsers, on an earlier build.
 - Code and tests: none; `docs/rallar-alm-limits.md`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1388
+
+- Date: 2026-12-26
+- Status: In force
+- Replaces: D1382, which kept and documented the mode.
+- Question to the maintainer, by the orchestrating session: "Should the duplicate filter with an own key be removed for
+  1.0?"
+- Options, in short: A, remove it (recommended); B, repair it; C, keep it and state the limit.
+- Decision: "A. Make a note in limits and link findings in issue".
+- Reason: less code; no application uses the mode, and one that needs it puts its own id into the message.
+- Consequence: the value `semantic-key`, the option `semanticKey` and the capacity count `semanticKey` are gone, with no
+  compatibility path. A page's own send that asks it fails with `invalid-qos`; the server and a receiving page refuse the
+  message as `malformed`.
+- Consequence for stored rows, found while building and not part of the question: every ordered message an older build
+  stored to wait for an earlier one carries the default key, used or not, and cannot be read by this build. Its ordered
+  track stalls until the expiry sweep removes the row. By the upgrade rule no row is migrated and
+  `AL_ADMISSION_SCHEMA_ID` is not bumped for a field. The limits page states it under "Upgrade skew".
+- Code and tests: `packages/shared/al-contracts/al-policy.ts`, `packages/shared/al-contracts/normalize-al-qos-policy.ts`,
+  `packages/shared/al-contracts/al-message-persistence/assert-persisted-al-qos.ts`,
+  `packages/tests/shared-web/messages/browser-rallar-message-sender.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ingress.test.ts`,
+  `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
