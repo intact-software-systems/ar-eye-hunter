@@ -12,6 +12,7 @@ import type { EventMatchSnapshot } from '@shared/api/matchmaking/event-match.ts'
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
 import { ViewPushBrowser } from '../api/view-push-browser.ts';
+import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 
 const owners = new Set<EventMatchmaking>();
 const rosterRevision = 'c'.repeat(64);
@@ -121,6 +122,42 @@ it('sends the reviewed source revision from a lobby, retries the same search and
     expect(JSON.parse(posts.at(-1)!.body)).toEqual({ action: 'cancel', searchId });
     expect(owner.getState().view).toEqual(idle);
     expect(actors).toEqual(new Set(['manager']));
+});
+
+it('refreshes the reviewed roster when a guest joins by link without a room-access notice', async () => {
+    const { owner, browser, idle, scope } = await gathering();
+    const room = createGroupSnapshotFixture({ ...idle.source, sessionIds: ['manager'] });
+    browser.showRoom(room);
+    let current = { ...idle, size: 1 };
+    const revisions: string[] = [];
+    let reads = 0;
+    vi.stubGlobal('fetch', async (path: string, options: RequestInit) => {
+        if (options.method === 'GET') {
+            reads++;
+            return Response.json(current);
+        }
+        const request = JSON.parse(String(options.body));
+        revisions.push(request.rosterRevision);
+        return Response.json({
+            scope,
+            principalId: 'manager',
+            requestId: path.split('/').at(-1),
+            searchId: request.searchId,
+            status: 'applied',
+            code: null
+        });
+    });
+    await owner.start();
+    expect(owner.getState().view?.size).toBe(1);
+    browser.showRoom({ ...room, group: { ...room.group, presenceVersion: 2 } });
+    browser.showRoom({ ...room, group: { ...room.group, workspaceId: 'other', rosterVersion: 2 } });
+    const joined = createGroupSnapshotFixture({ ...idle.source, sessionIds: ['manager', 'guest'] });
+    current = { ...idle, size: 2, rosterRevision: 'b'.repeat(64) };
+    browser.showRoom({ ...joined, group: { ...joined.group, rosterVersion: 2 } });
+    await vi.waitFor(() => expect(owner.getState().view).toEqual(current));
+    expect(reads).toBe(2);
+    await owner.find(activity);
+    expect(revisions).toEqual([current.rosterRevision]);
 });
 
 it('rereads on room access and reconnect, then expires by server time without client clock assumptions', async () => {

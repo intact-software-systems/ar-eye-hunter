@@ -5,12 +5,11 @@ import type { MatchmakingMutationResult } from '@shared/api/matchmaking/matchmak
 import { roomLobbyApplicationDefault } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { type RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
+
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
-import { writeRuntimeStateConditionalBatch } from '../../runtime-state/postgres/write-runtime-state-conditional-batch.ts';
 import type { RuntimeStateEntryValue } from '../../runtime-state/runtime-state-json-store.ts';
 import type { AppInboxCommandAttempt, AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
 import { toAppInboxCommandAttempt } from '../app-inbox/app-inbox-contracts.ts';
-import { writeAppOutboxInserts } from '../app-outbox/app-outbox-insert.ts';
 import type { AuthSessionPersistence } from '../auth/persistence/auth-session-persistence.ts';
 import type { PersistedAuthSession } from '../auth/persistence/persisted-auth-session.ts';
 import type { ClientStateRepository } from '../client-state/persistence/client-state-repository.ts';
@@ -26,7 +25,8 @@ import {
     computeMatchmakingExpiry,
     computeMatchmakingMutation,
     validateMatchmakingMutation,
-    writeMatchmakingMutation
+    writeMatchmakingMutation,
+    writeMatchmakingSettlement
 } from './compute-matchmaking-mutation.ts';
 import { readEventMatchAuthority, readEventMatchView, type EventMatchAuthority } from './event-match-authority.ts';
 import { readMatchmakingAdmission } from './matchmaking-admission.ts';
@@ -35,6 +35,7 @@ import { decodeMatchmakingDeadline, type MatchmakingDeadline } from './matchmaki
 import { readMatchmakingPartyAuthority, type MatchmakingPartyAuthority } from './matchmaking-party-authority.ts';
 import type { MatchmakingFinished, MatchmakingProposal } from './matchmaking-pool.ts';
 import type { MatchmakingRepository } from './matchmaking-repository.ts';
+import { recordMatchmakingOutcomes } from './record-matchmaking-outcomes.ts';
 
 export namespace MatchmakingService {
     export interface Config {
@@ -55,6 +56,15 @@ export namespace MatchmakingService {
         readonly groups: GroupStateRepository;
         readonly nowEpochMs: () => number;
         readonly timing: RallarTimingSink | undefined;
+    }
+
+    export interface AdmissionRead {
+        readonly command: MatchmakingCommand;
+        readonly attempt: AppInboxCommandAttempt;
+        readonly pool: MatchmakingRepository.Read;
+        readonly nowEpochMs: number;
+        readonly actor: RuntimeStateEntryValue<PersistedAuthSession> | undefined;
+        readonly partySessions: readonly RuntimeStateEntryValue<PersistedAuthSession>[];
     }
 
     export interface Read {
@@ -168,12 +178,15 @@ export class MatchmakingService {
         if (issue !== undefined) {
             throw issue.cause;
         }
-        return await this.dependencies.appInbox.commit(context, command, async (transaction) => {
-            if (computed.storage !== null) {
-                await writeRuntimeStateConditionalBatch(transaction, computed.storage);
-                await writeAppOutboxInserts(transaction, computed.outbox);
+        const result = await this.dependencies.appInbox.commit(context, command, async (transaction) => {
+            if (computed) {
+                await writeMatchmakingSettlement(transaction, computed);
             }
         });
+        if (computed) {
+            recordMatchmakingOutcomes(this.dependencies.timing, read.pool, computed.transition);
+        }
+        return result;
     }
 
     private async writeQueuedCommand(
@@ -206,7 +219,7 @@ export class MatchmakingService {
         if (issues[0] !== undefined) {
             throw issues[0].cause;
         }
-        return await timeRallarAsync(
+        const result = await timeRallarAsync(
             timing,
             { ...event, operation: 'commit' },
             () =>
@@ -216,6 +229,8 @@ export class MatchmakingService {
                     write: (transaction) => writeMatchmakingMutation(transaction, computed)
                 })
         );
+        recordMatchmakingOutcomes(timing, read.pool, computed.transition);
+        return result;
     }
 
     private async read(command: MatchmakingCommand, attempt: AppInboxCommandAttempt): Promise<MatchmakingService.Read> {
@@ -254,20 +269,13 @@ export class MatchmakingService {
             clients: this.dependencies.clients,
             authSessions: this.dependencies.authSessions
         });
-        const proposal = pendingAdmission(pool.pool.proposals, command, nowEpochMs);
-        const sessions = await this.readAdmissionSessions(command, proposal, actor, partyAuthority.sessions);
-        const admission = proposal === null ? null : await readMatchmakingAdmission({
-            lobbyDefault: roomLobbyApplicationDefault(
-                this.config.lobbyPoliciesByApplication,
-                command.scope.applicationId
-            ),
-            groups: this.dependencies.groups,
-            proposal,
-            partySearches: pool.partySearches,
+        const { admission, sessions } = await this.readAdmission({
             command,
+            attempt,
+            pool,
             nowEpochMs,
-            ...attempt,
-            finishedRetentionMs: this.config.finishedRetentionMs
+            actor,
+            partySessions: partyAuthority.sessions
         });
         return {
             command,
@@ -282,12 +290,25 @@ export class MatchmakingService {
             finishedRetentionMs: this.config.finishedRetentionMs
         };
     }
-    private async readAdmissionSessions(
-        command: MatchmakingCommand,
-        proposal: MatchmakingProposal | null,
-        actor: RuntimeStateEntryValue<PersistedAuthSession> | undefined,
-        partySessions: MatchmakingService.Read['sessions']
-    ): Promise<MatchmakingService.Read['sessions']> {
+
+    private async readAdmission(
+        input: MatchmakingService.AdmissionRead
+    ): Promise<Pick<MatchmakingService.Read, 'admission' | 'sessions'>> {
+        const { command, pool, nowEpochMs, attempt, actor, partySessions } = input;
+        const proposal = pendingAdmission(pool.pool.proposals, command, nowEpochMs);
+        const admission = proposal === null ? null : await readMatchmakingAdmission({
+            lobbyDefault: roomLobbyApplicationDefault(
+                this.config.lobbyPoliciesByApplication,
+                command.scope.applicationId
+            ),
+            groups: this.dependencies.groups,
+            proposal,
+            partySearches: pool.partySearches,
+            command,
+            nowEpochMs,
+            ...attempt,
+            finishedRetentionMs: this.config.finishedRetentionMs
+        });
         const sessions = [...new Map([...(actor === undefined ? [] : [actor]), ...partySessions]
             .map((session) => [session.value.sessionId, session])).values()];
         if (proposal !== null) {
@@ -303,7 +324,7 @@ export class MatchmakingService {
                 }
             }
         }
-        return sessions;
+        return { admission, sessions };
     }
 }
 

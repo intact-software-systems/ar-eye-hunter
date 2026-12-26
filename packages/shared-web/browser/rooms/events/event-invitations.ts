@@ -8,6 +8,7 @@ import {
 
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import type { RallarAuthFacade } from '../../session/rallar-auth-facade.ts';
+import type { BrowserRallarRooms } from '../browser-rallar-rooms.ts';
 import { createRoomGuestSecret } from '../entry/redeem-guest-invitation.ts';
 import { EventInvitationApi } from './event-invitation-api.ts';
 import { PartyEventResource } from './party-event-resource.ts';
@@ -15,6 +16,7 @@ import { PartyEventResource } from './party-event-resource.ts';
 export namespace EventInvitations {
     export interface Browser extends SubscribeViewRecovery.RoomBrowser {
         readonly auth: Pick<RallarAuthFacade, 'onChange'>;
+        readonly rooms: SubscribeViewRecovery.RoomBrowser['rooms'] & Partial<Pick<BrowserRallarRooms, 'onChange'>>;
     }
     export type Action =
         | Exclude<EventInvitationRequest, { action: 'open' | 'claim'; }>

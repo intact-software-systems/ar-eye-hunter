@@ -254,6 +254,26 @@ mutation retry classifier distinguishes definitive outcomes from transport ambig
 in `packages/shared-react` supplies both games' visible consent controls. Explicit matched-room entry
 uses `RallarRoomEntry`; game participation and director/Keeper authority stay with their existing owners.
 
+### Guest gatherings in the same pool
+
+Each configured `eventFormats` entry names one activity, its lobby capacity and its ordered
+court capacities. Enable the matching invitation scope, guest events and temporary rooms as
+described in the [API configuration](../apps/api-v1/src/configuration/README.md). At least one
+two-seat court is required. A one-seat court can host a computer opponent.
+
+A guest manager uses `new EventMatchmaking(rallar, source)` and the shared
+`EventMatchmakingPanel`. The scoped gathering route authenticates that room's grant. The
+[invitation authority](decisions/rooms.md#rm7) verifies the manager, session, roster term and
+slot. One manager holds one ticket. The pool compares whole sources with the same rules and
+enough places for both rosters. The organizer already counts toward the host roster. Selecting
+an opponent uses the same creation-time and search-ID order as signed-in parties.
+
+The private view tells the earlier manager to host. Each manager sees only their own reference
+and roster term, the activity, group sizes, role and expiry. A roster change invalidates the
+proposal. Taking a private invitation slot withdraws that source's pending search in the same
+AppInbox transaction. Closing the invitation never resumes the search. Client recovery uses
+room-access notices, active roster changes and server-relative deadlines.
+
 ## Trusted individual tournaments
 
 `TournamentService` registers authenticated intent and private reconciliation with AppInbox. Its

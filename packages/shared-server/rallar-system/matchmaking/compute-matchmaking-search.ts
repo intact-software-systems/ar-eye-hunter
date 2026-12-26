@@ -192,7 +192,7 @@ function selectCohort(
         : selectWholeCohort(eligible, input.policy.players);
 }
 
-function computeOrderedUnits(
+export function computeOrderedUnits(
     queued: readonly MatchmakingSearch[],
     parties: readonly MatchmakingPartySearch[]
 ): MatchmakingUnit[] {

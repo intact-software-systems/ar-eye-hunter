@@ -8,6 +8,13 @@ import {
     type GuestAdmissionChange
 } from '../../group-state/mutation/membership/guest-admission-change.ts';
 import type { GroupMutationInput } from '../../group-state/mutation/orchestration/compute-group-mutation.ts';
+import {
+    computeMatchmakingSettlement,
+    type MatchmakingSettlement
+} from '../../matchmaking/compute-matchmaking-mutation.ts';
+import { computeMatchmakingInvalidation } from '../../matchmaking/compute-matchmaking.ts';
+import { activeMatchmakingSearches } from '../../matchmaking/matchmaking-pool.ts';
+import type { MatchmakingRepository } from '../../matchmaking/matchmaking-repository.ts';
 import type { GuardedViewPublication } from '../../websocket/outbox/guarded-view-publication.ts';
 import { computeAccountEventAdmission } from './account-event-admission.ts';
 import { isInvitationClosed, type EventInvitationRecord } from './event-invitation-store.ts';
@@ -17,6 +24,7 @@ import { publishInvitation } from './publish-invitation.ts';
 import type { InvitationRead } from './read-event-invitation.ts';
 
 export interface InvitationAttempt {
+    readonly matchmaking: MatchmakingRepository.Read | null;
     readonly read: InvitationRead | null;
     readonly command: InvitationCommand;
     readonly delivery: FriendsMutationRead | null;
@@ -28,11 +36,40 @@ export interface InvitationAttempt {
 }
 
 export interface InvitationOutcome {
+    readonly matchmaking: MatchmakingSettlement | null;
     readonly result: EventInvitationResult;
     readonly validBeforeEpochMs: number | null;
     readonly publication: GuardedViewPublication | null;
     readonly delivery: FriendsMutationComputed | null;
     readonly admission: GroupMutationComputedWrite | null;
+}
+
+/** Taking a private invitation slot withdraws the search. Closing that slot cannot renew consent. */
+function computeWithdrawnSearch(attempt: InvitationAttempt, nowEpochMs: number): MatchmakingSettlement | null {
+    const { command, matchmaking, serviceId, traceId, retentionMs } = attempt;
+    const { source } = command;
+    if (!matchmaking || !('groupId' in source)) {
+        return null;
+    }
+    const active = activeMatchmakingSearches(matchmaking.pool).find((ticket) =>
+        ticket.gathering?.groupId === source.groupId
+    );
+    if (!active) {
+        return null;
+    }
+    const transition = computeMatchmakingInvalidation({
+        pool: matchmaking.pool,
+        partySearches: matchmaking.partySearches,
+        nowEpochMs,
+        principalIds: [active.principalId]
+    });
+    return computeMatchmakingSettlement({
+        pool: matchmaking,
+        nowEpochMs,
+        serviceId,
+        traceId,
+        finishedRetentionMs: retentionMs
+    }, transition);
 }
 
 function invitationDeadline(read: InvitationRead, command: InvitationCommand) {
@@ -100,6 +137,7 @@ export function computeEventInvitation(attempt: InvitationAttempt): InvitationOu
     const refused: InvitationOutcome = {
         result: { status: 'unavailable', invitationId },
         validBeforeEpochMs: null,
+        matchmaking: null,
         publication: null,
         delivery: null,
         admission: null
@@ -127,6 +165,7 @@ export function computeEventInvitation(attempt: InvitationAttempt): InvitationOu
     return {
         result: { invitationId, status: admission ? 'admitted' : after.status },
         validBeforeEpochMs: invitationDeadline(read, command),
+        matchmaking: computeWithdrawnSearch(attempt, read.now),
         publication,
         admission,
         delivery

@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { computeMatchmaking } from '@shared-server/rallar-system/matchmaking/compute-matchmaking.ts';
 import { decodeMatchmakingPool } from '@shared-server/rallar-system/matchmaking/decode-matchmaking-pool.ts';
+import { finishMatchmakingSearch } from '@shared-server/rallar-system/matchmaking/matchmaking-pool.ts';
 import type {
     MatchmakingGathering,
     MatchmakingPool,
     MatchmakingSearchIntent,
     MatchmakingTransition
 } from '@shared-server/rallar-system/matchmaking/matchmaking-pool.ts';
+import { recordMatchmakingOutcomes } from '@shared-server/rallar-system/matchmaking/record-matchmaking-outcomes.ts';
+import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 
 const scope = { applicationId: 'games', workspaceId: 'default' };
 const empty: MatchmakingPool = { scope, searching: [], proposals: [] };
@@ -51,6 +54,35 @@ function change(pool: MatchmakingPool, command: MatchmakingSearchIntent): Matchm
 }
 
 describe('guest parties in the scoped matchmaking pool', () => {
+    it('reports one anonymous event start when the host consumes a proposal', () => {
+        const waiting = change(empty, startEvent('host', 1000));
+        const paired = change(waiting.pool, startEvent('guest', 1150));
+        const proposal = paired.pool.proposals[0]!;
+        const events: RallarTimingEvent[] = [];
+        recordMatchmakingOutcomes((event) => events.push(event), waiting, paired);
+        recordMatchmakingOutcomes((event) => events.push(event), paired, {
+            ...paired,
+            pool: empty,
+            finished: proposal.participants.map((player) => ({
+                ...finishMatchmakingSearch(player, 'matched', 1400),
+                roomRef: proposal.roomRef,
+                leaderPrincipalId: proposal.leaderPrincipalId
+            }))
+        });
+        const timing = {
+            type: 'rallar.timing',
+            component: 'matchmaking-outcome',
+            details: { format: 'event' },
+            status: 'ok',
+            atEpochMs: expect.any(Number)
+        };
+        expect(events).toEqual([
+            { ...timing, operation: 'wait', durationMs: 150 },
+            { ...timing, operation: 'wait', durationMs: 0 },
+            { ...timing, operation: 'started', durationMs: 250 }
+        ]);
+    });
+
     it('hosts with the oldest compatible source, preserving incompatible searches and ordinary seat filling', () => {
         let pool = change(empty, startEvent('large', 1000, { size: 5 })).pool;
         pool = change(pool, startEvent('other-activity', 1100, { activity: 'sports' })).pool;

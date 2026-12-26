@@ -1,6 +1,6 @@
 import { installMatchmakingDeadline } from '@shared-server/rallar-system/matchmaking/matchmaking-deadline.ts';
 import { MatchmakingReader } from '@shared-server/rallar-system/matchmaking/matchmaking-reader.ts';
-import { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
+import type { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
 import { MatchmakingService } from '@shared-server/rallar-system/matchmaking/matchmaking-service.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
@@ -13,6 +13,7 @@ import type { MatchmakingRouteDependencies } from '../matchmaking/register-match
 import type { ApiV1Runtime } from './api-v1-runtime.ts';
 
 export interface ApiV1MatchmakingServicesInput {
+    readonly repository: MatchmakingRepository;
     readonly configuration: ApiV1Configuration;
     readonly runtime: ApiV1Runtime;
     readonly runtimeStateRepository: RuntimeStateRepositoryLike;
@@ -25,8 +26,7 @@ export interface ApiV1MatchmakingServicesInput {
 export function createApiV1MatchmakingServices(
     input: ApiV1MatchmakingServicesInput
 ): Omit<MatchmakingRouteDependencies, 'requireSession'> {
-    const { configuration, runtime, runtimeStateRepository, nowEpochMs } = input;
-    const repository = new MatchmakingRepository(runtimeStateRepository);
+    const { configuration, runtime, runtimeStateRepository, repository, nowEpochMs } = input;
     const service = new MatchmakingService({
         appInbox: runtime.appInbox,
         repository,

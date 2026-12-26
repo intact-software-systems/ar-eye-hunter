@@ -8,6 +8,7 @@ import {
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
 
 import type { AuthenticatedResource } from '../api/authenticated-resource.ts';
+import type { BrowserRallarRooms } from '../rooms/browser-rallar-rooms.ts';
 import type { EventInvitations } from '../rooms/events/event-invitations.ts';
 import { readGuestEventSession } from '../rooms/events/guest-event-access.ts';
 import { PartyEventResource } from '../rooms/events/party-event-resource.ts';
@@ -18,9 +19,15 @@ import {
     writeMatchmakingRequest
 } from './matchmaking-http-api.ts';
 
+export namespace EventMatchmaking {
+    export interface Browser extends EventInvitations.Browser {
+        readonly rooms: Pick<BrowserRallarRooms, 'onPresenceRestore' | 'onChange'>;
+    }
+}
+
 /** A guest manager searches from the original room. Event invitations own hosting and each participant's choice. */
 export class EventMatchmaking extends PartyEventResource<EventMatchSnapshot, EventMatchRequest> {
-    constructor(browser: EventInvitations.Browser, sourceRef: GroupRef) {
+    constructor(browser: EventMatchmaking.Browser, sourceRef: GroupRef) {
         const source = decodeExactGroupRef(sourceRef, 'Source room');
         super(browser, source, eventMatchmakingApi(source));
     }

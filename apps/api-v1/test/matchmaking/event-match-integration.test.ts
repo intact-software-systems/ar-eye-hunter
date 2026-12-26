@@ -6,6 +6,7 @@ import { toEventCourtGuestCredential } from '@shared-server/rallar-system/auth/c
 import { decodeEventMatchSnapshot, type EventMatchRequest } from '@shared/api/matchmaking/event-match.ts';
 import { decodeMatchmakingMutationResult } from '@shared/api/matchmaking/matchmaking-request.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { decodeEventInvitationResult, type EventInvitationRequest } from '@shared/api/room-events/event-invitation.ts';
 import { hashRoomInvitationSecret, isRoomGuestAccess } from '@shared/api/room-guests/invitation.ts';
 import { isTemporaryRoomAdmission, type TemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 
@@ -117,6 +118,56 @@ test('only the manager can find an opponent, recover its size and cancel without
     }
 }, 15000);
 
+for (const phase of ['searching', 'proposed'] as const) {
+    test('revoking a private invitation leaves a ' + phase + ' match withdrawn until fresh consent', async () => {
+        const server = await createPGliteTracedRallarServer({
+            group,
+            stateApi: { strictReadAuthorization: true },
+            matchmaking: { policiesByApplication }
+        });
+        try {
+            const first = await createGathering(server);
+            const second = await createGathering(server);
+            const start: EventMatchRequest = { action: 'start-event', activity, searchId: 'first', rosterRevision: (await read(server, first)).rosterRevision };
+            assert.equal((await change(server, first, { body: start })).status, 'applied');
+            const peer = { ...start, searchId: 'second', rosterRevision: (await read(server, second)).rosterRevision };
+            if (phase === 'proposed') {
+                assert.equal((await change(server, second, { body: peer })).status, 'applied');
+            }
+            assert.equal((await read(server, first)).status, phase);
+
+            const lobby = await createGathering(server, 'guest-events');
+            const sender = phase === 'proposed' ? await createGathering(server) : first;
+            const pairingSecret = secret();
+            const opened = await invite(server, sender, {
+                action: 'open',
+                pairingSecret,
+                lobby: lobby.room,
+                organizerToken: lobby.access.accessToken
+            });
+            assert.equal(opened.status, 'pairing');
+            if (phase === 'proposed') {
+                assert.equal((await read(server, first)).status, 'proposed');
+                assert.equal((await invite(server, first, { action: 'offer', pairingSecret })).status, 'offered');
+            }
+            assert.equal((await read(server, first)).status, 'idle');
+            assert.equal((await read(server, second)).status, 'idle');
+            const revoked = await invite(server, sender, { action: 'revoke', invitationId: opened.invitationId });
+            assert.equal(revoked.status, 'revoked');
+            assert.equal((await read(server, first)).status, 'idle');
+            assert.equal((await read(server, second)).status, 'idle');
+            assert.equal((await change(server, second, { body: { ...peer, searchId: 'retry-b' } })).status, 'applied');
+            assert.equal((await read(server, second)).status, 'searching');
+            const fresh = { ...start, searchId: 'retry-a', rosterRevision: (await read(server, first)).rosterRevision };
+            assert.equal((await change(server, first, { body: fresh })).status, 'applied');
+            assert.equal((await read(server, first)).status, 'proposed');
+        }
+        finally {
+            await server.stop();
+        }
+    }, 15000);
+}
+
 test('exhausting the configured mutation quota preserves both private recovery and other managers’ searches', async () => {
     const server = await createPGliteTracedRallarServer({
         group,
@@ -159,12 +210,27 @@ function secret() {
     return randomBytes(32).toString('hex');
 }
 
-async function createGathering({ app }: PGliteTracedRallarServer) {
+async function invite({ app }: PGliteTracedRallarServer, party: TemporaryRoomAdmission, request: EventInvitationRequest) {
+    const response = await app.request(toApiMutationRequestPath(state + '/event-invitations', crypto.randomUUID()), {
+        method: 'POST',
+        headers: headers(party.access),
+        body: JSON.stringify({ source: party.room, request })
+    });
+    assert.equal(response.status, 200);
+    return decodeEventInvitationResult(await response.json());
+}
+
+async function createGathering({ app }: PGliteTracedRallarServer, kind: 'temporary-rooms' | 'guest-events' = 'temporary-rooms') {
     const invitationSecret = secret();
-    const response = await app.request(toApiMutationRequestPath(state + '/temporary-rooms', crypto.randomUUID()), {
+    const response = await app.request(toApiMutationRequestPath(state + '/' + kind, crypto.randomUUID()), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ guestSecret: secret(), invitationVerifier: await hashRoomInvitationSecret(invitationSecret), displayName: 'House' })
+        body: JSON.stringify({
+            guestSecret: secret(),
+            invitationVerifier: await hashRoomInvitationSecret(invitationSecret),
+            displayName: 'House',
+            ...(kind === 'guest-events' && { courtCapacities: [2, 2] })
+        })
     });
     assert.equal(response.status, 200);
     const admission = await response.json();

@@ -120,7 +120,13 @@ export async function proveEventInvitations({ host, visitor, withdrawal }: Nearb
     await proveEventSearch({ host, visitor, withdrawal }, left, right);
     const a = participant(left);
     const b = participant(right);
-    const other = participant(await createRoom(withdrawal, false));
+    const unrelated = await createRoom(withdrawal, false);
+    const other = participant(unrelated);
+    const receiver = manager(right);
+    const opponent = manager(unrelated);
+    const pending = await receiver.start(visitor);
+    await opponent.start(host);
+    assert.equal((await receiver.view(withdrawal)).status, 'proposed');
     const { room: lobby, access } = await createRoom(host, true);
     const pairingSecret = secret();
     const open = await a(host, { action: 'open', pairingSecret, lobby, organizerToken: access.accessToken });
@@ -165,4 +171,7 @@ export async function proveEventInvitations({ host, visitor, withdrawal }: Nearb
     assert.equal((await b(visitor, { ...claim, guestSecret: secret() })).status, 'unavailable');
     assert.equal((await a(withdrawal, { action: 'revoke', invitationId })).status, 'revoked');
     assert.equal((await b(visitor, null)).status, 'revoked');
+    assert.deepEqual(await receiver.change(host, pending.request, pending.id), pending.result);
+    assert.equal((await receiver.view(visitor)).status, 'idle');
+    assert.equal((await opponent.view(withdrawal)).status, 'idle');
 }

@@ -6,6 +6,8 @@ import {
 
 import { computeMatchmaking, computeMatchmakingInvalidation } from '@shared-server/rallar-system/matchmaking/compute-matchmaking.ts';
 import type { MatchmakingInput, MatchmakingTransition } from '@shared-server/rallar-system/matchmaking/matchmaking-pool.ts';
+import { recordMatchmakingOutcomes } from '@shared-server/rallar-system/matchmaking/record-matchmaking-outcomes.ts';
+import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 
 const scope = { applicationId: 'game', workspaceId: 'default' };
 const policy = { players: 4, searchTimeoutMs: 120000, confirmationTimeoutMs: 30000, maxSearching: 256 };
@@ -57,6 +59,28 @@ function startSolo(input: MatchmakingInput, principalId: string) {
 }
 
 describe('indivisible party matchmaking', () => {
+    it('counts one wait per side and one expiry per proposal even when the timer runs late', () => {
+        const waiting = startParty({ ...initial(), policy: opposingPolicy }, {
+            partyId: 'first',
+            principals: ['a', 'b'],
+            opponents: true
+        });
+        const paired = startParty({ ...after(waiting), policy: opposingPolicy, nowEpochMs: 1250 }, {
+            partyId: 'second',
+            principals: ['c', 'd'],
+            opponents: true
+        });
+        const expired = computeMatchmaking({ ...after(paired), nowEpochMs: 40000 });
+        const events: RallarTimingEvent[] = [];
+        recordMatchmakingOutcomes((event) => events.push(event), waiting, paired);
+        recordMatchmakingOutcomes((event) => events.push(event), paired, expired);
+        expect(events).toMatchObject([
+            { operation: 'wait', durationMs: 250, details: { format: 'opponents' } },
+            { operation: 'wait', durationMs: 0, details: { format: 'opponents' } },
+            { operation: 'confirmation-timeout', durationMs: 30000, details: { format: 'opponents' } }
+        ]);
+    });
+
     it('keeps the two requested formats separate and matches equal whole sides in search order', () => {
         const three = startParty({ ...initial(), policy: opposingPolicy }, { partyId: 'three', principals: ['a', 'b', 'c'], opponents: true });
         const first = startParty({ ...after(three), policy: opposingPolicy }, { partyId: 'zeta', principals: ['d', 'e'], opponents: true });
