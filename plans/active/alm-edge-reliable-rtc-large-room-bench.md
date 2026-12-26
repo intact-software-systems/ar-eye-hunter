@@ -94,3 +94,35 @@ and 49 refusals for a missing route a run, 85 and 91 resends, 14 and 16 messages
 
 - New rounds: good at 7 pages 3500 to 3509, at 15 pages 3520 to 3525, at 30 pages 3540 to 3543; mobile-like 3550 to 3555; poor 3560 to 3571. The marks stay word for word.
 - It is the last one of this step. Whatever fails now is reported as not to be trusted.
+
+## The third judgement: one family failed
+
+76 runs at commit `4f243490`, all four known facts held, and four of the five families. A reviewer who was not told this recomputed every figure from the raw runs with code of its own and came to the
+same verdicts.
+
+| Known fact                                         | Bench                                                                                                        | Holds |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----- |
+| 1. Today's long tail, good, 7 pages, 62 pairs      | 98 % by the server at 7.5 to 8.7 s; 74 % to a page that had just joined; no resend reached the page in 100 % | Yes   |
+| 2. The new design's repair                         | 590 of 590 at 1.9 to 2.3 s                                                                                   | Yes   |
+| 3. ACK frames a message, T / E, at 7, 15, 30 pages | 13.3 / 10.0, 47.8 / 35.0, 279 / 78, against 13.3 / 9.6, 44.7 / 33.4, 298 / 86                                | Yes   |
+| 4. The poor network                                | T missed none, E 17 of 5,728 (0.3 %)                                                                         | Yes   |
+
+| Family                 | Result                                                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Loss and truth         | Holds                                                                                                                                                                                                         |
+| Tail, good network     | **Fails**: T has 0.24 % of its pairs later than 5 s at 7 pages, against 0.57 %. The rest of the family holds: 0.51 % against 0.4 % at 15 pages, E none later than 3 s, and 2.3 against 3.4 % later than 0.5 s |
+| Delay on a bad network | Holds, all twelve percentiles. The nearest to the limit is T's 99th on mobile-like, 8.2 s against 5.6 s, of which one round has 141 of the 174 pairs later than 5 s                                           |
+| RTC load               | Holds. Bytes a message within 5 % on the good network and 14 % on the bad ones                                                                                                                                |
+| Server load, T         | Holds: 0.27, 0.89, 1.46, 1.13 and 4.14 copies a message, against 0.28, 1.59, 2.37, 0.94 and 4.17                                                                                                              |
+
+Two things to read beside it:
+
+- Each repair of the bench moved T's tail at 7 pages further **away** from the browser: 0.32, 0.28 and 0.24 %. So the first pass of that family rested on faults repaired later.
+- The time that the server takes to hear of a closed tab is not on the list of what may be tuned. It was measured, not fitted, but the rule was changed for it.
+
+## Written before the check after the review
+
+The reviewer proved seven more faults in the simulated browser, among them a close notice that is repeated for ever and messages lost with their sender's close. They are repaired test-first. Then every judged
+cell runs once more on new rounds: good at 7 pages 3600 to 3609, at 15 pages 3620 to 3625, at 30 pages 3640 to 3643; mobile-like 3650 to 3655; poor 3660 to 3671.
+
+It can only take trust away. A family that fails there is not to be used, and the tail on the good network stays failed whatever it shows.
