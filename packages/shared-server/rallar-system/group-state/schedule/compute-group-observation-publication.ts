@@ -6,8 +6,9 @@ import {
     type ViewInvalidationPublication
 } from '../../websocket/outbox/compute-view-invalidation-publication.ts';
 import type { GroupMutationWriteInput } from '../mutation/group-mutation-result.ts';
+import { isGuestAdmissionRequest } from '../mutation/membership/group-guest-admission.ts';
 
-/** Notify durable members about named programs and notify the affected principal when access changes. */
+/** Notify durable members about programs, affected principals about access, and hosts about guest requests. */
 export function computeGroupObservationPublication(
     { command, read, facts, members }: GroupMutationWriteInput,
     group: Group
@@ -46,6 +47,18 @@ export function computeGroupObservationPublication(
             return previouslyActive !== (member.status === 'active');
         }).map((member) => member.principalId);
     }
+    const notifyOrganizer = group.eventRoom?.lobbyGroupId === group.groupId && members.length > 0 &&
+        principalIds.length > 0;
+    // Pending guests cannot subscribe. The owner reads the private queue after its row changes.
+    const previousRequest = read.targetMember;
+    if (
+        members.some((member) =>
+            isGuestAdmissionRequest(group, member) ||
+            previousRequest?.principalId === member.principalId && isGuestAdmissionRequest(group, previousRequest)
+        )
+    ) {
+        principalIds.push(group.ownerPrincipalId);
+    }
     if (!principalIds.length) {
         return { outbox: [], provenance: [] };
     }
@@ -69,7 +82,7 @@ export function computeGroupObservationPublication(
             ? { resource: 'room-program', name: program.name }
             : { resource: 'room-access' })
     });
-    if (group.eventRoom?.lobbyGroupId !== group.groupId || !members.length) {
+    if (!notifyOrganizer) {
         return notice;
     }
     const organizer = computeViewInvalidationPublication({

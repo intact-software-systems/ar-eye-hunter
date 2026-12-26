@@ -1,13 +1,13 @@
 import { assertEventRoomMutation } from '../../../room-events/assert-event-room-mutation.ts';
-import { computeGroupTimelineSettlement } from '../../schedule/compute-group-timeline-settlement.ts';
-import { computeGroupDirectorAppointment } from '../aggregate/compute-group-director-appointment.ts';
 import { requiresGroupLobbyRead } from '../../lobby/requires-group-lobby-read.ts';
 import { computeGroupSessionMutation } from '../../schedule/compute-group-session-mutation.ts';
+import { computeGroupTimelineSettlement } from '../../schedule/compute-group-timeline-settlement.ts';
 import { computeApplyPlannedLayout } from '../aggregate/compute-apply-planned-layout.ts';
 import {
     computeRotateJoinCode,
     computeUpdate
 } from '../aggregate/compute-group-aggregate-mutation.ts';
+import { computeGroupDirectorAppointment } from '../aggregate/compute-group-director-appointment.ts';
 import { computeGroupTransportMutation } from '../aggregate/compute-group-transport-mutation.ts';
 import { computeLifecycleTransition } from '../aggregate/compute-lifecycle-transition.ts';
 import { computeUpdateGroupActivationStatus } from '../aggregate/compute-update-group-activation-status.ts';
@@ -28,11 +28,11 @@ import {
 import {
     computeGovernedMember,
     computeInvite,
-    computeJoin,
     computeRevokeInvite,
     computeTransfer,
     computeUpsertMember
 } from '../membership/compute-group-membership-mutation.ts';
+import { computeJoin } from '../membership/group-join-admission.ts';
 import { computeConnectGroupPresence } from '../presence/compute-connect-group-presence.ts';
 import { computeDisconnectGroupPresence } from '../presence/compute-disconnect-group-presence.ts';
 import { computeDrainGroupPresence } from '../presence/compute-drain-group-presence.ts';
@@ -77,7 +77,9 @@ export function computeGroupMutation(input: GroupMutationInput): GroupMutationCo
         });
     }
 
-    if (read.group) assertEventRoomMutation(read.group.value, command, facts);
+    if (read.group) {
+        assertEventRoomMutation(read.group.value, command, facts);
+    }
     if (requiresGroupLobbyRead(command, read, facts.lobbyDefault !== undefined) && !read.lobbyState) {
         throw new TypeError('Room lobby admission requires the observed private roster and account commitments');
     }
@@ -93,7 +95,7 @@ function computeFreshGroupMutation(
         case 'settleTimeline':
             return computeGroupTimelineSettlement(command, read, facts);
         case 'changeGroupSession':
-            return computeGroupSessionMutation({command, read, facts});
+            return computeGroupSessionMutation({ command, read, facts });
         case 'createGroup':
             return computeCreate({ command, read, facts });
         case 'updateGroup':

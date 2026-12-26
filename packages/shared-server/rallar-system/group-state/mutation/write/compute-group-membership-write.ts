@@ -4,14 +4,16 @@ import { observeRoomDirectorMembership } from '@shared/api/room-directors/room-d
 import type {
     GroupMutationCommand,
     GroupMutationComputed,
-    GroupMutationFacts,
     GroupMutationDomainWrite,
+    GroupMutationFacts,
     GroupMutationRead,
     GroupPublicationGrantEffect,
     GroupTopicSubscriptionDeleteEffect
 } from '../group-mutation-contracts.ts';
 import { GroupMutationRejectedError } from '../group-mutation-contracts.ts';
 import { auditStamp, computeGroupMutationWriteResult, requireGroup } from '../group-mutation-result.ts';
+import { isGuestAdmissionRequest } from '../membership/group-guest-admission.ts';
+import { applyGuestMembershipChange } from '../membership/group-guest-governance.ts';
 import { computeMemberPresenceAdmission } from '../presence/compute-group-presence-admission.ts';
 
 export interface ComputeGroupMembershipWriteInput {
@@ -30,70 +32,42 @@ export interface ComputeGroupMembershipWriteInput {
     readonly subscriptionEffects: readonly GroupTopicSubscriptionDeleteEffect[];
 }
 
-export function computeGroupMembershipWrite({
-    command,
-    eventMembership,
-    read,
-    facts,
-    members,
-    eventType,
-    publicationGrantEffects,
-    subscriptionEffects
-}: ComputeGroupMembershipWriteInput): GroupMutationComputed {
-    const stored = requireGroup(read, command.aggregateRef);
+function computeMembershipGroup(input: ComputeGroupMembershipWriteInput, current: Group): Group {
+    const { command, eventMembership, read, facts, members, eventType } = input;
     const audit = auditStamp(command, facts, command.input.actorPrincipalId ?? undefined);
-    const activeMemberCount = computeActiveMemberCount(stored.value.activeMemberCount, read, members);
-    const ownerPrincipalId = resolveOwnerPrincipalId(stored.value, members, eventType);
+    const activeMemberCount = computeActiveMemberCount(current.activeMemberCount, read, members);
+    const ownerPrincipalId = resolveOwnerPrincipalId(current, members, eventType);
     assertOwnerTransition(members, ownerPrincipalId);
     const metadata = members.reduce(
-        (current, member) => observeRoomDirectorMembership(current, member, facts.attemptAtEpochMs),
-        stored.value.metadata
+        (metadata, member) => observeRoomDirectorMembership(metadata, member, facts.attemptAtEpochMs),
+        current.metadata
     );
     let group: Group = {
-        ...stored.value,
-        ...(eventMembership?.organizerPlaying !== undefined && stored.value.eventRoom &&
-            { eventRoom: { ...stored.value.eventRoom, organizerPlaying: eventMembership.organizerPlaying } }),
+        ...current,
+        ...(eventMembership?.organizerPlaying !== undefined && current.eventRoom &&
+            { eventRoom: { ...current.eventRoom, organizerPlaying: eventMembership.organizerPlaying } }),
         metadata,
-        metadataVersion: stored.value.metadataVersion + Number(metadata !== stored.value.metadata),
+        metadataVersion: current.metadataVersion + Number(metadata !== current.metadata),
         activeMemberCount,
         ownerPrincipalId,
-        snapshotVersion: stored.value.snapshotVersion + 1,
-        rosterVersion: stored.value.rosterVersion + 1,
+        snapshotVersion: current.snapshotVersion + 1,
+        rosterVersion: current.rosterVersion + 1,
         updated: audit
     };
     for (const member of members) {
         const previous = findKnownMember(read, member.principalId);
-        if (!previous?.guestLease) {
-            continue;
-        }
-        const appointedManager = command.operation === 'transferGroupOwnership' && group.temporaryPlayerRoom &&
-            member.role === 'owner' && member.guestLease?.temporaryManager && member.principalId === group.ownerPrincipalId;
-        const eventOwner = eventMembership !== undefined && stored.value.eventRoom?.guestHosted === true &&
-            member.principalId === ownerPrincipalId && member.role === 'owner' && member.status === 'active';
-        if (!appointedManager && !eventOwner && (member.role === 'admin' || member.role === 'owner')) {
-            throw new GroupMutationRejectedError('Guest members cannot govern the room.');
-        }
-        if ((!eventMembership && member.status === 'active' && previous.status !== 'active') || (!member.guestLease && !eventOwner)) {
-            throw new GroupMutationRejectedError('A guest identity may be admitted only by redeeming an invitation.');
-        }
-        if (eventMembership || previous.status === member.status || facts.internalAuthority === 'guest-expiry') {
-            continue;
-        }
-        // A guest giving up its own seat leaves the room's invitation link to the owner.
-        if (
-            command.input.actorPrincipalId === member.principalId && previous.status === 'active' &&
-            member.status === 'left'
-        ) {
-            continue;
-        }
-        if (command.input.actorPrincipalId !== stored.value.ownerPrincipalId) {
-            throw new GroupMutationRejectedError('Only the room owner may change a guest membership.');
-        }
-        if (previous.status === 'active' || member.status === 'removed' || member.status === 'banned') {
-            const { guestInvitation: _invalidInvitation, ...revoked } = group;
-            group = revoked;
+        if (previous) {
+            group = applyGuestMembershipChange({ member, previous, group, input });
         }
     }
+    return group;
+}
+
+export function computeGroupMembershipWrite(input: ComputeGroupMembershipWriteInput): GroupMutationComputed {
+    const { command, eventMembership, read, facts, members, eventType, publicationGrantEffects, subscriptionEffects } =
+        input;
+    const stored = requireGroup(read, command.aggregateRef);
+    const group = computeMembershipGroup(input, stored.value);
     return computeGroupMutationWriteResult({
         eventGuestTransportSession: eventMembership?.transport,
         command,
@@ -107,7 +81,13 @@ export function computeGroupMembershipWrite({
         },
         members,
         initialPresenceSummary: null,
-        presenceAdmission: computeMemberPresenceAdmission({ read, members: eventMembership?.departingPlayer ? [eventMembership.departingPlayer] : members, facts }),
+        presenceAdmission: !read.targetAdmission && members.length === 1 && isGuestAdmissionRequest(group, members[0]!)
+            ? null
+            : computeMemberPresenceAdmission({
+                read,
+                members: eventMembership?.departingPlayer ? [eventMembership.departingPlayer] : members,
+                facts
+            }),
         eventType,
         lifecyclePolicy: null,
         presenceSummaryWork: 'enqueue',
