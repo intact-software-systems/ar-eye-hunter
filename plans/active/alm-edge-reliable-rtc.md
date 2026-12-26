@@ -695,7 +695,7 @@ its evidence first, and the maintainer's word before it ships.
    The maintainer set the limit on 2026-12-26: "After 3 seconds". The share within 1 s is reported beside it and is no mark.
 3. Its busiest page (frames, bytes, and CPU where measured) and the server's traffic are at most a quarter above today's, and any extra only where mark 2 is met. Agreed by the maintainer on 2026-12-26: "Up to a quarter more".
    It read "no worse than today's" before, which almost nothing could meet. Proposed and not agreed: where today's figure is near zero, a fixed allowance of half a server copy a message.
-4. It is chosen over the whole range. If different ways win at different sizes, that is reported as it is, with the cost of keeping two.
+4. It is better at one or more room sizes and not worse at any other; the maintainer on 2026-12-26: "Better somewhere is fine". Not worse includes the limit of 3 s, no lost message, and extra traffic only at a size where it is clearly faster. If different ways win at different sizes, that is reported as it is, with the cost of keeping two.
 5. **When two ways are close, the simpler one wins.** Close means that chance could explain the difference in marks 2 and 3. A more complex way has to show a gain beyond that.
 6. "Undecided" stays a possible answer, and so does "none is good enough at 200".
 
