@@ -212,6 +212,11 @@ awards.onRtc(applyAward);
 awards.onWs(applyAward);
 ```
 
+On a page, a set like this mostly repeats what the tab does itself ("At most once per tab"): it
+helps only for a message the tab forgot. What no layer can decide for you is a repeat you send
+yourself, an older value of your own state that arrives after a newer one from another source, and
+a rule of your game, such as one pick-up for each item.
+
 A set in memory does not survive a reload, which is one of the repeat paths above. Where a repeat
 after a reload would do harm, keep the applied ids where the effect itself is kept, or make the
 effect a value that a second write leaves the same: set the score to a total the message carries
