@@ -26,7 +26,7 @@ const AUTH_SESSION = {
 /**
  * What stands where the app would be: a page whose own script gathers a candidate of a peer connection as soon as
  * it runs, and shows the registered workbench the agent helper waits for only once it has gathered one. Chromium
- * can refuse the local description of a new connection, and a fresh one takes it (D1310); after four refusals the
+ * can refuse the local description of a new connection, and a fresh one takes it (RTC2, D1310); after four refusals the
  * page tells the test why it gathers nothing.
  */
 const APP_STAND_IN_PAGE = `<!doctype html><title>app stand-in</title><script>
