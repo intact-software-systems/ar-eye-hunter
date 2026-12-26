@@ -348,7 +348,7 @@ async function writeRenamesOnlyHolderSends(
     // The connect on C stored a co-member view for the sender, its first. B may take that row, so the sender has it
     // before B's sends are counted, and none of them is taken for a row of the renames.
     await trial.settleCoMemberViews(input.sender, 1);
-    await Promise.all([trial.faults.suspend('A'), trial.faults.suspend('C')]);
+    trial.setReadings({ pausesOfOthers: await trial.faults.suspendOutsideTransactions(['A', 'C']) });
     const startedAtEpochMs = Date.now();
     const coMember = await writeRenamesThroughHolder(trial, {
         session: input.senderSession,
