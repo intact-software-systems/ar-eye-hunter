@@ -1961,3 +1961,9 @@ and it has no status list.
   Hunter reads the room list after a leave: 0 of 20. The page already reads the right answer when it leaves:
   `readObservedRoom` in `packages/shared-web/browser/state-read/observed-room.ts` gets the room without sessions and
   returns only its settings. Offering that snapshot to the page's room copy would correct the row and may cost no request.
+- AR Eye Hunter, a guest with a weak uplink: at 240 kbit/s 2 to 8% of its
+  positions and 7 to 26% of its shots reached the director within 1 s (four
+  runs on `ae5320929f`, three players, `playground/alm/alm-severe-baseline.md`).
+  Its realtime lanes fill the uplink: it sends its position to each player and
+  once more to the director. ALM's channel stays small, so no rule for the
+  fallback helps. No step ruled; for the maintainer.

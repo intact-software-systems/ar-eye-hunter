@@ -148,32 +148,45 @@ page only, and leave the circuit breaker out.
 After 15 s in which every link held less than 8 KiB, the peer links are tried again. A try that fails within 10 s doubles
 the wait, up to 120 s.
 
-| Uplink, from its first second on | Rule       | Positions within 1 s | Events within 1 s | Seconds of the minute in which most positions were late |
-| -------------------------------- | ---------- | -------------------- | ----------------- | ------------------------------------------------------- |
-| 1.0 Mbit/s                       | Today      | 17 to 35%            | 14 to 30%         | 39 to 52                                                |
-|                                  | The switch | **86 to 88%**        | **82 to 89%**     | 8 to 9                                                  |
-|                                  | Always (d) | 100%                 | 100%              | 0                                                       |
-| 1.25 Mbit/s                      | Today      | 49 to 52%            | 43 to 60%         | 28 to 30                                                |
-|                                  | The switch | **92 to 95%**        | **92 to 95%**     | 2 to 5                                                  |
-|                                  | Always (d) | 100%                 | 100%              | 0                                                       |
+| Uplink, weak 1 to 2 s before the minute | Rule       | Positions within 1 s | Events within 1 s | Seconds of the minute in which most positions were late |
+| --------------------------------------- | ---------- | -------------------- | ----------------- | ------------------------------------------------------- |
+| 1.0 Mbit/s                              | Today      | 17 to 35%            | 14 to 30%         | 39 to 52                                                |
+|                                         | The switch | **86 to 88%**        | **82 to 89%**     | 8 to 9                                                  |
+|                                         | Always (d) | 100%                 | 100%              | 0                                                       |
+| 1.25 Mbit/s                             | Today      | 49 to 52%            | 43 to 60%         | 28 to 30                                                |
+|                                         | The switch | **92 to 95%**        | **92 to 95%**     | 2 to 5                                                  |
+|                                         | Always (d) | 100%                 | 100%              | 0                                                       |
 
 - **The late seconds are its price for finding out.** The link has to fill before the switch comes, 3 to 7 s into the measured minute at 1.0 and 12
-  to 14 s at 1.25, and again at each try to go back. In the second minute of a weak uplink 0 to 2 seconds were late.
-- **No simple rule comes back soon and stays calm.** While only small messages use a peer link, a freed link and a weak one look
-  the same, so every return is a trial. The uplink was weak for 120 s and then free:
+  to 14 s at 1.25, and again at each try to go back. In the second minute of a weak uplink 0 or 1 second was late.
+- **A first wait of 60 s is better than one of 15 s.** Counted over the two minutes that begin with the cap, two runs each, for each of
+  the two other players:
 
-| Way back                                | Changes in the weak 2 minutes | Back after the uplink was free          |
-| --------------------------------------- | ----------------------------- | --------------------------------------- |
-| Under 8 KiB for 15 s                    | 13                            | 14 and 16 s                             |
-| The same, with the doubling wait        | 5 to 6                        | 1 s and 121 s, by the moment of the try |
-| Completely empty for 5 s, on 8a7124d1bf | 1                             | 11 s, 53 s, or not within the minute    |
+| Uplink      | First wait | Positions within 1 s | Until the switch | Late seconds before it | Late seconds from tries | Others |
+| ----------- | ---------- | -------------------- | ---------------- | ---------------------- | ----------------------- | ------ |
+| 1.0 Mbit/s  | 15 s       | 94 to 95%            | 7 to 8 s         | 2 to 3                 | 3 to 4                  | 0      |
+|             | **60 s**   | 95 to 97%            | 4 to 7 s         | 3                      | **1 to 2**              | 0      |
+| 1.25 Mbit/s | 15 s       | 93 to 95%            | 11 to 13 s       | 3 to 4                 | 3 to 4                  | 0      |
+|             | **60 s**   | 94 to 97%            | 11 s             | 3 to 5                 | **0 to 2**              | 0      |
 
-- **Staying longer on the server costs little:** 5 kB/s into the server and 13 kB/s out of it for the room, and positions 0.05 s older. The
-  other players then receive 81 to 94 kB/s over the peer links and not 155 to 181. The server's processor time was not measured.
-- **On a good network it did not fire within any measured minute.** On 8a7124d1bf it did fire just after three of four, when the
-  harness had held the director's page still and it then sent everything at once. With pauses of 1 s every 12 s on purpose
-  nothing happened; with pauses of 3 s one run of two switched, for 16 s and without a late message. Asking that the link stays
-  full for 0.5 s prevented that and lost up to 3 points at the caps.
+- **None of the three ways back that were tried comes soon and stays calm.** While only small messages use ALM's channel on a peer link,
+  a freed link and a weak one look the same there, so every return is a trial. The uplink was weak for 120 s and then free, two
+  runs each; the last row is from the test in which the cap came and went every 60 s:
+
+| Way back                                | Changes in the weak 2 minutes | Back after the uplink was free         |
+| --------------------------------------- | ----------------------------- | -------------------------------------- |
+| Under 8 KiB for 15 s                    | 13                            | 14 and 16 s                            |
+| The same, with the doubling wait        | 5 to 6                        | 1 s, and not within the free 2 minutes |
+| Completely empty for 5 s, on 8a7124d1bf | 1 a weak minute               | 11 s, 53 s, or not within the minute   |
+
+- **Staying longer on the server costs little when the server is near:** 5 kB/s into it and 11 kB/s out of it for the room, and
+  positions 0.07 s older. The other players then receive 45 to 48 kB/s over the peer links and not 105 to 117. With a server path of 400 ms
+  positions were about 0.55 s old at the median, and not 0.13. The server's processor time was not measured.
+- **On a good network it stayed quiet, but a page that stalls can trip it.** In two runs of two minutes without a cap it never fired. It
+  did fire 4 s after the end of these and other runs, when the harness had held the director's page still and it then sent
+  everything at once. With pauses of 1 s every 12 s on purpose nothing happened; with pauses of 3 s one run of two
+  switched, for 16 s and without a late message. Asking that the link stays full for 0.5 s gave none in two runs, which is
+  too few to tell, and up to 3 points less at the caps.
 - **64 KiB leaves little room.** Without a cap one channel held up to 44 kB, and limits of 16 and 32 KiB fired there.
 
 **Where it does not help, or harms:**
@@ -182,17 +195,16 @@ the wait, up to 120 s.
 | --------------------------------------------------------------- | --------------------------- | --------------- |
 | Peer links at 1.0 Mbit/s, server path weak: 30 kB/s, 400 ms     | 46 to 53%                   | 88 to 92%       |
 | Peer links at 1.0 Mbit/s, server path too small: 4 kB/s, 800 ms | 11 to 22%                   | **6 to 7%**     |
-| 5% packet loss, 100 to 400 ms, no cap                           | 94 to 98%                   | 98 to 100%      |
+| 5% packet loss on the peer links only, 100 to 400 ms, no cap    | 94 to 98%                   | 98 to 100%      |
 | The same at 1.0 Mbit/s                                          | 94 to 96%                   | 96 to 99%       |
 
-- **It can hold the worse path,** when the server path carries less than the about 5 kB/s the game needs there. The game is lost either way at
-  that point. Unsent bytes will probably not show it, since the system's own buffers take them (inferred). A guard would need
-  the age of receipts or of the server's clock samples, which is a measured figure.
-- **Loss alone trips it, and that is right:** today's build already sends 95 to 98% over the server then, because the browser slows the peer
-  links down. What stays on them, the realtime lanes, arrives after 5 s.
-- **A guest with a weak uplink is not helped.** At 240 kbit/s 7 to 26% of a guest's shots and 2 to 8% of its positions reached the director within 1 s,
-  with and without the switch. Its realtime lanes fill the uplink, and ALM's channel never reaches the limit. That
-  weakness is the game's, or that of the lanes, and not of the fallback.
+- **A stated limit: it can hold the worse path,** when the server path carries less than the game needs there, about 5 kB/s. With 4 kB/s both
+  builds are unplayable. In both rows the server path had its own capacity beside the peer cap; on a phone they share one. Unsent bytes will probably not show it, since the system's own buffers take them (inferred). A guard would need the age of receipts or of the server's clock samples, which is a measured figure. None was built.
+- **Loss alone trips it, and did no harm here:** today's build already sends 95 to 98% over the server then, because the browser slows the
+  peer links down. What stays on them, the realtime lanes, arrives after 5 s. The profile's server path cannot lose packets, so
+  this does not show that the server is the right place on a phone, whose one radio link loses them for both.
+- **A guest with a weak uplink is not helped,** as tried at 240 kbit/s, where 7 to 26% of a guest's shots and 2 to 8% of its positions reached the director within 1 s,
+  with and without the switch. Its realtime lanes fill the uplink, and ALM's channel never reaches the limit. That weakness is not one of the fallback; it is in `plans/backlog.md`.
 - **Not measured:** more than three players (six were tried and this machine cannot carry their pages), a real phone, a distant server.
 
 **What came before on 8a7124d1bf,** with (a) not yet repaired and "empty for 5 s" as the way back: 98 to 99% and 95 to 100% against 54 to 61% and
@@ -208,10 +220,8 @@ further change costs again.
 
 **Where it would live, from reading:** beside `decideBackpressure` in `packages/shared/multicast/web-rtc-overlay-multicast-manager.ts`,
 which today asks for every message anew whether every next hop is full; the hand-over is written by
-`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`, and the breaker must not count its refusals
-(`is-rtc-enqueue-breaker-success.ts`). The plan calls it the carrier choice (section 5.3). #1373 changes other files of the same folder and not
-these three. Every app whose typed sends name no strategy would get it, since fallback is their default
-(`browser-typed-message-channels.ts`). Today that is AR Eye Hunter's match alone among the games: Grumpy Town and Dropworks top up
+`packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`, and the breaker must not count its refusals (`is-rtc-enqueue-breaker-success.ts`). At that place the code does not know whether a send has a fallback, and a send over `rtc` alone must not be refused, so that has to be passed down. The plan calls it the carrier choice (section 5.3). #1373 changes other files of the same folder and not
+these three. Every send with that fallback would get it: those that name it, as AR Eye Hunter's match does, and those that name no strategy, since it is the default (`browser-typed-message-channels.ts`, `browser-rallar-message-sender.ts`). Among the games that is AR Eye Hunter's match alone today: Grumpy Town and Dropworks top up
 their realtime lanes themselves, and Relic Hunters sends over `ws`.
 
 **What an app can learn today about a full link, from reading:**
@@ -225,10 +235,11 @@ their realtime lanes themselves, and Relic Hunters sends over `ws`.
 - Nothing knows that all links share one uplink, and nothing reduces what is offered: `cadenceMs` is fixed by the app.
 
 **Judgement: one plain correction comes before anything adaptive,** now that (a) is repaired: let a full uplink move what has a fallback to
-the server and keep it there for a while. It needs no measured figure, brings most of the game back, and does nothing on
-a good network. (c), which decides again for each message, did not. Prefer to stay on the server when in doubt: that costs little,
-and each early return costs late seconds. Its known harm is a server path that carries almost nothing. It changes what `rtc`
-with fallback means, so it is the maintainer's to decide. (b) is the game's choice.
+the server and keep it there, with a first wait of 60 s, doubling to 120 s. It needs no measured figure and brings most of the
+game back. (c), which decides again for each message, did not. The price is up to two minutes on the server after the link has
+recovered, which is small with a near server. Known limits: the first seconds stay late, a page that stalls can trip it, a server path
+that carries almost nothing makes it worse, and a weak guest gets nothing from it. It changes what `rtc` with fallback means, so it
+is the maintainer's to decide. (b) is the game's choice.
 
 ## A slow device
 
