@@ -22,6 +22,7 @@ import {
 } from './publication-workload-run-evidence.ts';
 
 const RELAY = { connectionState: 'connected', candidatePairId: 'CP1', localCandidateType: 'relay', remoteCandidateType: 'srflx' };
+const PATHLESS = { connectionState: 'connected' };
 const DIRECT = { connectionState: 'connected', candidatePairId: 'CP2', localCandidateType: 'host', remoteCandidateType: 'host' };
 
 /** The run as its judge leaves it, beside the rows it was judged from. */
@@ -165,10 +166,9 @@ describe('the figures two runs are compared by', () => {
     });
 
     it('counts a pair whose path no page recorded and a peer no page named as unrecorded routes', () => {
-        const unknown = { connectionState: 'connected' };
         const { right } = toFigures({
             extraRows: {
-                'agent-1': [toStatsRow('agent-1', 1, [{ peerId: 'session-agent-2', ...unknown }, { peerId: 'session-nobody', ...RELAY, bytesSent: 900 }])],
+                'agent-1': [toStatsRow('agent-1', 1, [{ peerId: 'session-agent-2', ...PATHLESS }, { peerId: 'session-nobody', ...RELAY, bytesSent: 900 }])],
                 'agent-2': [toStatsRow('agent-2', 2, [])],
                 'agent-3': [toStatsRow('agent-3', 3, [])]
             }
