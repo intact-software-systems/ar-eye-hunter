@@ -682,6 +682,11 @@ who moved, links that closed and full queues, not from single packets, which the
 In the one that was traced (round 1526) an overloaded page and a page that got no message over RTC for 39 s came first, and then the hand-overs to the whole room. Whether those kept the room down is open. An overloaded processor is left out of the bench,
 so "no problem on the bench" does not rule a collapse out, and step 4 needs rounds with one deliberately slow page.
 
+**Rooms of 200 are judged by the heavier case**: all pages send messages that everyone must confirm, one a second or more in the whole room. The maintainer on 2026-12-26: "Both must work", a few senders and everyone.
+
+**The baseline has moved.** Every run so far is of code from before `main` of 2026-12-26. Since then `main` keeps a page's own room message until the link to a new neighbour opens (#1399), and confirms a held message only at its release (#1421).
+Both touch what is measured here. When the runs under way are done, `main` comes into this branch ("Yes, after the runs") and today's way is measured again in part, before any verdict.
+
 **This is research, so adjustments are looked for all the time**, in today's ALM as much as in the new ways. Each run and each reading of the code may show one. It is noted here with its evidence, and tried on a
 trial branch when it looks worthwhile. An adjusted way is a new candidate with a name of its own and runs again on the same seeds; figures of the version before it are kept. A change of today's path still needs
 its evidence first, and the maintainer's word before it ships.

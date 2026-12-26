@@ -16357,6 +16357,9 @@ Card G, a dead tab's message, asked on its own after the six:
   The smaller step measures today's way only and can name no winner. Steps 3 and 4 still wait for the maintainer.
 - Asked the same day: "Shall I have that session build the trial, for measurement only?" The trial hands a message to the server for the recipients that are missing it, and not for the whole room.
   Decision: "Build the trial". It is not approved to ship, and the rest of steps 3 and 4 still waits.
+- Asked the same day: in a room of 200, who sends messages that everyone must confirm? Options: "A few, now and then"; "Everyone, regularly"; "Both must work"; "Don't know yet".
+  Decision: "Both must work". As the option said, every way is judged by the heavier case: all pages send such messages, one a second or more in the whole room.
+- Asked the same day: may the newest `main` come into the research branch, with nothing going into `main`? Decision: "Yes, after the runs". Today's figures are then measured again in part.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-26, in the session that ran the trial.
 
