@@ -148,6 +148,9 @@ describe('Hetzner api replica units', () => {
         const units = await readdir(host.unitDirectory);
         expect(units.includes('rallar-black-box-control.service')).toBe(role !== 'api');
         expect(units).toContain('rallar-black-box-headless-worker.service');
+        // The api role still reads the control server's settings file and data folder: the unit is all that is deleted.
+        const deleted = (await readFile(host.deletionLog, 'utf8')).split('\n').filter((line) => line !== '');
+        expect(deleted).toEqual(role === 'api' ? [`-f ${path.join(host.unitDirectory, 'rallar-black-box-control.service')}`] : []);
     });
 });
 
@@ -155,9 +158,10 @@ interface UnitHost {
     readonly unitDirectory: string;
     readonly binDirectory: string;
     readonly systemctlLog: string;
+    readonly deletionLog: string;
 }
 
-/** A unit directory holding the named units, beside a systemctl that only logs its arguments. */
+/** A unit directory holding the named units, beside a systemctl that only logs its arguments and an rm that logs them first. */
 async function createUnitHost(context: TestContext, units: readonly string[]): Promise<UnitHost> {
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-api-unit-host-'));
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -168,10 +172,13 @@ async function createUnitHost(context: TestContext, units: readonly string[]): P
     await writeFile(path.join(binDirectory, 'systemctl'), '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >>"$SYSTEMCTL_LOG"\n');
     await chmod(path.join(binDirectory, 'systemctl'), 0o755);
     await writeFile(path.join(directory, 'systemctl.log'), '');
+    await writeFile(path.join(binDirectory, 'rm'), '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >>"$DELETION_LOG"\nexec /bin/rm "$@"\n');
+    await chmod(path.join(binDirectory, 'rm'), 0o755);
+    await writeFile(path.join(directory, 'deletion.log'), '');
     for (const unit of units) {
         await writeFile(path.join(unitDirectory, unit), '[Service]\n');
     }
-    return { unitDirectory, binDirectory, systemctlLog: path.join(directory, 'systemctl.log') };
+    return { unitDirectory, binDirectory, systemctlLog: path.join(directory, 'systemctl.log'), deletionLog: path.join(directory, 'deletion.log') };
 }
 
 async function writeTwoReplicaUnits(context: TestContext, host: UnitHost): Promise<void> {
@@ -191,6 +198,7 @@ async function writeTwoReplicaUnits(context: TestContext, host: UnitHost): Promi
             env: {
                 PATH: `${host.binDirectory}:${process.env.PATH}`,
                 SYSTEMCTL_LOG: host.systemctlLog,
+                DELETION_LOG: host.deletionLog,
                 RALLAR_CONTROLLER_ROLE: 'api',
                 RALLAR_SYSTEMD_UNIT_DIR: host.unitDirectory,
                 RALLAR_CHECKOUT_DIR: checkout.directory,
@@ -210,6 +218,7 @@ async function writeRolloutUnits(context: TestContext, host: UnitHost, role: str
             env: {
                 PATH: `${host.binDirectory}:${process.env.PATH}`,
                 SYSTEMCTL_LOG: host.systemctlLog,
+                DELETION_LOG: host.deletionLog,
                 RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'write-role-units',
                 RALLAR_CONTROLLER_ROLE: role,
                 RALLAR_SYSTEMD_UNIT_DIR: host.unitDirectory,
