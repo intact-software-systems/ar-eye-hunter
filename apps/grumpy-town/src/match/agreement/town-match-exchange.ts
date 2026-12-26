@@ -3,8 +3,11 @@ import type { TownMatchConnection } from '../realtime/town-match-connection.ts';
 import type { TownMatchFrames } from '../realtime/town-match-frames.ts';
 import type { TownMatchRound } from '../town-match-round.ts';
 import type { TownMatchSession } from '../town-match-session.ts';
-import type { TownMatchCheckpoints } from './match-checkpoints.ts';
+import type { TownCheckpoint, TownMatchCheckpoints } from './match-checkpoints.ts';
 import { createTownMatchSnapshot } from './match-snapshot.ts';
+
+/** The transport repeats one agreement message to one player no sooner. */
+const SHOW_INTERVAL_MS = 1_000;
 
 export class TownMatchExchange {
     private readonly dependencies: TownMatchSession.Dependencies;
@@ -12,6 +15,7 @@ export class TownMatchExchange {
     private readonly connection: TownMatchConnection;
     private readonly frames: TownMatchFrames;
     private nextConfirmedReplayAt = 0;
+    private nextShowAt = 0;
 
     constructor(
         dependencies: TownMatchSession.Dependencies,
@@ -55,6 +59,8 @@ export class TownMatchExchange {
         if (!this.round.checkpoints) {
             return;
         }
+        const now = this.dependencies.timers.nowMs();
+        this.round.checkpoints.observeWait(now);
         const state = this.round.checkpoints.getState();
         const report = this.round.checkpoints.recoveryReport(confirmationStalled);
         if (report) {
@@ -70,11 +76,17 @@ export class TownMatchExchange {
         if (this.round.intent && this.round.intent.sessionId === this.dependencies.browser.session()?.sessionId) {
             await this.frames.write(this.round.intent.frame);
         }
+        const shown = this.round.checkpoints.readStateToShowHost(confirmationStalled);
+        if (shown && now >= this.nextShowAt) {
+            this.nextShowAt = now + SHOW_INTERVAL_MS;
+            await this.showHost(shown);
+        }
         // A missed committed snapshot can be repaired before the 1.5s stall threshold.
         // Pending decisions still retry on every exchange and require every player's acknowledgement.
-        const now = this.dependencies.timers.nowMs();
         const replayConfirmed = now >= this.nextConfirmedReplayAt;
-        if (replayConfirmed) this.nextConfirmedReplayAt = now + 500;
+        if (replayConfirmed) {
+            this.nextConfirmedReplayAt = now + 500;
+        }
         if (this.connection.getView().isDirector) {
             await this.exchangeDirectorProposals(this.round.checkpoints, state, replayConfirmed);
         }
@@ -88,6 +100,20 @@ export class TownMatchExchange {
                 }));
             }
         }
+    }
+
+    /** Proposals carry a full state only from the host, so one that is behind learns it this way. */
+    private async showHost(shown: TownCheckpoint): Promise<void> {
+        const snapshot = await createTownMatchSnapshot(shown.state, this.dependencies.subtle);
+        if (snapshot.right?.digest !== shown.digest) {
+            return;
+        }
+        await this.frames.write(this.frames.createFrame(shown.state.matchId, {
+            kind: 'show',
+            ...snapshot.right,
+            proposalSequence: shown.sequence,
+            checkpointEpoch: shown.epoch
+        }));
     }
 
     private async exchangeDirectorProposals(
@@ -118,7 +144,9 @@ export class TownMatchExchange {
         if (lastProposal) {
             await this.frames.write(lastProposal);
             // A peer can see its own acknowledgement even when the director cannot hear it.
-            if (checkpoints.acknowledgedByAll) await this.writeCheckpointAction('commit', lastProposal);
+            if (checkpoints.acknowledgedByAll) {
+                await this.writeCheckpointAction('commit', lastProposal);
+            }
         }
     }
 
