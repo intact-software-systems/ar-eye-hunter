@@ -10,9 +10,10 @@ export const PUBLICATION_WORKLOAD_AGREEMENT_LIMITS = {
 } as const;
 
 export interface PublicationWorkloadComparedRun {
+    readonly distributedRunId: string;
     readonly pointName: string;
-    /** `null` where the run's artifacts do not state the build of every API replica. */
-    readonly apiBuild: string | null;
+    /** Each build an API replica of the run stated once; none where the artifacts do not state it of every replica. */
+    readonly apiBuilds: readonly string[];
     /** The left says why the run cannot be compared. */
     readonly figures: Either<readonly string[], PublicationWorkloadDeliveryFigures>;
 }
@@ -61,12 +62,17 @@ export function computePublicationWorkloadRunAgreement(
 
 /** A build that either run does not state is no reason: the pair is compared, and its build is unknown. */
 function validatePublicationWorkloadRunPair({ first, second }: PublicationWorkloadRunPair): readonly string[] {
-    const differentBuilds = first.apiBuild !== null && second.apiBuild !== null && first.apiBuild !== second.apiBuild;
+    const builds = [...new Set([...first.apiBuilds, ...second.apiBuilds])].toSorted();
     return [
+        ...(first.distributedRunId === second.distributedRunId
+            ? [`both are the run ${first.distributedRunId}`]
+            : []),
         ...(first.pointName === second.pointName
             ? []
             : [`the runs are of two points: ${first.pointName} and ${second.pointName}`]),
-        ...(differentBuilds ? [`the runs are of two builds: ${first.apiBuild} and ${second.apiBuild}`] : []),
+        ...(builds.length > 1
+            ? [`the API replicas of the runs state several builds: ${builds.join(', ')}`]
+            : []),
         ...(first.figures.left ?? []).map((issue) => `the first run: ${issue}`),
         ...(second.figures.left ?? []).map((issue) => `the second run: ${issue}`)
     ];

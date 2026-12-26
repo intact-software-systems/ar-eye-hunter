@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -12,7 +12,7 @@ import {
 } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/agreement/compute-publication-workload-run-agreement.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { readPublicationWorkloadApiBuild } from './read-publication-workload-evidence.ts';
+import { readPublicationWorkloadApiBuilds } from './read-publication-workload-evidence.ts';
 import {
     readPublicationWorkloadJudgedRun,
     type PublicationWorkloadRunFiles
@@ -45,11 +45,14 @@ const OUTCOME_SENTENCES: Readonly<Record<PublicationWorkloadRunAgreement['outcom
 
 /**
  * Judges both runs from their artifacts and compares their delivery ages, and writes `publication-workload-agreement.json`
- * and `.md`. It throws for a manifest that is none of the family's.
+ * and `.md` in place of an earlier pair's. It throws for a manifest that is none of the family's.
  */
 export async function comparePublicationWorkloadRuns(
     input: ComparePublicationWorkloadRunsInput
 ): Promise<PublicationWorkloadRunAgreement> {
+    const jsonPath = path.join(input.outDir, 'publication-workload-agreement.json');
+    const markdownPath = path.join(input.outDir, 'publication-workload-agreement.md');
+    await Promise.all([jsonPath, markdownPath].map((filePath) => rm(filePath, { force: true })));
     const pair = { first: await readComparedRun(input.first), second: await readComparedRun(input.second) };
     const agreement = computePublicationWorkloadRunAgreement(pair);
     const record = {
@@ -59,25 +62,23 @@ export async function comparePublicationWorkloadRuns(
         second: toRunRecord(pair.second)
     };
     await mkdir(input.outDir, { recursive: true });
-    await writeFile(
-        path.join(input.outDir, 'publication-workload-agreement.json'),
-        `${JSON.stringify(record, null, 2)}\n`
-    );
-    await writeFile(path.join(input.outDir, 'publication-workload-agreement.md'), toMarkdown(agreement, pair));
+    await writeFile(jsonPath, `${JSON.stringify(record, null, 2)}\n`);
+    await writeFile(markdownPath, toMarkdown(agreement, pair));
     return agreement;
 }
 
 async function readComparedRun(files: PublicationWorkloadRunFiles): Promise<PublicationWorkloadComparedRun> {
-    const { pointName, verdict, eventRows } = await readPublicationWorkloadJudgedRun(files);
+    const { distributedRunId, pointName, verdict, eventRows } = await readPublicationWorkloadJudgedRun(files);
     return {
+        distributedRunId,
         pointName,
-        apiBuild: await readPublicationWorkloadApiBuild(files.artifactDir),
+        apiBuilds: await readPublicationWorkloadApiBuilds(files.artifactDir),
         figures: computePublicationWorkloadDeliveryFigures({ verdict, eventRows })
     };
 }
 
-function toRunRecord({ pointName, apiBuild, figures }: PublicationWorkloadComparedRun): object {
-    return { pointName, apiBuild, figures: figures.right ?? null };
+function toRunRecord({ figures, ...identity }: PublicationWorkloadComparedRun): object {
+    return { ...identity, figures: figures.right ?? null };
 }
 
 function toMarkdown(agreement: PublicationWorkloadRunAgreement, { first, second }: PublicationWorkloadRunPair): string {
@@ -93,30 +94,47 @@ function toMarkdown(agreement: PublicationWorkloadRunAgreement, { first, second 
                 `- The medians differ by ${agreement.medianDifferenceMs} ms; at most ${medianMs} ms agree.`,
                 `- The 95th percentiles differ by ${agreement.percentile95DifferenceMs} ms; at most ${percentile95Ms} ms agree.`
             ]),
+        ...[first, second].flatMap(toUnknownLines),
         '',
-        '| Run | Point | API build | Deliveries | Median age | 95th percentile | Relayed pairs | Relayed bytes |',
-        '| --- | ----- | --------- | ---------- | ---------- | --------------- | ------------- | ------------- |',
-        toRunRow('first', first),
-        toRunRow('second', second),
+        '| Run | Point | API build | Deliveries | Median age | 95th percentile | Relayed pairs | Relayed bytes | Unrecorded routes |',
+        '| --- | ----- | --------- | ---------- | ---------- | --------------- | ------------- | ------------- | ----------------- |',
+        toRunRow(first),
+        toRunRow(second),
         '',
         'An age is from a frame\'s send to its arrival, both on the API\'s clock. Runs are not compared when a browser pair ' +
-        `of either is relayed at its last reading, or either relayed more than ${relayedBytes} bytes.`,
+        `of either is relayed at its last reading, or either relayed more than ${relayedBytes} bytes. ` +
+        'The frames of a ws point take no such route.',
         ''
     ].join('\n');
 }
 
-function toRunRow(name: string, { pointName, apiBuild, figures }: PublicationWorkloadComparedRun): string {
+/** What the evidence does not show of a run, which its outcome therefore cannot rest on. */
+function toUnknownLines({ distributedRunId, apiBuilds, figures }: PublicationWorkloadComparedRun): readonly string[] {
+    const unrecordedRoutes = figures.right?.unrecordedRoutes ?? 0;
+    return [
+        ...(apiBuilds.length > 0
+            ? []
+            : [`- The build of ${distributedRunId} is not recorded, so nothing shows that both runs had one build.`]),
+        ...(unrecordedRoutes === 0 ? [] : [
+            `- ${unrecordedRoutes} routes of ${distributedRunId} are not recorded: a relay may have carried some of its ` +
+            'frames.'
+        ])
+    ];
+}
+
+function toRunRow({ distributedRunId, pointName, apiBuilds, figures }: PublicationWorkloadComparedRun): string {
     const cells = figures.fold(
-        () => ['-', '-', '-', '-', '-'],
-        ({ deliveries, medianMs, percentile95Ms, relayedPairs, relayedBytes }) => [
+        () => ['-', '-', '-', '-', '-', '-'],
+        ({ deliveries, medianMs, percentile95Ms, relayedPairs, relayedBytes, unrecordedRoutes }) => [
             `${deliveries}`,
             `${medianMs} ms`,
             `${percentile95Ms} ms`,
             `${relayedPairs}`,
-            `${relayedBytes}`
+            `${relayedBytes}`,
+            `${unrecordedRoutes}`
         ]
     );
-    return `| ${[name, pointName, apiBuild ?? 'not recorded', ...cells].join(' | ')} |`;
+    return `| ${[distributedRunId, pointName, apiBuilds.join(', ') || 'not recorded', ...cells].join(' | ')} |`;
 }
 
 function readRequiredArgument(args: readonly string[], name: string): string {

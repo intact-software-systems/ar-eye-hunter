@@ -1662,15 +1662,16 @@ by the mean of that agent's two clock readings, before and after the window. All
 together. Of `n` ages in ascending order, counted from 0, the median is the one at place `n / 2` and the 95th percentile the
 one at place `0.95 n`, both rounded down.
 
-| Outcome            | Exit code | Meaning                                                                                                                                                                                                                                 |
-| ------------------ | --------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `agree`            |         0 | Both differences are within the tolerance; a difference exactly at it still agrees.                                                                                                                                                     |
-| `outside`          |         1 | A difference is larger. One new pair is run and both pairs are reported. If the new pair is outside too, the maintainer decides.                                                                                                        |
-| `different-routes` |         2 | Different routes, not comparable: a browser pair of either run is relayed at its last reading, or either run's agents relayed more than 100,000 bytes together. This is no failure: both runs are reported and none is repeated for it. |
-| `not-comparable`   |         2 | The runs are of two points or two builds, a run did not pass its verdict, or a run has no ages or lacks a clock reading of an agent that got frames. The reasons are listed. A command that could not run at all exits 2 too.           |
+| Outcome            | Exit code | Meaning                                                                                                                                                                                                                                                                                                              |
+| ------------------ | --------: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agree`            |         0 | Both differences are within the tolerance; a difference exactly at it still agrees.                                                                                                                                                                                                                                  |
+| `outside`          |         1 | A difference is larger. One new pair is run and both pairs are reported. If the new pair is outside too, the maintainer decides.                                                                                                                                                                                     |
+| `different-routes` |         2 | Different routes, not comparable: a browser pair of either run is relayed at its last reading, or either run's agents relayed more than 100,000 bytes together. This is no failure: both runs are reported and none is repeated for it. The frames of a `ws` point take no browser route, so its pairs do not count. |
+| `not-comparable`   |         2 | Both are the same run, the runs are of two points, their API replicas state several builds, a run did not pass its verdict, or a run has no ages or lacks a clock reading of an agent that got frames. The reasons are listed. A command that could not run at all exits 2 too.                                      |
 
-The build is what every API replica stated in `api-host-figures.json`. Where a run's artifacts do not state it, the
-comparison says `not recorded` and goes on.
+The build is what every API replica stated in `api-host-figures.json`. Where a run's artifacts do not state it, or not every
+route between the pages, the comparison says so beside the outcome and goes on. It does not compare the browsers of the two
+runs.
 
 The tolerance was fixed before any hosted pair existed, so no hosted pair has shown that it fits.
 

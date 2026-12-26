@@ -9,6 +9,7 @@ import {
 import { PUBLICATION_WORKLOAD_SENT_AT_FIELD } from '../../to-publication-workload-payload.ts';
 import type { PublicationWorkloadAgentClock } from '../compute-publication-workload-clock-report.ts';
 import type { PublicationWorkloadVerdict } from '../compute-publication-workload-verdict.ts';
+import type { PublicationWorkloadRecordings } from '../recordings/compute-publication-workload-recordings.ts';
 import { resolvePublicationWorkloadDistinctEventRows } from '../resolve-publication-workload-distinct-event-rows.ts';
 
 export interface PublicationWorkloadDeliveryFiguresInput {
@@ -24,9 +25,22 @@ export interface PublicationWorkloadDeliveryFigures {
     readonly percentile95Ms: number;
     /** The browser pairs whose last known path is relayed. */
     readonly relayedPairs: number;
-    /** All agents' together; an agent that recorded none adds nothing. */
+    /** All agents' together. */
     readonly relayedBytes: number;
+    /**
+     * What the pages left unknown of their routes: agents that recorded none, pairs whose path no page named, and peers
+     * no agent named as its own session. Any of them may have been relayed.
+     */
+    readonly unrecordedRoutes: number;
 }
+
+type PublicationWorkloadRoutes = Pick<
+    PublicationWorkloadDeliveryFigures,
+    'relayedPairs' | 'relayedBytes' | 'unrecordedRoutes'
+>;
+
+/** The agents of a `ws` point connect to each other too, and none of its frames goes that way. */
+const NO_ROUTES: PublicationWorkloadRoutes = { relayedPairs: 0, relayedBytes: 0, unrecordedRoutes: 0 };
 
 interface AgentArrivals {
     readonly agentId: string;
@@ -48,14 +62,22 @@ export function computePublicationWorkloadDeliveryFigures(
     if (issues.length > 0 || ages.length === 0) {
         return Either.ofLeft(issues.length > 0 ? issues : ['its event log holds no copy of a frame']);
     }
-    const { pairs, agents } = verdict.recordings;
+    const routes = verdict.figures.configured.parameters.carrier === 'ws' ? NO_ROUTES : toRoutes(verdict.recordings);
     return Either.ofRight({
         deliveries: ages.length,
         medianMs: resolveQuantile(ages, 0.5),
         percentile95Ms: resolveQuantile(ages, 0.95),
-        relayedPairs: pairs.filter(({ path }) => path === 'relayed').length,
-        relayedBytes: agents.reduce((total, { relayedBytes }) => total + (relayedBytes ?? 0), 0)
+        ...routes
     });
+}
+
+function toRoutes({ pairs, agents, unnamedSessions }: PublicationWorkloadRecordings): PublicationWorkloadRoutes {
+    return {
+        relayedPairs: pairs.filter(({ path }) => path === 'relayed').length,
+        relayedBytes: agents.reduce((total, { relayedBytes }) => total + (relayedBytes ?? 0), 0),
+        unrecordedRoutes: agents.filter(({ relayedBytes }) => relayedBytes === null).length +
+            pairs.filter(({ path }) => path === 'not-recorded').length + unnamedSessions.length
+    };
 }
 
 function resolveAgentArrivals(

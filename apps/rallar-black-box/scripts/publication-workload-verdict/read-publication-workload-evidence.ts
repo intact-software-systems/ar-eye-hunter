@@ -60,28 +60,26 @@ export async function readPublicationWorkloadReplicaFaultRecord(
 }
 
 /**
- * The build the run's API replicas stated, each one named where they stated several. `null` where the artifacts do not
- * state it of every replica.
+ * The builds the run's API replicas stated, each once. None where the artifacts do not state it of every replica.
  */
-export async function readPublicationWorkloadApiBuild(artifactDir: string): Promise<string | null> {
+export async function readPublicationWorkloadApiBuilds(artifactDir: string): Promise<readonly string[]> {
     try {
         const figures: ApiJsonValue = JSON.parse(
             await readFile(path.join(artifactDir, API_HOST_FIGURES_FILE), 'utf8')
         );
-        return decodeApiBuild(decodeRecord(figures).replicaBuilds);
+        return decodeApiBuilds(decodeRecord(figures).replicaBuilds);
     }
     catch {
-        return null;
+        return [];
     }
 }
 
 /** The recorder writes `notRecorded` in place of one replica's build, or of all. */
-function decodeApiBuild(replicaBuilds: unknown): string | null {
+function decodeApiBuilds(replicaBuilds: unknown): readonly string[] {
     const { notRecorded, ...byUnit } = decodeRecord(replicaBuilds);
-    const builds = Object.values(byUnit).map(decodeNonBlankText);
-    return notRecorded !== undefined || builds.length === 0 || builds.includes(undefined)
-        ? null
-        : [...new Set(builds)].toSorted().join(', ');
+    const stated = Object.values(byUnit).map(decodeNonBlankText);
+    const builds = stated.filter((build) => build !== undefined);
+    return notRecorded !== undefined || builds.length < stated.length ? [] : [...new Set(builds)];
 }
 
 async function readDistributedRun(filePath: string): Promise<Either<string, ControlDistributedRunSnapshot>> {

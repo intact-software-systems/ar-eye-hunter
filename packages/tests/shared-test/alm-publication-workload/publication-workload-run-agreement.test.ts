@@ -36,11 +36,12 @@ function toFigures(changes: Partial<RunEvidenceInput>) {
 
 function toComparedRun(
     figures: Partial<PublicationWorkloadDeliveryFigures>,
-    identity: Partial<Pick<PublicationWorkloadComparedRun, 'pointName' | 'apiBuild'>> = {}
+    identity: Partial<Omit<PublicationWorkloadComparedRun, 'figures'>> = {}
 ): PublicationWorkloadComparedRun {
     return {
+        distributedRunId: 'run-1',
         pointName: 'first-rung-rtc',
-        apiBuild: 'build-1',
+        apiBuilds: ['build-1'],
         ...identity,
         figures: Either.ofRight({
             deliveries: 8_400,
@@ -48,6 +49,7 @@ function toComparedRun(
             percentile95Ms: 400,
             relayedPairs: 0,
             relayedBytes: 0,
+            unrecordedRoutes: 0,
             ...figures
         })
     };
@@ -64,7 +66,7 @@ describe('the agreement of two runs of one point', () => {
         ['with relayed bytes exactly at their limit', { relayedBytes: 100_000 }, 'agree', 0, 0],
         ['with relayed bytes one above their limit', { relayedBytes: 100_001 }, 'different-routes', 0, 0]
     ])('of two runs %s', (_, change, outcome, medianDifferenceMs, percentile95DifferenceMs) => {
-        const [base, changed] = [toComparedRun({}), toComparedRun(change)];
+        const [base, changed] = [toComparedRun({}), toComparedRun(change, { distributedRunId: 'run-2' })];
         const expected = { outcome, medianDifferenceMs, percentile95DifferenceMs };
         expect(computePublicationWorkloadRunAgreement({ first: base, second: changed })).toEqual(expected);
         expect(computePublicationWorkloadRunAgreement({ first: changed, second: base })).toEqual(expected);
@@ -73,23 +75,37 @@ describe('the agreement of two runs of one point', () => {
     it('refuses two points, two builds and a run without figures, each with its reason, before it looks at the routes', () => {
         const first = toComparedRun({ relayedPairs: 1 });
         const second = {
-            ...toComparedRun({}, { pointName: 'first-rung-ws', apiBuild: 'build-2' }),
+            ...toComparedRun({}, { distributedRunId: 'run-2', pointName: 'first-rung-ws', apiBuilds: ['build-2'] }),
             figures: Either.ofLeft<readonly string[], PublicationWorkloadDeliveryFigures>(['its verdict is failed, not passed'])
         };
         expect(computePublicationWorkloadRunAgreement({ first, second })).toEqual({
             outcome: 'not-comparable',
             reasons: [
                 'the runs are of two points: first-rung-rtc and first-rung-ws',
-                'the runs are of two builds: build-1 and build-2',
+                'the API replicas of the runs state several builds: build-1, build-2',
                 'the second run: its verdict is failed, not passed'
             ]
         });
-        expect(computePublicationWorkloadRunAgreement({ first: toComparedRun({}), second: toComparedRun({}, { apiBuild: 'build-2' }) }).outcome)
-            .toBe('not-comparable');
+    });
+
+    it('refuses one run given twice, and two runs of the same mix of builds', () => {
+        expect(computePublicationWorkloadRunAgreement({ first: toComparedRun({}), second: toComparedRun({}) })).toEqual({
+            outcome: 'not-comparable',
+            reasons: ['both are the run run-1']
+        });
+        const mixed = { apiBuilds: ['build-1', 'build-2'] };
+        const pair = { first: toComparedRun({}, mixed), second: toComparedRun({}, { ...mixed, distributedRunId: 'run-2' }) };
+        expect(computePublicationWorkloadRunAgreement(pair)).toEqual({
+            outcome: 'not-comparable',
+            reasons: ['the API replicas of the runs state several builds: build-1, build-2']
+        });
     });
 
     it('compares a run whose build is not recorded', () => {
-        expect(computePublicationWorkloadRunAgreement({ first: toComparedRun({}), second: toComparedRun({}, { apiBuild: null }) }).outcome)
+        expect(
+            computePublicationWorkloadRunAgreement({ first: toComparedRun({}), second: toComparedRun({}, { distributedRunId: 'run-2', apiBuilds: [] }) })
+                .outcome
+        )
             .toBe('agree');
     });
 });
@@ -102,7 +118,8 @@ describe('the figures two runs are compared by', () => {
             medianMs: 31,
             percentile95Ms: 58,
             relayedPairs: 0,
-            relayedBytes: 0
+            relayedBytes: 0,
+            unrecordedRoutes: 3
         });
     });
 
@@ -110,7 +127,10 @@ describe('the figures two runs are compared by', () => {
         // The pages of the second run log every copy 200 ms earlier, and their clocks move by 400 ms over the window.
         const steady = toJudgedRun({});
         const moved = toJudgedRun({ toArrivalAgeMs: () => 20 - 200, driftMs: { 'agent-2': 400, 'agent-3': 400 } });
-        const [first, second] = [steady, moved].map((run) => ({ ...toComparedRun({}), figures: computePublicationWorkloadDeliveryFigures(run) }));
+        const [first, second] = [steady, moved].map((run, index) => ({
+            ...toComparedRun({}, { distributedRunId: `run-${index}` }),
+            figures: computePublicationWorkloadDeliveryFigures(run)
+        }));
         expect([first.figures.right?.medianMs, second.figures.right?.medianMs]).toEqual([20, 20]);
         expect(computePublicationWorkloadRunAgreement({ first, second }).outcome).toBe('agree');
     });
@@ -141,7 +161,27 @@ describe('the figures two runs are compared by', () => {
                 ]
             }
         });
-        expect(right).toMatchObject({ relayedPairs: 1, relayedBytes: 100_501 });
+        expect(right).toMatchObject({ relayedPairs: 1, relayedBytes: 100_501, unrecordedRoutes: 0 });
+    });
+
+    it('counts a pair whose path no page recorded and a peer no page named as unrecorded routes', () => {
+        const unknown = { connectionState: 'connected' };
+        const { right } = toFigures({
+            extraRows: {
+                'agent-1': [toStatsRow('agent-1', 1, [{ peerId: 'session-agent-2', ...unknown }, { peerId: 'session-nobody', ...RELAY, bytesSent: 900 }])],
+                'agent-2': [toStatsRow('agent-2', 2, [])],
+                'agent-3': [toStatsRow('agent-3', 3, [])]
+            }
+        });
+        expect(right).toMatchObject({ relayedPairs: 0, relayedBytes: 900, unrecordedRoutes: 2 });
+    });
+
+    it('leaves the browser routes of a ws point out, which carry none of its frames', () => {
+        const { right } = toFigures({
+            parameters: { ...EXACT_RUN.parameters, carrier: 'ws' },
+            extraRows: { 'agent-1': [toStatsRow('agent-1', 1, [{ peerId: 'session-agent-2', ...RELAY, bytesSent: 200_000 }])] }
+        });
+        expect(right).toMatchObject({ relayedPairs: 0, relayedBytes: 0, unrecordedRoutes: 0 });
     });
 
     it('gives no figures of a run its judge did not pass', () => {

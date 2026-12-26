@@ -48,6 +48,7 @@ export interface PublicationWorkloadRunFiles {
 }
 
 export interface PublicationWorkloadJudgedRun {
+    readonly distributedRunId: string;
     readonly pointName: string;
     readonly verdict: PublicationWorkloadVerdict;
     /** None where an artifact cannot be read, which the verdict then says. */
@@ -82,7 +83,12 @@ export async function readPublicationWorkloadJudgedRun(
                 );
         }
     );
-    return { pointName: name, verdict, eventRows: artifacts.right?.eventRows ?? [] };
+    return {
+        distributedRunId: manifest.distributedRunId,
+        pointName: name,
+        verdict,
+        eventRows: artifacts.right?.eventRows ?? []
+    };
 }
 
 interface ReplicaFaultEvidence {
