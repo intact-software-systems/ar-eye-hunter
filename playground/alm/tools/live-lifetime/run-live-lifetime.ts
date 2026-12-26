@@ -38,7 +38,8 @@ export interface TrialSession {
 }
 
 const REPOSITORY = path.resolve(import.meta.dirname, '../../../..');
-const PAGE_ORIGIN_PORT = 5177;
+/** One of the origins the API admits; two sessions at once take two. */
+const PAGE_ORIGIN_PORT = Number(process.env.PAGE_PORT ?? 5177);
 const API_BASE_URL = 'http://rallar-api.test:18080';
 const API_PORT = Number(process.env.API_PORT ?? 18090);
 /** A segment's last values get this long to arrive before the next begins. */

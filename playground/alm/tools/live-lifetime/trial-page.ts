@@ -230,7 +230,9 @@ const trial = {
         controls,
         handleStates,
         clock,
-        bufferedMax
+        bufferedMax,
+        linkEstimates: rallar.messages.readLinkEstimateDiagnostics(),
+        congestion: rallar.messages.readUsage()
     })
 };
 
