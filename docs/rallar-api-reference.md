@@ -1685,7 +1685,10 @@ the receipt then says that the recipient has this message or an earlier one
 with the same key (D1382). Without a `semanticKey` of its own the key is the
 sender, topic, context and `resourceId`. Use it for true repeats, such as one
 order sent twice, and not for values that change: a later value is dropped and
-its receipt completes.
+its receipt completes. It is no way to send again after `failed`: a relay or the
+server that has the first message drops the second and does not pass it on, so a
+recipient that missed the first gets neither. Put an id of your own into the
+payload for that.
 
 Over WS the server answers for a receipted send it admitted, and until it first
 does the sending page holds the send's first hop: a send with a logical receipt

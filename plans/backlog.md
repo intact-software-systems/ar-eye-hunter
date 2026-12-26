@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded (`this entry` when its own text is the record),
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-26 the 211 marked points were 115 with a recorded run, 9 with a run not recorded and 87 read only. A point
+behind it. On 2026-12-26 the 212 marked points were 115 with a recorded run, 9 with a run not recorded and 88 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1888,3 +1888,15 @@ fault that was only read before building its repair.
   Its realtime lanes fill the uplink: it sends its position to each player and
   once more to the director. ALM's channel stays small, so the switch to the server path that was
   tried there never fired. No step ruled; for the maintainer. [run: #1411]
+- After 1.0: remove repeat checks in the games that the platform or a second
+  check already covers (counted 2026-12-26). In AR Eye, the hit filter and the
+  pickup filter in `use-arena-state-acceptance.ts`; the list
+  `pickupAcceptances` is read by tests only and can go with its filter. In the
+  game layer, the repeat check in `rallar-game-intent-sequences.ts`: an intent
+  is one message with one id on every carrier, and a tab hands it over once.
+  Its reason is D93 (the tests call it C10): the director must keep accepting
+  intents out of order, so keep that when the check goes. Five tests feed the
+  check directly and go or move with it. Then pass received shots and hits to
+  the scene once instead of walking a kept list at each frame, which removes
+  the checks in `arena-peer-view.ts` and `arena-scene-step.ts`. About 75 lines
+  without the last step, an estimate. [read in code, not run]
