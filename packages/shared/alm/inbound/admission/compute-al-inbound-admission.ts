@@ -282,7 +282,7 @@ export function computeALInboundBufferedRelease(
         effects: [
             ...acknowledgements.immediateEffects,
             ...acknowledgements.completedEffects,
-            ...(deliverable ? toALInboundCopyCarrierReleaseAcks(read.snapshot) : [])
+            ...(deliverable ? toALInboundCopyCarrierReleaseAcks(read.snapshot, read.pendingAck?.toPeerId) : [])
         ]
     });
     return { ...bundle, localDelivery };
@@ -379,10 +379,12 @@ function computeBufferedAcknowledgements(
         };
     }
     const transition = markALPendingAckLocalReadySnapshot({ msgId: ack.ackedMsgId, current: read.pendingAck });
+    // A copy of a new parent may have moved the row while the message waited: `accepted` goes where the row answers.
+    const toPeerId = read.pendingAck?.toPeerId ?? ack.toPeerId;
     return {
         ...toAckTransitionChanges(transition, ack, read),
         immediateEffects: isALLogicalReceiptMode(plan.ack.algo)
-            ? [toALInboundAckEffect({ ...ack, status: 'accepted' })]
+            ? [toALInboundAckEffect({ ...ack, toPeerId, status: 'accepted' })]
             : []
     };
 }

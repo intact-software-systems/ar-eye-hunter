@@ -150,7 +150,7 @@ export interface RtcRelayOverlayFixture {
     readLane(peerId: string): QRtcDataChannel;
     /** Starts the work a page before this one left stored, as the page's connect does before it takes any frame. */
     resumeStoredWork(): Promise<void>;
-    /** Disposes the session's outbound runtime, as the page's disconnect does. */
+    /** Disposes the session's inbound and outbound runtimes, as a page that closes does: a held message is let go. */
     dispose(): Promise<void>;
     /** Closes this session's channel to `peerId`, as a neighbour that left or restarted does. */
     closeEdge(peerId: string): Promise<void>;
@@ -336,6 +336,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     async dispose(): Promise<void> {
+        this.dependencies.service.dispose();
         await this.dependencies.multicast.dispose();
     }
 
