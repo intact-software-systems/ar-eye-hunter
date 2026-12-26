@@ -755,7 +755,10 @@ describe('Rallar CRDT browser facade', () => {
         const receiver = await createTransportDocument({ replicaId: 'tab-b', network, transport: 'ws-then-rtc' });
 
         await sender.counterAdd({ path: ['score'], delta: 3 });
-        await waitFor(() => receiver.health().liveReceivedUpdateCount + receiver.health().liveDuplicateUpdateCount === 2);
+        await waitFor(() => {
+            const { liveReceivedUpdateCount = 0, liveDuplicateUpdateCount = 0 } = receiver.health();
+            return liveReceivedUpdateCount + liveDuplicateUpdateCount === 2;
+        });
 
         expect(network.sentUpdateTransports()).toEqual(['ws', 'rtc']);
         expect(receiver.read()).toEqual({ score: 3 });
