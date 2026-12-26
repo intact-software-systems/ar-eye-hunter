@@ -11,6 +11,8 @@ import { waitForNextTask } from '@shared/resilience/timing/wait-for-next-task.ts
 /** What one neighbour's waiting frames may hold; a room's may hold twice that and the page's four times. */
 const MAX_PEER_FRAMES = 64;
 const MAX_PEER_BYTES = 1024 * 1024;
+/** What one task judges at most: more would keep a slow page from drawing, fewer would not catch up with what arrives. */
+const MAX_FRAMES_PER_TASK = 8;
 
 interface HeldFrame {
     readonly message: ALMessage;
@@ -23,6 +25,8 @@ interface HeldFrame {
 interface WaitingFrame extends HeldFrame {
     readonly byteLength: number;
     readonly place: number;
+    /** Whether the frame was judged before it was kept; the others joined the turns at their arrival. */
+    readonly wasJudged: boolean;
     /** Ends the wait: true admits the frame again, false gives it up. */
     readonly settle: (isAdmittedAgain: boolean) => void;
 }
@@ -42,8 +46,14 @@ export class RtcRoomFrameWaits {
         this.#timers = timers;
     }
 
-    /** The frame's wait; `undefined` when it states no expiry or a bound is reached, and those already waiting stay. */
+    /**
+     * The frame's wait; `undefined` when it states no expiry, repeats a copy that is kept or a bound is reached, and those
+     * already waiting stay.
+     */
     hold(held: HeldFrame): Promise<boolean> | undefined {
+        if (this.#isRepeat(held)) {
+            return undefined;
+        }
         const byteLength = computeALMessageEnvelopeBytes(held.message).right ??
             AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
         return this.#isWithinBounds(held, byteLength) ? this.#keep(held, byteLength, this.#waiting) : undefined;
@@ -52,15 +62,13 @@ export class RtcRoomFrameWaits {
     /**
      * The turn of a frame that arrives while frames of its room are being judged, behind them; `undefined` when there are
      * none, and when the frame states no expiry. No bound applies: a frame let past the others would end the earlier
-     * ones of its stream.
+     * ones of its stream. One that repeats a copy that is kept is given up.
      */
     joinTurn(arriving: HeldFrame): Promise<boolean> | undefined {
-        for (const { overlayId } of this.#inTurn) {
-            if (overlayId === arriving.overlayId) {
-                return this.#keep(arriving, 0, this.#inTurn);
-            }
+        if (![...this.#inTurn].some(({ overlayId }) => overlayId === arriving.overlayId)) {
+            return undefined;
         }
-        return undefined;
+        return this.#isRepeat(arriving) ? Promise.resolve(false) : this.#keep(arriving, 0, this.#inTurn);
     }
 
     /** The waiting frames `selects` names, in the order they began to wait. */
@@ -85,15 +93,14 @@ export class RtcRoomFrameWaits {
         [...this.#waiting, ...this.#inTurn].forEach((frame) => frame.settle(false));
     }
 
-    /** Lets one frame in per task: judging them all in one would keep the page from drawing until the last. */
     async #judgeInTurn(): Promise<void> {
         if (this.#isJudging) {
             return;
         }
         this.#isJudging = true;
         try {
-            for (let [first] = this.#inTurn; first; [first] = this.#inTurn) {
-                first.settle(true);
+            while (this.#inTurn.size > 0) {
+                this.#selectNext().forEach((frame) => frame.settle(true));
                 await waitForNextTask();
             }
         }
@@ -102,18 +109,46 @@ export class RtcRoomFrameWaits {
         }
     }
 
+    /**
+     * The first frames in turn. One that was judged resumes through `afterInboundAdmission`, later than one that awaits its
+     * turn alone, so one task that judged both would let the newer one go first.
+     */
+    #selectNext(): readonly WaitingFrame[] {
+        const next = [...this.#inTurn].slice(0, MAX_FRAMES_PER_TASK);
+        const otherKind = next.findIndex((frame) => frame.wasJudged !== next[0]?.wasJudged);
+        return otherKind === -1 ? next : next.slice(0, otherKind);
+    }
+
+    /**
+     * Whether an earlier copy of the message is kept from the same neighbour, which answers for both. A neighbour repeats
+     * what stays unanswered, so its repeats would lengthen the wait that causes them.
+     */
+    #isRepeat({ message, fromPeerId }: HeldFrame): boolean {
+        const place = this.#takePlace(message);
+        return [...this.#waiting, ...this.#inTurn].some((kept) =>
+            kept.message.id.msgId === message.id.msgId && kept.message.id.senderId === message.id.senderId &&
+            kept.fromPeerId === fromPeerId && kept.place < place
+        );
+    }
+
+    /** The message's place in the order, given at its first call. */
+    #takePlace(message: ALMessage): number {
+        const place = this.#places.get(message) ?? ++this.#lastPlace;
+        this.#places.set(message, place);
+        return place;
+    }
+
     #keep(held: HeldFrame, byteLength: number, kept: Set<WaitingFrame>): Promise<boolean> | undefined {
         const expireAtEpochMs = resolveALMessageEffectiveExpireAtMs(held.message);
         if (expireAtEpochMs === undefined) {
             return undefined;
         }
         const { promise: settled, resolve } = Promise.withResolvers<boolean>();
-        const place = this.#places.get(held.message) ?? ++this.#lastPlace;
-        this.#places.set(held.message, place);
         const frame: WaitingFrame = {
             ...held,
             byteLength,
-            place,
+            place: this.#takePlace(held.message),
+            wasJudged: kept !== this.#inTurn,
             settle: (isAdmittedAgain) => {
                 cancelExpiry();
                 this.#waiting.delete(frame);
@@ -123,8 +158,7 @@ export class RtcRoomFrameWaits {
         };
         kept.add(frame);
         // A frame that was never judged is judged at its expiry, which states it expired.
-        const isJudgedAtExpiry = kept === this.#inTurn;
-        const cancelExpiry = scheduleAtDeadline(this.#timers, expireAtEpochMs, () => frame.settle(isJudgedAtExpiry));
+        const cancelExpiry = scheduleAtDeadline(this.#timers, expireAtEpochMs, () => frame.settle(!frame.wasJudged));
         return settled;
     }
 

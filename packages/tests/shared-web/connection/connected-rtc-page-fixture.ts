@@ -172,6 +172,7 @@ function createConnectOptions(
         applicationId: input.room.snapshot.group.applicationId,
         workspaceId: input.room.snapshot.group.workspaceId
     };
+    const subtle = createInOrderSubtle(ROOM_PUBLICATION_CRYPTO.subtle);
     return {
         scope,
         readIceCandidates: async () => ({ iceServers: [], expiresAtEpochMs: Date.now() + 600_000 }),
@@ -182,9 +183,9 @@ function createConnectOptions(
         onResyncRequired: () => {},
         onOrderingSkip: () => {},
         appHandOvers: new BrowserMessageHandOvers(),
-        publicationCrypto: Promise.resolve(ROOM_PUBLICATION_CRYPTO),
+        publicationCrypto: Promise.resolve({ ...ROOM_PUBLICATION_CRYPTO, subtle }),
         publicationVerifier: new RtcPublicationProofVerifier({
-            crypto: toPublicationVerificationCrypto(ROOM_PUBLICATION_CRYPTO.subtle),
+            crypto: toPublicationVerificationCrypto(subtle),
             findGroupSnapshot: findGroupStateSnapshotByRef
         }),
         topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
@@ -202,6 +203,24 @@ function createConnectOptions(
             })
         })
     };
+}
+
+/**
+ * WebCrypto whose calls end in the order they were made, as in Chromium. Node runs them on several threads, which end in
+ * any order and would let one of a sender's messages pass another.
+ */
+function createInOrderSubtle(subtle: SubtleCrypto): SubtleCrypto {
+    let last: Promise<unknown> = Promise.resolve();
+    return new Proxy(subtle, {
+        get: (target, name) => {
+            const call: unknown = Reflect.get(target, name, target);
+            return typeof call !== 'function' ? call : (...input: readonly unknown[]) => {
+                const result = last.then(() => Reflect.apply(call, target, input));
+                last = result.catch(() => {});
+                return result;
+            };
+        }
+    });
 }
 
 /** Answers the page's clock, room and layout reads from what the server holds when the read arrives. */
