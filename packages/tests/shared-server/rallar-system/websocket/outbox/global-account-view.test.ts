@@ -231,6 +231,7 @@ it('retains explicit account authority in repair planning and refuses substitute
         repair: { enabled: true, algo: 'none' as const, maxAttempts: 1 },
         failedPeerIds: ['departed-session'],
         refusedPeerIds: [],
+        confirmedPeerIds: [],
         completedHopPeerIds: [],
         missingRanges: [],
         audienceJudged: false

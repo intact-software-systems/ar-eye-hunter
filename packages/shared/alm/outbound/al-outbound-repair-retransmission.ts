@@ -344,6 +344,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         return await this.dependencies.planRepairMessage(msg, {
             ...request,
             refusedPeerIds: toALOutboundStandingRefusedPeerIds(read.pendingAck, read.nacks),
+            confirmedPeerIds: [],
             completedHopPeerIds: [],
             repair,
             recipientScope: plan.recipientScope,
@@ -389,6 +390,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
                 referenceKey: read.storedMessage?.reference.key,
                 failedPeerIds: owedPeerIds,
                 refusedPeerIds: classes.refusedPeerIds,
+                confirmedPeerIds: classes.confirmedPeerIds,
                 completedHopPeerIds: toALOutboundCompletedHopPeerIds(read.acks),
                 repair: { enabled: true, algo: 'retransmit', maxAttempts: pending.maxAttempts }
             })
@@ -415,7 +417,7 @@ export class ALOutboundRepairRetransmission<TPrepared> {
         }
         const retryPlan = await this.dependencies.relayForward?.planRetry(msg, request.failedPeerIds);
         if (!retryPlan || retryPlan.dropReason || retryPlan.preparedMessages.length === 0) {
-            const reason = retryPlan?.dropReason ?? 'no route to the late children now';
+            const reason = retryPlan?.dropReason ?? 'no route to the unconfirmed children now';
             console.warn(
                 `Skipping relay forward re-send of ${msg.id.msgId} to ${request.failedPeerIds.join(', ')}: ${reason}`
             );

@@ -1,8 +1,9 @@
 import { readALTargetGroupRef, toALGroupTargetKey, type ALMessage } from '../../al-contracts/al-contract.ts';
 import { toALSendStreamKey } from '../../al-contracts/publication/to-al-publication-stream-key.ts';
+import { LatestRepository } from '../../cache/LatestRepository.ts';
 
-/** One relayed copy: a message on its way to one child, in the stream it keeps its order in. */
-export interface RtcRelayedCopy {
+/** One copy: a message on its way to one child, in the stream it keeps its order in. */
+export interface RtcChildCopy {
     readonly childPeerId: string;
     readonly streamKey: string;
     /** The message's sender and id: an id alone is one sender's. */
@@ -10,23 +11,25 @@ export interface RtcRelayedCopy {
     readonly msgId: string;
 }
 
-interface RtcRelayCopyRecord {
-    readonly copy: RtcRelayedCopy;
+interface RtcChildCopyRecord {
+    readonly copy: RtcChildCopy;
     readonly endsAtMs: number;
     readonly failed: boolean;
+    /** The place in the order: the copy leaves before those of its stream with a later one. */
+    readonly place: number;
 }
 
 /**
  * How long a recorded copy stays recorded without a run of its row. A held row runs every few seconds, and one whose
  * claim was lost once its lease of 10 s ended, so a copy silent for longer has no row left and holds up no successor.
  */
-const RTC_RELAY_COPY_RECORD_MS = 30_000;
+const RTC_CHILD_COPY_RECORD_MS = 30_000;
 
 /** How long a copy keeps its place after its first failed submission: its row's quick attempts all fall in it. */
-const RTC_RELAY_FAILED_COPY_RECORD_MS = 100;
+const RTC_FAILED_CHILD_COPY_RECORD_MS = 100;
 
-/** A message's identity at a relay, whose messages have many senders. */
-export function toRtcRelayedMessageKey({ id }: ALMessage): string {
+/** A message's identity at a session, whose own and relayed messages have many senders. */
+export function toRtcChildCopyKey({ id }: ALMessage): string {
     return JSON.stringify([id.senderId, id.msgId]);
 }
 
@@ -34,48 +37,74 @@ export function toRtcRelayedMessageKey({ id }: ALMessage): string {
  * The copy of `msg` to one child. Its stream is what its receiver keeps in order: the room, the sender, and the
  * sender's channel. Copies of different streams never wait for each other.
  */
-export function toRtcRelayedCopy(msg: ALMessage, childPeerId: string): RtcRelayedCopy {
+export function toRtcChildCopy(msg: ALMessage, childPeerId: string): RtcChildCopy {
     const roomRef = readALTargetGroupRef(msg);
     const roomKey = roomRef === undefined ? null : toALGroupTargetKey(roomRef);
     return {
         childPeerId,
         streamKey: JSON.stringify([roomKey, msg.id.senderId, toALSendStreamKey(msg)]),
-        copyKey: toRtcRelayedMessageKey(msg),
+        copyKey: toRtcChildCopyKey(msg),
         msgId: msg.id.msgId
     };
 }
 
-/** The unsent copies of a relay per child, those of each stream in the order they are to leave. */
-export class RtcRelayCopyOrder {
+/** The unsent copies of a session per child, those of each stream in the order they are to leave. */
+export class RtcChildCopyOrder {
     /** Per child, the record of each copy by its key. */
-    private readonly recordsByChildPeerId = new Map<string, Map<string, RtcRelayCopyRecord>>();
+    private readonly recordsByChildPeerId = new Map<string, Map<string, RtcChildCopyRecord>>();
 
-    /** Records the copy behind every other of its stream; one recorded already keeps its place, for longer. */
-    record(copy: RtcRelayedCopy, nowMs: number): void {
+    /** The places of messages admitted before a copy of theirs was planned. */
+    private readonly reservedPlaces = new LatestRepository<string, number>();
+    private lastPlace = 0;
+
+    /** Keeps the next place for the message's copies, which are planned later. */
+    reserve(copyKey: string, period: Readonly<{ nowMs: number; endsAtMs: number; }>): void {
+        this.lastPlace += 1;
+        this.reservedPlaces.acceptAt({
+            key: copyKey,
+            value: this.lastPlace,
+            nowEpochMs: period.nowMs,
+            expireAtEpochMs: period.endsAtMs
+        });
+    }
+
+    /**
+     * Records the copy behind every other of its stream, or in the place kept for its message; one recorded already
+     * keeps its place, for longer.
+     */
+    record(copy: RtcChildCopy, nowMs: number): void {
         const records = this.getRecords(copy.childPeerId, nowMs);
-        if (records.get(copy.copyKey)?.failed !== true) {
-            records.set(copy.copyKey, { copy, endsAtMs: nowMs + RTC_RELAY_COPY_RECORD_MS, failed: false });
+        const recorded = records.get(copy.copyKey);
+        if (recorded?.failed !== true) {
+            this.lastPlace += 1;
+            const place = recorded?.place ?? this.reservedPlaces.readAt(copy.copyKey, nowMs) ?? this.lastPlace;
+            records.set(copy.copyKey, { copy, endsAtMs: nowMs + RTC_CHILD_COPY_RECORD_MS, failed: false, place });
             this.recordsByChildPeerId.set(copy.childPeerId, records);
         }
     }
 
     /** From its first failure on, a copy keeps its place through its quick attempts alone. */
-    recordFailure(copy: RtcRelayedCopy, nowMs: number): void {
+    recordFailure(copy: RtcChildCopy, nowMs: number): void {
         const records = this.getRecords(copy.childPeerId, nowMs);
-        if (records.get(copy.copyKey)?.failed === false) {
-            records.set(copy.copyKey, { copy, endsAtMs: nowMs + RTC_RELAY_FAILED_COPY_RECORD_MS, failed: true });
+        const recorded = records.get(copy.copyKey);
+        if (recorded?.failed === false) {
+            records.set(copy.copyKey, {
+                ...recorded,
+                endsAtMs: nowMs + RTC_FAILED_CHILD_COPY_RECORD_MS,
+                failed: true
+            });
         }
     }
 
-    has({ childPeerId, copyKey }: RtcRelayedCopy, nowMs: number): boolean {
+    has({ childPeerId, copyKey }: RtcChildCopy, nowMs: number): boolean {
         return this.getRecords(childPeerId, nowMs).has(copyKey);
     }
 
-    hasStream({ childPeerId, streamKey }: RtcRelayedCopy, nowMs: number): boolean {
+    hasStream({ childPeerId, streamKey }: RtcChildCopy, nowMs: number): boolean {
         return [...this.getRecords(childPeerId, nowMs).values()].some(({ copy }) => copy.streamKey === streamKey);
     }
 
-    remove({ childPeerId, copyKey }: RtcRelayedCopy): void {
+    remove({ childPeerId, copyKey }: RtcChildCopy): void {
         const records = this.recordsByChildPeerId.get(childPeerId);
         records?.delete(copyKey);
         if (records?.size === 0) {
@@ -97,7 +126,10 @@ export class RtcRelayCopyOrder {
     /** The keys of the copies that leave next to the child, one per stream. */
     getFirstCopyKeys(childPeerId: string, nowMs: number): ReadonlySet<string> {
         const firstKeyByStreamKey = new Map<string, string>();
-        for (const [copyKey, { copy }] of this.getRecords(childPeerId, nowMs)) {
+        const records = [...this.getRecords(childPeerId, nowMs)].sort(([, left], [, right]) =>
+            left.place - right.place
+        );
+        for (const [copyKey, { copy }] of records) {
             if (!firstKeyByStreamKey.has(copy.streamKey)) {
                 firstKeyByStreamKey.set(copy.streamKey, copyKey);
             }
@@ -106,8 +138,8 @@ export class RtcRelayCopyOrder {
     }
 
     /** The child's records that have not ended; those that have lose their place here. */
-    private getRecords(childPeerId: string, nowMs: number): Map<string, RtcRelayCopyRecord> {
-        const records = this.recordsByChildPeerId.get(childPeerId) ?? new Map<string, RtcRelayCopyRecord>();
+    private getRecords(childPeerId: string, nowMs: number): Map<string, RtcChildCopyRecord> {
+        const records = this.recordsByChildPeerId.get(childPeerId) ?? new Map<string, RtcChildCopyRecord>();
         for (const { copy, endsAtMs } of records.values()) {
             if (endsAtMs <= nowMs) {
                 this.remove(copy);

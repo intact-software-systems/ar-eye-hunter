@@ -11180,7 +11180,7 @@ Record, the question as it was put and the answer, word for word:
 - Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
   might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbids.
 - What stays open: a relay without a layout and a new connection that opens late can still lose an update (the second is
-  repaired for a relay by D1353 and is to be for a page's own sends by D1359), so a fault
+  repaired for a relay by D1353 and for a page's own sends by D1359), so a fault
   run that allows no loss can still fail. The local fault runs are repeated once, before the question for the hosted
   runs, on `main` with both of these repaired too. A copy relayed over the first of two layouts that are both there,
   before the room state that names the first, is refused for good; by the code it was so before. Not run: a gap longer
@@ -15427,8 +15427,13 @@ Card G, a dead tab's message, asked on its own after the six:
   by the orchestrating session under delegation. A message without a receipt was meant for that child, the relay is the
   only page that can still serve it, and the copy has an expiry that ends the wait.
 - What is kept, and for how long:
-  - at most 128 copies per child, each until its own expiry; a later one leaves that child out, and the page logs
-    `relay-child-left-out`;
+  - at most 128 copies per child, which a page's own sends can exceed by up to 20 (D1359), each until its own
+    expiry if the message asks no receipt. With `hop`, `subtree` or `receiver` the relay's own receipt ends the copy after
+    about 8 s, also when the message lives longer: a child whose link opens after 11 s misses it, on `main` as well. The
+    sender of a `hop` message does not learn of it, because its receipt speaks for its direct neighbours only. In the browser, with
+    links held shut for 11 s and all of the sender's own links open, some page behind such a relay missed 41 of 86
+    `hop` and `subtree` messages, none of them falsely confirmed. A later
+    copy leaves that child out, and the page logs `late-child-left-out`;
   - of a stream that promises its newest value only, only the newest copy leaves; the older ones are replaced, as before;
   - order holds per child and stream (room, sender, topic and type), so one room or sender does not hold up another;
   - a copy whose send keeps failing gives up its place after 100 ms and is tried on until its expiry, as before;
@@ -15437,7 +15442,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Why 128: measured in Chromium with a link shut for 10 s, copies in memory, at full and at a quarter of the processor's
   speed. 64 copies took 4 and 13 % of the page's time, 128 took 8 and 25 %, 256 took 16 and 42 %. In the stored runs of the
   15-player recipe such a link opened after 2.2 s at the latest, with at most 5 copies waiting for one child; 128 are
-  4.3 s of a room of 15 at two messages a second each.
+  4.6 s of a room of 15 at two messages a second each.
 - Evidence, 15 pages on one machine, two layouts 0.5 s apart on purpose and the new links held shut until 2.5 s after the
   second, `main` with D1352 (0999df569) against this change (fe33e462d). Counted are links with a relay as the new
   parent, and whether the newest update the relay took before the opening reached the child:
@@ -15461,6 +15466,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - What waiting costs: nothing for the first 4 s. Every 4 s each copy lets go of its claim and is checked once more, about
   2 ms in memory and 6 ms in IndexedDB. The first version tried every copy again every 100 to 250 ms: 256 copies took
   half of the page's time, and with IndexedDB most had not left 15 s after the opening.
+- Repaired with #1399: on a device whose clock ran ahead of the server's, or behind it, kept copies were dropped or left
+  out of order. Expiry and order are now read in the server's time.
 - At the opening the copies leave in portions of 8 ms, so that the page goes on drawing: with 128 copies the longest
   standstill was 8 ms at full speed and mostly 10 to 21 ms, once 28 ms, at a quarter of it.
 - A `subtree` receipt now waits for a child whose link opens late. If the link opens after the receipt's budget, or
@@ -15473,18 +15480,141 @@ Card G, a dead tab's message, asked on its own after the six:
   sender held no accepted layout, and so handed to the server, reached nobody; this change does not touch that way.
 - Not covered: a page's own sends over a link that is still opening. In the forced runs the newest update reached the
   child at none of 15 links whose new parent was the sender itself, and without receipts none of 24 updates did. D1359,
-  ruled by the maintainer on 2026-12-25, repairs it for 1.0. Also not covered: a sender's or relay's receipted copies
+  below, repairs it. Also not covered: a sender's or relay's receipted copies
   that outlast their receipt (D1346). The limits page states both.
 - Also not covered: a child of the replaced layout alone (D1352) whose link is still closed. With both repairs, 150 random
   orders of two layout changes within 0.8 s, six sends each, gave three such misses and no duplicate.
-- Also not covered: a relay that waits with its old layout for the links of the next one, while its new child already
-  holds the next. The child is not yet the relay's when the message comes, so nothing is kept for it. Seen at 1 link in
-  the browser runs of this change: 5 updates and 7 pages, 35 deliveries. The cause is read from the page logs, not proved.
+- One run of this change missed 35 deliveries (5 updates, 7 pages) in a gap D1352 already leaves: the layout changed twice
+  within 0.6 s and three pages skipped the first change. The others forwarded over the last two layouts and no longer
+  over the one those three still held, although its links were open. Read from the page logs and link states.
 - Database writes outside AppInbox: none.
-- Code: `rtc-relay-late-child-copies.ts`, `rtc-relay-held-copies.ts`, `rtc-relay-copy-order.ts`.
-- Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-relay-held-copies.test.ts`,
+- Code: `rtc-late-child-copies.ts`, `rtc-held-child-copies.ts`, `rtc-child-copy-order.ts`.
+- Tests: `rtc-relay-late-child-delivery.test.ts`, `rtc-relay-late-child-receipt.test.ts`, `rtc-held-child-copies.test.ts`,
   `rtc-layout-late-link-delivery.test.ts`, `rtc-layout-second-promotion-delivery.test.ts`.
 - Source: the orchestrating session's answers of 2026-12-25, and #1384.
+
+### D1359
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: D1353 (the same for a relay; its bound now counts a page's own copies too), D1352 (the layout changes
+  that open such links), D1118 (`hop` and an open neighbour that stays silent: unchanged)
+- Question: a page sends a room message while the link to one of its neighbours is still opening. The neighbour, and
+  every page behind it, missed it, unless the sender had asked `receiver`; with `hop` or `subtree` the sender even read
+  it as confirmed. If it sent nothing more, the neighbour stayed on the old value. Is that a limit of 1.0, or repaired?
+- Options: leave it as a stated limit, or let the page keep its own message for that neighbour as a relay does.
+- Decision: the maintainer, 2026-12-25: "Build it for 1.0".
+- What a page does now, over `rtc` also while no link is open:
+  - without a receipt it keeps the copy until the link opens or the message expires. With one it keeps it as long as the
+    receipt runs: about 8 s from the first copy that left, also when the message lives longer. In the browser, with links
+    held shut for 11 s, messages living 30 s and another neighbour's link open, none of 20 `hop` and `subtree` messages
+    reached the late neighbour, and each read `failed` after 8.0 to 8.2 s. While no copy could leave, the receipt has not begun, so the
+    message waits for a first link until it expires. Without receipts the copies then leave in the order of
+    their stream; of a stream that promises its newest value only, the newest one leaves. With receipts, messages can
+    still arrive out of order, as before (D1353). In a stream that promises no order an older message can arrive
+    after a newer one, as on `main`, and in an ordered stream a kept message that a newer one overtook is dropped (figures below);
+  - `hop`, `subtree` and `receiver` go on expecting that neighbour. If another neighbour got its copy and this link opens
+    too late or never, the message ends `receipt-exhausted` after about 8 s instead of confirming falsely, naming the
+    neighbours that did confirm, and `rtc-with-ws-fallback` then hands it to the server. If a newer layout gives the
+    neighbour to another page before any copy left, `hop` and `subtree` no longer expect it here. What `hop` means, also
+    after a layout change, is defined in the outbound README under "Every receipt row". After a reload, or when it takes the work over from another tab,
+    a page reads whom a `local-checkpoint` or `local-outbox` message still waits for from its stored receipt and sends.
+    For `hop` a copy that left 50 ms or more after its planning counts as one that waited, so this also holds for a link
+    that closed just after the planning. A copy that a busy page sent that late over an open link is judged the same way,
+    which only makes the end stricter: the same copies leave, but the message is not confirmed without that neighbour.
+    A stored receipted message that waits when the page reloads can still be lost at that neighbour, and then ends
+    `receipt-exhausted`: the reloaded page gets another neighbour whose link opens late, or it has no layout for a moment,
+    the receipt's deadline falls into that gap and counts as a try, and the receipt then no longer waits. If the link
+    opened about 2 s after the reload the message was delivered and confirmed. Browser, `hop`, an old or another link open,
+    links 11 s late, reload about 1.6 s after sending, one run each: here (020ad786f) 9 messages waited, none arrived after
+    the reload and none was confirmed; on `main` (5c87bf5fb) none of 6 waited, 4 were `failed` at once and 2 confirmed
+    falsely, so the closed neighbour got none on either side. That `main` also loses a stored waiting message after a
+    reload is shown by simulation only (56 cases per side, same arrivals; 2f79a9f5a against 19f660b28);
+  - once every other neighbour has confirmed, a `hop` or `subtree` retry sends nothing again. The late neighbour then gets
+    one copy, and if that copy or its answer is lost, the message ends `receipt-exhausted`. While another neighbour still
+    owes its answer, or a new layout added one, a retry may repeat copies;
+  - at most 128 copies wait for one neighbour; the page's own sends can exceed that by up to 20, because each is counted
+    only when its copies first run. A later one leaves the neighbour out: `hop` and `subtree` end `receipt-exhausted`,
+    `receiver` sends it again and can still reach it. With no link open at all, a stored or receipted message past the
+    128 copies is kept too, as on `main`, and sent when the link opens. With only a link of an earlier layout open it is
+    answered `unroutable` (simulated: 17 of 145; `main` refuses all 145).
+- A `local-checkpoint` message waits for the neighbours the page has, also when the layout has no place for one member
+  yet. A `local-outbox` one is planned again when a layout places that member.
+- The app gets each message once; a second copy can cross the link and is dropped there.
+- With no neighbour's link open, `rtc-with-ws-fallback` hands the message to the server at once, as before. Over `rtc` the
+  page keeps it for every neighbour of its layout, also while a link of an earlier layout is open; past the 128 copies
+  see above. With no link open at
+  all, a stored or receipted message sent in the first 7.5 s after a layout change is kept for the neighbours of the
+  replaced layout too, as on `main`; one sent later, or a volatile one without a receipt, is not. Before, a volatile
+  message without a receipt failed at once, and with a link of an earlier layout open every message did; with no link at
+  all a stored or receipted one was kept already. In a browser run a page whose only new neighbour was still opening sent one, the link opened 2.5 s later,
+  and all 14 other pages missed it. The sender is now told `queued` and no longer `unroutable`. A page without a layout, or
+  whose layout gives it no neighbour, still answers `unroutable`, and so does a volatile message without a receipt past
+  the 128 copies. A volatile message without a receipt stays with the neighbours of the layout it was planned over.
+- A CRDT document with `rtc-with-ws-fallback` tried the server only after RTC had failed. It now also does so while its RTC
+  message waits for a first neighbour.
+- With `rtc-with-ws-fallback` three attempts that find a link closed hand a receipted message to the server (D56), and
+  every waiting copy counts as one each 4 s: with three or more such neighbours that is after about 4 s, not 8.
+- The server then sends the message to all members, one server message for each unconfirmed one; those that have it drop it
+  by its id. That a late neighbour causes this is new for `hop` and `subtree`. A copy the server took over holds up no
+  later one. A stored message without a receipt that a reload resumed goes to the server too, after about 12 s.
+- What is left:
+  - if the link never opens, a message without a receipt is lost at that neighbour, and nothing reports it. Only when no
+    neighbour's link opened does the sender's handle end `expired`; after a first copy left it stays `transport-accepted`;
+  - `hop` can still be confirmed without a neighbour whose link was open, whose copy left at once and that never answered,
+    as before this change (D1118), also when the page is reloaded meanwhile;
+  - around a layout change a `hop`, `subtree` or `receiver` message can still be confirmed although a page lacks it
+    (figures below), as on `main`: the page changed its place in the tree and no hop had a copy for it, or it got the
+    copy and dropped it because a newer message of an ordered stream was there first. New here: with only a link of an
+    earlier layout open `main` refused the message; now it is kept and can be confirmed while pages of the new branch
+    lack it (browser: 1 of 14 `subtree` messages, links held shut for 11 s);
+  - a waiting receipted message whose neighbours a new layout replaces by others whose links are closed too can reach
+    nobody. It ends `receipt-exhausted` after about 8 to 10 s: in the browser 8 of 11 (020ad786f, links held shut for
+    28 s; a ninth failed for a reason not found), simulated 60 of 60, and on `main` the same 60;
+  - a `receiver` message in a stream that promises no order can reach fewer pages than on `main` when the layout changes
+    while it waits: 3 messages, 4 deliveries, in 500 simulated histories with very slow links. The opposite happens too,
+    and the sender is told;
+  - a `hop` or `subtree` receipt can be stricter than needed, also when a layout gives the page a neighbour and a later one
+    takes it away again: simulated, 43 messages that every page had stayed unconfirmed here, and `main` confirmed them.
+    In the browser (28537b439, `hop`, one run with a new layout forced about 1 s after sending, one of its links open and
+    the others shut for 6 to 8 s) 8 of 9 such messages ended `failed` after 8.0 to 8.4 s though all 14 pages had them: a page can
+    get the message from another page first, and the sender still waits for its answer. In the 4 whose links stayed
+    shut `failed` was right, and none of the 13 was confirmed too early;
+  - what `main` delivered by accident: a `hop` or `subtree` message could reach a page behind one that had left or moved,
+    because a retry forced by another gap went over the new layout; it no longer does (simulated).
+- Why `hop` needed its own rule: its retry replaces the neighbours it expects by those it sends to. It would have
+  confirmed the message without the neighbour whose copy still waited, and that would have ended the copy.
+- Simulated, one neighbour silent, 2,448 cells for each receipt (how its link stood, reload, crash or takeover, storage,
+  retry): `main` confirmed `hop` falsely in 2,025 and `subtree` in 1,384, now in none of these
+  cells; `receiver` in none on either side. After a timeout or
+  a reported gap no hop that had confirmed got a second copy, except for `subtree` where the link closed just after the
+  planning: 400, on `main` 588. With only a link outside the layout open, `main` refused all 612 sends over `rtc`; now the
+  522 that could be counted are kept, and none of these is confirmed falsely.
+- Simulated, 250 random histories of up to two layout changes with links that open late, close and open again, da44e04b6
+  against `main` (19f660b28). A page of the room got a message 2,244 times that it missed on `main`, and 60 times the
+  reverse. 55 of the 60 are newest-value messages, each with a newer one received. The other 5, in 3 histories, are of an
+  ordered stream and were overtaken by a newer one. No app got a message twice.
+  - Confirmed while a page lacked the message: `subtree` 3 of 277 confirmed, on `main` 139 of 285; one of the 3 `main` had
+    refused to send, and one was overtaken in an ordered stream. `receiver` 2 of 287 and 2 of 239, the same two messages,
+    each overtaken in an ordered stream. `hop` without a neighbour its receipt counted: 3 of 302 and 5 of 314; here two
+    were overtaken at that neighbour and one came later, on `main` all came later. `hop` without a neighbour of the layout
+    it was sent in that never got it, those overtaken left out: 1 here, taken away by the new layout, and 151 on `main`.
+  - Pairs that reached a page in the wrong order in a stream that promises none: 193, on `main` 234. Of the 193, `main`
+    had lost one of the two in 133, had the same order in 57 and the right one in 3.
+- Evidence before the change: in 28 stored runs of the 15-player recipe with one stopped API process, 16 of 91 late links
+  had the sender as parent; 13 updates fell into their opening and 3 missed the neighbour, in 3 runs.
+- Database writes outside AppInbox: none.
+- Code: `rtc-origin-dispatch-planner.ts`, `rtc-late-child-copies.ts`, `rtc-child-copy-order.ts`,
+  `rtc-own-late-children.ts`, `rtc-repair-planner.ts`, `resolve-rtc-unplaced-audience-hold.ts`; `read-al-outbound-receipt-deadline.ts` and
+  `read-al-outbound-waiting-attempt.ts` for the receipt that has not begun.
+- Tests: `rtc-origin-no-open-neighbour.test.ts`, `rtc-origin-late-neighbour-delivery.test.ts`,
+  `rtc-origin-late-neighbour-next-page.test.ts`, `rtc-late-neighbour-device-clock.test.ts`,
+  `rtc-silent-neighbour-delivery.test.ts`, `rtc-own-late-children.test.ts`, `rtc-held-child-copies.test.ts`,
+  `browser-message-congestion.test.ts`, `browser-message-resumed-late-neighbour.test.ts`.
+- Existing tests whose expectation changed, because a message that was refused is now kept or its closed neighbour is now
+  counted: `rtc-outbound-overlay-readiness.test.ts`, `compute-rtc-origin-hop-acceptance.test.ts` and
+  `browser-message-rtc-hop-acceptance.test.ts`. `create-rallar-crdt-message-transport.test.ts` gained the case of the
+  CRDT document, and `rtc-origin-late-neighbour-delivery.test.ts`, new here, states the ends given above.
 
 ### D1326
 
@@ -15735,8 +15865,14 @@ Card G, a dead tab's message, asked on its own after the six:
   - Those two moments do not look like updates held back: nearly the whole room was silent both ways, and none ended with
     a burst of older updates. In both, a page closed its tab within a second of the start. Three large moments before have
     the same shape and such a closing too. Five moments picked for their size do not prove that this is all of it. In the
-    code and in a run of the page's receive path, a kept update holds no later one back while it waits. Ten more pairs
-    are running.
+    code and in a run of the page's receive path, a kept update holds no later one back while it waits.
+  - Ten more pairs (5bd75a60b against `main` at 042afdeac), by a rule written before them: no harm is shown, and a small
+    rise is not excluded. Moments with a silence over 2.5 s: 32 after, 26 before (1.23 times, p = 0.156, the range
+    reaches up to 1.97; harm was set at 1.25 times with p at most 0.05). Such silences: 0.21 % after, 0.24 % before.
+    Updates missed: 3.14 and 3.21 %. The case this decision repairs cost 21 deliveries before and none after. All 20
+    pairs together have 69 and 54 moments, p = 0.026, which includes the ten that raised the question.
+  - In 111 of the 123 moments, before and after alike, a page closed its tab within 3 s of the start; by chance it would
+    be a bit over a quarter. `plans/backlog.md` has the figures.
 - Known and left:
   - A frame past the bounds, one that expires first and one that states no expiry is not passed on; under `hop` or
     `subtree` it is not shown either.
