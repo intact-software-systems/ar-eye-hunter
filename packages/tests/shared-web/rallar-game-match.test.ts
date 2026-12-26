@@ -4,6 +4,7 @@ import { createGameRoomStateFixture } from './rallar-game-room-state-fixture.ts'
 
 import type { RallarSubscriptionScope } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type {
+    RallarDirectorIntentLifetime,
     RallarDirectorRelayClaim,
     RallarDirectorRelayConfig,
     RallarDirectorRelayHandle,
@@ -1233,7 +1234,7 @@ interface FakeRallarHandlers {
 interface FakeRelayPorts {
     readonly relay: {
         status(): RallarDirectorStatus;
-        sendIntent<T>(intent: T, claim?: RallarDirectorRelayClaim): Promise<RallarDirectorRelaySendResult>;
+        sendIntent<T>(intent: T, lifetime?: RallarDirectorIntentLifetime | RallarDirectorRelayClaim): Promise<RallarDirectorRelaySendResult>;
         sendOutput<T>(output: T): Promise<RallarDirectorRelaySendResult>;
         sendHeartbeat(): Promise<RallarDirectorRelaySendResult>;
         sendSnapshot<T>(snapshot?: T): Promise<RallarDirectorRelaySendResult>;
@@ -1407,7 +1408,7 @@ function createFakeRallarState(options: FakeRallarOptions): FakeRallarState {
 function createFakeRelayPorts(state: FakeRallarState): FakeRelayPorts {
     const relay = {
         status: () => state.directorStatus,
-        sendIntent: vi.fn(async <T>(_intent: T, _claim?: RallarDirectorRelayClaim) => ({ status: 'sent' as const })),
+        sendIntent: vi.fn(async <T>(_intent: T, _lifetime?: RallarDirectorIntentLifetime | RallarDirectorRelayClaim) => ({ status: 'sent' as const })),
         sendOutput: vi.fn(async <T>(_output: T) => ({ status: 'sent' as const })),
         sendHeartbeat: vi.fn(async () => ({ status: 'sent' as const })),
         sendSnapshot: vi.fn(async <T>(_snapshot?: T) => ({ status: 'sent' as const })),

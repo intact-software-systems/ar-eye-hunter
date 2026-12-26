@@ -86,6 +86,9 @@ resource until then, so keep it to the few seconds the director needs to
 decide, not the 30 s command default. The relay waits for the director's
 confirmation no longer than the claim lives.
 
+An intent that is worthless after a short time names its lifetime alone
+(`{ ttlMs }`): it claims nothing and is not repeated once that time is over.
+
 Director relay is for low-rate authority messages. Use
 `rallar.realtime.room<T>(...)` for high-rate input/snapshot traffic.
 

@@ -196,6 +196,7 @@ const PUBLIC_SURFACES: readonly PublicSurfaceSnapshot[] = [
                 'RallarDiagnosticsPorts',
                 'RallarDiagnosticsPortsInput',
                 'RallarDirectorAppointOptions',
+                'RallarDirectorIntentLifetime',
                 'RallarDirectorOutputOptions',
                 'RallarDirectorRelayClaim',
                 'RallarDirectorRelayConfig',
