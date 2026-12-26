@@ -15,6 +15,8 @@ import type { VirtualClock } from './virtual-clock.ts';
 
 /** What a path between two programs of one machine takes, in one direction. */
 const LOOPBACK_MS = 0.1;
+/** A link is named by its two connections, as `p1/3>p2/7`: the pages without them. */
+const CONNECTION_NUMBERS = /\/\d+/g;
 
 /**
  * As the trial's stream relay names them: each connection has two links of its own, and every link of a direction
@@ -61,6 +63,7 @@ export class SimulatedNetwork {
     private readonly streamLinks = createLinks('stream');
     private readonly streams = new Set<HeldStream>();
     private tcpConnectionCount = 0;
+    private readonly cutWays = new Set<string>();
     private isStalled = false;
     private isImpaired = false;
     /** Raised by each stall: a datagram under way then is lost. */
@@ -72,7 +75,7 @@ export class SimulatedNetwork {
     }
 
     getIsImpaired(): boolean {
-        return this.isImpaired;
+        return this.isImpaired || this.cutWays.size > 0;
     }
 
     startCondition(name: AlmSevereConditionName, seed: number, longestMs: number): void {
@@ -108,8 +111,15 @@ export class SimulatedNetwork {
         this.streams.forEach((held) => held.resume());
     }
 
+    /** Every datagram between two pages is lost until the cut stops, those of a new connection too. */
+    cutPages(left: string, right: string): { readonly stop: () => void; } {
+        const ways = [`${left}>${right}`, `${right}>${left}`];
+        ways.forEach((way) => this.cutWays.add(way));
+        return { stop: () => ways.forEach((way) => this.cutWays.delete(way)) };
+    }
+
     sendDatagram({ linkName, sizeBytes, arrive }: SimulatedDatagram): void {
-        if (this.isStalled) {
+        if (this.isStalled || this.cutWays.has(linkName.replace(CONNECTION_NUMBERS, ''))) {
             return;
         }
         if (!this.isImpaired) {

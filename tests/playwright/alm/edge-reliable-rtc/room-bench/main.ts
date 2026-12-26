@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
 import type { AlmSevereConditionName } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
-import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
+import { resolveEdgeTrialArm } from '../run/resolve-edge-trial-arm.ts';
 import { runRoomBench } from './run-room-bench.ts';
 
 /** One run in this process. The options and their defaults are those of the browser runs, `../run/main.ts`. */
@@ -28,6 +29,12 @@ const { values } = parseArgs({
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
         senders: { type: 'string', default: 'every-page' },
+        /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
+        fault: { type: 'string' },
+        'close-choice': { type: 'string', default: 'dead-end' },
+        'close-after': { type: 'string', default: '15' },
+        'close-for': { type: 'string', default: '60' },
+        probe: { type: 'string', default: '100' },
         /** What a browser needs for a connection beside the network; the defaults were tuned on the browser runs. */
         'description-ms': { type: 'string', default: '2' },
         'handshake-ms': { type: 'string', default: '300' },
@@ -41,9 +48,17 @@ const { senders } = values;
 if (senders !== 'every-page' && senders !== 'first-page') {
     throw new Error(`--senders is every-page or first-page, and not ${senders}`);
 }
+const arm = resolveEdgeTrialArm('--arm', values.arm);
 await mkdir(values.out, { recursive: true });
 const { run, cost } = await runRoomBench({
-    arm: values.arm as EdgeTrialArm,
+    arm,
+    closedLink: values.fault === undefined ? undefined : toClosedLinkPlan({
+        fault: values.fault,
+        choice: values['close-choice'],
+        closeAfterSeconds: values['close-after'],
+        closeForSeconds: values['close-for'],
+        probeIntervalMs: values.probe
+    }),
     condition: values.condition as AlmSevereConditionName,
     seed: 1_000 + Number(values.round),
     pageCount: Number(values.pages),
@@ -69,8 +84,13 @@ const { run, cost } = await runRoomBench({
     tabCloseMs: Number(values['tab-close-ms']),
     bundleDirectory: join(values.out, `server-${process.pid}`)
 });
-const cell = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${values.arm}`;
-const name = senders === 'first-page' ? `${cell}-one-sender` : cell;
+const cell = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${arm}`;
+const name = [
+    cell,
+    ...(senders === 'first-page' ? ['one-sender'] : []),
+    ...(values.fault === undefined ? [] : [values.fault])
+]
+    .join('-');
 await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
 console.log(name, JSON.stringify(computeEdgeTrialFigures(run)), JSON.stringify(cost));
 // The server's workers would run on for ever.

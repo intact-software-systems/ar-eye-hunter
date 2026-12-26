@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { computeClosedLinkFigures } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/closed-link/compute-closed-link-figures.ts';
 import { computeEdgeTrialFigures } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/run/compute-edge-trial-figures.ts';
 import type { EdgeTrialRun } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
 
@@ -70,6 +71,26 @@ describe('the room bench', () => {
         expect(await readdir(join(directory, 'today'))).not.toContain(file);
         const run = JSON.parse(await readFile(join(out, file), 'utf8')) as EdgeTrialRun;
         expect(run.participants.filter(({ sends }) => sends.length > 0).map(({ name }) => name)).toEqual(['p1']);
+    }, 60_000);
+
+    it('refuses a way that it does not know, and runs none under its name', async () => {
+        await expect(startBench(['--seconds', '2', '--out', join(directory, 'refused-way'), '--arm', 'today-fallbak']))
+            .rejects.toThrow('--arm is one of today, today-fallback, ends-only, ends-and-cache, and not today-fallbak');
+    }, 60_000);
+
+    it.each(['closed', 'silent'] as const)('keeps one link %s for a time, and the room delivers around it', async (fault) => {
+        const run = await runBench(directory, fault, [
+            ...['--fault', fault, '--close-choice', 'busiest', '--close-after', '6', '--close-for', '12', '--churn', '0'],
+            ...['--seconds', '24', '--probe', '200']
+        ]);
+
+        const { probe, whileClosed, framesReceivedOverClosedLink, usableAgainAfterMs } = computeClosedLinkFigures(run)!;
+        expect(run.closedLink!.releasedAtMs - run.closedLink!.closedAtMs).toBe(12_000);
+        expect(framesReceivedOverClosedLink).toBe(0);
+        expect(whileClosed).toMatchObject({ missed: 0 });
+        expect(whileClosed.pairs).toBeGreaterThan(20);
+        expect(probe.sent).toBeGreaterThan(50);
+        expect(usableAgainAfterMs).toBeDefined();
     }, 60_000);
 
     it('refuses senders that it does not know', async () => {

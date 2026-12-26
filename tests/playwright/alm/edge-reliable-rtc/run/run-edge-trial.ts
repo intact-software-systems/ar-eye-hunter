@@ -8,7 +8,13 @@ import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conform
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { runClosedLink, type ClosedLinkPlan, type ClosedLinkRecord } from '../closed-link/run-closed-link.ts';
+import {
+    runClosedLink,
+    type ClosedLinkPage,
+    type ClosedLinkPlan,
+    type ClosedLinkRecord
+} from '../closed-link/run-closed-link.ts';
+import { UdpLinkCut } from '../closed-link/udp-link-cut.ts';
 import {
     EDGE_TRIAL_GLOBAL,
     EDGE_TRIAL_PAGE_PORT,
@@ -238,8 +244,17 @@ class EdgeTrialRoom {
         return plan && await runClosedLink({
             plan,
             startedAtMs,
-            readPage: (sessionId) => this.readPage(sessionId),
+            nowMs: () => Date.now(),
+            waitUntil: async (atMs) => await delay(atMs - Date.now()),
+            getPage: (sessionId) => toClosedLinkPage(this.readPage(sessionId)),
             readLayout: async () => await evaluateTrialPage(this.present[0]!.page, 'readLayout'),
+            prepareCut: async ({ from, to }) => {
+                const cut = new UdpLinkCut(await evaluateTrialPage(this.readPage(from), 'readLinkPorts', to));
+                return async () => {
+                    await cut.start();
+                    return cut;
+                };
+            },
             keepPresent: (sessionIds) => this.keptSessionIds = sessionIds
         });
     }
@@ -380,6 +395,16 @@ class EdgeTrialRoom {
             await delay(250);
         }
     }
+}
+
+function toClosedLinkPage(page: Page): ClosedLinkPage {
+    return {
+        holdLink: async (peerId) => await evaluateTrialPage(page, 'holdLink', peerId),
+        disconnectLink: async (peerId) => await evaluateTrialPage(page, 'disconnectLink', peerId),
+        releaseLink: async (peerId) => await evaluateTrialPage(page, 'releaseLink', peerId),
+        startProbe: async (input) => await evaluateTrialPage(page, 'startProbe', input),
+        stopProbe: async () => await evaluateTrialPage(page, 'stopProbe')
+    };
 }
 
 function readHostCpuTimes(): { readonly busy: number; readonly total: number; } {

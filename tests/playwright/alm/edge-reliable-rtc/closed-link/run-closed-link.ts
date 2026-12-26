@@ -1,6 +1,4 @@
-import type { Page } from '@playwright/test';
-
-import { evaluateTrialPage } from '../run/evaluate-trial-page.ts';
+import type { EdgeTrialPage } from '../edge-trial-contract.ts';
 import {
     selectLinkToClose,
     selectProbePair,
@@ -9,7 +7,6 @@ import {
     type EdgeTrialLinkChoice,
     type EdgeTrialPair
 } from './narrow-send-path.ts';
-import { UdpLinkCut } from './udp-link-cut.ts';
 
 /** The probe runs this long over the open link first, so its losses can be told from those of a closed one. */
 const PROBE_LEAD_MS = 5_000;
@@ -32,41 +29,75 @@ export interface ClosedLinkRecord {
     readonly releasedAtMs: number;
 }
 
+/** The plan as both commands take it from their options; times in seconds but the probe's. */
+export function toClosedLinkPlan(options: {
+    readonly fault: string;
+    readonly choice: string;
+    readonly closeAfterSeconds: string;
+    readonly closeForSeconds: string;
+    readonly probeIntervalMs: string;
+}): ClosedLinkPlan {
+    const { fault, choice } = options;
+    if ((fault !== 'closed' && fault !== 'silent') || (choice !== 'dead-end' && choice !== 'busiest')) {
+        throw new Error(`A link is closed or silent, and chosen as dead-end or busiest, and not ${fault}, ${choice}`);
+    }
+    return {
+        fault,
+        choice,
+        closeAfterMs: Number(options.closeAfterSeconds) * 1_000,
+        holdMs: Number(options.closeForSeconds) * 1_000,
+        probeIntervalMs: Number(options.probeIntervalMs)
+    };
+}
+
+/** One page of the room, in a browser or on the bench. */
+export interface ClosedLinkPage {
+    readonly holdLink: (peerId: string) => void | Promise<void>;
+    readonly disconnectLink: (peerId: string) => void | Promise<void>;
+    readonly releaseLink: (peerId: string) => Promise<void>;
+    readonly startProbe: (input: Parameters<EdgeTrialPage['startProbe']>[0]) => void | Promise<void>;
+    readonly stopProbe: () => void | Promise<void>;
+}
+
+/** Drops every packet between two pages, whom nobody tells. */
+export interface SilentLinkCut {
+    stop(): void | Promise<void>;
+}
+
 export interface RunClosedLinkInput {
     readonly plan: ClosedLinkPlan;
     readonly startedAtMs: number;
-    readonly readPage: (sessionId: string) => Page;
+    readonly nowMs: () => number;
+    readonly waitUntil: (atMs: number) => Promise<void>;
+    readonly getPage: (sessionId: string) => ClosedLinkPage;
     readonly readLayout: () => Promise<EdgeTrialLayout>;
+    /** Prepares the cut while the link is still open, and answers what starts it. */
+    readonly prepareCut: (link: EdgeTrialPair) => Promise<() => Promise<SilentLinkCut>>;
     /** The sessions that must stay in the room for the record to mean anything. */
     readonly keepPresent: (sessionIds: readonly string[]) => void;
 }
 
 /** Closes one link of the room's layout for a time, and sends the probe along a path that used it. */
 export async function runClosedLink(input: RunClosedLinkInput): Promise<ClosedLinkRecord> {
-    const { plan, readPage } = input;
+    const { plan, getPage, nowMs, waitUntil } = input;
     await waitUntil(input.startedAtMs + plan.closeAfterMs - PROBE_LEAD_MS);
     const { effect, probePair } = await startProbeOverSettledLink(input);
     const [left, right] = effect.link;
-    const cut = plan.fault === 'silent'
-        ? new UdpLinkCut(await evaluateTrialPage(readPage(left), 'readLinkPorts', right))
-        : undefined;
-    await Promise.all([
-        evaluateTrialPage(readPage(left), 'holdLink', right),
-        evaluateTrialPage(readPage(right), 'holdLink', left)
-    ]);
-    const closedAtMs = Date.now();
+    const startCut = plan.fault === 'silent' ? await input.prepareCut({ from: left, to: right }) : undefined;
+    await Promise.all([getPage(left).holdLink(right), getPage(right).holdLink(left)]);
+    const closedAtMs = nowMs();
+    const cut = await startCut?.();
     try {
-        await (cut === undefined ? evaluateTrialPage(readPage(left), 'disconnectLink', right) : cut.start());
+        if (cut === undefined) {
+            await getPage(left).disconnectLink(right);
+        }
         await waitUntil(closedAtMs + plan.holdMs);
     }
     finally {
         await cut?.stop();
     }
-    const releasedAtMs = Date.now();
-    await Promise.all([
-        evaluateTrialPage(readPage(left), 'releaseLink', right),
-        evaluateTrialPage(readPage(right), 'releaseLink', left)
-    ]);
+    const releasedAtMs = nowMs();
+    await Promise.all([getPage(left).releaseLink(right), getPage(right).releaseLink(left)]);
     return { effect, probePair, closedAtMs, releasedAtMs };
 }
 
@@ -74,7 +105,7 @@ export async function runClosedLink(input: RunClosedLinkInput): Promise<ClosedLi
 async function startProbeOverSettledLink(
     input: RunClosedLinkInput
 ): Promise<Pick<ClosedLinkRecord, 'effect' | 'probePair'>> {
-    const { plan, readPage, readLayout, keepPresent } = input;
+    const { plan, getPage, readLayout, keepPresent, nowMs, waitUntil } = input;
     for (;;) {
         const layout = await readLayout();
         const effect = selectLinkToClose(layout, plan.choice);
@@ -83,21 +114,14 @@ async function startProbeOverSettledLink(
         }
         const probePair = selectProbePair(effect, plan.choice);
         keepPresent([...effect.link, probePair.from, probePair.to]);
-        const probePage = readPage(probePair.from);
+        const probePage = getPage(probePair.from);
         if (plan.probeIntervalMs > 0) {
-            await evaluateTrialPage(probePage, 'startProbe', {
-                toSessionId: probePair.to,
-                intervalMs: plan.probeIntervalMs
-            });
+            await probePage.startProbe({ toSessionId: probePair.to, intervalMs: plan.probeIntervalMs });
         }
-        await waitUntil(Date.now() + PROBE_LEAD_MS);
+        await waitUntil(nowMs() + PROBE_LEAD_MS);
         if (JSON.stringify(await readLayout()) === JSON.stringify(layout)) {
             return { effect, probePair };
         }
-        await evaluateTrialPage(probePage, 'stopProbe');
+        await probePage.stopProbe();
     }
-}
-
-async function waitUntil(atMs: number): Promise<void> {
-    await new Promise((settle) => setTimeout(settle, Math.max(0, atMs - Date.now())));
 }

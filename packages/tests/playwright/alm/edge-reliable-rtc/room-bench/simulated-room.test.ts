@@ -28,6 +28,7 @@ const INPUT: RoomBenchInput = {
     meshMinSize: 16,
     degreeLimit: 5,
     senders: 'every-page',
+    closedLink: undefined,
     peerTimes: { descriptionMs: 1, handshakeMs: 5, remoteCloseMs: 3 },
     tabCloseMs: 300,
     bundleDirectory: ''

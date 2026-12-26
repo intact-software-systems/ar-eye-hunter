@@ -1,6 +1,8 @@
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import { runClosedLink, type ClosedLinkRecord } from '../closed-link/run-closed-link.ts';
+import type { EdgeTrialPage } from '../edge-trial-contract.ts';
 import { runEdgeTrialChurn } from '../run/run-edge-trial-churn.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun, EdgeTrialRunInput } from '../run/run-edge-trial.ts';
 import { SimulatedNetwork } from './simulated-network.ts';
@@ -22,6 +24,8 @@ const ROOM_READY_TIMEOUT_MS = 120_000;
 const LINKS_OPEN_MS = 5_000;
 const CONDITION_MARGIN_MS = 60_000;
 const JOIN_WAVE = 5;
+/** A closing that ends with the sending may still have a last step to take. */
+const CLOSED_LINK_MARGIN_MS = 1_000;
 const ROOM_ID = 'trial';
 
 export interface RoomBenchInput extends
@@ -29,7 +33,6 @@ export interface RoomBenchInput extends
         EdgeTrialRunInput,
         | 'apiLogPath'
         | 'chromiumPath'
-        | 'closedLink'
         | 'port'
         | 'profilePathPrefix'
         | 'lossShare'
@@ -100,6 +103,8 @@ export class SimulatedRoom {
     private readonly failedJoins: string[] = [];
     private present: PresentPlayer[] = [];
     private opened = 0;
+    /** Sessions that no churn closes. */
+    private keptSessionIds: readonly string[] = [];
     private peakMemoryBytes = 0;
 
     constructor(
@@ -128,8 +133,14 @@ export class SimulatedRoom {
         const startedAtMs = this.clock.nowMs();
         this.present = this.present.map((player) => ({ ...player, measuredFromMs: startedAtMs }));
         this.present.forEach((player) => this.startSending(player));
+        // Beside the churn, which moves the clock for both.
+        const closing = this.closeLink(startedAtMs);
         await this.churnUntil(startedAtMs + durationMs);
+        const closedLink = await this.clock.runUntilSettled(closing, CLOSED_LINK_MARGIN_MS);
         this.present.forEach(({ simulated }) => simulated.page.stopSending());
+        if (closedLink !== undefined) {
+            this.getPage(closedLink.probePair.from).stopProbe();
+        }
         const stoppedAtMs = this.clock.nowMs();
         await this.runUntil(stoppedAtMs + drainMs);
         this.present.forEach((player) =>
@@ -141,7 +152,6 @@ export class SimulatedRoom {
                     ...this.input,
                     apiLogPath: '',
                     chromiumPath: undefined,
-                    closedLink: undefined,
                     port: 0,
                     profilePathPrefix: undefined,
                     lossShare: 0,
@@ -153,7 +163,7 @@ export class SimulatedRoom {
                 failedJoins: this.failedJoins,
                 network: { condition, stalls: [], stretches: [], bypassIssues: [] },
                 hostBusyShare: 0,
-                closedLink: undefined
+                closedLink
             },
             cost: {
                 formingMs: runningFromMs - formingFromMs,
@@ -195,10 +205,37 @@ export class SimulatedRoom {
             nowMs: () => this.clock.nowMs(),
             waitUntil: async (atMs) => await this.runUntil(atMs),
             // Any but the first, whose player owns the room.
-            getLeavers: () => this.present.slice(1),
+            getLeavers: () => this.present.slice(1).filter(({ sessionId }) => !this.keptSessionIds.includes(sessionId)),
             leave: async (player) => this.leave(player),
             join: async () => await this.joinRunningRoom()
         });
+    }
+
+    private async closeLink(startedAtMs: number): Promise<ClosedLinkRecord | undefined> {
+        const plan = this.input.closedLink;
+        return plan && await runClosedLink({
+            plan,
+            startedAtMs,
+            nowMs: () => this.clock.nowMs(),
+            waitUntil: async (atMs) => {
+                await new Promise<void>((resolve) => this.clock.schedule(atMs - this.clock.nowMs(), resolve));
+            },
+            getPage: (sessionId) => this.getPage(sessionId),
+            readLayout: async () => this.present[0]!.simulated.page.readLayout(),
+            prepareCut: async ({ from, to }) => async () =>
+                this.network.cutPages(this.getPlayer(from).name, this.getPlayer(to).name),
+            keepPresent: (sessionIds) => {
+                this.keptSessionIds = sessionIds;
+            }
+        });
+    }
+
+    private getPlayer(sessionId: string): PresentPlayer {
+        return this.present.find((player) => player.sessionId === sessionId)!;
+    }
+
+    private getPage(sessionId: string): EdgeTrialPage {
+        return this.getPlayer(sessionId).simulated.page;
     }
 
     private leave(player: PresentPlayer): void {
@@ -254,7 +291,7 @@ export class SimulatedRoom {
             gapWaitMs,
             lossShare: 0,
             cacheForgetShare: 0,
-            observesLinks: false,
+            observesLinks: this.input.closedLink !== undefined,
             apiBaseUrl: SIMULATED_API_ORIGIN,
             pageName: name,
             roomId: ROOM_ID,

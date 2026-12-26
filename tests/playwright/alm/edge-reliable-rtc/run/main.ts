@@ -4,10 +4,10 @@ import { parseArgs } from 'node:util';
 
 import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 
-import type { ClosedLinkPlan } from '../closed-link/run-closed-link.ts';
-import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import { bundleEdgeTrialPage } from './bundle-edge-trial-page.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
+import { resolveEdgeTrialArm } from './resolve-edge-trial-arm.ts';
 import { runEdgeTrial } from './run-edge-trial.ts';
 
 const { values } = parseArgs({
@@ -46,20 +46,20 @@ const { values } = parseArgs({
     }
 });
 
-const closedLink = values.fault === undefined ? undefined : {
-    fault: values.fault as ClosedLinkPlan['fault'],
-    choice: values['close-choice'] as ClosedLinkPlan['choice'],
-    closeAfterMs: Number(values['close-after']) * 1_000,
-    holdMs: Number(values['close-for']) * 1_000,
-    probeIntervalMs: Number(values.probe)
-};
+const closedLink = values.fault === undefined ? undefined : toClosedLinkPlan({
+    fault: values.fault,
+    choice: values['close-choice'],
+    closeAfterSeconds: values['close-after'],
+    closeForSeconds: values['close-for'],
+    probeIntervalMs: values.probe
+});
 const script = await bundleEdgeTrialPage();
 await mkdir(values.out, { recursive: true });
 if (values.profile) {
     // The profiles name functions by their line in this file.
     await writeFile(join(values.out, 'page.js'), script);
 }
-const arms = values.arms.split(',') as EdgeTrialArm[];
+const arms = values.arms.split(',').map((name) => resolveEdgeTrialArm('--arms', name));
 const firstRound = Number(values['first-round']);
 for (let round = firstRound; round < firstRound + Number(values.rounds); round += 1) {
     // The order turns from round to round, so no arm always runs first.
