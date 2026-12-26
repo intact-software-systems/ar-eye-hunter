@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 201 marked points were 100 with a recorded run, 10 with a run not recorded and 91 read only. A point
+behind it. On 2026-12-25 the 202 marked points were 101 with a recorded run, 10 with a run not recorded and 91 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1419,6 +1419,9 @@ fault that was only read before building its repair.
   tells the player that the shot does not count. The 6.2 to 7.0 s seen on 2026-12-23 did not come back. No repair for
   now: low harm.
   [run: local runs of 2026-12-24 on `main` fb181d562, two Chromium players, in-memory API; the logs are not on GitHub]
+- AR Eye Hunter can show the arena its player just left again until the next connection, when the platform reports its
+  rooms between Leave without a connection and the page's change to "rejoining" (`rooms.onChange` in
+  `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser. [run: #1406; forced in a test, not in a browser]
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
   `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty. [run: #1331]

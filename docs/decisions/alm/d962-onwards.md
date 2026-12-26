@@ -16273,11 +16273,8 @@ Card G, a dead tab's message, asked on its own after the six:
   the elimination took the elimination back, and the player was then eliminated a second time.
 - Decision: An older pose that arrives late takes neither an elimination, nor the return from it, nor a pickup back. A
   player whose page missed the news of an elimination hears of it with the next snapshot, within about a second.
-- As built: While the director's page holds a player as eliminated, a pose with fewer eliminations than the page holds is
-  the older one, and the held state stays; the position and the score still follow the pose. Once the player
-  has returned, such a pose is dropped whole, and so is one that still names the end of that wait: their position is
-  where the player was before the return. While a player's page is open it only counts eliminations up, and the return
-  is dated with the end of the wait, so both tell the order without comparing two pages' clocks.
+- As built: While the director's page holds a player as eliminated, an older pose leaves the held state as it is. Once
+  the player has returned, a pose from before the return is dropped whole.
 - Why the return too: before, late poses undid the elimination, so it did not come to a return. With the elimination
   kept, poses from the wait would have eliminated the player again for as long as they were on their way, and each time
   they returned anew.
@@ -16285,10 +16282,9 @@ Card G, a dead tab's message, asked on its own after the six:
   for its turn was thrown away as soon as a pose had changed the arena, so a player could hear of an elimination only
   together with the return. Now the arena held at that moment goes out. It stays back while a page that directs anew
   still asks its players for the room's arena.
-- The answer: a pose with fewer eliminations than the director's page holds shows that its player has not heard of one.
-  The director then sends the arena at once to the players it has a direct connection with, at most once a second for
-  all of them together. With the waiting snapshot alone, 19 of 28 players who had missed both messages were held again
-  only later than 1.5 s after their return.
+- The answer: when a pose shows that its player has not heard of an elimination, the director sends the arena at once to
+  the players it has a direct connection with, at most once a second for all of them together. With the waiting snapshot
+  alone, 19 of 28 players who had missed both messages were held again only later than 1.5 s after their return.
 - The pickup: a snapshot that goes out later can carry what an older pose has just put back. So the held weapon stays
   when it was picked up later than the weapon of the pose and later than the player's last return.
 - The kill: the director's own pose, made just before its kill, put the old count back. A second kill judged before the
@@ -16298,7 +16294,7 @@ Card G, a dead tab's message, asked on its own after the six:
   test. A page that was reloaded numbers its poses from 1, so the director refuses them while it still holds the player,
   as before; the player still returns. The server-run tournament steps its own arena and was never affected.
 - Known limits: a director's page of the old version behaves as before until it is reloaded. A page that misses both the
-  elimination and the return goes on sending the lower count; the director's page keeps the player at the spawn point
+  elimination and the return goes on sending older poses; the director's page keeps the player at the spawn point
   until the answer or the next snapshot reaches that page, and the other pages can show the player at the old place for
   that time. A player without a direct connection gets no answer, only the snapshots of the room. A snapshot from before
   the elimination that reaches the player's page after the news of it can still take the elimination back, as before;
@@ -16354,7 +16350,7 @@ Card G, a dead tab's message, asked on its own after the six:
   unlike people. In duels a guest is out more often than the host because more of the host's shots hit (80 % to
   39 % before, 77 % to 39 % with this rule); this decision does not change that.
 - Known limit: another page can show too much health for up to about a second after an enemy's hit, until the next
-  snapshot reaches it. D1365 is planned for it.
+  snapshot reaches it. [D1365](#d1365) shortens that.
 - Code and tests: `packages/ar-eye-hunter/simulation.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-damage-order.test.ts` and `arena-frame-publication.test.ts`.
 - Database writes outside AppInbox: none.
@@ -16852,3 +16848,64 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; issue #1311.
+
+### D1365
+
+- Date: 2026-12-25
+- Status: In force; decided by the orchestrating session under delegation
+- Other entries: extends [D1358](#d1358) by the enemies' hits; shortens the known limit of [D1362](#d1362)
+- Question: how does another page of AR Eye Hunter learn that an enemy hit a player?
+- Options: with the next arena snapshot, as before; with a message of its own; or with the tick that already carries the
+  shots and judged hits.
+- Decision: with the tick. A message of its own would pass the director's RTC limit in time (D1358).
+- Finding: the page that directs sent no message about an enemy's hit. An unused message kind is removed.
+- As built: `director-combat-tick` has a list `eyeHits`, absent when no enemy hit anybody. The director's page adds a hit
+  once its arena is published with it. A page that gets the tick and the snapshot takes the hit once, whichever comes
+  first, and also when an enemy's and a player's hit share a tick.
+- Measured with four fighting Chromium pages on one overloaded machine (10 to 26 frames a second, drawing switched off),
+  three runs of 125 s each with and without the list, waves up to the fourth, before D1358 was on `main`:
+
+  | From an enemy's hit until another page shows it | Without   | With      |
+  | ----------------------------------------------- | --------- | --------- |
+  | Median                                          | 260 ms    | 221 ms    |
+  | 90 % within                                     | 576 ms    | 377 ms    |
+  | Longest                                         | 1,104 ms  | 667 ms    |
+  | Over 500 ms                                     | 50 of 302 | 14 of 340 |
+
+- The director's sends in the same runs: 12.9 to 13.8 a second without and 13.0 to 14.1 with the list, at most 18 and 17
+  in one second. The unit test of D1358 now collects enemies' hits as well and stays within the limit.
+- Limits: the times are longer than on a computer that is not overloaded; only the comparison holds. Some hits were not
+  seen before a later one took their place, 43 without and 29 with the list. Later waves were not run in a browser. Pages
+  loaded before this change do not read the list and show the hit with the snapshot, as before.
+- Code and tests: `packages/ar-eye-hunter/simulation.ts` (`stepArenaWorld`, `applyEyeAttackAccepted`),
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts`;
+  `packages/tests/ar-eye-hunter-v1/arena-frame-publication.test.ts` and `arena-combat-tick.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25. The scripts that ran the figures are not in the repository.
+
+### D1367
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: [D1116](#d1116) Q9 (a new or reloaded director's snapshot during a completed match), D1353 (the relay
+  that keeps a copy until a link opens)
+- Question: what does an AR Eye Hunter page do with a director snapshot that arrives after newer events of the same
+  director?
+- Options: take it, as before; refuse every snapshot of an older revision; or refuse one only while the same director
+  page goes on sending.
+- Decision: the third, by the orchestrating session under delegation. The page refuses a snapshot whose revision is lower
+  than the arena it holds, if the director epoch and the sender's page generation are those of the last snapshot it
+  took. After a director change or a reload of the director the first snapshot is taken whatever its revision, because
+  that page may hold an older arena; one behind a completed match is still refused (D1116 Q9).
+- Known limit: the first snapshot after a director change can still show an older arena.
+- Why: a director snapshot that arrives after newer events sets the arena back until the next one, normally within about a
+  second. Snapshots and events are two streams, and the order is kept within each of them only.
+- Evidence: in simulated rooms where a relay's link to a child opened 3.9 to 8 s late, 34 of 150 runs had such a snapshot,
+  27 of them for more than 100 ms and the longest for 740 ms; where it opened after 1 or 3 s, none of 60. How often a link
+  opens that late in played rooms was not measured.
+- Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
+  the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
+- Code: `createDirectorSnapshotAcceptance` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
+- Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
+- Database writes outside AppInbox: none.
