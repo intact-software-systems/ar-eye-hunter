@@ -95,3 +95,16 @@ reasons are likely, and neither says that shedding cannot help:
 - **The ceiling**: an app that sends no `live` at all, with the build of A. No rule that sheds `live` can be expected to beat it.
 - The server's timing log is off in every run from here on, because two busy runs side by side used 83 to 88 % of the machine.
   If a judging run still passes 80 %, runs go on one at a time.
+
+**A second addition, 2026-12-26, after byte counts of the screening and before any run of it.** In one run of A on "too much" over
+`ws`, 49 % of the bytes the weak page handed to its WebSocket were copies it had already handed to the same WebSocket, and 28 %
+of what it received; over `rtc` 16 and 18 %. A WebSocket loses nothing, so such a copy only makes the queue longer. This is the
+"server's second copies" of the baseline's report, on the sender's side too.
+
+- **R**: a `command` and a `notification` wait 10 s for their receipt before they are sent again, not 2 s. The send option for
+  it exists, so R changes no product code. It is the plain form of "timing follows the path" (section 5.3 of the plan): a fixed
+  figure, chosen as the 30 s lifetime over the three tries. It refuses nothing.
+- **R with the best way that refuses** is run too, since each may need the other.
+- R is judged as a way of step 2 and of step 3, with the same measures and thresholds. If R alone reaches what refusing reaches,
+  within 5 points, R is the simpler one and shedding is not needed for that gain.
+- The two runs at a time used 92 % of the machine, so **the judging runs go on one at a time**.
