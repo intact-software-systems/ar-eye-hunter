@@ -691,7 +691,8 @@ its evidence first, and the maintainer's word before it ships.
 **Marks, to be agreed before step 2.** A way beats today only when all of this holds:
 
 1. It misses no pair, gives no application a message twice and tells no wrong outcome, on every network and size where today manages that.
-2. Its 99th percentile and slowest delivery are better than today's, beyond the range that chance explains, on the good and the mobile-like network, and no worse on the poor one.
+2. Its 99th percentile and slowest delivery are better than today's, beyond the range that chance explains, on the good and the mobile-like network, and no worse on the poor one. And on the good network at least 99.9 % of the pairs arrive within 3 s, at every room size: a way that only beats a bad figure does not pass.
+   The maintainer set the limit on 2026-12-26: "After 3 seconds". The share within 1 s is reported beside it and is no mark.
 3. Its busiest page (frames, bytes, and CPU where measured) and the server's traffic are at most a quarter above today's, and any extra only where mark 2 is met. Agreed by the maintainer on 2026-12-26: "Up to a quarter more".
    It read "no worse than today's" before, which almost nothing could meet. Proposed and not agreed: where today's figure is near zero, a fixed allowance of half a server copy a message.
 4. It is chosen over the whole range. If different ways win at different sizes, that is reported as it is, with the cost of keeping two.
