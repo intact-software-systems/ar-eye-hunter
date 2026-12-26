@@ -124,11 +124,12 @@ export function toALInboundUndeliveredOwnerMutation(
 }
 
 /**
- * Identity dedup outlives the window; the message-owner lifetime caps the deadline term.
+ * Held to the deadline, a semantic key would drop new messages that share it, so only identity dedup
+ * outlives the window; the message-owner lifetime caps the deadline term.
  */
 export function computeALInboundDedupExpiryMs(input: ComputeALInboundDedupExpiryInput): number {
     const windowExpiryMs = input.nowMs + Math.max(0, input.dedup.opts.windowMs);
-    if (input.messageDeadlineAtMs === undefined) {
+    if (input.dedup.algo === 'semantic-key' || input.messageDeadlineAtMs === undefined) {
         return windowExpiryMs;
     }
     const deadlineExpiryMs = Math.min(

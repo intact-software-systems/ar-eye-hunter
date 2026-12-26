@@ -93,10 +93,17 @@ interface ReadmissionCase {
     readonly second: Dedup;
 }
 
+const SEMANTIC_K1: Dedup = { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'K1' } };
+const SEMANTIC_K2: Dedup = { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'K2' } };
 const MSG_ID: Dedup = { algo: 'msg-id', opts: { windowMs: 60_000 } };
 const MSG_ID_AND_SENDER: Dedup = { algo: 'msg-id+sender', opts: { windowMs: 60_000 } };
 
 const CASES: readonly ReadmissionCase[] = [
+    {
+        name: 'a semantic-key copy under K1, then one under K2',
+        first: SEMANTIC_K1,
+        second: SEMANTIC_K2
+    },
     {
         name: 'a msg-id copy, then a msg-id+sender copy',
         first: MSG_ID,

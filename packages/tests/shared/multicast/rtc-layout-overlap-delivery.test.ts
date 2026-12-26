@@ -378,7 +378,7 @@ describe('a loop through the union of two layouts', () => {
         [
             { policy: 'the default dedupe', qos: undefined },
             { policy: 'a message-id dedupe window of 0', qos: { dedup: { algo: 'msg-id', opts: { windowMs: 0 } } } },
-            { policy: 'a message-id and sender dedupe window of 0', qos: { dedup: { algo: 'msg-id+sender', opts: { windowMs: 0 } } } }
+            { policy: 'a semantic-key dedupe window of 0', qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 0 } } } }
         ] as const
     )('a copy whose visited list is past its cap stops in a cycle of the union under $policy', async ({ qos }) => {
         const mesh = createOverlapMesh({

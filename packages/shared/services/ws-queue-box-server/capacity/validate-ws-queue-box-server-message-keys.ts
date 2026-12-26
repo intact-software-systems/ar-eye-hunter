@@ -24,13 +24,14 @@ export function validateWsQueueBoxServerMessageKeys(
     );
 }
 
-/** The four sender-chosen keys of a message, each with the field the id rule names; an absent key is `undefined`. */
+/** The five sender-chosen keys of a message, each with the field the id rule names; an absent key is `undefined`. */
 export function toWsQueueBoxServerMessageKeys(
     message: ALMessage
 ): readonly (readonly [WsQueueBoxServerCapacityKeyField, string | undefined])[] {
     return [
         ['message-id', message.id.msgId],
         ['ordering-key', message.ordering?.orderingKey],
+        ['semantic-key', message.qos?.dedup?.opts?.semanticKey],
         ['supersedence-key', message.qos?.supersedence?.opts?.supersedenceKey],
         ['replaces-message-id', message.qos?.supersedence?.opts?.replacesMsgId]
     ];

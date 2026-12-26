@@ -101,6 +101,7 @@ export type WsQueueBoxServerCapacityCountLimit =
 export type WsQueueBoxServerCapacityKeyField =
     | 'message-id'
     | 'ordering-key'
+    | 'semantic-key'
     | 'supersedence-key'
     | 'replaces-message-id';
 

@@ -62,7 +62,7 @@ describe('a copy over the other carrier of a message a session already admitted'
         const message = createInboundTestRoomMessage('cross-carrier-volatile-swept', 'none', 'volatile');
         const underAnotherKey: ALMessage = {
             ...message,
-            qos: { ...message.qos, dedup: { algo: 'msg-id+sender', opts: { windowMs: 60_000 } } }
+            qos: { ...message.qos, dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey: 'another-key' } } }
         };
 
         expect((await receiver.overRtc.runtime.admitIncomingMessage(message, RTC_ARRIVAL)).right).toEqual({ kind: 'admitted' });

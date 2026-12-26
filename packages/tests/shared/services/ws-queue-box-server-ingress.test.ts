@@ -219,20 +219,6 @@ describe('WS server bounded and authorized admission', () => {
         expect(targetSocket.sent).toEqual([]);
     });
 
-    // Ruled 2026-12-26 (D1388): dedup by an application's own key is gone.
-    it.each([
-        ['mode', { algo: 'semantic-key' }],
-        ['key', { algo: 'msg-id', opts: { semanticKey: 'door-1' } }]
-    ])('refuses a client message that names the removed dedup %s as malformed and admits nothing', async (_removed, dedup) => {
-        const fixture = await createServerIngressFixture();
-
-        const refused = await fixture.service.acceptIncomingMessage({ ...createIncomingMessage(), qos: { dedup } }, 'session-1');
-
-        expect(refused.left?.code).toBe('malformed');
-        expect(fixture.admission.data.size).toBe(0);
-        expect(fixture.delivered).toEqual([]);
-    });
-
     it('rejects invalid envelopes and forged identities without poisoning a valid message identity', async () => {
         let applicationAllowed = false;
         const fixture = await createServerIngressFixture((message) => {

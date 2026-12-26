@@ -504,6 +504,76 @@ describe('AL QoS policy', () => {
         expect(plan.nack.enabled).toBe(false);
     });
 
+    it('keeps semantic dedup sender-scoped by default', () => {
+        const first = newALUnicastMessage(
+            {
+                createdAtEpochMs: Date.now(),
+                senderId: 'sender-semantic-1',
+                route: {
+                    topicId: 'presence',
+                    resourceId: 'state',
+                    contextId: 'room-1'
+                },
+                toPeerId: 'self',
+                typeId: 'presence.state.v1',
+                resource: {
+                    text: 'first sender'
+                },
+                options: {
+                    qos: {
+                        dedup: {
+                            algo: 'semantic-key'
+                        }
+                    }
+                }
+            }
+        );
+        const second = newALUnicastMessage(
+            {
+                createdAtEpochMs: Date.now(),
+                senderId: 'sender-semantic-2',
+                route: {
+                    topicId: 'presence',
+                    resourceId: 'state',
+                    contextId: 'room-1'
+                },
+                toPeerId: 'self',
+                typeId: 'presence.state.v1',
+                resource: {
+                    text: 'second sender'
+                },
+                options: {
+                    qos: {
+                        dedup: {
+                            algo: 'semantic-key'
+                        }
+                    }
+                }
+            }
+        );
+
+        const firstPlan = planALMessageHandling(
+            first,
+            {
+                nowMs: 0,
+                selfPeerId: 'self',
+                dedupSeen: false
+            }
+        );
+
+        const secondPlan = planALMessageHandling(
+            second,
+            {
+                nowMs: 0,
+                selfPeerId: 'self',
+                dedupSeen: false
+            }
+        );
+
+        expect(secondPlan.dropReason).toBeUndefined();
+        expect(secondPlan.dedupKey).not.toBe(firstPlan.dedupKey);
+    });
+
     it('keeps default supersedence keys sender-scoped', () => {
         const first = newALUnicastMessage(
             {

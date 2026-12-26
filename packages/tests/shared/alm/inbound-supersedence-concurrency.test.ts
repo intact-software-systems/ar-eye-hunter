@@ -62,13 +62,14 @@ describe.each(['memory', 'indexeddb', 'pglite'] as const)('inbound shared supers
         expect(await completeEffects(stores)).toEqual([message.id.msgId]);
     });
 
-    it('conflicts on one message id across otherwise independent senders', async () => {
+    it('conflicts on a shared semantic dedup key across otherwise independent senders', async () => {
         const stores = await createStore(storage);
         const store = stores.admissionStore;
         const firstMessage = createMessage('sender-a', 1, 'first-topic');
         const secondMessage = createMessage('sender-b', 2, 'second-topic');
-        const first = await readDecision(store, firstMessage);
-        const second = await readDecision(store, { ...secondMessage, id: { ...secondMessage.id, msgId: firstMessage.id.msgId } });
+        const dedup = { algo: 'semantic-key' as const, opts: { semanticKey: 'same-command' } };
+        const first = await readDecision(store, { ...firstMessage, qos: { ...firstMessage.qos, dedup } });
+        const second = await readDecision(store, { ...secondMessage, qos: { ...secondMessage.qos, dedup } });
 
         expect(await store.commitBundle(first.bundle)).toBe('committed');
         expect(await store.commitBundle(second.bundle)).toBe('conflict');

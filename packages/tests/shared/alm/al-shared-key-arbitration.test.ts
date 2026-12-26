@@ -94,12 +94,14 @@ interface StaleReadThenSequentialCommitSchedule<TDecision> {
 }
 
 describe.each(['memory', 'indexeddb', 'pglite'] as const)('shared-key arbitration over %s', (storage) => {
-    it('decides on the inbound dedup key: one message id, two senders', async () => {
+    it('decides on the inbound dedup key: one semantic key, two senders', async () => {
         const fixture = await createArbitrationFixture(storage);
         const store = createInboundStore(fixture);
-        const a = createInboundMessage('sender-a', 1, 'first-topic');
+        const dedup = { algo: 'semantic-key' as const, opts: { semanticKey: 'same-command' } };
+        const first = createInboundMessage('sender-a', 1, 'first-topic');
         const second = createInboundMessage('sender-b', 2, 'second-topic');
-        const b = { ...second, id: { ...second.id, msgId: a.id.msgId } };
+        const a = { ...first, qos: { ...first.qos, dedup } };
+        const b = { ...second, qos: { ...second.qos, dedup } };
 
         await runStaleReadThenSequentialCommit({
             fixture,

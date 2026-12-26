@@ -28,10 +28,13 @@ const RTC_ARRIVAL: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: 
 /** The durable lane keeps a message's owner row this long past its admission. */
 const MSG_OWNER_TTL_MS = 5 * 60_000;
 const DEDUP_WINDOW_MS = 60_000;
+const SEMANTIC_K1: Dedup = { algo: 'semantic-key', opts: { windowMs: DEDUP_WINDOW_MS, semanticKey: 'K1' } };
+const SEMANTIC_K2: Dedup = { algo: 'semantic-key', opts: { windowMs: DEDUP_WINDOW_MS, semanticKey: 'K2' } };
 const MSG_ID: Dedup = { algo: 'msg-id', opts: { windowMs: DEDUP_WINDOW_MS } };
 const MSG_ID_AND_SENDER: Dedup = { algo: 'msg-id+sender', opts: { windowMs: DEDUP_WINDOW_MS } };
 
 const OTHER_KEY_CASES: readonly (readonly [name: string, first: Dedup, second: Dedup])[] = [
+    ['K1, then K2', SEMANTIC_K1, SEMANTIC_K2],
     ['msg-id, then msg-id+sender', MSG_ID, MSG_ID_AND_SENDER],
     ['msg-id+sender, then msg-id', MSG_ID_AND_SENDER, MSG_ID]
 ];
@@ -56,23 +59,23 @@ describe('computeALInboundPlanningObservations: a copy of a live message id', ()
     });
 
     it('is a duplicate under its own key past that key\'s window while the owner row lives', async () => {
-        const receiver = await admitFirstCopy(MSG_ID);
+        const receiver = await admitFirstCopy(SEMANTIC_K1);
         vi.setSystemTime(Date.now() + DEDUP_WINDOW_MS);
 
-        const read = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(MSG_ID));
+        const read = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(SEMANTIC_K1));
 
         expect(read.dedupExpiresAt).toBeUndefined();
         expect(computeALInboundPlanningObservations(read).dedupSeen).toBe(true);
     });
 
     it('is not a duplicate under another dedup key once the owner row expired', async () => {
-        const receiver = await admitFirstCopy(MSG_ID);
+        const receiver = await admitFirstCopy(SEMANTIC_K1);
         const admittedAtMs = Date.now();
 
         vi.setSystemTime(admittedAtMs + MSG_OWNER_TTL_MS - 1);
-        const live = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(MSG_ID_AND_SENDER));
+        const live = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(SEMANTIC_K2));
         vi.setSystemTime(admittedAtMs + MSG_OWNER_TTL_MS);
-        const expired = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(MSG_ID_AND_SENDER));
+        const expired = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(SEMANTIC_K2));
 
         expect(computeALInboundPlanningObservations(live).dedupSeen).toBe(true);
         expect(expired.observations.messageOwner).toBeUndefined();

@@ -19,7 +19,7 @@ export interface RallarMessageRouteSemantics {
     readonly requestedReliability: 'best-effort' | 'at-least-once';
     readonly acknowledgement: 'none' | 'receiver' | 'all-logical-recipients' | 'group-leader';
     readonly ordering: 'none' | 'al-policy' | 'al-policy-and-domain';
-    readonly deduplication: 'none' | 'al-message-id' | 'domain-owned';
+    readonly deduplication: 'none' | 'al-message-id' | 'al-semantic-key' | 'domain-owned';
     readonly supersedence: 'none' | 'al-latest-wins' | 'domain-owned';
     readonly qosOwnership: 'sender' | 'receiver' | 'shared' | 'domain-owned';
     readonly authorization: 'required' | 'not-applicable';

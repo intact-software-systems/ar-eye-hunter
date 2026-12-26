@@ -374,6 +374,7 @@
               "longestKeys": {
                 "messageId": "integer",
                 "orderingKey": "integer",
+                "semanticKey": "integer",
                 "supersedenceKey": "integer",
                 "replacesMessageId": "integer"
               },

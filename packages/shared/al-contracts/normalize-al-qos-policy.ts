@@ -100,7 +100,7 @@ export const DEFAULT_AL_QOS_CAPABILITIES: ALQosCapabilities = {
     supportedAck: ['none', 'hop', 'subtree'],
     supportedExpiry: ['ttl-only', 'expires-at', 'fresh-until'],
     supportedRetry: ['none', 'exp-backoff'],
-    supportedDedup: ['msg-id', 'msg-id+sender'],
+    supportedDedup: ['msg-id', 'msg-id+sender', 'semantic-key'],
     supportedSupersedence: ['none', 'latest-wins'],
     supportedFanout: ['all', 'limit', 'random-k'],
     supportedCongestion: ['drop-low', 'defer', 'reject'],
@@ -120,7 +120,7 @@ const DURABILITY_ORDER: readonly ALDurabilityAlgo[] = [
     'local-inbox'
 ];
 
-export function toDefaultALSupersedenceKey(msg: ALMessage): string {
+export function toDefaultALSemanticKey(msg: ALMessage): string {
     return `${msg.id.senderId}:${msg.route.topicId}/${msg.route.contextId}/${msg.route.resourceId}`;
 }
 
@@ -134,6 +134,8 @@ export function toALDedupKey(
             return msg.id.msgId;
         case 'msg-id+sender':
             return `${msg.id.senderId}:${msg.id.msgId}`;
+        case 'semantic-key':
+            return effective.dedup.opts.semanticKey ?? toDefaultALSemanticKey(msg);
     }
 }
 
@@ -195,7 +197,8 @@ function toALQosPolicyRequest(msg: ALMessage): ALQosPolicyRequest {
         dedup: {
             algo: 'msg-id',
             opts: {
-                windowMs: 60_000
+                windowMs: 60_000,
+                semanticKey: toDefaultALSemanticKey(msg)
             }
         },
         fanout: msg.forwarding?.fanoutLimit !== undefined
@@ -278,7 +281,8 @@ function toDefaultEffectivePolicy(msg: ALMessage): ALQosEffectivePolicy {
         dedup: {
             algo: 'msg-id',
             opts: {
-                windowMs: 60_000
+                windowMs: 60_000,
+                semanticKey: toDefaultALSemanticKey(msg)
             }
         },
         supersedence: {
@@ -438,7 +442,7 @@ function pickFallbackAlgorithm<TAlgo extends string>(
         ack: ['receiver', 'hop', 'subtree', 'none'],
         expiry: ['expires-at', 'ttl-only', 'fresh-until'],
         retry: ['exp-backoff', 'none'],
-        dedup: ['msg-id', 'msg-id+sender'],
+        dedup: ['msg-id', 'msg-id+sender', 'semantic-key'],
         supersedence: ['latest-wins', 'none'],
         fanout: ['limit', 'all', 'random-k'],
         congestion: ['drop-low', 'defer', 'reject'],

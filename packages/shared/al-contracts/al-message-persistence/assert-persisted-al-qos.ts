@@ -14,7 +14,7 @@ const ALGORITHMS: Readonly<Record<string, readonly string[]>> = {
     ack: ['none', 'hop', 'subtree', 'receiver', 'leader'],
     expiry: ['ttl-only', 'expires-at', 'fresh-until'],
     retry: ['none', 'exp-backoff'],
-    dedup: ['msg-id', 'msg-id+sender'],
+    dedup: ['msg-id', 'msg-id+sender', 'semantic-key'],
     supersedence: ['none', 'latest-wins'],
     fanout: ['all', 'limit', 'random-k'],
     congestion: ['drop-low', 'defer', 'reject'],
@@ -29,7 +29,7 @@ const OPTION_KEYS: Readonly<Record<string, readonly string[]>> = {
     ack: ['timeoutMs'],
     expiry: ['ttlHops', 'expiresAtMs', 'maxStalenessMs'],
     retry: ['maxAttempts'],
-    dedup: ['windowMs'],
+    dedup: ['windowMs', 'semanticKey'],
     supersedence: ['supersedenceKey', 'replacesMsgId'],
     fanout: ['limit'],
     congestion: ['priority'],
@@ -49,7 +49,7 @@ export function assertPersistedALQos(value: PersistedALValue): void {
         requirePersistedALFields(requestRecord, ['algo', 'opts'], ['algo']);
         const algorithm = requestRecord.algo;
         if (typeof algorithm !== 'string' || !allowed.includes(algorithm)) {
-            throw new TypeError(`Persisted AL qos ${aspect} algorithm is invalid; allowed: ${allowed.join(', ')}`);
+            throw new TypeError(`Persisted AL qos ${aspect} algorithm is invalid`);
         }
         if (requestRecord.opts !== undefined) {
             assertQosOptions(aspect, requestRecord.opts);
@@ -60,7 +60,7 @@ export function assertPersistedALQos(value: PersistedALValue): void {
 function assertQosOptions(aspect: string, value: PersistedALValue): void {
     const options = requirePersistedALRecord(value, `qos ${aspect} options`);
     requirePersistedALFields(options, OPTION_KEYS[aspect] ?? [], []);
-    for (const field of ['overlayId', 'supersedenceKey', 'replacesMsgId']) {
+    for (const field of ['overlayId', 'semanticKey', 'supersedenceKey', 'replacesMsgId']) {
         requireOptionalPersistedALNonEmptyString(options[field], `qos ${field}`);
     }
     for (
