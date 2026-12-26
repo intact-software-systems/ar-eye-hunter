@@ -2,9 +2,9 @@ import type { ALOutboundPlanner } from '../admission/al-outbound-admission-store
 import type { ALOutboundDispatchPlan } from '../al-outbound-message-runtime.ts';
 
 /**
- * How often a leg with a fallback resends for its receipt before it hands over. A second resend goes the way of the
- * first, and a relay that has finished the message passes neither on, while the other carrier can still reach whoever
- * is missing.
+ * How often a leg with a fallback resends for its receipt before it hands over. A relay that has finished the message
+ * passes no resend on, so waiting for more of them mostly delays the other carrier. The price is a later resend that a
+ * newer layout would have brought to whoever is missing.
  */
 const FALLBACK_LEG_MAX_RECEIPT_RESENDS = 1;
 
