@@ -12,6 +12,7 @@
 | [RM8](#rm8)   | A live proposal authorizes one pending invite   | In force |
 | [RM9](#rm9)   | Opposing players take individual seats          | In force |
 | [RM10](#rm10) | The match selects the activity                  | In force |
+| [RM11](#rm11) | Only assigned players can re-enter a team match | In force |
 
 ### RM1
 
@@ -220,4 +221,21 @@
 - Code and tests: `packages/shared-server/rallar-system/room-events/invitations/matched-event.ts`,
   `packages/shared/api/room-events/event-invitation.ts`,
   `packages/tests/shared-server/rallar-system/room-events/invitations/matched-event-handoff.test.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM11
+
+- Date: 2026-12-26
+- Status: In force
+- Question: Who can take a vacated place in a match between two signed-in parties?
+- Options: Admit any player who fits, store a separate roster or use the original side assignments.
+- Decision: Keep the two sides fixed. Only the initial cohort admission can assign a side.
+  A returning player keeps the stored assignment and still needs ordinary room permission.
+  Invitations, direct membership changes, waiting and spectator entry cannot add outsiders.
+  Ordinary seat filling and rotating guest events retain their existing admission rules.
+- Reason, as the tests show: Checking capacity alone let an outsider join after a departure.
+  An outsider could also receive the roster through a membership request without joining.
+- Code and tests: `packages/shared-server/rallar-system/group-state/mutation/orchestration/compute-group-mutation.ts`,
+  `packages/tests/shared-server/rallar-system/group-state/mutation/matched-membership.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-party-matchmaking.ts`
 - Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).

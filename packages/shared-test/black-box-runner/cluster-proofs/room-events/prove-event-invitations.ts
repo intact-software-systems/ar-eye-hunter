@@ -9,11 +9,13 @@ import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts'
 import { isTemporaryRoomAdmission, type TemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 
 import type { NearbyProofOrigins } from './prove-nearby-rooms.ts';
+import { opposingPartyPolicy } from './prove-party-matchmaking.ts';
 
 export const invitationScope = { applicationId: 'pickup-event', workspaceId: 'nearby-proof' };
 const base = '/api/state/apps/pickup-event/workspaces/nearby-proof';
 const activity = 'rotation';
 export const eventMatchProofPolicy = JSON.stringify({
+    game: opposingPartyPolicy,
     'pickup-event': {
         players: 2,
         searchTimeoutMs: 120000,
