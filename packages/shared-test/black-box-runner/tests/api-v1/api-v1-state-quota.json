@@ -1,0 +1,257 @@
+{
+  "variables": {
+    "rallarApiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:18080"
+    },
+    "applicationId": {
+      "env": "RALLAR_BB_STATEQUOTA_APPLICATION_ID",
+      "default": "api-v1-black-box-{runId}-statequota"
+    },
+    "workspaceId": {
+      "env": "RALLAR_BB_STATEQUOTA_WORKSPACE_ID",
+      "default": "workspace-statequota-{runId}"
+    },
+    "clientPassword": {
+      "env": "RALLAR_BB_STATEQUOTA_PASSWORD",
+      "default": "api-v1-statequota-password",
+      "secret": true
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{rallarApiBaseUrl}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 10000
+    }
+  },
+  "steps": [
+    {
+      "name": "registerAlice",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-register-alice-001-{runId}-state-quota",
+        "body": {
+          "username": "statequota-alice-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "first client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginAlice",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-login-alice-002-{runId}-state-quota",
+        "body": {
+          "username": "statequota-alice-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "aliceClientId": "body.clientId",
+          "aliceAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "aliceSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveAliceAuthHeader",
+      "type": "set",
+      "output": "aliceAuthHeader",
+      "secret": true,
+      "redactAs": "aliceAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.aliceAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "registerBob",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/register/requests/bb-register-bob-003-{runId}",
+        "body": {
+          "username": "statequota-bob-{runId}",
+          "password": "{clientPassword}",
+          "displayName": "second client"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "clientId": "string"
+        }
+      }
+    },
+    {
+      "name": "loginBob",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/bb-login-bob-004-{runId}",
+        "body": {
+          "username": "statequota-bob-{runId}",
+          "password": "{clientPassword}"
+        },
+        "outputs": {
+          "bobClientId": "body.clientId",
+          "bobAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          },
+          "bobSessionId": "body.sessionId"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "clientId": "string",
+          "accessToken": "string",
+          "sessionId": "string"
+        }
+      }
+    },
+    {
+      "name": "deriveBobAuthHeader",
+      "type": "set",
+      "output": "bobAuthHeader",
+      "secret": true,
+      "redactAs": "bobAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.bobAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "callsWithoutLogin",
+      "type": "loop",
+      "count": 320,
+      "steps": [
+        {
+          "name": "callWithoutLogin{loop.iteration}",
+          "type": "http",
+          "connection": "api",
+          "request": {
+            "method": "GET",
+            "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/group-moves",
+            "headers": {
+              "x-real-ip": "state-quota-address-{runId}",
+              "x-client-id": "{aliceClientId}"
+            }
+          },
+          "expect": {
+            "statusCode": [
+              401,
+              429
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "addressWithoutLoginIsOverItsQuota",
+      "description": "The bucket refills continuously, so the call is sent again until the drained bucket refuses it. Without a quota every attempt answers 401 and the step fails.",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/group-moves",
+        "headers": {
+          "x-real-ip": "state-quota-address-{runId}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 10,
+          "maxDurationMs": 30000,
+          "backoffMs": 0,
+          "backoffMultiplier": 1
+        }
+      },
+      "expect": {
+        "status": 429,
+        "body": {
+          "error": "Too many state API requests"
+        }
+      }
+    },
+    {
+      "name": "firstLoginIsServed",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/group-moves",
+        "headers": {
+          "x-real-ip": "state-quota-address-{runId}",
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "secondLoginBehindTheSameAddressIsServed",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/group-moves",
+        "headers": {
+          "x-real-ip": "state-quota-address-{runId}",
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

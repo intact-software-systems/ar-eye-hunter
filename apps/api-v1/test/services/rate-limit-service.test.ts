@@ -1,4 +1,9 @@
-import { readRateLimiter, readRequestClientKey } from '@shared-server/http/rate-limit-service.ts';
+import {
+    findRateLimiter,
+    MAX_RATE_LIMITERS_PER_NAMESPACE,
+    readRateLimiter,
+    readRequestClientKey
+} from '@shared-server/http/rate-limit-service.ts';
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
@@ -111,6 +116,63 @@ test('readRateLimiter replaces an expired cached limiter for the same key', () =
 
         assert.notEqual(second, first);
         assert.equal(readRateLimiter(namespace, 'client-1', policy), second);
+    }
+    finally {
+        Date.now = originalNow;
+    }
+});
+
+test('findRateLimiter answers only a limiter that was read before', () => {
+    const namespace = `test-${crypto.randomUUID()}`;
+    const policy = new RateLimiterPolicy(60_000, 2);
+
+    assert.equal(findRateLimiter(namespace, 'client-1', policy), undefined);
+    const limiter = readRateLimiter(namespace, 'client-1', policy);
+
+    assert.equal(findRateLimiter(namespace, 'client-1', policy), limiter);
+});
+
+test('a full namespace keeps every limiter in use and gives new keys one shared limiter', () => {
+    const namespace = `test-${crypto.randomUUID()}`;
+    const policy = new RateLimiterPolicy(60_000, 1);
+    const spent = Array.from({ length: MAX_RATE_LIMITERS_PER_NAMESPACE }, (_, index) => {
+        const limiter = readRateLimiter(namespace, `client-${index}`, policy);
+        limiter.allow();
+        return limiter;
+    });
+
+    assert.equal(readRateLimiter(namespace, 'late-1', policy).allow(), true);
+    assert.equal(readRateLimiter(namespace, 'late-2', policy).allow(), false);
+    assert.equal(findRateLimiter(namespace, 'late-1', policy), undefined);
+    for (const index of [0, 1, MAX_RATE_LIMITERS_PER_NAMESPACE - 1]) {
+        assert.equal(readRateLimiter(namespace, `client-${index}`, policy), spent[index]);
+    }
+    const elsewhere = `test-${crypto.randomUUID()}`;
+    assert.equal(
+        readRateLimiter(elsewhere, 'late-1', policy),
+        findRateLimiter(elsewhere, 'late-1', policy)
+    );
+});
+
+test('a full namespace makes room by dropping limiters that have refilled', () => {
+    const originalNow = Date.now;
+    let nowMs = 1_000;
+    Date.now = () => nowMs;
+    try {
+        const namespace = `test-${crypto.randomUUID()}`;
+        const policy = new RateLimiterPolicy(60_000, 1);
+        for (let index = 0; index < MAX_RATE_LIMITERS_PER_NAMESPACE; index += 1) {
+            readRateLimiter(namespace, `client-${index}`, policy).allow();
+        }
+        nowMs += 60_000;
+        const active = readRateLimiter(namespace, 'client-0', policy);
+        active.allow();
+
+        const late = readRateLimiter(namespace, 'late', policy);
+
+        assert.equal(findRateLimiter(namespace, 'late', policy), late);
+        assert.equal(readRateLimiter(namespace, 'client-0', policy), active);
+        assert.equal(findRateLimiter(namespace, 'client-1', policy), undefined);
     }
     finally {
         Date.now = originalNow;

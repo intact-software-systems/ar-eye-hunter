@@ -17657,3 +17657,39 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/grumpy-town/src/match/agreement/recovery-policy.ts`, `packages/tests/grumpy-town/host-stops-waiting.test.ts`,
   `tests/playwright/grumpy-town/host-page-reload.spec.ts`, which joins the required files of the `grumpy-town` game lane.
 - Source: the maintainer's answer of 2026-12-26, relayed word for word by the coordinating session.
+
+### D1393
+
+- Date: 2026-12-26
+- Status: In force. The maintainer ordered the repair; its form was decided by the coordinating session under delegation.
+- Question: by what is a call to `/api/state/*` counted, so that a login's quota belongs to that login alone?
+- Options: put to the maintainer as part of a wider question, whether three weaknesses, this one among them, should be
+  repaired now. The options for the form were not recorded.
+- Decision: "A: Repair all three now". The form:
+  - A call is counted by the login it proves: a hash of its token. An id the call states counts for nothing.
+  - A call without a login is counted by the address the proxy sets, as the open room calls are.
+  - A call whose token no check has accepted yet is counted by address too, on an allowance of its own
+    (`stateApi.rateLimits.refusedLogin`). The allowance is taken before the check and given back when the login is
+    accepted. Past it such a call reads 429 without a session read.
+  - That allowance is 6,000 a minute, 2,000 for each of three replicas. A restarted replica knows no login, and the
+    allowance also bounds how many first calls run at once: 200 players behind one address who return together with ten
+    calls each need 2,000. With 600, the first number, 1,800 of those 2,000 calls read 429. The ten are an assumption.
+    A page whose login has ended makes one or two refused calls, measured in Chromium.
+  - A login gets its counters when a check first accepts it, so no other token leaves one. A login already known on a
+    server process is served whatever its address has used up.
+  - The login check itself records that it accepted the login. The response status cannot say so: a guest without a seat
+    reads 403, and some routes answer before any check.
+  - Each kind of counter holds at most 50,000 per server process. A full store drops only counters that have refilled,
+    which answer as new ones do. If none has, new keys share one counter.
+- What stays: 300 calls a minute for a login and 60 for event lists, the open room calls, and the 429 answers, those of
+  mutations included. No quota reads the database.
+- What it costs: a new login behind an address that is over its allowance reads 429 until the allowance refills. Each
+  login of a user has a quota of its own; before, a user's logins shared one.
+- Reason, as the coordinating session gives it: a quota is fair only when it is counted by something the server has
+  checked, and players behind one address must not share a quota for signed-in calls.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/api-v1/src/services/state-api-request-quota.ts`,
+  `packages/shared-server/http/rate-limit-service.ts`, `packages/shared-server/http/request-auth-service.ts`,
+  `packages/shared-server/http/room-guest-request.ts`, `apps/api-v1/test/services/state-api-login-quota.test.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-state-quota.json`
+- Source: the coordinating session's message of 2026-12-26 to the working session.

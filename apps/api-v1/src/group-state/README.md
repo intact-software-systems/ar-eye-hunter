@@ -23,8 +23,9 @@ map covers the api-v1 side a boundary change (flags, admission, response contrac
    [readGroupSnapshotPointQuery](../routes/state-snapshot-read-query.ts#readGroupSnapshotPointQuery)
    decodes the revision-floored resync pull (`minGroupRevision`/`minPresenceRevision`).
 6. [createStateApiResilienceMiddleware](../services/state-api-resilience-middleware.ts#createStateApiResilienceMiddleware)
-   is the blanket `/api/state/*` sliding-window limiter and circuit breaker every route here already
-   sits behind.
+   is the blanket `/api/state/*` limiter and circuit breaker every route here already sits behind.
+   [createStateApiRequestQuota](../services/state-api-request-quota.ts#createStateApiRequestQuota)
+   counts a call by the login a check accepted, and by address otherwise (D1393).
 7. [createGroupAdmissionQuota](../services/group-admission-rate-limit.ts#createGroupAdmissionQuota)
    is the family-scoped join-admission limiter guard (join, invite-accept, upsert-self member,
    presence connect) composing with the blanket middleware; over-limit answers `429` with

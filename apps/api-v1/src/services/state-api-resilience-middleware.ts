@@ -1,7 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { readRateLimiter, readRequestClientKey } from '@shared-server/http/rate-limit-service.ts';
 import { CircuitBreaker, CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
-import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 import type { Context, Next } from 'hono';
 import type { ApiV1StateApiConfiguration } from '../configuration/api-v1-configuration.ts';
 import {
@@ -9,6 +7,7 @@ import {
     toApiMutationUnavailableResponse
 } from '../routes/api-mutation-route-failure.ts';
 import { isClientStateMutationRoute } from '../routes/is-client-state-mutation-route.ts';
+import { createStateApiRequestQuota } from './state-api-request-quota.ts';
 
 export type StateApiResilienceMiddlewareOptions = Readonly<{
     configuration: ApiV1StateApiConfiguration;
@@ -18,57 +17,34 @@ export type StateApiResilienceMiddlewareOptions = Readonly<{
 export function createStateApiResilienceMiddleware(
     options: StateApiResilienceMiddlewareOptions
 ): (c: Context, next: Next) => Promise<Response> {
-    const namespace = options.namespace ?? 'state-api';
-    const stateRateLimitPolicy = new RateLimiterPolicy(
-        options.configuration.rateLimits.windowMs,
-        options.configuration.rateLimits.request
-    );
-    const eventListRateLimitPolicy = new RateLimiterPolicy(
-        options.configuration.rateLimits.windowMs,
-        options.configuration.rateLimits.eventList
-    );
+    const { rateLimits } = options.configuration;
+    const quota = createStateApiRequestQuota({ namespace: options.namespace ?? 'state-api', rateLimits });
     const circuitBreaker = createStateApiCircuitBreaker(options.configuration);
 
     return async (c, next) => {
         const isClientMutation = isClientStateMutationRoute(c.req.method, c.req.path);
-        const anonymousRoomRequest = c.req.method === 'GET' ? /\/series\/[^/]+$/.test(c.req.path) : c.req.method === 'POST' &&
-            /\/(?:(?:guests|session\/guest)\/preview|event\/guest\/status|(?:guests|temporary-rooms|guest-events|(?:session|event)\/guest)\/requests\/[^/]+)$/.test(c.req.path);
-        const limiter = readRateLimiter(
-            anonymousRoomRequest ? namespace + ':anonymous-room' : toRateLimiterNamespace(namespace, c.req.path),
-            anonymousRoomRequest ? readRequestClientKey(c.req) : readAuthenticatedClientKey(c),
-            isEventListRequest(c.req.path) ? eventListRateLimitPolicy : stateRateLimitPolicy
-        );
+        const admission = quota.admit(c.req);
+        if (admission === undefined) {
+            return isClientMutation
+                ? toApiMutationRateLimitResponse(c, 'Too many state API requests', rateLimits.windowMs)
+                : c.json({ error: 'Too many state API requests' }, 429);
+        }
 
-        return await RateLimiter.tryToRunOrDefault<Response>(
-            limiter,
+        const result = await CircuitBreaker.tryToRun<Response>(
+            circuitBreaker,
             async () => {
-                const result = await CircuitBreaker.tryToRun<Response>(
-                    circuitBreaker,
-                    async () => {
-                        await next();
-                        return c.res;
-                    },
-                    (response) => response.status < 500
-                );
-
-                return result.fold(
-                    () =>
-                        isClientMutation
-                            ? toApiMutationUnavailableResponse(
-                                c,
-                                'State API is temporarily unavailable'
-                            )
-                            : c.json({ error: 'State API is temporarily unavailable' }, 503),
-                    (response) => response
-                );
+                await next();
+                return c.res;
             },
-            isClientMutation
-                ? toApiMutationRateLimitResponse(
-                    c,
-                    'Too many state API requests',
-                    stateRateLimitPolicy.timebasedFilterMs
-                )
-                : c.json({ error: 'Too many state API requests' }, 429)
+            (response) => response.status < 500
+        );
+        admission.settle(result.right);
+        return result.fold(
+            () =>
+                isClientMutation
+                    ? toApiMutationUnavailableResponse(c, 'State API is temporarily unavailable')
+                    : c.json({ error: 'State API is temporarily unavailable' }, 503),
+            (response) => response
         );
     };
 }
@@ -84,17 +60,4 @@ function createStateApiCircuitBreaker(
             Temporal.Duration.from({ milliseconds: configuration.circuitBreaker.samplingDurationMs })
         )
     );
-}
-
-function toRateLimiterNamespace(namespace: string, path: string): string {
-    return isEventListRequest(path) ? `${namespace}:events` : namespace;
-}
-
-function isEventListRequest(path: string): boolean {
-    return path.endsWith('/events') || path.endsWith('/events/page');
-}
-
-function readAuthenticatedClientKey(c: Context): string {
-    return c.req.header('x-client-id') ??
-        readRequestClientKey(c.req);
 }

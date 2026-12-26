@@ -6,7 +6,7 @@ import {
     ROOM_GUEST_TOKEN_PREFIX
 } from '../rallar-system/auth/credentials/room-guest-credential.ts';
 import type { IssuedAuthSession } from '../rallar-system/auth/persistence/auth-session-types.ts';
-import { authenticationRequired, authorizationDenied } from './request-auth-service.ts';
+import { authenticationRequired, authorizationDenied, recordAcceptedLogin } from './request-auth-service.ts';
 
 export interface RoomGuestRequest {
     readonly seatBinding?: 'court' | 'booking';
@@ -59,15 +59,22 @@ export function resolveRoomGuestSeat(
         : 'expired';
 }
 
-export function assertRoomGuestSeat(
-    guest: RoomGuestRequest,
-    snapshot: GroupSnapshot,
-    nowEpochMs: number
+export interface RoomGuestSeatInput {
+    readonly request: { header(name: string): string | undefined; };
+    readonly guest: RoomGuestRequest;
+    readonly snapshot: GroupSnapshot;
+    readonly nowEpochMs: number;
+}
+
+/** A guest's credential proves nothing before its seat is found, so this is where a guest's login is accepted. */
+export function requireRoomGuestSeat(
+    { request, guest, snapshot, nowEpochMs }: RoomGuestSeatInput
 ): 'room' | 'finish-round' {
     const mode = resolveRoomGuestSeat(guest, snapshot, nowEpochMs);
     if (mode === 'expired') {
         throw authorizationDenied('Guest access to this room has ended.');
     }
+    recordAcceptedLogin(request);
     return mode;
 }
 
@@ -102,7 +109,7 @@ export async function readRoomGuestSession(
     if (temporaryRoomOnly && !snapshot.group.temporaryPlayerRoom) {
         throw authenticationRequired('This room requires a registered account for management.');
     }
-    assertRoomGuestSeat(guest, snapshot, nowEpochMs());
+    requireRoomGuestSeat({ request, guest, snapshot, nowEpochMs: nowEpochMs() });
     const member = snapshot.members.find((member) => member.principalId === guest.clientId);
     if (!member?.guestLease) {
         throw authorizationDenied('Guest membership is unavailable.');
