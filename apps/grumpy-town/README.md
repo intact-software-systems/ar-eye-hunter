@@ -203,11 +203,10 @@ whole round, so that nobody stays stuck (D1375). The host believes a present
 player: nothing proves that a shown state was confirmed by all, so a changed page could move or stop the round of a host
 on which the others have not agreed yet.
 A page without a round, such as one that was loaded again, takes the host role in its turn and gets the round back that
-way. It opens a new lobby only once another player was there for 4.5 seconds and showed it no round; alone, its
-player can press **Host match** for one (D1385). A new host waits 4.5 seconds for the
-others to report what they last confirmed, then goes on from the last state it knows all had confirmed (D1386), unless it was
-away itself and a missing player may know more. It still
-confirms nothing without the answer of everyone who is there.
+way. Its new lobby counts only once the others have answered it and showed no round for 4.5 seconds; alone, its player
+can press **Host match** for one (D1385). A new host waits 4.5 seconds for the others to report what they last
+confirmed, then goes on from the last state it knows all had confirmed, but only if everyone who shared that state is
+there (D1386). It still confirms nothing without the answer of everyone present.
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute

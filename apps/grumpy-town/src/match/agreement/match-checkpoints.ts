@@ -231,12 +231,7 @@ export class TownMatchCheckpoints {
     observeWait(now: number): void {
         this.wait.observe(!this.hosts && (this.differsFromHost || this.pending !== undefined), now);
         this.waitForReports.observe(
-            canHostGoOnFrom({
-                checkpoint: this.recoveryCheckpoint,
-                authority: this.authority,
-                localSessionId: this.localSessionId,
-                wasAway: this.wasAway
-            }),
+            canHostGoOnFrom(this.recoveryCheckpoint, this.authority, this.localSessionId),
             now
         );
     }

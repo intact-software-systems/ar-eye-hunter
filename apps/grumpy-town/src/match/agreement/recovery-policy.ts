@@ -1,4 +1,3 @@
-import type { TownMatchIdentity } from '../town-match.ts';
 import { isLaterCheckpoint } from './checkpoint-policy.ts';
 import type { TownCheckpoint, TownMatchAuthority, TownMatchCheckpoints } from './match-checkpoints.ts';
 
@@ -52,23 +51,15 @@ export function computeRetainedProposals(
         : retained;
 }
 
-interface HostState {
-    readonly checkpoint: TownCheckpoint | undefined;
-    readonly authority: TownMatchAuthority;
-    readonly localSessionId: string;
-    /** The host lost its connection since it confirmed the state, so the others can have gone on without it. */
-    readonly wasAway: boolean;
-}
-
 /**
- * Whether this page hosts, another player is there to confirm the next state, and nobody who may know a later one is
- * missing.
+ * Whether this page hosts, another player is there to confirm the next state, and everyone who shared this state is
+ * there. A missing player can know a later one.
  */
-export function canHostGoOnFrom({ checkpoint, authority, localSessionId, wasAway }: HostState): boolean {
+export function canHostGoOnFrom(
+    checkpoint: TownCheckpoint | undefined,
+    authority: TownMatchAuthority,
+    localSessionId: string
+): boolean {
     return checkpoint !== undefined && authority.sessionId === localSessionId && authority.members.length >= 2 &&
-        !(wasAway && checkpoint.state.members.some((member) => !isPresent(member, authority)));
-}
-
-function isPresent({ id }: TownMatchIdentity, authority: TownMatchAuthority): boolean {
-    return authority.members.some((member) => member.id === id);
+        checkpoint.state.members.every(({ id }) => authority.members.some((member) => member.id === id));
 }

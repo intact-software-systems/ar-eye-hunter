@@ -17399,9 +17399,9 @@ Card G, a dead tab's message, asked on its own after the six:
 - This holds for every page without a round, not only a reloaded one: a newcomer who comes first in the order takes over
   from a lost host too, and watches; and after both pages were loaded again, the first one opens a lobby.
 - Bounds: a page claims by itself only in a town that has had a host, and only while the server lists another player. The
-  server lists a lost player for up to 11 s, so a page can host and then be alone. A host without a match therefore opens
-  a new lobby only once another player was there for 4.5 s and showed it no round. Alone, its player can press "Host
-  match" for a lobby at once.
+  server lists a lost player for up to 11 s, so a page can host and then be alone. A host without a match therefore
+  proposes a new lobby at once, so that a player with a round shows it, but confirms it only when all have answered it
+  and showed no round for 4.5 s. Alone, its player can press "Host match" for a lobby at once.
 - Known effect: a player alone in a lobby who loads the page again within 0.5 s presses "Host match" once more; before,
   the lobby came back by itself.
 - Database writes outside AppInbox: none.
@@ -17431,14 +17431,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - What stays: the host still confirms no state without the answer of everyone who is there, and never goes on alone. If
   nobody comes back, the round ends as before. A page that waited in vain takes the host's word that all have confirmed
   (D1375); a host never does.
-- One case keeps the longer wait: the host was away itself since the state it goes on from, and a player who shared that
-  state is missing. The first form of this change waited 4.5 s in that case too. That had a price the question did not
-  name: the host went on from its old state, and a player who was absent and knew a later one was set back when it came
-  back, in 8 of 12 simulated runs of that case, by up to 8.3 s of play. Only when both hold can somebody absent know a
-  later state, so with the exception nobody was set back in the 12 runs, as on `main`, and the price is again the one the
-  maintainer was told.
+- One exception keeps the longer wait: a player who shared the state the host would go on from is missing. The first form
+  of this change had none, and a price the question did not name. A host who had been away itself went on from its old
+  state, and a player who was absent and knew a later one was set back when it came back: in 8 of 12 simulated runs of
+  that case, by up to 8.3 s of play. With everyone there, nobody absent can know a later state. So with the exception
+  nobody was set back in those runs, as on `main`, and the price is again the one the maintainer was told.
 - Simulated, 600 random sequences of outages, returns and reloads, two to four players: the round went on in 404 on
-  `main`, in 574 without the exception and in 572 with it. None that went on on `main` was lost, and in none was a player
+  `main`, in 574 without the exception and in 570 with it. None that went on on `main` was lost, and in none was a player
   set back.
 - A partner who comes back in a new session no longer ends the round either (simulated, 9 of 9 by a review).
   - Measured in Chromium with D1385: the host reloads its page during a round, and the same round goes on for all within the

@@ -81,6 +81,28 @@ describe('a host that took over', () => {
         }
     );
 
+    it.each([4_000, 10_000])('sets nobody back when it never noticed its own silence of %d ms', async (silentMs) => {
+        const { town, matchId } = await openRound(['zoe', 'bob', 'carol']);
+        town.cutOff('bob', 'silent');
+        town.hearLeave('bob');
+        await town.pass(silentMs);
+        const reached = town.view('zoe').match?.tick ?? 0;
+        expect(reached).toBeGreaterThan(town.view('bob').match?.tick ?? 0);
+        town.cutOff('zoe', 'closed');
+        town.hearLeave('zoe');
+        await town.reload('carol', 500);
+        town.bringBack('bob');
+        await town.until('bob hosts', () => town.view('bob').isDirector, 20_000);
+        await town.pass(6_000);
+        town.bringBack('zoe');
+        await town.until('the round goes on for all', () =>
+            ['zoe', 'bob', 'carol'].every((player) => {
+                const { match, recovering } = town.view(player);
+                expect(player === 'zoe' ? match?.tick : reached).toBeGreaterThanOrEqual(reached);
+                return match?.matchId === matchId && match.phase === 'playing' && match.tick > reached && !recovering;
+            }), 10_000);
+    });
+
     it('loses nothing of a player who is there and answers too late', async () => {
         const { town, matchId } = await openRound(['zoe', 'bob', 'carol']);
         town.cutOff('bob', 'closed');
