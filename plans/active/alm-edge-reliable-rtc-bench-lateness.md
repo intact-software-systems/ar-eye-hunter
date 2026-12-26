@@ -8,13 +8,13 @@ network, and the browser 0.57 %. **T** is today's default (`today-fallback`), **
 ## The answer
 
 **Why the bench showed too few late messages.** A message comes late when it names a player who has just joined while its sender does not have the layout with that player yet, or when it is sent just after a player left. The bench made both moments too short.
-Its joining page did its own work in no time, its leaver said goodbye where the browser's vanished, and its server's database took no time. Beyond that its planner gets no round trips, so fewer senders stand far from a joiner; that was found too late to be judged.
+Its joining page did its own work in no time, and its leaver said goodbye where the browser's vanished. (That its server's database took no time mattered little by itself.) And its planner gets no round trips, so fewer senders stand far from a joiner. All but the last are corrected. That one was found after the judgement had begun; [a test shows it to be a cause](#the-bench-gives-the-planner-no-round-trips), and it is still in the bench.
 
 **Can it be made right for lateness? On the good network yes, roughly. On bad networks no.**
 
 | Question to the bench                                  | May it be used now?                                                                                                                                                                                                             |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| How often pairs are late, good network, 7 and 15 pages | **Yes, within a factor of 2 and no finer.** It passed its one more judgement with the whole range inside the mark                                                                                                               |
+| How often pairs are late, good network, 7 and 15 pages | **Yes, within a factor of 2 and no finer.** It passed its one more judgement with the whole range inside the mark. With 12 rounds that were run later it shows 0.46 % at 7 pages in place of 0.54, still inside                 |
 | The same at 30 pages                                   | Not judged, the marks name no figure for it. Today has 8 late pairs of 6,534 on the bench and 7 of 6,385 in the browser, so later than 5 s fits. Later than 3 s does not: 8 against 28, and a busy machine is the likely reason |
 | The same above 30 pages                                | Nothing proves it, and the server's work there is that measured at 7 pages. See [other ways](#other-ways-to-judge-lateness-above-30-pages)                                                                                      |
 | How long pairs take on a bad network                   | **No.** It failed again, for the fourth time of five                                                                                                                                                                            |
@@ -106,6 +106,19 @@ Found by the review of this page. On the good network a packet of the bench take
 All 5,608 round trips that the pages of the corrected bench read were 0; in the browser most were 1 ms, one in seven 3 ms or more. The browser runs hold 2,319 stored measurements in 20 rounds, and those of the bench none.
 So the planner builds the bench's layouts without the figure that it weighs links by, at 7, 15 and 30 pages alike. The bad networks have delays of their own and are not touched. **The judged bench has this fault.**
 
+**That it is a cause was tested** after the judgement, in two copies of the bench that are not on this branch, on the tuning rounds 4000 to 4019. In one a packet takes 0.55 ms, so that a round trip is 1 ms. In the other it is drawn from the round trips that the browser's pages read.
+
+| T, good, 7 pages, 20 rounds   | Senders three or more hops away | Later than 5 s | ACK frames | RTC bytes |
+| ----------------------------- | ------------------------------: | -------------: | ---------: | --------: |
+| Browser                       |                            54 % |         0.51 % |       13.6 |    28,004 |
+| The judged bench              |                            46 % |         0.42 % |       13.2 |    27,566 |
+| With round trips of 1 ms      |                            56 % |         0.60 % |       13.9 |    28,501 |
+| With the browser's own spread |                            55 % |         0.58 % |       13.9 |    28,439 |
+
+- The distances now agree with the browser's, and the late share rises beyond chance, by 0.16 points with the browser's spread (0.01 to 0.30). To the browser it is then 0.06 points too high (-0.08 to 0.21), which chance can explain.
+- **So the bench can be made to agree at 7 pages**, by a value that was measured. It is not built in: no judgement is left to test it, and at 15 pages, where the judged bench stands at 0.58 % under a limit of 0.80, a like rise could make the pass a narrow one.
+- Traffic moves by 3 to 5 % at 7 pages. At 15 pages and more this was not tried.
+
 ## In the browser runs every leaver crashes
 
 The runner closes a leaver's browser context. In Chromium that tells the page nothing: no `pagehide` in three tries of three, while closing the page itself fires it every time. In all 153 cases the neighbours noticed the dead link only after 5.1 to 8.3 s.
@@ -184,10 +197,12 @@ All 136 runs ended with a result, and none is void. The time limit of my shell s
 | Poor, E: 99th percentile              | 28.7 s, 23.4 to a miss | 18.6 to 41.8  |    27.9 | **Narrow** |
 | The other ten figures of bad networks |                        |               |         | Hold       |
 
+- **Twelve more rounds gave less.** The orchestrating session ran T at 7 pages on rounds 7000 to 7011 with the same code: 102 of 30,549 pairs, 0.33 % (0.25 to 0.41). By itself that would have been a narrow pass. I repeated these twelve with the same counts, and four of the judged rounds, record for record. So neither code nor settings differ, only the seeds.
+  The judged rounds came out high: when all 32 rounds are dealt out anew, sets this far apart come up in 1.4 % of the deals. **Both sets together: 376 of 81,366, 0.46 % (0.39 to 0.55)**, still wholly inside the mark, and the better figure for the bench. A set of 12 or 20 rounds alone is too few to go by.
 - **Foretold and found:** 7 pages 0.42 % and 0.54, 15 pages 0.5 and 0.58. That mobile-like would hold was wrong. Poor failed where it was said to be open.
 - **On mobile-like the error has changed sides.** The bench now makes today look worse than it is: 5.1 % of its pairs are later than 5 s, 1.35 % in the browser. It still has the new design ahead at the 95th percentile, and the browser has today ahead. Why was not searched for.
 - **What the pass is worth.** The mark is wide, and the browser's figures come from ten rounds at 7 pages and five at 15. At 15 the figure leaves out one browser round with a burst, as the marks say; with it the browser has 3.3 %. The bench showed no such burst in eight rounds.
-- The pass was reached with the fault of the round trips in the bench. The bench stays as it was judged: giving it round trips would need seeds and a judgement of its own, and this was the last one.
+- The pass was reached with the fault of the round trips in the bench. The bench stays as it was judged: giving it round trips would need seeds and a judgement of its own, and this was the last one that was allowed. **I recommend to allow one more for that single change**, about three hours on one machine.
 
 # Other ways to judge lateness above 30 pages
 
