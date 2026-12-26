@@ -128,3 +128,49 @@ No earlier run used a round from 4100 on. Tuning used 4000 to 4033.
 "E has no pair later than 3 s" has no range: one such pair fails it. The families for traffic keep the reading that they had.
 
 **Foretold from the search runs:** the tail at 7 pages holds near 0.42 %, at 15 near 0.5 %. The delays on mobile-like hold, with T ahead of E at the 95th percentile. Poor is open: E's 99th percentile there hangs on whether 1 % of its pairs are missed.
+
+# Other ways to judge lateness above 30 pages
+
+**Today's late share can be calculated.** From the rule above, the pairs that joins make late are
+
+> joins a second ÷ recipients of a message × the wait × the share of senders three or more hops from the joiner
+
+| Set, 7 pages                     |   Wait | Three hops or more | Calculated | Measured, joins only |
+| -------------------------------- | -----: | -----------------: | ---------: | -------------------: |
+| Browser, present product         | 0.64 s |               54 % |     0.42 % |               0.37 % |
+| Browser, older product           | 0.64 s |               49 % |     0.39 % |               0.37 % |
+| Bench as it was                  | 0.46 s |               43 % |     0.24 % |               0.26 % |
+| Bench with the joiner's own work | 0.60 s |               46 % |     0.34 % |               0.31 % |
+
+Nothing in it was fitted. The wait and the distances come from the recorded layouts, the measured share from the messages.
+
+**What this means for the first mark**, 99.9 % within 3 s: for today's way the churn of the test decides it more than the size of the room. If every sender stood three hops away, the wait of 0.64 s alone would use up 0.1 % as soon as each player is replaced about every 11 minutes.
+The runs here replace one of 7 players every 13 s, so each stays about a minute and a half. **A mark on lateness needs a stated churn**, or it judges the test. Leaves come on top, a third of the late pairs at 7 pages.
+
+| Option                                                                                  | Cost                                                                | What it would prove                                                                     | What not                                                                               |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 1. **Calculate it**, with layouts of the real planner at 50, 100 and 200                | An hour, no browser                                                 | Today's share later than 3 s from joins, at any churn, given a wait                     | The wait in a large room. Leaves. The new designs, whose resends do reach the page     |
+| 2. **Measure the wait with the real server**, and plain WebSocket clients for the pages | About a day of building; one machine holds 200 clients              | The wait at 200 with the server's true work, which option 1 needs. Also with PostgreSQL | What a busy page adds. The links between pages                                         |
+| 3. **The corrected bench**, as far as the judgement below trusts it                     | Nothing to build. A run of 100 pages takes 20 to 30 min             | Both ways side by side on the same rounds, leaves included                              | Work that grows with the room beside the database's: it is a fixed time, measured at 7 |
+| 4. **Browser rooms on several machines**, 50 pages and more                             | Needs the maintainer's approval, machines, and a relay between them | The real thing                                                                          | A figure of 0.1 % needs many joins, so many rounds                                     |
+
+**Recommended: 1 and 2 before 4.** They ask for the one figure that nobody has, how long the wait is in a large room.
+
+# Adjustments seen
+
+None was built.
+
+| Adjustment                                                                           | Where                          | Evidence                                                                                                                                                                                                         | How to test it                                                                                                                                                          |
+| ------------------------------------------------------------------------------------ | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Send again when the layout first places a recipient**, not when the timer runs out | Today, and the new design      | 364 of 387 pairs sent without the joiner in the layout went wrong, 8 of 111 with it. The layout is there after 0.64 s, the resend after 2 s and the server after 8. The plan's list has it for the two ends only | Bench and browser at 7 pages: the late pairs before a joiner's first frame should nearly vanish. For today's way the relays have to pass it on, as in option A of D1215 |
+| Plan the layout sooner when one player joins a settled room                          | The server, or a room's policy | 500 of the 786 ms are the wait on purpose. A room can set `debounceWindowMs` already, from 0                                                                                                                     | Bench and browser with 0 and 100 ms: late pairs against the number of layouts                                                                                           |
+| Tell the others of a joiner together with the layout that places it                  | The server                     | The wait begins when others name a joiner that they cannot reach                                                                                                                                                 | Needs a decision: the room would show a player up to 0.8 s later                                                                                                        |
+| Stop sending to a neighbour that the server says has left                            | Today, and the new design      | Neighbours kept the dead link for 5.1 to 8.3 s, while the server knew after 0.1 s and the layout without the leaver was there after 1.0 s                                                                        | First count what is still sent over such a link; not counted here                                                                                                       |
+| Close half of the leavers in the trial as a user does                                | The trial's runner             | Every leaver of every browser run crashed                                                                                                                                                                        | `page.close()` in place of `context.close()` for every second leaver                                                                                                    |
+| Close a leaver first and read its record from a copy                                 | The trial's runner             | A leave takes longer the larger its record is, correlation 0.97, and the page relays until then                                                                                                                  | The time from the note of a leave to the server's disconnect                                                                                                            |
+
+## Pull request #1399, by reading only
+
+`main` has since taken #1399 (D1359), by which a page keeps its own message until the link to a new neighbour opens. **This is a reading of its code and not a run.** It would not repair these late pairs.
+It keeps a copy for a neighbour that the sender's accepted layout already has, while the link is still opening. The late pairs are those whose sender had no layout with the joiner yet. For a recipient that no layout places, `resolve-rtc-unplaced-audience-hold.ts` holds a message only when it is stored, and only when no other neighbour is ready to take it. The trial's messages are not stored, and their senders have open neighbours.
+It may help the 8 of 111 whose sender had the layout. They were about 2 s late, none later than 5 s.
