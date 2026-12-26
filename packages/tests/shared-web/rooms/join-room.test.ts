@@ -21,7 +21,7 @@ import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { RELAY_DRAIN_PROMOTION_CAP_MS } from '@shared-web/browser/rooms/leave-room.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { requireEpoch, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 import { findGroupStateSnapshotByRef } from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
@@ -673,12 +673,12 @@ describe('room entry through the browser facade and HTTP workflow', () => {
             name: 'RallarRoomSwitchPartialFailureError',
             operation: 'join',
             joinedRoom: connected,
-            previousRoomRef: previous.group,
+            previousRoomRef: toCanonicalGroupRef(previous.group),
             leaveError: { status: 503 }
         });
 
         expect(facade.rooms.current()).toEqual(connected);
-        expect(facade.rooms.state().currentRoomRef).toEqual(connected.group);
+        expect(facade.rooms.state().currentRoomRef).toEqual(toCanonicalGroupRef(connected.group));
     });
 
     it('preserves the current room when admission is denied', async () => {

@@ -7,6 +7,7 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef, isSameGroupScope, toGroupRefFromScope } from '@shared/api/api-type-utils.ts';
 import type { ClientCoMemberView } from '@shared/api/client-types.ts';
 import { readGroupVersion } from '@shared/api/group-client-views.ts';
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
@@ -90,6 +91,7 @@ export interface RallarRoomStateStorePort {
     resumeSelection(restored: GroupSnapshot): void;
     clearCurrentRoomIfMatches(room: string | GroupRef, clearCurrent: boolean): void;
     toRoomId(room: string | GroupRef | undefined): string | undefined;
+    /** The room's identity alone, also when the caller names the room by its whole record. */
     resolveRoomRef(room: string | GroupRef | undefined): GroupRef | undefined;
     resolveGroupRefFromRoomId(roomId: string, scope?: StateScope): GroupRef | undefined;
 }
@@ -185,12 +187,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         }
 
         const returningRoom = this.returningRoom();
-        const currentRoomSnapshot = this.findGroupSnapshot(this.input.runtime.currentRoomRef() ?? returningRoom);
+        const currentRoomRef = this.input.runtime.currentRoomRef() ?? returningRoom;
+        const currentRoomSnapshot = this.findGroupSnapshot(currentRoomRef);
         if (
             currentRoomSnapshot &&
             this.absences.isInRoom(currentRoomSnapshot, session, returningRoom)
         ) {
-            return currentRoomSnapshot.group;
+            return currentRoomRef;
         }
 
         if (returningRoom) {
@@ -312,7 +315,8 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         // the room is left must find it so.
         this.absences.refuse(room);
         this.entered.leave(room);
-        return this.departureRoom() !== before;
+        const after = this.departureRoom();
+        return before && after ? !isSameGroupRef(before, after) : before !== after;
     }
 
     forgetEndedAbsences(): void {
@@ -325,9 +329,8 @@ export class RoomStateStore implements RallarRoomStateStorePort {
 
     setCurrentRoom(snapshot: GroupSnapshot): void {
         const session = this.input.readSession();
-        const { applicationId, workspaceId, groupId } = snapshot.group;
         this.selection = session &&
-            { session: toAuthSessionKey(session), room: { applicationId, workspaceId, groupId } };
+            { session: toAuthSessionKey(session), room: toCanonicalGroupRef(snapshot.group) };
         this.clearedSelectionSession = undefined;
         this.enterRoom(snapshot.group);
         this.input.runtime.setCurrentRoom(snapshot);
@@ -372,10 +375,10 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         if (!room) {
             return undefined;
         }
-        if (typeof room !== 'string') {
-            return room;
-        }
-        return this.resolveGroupRefFromRoomId(room) ?? this.findGroupSnapshot(room)?.group;
+        const roomRef = typeof room === 'string'
+            ? this.resolveGroupRefFromRoomId(room) ?? this.findGroupSnapshot(room)?.group
+            : room;
+        return roomRef && toCanonicalGroupRef(roomRef);
     }
 
     resolveGroupRefFromRoomId(roomId: string, scope?: StateScope): GroupRef | undefined {
@@ -400,9 +403,10 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             fromRepository && this.isInDefaultScope(fromRepository.group) &&
             this.absences.isPresent(fromRepository, session)
         ) {
-            return fromRepository.group;
+            return toCanonicalGroupRef(fromRepository.group);
         }
-        return this.readGroupSnapshots().find((snapshot) => this.absences.isPresent(snapshot, session))?.group;
+        const present = this.readGroupSnapshots().find((snapshot) => this.absences.isPresent(snapshot, session));
+        return present && toCanonicalGroupRef(present.group);
     }
 
     private isInDefaultScope(value: StateScope): boolean {

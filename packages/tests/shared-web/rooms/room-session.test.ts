@@ -12,7 +12,7 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupTopologyManagementView } from '@shared/api/graph-topology-management-types.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 import { isRallarValidationError } from '@shared/api/rallar-validation.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
 import {
@@ -51,7 +51,7 @@ it('binds a session to the selected room snapshot', async () => {
 
     const session = createRallarFacade().rooms.session('room-1');
 
-    expect(session.roomRef).toEqual(snapshot.group);
+    expect(session.roomRef).toEqual(toCanonicalGroupRef(snapshot.group));
     expect(session.snapshot()).toBe(snapshot);
 });
 

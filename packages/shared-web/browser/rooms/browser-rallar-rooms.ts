@@ -265,10 +265,8 @@ export function createBrowserRallarRooms(
         room: string | GroupRef,
         scope?: StateScope
     ): GroupRef | undefined =>
-        typeof room === 'string'
-            ? (toGroupRefFromScope(room, input.resolveOperationScope(scope)) ??
-                input.stateStore.findGroupSnapshot(room)?.group)
-            : room;
+        (typeof room === 'string' ? toGroupRefFromScope(room, input.resolveOperationScope(scope)) : undefined) ??
+            input.stateStore.resolveRoomRef(room);
     const onCacheChange = (
         listener: () => void | Promise<void>
     ): RallarUnsubscribe => input.stateStore.onCacheChange(listener);
