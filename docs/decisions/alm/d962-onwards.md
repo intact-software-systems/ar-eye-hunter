@@ -18058,5 +18058,6 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/rallar-black-box-control-server/src/control-snapshot-persistence.ts` (`saveRun`),
   `scripts/hosted-rallar/controller/rallar-control-server.sh`, `scripts/hosted-rallar/controller/rallar-bun-runtime.sh`,
   `apps/rallar-black-box-control-server/test/control-run-token-lifetime.test.ts`,
-  `packages/tests/hetzner/control-run-tokens-script.test.ts`
+  `packages/tests/hetzner/control-run-tokens-script.test.ts`,
+  `apps/rallar-black-box-control-server/test/control-access-check.test.ts`
 - Source: the maintainer's answer of 2026-12-26, relayed by the coordinating session.

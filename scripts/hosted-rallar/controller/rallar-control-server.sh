@@ -182,35 +182,43 @@ issue_rallar_agent_run_tokens() {
 	done
 }
 
-# Says whether the control server accepts the operator's key, and until when, without printing the key. It asks for a
-# preview, which changes nothing. Fails when the key is not accepted.
+# Says whether the control server accepts the operator's key, and until when, without printing the key. It asks for the
+# targets of a manifest that is empty: the server reads the key first, then refuses the manifest (400), and changes
+# nothing. Fails when the key is not accepted.
 check_rallar_operator_token() {
-	local http_code
+	local code_without_key code_with_key codes
 	if [[ -z "${admin_token}" ]]; then
 		echo "No key is set."
 		return 1
 	fi
-	http_code="$(read_rallar_cleanup_preview_status)"
-	if [[ "${http_code}" == 200 ]]; then
-		echo "The control server asks for no key here, so this one cannot be checked."
+	# HTTP itself refuses such a key with 400, before the server reads it.
+	if [[ "${admin_token}" == *[[:cntrl:]]* ]]; then
+		echo "The key holds a line break or a control character: set it again."
 		return 1
 	fi
-	http_code="$(read_rallar_cleanup_preview_status "${curl_args[@]}")"
-	case "${http_code}" in
-	200) echo "The control server accepts the key. $(print_rallar_operator_token_expiry "${admin_token}")" ;;
-	401)
-		echo "The control server refuses the key."
+	code_without_key="$(read_rallar_empty_manifest_status)"
+	code_with_key="$(read_rallar_empty_manifest_status "${curl_args[@]}")"
+	codes="(HTTP ${code_without_key} without a key, HTTP ${code_with_key} with it)"
+	case "${code_without_key}:${code_with_key}" in
+	401:400) echo "The control server accepts the key ${codes}. $(print_rallar_operator_token_expiry "${admin_token}")" ;;
+	401:401)
+		echo "The control server refuses the key ${codes}."
+		return 1
+		;;
+	400:400)
+		echo "The control server gives the same answer without a key, so this one cannot be checked ${codes}."
 		return 1
 		;;
 	*)
-		echo "The control server gave no answer about the key (HTTP ${http_code})."
+		echo "The control server gave no answer about the key ${codes}."
 		return 1
 		;;
 	esac
 }
 
-read_rallar_cleanup_preview_status() {
-	curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -X POST "$@" "$(control_url "retention/cleanup?dryRun=true")" || true
+read_rallar_empty_manifest_status() {
+	curl -sS -o /dev/null -w '%{http_code}' --max-time 20 -H 'Content-Type: application/json' -X POST -d '{}' "$@" \
+		"$(control_url "distributed-runs/resolve-targets")" || true
 }
 
 # An operator token carries its end time; the admin token has none.

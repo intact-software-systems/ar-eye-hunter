@@ -36,7 +36,7 @@ async function startFakeControlServer(context: TestContext): Promise<FakeControl
         request.on('end', () => {
             const authorization = request.headers.authorization;
             requests.push({ path: request.url!, authorization, body: Buffer.concat(chunks).toString() });
-            const accepted = request.url === '/retention/cleanup?dryRun=true' ? 200 : 201;
+            const accepted = request.url === '/distributed-runs/resolve-targets' ? 400 : 201;
             response.statusCode = authorization === 'Bearer operator' ? accepted : 401;
             response.end(JSON.stringify(
                 response.statusCode !== 401
@@ -151,17 +151,27 @@ describe('run tokens of the hosted agents', () => {
         expect(await readFile(file, 'utf8')).toContain('RALLAR_BLACK_BOX_CONTROL_READ_TOKEN="machine"\n');
     });
 
-    it('cannot tell whether a key is right when the control server asks for none', async (context) => {
-        const open = createServer((_request, response) => response.end('{}'));
-        await new Promise<void>((resolve) => open.listen(0, '127.0.0.1', resolve));
-        context.onTestFinished(() => new Promise<void>((resolve) => open.close(() => resolve())));
+    it.for([
+        {
+            status: 400,
+            output: 'The control server gives the same answer without a key, so this one cannot be checked (HTTP 400 without a key, HTTP 400 with it).'
+        },
+        { status: 413, output: 'The control server gave no answer about the key (HTTP 413 without a key, HTTP 413 with it).' },
+        { status: 502, output: 'The control server gave no answer about the key (HTTP 502 without a key, HTTP 502 with it).' }
+    ])('does not take HTTP $status for an accepted key', async ({ status, output }, context) => {
+        const server = createServer((_request, response) => {
+            response.statusCode = status;
+            response.end('{}');
+        });
+        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+        context.onTestFinished(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
         const { stdout } = await runControllerScript(context, 'check_rallar_operator_token || echo failed', {
-            RALLAR_CONTROL_HTTP_URL: `http://127.0.0.1:${(open.address() as AddressInfo).port}`,
+            RALLAR_CONTROL_HTTP_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
             RALLAR_BLACK_BOX_ADMIN_TOKEN: 'any'
         });
 
-        expect(stdout).toBe('The control server asks for no key here, so this one cannot be checked.\nfailed\n');
+        expect(stdout).toBe(`${output}\nfailed\n`);
     });
 
     it('stops when the control server takes a request and does not answer', async (context) => {
@@ -226,9 +236,15 @@ describe('run tokens of the hosted agents', () => {
     });
 
     it.for([
-        { name: 'an accepted key', token: 'operator', status: 0, output: 'The control server accepts the key. It does not expire.\n' },
-        { name: 'a refused key', token: 'wrong', status: 1, output: 'The control server refuses the key.\n' },
-        { name: 'no key', token: '', status: 1, output: 'No key is set.\n' }
+        {
+            name: 'an accepted key',
+            token: 'operator',
+            status: 0,
+            output: 'The control server accepts the key (HTTP 401 without a key, HTTP 400 with it). It does not expire.\n'
+        },
+        { name: 'a refused key', token: 'wrong', status: 1, output: 'The control server refuses the key (HTTP 401 without a key, HTTP 401 with it).\n' },
+        { name: 'no key', token: '', status: 1, output: 'No key is set.\n' },
+        { name: 'a key with a line break', token: 'operator\n', status: 1, output: 'The key holds a line break or a control character: set it again.\n' }
     ])('says of $name only whether the control server accepts it', async ({ token, status, output }, context) => {
         const control = await startFakeControlServer(context);
 
@@ -238,9 +254,11 @@ describe('run tokens of the hosted agents', () => {
         });
 
         expect(stdout).toBe(`${output}status ${status}\n`);
-        // A preview changes nothing on the server.
+        // The targets of an empty manifest: the server reads the key, refuses the manifest and changes nothing.
         expect(control.requests.map((request) => request.path)).toEqual(
-            token === '' ? [] : ['/retention/cleanup?dryRun=true', '/retention/cleanup?dryRun=true']
+            /^\w+$/.test(token)
+                ? ['/distributed-runs/resolve-targets', '/distributed-runs/resolve-targets']
+                : []
         );
     });
 
