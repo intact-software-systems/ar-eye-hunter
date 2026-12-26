@@ -84,12 +84,13 @@ function displayGathering(
     }
     const session = rallar.session();
     const unsubscribe = rallar.rooms.onChange(({ members }) => {
-        const owner = members.some((member) => member.isOwner && member.principalId === session?.clientId);
+        const players = members.filter((member) => member.status === 'active');
+        const owner = players.some((member) => member.isOwner && member.principalId === session?.clientId);
         share.hidden = !owner || !link;
         advertise?.(owner);
-        controls.status.textContent = members.length === 1
+        controls.status.textContent = players.length === 1
             ? 'Gathering · 1 player'
-            : 'Gathering · ' + members.length + ' players';
+            : 'Gathering · ' + players.length + ' players';
     });
     const end = rallar.auth.onChange((state) => {
         if (!state.session) {

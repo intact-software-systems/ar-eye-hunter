@@ -1,20 +1,27 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
 import { NearbyAdvertisement } from '@shared-web/browser/rooms/nearby/nearby-advertisement.ts';
 import { watchNearbyRooms } from '@shared-web/browser/rooms/nearby/watch-nearby-rooms.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { NearbyRoom } from '@shared/api/nearby/nearby-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { bind } from './pickup-action.ts';
+import { pickupApplicants, waitForApproval } from './pickup-requests.ts';
 
 export function offerNearbySearch(scope: StateScope, signal: AbortSignal): void {
     const search = document.querySelector<HTMLButtonElement>('#find-nearby')!;
     const results = document.querySelector<HTMLElement>('#results')!;
     const detail = document.querySelector<HTMLElement>('#nearby-detail')!;
+    const request = document.querySelector<HTMLFieldSetElement>('#request')!;
+    const name = document.querySelector<HTMLInputElement>('#applicant-name')!;
+    const apply = document.querySelector<HTMLButtonElement>('#apply')!;
+    const notice = document.querySelector<HTMLElement>('#request-status')!;
     let stop: (() => void) | undefined;
     let selected: string | undefined;
     const render = (rooms: readonly NearbyRoom[], error?: Error) => {
         const chosen = rooms.find((room) => room.handle === selected);
         selected = chosen?.handle;
+        request.hidden = !chosen?.available;
         results.replaceChildren();
         for (const room of rooms) {
             const button = document.createElement('button');
@@ -22,7 +29,8 @@ export function offerNearbySearch(scope: StateScope, signal: AbortSignal): void 
             button.disabled = !room.available;
             button.onclick = () => {
                 selected = room.handle;
-                detail.textContent = 'Ask the host of ' + room.label + ' for a private link.';
+                request.hidden = false;
+                detail.textContent = 'Request entry or ask the host of ' + room.label + ' for a private link.';
             };
             results.append(button);
         }
@@ -34,22 +42,44 @@ export function offerNearbySearch(scope: StateScope, signal: AbortSignal): void 
                 : 'No nearby rooms found.';
         }
     };
-    search.hidden = false;
+    function stopSearch() {
+        stop?.();
+        stop = undefined;
+        results.replaceChildren();
+        request.hidden = true;
+        selected = undefined;
+        detail.textContent = '';
+        search.textContent = 'Find nearby';
+    }
+    bind(apply, async () => {
+        if (selected && name.reportValidity()) {
+            const visit = await NearbyAdmission.request(scope, selected, name.value, signal);
+            stopSearch();
+            waitForApproval(visit, signal);
+        }
+    });
     search.onclick = () => {
         if (stop) {
-            stop();
-            stop = undefined;
-            results.replaceChildren();
-            selected = undefined;
-            detail.textContent = '';
-            search.textContent = 'Find nearby';
+            stopSearch();
         }
         else {
+            notice.textContent = '';
             search.textContent = 'Stop searching';
             stop = watchNearbyRooms({ scope, auth: rallar.auth, onChange: render });
         }
     };
-    signal.addEventListener('abort', () => stop?.(), { once: true });
+    signal.addEventListener('abort', stopSearch, { once: true });
+    void NearbyAdmission.resume(scope, signal).then((visit) => {
+        if (visit && !signal.aborted) {
+            waitForApproval(visit, signal);
+        }
+        else {
+            search.hidden = false;
+        }
+    }).catch(() => {
+        search.hidden = false;
+        notice.textContent = 'Unable to resume the previous request. Reload to try again.';
+    });
 }
 
 const messages = {
@@ -67,9 +97,11 @@ export function pickupAdvertisement(roomRef: GroupRef, signal: AbortSignal) {
     const label = document.querySelector<HTMLInputElement>('#public-label')!;
     const toggle = document.querySelector<HTMLButtonElement>('#show-nearby')!;
     const notice = document.querySelector<HTMLElement>('#sharing-status')!;
+    const applicants = pickupApplicants(roomRef, signal);
     let stop: ReturnType<typeof NearbyAdvertisement.start> | undefined;
     const onChange = (state: NearbyAdvertisement.State) => {
         notice.textContent = messages[state.status];
+        applicants(state.status === 'active');
         if (state.status !== 'active' && state.status !== 'paused' && !(state.status === 'uncertain' && !state.error)) {
             label.disabled = false;
             stop = undefined;
