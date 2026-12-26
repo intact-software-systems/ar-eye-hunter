@@ -40,12 +40,14 @@ const players = playersArgument?.split('=')[1].split(',').map(Number);
 /** Case and carrier, then lifetime, then one entry a session. */
 const figures = new Map<string, Map<string, Map<string, SegmentFigures>>>();
 for (const file of readdirSync(directory).filter((name) => name.endsWith('.json')).sort()) {
-    const { segments, records } = JSON.parse(readFileSync(path.join(directory, file), 'utf8'));
+    const { session, segments, records } = JSON.parse(readFileSync(path.join(directory, file), 'utf8'));
+    // Sessions of one number are a pair, also where each holds only one side.
+    const pair = session.split('-').at(-1);
     for (const segment of segments as Segment[]) {
         if (segment.judged !== undefined) {
             const [name, carrier, lifetime] = segment.label.split('/');
             const byLifetime = figures.getOrInsertComputed(`${name}/${carrier}`, () => new Map());
-            byLifetime.getOrInsertComputed(lifetime, () => new Map()).set(file, toFigures(segment, records));
+            byLifetime.getOrInsertComputed(lifetime, () => new Map()).set(pair, toFigures(segment, records));
         }
     }
 }
@@ -60,7 +62,7 @@ for (const [name, byLifetime] of [...figures].sort(([a], [b]) => a.localeCompare
             }  (${bySession.size} sessions)`
         );
     }
-    for (const [other, base] of [['1000', '250'], ['1000', '500'], ['S', '1000']]) {
+    for (const [other, base] of [['1000', '250'], ['1000', '500'], ['S', '1000'], ['S', '250'], ['exempt', 'today']]) {
         const [a, b] = [byLifetime.get(other), byLifetime.get(base)];
         if (a !== undefined && b !== undefined) {
             console.info(

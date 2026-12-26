@@ -140,3 +140,28 @@ the least; of the values that came in time, the share refused; and how far past 
 **The change is worth asking the maintainer about** if near to far at 110 and at 150 ms it keeps at least 10 points more, clearly, over `ws`,
 and nowhere keeps clearly 5 points less. **Its price is stated and not judged:** the oldest value used past its lifetime, for even
 and uneven paths apart. The maintainer weighs that. A session counts by the same limit as in section 2.
+
+## 4. The silence of 10 s over `rtc`: rules, written before its sessions that count
+
+**What was seen first,** in two sessions that began to send right after connecting, 350 ms from player to player: on all ten pages the bytes
+not yet sent rose evenly to 64 KiB within 3.7 s and stayed there; 1.2 to 2.1 s later the RTC circuit breaker opened for 10 s. Near players' pages
+never held more than 6 KiB and no breaker opened.
+
+**From reading:** a send that finds every next hop's channel full ends `refused`, `congested` (D185), and
+`is-rtc-enqueue-breaker-success.ts` counts that as a failed carrier. It exempts `unauthorized`, `unsupported` and, by #606, `capacity`. Nobody
+ruled that `congested` counts: the function was last changed on 2026-09-29, and the reason came with #650 on 2026-10-08.
+It falls under the function's "another refusal".
+
+**What is compared:** today, and the same with `congested` exempt too (`tools/live-lifetime/exempt-congested.patch`, a throwaway
+copy). A breaker outlives a segment, so each session holds one side; sessions of the same number are the pair, and the
+side that runs first alternates. Values live 1,000 ms, today's default.
+
+**Cases,** five pairs each: at 350 ms, sending from the first second, 30 s, all of it judged, `rtc` and with the fallback in sessions of
+their own; three near players and two far ones (300 ms each way), the same way, `rtc`; an uplink of 30 kB/s with values of 1,500 bytes,
+`rtc` and then the fallback, judged from the 12th to the 24th second; and everybody at 10 ms.
+
+**Measures, smallest gain and harm** are those of section 2.
+
+**It is a defect worth repairing alone** if over `rtc` at 350 ms the worst-off player clearly gains 10 points or 100 ms, and no case shows a clear
+harm. **A harm is expected** with the fallback at 350 ms: the open breaker sends everything over `ws` for 10 s, where it arrives, while
+a channel that is nearly full takes copies that will expire in it. If that is seen, the exemption alone is not the repair.
