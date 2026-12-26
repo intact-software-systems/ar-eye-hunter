@@ -1,6 +1,16 @@
 # A live lifetime that stretches to a limit the app sets: the trial
 
 The trial of D1383, for the [Adaptive ALM plan](../../plans/active/alm-adaptiveness.md). It changes nothing in the product.
+The trial's code ran on one prepared machine and no check covers it, so it is not on `main`. It is at
+[5d3d5a25d](https://github.com/intact-software-systems/ar-eye-hunter/tree/5d3d5a25d/playground/alm/tools/live-lifetime), and `tools/live-lifetime/` below means that
+folder.
+
+**In short.**
+
+- The scenario is real: with 350 ms between players and a lifetime of 250 ms nobody gets anything, and the sender is told nothing.
+- Over `ws` the app's own lifetime of 1,000 ms, today's default, repairs it. Over `rtc` at that distance no lifetime does, and with the fallback only sometimes.
+- A rule that stretches the lifetime to the app's limit repairs it over `ws` too, and is worse than that fixed lifetime elsewhere. It is not built.
+- A receiver could tell a sender that it keeps nothing, cheaply. That is on paper only.
 
 ## 1. The scenario on unchanged `main`
 
@@ -171,58 +181,75 @@ a channel that is nearly full takes copies that will expire in it. If that is se
 45 sessions, all within the limit of section 2. Worst-off player; share of the values that arrived, and the difference with its 95%
 interval. "Close" is a difference that five sessions do not show.
 
-| Case                   | Carrier  | 250 ms    | 500 ms     | 1,000 ms   | 1,000 against 250          |
-| ---------------------- | -------- | --------- | ---------- | ---------- | -------------------------- |
-| far, 350 ms            | `ws`     | 0%        | 97 to 100% | 100%       | +100 points                |
-|                        | `rtc`    | 0%        | 0 to 24%   | 1 to 26%   | +11.5 ±11.8, close         |
-|                        | fallback | 0%        | 4 to 25%   | 12 to 49%  | +31.3 ±21.4                |
-| some far               | `ws`     | 0%        | 0%         | 98 to 100% | +99.5 ±1.1                 |
-|                        | `rtc`    | 0%        | 0%         | 23 to 90%  | +67.3 ±32.2                |
-|                        | fallback | 0%        | 0%         | 100%       | +100 points                |
-| eight players, 120 ms  | `rtc`    | 14%       | 70 to 96%  | 99 to 100% | +85.5 ±0.7                 |
-|                        | `ws`     | 93 to 99% | 100%       | 99 to 100% | +3.0 ±3.7, close           |
-| good                   | all      | 100%      | 100%       | 100%       | none                       |
-| full, 15 kB/s          | `ws`     | 88 to 100 | 99 to 100% | 100%       | +6.3 ±7.0, close           |
-| full, 150 kB/s         | `rtc`    | 0 to 25%  | 0 to 25%   | 3 to 35%   | +5.9 ±4.0                  |
-|                        | fallback | 0 to 25%  | 0 to 25%   | 7 to 31%   | +7.2 ±2.0                  |
-| full, 30 kB/s          | `rtc`    | 0%        | 0%         | 0%         | none                       |
-|                        | fallback | 12 to 35% | 4 to 51%   | 30 to 53%  | +19.0 ±20.6; age -868 ±267 |
-| recovers               | `ws`     | 94 to 98% | 93 to 98%  | 95 to 97%  | -0.3 ±2.8, close           |
-|                        | `rtc`    | 48 to 92% | 22 to 91%  | 0 to 90%   | -9.5 ±57.2, says nothing   |
-| after a stall of 1.5 s | `ws`     | 97 to 100 | 94 to 100% | 85 to 96%  | **-8.0 ±6.6**              |
-|                        | `rtc`    | 98 to 99% | 100%       | 89 to 100% | -2.5 ±6.6, close           |
-|                        | fallback | 98 to 99% | 100%       | 90 to 100% | **-4.9 ±4.6**              |
+| Case                   | Carrier  | 250 ms    | 500 ms     | 1,000 ms                                    | 1,000 against 250            |
+| ---------------------- | -------- | --------- | ---------- | ------------------------------------------- | ---------------------------- |
+| far, 350 ms            | `ws`     | 0%        | 97 to 100% | 100%                                        | +100 points                  |
+|                        | `rtc`    | 0%        | 0 to 24%   | 1 to 26%                                    | +11.5 ±11.8, close           |
+|                        | fallback | 0%        | 4 to 25%   | 12 to 49%                                   | +31.3 ±21.4                  |
+| some far               | `ws`     | 0%        | 0%         | 98 to 100%                                  | +99.5 ±1.1                   |
+|                        | `rtc`    | 0%        | 0%         | 23 to 90%                                   | +67.3 ±32.2                  |
+|                        | fallback | 0%        | 0%         | **100%, and 8 to 100% in the second batch** | +100 points, not repeated    |
+| eight players, 120 ms  | `rtc`    | 14%       | 70 to 96%  | 99 to 100%                                  | +85.5 ±0.7                   |
+|                        | `ws`     | 93 to 99% | 100%       | 99 to 100%                                  | +3.0 ±3.7, close             |
+| good                   | all      | 100%      | 100%       | 100%                                        | none                         |
+| full, 15 kB/s          | `ws`     | 88 to 100 | 99 to 100% | 100%                                        | +6.3 ±7.0, close             |
+| full, 150 kB/s         | `rtc`    | 0 to 25%  | 0 to 25%   | 3 to 35%                                    | +5.9 ±4.0                    |
+|                        | fallback | 0 to 25%  | 0 to 25%   | 7 to 31%                                    | +7.2 ±2.0                    |
+| full, 30 kB/s          | `rtc`    | 0%        | 0%         | 0%                                          | none                         |
+|                        | fallback | 12 to 35% | 4 to 51%   | 30 to 53%                                   | +19.0 ±20.6; age -868 ±267   |
+| recovers               | `ws`     | 94 to 98% | 93 to 98%  | 95 to 97%                                   | -0.3 ±2.8, close             |
+|                        | `rtc`    | 48 to 92% | 22 to 91%  | 0 to 90%                                    | -9.5 ±57.2, says nothing     |
+|                        | fallback | 91 to 98% | 86 to 98%  | 91 to 98%                                   | +0.2 ±4.5, close             |
+| after a stall of 1.5 s | `ws`     | 97 to 100 | 94 to 100% | 85 to 96%                                   | **-8.0 ±6.6**                |
+|                        | `rtc`    | 98 to 99% | 100%       | 89 to 100%                                  | -2.5 ±6.6, close             |
+|                        | fallback | 98 to 99% | 100%       | 90 to 100%                                  | -4.9 ±4.6, just below a harm |
 
 - **Near players pay nothing that these sessions show** when far ones are in the room: their share changes by -0.3 ±1.5 points over `ws`, 0 with
   the fallback, and +0.1 ±19.8 over `rtc`, which is too wide to rule a harm out.
-- **The one harm is after a stall.** The values lost were never seen by a receiver. Inferred: at 250 ms the values that waited are
+- **The fallback's good figure with some players far does not repeat.** On the same links the sessions of section 6 gave 1,000 ms 8, 100, 69, 19 and 100%.
+  In the poor ones the values came over `rtc`, too late or never. There the segment began 65 to 75 s after the first one, here 86 to 107 s, so the
+  time since connecting is a likely cause (inferred). So over `ws` the longer lifetime repairs the scenario; with the fallback it can, and over `rtc` at 350 ms
+  it does not.
+- **The one harm is in the 3 s after a stall.** The values lost were never seen by a receiver. Inferred: at 250 ms the values that waited are
   dropped as expired, at 1,000 ms the server works through them and passes on only the newest. The sessions of section 6 show it
   again, smaller: `ws` -5.8 ±6.9, close; fallback -4.7 ±3.8.
+- **With the stall itself counted the picture turns.** Over seconds 3 to 7.5 the long lifetime gives +12.4 ±5.4 points over `rtc` and +10.2 ±4.4 with the fallback,
+  since values sent during the stall still arrive; `ws` -4.2 ±4.5, close. The second batch agrees (+10.6 ±3.7, +9.7 ±2.8, -2.9 ±5.0). This window was
+  chosen after the runs, by the reviewer, so the ruled figure stands beside it.
+- **The price: older values are shown.** Of the values delivered at 1,000 ms, those older than 250 ms are all at 350 ms, 70% over `ws` with some players far, 75% over `rtc` with
+  eight players, 57 to 97% with the fallback on 30 kB/s, 1 to 8% after a stall over `rtc`, and none on the good network.
 - **At 350 ms `rtc` is poor with every lifetime.** A longer lifetime does not repair that; section 9 looks at one cause.
 
-**What the short lifetime buys an app.** One thing: no value older than 250 ms is ever handed to it. It does not make values fresher. At
-1,000 ms the newest value a player holds was nowhere shown to be older than at 250 ms, since `live` keeps only the newest of a stream. An app that must
+**What the short lifetime buys an app.** One thing: no value older than 250 ms is ever handed to it. It does not make values fresher. By the median, the newest value a player holds was nowhere shown to be older at 1,000 ms than at 250 ms, since `live` keeps only the newest of a stream. After
+a stall the 95th percentile can be: with the fallback +28 ±28 ms in the second batch. An app that must
 not use an old value can compare the value's own time when it uses it, and still have it to show meanwhile.
 
-## 6. Result: the stretching rule loses
+## 6. Result: the stretching rule works on the scenario and loses to the fixed lifetime
 
 45 sessions with L and S on the same pages. Four of them missed the limit of section 2 narrowly (98.65 to 98.94%): one of "full `ws`" and three of the larger
-room. They were run again and the figures are of the new ones. The first four had shown the same signs, and the larger room's age as +80 ±62 ms.
+room. They were run again and the figures are of the new ones. The first four had been read before that. With them the
+larger room's age was +80 ±61 ms, a harm; with the new ones it is just below one. No other verdict changes.
 
-| Case                    | S against a fixed 1,000 ms                                            |
-| ----------------------- | --------------------------------------------------------------------- |
-| after a stall, `ws`     | share -6.3 ±6.9, close; age +21.8 ±13.4 ms, clear                     |
-| after a stall, fallback | share +4.0 ±3.4, clear, below the gain of 10                          |
-| full, 15 kB/s, `ws`     | share **-10.2 ±6.5**, clear, a harm                                   |
-| eight players, `ws`     | age +46.2 ±21.1 ms, clear, just below a harm; share -9.3 ±11.2, close |
-| every other case        | no gain of the smallest size                                          |
+**S does what the maintainer's scenario asks.** At 350 ms over `ws` it stretches after about 1 s and then delivers 98 to 100%, where 250 ms delivers nothing. It adds
+nothing for an app that simply sets its limit as the lifetime:
+
+| Case                    | S against a fixed 1,000 ms                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------ |
+| after a stall, `ws`     | share -6.3 ±6.9, close; age +21.8 ±13.4 ms, clear                                    |
+| after a stall, fallback | share +4.0 ±3.4, clear, below the gain of 10                                         |
+| full, 15 kB/s, `ws`     | share **-10.2 ±6.5**, clear, a harm                                                  |
+| eight players, `ws`     | age +46.2 ±21.1 ms, clear, just below a harm; share -9.3 ±11.2, close                |
+| every other case        | no gain of the smallest size shown; `rtc` and the fallback too noisy to rule one out |
 
 S had to be 10 points better after a stall and nowhere clearly worse by 5. It is neither, so it is not worth building.
+That bar was out of reach from the start, as section 2 says: 250 ms itself was only 8 points better there. Against 250 ms on the same pages S is 12.2 ±6.6 points worse
+after a stall.
 
-**Why.** It hears of a loss only once a lifetime has run out and a report has come back, about a second later. With the full uplink
+**Why, two causes that these sessions do not separate.** The signal is late: it hears of a loss only once a lifetime has run out and a report has come back, about a second later. With the full uplink
 the delay rises by some 100 ms for 1.5 s near second 14, whatever the lifetime; the cause was not looked for. A fixed 1,000 ms rides
-through it. S loses about 90% for 1 to 1.5 s and has stretched when the rise is over. After the stall it stretches as the stall ends, and then
-has the weakness of the long lifetime too.
+through it. In three of the five sessions S loses about 90% for 1 to 1.5 s and has stretched when the rise is over; in one it loses 5 to 50% almost throughout, never the half that makes it stretch. After the stall it stretches as the stall ends, and then
+has the weakness of the long lifetime too. And S pays for its own reports: on the uplink of 15 kB/s it sends 13.6 to 14.1 kB/s where the fixed lifetime sends 13.0, by the reviewer's
+count.
 
 **What this does not cover.** S was tried with one limit, one signal and one speed. It says nothing about:
 
@@ -279,12 +306,12 @@ slowly; that somebody is lost is known at once.
 - It stays silent with the good network, the stalls of 1.5 s, the full `ws` uplink, and 1,000 ms at any distance over `ws`.
 - **Over `rtc` a receiver behind a relay cannot speak.** The relay drops the expired copy, so that receiver sees nothing: at 350 ms and 250 ms, 60 of the
   100 lost pairs. The sender still hears from others: all 25 senders at 350 ms, and all 38 in the room of eight. So over `rtc` the count is a lower
-  bound.
+  bound. At 1,000 ms, 16 of the 29 lost pairs would go untold, and 2 of the 15 senders who lost a receiver would hear nothing.
 - It also speaks when a full `rtc` channel makes values late for 3 s. That is true, but a longer lifetime does not help there. The refused
   copy's age, `observedAtEpochMs` less the time the value was sent, tells the sender how late it was.
 
 **What the app would be told.** For a `live` channel: which players keep none of its values because they come too late, how old the last refused one was, and
-that a player's report has not been renewed for 60 s. The app decides what to do.
+that a player's report has not been renewed for two of its rounds, 60 s or twice the number of senders in seconds, whichever is longer. The app decides what to do.
 
 **Is the NACK `expired` the right carrier?** Its form is: it names one message, the receiver, the origin and the time, and nothing has to be added. The way it is
 planned today is not, for four reasons, read in the code and not tried:
@@ -319,8 +346,7 @@ Share kept over `ws` at a lifetime of 250 ms, by the receiver who kept the least
 | 20 up, 200 down | 0 to 2%                     | 98 to 100%          | -2.6 ±1.9, clear, small            |
 | everybody 10 ms | 100%                        | 100%                | none                               |
 
-- **What the margin costs today.** At 110 to 175 ms the far players refuse nearly all values of the near ones, and 90 to 97% of those that
-  came had come within 250 ms.
+- **What the margin costs today.** At 110 to 175 ms the far players refuse nearly all values of the near ones, and 90 to 98% of those that came had come within 250 ms.
 - **Over `rtc`** the gain is clear only at 150 ms (+59.4 ±51.6 points) and points the same way elsewhere; the sessions differ much. No clear loss.
 - **Players far from each other** gain nothing: their values really are too old.
 - **The loss at 175 ms.** In five sessions the near players missed 117 of 2,400 values where today they miss 3. 48 were refused and really older than 250 ms, 6
@@ -335,8 +361,8 @@ Share kept over `ws` at a lifetime of 250 ms, by the receiver who kept the least
 | uneven, `ws`  | 137 ms         | 155 ms |
 | uneven, `rtc` | 202 ms         | 84 ms  |
 
-With 20 up and 200 down, though, the middle keeps 1,788 of 2,396 near-to-far values that are past their lifetime, by 13 ms in the median and 91 at most;
-today's keeps 2.
+With 20 up and 200 down, though, the middle keeps 1,788 of 2,398 near-to-far values that are past their lifetime, by 13 ms in the median and 91 at most;
+today's keeps 2. The other way round, with 200 up and 20 down, today's keeps 1,821 of 2,400 far-to-near values past their lifetime and the middle 1,750.
 
 **What the decisions say the latest bound is for.** D1166: "A send's deadline is judged by the latest time it can be on the server, the platform's rule for expiry,
 unchanged". D1199: one limit on the uncertainty, "with the lifetime of a message counted from the latest possible server time". The code: "Expiry
@@ -349,7 +375,7 @@ at the check.
 
 ## 9. Result: the silence over `rtc`
 
-**The cause is shown.** In a cold session at 350 ms every refusal before the silence is `refused`, `congested` ("Carrier backpressure dropped
+**The cause is shown,** the reason itself in one session, whose page also recorded how each send ended. At 350 ms, cold, every refusal before the silence is `refused`, `congested` ("Carrier backpressure dropped
 the send"), the first at 3.5 s; `circuit-open` follows from 4.8 s on. In a throwaway unit test three `congested` refusals open a breaker that allows two, and it then
 refuses a send although the channels have drained. With the exemption the test passes, and in all 25 sessions with it no breaker opened.
 
@@ -368,10 +394,12 @@ refuses a send although the channels have drained. With the exemption the test p
 - **Over `rtc` alone the open breaker only does harm.** For 10 s nobody gets anything. It also silences a far player towards near ones, and that is the
   16 points of the near players.
 - **With the fallback it helps by accident.** In those 10 s everything goes over `ws` and 99 to 100% arrives. Without it the hand-over ends once the channel is a
-  little below its limit of 64 KiB: from second 6 on about 21 to 37% arrive over `rtc` and ever fewer over `ws`, since a nearly full channel accepts copies that expire
-  while they wait in it.
+  little below its limit of 64 KiB: from second 6 on fewer and fewer arrive over `ws`, and over `rtc` only 21% at first and 44% by second 18, since a nearly full channel accepts copies that expire
+  while they wait in it. The harm is in the first 15 s after connecting: -43.5 ±2.4 points there, -3.3 ±31.6 in the 15 s after.
 - **For the switch trial (D1378):** with the fallback the open breaker already is an accidental switch to the server, and while it lasted at 350 ms 99 to
-  100% arrived. That is evidence for D1378 from sessions made for another question.
+  100% arrived. That is evidence for D1378 from sessions made for another question. That trial's session reports the same in AR Eye Hunter at 1 Mbit/s: in three of five runs a stretch of 9 to
+  11 s with all `live` over `ws`, inferred from its length. It also found that the breaker does not open while `command` messages get through between, and the sessions here
+  sent `live` alone.
 - So `congested` was left counting by nobody's decision, and yet something now rests on it.
 
 **Candidates, named and not built:**
@@ -387,11 +415,13 @@ refuses a send although the channels have drained. With the exemption the test p
 Two questions, and they can be answered apart. The sentence proposed for the API reference:
 
 > Set a `live` channel's `ttlMs` to the greatest age at which a value is still worth showing, and leave it at the default 1,000 ms unless an older
-> value would do harm: with 350 ms between players over `ws`, 250 ms delivered nothing and 1,000 ms everything.
+> value would do harm: with 350 ms between players over `ws`, 250 ms delivered nothing and 1,000 ms everything. Over `rtc` at that distance no lifetime helps enough.
 
 **What should an app set?** The longest age at which a value is still worth having, not the age it hopes for. Today's default, 1,000 ms, already is
 that for motion, and no app in this repository sets less for `live`: Dropworks and AR Eye Hunter's relayed poses state 1,000 ms. So the
 recommendation is to change no default and to say this in the guide, with the figures of section 5.
+
+That leaves one gap open: an app that does set 250 ms gets nothing at 350 ms, and is not told. Only shape 2 below closes it.
 
 **Should ALM ever stretch it?** By section 6, not by this rule. If the maintainer still wants an app to state a limit, these are the shapes:
 
@@ -411,5 +441,17 @@ from a diagnostic read beside `rallar.messages.readLinkEstimateDiagnostics()`.
   machine, simulated links, Chromium. The product is `main` at 49f0f466.
 - **Follows by reading, not measured:** over `ws` the way is always two legs, so room size adds none. Over `rtc` each link adds its delay, so
   in a room of 200 a lifetime that is enough for a neighbour can be too short further out. With eight players at 120 ms a link, direct neighbours got
-  everything at 250 ms and most relayed players nothing; at 1,000 ms the oldest value took 554 ms (median of the worst pair).
+  everything at 250 ms and most relayed players nothing; at 1,000 ms the slowest pair took 554 ms in the median, and the slowest single value 816 ms.
 - **Not known:** rooms of 50 and more, real networks, and whether 1,000 ms is enough for the deepest layout there.
+
+**What the design leaves open.**
+
+- The second run that the plan's section 7 asks for where a figure is close was left out for time. No verdict hangs on a close figure. "Close" here
+  means not shown.
+- The limit on the gaps between sends was applied to all pages of a session together. Page by page, 64 of the 170 sessions had one below 99%, the worst at 96.9%.
+- The order of the segments rotates and is not balanced over five sessions, and `rtc` carries its state from one segment to the next. The time since connecting is not
+  controlled.
+- The good network, the stall and the full `rtc` uplinks warmed `rtc` up for 5 s and not for the 20 s that section 2 states.
+
+**How it was checked.** A reviewer who had not made the trial recomputed sections 5, 6, 8 and 9 and the costs of section 7 from the raw files with code of their own. The figures agreed but for
+small ones, corrected above, and several explanations were narrowed. Not checked again: section 1. The raw files, 0.5 GB, are not kept.

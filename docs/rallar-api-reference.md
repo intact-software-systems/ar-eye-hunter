@@ -1780,7 +1780,7 @@ best-effort, asks no receipt, is volatile and lives 1 s
 (`AL_LIVE_CHANNEL_TTL_MS`), which `ttlMs` overrides. Set it to the greatest age at
 which a value is still worth showing, and leave it at the default unless an older
 value would do harm: in a trial with 350 ms between players over WS, 250 ms
-delivered nothing and 1,000 ms everything
+delivered nothing and 1,000 ms everything, while over RTC no lifetime helped enough
 ([trial](../playground/alm/alm-live-lifetime-trial.md)). It names the `resourceId`
 of the stream it publishes, and a send without one is refused `$.resourceId`
 `missing-resource-id`. A live send that asks `reliability: 'at-least-once'` or

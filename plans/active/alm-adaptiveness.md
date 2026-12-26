@@ -239,7 +239,7 @@ be noticed in ALM, if there is 100 percent loss, the ttl can be adaptive to achi
 - "C: never extend it; only tell the app that its messages arrive too late."
 - Answer: **"A: App sets a limit"**. It is the rule to test, not a mechanism: section 7's gate and ruling 4 apply to it.
 - Tested on 2026-12-26 ([report](../../playground/alm/alm-live-lifetime-trial.md)): the scenario is real, and the app's own fixed 1,000 ms, today's
-  default, repairs it over `ws`. The one stretching rule tried is worse than that fixed lifetime and does not pass section 7's gate. The ruling stands; whether
+  default, repairs it over `ws`. The one stretching rule tried repairs it there too, is worse than that fixed lifetime elsewhere, and does not pass section 7's gate. The ruling stands; whether
   anything follows from the result is the maintainer's to decide.
 
 ## 3. Principles
