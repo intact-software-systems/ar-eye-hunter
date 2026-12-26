@@ -9,7 +9,7 @@ import {
 import type { WebRtcConnectionService } from '../web-rtc-connection-service.ts';
 import type { PeerEntry } from './rtc-service-observations.ts';
 
-interface PeerCreationAdmission {
+export interface PeerCreationAdmission {
     readonly allowed: boolean;
     readonly reason?: string;
     readonly retryInboundSignal?: true;
@@ -47,7 +47,7 @@ export class RtcPeerAdmission {
     // Decides as a delivery would, reuse first, then the peer cap, then the admission, but records no route.
     isHeldSignalAdmittedNow(signal: QRtcSignalingMessage): boolean {
         if (this.context.entries.has(signal.fromId)) {
-            return true;
+            return this.readKnownPeerAdmission(signal).allowed;
         }
         if (this.context.entries.size >= this.context.maxPeerConnections()) {
             return !this.context.attemptBudget.wouldRefuse(signal.fromId) && this.wouldAdmitAtCap(signal);
@@ -73,6 +73,24 @@ export class RtcPeerAdmission {
             offerId: message?.signalType === 'IceCandidate' ? undefined : message?.offerId,
             result
         });
+    }
+
+    /** An offer asks for an answer, so it can wait until one can be sent; every other signal is taken at once. */
+    shouldKnownPeerReceive(message: QRtcSignalingMessage): PeerCreationAdmission {
+        const admission = this.readKnownPeerAdmission(message);
+        if (!admission.allowed) {
+            this.observeSignalRoute(admission.retryInboundSignal ? 'policy-retry' : 'policy-deny', message, undefined);
+        }
+        return admission;
+    }
+
+    private readKnownPeerAdmission(signal: QRtcSignalingMessage): PeerCreationAdmission {
+        return signal.signalType === QRtcSignalingType.Offer
+            ? this.toPeerCreationAdmission(
+                signal.fromId,
+                this.context.dependencies.peerAdmission.decideOfferToKnownPeer(toInboundAdmissionInput(signal))
+            )
+            : { allowed: true };
     }
 
     shouldCreatePeerFromInboundSignal(

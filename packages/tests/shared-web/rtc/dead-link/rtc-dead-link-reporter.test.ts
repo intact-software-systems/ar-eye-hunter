@@ -681,6 +681,16 @@ describe('a page or room that never reports', () => {
         expect(page.reports()).toEqual([]);
     });
 
+    it('is a room of another workspace, for the neighbour that this page does not dial', async () => {
+        const page = await startWithOpenLane();
+        await page.acceptRoom([SELF, NEIGHBOUR, OTHER], { workspaceId: 'workspace-2' }, 'other-room');
+        await page.adoptLayout([OTHER], { groupId: 'other-room' });
+
+        await page.advance(REPORT_INTERVAL_MS);
+
+        expect(page.reports()).toEqual([]);
+    });
+
     it.each(['dormant', 'connecting'] as const)(
         'is a room that is %s, which does not dial its accepted layout',
         async (lifecycleState) => {
