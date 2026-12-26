@@ -11,7 +11,8 @@ import { runRoomBench } from './run-room-bench.ts';
 const { values } = parseArgs({
     options: {
         arm: { type: 'string', default: 'today-fallback' },
-        seed: { type: 'string', default: '1000' },
+        /** As the browser runs number them: the seed is a thousand more. */
+        round: { type: 'string', default: '0' },
         pages: { type: 'string', default: '7' },
         seconds: { type: 'string', default: '90' },
         drain: { type: 'string', default: '32' },
@@ -28,9 +29,9 @@ const { values } = parseArgs({
         interval: { type: 'string', default: '1000' },
         senders: { type: 'string', default: 'every-page' },
         /** What a browser needs for a connection beside the network; the defaults were tuned on the browser runs. */
-        'description-ms': { type: 'string', default: '3' },
-        'handshake-ms': { type: 'string', default: '100' },
-        'remote-close-ms': { type: 'string', default: '10' },
+        'description-ms': { type: 'string', default: '2' },
+        'handshake-ms': { type: 'string', default: '300' },
+        'remote-close-ms': { type: 'string', default: '3' },
         out: { type: 'string', default: 'tmp/edge/bench' }
     }
 });
@@ -39,7 +40,7 @@ await mkdir(values.out, { recursive: true });
 const { run, cost } = await runRoomBench({
     arm: values.arm as EdgeTrialArm,
     condition: values.condition as AlmSevereConditionName,
-    seed: Number(values.seed),
+    seed: 1_000 + Number(values.round),
     pageCount: Number(values.pages),
     durationMs: Number(values.seconds) * 1_000,
     drainMs: Number(values.drain) * 1_000,
@@ -62,7 +63,7 @@ const { run, cost } = await runRoomBench({
     },
     bundleDirectory: join(values.out, `server-${process.pid}`)
 });
-const name = `${values.condition}-${values.pages}p-${values.interval}ms-${values.seed}-${values.arm}`;
+const name = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${values.arm}`;
 await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
 console.log(name, JSON.stringify(computeEdgeTrialFigures(run)), JSON.stringify(cost));
 // The server's workers would run on for ever.

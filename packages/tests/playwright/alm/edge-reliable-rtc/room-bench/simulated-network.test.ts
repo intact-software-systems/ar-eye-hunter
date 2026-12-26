@@ -42,6 +42,7 @@ describe('a data channel on the simulated network', () => {
         const clock = new VirtualClock(0);
         const network = new SimulatedNetwork(clock);
         network.startCondition('poor', 7, 600_000);
+        await clock.runUntil(1);
         const { arrivals, send } = openChannel(clock, network);
 
         const texts = await sendEvery(500, 200, { clock, send });

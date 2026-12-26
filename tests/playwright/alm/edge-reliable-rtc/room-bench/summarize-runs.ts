@@ -61,9 +61,9 @@ function toLines(runs: readonly RunSummary[]): readonly string[] {
         }, falsely acknowledged ${sum(({ figures }) => figures.falselyAcknowledged)}, falsely failed ${
             sum(({ figures }) => figures.falselyFailed)
         }, failed by a leaver ${sum(({ figures }) => figures.failedByLeaver)}`,
-        `later than 0.5 s ${share(500)}, 3 s ${share(3_000)}, 5 s ${share(5_000)}, 7 s ${share(7_000)}, 15 s ${
-            share(15_000)
-        }; of the repairs ${nearTwoSeconds} at 1.9 to 2.3 s`,
+        `later than 0.5 s ${share(500)}, 1 s ${share(1_000)}, 3 s ${share(3_000)}, 5 s ${share(5_000)}, 7 s ${
+            share(7_000)
+        }, 15 s ${share(15_000)}; of the repairs ${nearTwoSeconds} at 1.9 to 2.3 s`,
         `median, 95th, 99th, slowest ms: ${percentile(0.5)}, ${percentile(0.95)}, ${percentile(0.99)}, ${
             percentile(1)
         }`,
@@ -73,9 +73,9 @@ function toLines(runs: readonly RunSummary[]): readonly string[] {
             Math.round(Math.max(...runs.map(({ figures }) => figures.busiestPageBytesPerSecond)))
         } bytes a second`,
         `server: data sent ${
-            perMessage(({ figures }) => figures.webSocket.sent.dataFramesPerMessage).toFixed(2)
+            perMessage(({ figures }) => figures.webSocket?.sent.dataFramesPerMessage ?? NaN).toFixed(2)
         }, sent on ${
-            perMessage(({ figures }) => figures.webSocket.received.dataFramesPerMessage).toFixed(2)
+            perMessage(({ figures }) => figures.webSocket?.received.dataFramesPerMessage ?? NaN).toFixed(2)
         } a message`,
         `later than 5 s: ${tail('pairs')}; by the hand-over ${tail('byHandOver')}, to a joiner ${
             tail('toJoiner')

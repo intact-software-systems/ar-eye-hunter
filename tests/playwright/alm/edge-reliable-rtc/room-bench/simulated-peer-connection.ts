@@ -18,9 +18,9 @@ const HANDSHAKE_TRIPS = 10;
 const HANDSHAKE_PACKET_BYTES = 400;
 const HANDSHAKE_RESEND_MS = 500;
 const LIVENESS_CHECK_MS = 1_000;
-/** A browser reports a silent link this long after the last packet; the closed-link check measured 6.0 to 7.6 s. */
-const DISCONNECTED_AFTER_MS = 6_500;
-const FAILED_AFTER_MS = 22_000;
+/** Measured in Chromium: a page hears nothing from a tab that closed, and reports its link after 5 s and 15 s. */
+const DISCONNECTED_AFTER_MS = 5_000;
+const FAILED_AFTER_MS = 15_000;
 /** About what Chromium writes for a connection with one data channel and no media. */
 const DESCRIPTION_FILLER = 'a=simulated-attribute:0123456789abcdef\r\n'.repeat(10);
 const CONNECTION_ID = /a=simulated-connection:(\S+)/;
@@ -114,6 +114,17 @@ export class SimulatedDataChannel extends SimulatedEventTarget {
         this.connection.tellLocally(this, new Event('close'));
     }
 
+    /** Its tab is gone: nothing it was sent arrives, and nothing answers. */
+    abandon(): void {
+        this.readyState = 'closed';
+        this.outgoing?.close();
+        this.connection.findIncoming(this)?.stopReceiving();
+    }
+
+    getOutgoing(): SimulatedOrderedChannel | undefined {
+        return this.outgoing;
+    }
+
     tellWhenDrained(): void {
         const buffered = this.bufferedAmount;
         if (this.bufferedBefore > this.bufferedAmountLowThreshold && buffered <= this.bufferedAmountLowThreshold) {
@@ -138,15 +149,20 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
     private readonly remoteChannels = new Map<SimulatedDataChannel, SimulatedDataChannel>();
     private readonly realm: SimulatedRealm;
     private readonly peers: SimulatedPeerNetwork;
+    private readonly DataChannel: typeof SimulatedDataChannel;
     private peer: SimulatedPeerConnection | undefined;
     private hasRemoteCandidate = false;
     private hasGathered = false;
     private isStarting = false;
+    private isAbandoned = false;
+    /** Its peer closed the connection or its tab, so no packet comes back. */
+    private hasPeerLeft = false;
     private lastArrivalAtMs = 0;
     private roundTripMs = 0;
 
-    constructor(realm: SimulatedRealm, peers: SimulatedPeerNetwork) {
+    constructor(realm: SimulatedRealm, peers: SimulatedPeerNetwork, DataChannel: typeof SimulatedDataChannel) {
         super();
+        this.DataChannel = DataChannel;
         this.realm = realm;
         this.peers = peers;
         this.id = peers.register(this, realm.name);
@@ -161,7 +177,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
     }
 
     createDataChannel(label: string): SimulatedDataChannel {
-        const channel = new SimulatedDataChannel(this, label, this.channels.size);
+        const channel = new this.DataChannel(this, label, this.channels.size);
         this.channels.set(channel.id, channel);
         this.realm.schedule(0, () => {
             if (this.signalingState === 'stable' && this.connectionState !== 'closed') {
@@ -263,6 +279,10 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
         return this.remoteChannels.get(channel);
     }
 
+    findIncoming(channel: SimulatedDataChannel): SimulatedOrderedChannel | undefined {
+        return this.remoteChannels.get(channel)?.getOutgoing();
+    }
+
     /** In a task of its own: a browser hands a page its new channel before it tells that the channel is open. */
     tellInNextTask(target: SimulatedEventTarget, event: Event): void {
         this.realm.schedule(0, () => target.tell(event));
@@ -281,12 +301,23 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
         }
     }
 
+    /** The tab of this end is gone. It tells nobody; what the other end sends to it is lost. */
+    abandon(): void {
+        this.isAbandoned = true;
+        this.channels.forEach((channel) => channel.abandon());
+        this.peers.forget(this.id);
+    }
+
+    /** Measured in Chromium: the channel ends with an error, and the connection's own state does not change. */
     private endByPeer(): void {
         if (this.connectionState === 'closed') {
             return;
         }
-        this.channels.forEach((channel) => channel.end());
-        this.changeConnection('failed');
+        this.hasPeerLeft = true;
+        this.channels.forEach((channel) => {
+            this.tellLocally(channel, new Event('error'));
+            channel.end();
+        });
     }
 
     private async takeTime(durationMs: number): Promise<void> {
@@ -356,7 +387,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
     }
 
     private shakeHands(peer: SimulatedPeerConnection, tripsLeft: number): void {
-        if (this.connectionState === 'closed' || peer.connectionState === 'closed') {
+        if ([this, peer].some((end) => end.connectionState === 'closed' || end.isAbandoned)) {
             return;
         }
         if (tripsLeft > 0) {
@@ -368,7 +399,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
     }
 
     private openChannels(peer: SimulatedPeerConnection): void {
-        if (this.connectionState === 'closed' || peer.connectionState === 'closed') {
+        if ([this, peer].some((end) => end.connectionState === 'closed' || end.isAbandoned)) {
             return;
         }
         this.changeConnection('connected');
@@ -377,7 +408,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
             for (
                 const channel of [...offerer.channels.values()].filter(({ readyState }) => readyState === 'connecting')
             ) {
-                const accepted = new SimulatedDataChannel(answerer, channel.label, answerer.channels.size);
+                const accepted = new answerer.DataChannel(answerer, channel.label, answerer.channels.size);
                 offerer.join(channel, answerer, accepted);
             }
         }
@@ -449,12 +480,15 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
             }
             this.realm.schedule(LIVENESS_CHECK_MS, check);
             const nowMs = this.realm.clock.nowMs();
-            if (!this.peers.network.getIsImpaired()) {
+            const canPeerAnswer = !peer.isAbandoned && !this.hasPeerLeft;
+            if (canPeerAnswer && !this.peers.network.getIsImpaired()) {
                 this.lastArrivalAtMs = nowMs;
                 this.changeConnection('connected');
                 return;
             }
-            this.checkLink(peer, nowMs);
+            if (canPeerAnswer) {
+                this.checkLink(peer, nowMs);
+            }
             const silentMs = nowMs - this.lastArrivalAtMs;
             this.changeConnection(
                 silentMs > FAILED_AFTER_MS ? 'failed' : silentMs > DISCONNECTED_AFTER_MS ? 'disconnected' : 'connected'
@@ -469,7 +503,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
             linkName: `${this.id}>${peer.id}`,
             sizeBytes: 100,
             arrive: () =>
-                peer.connectionState === 'closed' || network.sendDatagram({
+                peer.connectionState === 'closed' || peer.isAbandoned || network.sendDatagram({
                     linkName: `${peer.id}>${this.id}`,
                     sizeBytes: 100,
                     arrive: () => {

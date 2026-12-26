@@ -1,14 +1,18 @@
 import type { SimulatedNetwork } from './simulated-network.ts';
 import type { VirtualClock } from './virtual-clock.ts';
 
-/** The figures of dcSCTP, the SCTP of Chromium, as its own options state them. */
+/** The figures of dcSCTP, the SCTP of Chromium, from `dcsctp_options.h` and WebRTC's `dcsctp_transport.cc`. */
 const PACKET_BYTES = 1_160;
 const HEADER_BYTES = 28;
 const FIRST_WINDOW_PACKETS = 10;
 const LEAST_WINDOW_PACKETS = 4;
+/** Below this window the sender asks for an answer at once. */
+const PROMPT_ANSWER_WINDOW_PACKETS = 10;
 const FIRST_RESEND_TIMEOUT_MS = 500;
 const SHORTEST_RESEND_TIMEOUT_MS = 400;
 const LONGEST_RESEND_TIMEOUT_MS = 60_000;
+/** WebRTC's own setting: timeouts in a row lengthen the wait to this at most, for links that come and go. */
+const LONGEST_BACKOFF_MS = 3_000;
 const LEAST_ROUND_TRIP_VARIANCE_MS = 220;
 const LONGEST_ACK_DELAY_MS = 200;
 /** A packet that this many later answers do not name is taken for lost. */
@@ -48,6 +52,7 @@ export namespace SimulatedOrderedChannel {
 export class SimulatedOrderedChannel {
     private readonly input: SimulatedOrderedChannel.Input;
     private isClosed = false;
+    private hasReceiver = true;
 
     private readonly queue: Packet[] = [];
     private queuedBytes = 0;
@@ -62,6 +67,8 @@ export class SimulatedOrderedChannel {
     private smoothedRoundTripMs: number | undefined;
     private roundTripVarianceMs = 0;
     private resendTimeoutMs = FIRST_RESEND_TIMEOUT_MS;
+    /** Doubles with each timeout in a row; an answer that brings progress starts it again. */
+    private backoff = 1;
     private cancelResendTimer: (() => void) | undefined;
 
     private readonly early = new Map<number, string | undefined>();
@@ -97,6 +104,11 @@ export class SimulatedOrderedChannel {
         this.sendWhatFits();
     }
 
+    /** The receiving page is gone: packets still leave, and none is answered. */
+    stopReceiving(): void {
+        this.hasReceiver = false;
+    }
+
     close(): void {
         this.isClosed = true;
         this.cancelResendTimer?.();
@@ -128,17 +140,21 @@ export class SimulatedOrderedChannel {
         packet.sentAtMs = clock.nowMs();
         packet.missingReports = 0;
         this.inFlightBytes += packet.bytes;
+        const isAnsweredAtOnce = this.windowBytes < PROMPT_ANSWER_WINDOW_PACKETS * PACKET_BYTES;
         network.sendDatagram({
             linkName,
             sizeBytes: packet.bytes + HEADER_BYTES,
-            arrive: () => this.acceptPacket(packet.number, packet.message)
+            arrive: () => this.acceptPacket(packet, isAnsweredAtOnce)
         });
         this.cancelResendTimer ?? this.armResendTimer();
     }
 
     private armResendTimer(): void {
         this.cancelResendTimer?.();
-        this.cancelResendTimer = this.input.clock.schedule(this.resendTimeoutMs, () => this.resendAll());
+        this.cancelResendTimer = this.input.clock.schedule(
+            Math.max(this.resendTimeoutMs, Math.min(this.resendTimeoutMs * this.backoff, LONGEST_BACKOFF_MS)),
+            () => this.resendAll()
+        );
     }
 
     /** No answer came in time: everything under way is taken for lost, and the window starts again from one packet. */
@@ -149,7 +165,7 @@ export class SimulatedOrderedChannel {
         }
         this.slowStartBytes = Math.max(this.windowBytes / 2, LEAST_WINDOW_PACKETS * PACKET_BYTES);
         this.windowBytes = PACKET_BYTES;
-        this.resendTimeoutMs = Math.min(this.resendTimeoutMs * 2, LONGEST_RESEND_TIMEOUT_MS);
+        this.backoff *= 2;
         for (const packet of this.outstanding.values()) {
             this.markLost(packet);
         }
@@ -163,8 +179,8 @@ export class SimulatedOrderedChannel {
         }
     }
 
-    private acceptPacket(number: number, message: string | undefined): void {
-        if (this.isClosed) {
+    private acceptPacket({ number, message }: Packet, isAnsweredAtOnce: boolean): void {
+        if (this.isClosed || !this.hasReceiver) {
             return;
         }
         this.input.onPacketArrived('receiver');
@@ -182,7 +198,7 @@ export class SimulatedOrderedChannel {
             }
         }
         this.unansweredPackets += 1;
-        if (isRepeat || this.early.size > 0 || this.unansweredPackets >= 2) {
+        if (isAnsweredAtOnce || isRepeat || this.early.size > 0 || this.unansweredPackets >= 2) {
             this.sendAnswer();
         }
         else {
@@ -232,6 +248,7 @@ export class SimulatedOrderedChannel {
         this.reportMissing(newlyArrived.at(-1)?.number ?? 0);
         const hasAdvanced = lowestBefore !== undefined && this.readLowestOutstanding() !== lowestBefore;
         if (hasAdvanced) {
+            this.backoff = 1;
             this.widenWindow(newlyArrived.reduce((sum, { bytes }) => sum + bytes, 0), through);
             this.cancelResendTimer?.();
             this.cancelResendTimer = undefined;
@@ -254,7 +271,7 @@ export class SimulatedOrderedChannel {
                 continue;
             }
             packet.missingReports += 1;
-            if (packet.missingReports >= MISSING_REPORTS && !packet.wasResent) {
+            if (packet.missingReports >= MISSING_REPORTS) {
                 this.markLost(packet);
                 hasLost = true;
             }

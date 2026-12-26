@@ -13,10 +13,10 @@ design without the cache (`ends-only`, confirming after 50 ms).
 
 ### Which runs tune the bench, and which judge it
 
-| Use   | Cells                                                                                 | Seeds                                                                                                                               |
-| ----- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Tune  | good, mobile-like and poor at 7 pages; good at 15 and 30                              | 2000 to 2099, my own browser runs. **Only** the time a link takes to open and to close, and the delay of a single hop, may be tuned |
-| Judge | The five cells of the [hand-over comparison](alm-edge-reliable-rtc-early-handover.md) | The seeds of its counted rounds: 1400 to 1409; 1420 to 1422, 1424 to 1426; 1441 to 1444; 1450 to 1455; 1460 to 1465                 |
+| Use   | Cells                                                                                 | Seeds                                                                                                                                                                        |
+| ----- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tune  | good, mobile-like and poor at 7 pages; good at 15 and 30                              | Rounds 2000 to 2099, my own browser runs (a round r has the seed r + 1000). **Only** the time a link takes to open and to close, and the delay of a single hop, may be tuned |
+| Judge | The five cells of the [hand-over comparison](alm-edge-reliable-rtc-early-handover.md) | The seeds of its counted rounds: 1400 to 1409; 1420 to 1422, 1424 to 1426; 1441 to 1444; 1450 to 1455; 1460 to 1465                                                          |
 
 A bench round with a seed has the network plan and the order of leavers of the browser round with that seed. No setting is
 changed after the first judged run. If one has to be, the judged cells are run again on new seeds, and this page says so.

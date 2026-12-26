@@ -103,6 +103,8 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     const realm = new SimulatedRealm(input.name, input.clock, input.seed);
     const sockets = createSimulatedPageSockets({ realm, network: input.network, server: input.server });
     const connections = new Set<SimulatedPeerConnection>();
+    // Of its own for each page: the trial's page counts frames by patching the prototype.
+    const DataChannel = class extends SimulatedDataChannel {};
     const consoleErrors: string[] = [];
     const document = Object.assign(new SimulatedEventTarget(), {
         visibilityState: 'visible',
@@ -121,10 +123,10 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
             postMessage(): void {}
             close(): void {}
         },
-        RTCDataChannel: SimulatedDataChannel,
+        RTCDataChannel: DataChannel,
         RTCPeerConnection: class extends SimulatedPeerConnection {
             constructor() {
-                super(realm, input.peers);
+                super(realm, input.peers, DataChannel);
                 connections.add(this);
             }
         },
@@ -136,16 +138,14 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     const global = createRealmGlobal(globals) as Record<string, unknown>;
     global.window = window;
     global.globalThis = global;
-    // A page may replace a global, and its later code must find the replacement.
-    const program = PAGE_GLOBAL_NAMES.map((name) => global[name]);
-    input.programs.page(...program);
+    input.programs.page(...PAGE_GLOBAL_NAMES.map((name) => global[name]));
     return {
         page: global[EDGE_TRIAL_GLOBAL] as EdgeTrialPage,
         consoleErrors,
         close: () => {
             realm.close();
             sockets.closeAll();
-            connections.forEach((connection) => connection.close());
+            connections.forEach((connection) => connection.abandon());
         }
     };
 }
@@ -160,7 +160,9 @@ async function bundle(entry: Parameters<typeof build>[0]): Promise<string> {
         platform: 'browser',
         target: 'es2022',
         write: false,
-        logLevel: 'error'
+        logLevel: 'error',
+        // The trial's page puts counting classes in place of these, and all its code must then find those.
+        define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
     });
     return outputFiles![0]!.text;
 }
