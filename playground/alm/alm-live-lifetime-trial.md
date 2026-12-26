@@ -117,3 +117,26 @@ What the text of S left open, and how the trial settles it (`tools/live-lifetime
   copies and no spread to see, so S does stretch at the start of one. This is a weakness of the rule as written; it is left in.
 
 The sessions of S hold L and S on the same pages, in alternating order; those with a stall hold T as well.
+
+## 3. The clock margin: rules, written before its sessions that count
+
+**What was seen first.** One session a distance, three near players (10 ms each way) and two far ones, `live` for 250 ms, over `ws`. Far
+players at 110, 150 and 175 ms refused every value of the near ones, although 98, 98 and 96% of them came within 250 ms of
+real time. In the other direction all values were kept. This section repeats that with five sessions and tries another judgement.
+
+**What is compared,** on the same pages, in alternating order:
+
+- **latest, today:** a lifetime starts and is judged at the latest time it can be on the server.
+- **middle:** both are read from the middle of the page's clock window. It is a change of the shared browser clock reading, so it
+  was made in a throwaway copy only (`tools/live-lifetime/judge-by-middle.patch`) and is not proposed for merging here.
+
+**Cases,** five sessions each, `ws` and `rtc`: far players at 110, 150 and 175 ms each way; everybody at 10 ms; far players with 200 ms up and
+20 ms down; and with 20 up and 200 down. In the last two the middle is wrong by half the difference, 90 ms, one way in one and the
+other way in the other.
+
+**Measures,** by the machine's one clock, for near to far, far to near and far to far: the share kept, by the receiver who kept
+the least; of the values that came in time, the share refused; and how far past its 250 ms the oldest kept value was.
+
+**The change is worth asking the maintainer about** if near to far at 110 and at 150 ms it keeps at least 10 points more, clearly, over `ws`,
+and nowhere keeps clearly 5 points less. **Its price is stated and not judged:** the oldest value used past its lifetime, for even
+and uneven paths apart. The maintainer weighs that. A session counts by the same limit as in section 2.

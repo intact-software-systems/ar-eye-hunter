@@ -1,0 +1,58 @@
+diff --git a/packages/shared-web/browser/connection/initialise-browser-middleware.ts b/packages/shared-web/browser/connection/initialise-browser-middleware.ts
+index 15c295cd0..733d4e776 100644
+--- a/packages/shared-web/browser/connection/initialise-browser-middleware.ts
++++ b/packages/shared-web/browser/connection/initialise-browser-middleware.ts
+@@ -127,6 +127,7 @@ import {
+ import {
+     readBrowserServerCreationEpochMs,
+     readBrowserServerExpiryEpochMs,
++    toTrialJudgedEpochMs,
+     type BrowserServerClockSession
+ } from './server-clock/browser-server-clock-session.ts';
+ import type { BrowserServerClock } from './server-clock/browser-server-clock.ts';
+@@ -371,7 +372,10 @@ export async function initialiseMiddleware(
+         );
+         const transportInput = createBrowserTransportInput(session, { ...options, signal: serverClock.signal }, {
+             nowEpochMs: () => readBrowserServerExpiryEpochMs(serverClock),
+-            readServerExpiryEpochMs: () => serverClock.readWindow().right?.latestEpochMs,
++            readServerExpiryEpochMs: () => {
++                const window = serverClock.readWindow().right;
++                return window === undefined ? undefined : toTrialJudgedEpochMs(window);
++            },
+             rttCreationNowEpochMs: () => readBrowserServerCreationEpochMs(serverClock),
+             workNowEpochMs: () => serverClock.readWorkEpochMs(),
+             nowMonotonicMs: () => globalThis.performance.now(),
+diff --git a/packages/shared-web/browser/connection/server-clock/browser-server-clock-session.ts b/packages/shared-web/browser/connection/server-clock/browser-server-clock-session.ts
+index 0099a176e..9feb992d8 100644
+--- a/packages/shared-web/browser/connection/server-clock/browser-server-clock-session.ts
++++ b/packages/shared-web/browser/connection/server-clock/browser-server-clock-session.ts
+@@ -201,13 +201,20 @@ function isRetryable(acquired: Either<BrowserServerClock.Failure, RemoteClockWin
+     return acquired.left?.code === 'invalid-observation' || acquired.left?.code === 'timeout';
+ }
+ 
++/** TRIAL ONLY: the page's `trialClockMiddle` switches between the two judgements. */
++export function toTrialJudgedEpochMs(window: RemoteClockWindow): number {
++    return (globalThis as { trialClockMiddle?: boolean; }).trialClockMiddle === true
++        ? Math.round((window.earliestEpochMs + window.latestEpochMs) / 2)
++        : window.latestEpochMs;
++}
++
+ /** Expiry decisions use the latest possible server time; unavailable calibration cannot authorize work. */
+ export function readBrowserServerExpiryEpochMs(clock: Pick<BrowserServerClockSession.Port, 'readWindow'>): number {
+     return clock.readWindow().fold(
+         (failure) => {
+             throw failure.cause;
+         },
+-        (window) => window.latestEpochMs
++        (window) => toTrialJudgedEpochMs(window)
+     );
+ }
+ 
+@@ -234,6 +241,6 @@ export function readBrowserServerMessageTimes(
+         (failure) => {
+             throw failure.cause;
+         },
+-        (window) => ({ createdAtEpochMs: window.earliestEpochMs, ttlStartsAtEpochMs: window.latestEpochMs })
++        (window) => ({ createdAtEpochMs: window.earliestEpochMs, ttlStartsAtEpochMs: toTrialJudgedEpochMs(window) })
+     );
+ }
