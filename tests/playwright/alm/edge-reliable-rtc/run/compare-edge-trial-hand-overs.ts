@@ -109,7 +109,7 @@ const toSumRow = (key: string): FigureRow => ({
     digits: 0,
     toFigure: (records) => toWeightedSum(records, key)
 });
-const toRatioRow = (label: string, key: string, by: string, digits = 0): FigureRow => ({
+const toRatioRow = (label: string, [key, by]: readonly [key: string, by: string], digits = 0): FigureRow => ({
     label,
     digits,
     toFigure: (records) => {
@@ -150,7 +150,7 @@ function computeWeightedRank(input: {
 const FIGURE_ROWS: readonly FigureRow[] = [
     ...['pairs', 'missed', 'later than 0.5 s', 'later than 3 s', 'later than 5 s', 'later than 7 s', 'later than 15 s']
         .map(toSumRow),
-    toRatioRow('time lost to late pairs, ms a pair', 'lostMs', 'pairs', 1),
+    toRatioRow('time lost to late pairs, ms a pair', ['lostMs', 'pairs'], 1),
     toRankRow('delay, 50th percentile', 'pairDelaysMs', 0.5),
     toRankRow('delay, 95th percentile', 'pairDelaysMs', 0.95),
     toRankRow('delay, 99th percentile', 'pairDelaysMs', 0.99),
@@ -172,17 +172,17 @@ const FIGURE_ROWS: readonly FigureRow[] = [
         'handed over, only a leaver missing',
         'given to the application twice'
     ].map(toSumRow),
-    toRatioRow('WS data a page sent, a message', 'wsSentData', 'messages', 3),
-    toRatioRow('WS data the server sent on, a message', 'wsReceivedData', 'messages', 3),
-    toRatioRow('WS bytes sent a message', 'wsSentBytes', 'messages'),
-    toRatioRow('WS bytes received a message', 'wsReceivedBytes', 'messages'),
-    toRatioRow('RTC ACK frames a message', 'ackFrames', 'messages', 1),
-    toRatioRow('RTC data frames a message', 'dataFrames', 'messages', 2),
-    toRatioRow('RTC bytes a message', 'rtcBytes', 'messages'),
-    toRatioRow('busiest RTC upload, bytes a second', 'busiestUpload', 'one'),
-    toRatioRow('busiest page, CPU %', 'busiestCpu', 'one', 1),
-    toRatioRow('mean page, CPU %', 'meanCpu', 'one', 1),
-    toRatioRow('host busy %', 'hostBusy', 'one', 1)
+    toRatioRow('WS data a page sent, a message', ['wsSentData', 'messages'], 3),
+    toRatioRow('WS data the server sent on, a message', ['wsReceivedData', 'messages'], 3),
+    toRatioRow('WS bytes sent a message', ['wsSentBytes', 'messages']),
+    toRatioRow('WS bytes received a message', ['wsReceivedBytes', 'messages']),
+    toRatioRow('RTC ACK frames a message', ['ackFrames', 'messages'], 1),
+    toRatioRow('RTC data frames a message', ['dataFrames', 'messages'], 2),
+    toRatioRow('RTC bytes a message', ['rtcBytes', 'messages']),
+    toRatioRow('busiest RTC upload, bytes a second', ['busiestUpload', 'one']),
+    toRatioRow('busiest page, CPU %', ['busiestCpu', 'one'], 1),
+    toRatioRow('mean page, CPU %', ['meanCpu', 'one'], 1),
+    toRatioRow('host busy %', ['hostBusy', 'one'], 1)
 ];
 
 /** By round, each as a share of its own pairs or messages. */
