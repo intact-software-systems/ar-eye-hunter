@@ -33,6 +33,14 @@ class GameNightNavigation {
         return this.current.sourceParty;
     }
 
+    findNearby() {
+        this.replace({}, '?find');
+    }
+
+    openParty(groupId: string) {
+        this.replace({}, '?party=' + encodeURIComponent(groupId));
+    }
+
     hostFromParty(sourceParty: string) {
         this.replace({ sourceParty });
     }
@@ -115,8 +123,8 @@ class GameNightNavigation {
         this.browser.location.reload();
     }
 
-    private replace(destination: Destination) {
-        this.browser.history.replaceState(destination, '', this.browser.location.pathname);
+    private replace(destination: Destination, search = '') {
+        this.browser.history.replaceState(destination, '', this.browser.location.pathname + search);
         this.current = destination;
     }
 }

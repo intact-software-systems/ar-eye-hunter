@@ -1,15 +1,13 @@
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { EventInvitations } from '@shared-web/browser/rooms/events/event-invitations.ts';
-import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventInvitationView } from '@shared/api/room-events/event-invitation.ts';
-import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { useEffect, useState } from 'react';
 import { toPairingLink } from '../../read-invitation.ts';
 import { InvitationQr } from '../../table-invitation.tsx';
-import { readAdmission, saveApprovedVisit } from '../game-night-admission.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import { nightGames, readNightTitle } from '../round.ts';
+import { JoinNight } from './join-night.tsx';
 import './party-invitation.css';
 
 interface PartyScreen {
@@ -27,8 +25,14 @@ interface OrganizerScreen {
 export function PartyInvitation(screen: PartyScreen | OrganizerScreen) {
     const [resource] = useState(() => new EventInvitations(rallar, screen.source));
     const [state, setState] = useState(() => resource.getState());
+    const [pairingSecret, setPairingSecret] = useState('pairingSecret' in screen ? screen.pairingSecret : undefined);
     useEffect(() => {
-        const unsubscribe = resource.onChange(setState);
+        const unsubscribe = resource.onChange((next) => {
+            if (next.view?.side === 'recipient' && next.view.status === 'offered') {
+                setPairingSecret(undefined);
+            }
+            setState(next);
+        });
         void resource.start();
         return () => {
             unsubscribe();
@@ -43,7 +47,7 @@ export function PartyInvitation(screen: PartyScreen | OrganizerScreen) {
             {retryPending && <button disabled={busy} onClick={() => void resource.retry()}>Retry invitation</button>}
             <fieldset disabled={busy || retryPending}>
                 {inactive && view && <p role="status">Invitation {view.status}.</p>}
-                {inactive && <StartInvitation screen={screen} resource={resource} />}
+                {inactive && <StartInvitation screen={screen} resource={resource} pairingSecret={pairingSecret} />}
                 {!inactive && <Decision view={view} resource={resource} />}
                 {!inactive && view.status === 'accepted' && 'openNight' in screen &&
                     <JoinNight key={view.invitationId} view={view} resource={resource} openNight={screen.openNight} />}
@@ -53,11 +57,15 @@ export function PartyInvitation(screen: PartyScreen | OrganizerScreen) {
     );
 }
 
-function StartInvitation({ screen, resource }: { screen: PartyScreen | OrganizerScreen; resource: EventInvitations; }) {
+function StartInvitation({ screen, resource, pairingSecret }: {
+    screen: PartyScreen | OrganizerScreen;
+    resource: EventInvitations;
+    pairingSecret: string | undefined;
+}) {
     if ('lobby' in screen) {
         return <button onClick={() => void resource.open(screen.lobby)}>Invite another party</button>;
     }
-    const { pairingSecret, host, source, openNight } = screen;
+    const { host, source, openNight } = screen;
     if (!host) {
         return pairingSecret ? <p>Only the host can offer this party.</p> : null;
     }
@@ -121,24 +129,14 @@ function Decision({ resource, view }: InvitationProps) {
                     Confirm invitation
                 </button>
             )}
-            {status === 'offered' && !sender && <p role="status">Waiting for the organizer to confirm.</p>}
             {available !== null && (
                 <p>{available} {available === 1 ? 'place' : 'places'} available. Places are not reserved.</p>
             )}
             {available !== null && placesNeeded > available && (
                 <p role="alert">There may not be space for both parties.</p>
             )}
-            {status === 'pending' && (sender ? <p>Waiting for the other host.</p> : (
-                <>
-                    <p>Everyone chooses whether to play. Your party stays together.</p>
-                    <button className="primary" onClick={() => void resource.act({ action: 'accept', invitationId })}>
-                        Accept invitation
-                    </button>
-                    <button onClick={() => void resource.act({ action: 'decline', invitationId })}>
-                        Decline invitation
-                    </button>
-                </>
-            ))}
+            {status === 'pending' && sender && <p>Waiting for the other host.</p>}
+            {leader && side === 'recipient' && <RecipientDecision view={view} resource={resource} />}
             {status === 'accepted' && <p role="status">Invitation accepted.</p>}
             {sender && (
                 <button onClick={() => void resource.act({ action: 'revoke', invitationId })}>Revoke invitation</button>
@@ -147,65 +145,24 @@ function Decision({ resource, view }: InvitationProps) {
     );
 }
 
-function JoinNight({ resource, view, openNight }: InvitationProps & { openNight(): void; }) {
-    const [name, setName] = useState('');
-    const [staying, stay] = useState(false);
-    const [error, setError] = useState('');
-    const [lifetime] = useState(() => new AbortController());
-    useEffect(() => () => lifetime.abort(), [lifetime]);
-    const { invitationId, lobby, admitted } = view;
-    async function enter() {
-        const { signal } = lifetime;
-        const displayName = name.trim();
-        setError('');
-        if (!admitted && !isRoomGuestDisplayName(displayName)) {
-            setError('Enter a player name.');
-            return;
-        }
-        try {
-            const guest = new GuestEventTransfer(lobby);
-            if (!await guest.savedAccess()) {
-                await resource.act({
-                    action: 'claim',
-                    lobby,
-                    invitationId,
-                    displayName: admitted ? null : displayName
-                });
-                if (resource.getState().error || signal.aborted) {
-                    return;
-                }
-            }
-            const saved = await readAdmission(lobby);
-            signal.throwIfAborted();
-            if (!saved || saved.pendingRequestId) {
-                await saveApprovedVisit(lobby, displayName || 'Guest', signal);
-            }
-            else {
-                gameNightNavigation.activate(lobby.groupId);
-            }
-            signal.throwIfAborted();
-            openNight();
-        }
-        catch {
-            if (!signal.aborted) {
-                setError('Could not open Game Night. Try again.');
-            }
-        }
+function RecipientDecision({ resource, view }: InvitationProps) {
+    const { status, invitationId } = view;
+    if (status !== 'offered' && status !== 'pending') {
+        return null;
     }
     return (
         <>
-            {error && <p role="alert">{error}</p>}
-            {!admitted && (
-                <label>
-                    Player name<input maxLength={64} value={name} onChange={(event) => setName(event.target.value)} />
-                </label>
+            {status === 'offered' ? <p role="status">Waiting for the organizer to confirm.</p> : (
+                <>
+                    <p>Everyone chooses whether to play. Your party stays together.</p>
+                    <button className="primary" onClick={() => void resource.act({ action: 'accept', invitationId })}>
+                        Accept invitation
+                    </button>
+                </>
             )}
-            <button className="primary" onClick={() => void enter()}>
-                {admitted ? 'Resume Game Night' : 'Join Game Night'}
+            <button onClick={() => void resource.act({ action: 'decline', invitationId })}>
+                {status === 'offered' ? 'Withdraw offer' : 'Decline invitation'}
             </button>
-            {!admitted && (staying
-                ? <p>You can join later while the invitation is open.</p>
-                : <button onClick={() => stay(true)}>Stay in party</button>)}
         </>
     );
 }

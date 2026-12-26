@@ -30,7 +30,7 @@ export default defineConfig({
             TABLE_ORIGIN: baseURL,
             TABLE_API_PORT: '18281',
             TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',
-            TABLE_PARTIES: 'true'
+            TABLE_PARTIES: process.env.TABLE_PARTIES ?? 'true'
         }
     }, {
         command: 'npm run dev -- --host 127.0.0.1 --port 5281',
@@ -39,7 +39,7 @@ export default defineConfig({
             TABLE_API_TARGET: upstream,
             VITE_GAME_NIGHT: 'true',
             VITE_TABLE_NEARBY: process.env.TABLE_NEARBY ?? 'true',
-            VITE_TABLE_PARTIES: 'true'
+            VITE_TABLE_PARTIES: process.env.TABLE_PARTIES ?? 'true'
         }
     }]
 });

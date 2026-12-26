@@ -1,9 +1,8 @@
 import { rallar, type RallarRoomMember } from '@shared-web/browser/rallar.ts';
 import type { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admission.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
-import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
-import { useEffect, useState, type SubmitEvent } from 'react';
+import { useEffect, useState } from 'react';
 
 import { readPairingSecret, readPartyInvitation } from '../../read-invitation.ts';
 import { GameNightShare } from '../../table-invitation.tsx';
@@ -16,8 +15,9 @@ import { NearbyHost } from '../nearby/nearby-host.tsx';
 import { NearbySearch } from '../nearby/nearby-search.tsx';
 import { tableRollout } from '../table-rollout.ts';
 import { toParticipantCode } from '../to-participant-code.ts';
+import { PartyEntry } from './party-entry.tsx';
 import { PartyInvitation } from './party-invitation.tsx';
-import { createParty, openParty, type PartyRoom } from './party-room.ts';
+import { openParty, type PartyRoom } from './party-room.ts';
 import '../lobby.css';
 
 interface GatheringProps {
@@ -55,24 +55,23 @@ export function PairParty({ link, openNight }: { link: string; openNight(): void
     );
 }
 
-export function Gathering({ action, value, openNight, pairingSecret }: GatheringProps) {
+function usePartyRoom({ action, value }: GatheringProps) {
     const [ready, setReady] = useState(false);
     const [room, setRoom] = useState<PartyRoom>();
     const [error, setError] = useState('');
-    const [busy, setBusy] = useState(false);
     const [controller] = useState(() => new AbortController());
     const { signal } = controller;
     function show(party: PartyRoom) {
         if (signal.aborted) {
             return;
         }
-        history.replaceState({}, '', '?party=' + encodeURIComponent(party.roomRef.groupId));
+        gameNightNavigation.openParty(party.roomRef.groupId);
         setRoom(party);
     }
     useEffect(() => {
         async function start() {
             if (action === 'find') {
-                history.replaceState({}, '', '?find');
+                gameNightNavigation.findNearby();
             }
             await setupTableGuest(signal);
             signal.throwIfAborted();
@@ -81,9 +80,6 @@ export function Gathering({ action, value, openNight, pairingSecret }: Gathering
                     throw new Error('Invalid party address.');
                 }
                 show(await openParty({ ...scope, groupId: value }, null, signal));
-            }
-            if (action === 'link' && !readPartyInvitation(value)) {
-                throw new Error('Invalid party invitation.');
             }
             if (!signal.aborted) {
                 setReady(true);
@@ -100,6 +96,13 @@ export function Gathering({ action, value, openNight, pairingSecret }: Gathering
         };
     }, [action, value, controller, signal]);
 
+    return { ready, room, error, signal, show };
+}
+
+export function Gathering(props: GatheringProps) {
+    const { action, value, pairingSecret, openNight } = props;
+    const { ready, room, error, signal, show } = usePartyRoom(props);
+    const invitation = action === 'link' ? readPartyInvitation(value) : null;
     async function admitted(visit: NearbyAdmission.Visit, displayName: string, signal: AbortSignal) {
         if (visit.kind === 'event') {
             await saveApprovedVisit(visit.roomRef, displayName, signal);
@@ -110,37 +113,6 @@ export function Gathering({ action, value, openNight, pairingSecret }: Gathering
         }
     }
 
-    async function submit(event: SubmitEvent<HTMLFormElement>) {
-        event.preventDefault();
-        if (busy) {
-            return;
-        }
-        const name = String(new FormData(event.currentTarget).get('name') ?? '').trim();
-        if (action === 'host' && !isRoomGuestDisplayName(name)) {
-            setError('Choose a party name of up to 64 characters.');
-            return;
-        }
-        setBusy(true);
-        setError('');
-        try {
-            const invite = action === 'link' ? readPartyInvitation(value) : null;
-            if (invite === undefined) {
-                throw new Error('Invalid party invitation.');
-            }
-            const ref = invite?.lobby ?? await createParty(name, signal);
-            show(await openParty(ref, invite, signal));
-        }
-        catch (error) {
-            if (!signal.aborted) {
-                setError(toError(error).message);
-            }
-        }
-        finally {
-            if (!signal.aborted) {
-                setBusy(false);
-            }
-        }
-    }
     const allowed = action === 'find' ? tableRollout.nearby : tableRollout.parties;
     if (action === 'find' && ready && !room) {
         return (
@@ -165,19 +137,9 @@ export function Gathering({ action, value, openNight, pairingSecret }: Gathering
                 </button>
             )}
             {allowed && !error && !ready && <p role="status">Opening party…</p>}
-            {allowed && ready && !room && (
-                <form onSubmit={submit}>
-                    <h1>{action === 'host' ? 'Host party' : 'Join party'}</h1>
-                    {action === 'host' && (
-                        <label>
-                            Party name<input required name="name" maxLength={64} />
-                        </label>
-                    )}
-                    <button className="primary" disabled={busy}>
-                        {action === 'host' ? 'Create party' : 'Join party'}
-                    </button>
-                </form>
-            )}
+            {allowed && ready && !room && (invitation === undefined
+                ? <p role="alert">Invalid party invitation.</p>
+                : <PartyEntry invitation={invitation} signal={signal} show={show} />)}
             {room && <Party room={room} pairingSecret={pairingSecret} openNight={openNight} />}
         </main>
     );

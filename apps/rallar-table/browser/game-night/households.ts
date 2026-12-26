@@ -53,7 +53,7 @@ export function members(page: Page) {
     return page.getByRole('list', { name: 'Party members' }).getByRole('listitem');
 }
 
-export async function pairParties(organizer: Page, recipient: Page) {
+export async function offerParty(organizer: Page, recipient: Page) {
     await organizer.getByRole('button', { name: 'Invite another party' }).click();
     const link = await organizer.getByLabel('Pairing link').inputValue();
     await openInvitation(recipient, link);
@@ -62,6 +62,10 @@ export async function pairParties(organizer: Page, recipient: Page) {
     expect(code.trim().length).toBeGreaterThan(0);
     const shown = await organizer.getByLabel('Matching code').innerText();
     expect(shown === code, 'Party leaders must see the same code').toBe(true);
+}
+
+export async function pairParties(organizer: Page, recipient: Page) {
+    await offerParty(organizer, recipient);
     await organizer.getByRole('button', { name: 'Confirm invitation' }).click();
     await recipient.getByRole('button', { name: 'Accept invitation' }).click();
 }

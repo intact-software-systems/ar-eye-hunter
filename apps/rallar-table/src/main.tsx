@@ -26,6 +26,8 @@ const Gathering = lazy(async () => ({ default: (await import('./game-night/gathe
 const PairParty = lazy(async () => ({ default: (await import('./game-night/gathering/gathering.tsx')).PairParty }));
 const Display = lazy(async () => ({ default: (await import('./game-night/display/display.tsx')).Display }));
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';
+const nearbyEnabled = enabled && tableRollout.nearby;
+const partiesEnabled = enabled && tableRollout.parties;
 const showDisplay = enabled && tableRollout.showStandings;
 const FriendLobby = lazy(async () => ({ default: (await import('./friend-lobby.tsx')).FriendLobby }));
 const ScanInvitation = lazy(async () => ({ default: (await import('./scan-invitation.tsx')).ScanInvitation }));
@@ -53,32 +55,32 @@ type Selection =
     };
 
 function invitationScreen(link: string): Selection {
-    if (URL.parse(link)?.hash.startsWith('#rallar-pair?')) {
+    const fragment = URL.parse(link)?.hash;
+    if (fragment?.startsWith('#rallar-pair?')) {
         return { mode: 'pair', link };
     }
-    if (URL.parse(link)?.hash.startsWith('#rallar-party?')) {
+    if (fragment?.startsWith('#rallar-party?')) {
         return { mode: 'gathering', action: 'link', value: link };
     }
-    return URL.parse(link)?.hash.startsWith('#rallar-event') ? { mode: 'night', link } : { mode: 'friend', link };
+    return fragment?.startsWith('#rallar-event') ? { mode: 'night', link } : { mode: 'friend', link };
 }
 
 function savedScreen(): Selection | undefined {
     if (gameNightNavigation.active) {
         return { mode: 'night', link: '' };
     }
-    const search = new URLSearchParams(location.search);
-    if (search.has('find')) {
+    if (nearbyEnabled && query.has('find')) {
         return { mode: 'gathering', action: 'find', value: '' };
     }
-    const groupId = search.get('party');
-    if (groupId) {
+    const groupId = query.get('party');
+    if (partiesEnabled && groupId) {
         return { mode: 'gathering', action: 'resume', value: groupId };
     }
 }
 
 function RallarTable() {
     const visits = useRoomVisits(enabled, 'game-night');
-    const [current, setCurrent] = useState<Selection | undefined>(
+    const [current, setCurrent] = useState<Selection | undefined>(() =>
         incoming ? invitationScreen(incoming) : savedScreen()
     );
     const open = useCallback(() => setCurrent({ mode: 'night', link: '' }), []);
@@ -89,11 +91,9 @@ function RallarTable() {
                 gameNightNavigation.takeAlert();
             }
             const invitation = gameNightNavigation.takeInvitation();
-            if (
-                invitation &&
-                (!current || (current.mode === 'gathering' && URL.parse(invitation)?.hash.startsWith('#rallar-pair?')))
-            ) {
-                setCurrent(invitationScreen(invitation));
+            const next = invitation && invitationScreen(invitation);
+            if (next && (!current || (current.mode === 'gathering' && next.mode === 'pair'))) {
+                setCurrent(next);
             }
         }
         window.addEventListener('hashchange', openInvitation);
@@ -170,7 +170,7 @@ function Screen({ current, setCurrent, leave, visits }: ScreenProps) {
 }
 
 function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visits'>) {
-    const parties = useRoomVisits(enabled && tableRollout.parties, 'party');
+    const parties = useRoomVisits(partiesEnabled, 'party');
     function resume(groupId: string) {
         gameNightNavigation.activate(groupId);
         setCurrent({ mode: 'night', link: '' });
@@ -182,12 +182,12 @@ function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visit
             join={() => setCurrent({ mode: 'friend', link: '' })}
             open={(game, previous) => setCurrent({ mode: 'setup', game, previous })}
         >
-            {enabled && tableRollout.nearby && (
+            {nearbyEnabled && (
                 <button onClick={() => setCurrent({ mode: 'gathering', action: 'find', value: '' })}>
                     Find nearby
                 </button>
             )}
-            {enabled && tableRollout.parties && (
+            {partiesEnabled && (
                 <button onClick={() => setCurrent({ mode: 'gathering', action: 'host', value: '' })}>Host party</button>
             )}
             {parties.map((groupId, index) => (

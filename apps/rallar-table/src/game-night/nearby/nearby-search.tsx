@@ -28,7 +28,7 @@ export function NearbySearch({ onAdmitted, onClose }: SearchProps) {
         const controller = new AbortController();
         const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
         const request = state.step === 'request'
-            ? NearbyAdmission.request(scope, state.handle, state.displayName, signal)
+            ? NearbyAdmission.request({ scope, handle: state.handle, displayName: state.displayName, signal })
             : NearbyAdmission.resume(scope, signal);
         void request.then((visit) => {
             if (!controller.signal.aborted) {
