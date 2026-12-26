@@ -411,11 +411,12 @@ gone.
      a moving Town guest's (Derived). The page already has each of those snapshots from its own heartbeat's HTTP
      response (Measured). Pages with a short lease skip the 20 s rule that every other page follows.
    - Silencing them on the server would leave a sequence gap before the next real event, and save 0.02 KiB/s more.
-   - Open (PR 1401): on a slow machine play resumes 0.9 s later after a lost host (12.95 to 13.87 s, 12 and 14 matches,
+   - Accepted (RW19, PR 1401): on a slow machine play resumes 0.9 s later after a lost host (12.95 to 13.87 s, 12 and 14 matches,
      Measured); at full speed there is no measurable difference. The room lease used to reach the server aged by the client
-     request before it, and now lasts its configured 11 s. This misses the acceptance below; the maintainer decides.
+     request before it, and now lasts its configured 11 s.
    - Acceptance: one client renewal per 20 s while the room renews each round; the idle 1 s room at or below 0.05 KiB/s
-     compressed; a lost member and a lost host noticed no later than now; a dropped RTC peer recovers in such a room.
+     compressed; a lost member noticed no later than now, and play after a
+     lost host resumed up to about 1 s later on a slow machine (RW19); a dropped RTC peer recovers in such a room.
      Town is judged by replay and message counts, because its frame rate differs between runs.
 
 ## Later outcomes
@@ -498,7 +499,7 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW18 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW19 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 

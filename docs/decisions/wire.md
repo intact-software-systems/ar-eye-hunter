@@ -3,26 +3,27 @@
 Rallar Wire is the platform's promise about what its products cost in bytes: the wire rules, the
 meter and the two budgets.
 
-| Id            | Decision                                                            | Status   |
-| ------------- | ------------------------------------------------------------------- | -------- |
-| [RW1](#rw1)   | Two budgets: bytes on the wire and bytes before compression         | In force |
-| [RW2](#rw2)   | Rallar is the subject; application protocols are outside            | In force |
-| [RW3](#rw3)   | The wire meter and the budgets are black-box capabilities           | In force |
-| [RW4](#rw4)   | The ALM envelope changes as planned work, with no migration         | In force |
-| [RW5](#rw5)   | The Grumpy Town budget is what the platform alone reaches           | In force |
-| [RW6](#rw6)   | A byte-counting proxy measures compressed bytes                     | In force |
-| [RW7](#rw7)   | The envelope version lands after ALM 1.0                            | In force |
-| [RW8](#rw8)   | The `audit.createdBy` check goes with `audit`, with no replacement  | In force |
-| [RW9](#rw9)   | Envelope and payload budgets confirmed; traffic budgets provisional | In force |
-| [RW10](#rw10) | One compression context per connection, Bun's `dedicated` mode      | In force |
-| [RW11](#rw11) | Director liveness derives from the session lease                    | In force |
-| [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                           | In force |
-| [RW13](#rw13) | The game-free workload is a new two-member room recipe              | In force |
-| [RW14](#rw14) | API-v1 also keeps a context for what clients send                   | In force |
-| [RW15](#rw15) | A WebSocket message over 1 MiB closes its connection                | In force |
-| [RW16](#rw16) | What compressed frame sizes can reveal is accepted                  | In force |
-| [RW17](#rw17) | Ten messages over 128 KiB in 10 seconds close the connection        | In force |
-| [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread        | In force |
+| Id            | Decision                                                                 | Status   |
+| ------------- | ------------------------------------------------------------------------ | -------- |
+| [RW1](#rw1)   | Two budgets: bytes on the wire and bytes before compression              | In force |
+| [RW2](#rw2)   | Rallar is the subject; application protocols are outside                 | In force |
+| [RW3](#rw3)   | The wire meter and the budgets are black-box capabilities                | In force |
+| [RW4](#rw4)   | The ALM envelope changes as planned work, with no migration              | In force |
+| [RW5](#rw5)   | The Grumpy Town budget is what the platform alone reaches                | In force |
+| [RW6](#rw6)   | A byte-counting proxy measures compressed bytes                          | In force |
+| [RW7](#rw7)   | The envelope version lands after ALM 1.0                                 | In force |
+| [RW8](#rw8)   | The `audit.createdBy` check goes with `audit`, with no replacement       | In force |
+| [RW9](#rw9)   | Envelope and payload budgets confirmed; traffic budgets provisional      | In force |
+| [RW10](#rw10) | One compression context per connection, Bun's `dedicated` mode           | In force |
+| [RW11](#rw11) | Director liveness derives from the session lease                         | In force |
+| [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                                | In force |
+| [RW13](#rw13) | The game-free workload is a new two-member room recipe                   | In force |
+| [RW14](#rw14) | API-v1 also keeps a context for what clients send                        | In force |
+| [RW15](#rw15) | A WebSocket message over 1 MiB closes its connection                     | In force |
+| [RW16](#rw16) | What compressed frame sizes can reveal is accepted                       | In force |
+| [RW17](#rw17) | Ten messages over 128 KiB in 10 seconds close the connection             | In force |
+| [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread             | In force |
+| [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines | In force |
 
 ### RW1
 
@@ -302,4 +303,23 @@ meter and the two budgets.
   replies in 10 seconds instead of 108.
 - Not covered: many connections at once, each within its limits; clock requests, which are answered before the gate.
 - Code and tests: `WsQueueBoxServerConnectionCapacity`, `WsQueueBoxServerSocketIngress`; pull request 1400
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW19
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Accept up to about 1 second longer to resume after a lost host on slow machines, and merge PR 1401 when
+  green?", on renewing the client session every 20 s instead of with every room renewal.
+- Options: accept the longer wait; keep the change on hold. Lowering Grumpy Town's room lease to 10.5 s and waiting for a
+  faster takeover were offered earlier. The session recommended accepting.
+- Decision: "Accept and merge 1401". It replaces the slice's condition that a lost host is noticed no later than today.
+- Reason, as the recommendation gives it: an idle page in a room renewed each second receives 0.35 KiB/s instead of
+  about 6.2 over its WebSocket before compression, and a moving guest 20% fewer compressed bytes per match frame. The cost
+  shows only after a lost host on a slow machine: play resumed after 13.87 s instead of 12.95 s (+0.92 ± 0.52 s, two
+  standard errors) at 1.7 of 4 cores, and +0.08 ± 0.50 s at full speed.
+- Cause of the wait: the room renewal used to wait for the client renewal, so the 11 s lease reached the server already
+  aged. It now lasts close to its configured time.
+- Code and tests: `packages/shared-web/browser/session/browser-session-heartbeat.ts`,
+  `packages/tests/shared-web/session/browser-session-heartbeat-recovery.test.ts`; pull request 1401
 - Source: the maintainer's answer in the session that ran the compression trial
