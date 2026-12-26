@@ -1,4 +1,5 @@
 import {
+    decodeAuthoritativeGroupMember,
     validateAuthoritativeActiveGroupSession,
     validateAuthoritativeGroupEvent,
     validateGroupActivationStatusPayload,
@@ -20,7 +21,6 @@ import {
     type GroupPublicationGrant
 } from './group-publication/group-publication-grants.ts';
 import {
-    DEPARTED_GROUP_MEMBER_STATUSES,
     type Group,
     type GroupEvent,
     type GroupMember,
@@ -29,7 +29,7 @@ import {
 } from './group-types.ts';
 import { formatRallarValidation } from './rallar-validation.ts';
 import { validatedRoomEventFields } from './room-events/room-event-binding.ts';
-import { assertRoomGuestManager, hasValidRoomGuestLease, validatedRoomGuestFields } from './room-guests/invitation.ts';
+import { assertRoomGuestManager, validatedRoomGuestFields } from './room-guests/invitation.ts';
 import type { StateScope } from './state-types.ts';
 
 /**
@@ -121,21 +121,6 @@ const GROUP_KEYS = [
     'transportState',
     'memberPolicy',
     'activationStatus'
-];
-const GROUP_MEMBER_KEYS = [
-    'applicationId',
-    'workspaceId',
-    'groupId',
-    'principalId',
-    'role',
-    'status',
-    'joined',
-    'updated',
-    'left',
-    'removed',
-    'banned',
-    'invitedByPrincipalId',
-    'invitationExpiresAtEpochMs'
 ];
 const AUDIT_KEYS = ['atEpochMs', 'actor', 'reason', 'traceId', 'requestId'];
 
@@ -318,8 +303,9 @@ function validateDeltaMembers(
     const members = decodeArray(envelope.members, 'GroupStateDeltaEnvelope.members');
     const memberPrincipalIds = new Set<string>();
     for (const item of members) {
-        const principalId = validateDeltaMember(item, ref);
-        assertRoomGuestManager(decodeRecord(item, 'GroupStateDeltaEnvelope.member'), group);
+        const member = decodeAuthoritativeGroupMember(item, ref, 'GroupStateDeltaEnvelope.member');
+        const { principalId } = member;
+        assertRoomGuestManager(member, group);
         if (memberPrincipalIds.has(principalId)) {
             fail('GroupStateDeltaEnvelope has duplicate members');
         }
@@ -359,47 +345,6 @@ function validateDeltaPublicationGrants(
     if (removed.some((principalId) => granted.has(principalId))) {
         fail('GroupStateDeltaEnvelope removed publication grant principal is also carried as a grant');
     }
-}
-
-function validateDeltaMember(
-    value: WireValue,
-    ref: Readonly<{ applicationId: string; workspaceId: string; groupId: string; }>
-): string {
-    const label = 'GroupStateDeltaEnvelope.member';
-    const member = decodeRecord(value, label);
-    const hasGuestLease = Object.hasOwn(member, 'guestLease');
-    exact(member, hasGuestLease ? [...GROUP_MEMBER_KEYS, 'guestLease'] : GROUP_MEMBER_KEYS, label);
-    if (hasGuestLease && !hasValidRoomGuestLease(member)) {
-        fail('Room guest lease is invalid.');
-    }
-    sameGroupRef(member, ref, label);
-    nonEmptyString(member.principalId, `${label}.principalId`);
-    enumValue(member.role, ['owner', 'admin', 'member', 'spectator'], `${label}.role`);
-    enumValue(
-        member.status,
-        ['invited', 'pending', 'active', 'left', 'removed', 'banned'],
-        `${label}.status`
-    );
-    nullableAudit(member.joined, `${label}.joined`);
-    validateAudit(member.updated, `${label}.updated`);
-    nullableAudit(member.left, `${label}.left`);
-    nullableAudit(member.removed, `${label}.removed`);
-    nullableAudit(member.banned, `${label}.banned`);
-    nullableString(member.invitedByPrincipalId, `${label}.invitedByPrincipalId`);
-    nullablePositiveInteger(member.invitationExpiresAtEpochMs, `${label}.invitationExpiresAtEpochMs`);
-    if ((member.status === 'invited' || member.status === 'pending') && member.joined !== null) {
-        fail(`${label} invited/pending member joined must be null`);
-    }
-    if (member.status === 'active' && member.joined === null) {
-        fail(`${label} active member joined is required`);
-    }
-    const expectedTerminal = DEPARTED_GROUP_MEMBER_STATUSES.find((terminal) => terminal === member.status) ?? null;
-    for (const terminal of DEPARTED_GROUP_MEMBER_STATUSES) {
-        if ((terminal === expectedTerminal) !== (member[terminal] !== null)) {
-            fail(`${label} terminal lifecycle is invalid`);
-        }
-    }
-    return member.principalId;
 }
 
 function validateDeltaSessionIdentitySets(

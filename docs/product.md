@@ -466,6 +466,10 @@ other searching parties or solo players fill remaining seats. A full party proce
 confirmation. Every member confirms separately. A roster change cancels a pending search or
 confirmation, and nobody enters unless the whole matched group can be admitted.
 
+Games can also offer **Find another party**. In that search a pair waits for another pair,
+and a trio waits for another trio. If the game does not support the group's size the leader can
+choose an ordinary search or change the roster. Waiting never switches formats automatically.
+
 Party membership survives reload, gameplay, Play again and Move together. The leader can transfer
 leadership or disband; leaving transfers leadership to the earliest remaining member. When the
 leader's server presence expires, a present member can explicitly take leadership. Reconnecting

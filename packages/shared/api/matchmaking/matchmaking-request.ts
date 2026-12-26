@@ -1,6 +1,7 @@
 import {
     requireEpoch,
     requireExactKeys,
+    requireExactOptionalKeys,
     requireOneOf,
     requireRecord,
     requireString
@@ -10,12 +11,13 @@ import { decodeStateScope, type StateScope } from '../state-types.ts';
 
 export type MatchmakingRequest =
     | Readonly<{ action: 'start' | 'confirm' | 'cancel'; searchId: string; }>
-    | Readonly<{ action: 'start-party'; searchId: string; partyId: string; rosterRevision: number; }>;
+    | Readonly<{ action: 'start-party'; searchId: string; partyId: string; rosterRevision: number; opponents?: true; }>;
 
 export type MatchmakingRefusal =
     | 'unauthorized'
     | 'search-not-current'
     | 'search-capacity'
+    | 'opponents-unavailable'
     | 'search-ended'
     | 'party-required'
     | 'party-changed'
@@ -33,24 +35,30 @@ export interface MatchmakingMutationResult {
 
 export function decodeMatchmakingRequest(value: unknown): MatchmakingRequest {
     const request = requireRecord(value, 'Matchmaking request');
-    requireExactKeys(
-        request,
-        request.action === 'start-party' ? ['action', 'searchId', 'partyId', 'rosterRevision'] : ['action', 'searchId'],
-        'Matchmaking request'
-    );
     requireString(request.searchId, 'Search identity');
     if (request.searchId.length > 96) {
         throw new TypeError('Search identity must contain at most 96 characters');
     }
     if (request.action === 'start-party') {
+        requireExactOptionalKeys({
+            value: request,
+            required: ['action', 'searchId', 'partyId', 'rosterRevision'],
+            optional: ['opponents'],
+            label: 'Party search'
+        });
+        if ('opponents' in request && request.opponents !== true) {
+            throw new TypeError('Only an explicit request for opposing parties is valid');
+        }
         requireEpoch(request.rosterRevision, 'Party search roster revision');
         return {
             action: 'start-party',
+            ...(request.opponents ? { opponents: true } : {}),
             searchId: assertValidRallarRouteId(request.searchId),
             partyId: assertValidRallarRouteId(request.partyId),
             rosterRevision: request.rosterRevision
         };
     }
+    requireExactKeys(request, ['action', 'searchId'], 'Matchmaking request');
     return {
         action: requireOneOf(request.action, ['start', 'confirm', 'cancel'], 'Matchmaking action'),
         searchId: assertValidRallarRouteId(request.searchId)
@@ -75,6 +83,7 @@ export function decodeMatchmakingMutationResult(value: unknown): MatchmakingMuta
                 'unauthorized',
                 'search-not-current',
                 'search-capacity',
+                'opponents-unavailable',
                 'search-ended',
                 'party-required',
                 'party-changed',

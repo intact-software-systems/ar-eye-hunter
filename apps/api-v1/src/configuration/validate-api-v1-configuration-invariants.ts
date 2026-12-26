@@ -1,10 +1,10 @@
-import { validateWebSocketHost } from '@shared/websocket/validate-web-socket-host.ts';
-
 import {
     BUN_MAX_IDLE_TIMEOUT_SECONDS,
     computeHttpIdleTimeoutSeconds
 } from '@shared-server/http/compute-http-idle-timeout-seconds.ts';
 import { validateEffectiveGroupTopologyConfigRules } from '@shared-server/rallar-system/topology/config/group-topology-config.ts';
+import { validateWebSocketHost } from '@shared/websocket/validate-web-socket-host.ts';
+
 import type {
     ApiV1AppInboxConfiguration,
     ApiV1AuthenticationConfiguration,
@@ -13,6 +13,7 @@ import type {
     ApiV1DatabaseConfiguration,
     ApiV1HttpConfiguration,
     ApiV1IceConfiguration,
+    ApiV1MatchmakingConfiguration,
     ApiV1PublicApiConfiguration,
     ApiV1StateApiConfiguration,
     ApiV1TopologyConfiguration
@@ -32,6 +33,7 @@ export interface ValidateApiV1ConfigurationInvariantsInput {
     readonly database: ApiV1DatabaseConfiguration;
     readonly authentication: ApiV1AuthenticationConfiguration;
     readonly stateApi: ApiV1StateApiConfiguration;
+    readonly matchmaking: ApiV1MatchmakingConfiguration;
     readonly topology: ApiV1TopologyConfiguration;
     readonly appInbox: ApiV1AppInboxConfiguration;
     readonly ice: ApiV1IceConfiguration;
@@ -59,6 +61,7 @@ export function validateApiV1ConfigurationInvariants(
     }
     validateHttpWaitBoundInvariants(collector, configuration);
     validateDatabaseModeInvariants(collector, configuration);
+    validateStateReadAuthorization(collector, configuration);
     if (
         collector.isValid('authentication.credentialSecret') &&
         configuration.authentication.credentialSecret.length < 32
@@ -99,6 +102,33 @@ function validateDatabaseModeInvariants(
             'blackBox.pgliteEvidence.mode',
             'pglite-evidence-requires-pglite',
             'PGlite evidence publication requires a PGlite database mode.'
+        );
+    }
+}
+
+function validateStateReadAuthorization(
+    collector: ApiV1ConfigurationInvariantCollector,
+    configuration: ValidateApiV1ConfigurationInvariantsInput
+): void {
+    if (configuration.stateApi.strictReadAuthorization) {
+        return;
+    }
+    if (configuration.productionHardening) {
+        collector.invariant(
+            'stateApi.strictReadAuthorization',
+            'hardening-strict-state-reads',
+            'Production hardening requires strict state-read authorization.'
+        );
+    }
+    else if (
+        Object.values(configuration.matchmaking.policiesByApplication).some((policy) =>
+            policy.opposingPartySizes !== undefined
+        )
+    ) {
+        collector.invariant(
+            'stateApi.strictReadAuthorization',
+            'opposing-parties-require-strict-state-reads',
+            'Opposing parties require strict state-read authorization to keep room membership and sides private.'
         );
     }
 }
@@ -297,13 +327,6 @@ function validateOperationalHardening(
     collector: ApiV1ConfigurationInvariantCollector,
     configuration: ValidateApiV1ConfigurationInvariantsInput
 ): void {
-    if (!configuration.stateApi.strictReadAuthorization) {
-        collector.invariant(
-            'stateApi.strictReadAuthorization',
-            'hardening-strict-state-reads',
-            'Production hardening requires strict state-read authorization.'
-        );
-    }
     if (configuration.ice.mode !== 'metered') {
         collector.invariant(
             'ice.mode',

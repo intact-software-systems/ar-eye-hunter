@@ -1,5 +1,5 @@
 import { hasOffCourtOrganizer, validatedRoomEventFields } from './room-events/room-event-binding.ts';
-import { assertRoomGuestManager, validatedRoomGuestFields, hasValidRoomGuestLease } from './room-guests/invitation.ts';
+import { assertRoomGuestManager, validatedRoomGuestFields } from './room-guests/invitation.ts';
 import { decodeRoomLobbyPolicy, ROOM_LOBBY_METADATA_KEY } from './room-lobbies/room-lobby-policy.ts';
 import type { ApiJsonValue } from './api-json-value.ts';
 import { toScopedOverlayId } from './api-type-utils.ts';
@@ -20,7 +20,9 @@ import {
 import { MAX_GROUP_CONCURRENT_EDGE_SETUPS } from './group-lifecycle/to-normalized-group-lifecycle-policy.ts';
 import { decodeGroupPresencePublicationKey } from './group-presence/decode-group-presence-publication-key.ts';
 import { decodeGroupPublicationGrantList } from './group-publication/group-publication-grants.ts';
+import { validateGroupMemberFields } from './validate-group-member-fields.ts';
 import {
+    type GroupMember,
     DEPARTED_GROUP_MEMBER_STATUSES,
     GROUP_PRESENCE_SESSION_KEYS,
     type GroupEvent,
@@ -124,21 +126,6 @@ const GROUP_KEYS = [
     'transportState',
     'memberPolicy',
     'activationStatus'
-];
-const GROUP_MEMBER_KEYS = [
-    'applicationId',
-    'workspaceId',
-    'groupId',
-    'principalId',
-    'role',
-    'status',
-    'joined',
-    'updated',
-    'left',
-    'removed',
-    'banned',
-    'invitedByPrincipalId',
-    'invitationExpiresAtEpochMs'
 ];
 const CLIENT_EVENT_KEYS = [
     'applicationId',
@@ -534,9 +521,7 @@ export function validateAuthoritativeGroupSnapshot(
     const activeOwnerIds = new Set<string>();
     let playerCount = -Number(hasOffCourtOrganizer(group));
     for (const item of members) {
-        validateGroupMember(item, ref);
-        const member = decodeRecord(item, 'GroupSnapshot.member');
-        nonEmptyString(member.principalId, 'GroupSnapshot.member.principalId');
+        const member = decodeAuthoritativeGroupMember(item, ref, 'GroupSnapshot.member');
         if (memberIds.has(member.principalId)) {
             fail('GroupSnapshot has duplicate members');
         }
@@ -915,43 +900,16 @@ function decodeEventPage(
     }
 }
 
-function validateGroupMember(value: WireValue, ref: GroupRef): void {
-    const member = decodeRecord(value, 'GroupSnapshot.member');
-    const hasGuestLease = Object.hasOwn(member, 'guestLease');
-    exact(member, hasGuestLease ? [...GROUP_MEMBER_KEYS, 'guestLease'] : GROUP_MEMBER_KEYS, 'GroupSnapshot.member');
-    if (hasGuestLease && !hasValidRoomGuestLease(member)) {
-        fail('Room guest lease is invalid.');
+export function decodeAuthoritativeGroupMember(value: unknown, ref: GroupRef, label: string): GroupMember {
+    const member = decodeRecord(value, label);
+    validateGroupMemberFields(member, label);
+    sameGroupRef(member, ref, label);
+    nullableAudit(member.joined, `${label}.joined`);
+    validateAudit(member.updated, `${label}.updated`);
+    for (const status of DEPARTED_GROUP_MEMBER_STATUSES) {
+        nullableAudit(member[status], `${label}.${status}`);
     }
-    sameGroupRef(member, ref, 'GroupSnapshot.member');
-    nonEmptyString(member.principalId, 'GroupSnapshot.member.principalId');
-    enumValue(member.role, ['owner', 'admin', 'member', 'spectator'], 'GroupSnapshot.member.role');
-    enumValue(
-        member.status,
-        ['invited', 'pending', 'active', 'left', 'removed', 'banned'],
-        'GroupSnapshot.member.status'
-    );
-    nullableAudit(member.joined, 'GroupSnapshot.member.joined');
-    validateAudit(member.updated, 'GroupSnapshot.member.updated');
-    nullableAudit(member.left, 'GroupSnapshot.member.left');
-    nullableAudit(member.removed, 'GroupSnapshot.member.removed');
-    nullableAudit(member.banned, 'GroupSnapshot.member.banned');
-    nullableString(member.invitedByPrincipalId, 'GroupSnapshot.member.invitedByPrincipalId');
-    nullablePositiveInteger(
-        member.invitationExpiresAtEpochMs,
-        'GroupSnapshot.member.invitationExpiresAtEpochMs'
-    );
-    if ((member.status === 'invited' || member.status === 'pending') && member.joined !== null) {
-        fail('GroupSnapshot invited/pending member joined must be null');
-    }
-    if (member.status === 'active' && member.joined === null) {
-        fail('GroupSnapshot active member joined is required');
-    }
-    const expectedTerminal = DEPARTED_GROUP_MEMBER_STATUSES.find((terminal) => terminal === member.status) ?? null;
-    for (const terminal of DEPARTED_GROUP_MEMBER_STATUSES) {
-        if ((terminal === expectedTerminal) !== (member[terminal] !== null)) {
-            fail('GroupSnapshot member terminal lifecycle is invalid');
-        }
-    }
+    return value as GroupMember;
 }
 
 function validateAudit(value: WireValue, label: string): void {

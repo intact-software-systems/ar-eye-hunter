@@ -2,6 +2,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { MatchmakingEndedReason } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+
 import type { MatchmakingPartySearch, MatchmakingPartyStart } from './matchmaking-party-search.ts';
 
 export interface MatchmakingActor {
@@ -46,9 +47,13 @@ export type MatchmakingIntent =
     | Readonly<{ action: 'expire'; }>
     | (
         & MatchmakingActor
-        & Readonly<
-            { action: 'start-party'; searchId: string; capturedAtEpochMs: number; party: MatchmakingPartyStart; }
-        >
+        & Readonly<{
+            action: 'start-party';
+            searchId: string;
+            capturedAtEpochMs: number;
+            party: MatchmakingPartyStart;
+            opponents?: true;
+        }>
     )
     | (
         & MatchmakingActor
@@ -73,7 +78,7 @@ export interface MatchmakingTransition {
     readonly finished: readonly MatchmakingFinished[];
     readonly admission: MatchmakingProposal | null;
     readonly searchId: string | null;
-    readonly rejection: 'search-not-current' | 'search-capacity' | null;
+    readonly rejection: 'search-not-current' | 'search-capacity' | 'opponents-unavailable' | null;
 }
 
 export interface MatchmakingInvalidationInput {
@@ -105,4 +110,20 @@ export function finishMatchmakingSearch(
 
 export function activeMatchmakingSearches(pool: MatchmakingPool): readonly MatchmakingSearch[] {
     return [...pool.searching, ...pool.proposals.flatMap((proposal) => proposal.participants)];
+}
+
+/** Choose the oldest party that can play, then its oldest compatible opponent. */
+export function selectOpposingParties<T>(
+    ordered: readonly T[],
+    compatible: (earlier: T, later: T) => boolean
+): readonly [T, T] | undefined {
+    for (const [index, earlier] of ordered.entries()) {
+        for (let next = index + 1; next < ordered.length; next++) {
+            const later = ordered[next]!;
+            if (compatible(earlier, later)) {
+                return [earlier, later];
+            }
+        }
+    }
+    return undefined;
 }

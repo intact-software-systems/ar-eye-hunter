@@ -56,6 +56,7 @@ export function computeInvite(
     const member: GroupMember = {
         ...command.aggregateRef,
         principalId: command.targetPrincipalId,
+        ...(existing?.matchSide && { matchSide: existing.matchSide }),
         role: existing?.role ?? 'member',
         status: 'invited',
         joined: null,

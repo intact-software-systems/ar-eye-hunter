@@ -41,6 +41,7 @@ export interface MatchmakingMutation {
     readonly storage: RuntimeStateConditionalBatch | null;
     readonly outbox: readonly AppOutboxInsert[];
     readonly admissions: readonly GroupMutationComputedWrite[];
+    readonly validBeforeEpochMs: number | null;
     readonly result: MatchmakingMutationResult;
 }
 
@@ -158,6 +159,10 @@ function computeAcceptedMatchmakingMutation(input: AcceptedMatchmakingMutationIn
         transition,
         storage,
         admissions,
+        validBeforeEpochMs: transition.admission === null ? null : Math.min(
+            transition.admission.expiresAtEpochMs,
+            ...transition.admission.participants.map((player) => player.sessionExpiresAtEpochMs)
+        ),
         outbox: [
             ...publication.outbox,
             ...computeMatchmakingDeadlines({
@@ -315,6 +320,7 @@ function refused(read: MatchmakingService.Read, code: MatchmakingRefusal): Match
         transition: null,
         storage: null,
         admissions: [],
+        validBeforeEpochMs: null,
         outbox: [],
         result: {
             scope: command.scope,

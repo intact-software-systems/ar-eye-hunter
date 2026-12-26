@@ -33,10 +33,12 @@ export function createJoinedGroupMember(
             expiresAtEpochMs: facts.attemptAtEpochMs + ROOM_GUEST_LIFETIME_MS
         }
         : existing?.guestLease;
+    const matchSide = existing?.matchSide ?? facts.matchSide;
     return {
         ...command.aggregateRef,
         principalId: command.targetPrincipalId,
         ...(guestLease && { guestLease }),
+        ...(matchSide && { matchSide }),
         role,
         updated: audit,
         left: null,
@@ -80,6 +82,7 @@ export function createUpsertGroupMember({
             ...command.aggregateRef,
             principalId: command.targetPrincipalId,
             ...(existing?.guestLease && { guestLease: existing.guestLease }),
+            ...(existing?.matchSide && { matchSide: existing.matchSide }),
             role,
             joined: existing?.joined ?? audit,
             updated: audit,

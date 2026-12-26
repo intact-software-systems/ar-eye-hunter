@@ -1,3 +1,12 @@
+import {
+    afterEach,
+    describe,
+    expect,
+    it,
+    vi,
+    type Mock
+} from 'vitest';
+
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
@@ -5,7 +14,6 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 interface BrowserFixture {
     readonly owner: RallarMatchmaking;
@@ -100,11 +108,43 @@ function browser(browserActivity?: BrowserActivity): BrowserFixture {
 }
 
 describe('matchmaking browser recovery and consent', () => {
-    it('starts one indivisible party search with the roster revision the leader selected', async () => {
+    it('starts an ordinary party search unless the leader explicitly asks for another party', async () => {
+        const test = browser();
+        const party = { ref: { ...scope, partyId: 'party' }, rosterRevision: 7 };
+        await test.owner.start();
+        await test.owner.find(party);
+        const ordinary = { action: 'start-party', searchId: expect.any(String), partyId: 'party', rosterRevision: 7 };
+        expect(test.api.change.mock.calls[0]?.[0].request).toStrictEqual(ordinary);
+        await test.owner.find({ ...party, opponents: true });
+        expect(test.api.change.mock.calls[1]?.[0].request).toStrictEqual({ ...ordinary, opponents: true });
+    });
+
+    it('rejects a party from a different workspace before dropping its scope from the command', async () => {
         const test = browser();
         await test.owner.start();
-        await test.owner.find({ ref: { ...scope, partyId: 'party' }, rosterRevision: 7 });
-        expect(test.api.change.mock.calls[0]?.[0].request).toMatchObject({ action: 'start-party', partyId: 'party', rosterRevision: 7 });
+        await test.owner.find({ ref: { ...scope, workspaceId: 'elsewhere', partyId: 'party' }, rosterRevision: 7 });
+        expect(test.api.change).not.toHaveBeenCalled();
+        expect(test.owner.getState().error).toContain('workspace');
+    });
+
+    it('retries the same opponent request and explains a size refusal without falling back to ordinary seats', async () => {
+        const test = browser();
+        await test.owner.start();
+        test.api.change.mockRejectedValueOnce(new Error('Lost response'));
+        await test.owner.find({ ref: { ...scope, partyId: 'party' }, rosterRevision: 7, opponents: true });
+        const first = test.api.change.mock.calls[0]![0];
+        test.api.change.mockImplementationOnce(async ({ scope, session, requestId, request }) => ({
+            scope,
+            principalId: session.clientId,
+            requestId,
+            status: 'refused',
+            searchId: request.searchId,
+            code: 'opponents-unavailable'
+        }));
+        await test.owner.retry();
+        expect(test.api.change.mock.calls[1]?.[0]).toMatchObject({ requestId: first.requestId, request: first.request });
+        expect(test.owner.getState()).toMatchObject({ retryPending: false, error: expect.stringContaining('party size') });
+        expect(test.api.change).toHaveBeenCalledTimes(2);
     });
 
     it('recovers confirmation, binds commands to the recovered search, and enters only a committed destination', async () => {
