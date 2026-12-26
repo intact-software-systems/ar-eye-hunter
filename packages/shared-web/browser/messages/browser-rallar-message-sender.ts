@@ -73,7 +73,7 @@ import { toBrowserReplySendInput } from './reply/to-browser-reply-send-input.ts'
 import {
     validateBrowserRtcPeerSend,
     type BrowserRtcPeerSend
-} from './validate-browser-rtc-peer-send.ts';
+} from './send-validation/validate-browser-rtc-peer-send.ts';
 
 /** The room an RTC send names and the room's reference, both read from the page once, at the call. */
 interface RtcRoomAtCall {

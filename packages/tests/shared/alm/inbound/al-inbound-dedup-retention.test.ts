@@ -189,6 +189,29 @@ describe('inbound dedup retention', () => {
         }
     );
 
+    // A send of replaceable values is refused when it leaves the window to its default of 60 s; a stated one is the app's choice.
+    it.each([
+        { window: 'the default window', opts: {}, delivered: 1 },
+        { window: 'a stated window of 50 ms', opts: { windowMs: 50 }, delivered: 10 },
+        { window: 'a stated window of 5 s, longer than the gap', opts: { windowMs: 5_000 }, delivered: 1 }
+    ])('delivers $delivered of 10 values of one resource, one each 100 ms, under $window', async ({ opts, delivered }) => {
+        const { runtime, delivered: dispatched } = createRuntime('memory');
+        const startedAtMs = Date.now();
+        await runtime.ready();
+
+        for (let index = 0; index < 10; index += 1) {
+            vi.setSystemTime(startedAtMs + index * 100);
+            const value = createInboundTestMessage({ msgId: `value-${index}`, supersedenceKey: 'door-1' });
+            const { right } = await runtime.admitIncomingMessage({
+                ...value,
+                route: { ...value.route, resourceId: 'door-1' },
+                qos: { ...value.qos, dedup: { algo: 'semantic-key', opts } }
+            }, SOURCE);
+            expect(right?.kind).toBe(index < delivered ? 'admitted' : 'duplicate');
+            await expect.poll(() => dispatched.length).toBe(Math.min(index + 1, delivered));
+        }
+    });
+
     // Ruled 2026-12-26 (D1382): the receipt says the recipient has this message or an earlier one of the same key.
     it.each<InboundTestStorage>(['memory', 'indexeddb'])(
         'acknowledges another message of a delivered semantic key as delivered without handing it over, over %s',

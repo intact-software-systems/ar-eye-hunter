@@ -1,5 +1,9 @@
 import { validateBrowserLiveSend } from '@shared-web/browser/messages/publication/validate-browser-live-send.ts';
-import type { RallarRtcSendInput, RallarTypedMessageSendStrategy } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type {
+    RallarRtcSendInput,
+    RallarTypedMessageSendStrategy,
+    RallarWsSendInput
+} from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { BrowserTypedChannelPolicy } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
 import { newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALQosPolicyRequest } from '@shared/al-contracts/al-policy.ts';
@@ -8,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createBrowserMessageSenderFixture } from './browser-message-sender-fixture.ts';
 
-type SendOptions = Partial<Omit<RallarRtcSendInput<never>, 'payload' | 'typeId' | 'topicId'>>;
+type SendOptions = Partial<Omit<RallarRtcSendInput<never> & RallarWsSendInput<never>, 'payload' | 'typeId' | 'topicId'>>;
 
 const COMMAND: BrowserTypedChannelPolicy = {
     purpose: 'command',
@@ -29,7 +33,7 @@ async function readRefusals(options: SendOptions, strategy: RallarTypedMessageSe
     }
     catch (error) {
         if (error instanceof RallarValidationError) {
-            return [...new Set(error.issues.map(({ path, code }) => `${path} ${code}`))];
+            return error.issues.map(({ path, code }) => `${path} ${code}`);
         }
         throw error;
     }
@@ -65,6 +69,15 @@ describe('a send whose settings can never deliver is refused at the call', () =>
         }
     });
 
+    it('a hop budget of 0 to one peer is refused as any other hop budget is: a peer send takes none', async () => {
+        for (const strategy of ['ws', 'rtc', 'rtc-with-ws-fallback', 'ws-then-rtc'] as const) {
+            const anyBudget = await readRefusals({ peerId: 'peer-1', ttlHops: 1 }, strategy);
+
+            expect(anyBudget, strategy).toEqual(['$.peerId unsupported']);
+            expect(await readRefusals({ peerId: 'peer-1', ttlHops: 0 }, strategy), strategy).toEqual(anyBudget);
+        }
+    });
+
     it('a fanout limit of 0 on every strategy that starts on RTC', async () => {
         expect(await readRefusals({ fanoutLimit: 0 }, 'rtc')).toEqual(['$.fanoutLimit invalid-fanout-limit']);
         expect(await readRefusals({ fanoutLimit: 0 }, 'rtc-with-ws-fallback')).toEqual(['$.fanoutLimit invalid-fanout-limit']);
@@ -83,10 +96,10 @@ describe('a send whose settings can never deliver is refused at the call', () =>
             shape: 'latest-wins beside a semantic key of its own',
             options: { resourceId: 'door-1', qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key', opts: { semanticKey: 'open-1' } } } }
         },
-        {
-            shape: 'latest-wins beside a dedup window of 0',
-            options: { resourceId: 'door-1', qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key', opts: { windowMs: 0 } } } }
-        },
+        ...[0, 50, 5_000].map((windowMs) => ({
+            shape: `latest-wins beside a stated dedup window of ${windowMs} ms`,
+            options: { resourceId: 'door-1', qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key', opts: { windowMs } } } }
+        } as const)),
         { shape: 'latest-wins and semantic-key on a new resource each time', options: { qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key' } } } }
     ])('but takes $shape', async ({ options }) => {
         expect(await readRefusals(options, 'rtc-with-ws-fallback')).toEqual([]);
@@ -107,10 +120,19 @@ describe('a send whose settings can never deliver is refused at the call', () =>
             .rejects.toMatchObject({ issues: [{ path: '$.ttlMs', code: 'expires-at-once' }] });
     });
 
+    it('says which settings lift the refusal of dropped newer values, and what a long window still does', () => {
+        const [issue] = validateBrowserLiveSend({ resourceId: 'entity-1', qos: { dedup: { algo: 'semantic-key' } } });
+
+        expect(issue.message).toContain('state a semanticKey per value or a windowMs');
+        expect(issue.message).toContain('A windowMs longer than the gap between values still drops values.');
+    });
+
     it('a live value whose repeats semantic-key drops, since a live value replaces the one before it', () => {
         const send = { resourceId: 'entity-1', qos: { dedup: { algo: 'semantic-key' } } } as const;
 
         expect(validateBrowserLiveSend(send).map(({ path, code }) => `${path} ${code}`)).toEqual(['$.qos.dedup drops-newer-values']);
-        expect(validateBrowserLiveSend({ ...send, qos: { dedup: { algo: 'semantic-key', opts: { semanticKey: 'value-1' } } } })).toEqual([]);
+        for (const opts of [{ semanticKey: 'value-1' }, { windowMs: 50 }, { windowMs: 5_000 }]) {
+            expect(validateBrowserLiveSend({ ...send, qos: { dedup: { algo: 'semantic-key', opts } } }), JSON.stringify(opts)).toEqual([]);
+        }
     });
 });

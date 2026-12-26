@@ -17406,19 +17406,30 @@ Card G, a dead tab's message, asked on its own after the six:
   4. `fanoutLimit: 0` on a strategy that can use RTC: `rejected`, `malformed`, without naming the setting.
   5. `recipientPeerIds` that `exceptPeerIds` skips whole: nobody was sent anything, and with a receipt it read
      `acknowledged` (D553).
-  6. `semantic-key` dedup without a `semanticKey` on a `live` channel: recipients got 1 of 10 values.
+  6. `semantic-key` dedup without a `semanticKey` or a `windowMs` on a `live` channel: recipients got 1 of 10 values.
   7. The same beside `latest-wins` without a `supersedenceKey`, on a named resource: 1 of 4 values.
   8. A `live` `drain.bytes` below 512, less than the smallest envelope: every send `rejected`, `oversized`.
 - 6 and 7 are "never as asked" and not "never at all": one more value gets through once the dedup window ends.
+- 6 and 7 are refused only with the default window of 60 s. Review showed that a stated `windowMs` shorter than the gap
+  between values drops none: 50 ms with a value each 100 ms delivered 10 of 10. What makes the
+  setting valid is a `semanticKey` per value or a stated `windowMs`. A stated window longer than the gap between values
+  still drops values: 60 s with a value each 20 ms delivered 1 of 10. That is the application's own choice. This refuses less than was approved, never more.
 - `semantic-key` without a key stays allowed on every other send, as the maintainer was told; D1382 says what its receipt
   means.
 - Left alone, because each can work or already has a meaning: a receipt timeout of 0 (D64), no retry, no repair, a dedup
   window of 0, `ttlHops: 1`, `ttlMs: 1`, a cadence longer than the lifetime. A deadline in the past and a lifetime too long
   for a date are already told at the send.
-- Not decided here: what a receipt with no recipient at all should read (D553), and whether `fanoutLimit` should choose
-  other neighbours in each message.
+- Known and left alone, because the answer covered eight: one key given as both `semanticKey` and `supersedenceKey` loses
+  values as in 7 (1 of 10 delivered), and a list that names only the sender itself reaches nobody and reads
+  `acknowledged`, which belongs to the D553 question.
+- Settings a channel cannot carry are refused by name on the handle, as before (D42, D166), and stay there.
+- Not part of this change, each answered separately by the maintainer and built on its own: a receipted send whose list
+  leaves nobody who is there will read `rejected` (amends D553), and `fanoutLimit` will pick other neighbours for each
+  message.
 - No application, example or recipe in this repository used any of the eight.
-- Code: `packages/shared-web/browser/messages/browser-message-input-validator.ts`,
+- `sendRoomRealtimeWithWsTopUp` refuses `wsTtlMs: 0` before its RTC copy, and a recipe states a `ttlMs` of 1 or more.
+- Code: `packages/shared-web/browser/messages/send-validation/validate-deliverable-settings.ts`,
+  `packages/shared-web/browser/messages/browser-message-input-validator.ts`,
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`,
   `packages/shared/al-contracts/publication/al-publication-policy.ts`, `packages/shared-test/rallar-bb-test/schema.ts`.
 - Tests: `packages/tests/shared-web/messages/browser-message-impossible-settings.test.ts`,

@@ -816,7 +816,7 @@ const COMMAND_SCHEMAS: Readonly<Record<RallarBlackBoxTestCommandKind, JsonSchema
             type: 'string',
             enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesOnStorageUnavailable
         },
-        ttlMs: { type: 'integer', minimum: 0 },
+        ttlMs: { type: 'integer', minimum: 1 },
         orderingKey: stringSchema,
         seq: numberSchema,
         handleId: stringSchema,

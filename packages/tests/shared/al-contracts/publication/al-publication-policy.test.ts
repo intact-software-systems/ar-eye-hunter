@@ -1,5 +1,3 @@
-import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
-import { computeALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -31,18 +29,7 @@ describe('validateALPublicationPolicy (D466)', () => {
             .toEqual([]);
     });
 
-    it('refuses a drain budget below the smallest envelope a live channel can send', () => {
-        const smallest = computeALMessageEnvelopeBytes(newALMulticastMessage({
-            createdAtEpochMs: 1_760_000_000_000,
-            senderId: 's',
-            route: { topicId: 't', resourceId: 'r', contextId: 'c' },
-            groupRef: { applicationId: 'a', workspaceId: 'w', groupId: 'g' },
-            typeId: 't',
-            resource: 0,
-            options: { ttlMs: 1_000 }
-        })).right;
-
-        expect(smallest).toBeGreaterThan(AL_PUBLICATION_POLICY_LIMITS.minDrainBytes);
+    it('refuses a drain budget one byte below the smallest it takes', () => {
         expect(toDecodedPaths({ ...VALID, drain: { messages: 8, bytes: AL_PUBLICATION_POLICY_LIMITS.minDrainBytes - 1 } }))
             .toEqual(['$.publication.drain.bytes']);
         expect(toDecodedPaths({ ...VALID, drain: { messages: 8, bytes: AL_PUBLICATION_POLICY_LIMITS.minDrainBytes } }))

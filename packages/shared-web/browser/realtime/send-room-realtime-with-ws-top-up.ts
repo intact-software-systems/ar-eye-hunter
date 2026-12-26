@@ -2,8 +2,10 @@ import type {
     RallarMessageHandle,
     RallarTypedMessageChannel
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import { validateMessageLifetimeNotZero } from '@shared-web/browser/messages/send-validation/validate-deliverable-settings.ts';
 import type { RallarRoomRealtimeJsonChannel } from '@shared-web/browser/rallar-realtime-facade.ts';
 import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
+import { throwRallarValidation } from '@shared/api/rallar-validation.ts';
 
 /** Two handles of one room: its realtime channel and a message channel on the same room. */
 export interface RallarRoomRealtimeTopUpChannels<T> {
@@ -36,12 +38,17 @@ export interface RallarRoomRealtimeTopUpResult {
  * Sends a short-lived payload once over the room's realtime channel, which cannot target peers and so offers it to
  * every ready room peer, then one best-effort WS copy, scoped to the room, to the named recipients whose lane did
  * not accept it. A channel's `rtc-with-ws-fallback` hands a whole message to WS or none of it, and an unreceipted
- * send never falls back, so without this top-up a recipient RTC misses gets nothing.
+ * send never falls back, so without this top-up a recipient RTC misses gets nothing. A WS lifetime of 0 is refused
+ * before either copy goes out.
  */
 export async function sendRoomRealtimeWithWsTopUp<T>(
     channels: RallarRoomRealtimeTopUpChannels<T>,
     input: RallarRoomRealtimeTopUpInput<T>
 ): Promise<RallarRoomRealtimeTopUpResult> {
+    const issues = validateMessageLifetimeNotZero(input.wsTtlMs, '$.wsTtlMs');
+    if (issues.length > 0) {
+        throwRallarValidation(issues);
+    }
     const recipients = [...new Set(input.recipientPeerIds)];
     if (recipients.length === 0 || input.signal.aborted) {
         return { rtcPeerIds: [], wsPeerIds: [], ws: undefined };

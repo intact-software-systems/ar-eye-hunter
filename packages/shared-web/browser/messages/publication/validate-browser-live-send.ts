@@ -1,8 +1,6 @@
-import {
-    isExclusiveSendInput,
-    validateReplaceableDedup
-} from '@shared-web/browser/messages/browser-message-input-validator.ts';
+import { isExclusiveSendInput } from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import type { RallarRtcSendInput } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import { validateReplaceableDedup } from '@shared-web/browser/messages/send-validation/validate-deliverable-settings.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
 /** The send options a live channel decides itself, and the `resourceId` that names its stream. */

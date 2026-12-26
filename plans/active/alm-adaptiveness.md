@@ -681,14 +681,23 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
   than the table: it also met more than 64 streams, and `ws`, where the page does not learn what the server refused. Over
   36 settings a carrier, those with a stream below a quarter of the mean went from 18 to 0 on `rtc` and from 36 to 1 on `ws`, where a stream can still wait minutes in
   other settings. The uneven shares left on `ws`, the meaning of a `semantic-key` receipt, and `fanoutLimit`, which always keeps the same first neighbours, are stated on the
-  limits page. Whether `fanoutLimit` should choose other neighbours in each message is for the maintainer.
+  limits page.
+- Both parts are built, and the slice stays open for three follow-ups, each its own pull request, in this order:
+  1. A receipted send whose stated list leaves nobody who is in the room reads `rejected` instead of `acknowledged`, on
+     every carrier. The maintainer answered "A: Reject chosen lists" on 2026-12-26. Alone in the room, or with everyone
+     else skipped, it still reads `acknowledged`.
+  2. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
+     2026-12-26.
+  3. Evidence first: on `ws`, a command that the server handled can read `expired`, because its receipt waits for players
+     who are never sent it.
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
   recipient of `live` gets nothing. They follow the lifetime trial.
 - Open against section 5.3: a doomed send ends `expired` before it is sent. With a lifetime below the
   route's delay that rule guarantees that nothing arrives, so it can only apply once the lifetime the
   app allows is used up.
-- Validation: focused unit tests, the public API snapshots, the bundle budgets, and the ALM lane.
+- Validation: focused unit tests, the public API snapshots, the bundle budgets, and the ALM lane, which runs in
+  the gate at each pull request's handoff.
 
 ### Later outcomes, after 1.0
 

@@ -329,6 +329,17 @@ describe('ALM recipe commands', () => {
         }
     });
 
+    it('takes a messages.send lifetime from 1 ms, as the page does', () => {
+        const command = { kind: 'messages.send', carrier: 'ws', typeId: 'alm.conformance', payload: {} };
+        const isTaken = (ttlMs: number): readonly boolean[] => [
+            validateJsonSchema(RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA, recipeWithCommand('send-1', { ...command, ttlMs })).ok,
+            validateRallarBlackBoxTestCommand({ ...command, commandId: 'send-1', ttlMs }).ok
+        ];
+
+        expect(isTaken(1)).toEqual([true, true]);
+        expect(isTaken(0)).toEqual([false, false]);
+    });
+
     it('rejects the supersedence key and a literal peer id, which no recipe knows when it is written', () => {
         for (const field of ['key', 'toPeerId']) {
             const schemaResult = validateJsonSchema(
