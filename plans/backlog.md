@@ -1989,3 +1989,9 @@ fault that was only read before building its repair.
   nor repeated. Sending less was measured and is not built, for a busy device either (D1445): links just below the limit at which
   messages move to the server seemed to be the worst case, so either idea needs its own comparison, on slow devices too.
   Start at "Where a frame waits" in `playground/alm/alm-ar-eye-full-upload.md`. [run: D1445]
+- A shared tablet of Rallar Table once showed no station code within 12 seconds in the release gate (run
+  52419164497, `apps/rallar-table/browser/tournament/television.spec.ts:126`). The cause is not known: 30 repeats of
+  the test and 3 of its whole part passed locally under load. Not proven: a pairing request whose socket hangs is given
+  up only after 8 seconds (`src/party/request-table.ts`). With one such request the code appeared after 9.9 seconds, with
+  two after 18.9 seconds, and the tablet says only "Connecting…" meanwhile. A failure with a visible state of the tablet
+  would decide it.
