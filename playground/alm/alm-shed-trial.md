@@ -132,3 +132,18 @@ own count of unsent bytes misses what the system's send buffer holds, as the bro
 - On the good network and on the overloaded page: A and the last way of each carrier. On "too much" and with the short queue: the
   same two.
 - If no way keeps the player connected, step 3 is reported as not shown, whatever step 2 does.
+
+**After the judging runs and one block of the other conditions, 2026-12-26, before any run of these ways.** In two single runs a way
+that did well for the weak player took `live` from the two or six healthy ones: on "too much" over `rtc` R with L (39 % of their `live` in time,
+A 99 %), and with fallback in the room of 8 (39 %, A 100 %). In the room of 8 over `rtc` A itself gave 27 %. In
+these runs a healthy page's own `live` ended `superseded`, and its log counted 100,000 to 160,000 deferrals in 150 s: a copy
+held back by the weak player's full channel is tried again every 50 ms. The suspicion is that these tries fill the lane that all peers
+share. Two plain changes test it, over `rtc` and with fallback:
+
+- **D**: a `live` copy whose next hop's channel is full, or past L's limit, ends there. It is not held and tried again.
+- **B**: a copy held back by a full channel is tried again after 500 ms, not 50.
+- First single runs in the room of 8 and on "too much": B and D alone, and each with the way judged. They only choose.
+  If one keeps the healthy players' `live`, it is judged against A and against the way without it in five new blocks.
+- The other conditions run one at a time too, not side by side. "Important too much" is dropped: it was there to
+  tell T and E from L, and neither went on.
+- The larger room is 8 players of whom 3 send, the weak one among them, on "mostly `live`".
