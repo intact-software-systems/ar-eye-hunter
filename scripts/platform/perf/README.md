@@ -51,6 +51,41 @@ to vary by machine, Postgres state, runtime version, cache warmth, and load.
 | `group-list-fanout-bench.ts`           | Group snapshot fanout/pagination workload.                                                                                                                                       |
 | `counting-runtime-state-repository.ts` | In-memory counting runtime-state repository shared by the group list fanout harness and its unit test.                                                                           |
 
+## Wire capture and replay
+
+`wire-capture/` records what a room member's browser receives and sends, then replays the recording
+offline to show what each wire change would save before anyone builds it.
+
+```sh
+npx playwright test --config scripts/platform/perf/wire-capture/playwright.config.ts --workers=2 --trace off
+node scripts/platform/perf/wire-capture/replay-wire-captures.ts
+```
+
+- The capture starts its own in-memory API, Grumpy Town and a bare room page. It records idle rooms of 2, 4 and
+  8 members at the 1 s and 20 s heartbeats, a room of small messages, and Grumpy Town rounds, three times each.
+- Run the 8-member scenarios with `--workers=1` (`-g "8 "`) on a four-core machine. A capture in which a session
+  reconnects fails, because it measures the reconnect instead of the room.
+- The replay writes `tmp/perf/wire/replay.md`: bytes per second now, with each change alone and stacked, both
+  uncompressed and deflated. Deflate is Node's zlib over the recorded messages, not a compressed socket.
+- Only WebSocket and HTTP traffic is recorded, not RTC. Recordings hold session details and stay in `tmp/perf/`.
+- Set `WIRE_CAPTURE_CHROMIUM` to use an installed Chromium instead of Playwright's own.
+
+### Compression trial
+
+`wire-capture/compression-trial/` measures compression on the wire instead of computing it. It preloads a switch into
+an unchanged API-v1, one API per mode, and passes every browser through a proxy that counts bytes.
+
+```sh
+npx playwright test --config scripts/platform/perf/wire-capture/compression-trial/playwright.config.ts --trace off
+node scripts/platform/perf/wire-capture/compression-trial/summarize-compression-trial.ts
+bun scripts/platform/perf/wire-capture/compression-trial/bench-socket-compression.ts
+```
+
+- The first command takes about 16 minutes: a Grumpy Town round and a note room, four modes, three times each, one at
+  a time. The second prints its table.
+- The third plays a recorded round to 300 sockets per mode for CPU and memory. It needs a wire capture first.
+- `off` is the control: its wire bytes should match the frame bytes to within about 1%.
+
 ## RTC/WebRTC benchmark package
 
 All RTC/WebRTC performance executables, their owning tests, exact commands,
