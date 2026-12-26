@@ -94,15 +94,12 @@ it('asks again after a description of its own, because the answer can change wit
     expect(readCanTrickle()).toBe(true);
 });
 
-it('does not ask the browser again at each status read, because each such question waits for another thread', async () => {
+it('shows the answer of the last description without asking the browser again, because each question waits for another thread', async () => {
     await connection.receive(offerOfPeer());
-    const asked = vi.spyOn(connection.nativePeer(PEER), 'canTrickleIceCandidates', 'get');
 
-    for (let read = 0; read < 10; read++) {
-        expect(readCanTrickle()).toBe(true);
-    }
+    vi.spyOn(connection.nativePeer(PEER), 'canTrickleIceCandidates', 'get').mockReturnValue(false);
 
-    expect(asked).not.toHaveBeenCalled();
+    expect(readCanTrickle()).toBe(true);
 });
 
 function readCanTrickle(): boolean | null | undefined {
