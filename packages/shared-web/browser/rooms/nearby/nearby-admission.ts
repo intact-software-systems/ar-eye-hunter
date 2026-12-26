@@ -48,6 +48,7 @@ function path(roomRef: GroupRef) {
 
 export namespace NearbyAdmission {
     export interface Visit extends Selection {
+        readonly displayName: string;
         readonly application: string;
         readonly requestId: string;
     }
@@ -188,7 +189,7 @@ async function submitSelection(scope: StateScope, saved: string, signal: AbortSi
     const key = pendingKey(scope);
     const selection = requireRecord(JSON.parse(saved), 'Saved room');
     requireExactKeys(selection, ['roomRef', 'kind', 'handle', 'displayName', 'requestId'], 'Saved room');
-    const target = decodeSelectedRoom(scope, selection);
+    const target = { ...decodeSelectedRoom(scope, selection), displayName: decodeApplicantName(selection.displayName) };
     requireString(selection.requestId, 'Saved request ID');
     const requestId = assertApiMutationRequestId(selection.requestId);
     const receipt = key + '.' + requestId;
@@ -201,7 +202,7 @@ async function submitSelection(scope: StateScope, saved: string, signal: AbortSi
         await guest.request(path(target.roomRef) + '/admissions', key, saved, requestId, {
             action: 'request',
             handle: decodeNearbyHandle(selection.handle),
-            displayName: decodeApplicantName(selection.displayName)
+            displayName: target.displayName
         }, signal)
     );
     if (result.status !== 'pending') {
