@@ -135,7 +135,7 @@ positions of about one player (15 times 7.3 %) for 7 s. The game itself was not 
 
 ## Ways out
 
-Way 1 has been built since, in a slightly wider form ([D1370](../../docs/decisions/alm/d962-onwards.md#d1370)). The figures of this page are from before it.
+Way 1 has been built since ([D1370](../../docs/decisions/alm/d962-onwards.md#d1370)). The figures of this page are from before it.
 
 | Way                                                                                                                                                          | Heals                                                                                                      | Cost                                                                                                                                                                                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

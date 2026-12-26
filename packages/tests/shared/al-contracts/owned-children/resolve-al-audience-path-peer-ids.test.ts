@@ -73,6 +73,28 @@ describe('the children a peer owns for an unreceipted multicast to a small part 
         })).toEqual(['p16']);
     });
 
+    it('carries a copy on that a closed link brought sooner than the one of the page\'s own predecessor', () => {
+        // `c` sends around its closed link to `r`, and its copy is at `x` before the one of `a`.
+        const layout: NextHops = { o: ['a', 'c'], a: ['x', 'o'], c: ['r', 'x', 'o'], x: ['a', 'c', 'r'], r: ['c', 'x'] };
+
+        expect(resolveChildren({ layout, self: 'x', from: 'c', visited: ['o', 'a', 'c'], recipients: ['r', 'x'] })).toEqual(['r']);
+    });
+
+    it('carries a copy on that its own predecessor sent and that crossed from the branch of another recipient', () => {
+        // `d` sends around its closed link to `r`, over `b` and `x`.
+        const layout: NextHops = {
+            o: ['a', 'c'],
+            a: ['b', 'o'],
+            b: ['x', 'a', 'd'],
+            c: ['o', 'd'],
+            d: ['c', 'r', 'b'],
+            x: ['r', 'b'],
+            r: ['x', 'd']
+        };
+
+        expect(resolveChildren({ layout, self: 'x', from: 'b', visited: ['o', 'a', 'c', 'd', 'b'], recipients: ['r', 'x'] })).toEqual(['r']);
+    });
+
     it('keeps every neighbour with a route to a recipient when the message asks for a receipt', () => {
         expect(resolveChildren({ self: 'o', recipients: ['x'], ack: 'receiver' })).toEqual(['a', 'b', 'c']);
     });
@@ -219,22 +241,6 @@ describe('an unreceipted multicast carried around a closed link of a small mesh'
             'p16 to p10, closed p10-p13'
         ]);
     });
-
-    it('goes around by sessions that get no copy of their own for another recipient', () => {
-        const layout: NextHops = {
-            o: ['b', 'a'],
-            a: ['o', 's', 'c', 'r'],
-            b: ['o', 's'],
-            c: ['a', 'd'],
-            d: ['c', 'r'],
-            s: ['b', 'a', 'r'],
-            r: ['a', 's', 'd']
-        };
-        // `s` has its copy from `b` already, and a session passes on its first copy only.
-        const { reached } = carry({ origin: 'o', recipients: ['r', 's'], layoutOf: () => layout, closed: [['a', 'r']] });
-
-        expect(['r', 's'].filter((peerId) => !reached.has(peerId))).toEqual([]);
-    });
 });
 
 describe('an unreceipted multicast carried through a tree of 15', () => {
@@ -261,6 +267,8 @@ function toParent(index: number): number {
 }
 
 interface ChildrenCase {
+    /** `MESH` when absent. */
+    readonly layout?: NextHops;
     readonly self: string;
     readonly from?: string;
     readonly visited?: readonly string[];
@@ -269,15 +277,15 @@ interface ChildrenCase {
     readonly ack?: ALAckMode;
 }
 
-function resolveChildren({ self, from, visited, recipients, connected, ack }: ChildrenCase): readonly string[] {
+function resolveChildren({ layout = MESH, self, from, visited, recipients, connected, ack }: ChildrenCase): readonly string[] {
     const message = createMulticast(recipients, ack ?? 'none');
     return resolveALOwnedChildPeerIds({ ...message, diagnostics: { visitedPeerIds: visited ?? [] } }, {
         nowMs: 0,
         selfPeerId: self,
         fromPeerId: from,
-        connectedPeerIds: connected ?? MESH[self],
-        overlayNeighborPeerIds: MESH[self],
-        overlayNextHopsBySessionId: MESH
+        connectedPeerIds: connected ?? layout[self],
+        overlayNeighborPeerIds: layout[self],
+        overlayNextHopsBySessionId: layout
     });
 }
 

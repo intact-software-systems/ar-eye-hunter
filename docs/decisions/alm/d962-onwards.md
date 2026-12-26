@@ -15692,9 +15692,10 @@ Card G, a dead tab's message, asked on its own after the six:
   counted runs. Read word for word, the ends-only arm fails it: 114 messages against 21 in the counted runs.
 - Corrected after a run with a closed link (D1372): a page that a detour reached could take the copy for one on its normal path and stop it
   beside an open way. A visited session that is on no recipient's path now shows the detour. That heals 778 of 1,004 calculated dead ends for one recipient.
-  Chosen while building and not asked: a detour first avoids the sessions on the other recipients' paths, as a session passes on only its first copy.
-  With every link open nothing changes. While a page sends over two layouts these sends cost 3 to 8 % more copies. With two links closed, or
-  pages that disagree about the layout, a few pairs that arrived before are missed, and many more arrive that were missed.
+  With every link open nothing changes. While pages change from one layout to the next these sends cost 0.1 to 5 % more copies.
+  Pairs that arrived before are missed in a few cases, with pages that disagree about the layout or, for sends to seven, with one closed link (3 of 493,696),
+  and many more arrive that were missed. A second rule, a detour past the other recipients' paths, was built and removed after
+  a review: with a closed link it missed no fewer pairs once the sender had sent again, and cost more copies.
 - Known cost: the spare paths are gone for these sends, and a resend can meet the same dead end; `docs/rallar-alm-limits.md`
   states it with figures. AR Eye Hunter's position relay to the director is such a send.
 - Code and tests: `packages/shared/al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts`,

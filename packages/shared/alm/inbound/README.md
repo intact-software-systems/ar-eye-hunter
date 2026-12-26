@@ -788,8 +788,7 @@ page derives the same tree of shortest paths from the origin's place in the layo
 that tree that lead to a recipient ([`resolveALAudiencePathPeerIds`](../../al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts)).
 A copy goes around a closed link where its carrier knows of an open way. A visited session that is on no path to a
 recipient shows a relay that the copy left the tree, and the relay carries it on, as long as an open way avoids the
-sessions it visited. A detour prefers a way past sessions that get no copy of their own, as a session passes on its first
-copy only. The accepted layout decides this. A replaced
+sessions it visited. The accepted layout decides this. A replaced
 layout that is still sent over only adds its own path, which may lead through a session that left. Where no open neighbour
 leads to a recipient, the rules below apply. In a tree the paths are the ones those rules give. A receipted send, and
 one to half of the room or more, keep every way.

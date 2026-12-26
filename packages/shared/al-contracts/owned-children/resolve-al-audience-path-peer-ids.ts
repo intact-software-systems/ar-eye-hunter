@@ -27,7 +27,7 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
         return undefined;
     }
     const layoutPaths = layouts.map((layout) => toLayoutPaths(msg.id.senderId, recipientPeerIds, layout));
-    const onPathPeerIds = new Set(layoutPaths.flatMap((paths) => paths?.recipientPaths.flat() ?? []));
+    const onPathPeerIds = new Set(layoutPaths.flatMap((paths) => paths?.pathPeerIds ?? []));
     const [acceptedPathPeerIds, replacedPathPeerIds] = layoutPaths.map((paths) =>
         paths && resolveLayoutPathPeerIds(input, paths, onPathPeerIds)
     );
@@ -37,9 +37,11 @@ export function resolveALAudiencePathPeerIds(input: ResolveALAudiencePathPeerIds
 interface LayoutPaths {
     readonly ownablePeerIds: readonly string[];
     readonly adjacency: ALOverlayAdjacency;
+    /** The recipients that the layout places. */
+    readonly placedPeerIds: readonly string[];
     readonly originTree: ReadonlyMap<string, string>;
-    /** Per recipient that the layout places: itself and its predecessors in the origin's tree. */
-    readonly recipientPaths: readonly (readonly [string, ...string[]])[];
+    /** The placed recipients and their predecessors in the origin's tree. */
+    readonly pathPeerIds: readonly string[];
 }
 
 /** Undefined when the layout does not place this peer, the origin or any recipient, or when half of it or more is named. */
@@ -65,8 +67,9 @@ function toLayoutPaths(
     return {
         ownablePeerIds,
         adjacency,
+        placedPeerIds,
         originTree,
-        recipientPaths: placedPeerIds.map((peerId) => toPathToRoot(originTree, peerId))
+        pathPeerIds: placedPeerIds.flatMap((peerId) => toPathToRoot(originTree, peerId))
     };
 }
 
@@ -78,31 +81,29 @@ function toLayoutPaths(
  */
 function resolveLayoutPathPeerIds(
     { msg, fromPeerId, connectedPeerIds = [] }: ResolveALAudiencePathPeerIdsInput,
-    { ownablePeerIds, adjacency, originTree, recipientPaths }: LayoutPaths,
+    { ownablePeerIds, adjacency, placedPeerIds, originTree }: LayoutPaths,
     onPathPeerIds: ReadonlySet<string>
 ): readonly string[] | undefined {
     const { selfPeerId, nextHopsBySessionId } = adjacency;
     const visitedPeerIds = new Set([...msg.diagnostics?.visitedPeerIds ?? [], msg.id.senderId, selfPeerId]);
     const leftTree = (fromPeerId !== undefined && originTree.get(selfPeerId) !== fromPeerId) ||
         hasLeftTree({ originTree, selfPeerId, visitedPeerIds, onPathPeerIds });
-    const branches = recipientPaths.map(([peerId]) => peerId).filter((peerId) => !visitedPeerIds.has(peerId))
+    const branches = placedPeerIds.filter((peerId) => !visitedPeerIds.has(peerId))
         .map((peerId) => ({ recipientPeerId: peerId, ...resolveBranch(originTree, selfPeerId, peerId) }))
         .filter(({ isBelowSelf, branchPeerId }) => isBelowSelf || leftTree || !visitedPeerIds.has(branchPeerId));
     const openPeerIds = ownablePeerIds.filter((peerId) =>
         connectedPeerIds.length === 0 || connectedPeerIds.includes(peerId)
     );
-    const hopPeerIds = new Set(branches.map(({ recipientPeerId, isBelowSelf, branchPeerId }) => {
-        const ownBranchPeerId = isBelowSelf ? branchPeerId : undefined;
-        if (ownBranchPeerId !== undefined && openPeerIds.includes(ownBranchPeerId)) {
-            return ownBranchPeerId;
+    const detours = computeShortestPathParents(
+        selfPeerId,
+        { ...nextHopsBySessionId, [selfPeerId]: openPeerIds },
+        visitedPeerIds
+    );
+    const hopPeerIds = new Set(branches.flatMap(({ recipientPeerId, isBelowSelf, branchPeerId }) => {
+        if (detours.has(recipientPeerId) && !(isBelowSelf && openPeerIds.includes(branchPeerId))) {
+            return [resolveBranch(detours, selfPeerId, recipientPeerId).branchPeerId];
         }
-        return resolveDetourPeerId({
-            selfPeerId,
-            recipientPeerId,
-            nextHopsBySessionId: { ...nextHopsBySessionId, [selfPeerId]: openPeerIds },
-            visitedPeerIds,
-            recipientPaths
-        }) ?? ownBranchPeerId;
+        return isBelowSelf ? [branchPeerId] : [];
     }));
     return branches.length > 0 && !openPeerIds.some((peerId) => hopPeerIds.has(peerId))
         ? undefined
@@ -132,8 +133,8 @@ function computeShortestPathParents(
 }
 
 /** `peerId` and its predecessors, up to the root of the tree. */
-function toPathToRoot(parents: ReadonlyMap<string, string>, peerId: string): readonly [string, ...string[]] {
-    const path: [string, ...string[]] = [peerId];
+function toPathToRoot(parents: ReadonlyMap<string, string>, peerId: string): readonly string[] {
+    const path = [peerId];
     for (let parentId = parents.get(peerId); parentId !== undefined; parentId = parents.get(parentId)) {
         path.push(parentId);
     }
@@ -159,29 +160,6 @@ function hasLeftTree({ originTree, selfPeerId, visitedPeerIds, onPathPeerIds }: 
         [...visitedPeerIds].some((peerId) =>
             !onPathPeerIds.has(peerId) || !path.includes(originTree.get(peerId) ?? peerId)
         );
-}
-
-interface ResolveDetourPeerIdInput {
-    readonly selfPeerId: string;
-    readonly recipientPeerId: string;
-    /** The layout, with this peer's open links only. */
-    readonly nextHopsBySessionId: ALOverlayAdjacency['nextHopsBySessionId'];
-    readonly visitedPeerIds: ReadonlySet<string>;
-    readonly recipientPaths: readonly (readonly string[])[];
-}
-
-/**
- * The next hop of a shortest open way to the recipient that visits no session twice. A session passes on its first copy
- * only, so a way past the sessions on another recipient's path is the second choice: they get a copy of their own.
- */
-function resolveDetourPeerId(input: ResolveDetourPeerIdInput): string | undefined {
-    const { selfPeerId, recipientPeerId, nextHopsBySessionId, visitedPeerIds, recipientPaths } = input;
-    const ownPath = recipientPaths.find(([peerId]) => peerId === recipientPeerId) ?? [];
-    const otherPathPeerIds = recipientPaths.flat().filter((peerId) => !ownPath.includes(peerId));
-    const detours = [new Set([...visitedPeerIds, ...otherPathPeerIds]), visitedPeerIds]
-        .map((avoidedPeerIds) => computeShortestPathParents(selfPeerId, nextHopsBySessionId, avoidedPeerIds))
-        .find((parents) => parents.has(recipientPeerId));
-    return detours && resolveBranch(detours, selfPeerId, recipientPeerId).branchPeerId;
 }
 
 interface RecipientBranch {
