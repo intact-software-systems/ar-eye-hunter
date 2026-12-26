@@ -224,6 +224,14 @@ the delay rises by some 100 ms for 1.5 s near second 14, whatever the lifetime; 
 through it. S loses about 90% for 1 to 1.5 s and has stretched when the rise is over. After the stall it stretches as the stall ends, and then
 has the weakness of the long lifetime too.
 
+**What this does not cover.** S was tried with one limit, one signal and one speed. It says nothing about:
+
+- **a limit above 1,000 ms.** Where 1,000 ms itself is too short a fixed 1,000 ms fails too, and nothing here was run beyond it;
+- **`rtc` at a long distance.** At 350 ms the sessions differ so much (±29 to ±49 points) that a gain of 10 could be hidden;
+- **a signal that comes before the loss,** such as ages that rise towards the lifetime. S hears of a loss after it has happened, and most of what it loses, it loses
+  in that second. A sender told of the ages in good time could avoid that. It would still have to beat a fixed lifetime whose only measured harm is
+  after a stall.
+
 ## 7. Which signal would tell a sender
 
 **Today none does.** With five players at 350 ms and 250 ms over `ws` nothing arrives, and all 1,978 sends read `transport-accepted`. No page sent a
@@ -245,10 +253,51 @@ NACK in the 45 sessions of section 5. (That none came in from the server was not
 | 50      | 6.9 kB     | 98                                 | 0.7 MB                           |
 | 200     | 28 kB      | 398                                | 11 MB                            |
 
-So it is out for larger rooms. A smaller one is thinkable, one figure to each sender, counted by the server over `ws`. It was not tried.
+So it is out for larger rooms.
 
-**What a sender could be told.** That "in the last seconds, N of M receivers kept none of your values", at most once every few seconds. That needs no
-adaptive rule, and an app or its developer can act on it. It is a proposal, not built.
+### A signal by exception, on paper
+
+**The rule.** For each sender a receiver keeps three figures: when it last kept a value, how many copies it has refused as expired since, and when it last
+spoke. When it has kept nothing for 3 s and refused at least three copies, it tells that sender once, and again each 30 s while that lasts. While
+values arrive it says nothing.
+
+**The bound.** A receiver sends at most one such message a second, whatever the number of senders, and takes the senders in turn from a random
+start. Worst case, everybody loses everybody, computed, with one message of about 940 bytes (an unsigned NACK, built with the product's own code):
+
+| Players | Pairs  | Without the bound, at second 3 | With it: messages in the room a second | A sender hears, on average | Until every pair has spoken | Beside the room's deliveries at 10 values a second |
+| ------- | ------ | ------------------------------ | -------------------------------------- | -------------------------- | --------------------------- | -------------------------------------------------- |
+| 5       | 20     | 20 messages, 19 kB             | 5, then 0.7                            | 1 a second, 0.9 kB         | 4 s                         | 2.5%                                               |
+| 50      | 2,450  | 2,450, 2.3 MB                  | 50                                     | 1 a second, 0.9 kB         | 49 s                        | 0.2%                                               |
+| 200     | 39,800 | 39,800, 37 MB                  | 200                                    | 1 a second, 0.9 kB         | 199 s                       | 0.05%                                              |
+
+With random starts about 95% of the senders have heard from somebody 3 s after the first messages. In a large room the count of lost receivers fills up
+slowly; that somebody is lost is known at once.
+
+**Replayed on the 45 recorded sessions of section 5** (`tools/live-lifetime/replay-exception-signal.ts`, the rule without the bound):
+
+- Over `ws` each of the 180 pairs that kept nothing would have been reported, at 3.0 to 3.1 s.
+- It stays silent with the good network, the stalls of 1.5 s, the full `ws` uplink, and 1,000 ms at any distance over `ws`.
+- **Over `rtc` a receiver behind a relay cannot speak.** The relay drops the expired copy, so that receiver sees nothing: at 350 ms and 250 ms, 60 of the
+  100 lost pairs. The sender still hears from others: all 25 senders at 350 ms, and all 38 in the room of eight. So over `rtc` the count is a lower
+  bound.
+- It also speaks when a full `rtc` channel makes values late for 3 s. That is true, but a longer lifetime does not help there. The refused
+  copy's age, `observedAtEpochMs` less the time the value was sent, tells the sender how late it was.
+
+**What the app would be told.** For a `live` channel: which players keep none of its values because they come too late, how old the last refused one was, and
+that a player's report has not been renewed for 60 s. The app decides what to do.
+
+**Is the NACK `expired` the right carrier?** Its form is: it names one message, the receiver, the origin and the time, and nothing has to be added. The way it is
+planned today is not, for four reasons, read in the code and not tried:
+
+- It is planned for each refused copy. That is the flood the rule avoids.
+- It is addressed to the neighbour the copy came from, not to the origin, and a relay does not pass an `expired` NACK on (`is-al-relayed-nack-reason.ts`).
+- Where a receipt is asked, `expired` ends the message for its sender (`is-al-terminal-nack-reason.ts`). The new use must be for sends without a receipt only.
+- The sender's handle has ended as `transport-accepted` by then, so the word has to reach the channel and not the handle.
+
+So: the existing NACK, sent by exception and to the origin over `ws`, rather than a new message. **It must go live only and write no row**, as the
+`identity-conflict` NACK does. A control whose target has no socket on the server's instance is otherwise written to an outbox row, and for this one that would
+be a new write outside AppInbox, which only the maintainer can approve. The price of live only: with several instances, a sender on another one
+hears nothing. Whether the server's path for a client's NACK writes anything else has to be settled before a build.
 
 **"Doomed send"** (plan, section 5.3) should not apply to `live`. It needs the one-way delay to the receivers, which a `live` sender does not have. And one
 value goes to many: ending it for a far player takes it from the near ones. If an app's limit is ever built, a send may end early
@@ -261,7 +310,10 @@ the send"), the first at 3.5 s; `circuit-open` follows from 4.8 s on. The compar
 
 ## 9. A proposal for the app, not built
 
-Two questions, and they can be answered apart.
+Two questions, and they can be answered apart. The sentence proposed for the API reference:
+
+> Set a `live` channel's `ttlMs` to the greatest age at which a value is still worth showing, and leave it at the default 1,000 ms unless an older
+> value would do harm: with 350 ms between players over `ws`, 250 ms delivered nothing and 1,000 ms everything.
 
 **What should an app set?** The longest age at which a value is still worth having, not the age it hopes for. Today's default, 1,000 ms, already is
 that for motion, and no app in this repository sets less for `live`: Dropworks and AR Eye Hunter's relayed poses state 1,000 ms. So the
@@ -269,12 +321,12 @@ recommendation is to change no default and to say this in the guide, with the fi
 
 **Should ALM ever stretch it?** By section 6, not by this rule. If the maintainer still wants an app to state a limit, these are the shapes:
 
-| Shape                                  | An app writes                                                   | For                                                     | Against                                                       |
-| -------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
-| **1. Nothing new (recommended)**       | `ttlMs: 1000`                                                   | Nothing to learn, to test or to explain                 | An app that chose too short a lifetime is not told            |
-| **2. Shape 1, and the sender is told** | `ttlMs: 250`, and listens for "N of M kept none of your values" | The scenario becomes visible; the app decides           | A new signal, to be measured first; new public surface        |
-| **3. A second figure**                 | `ttlMs: 250, ttlLimitMs: 1000`                                  | Small                                                   | One more name for each further figure; needs a signal as well |
-| **4. A bounds object**                 | `adapt: { ttlMs: { limit: 1000 } }`                             | Other figures of the plan could use it later (ruling 1) | A frame for figures that do not exist; needs a signal as well |
+| Shape                                              | An app writes                                                          | For                                                     | Against                                                       |
+| -------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------- |
+| **1. Nothing new (recommended)**                   | `ttlMs: 1000`                                                          | Nothing to learn, to test or to explain                 | An app that chose too short a lifetime is not told            |
+| **2. Shape 1, and the sender is told** (section 7) | `ttlMs: 250`, and listens for "these players keep none of your values" | The scenario becomes visible; the app decides           | To be tried first; new public surface                         |
+| **3. A second figure**                             | `ttlMs: 250, ttlLimitMs: 1000`                                         | Small                                                   | One more name for each further figure; needs a signal as well |
+| **4. A bounds object**                             | `adapt: { ttlMs: { limit: 1000 } }`                                    | Other figures of the plan could use it later (ruling 1) | A frame for figures that do not exist; needs a signal as well |
 
 In 3 and 4 an app would read the lifetime in effect from the send's handle, which already holds the message's `expiresAtMs`, and for a channel
 from a diagnostic read beside `rallar.messages.readLinkEstimateDiagnostics()`.
