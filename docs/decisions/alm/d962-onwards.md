@@ -16715,7 +16715,11 @@ Card G, a dead tab's message, asked on its own after the six:
 - Reason: not recorded beyond the option's text.
 - What follows: the order is the baseline with its report, then the device step as a measurement-only pull request of its
   own, then the decision on slice 3. Above about 3 runner-hours its cost goes to the maintainer before the runs.
-- Code and tests: none yet.
+- How it was run in the end: not as a permanent, hosted condition of the profile, as first planned, but on one development
+  machine with a throwaway instrument, the same 36 runs. This work proposed it and the plan's orchestrator agreed, on
+  2026-12-25; the maintainer was not asked. Reason: the first trials answered the question, and it is open whether slice 3
+  needs a slow-device condition. The report names the instrument's commit.
+- Code and tests: none kept.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's question, options and answer as the orchestrator relayed them.
 

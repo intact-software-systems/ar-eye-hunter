@@ -774,8 +774,7 @@ fault that was only read before building its repair.
   integration case `ws-kept-send-replayed-elsewhere.test.ts` (D700).
 - Flake to watch: "API v1 medium-scale Postgres" failed once in CI in `api-v1-cluster-database-session-loss`,
   step `bobReceivesBroadcastTwo` ("Expected WebSocket message was not received"), at `dc7de3ea4`; the same
-  recipe failed so on PR #847 at a docs-only head, and it was green in every local cluster run since. #1151 may
-  have cured it; not shown. [run: 44812370178]
+  recipe failed so on PR #847 at a docs-only head, and it was green in every local cluster run since. It failed so again on 2026-12-25, with #1151 on `main`, in "API v1 formation-large Postgres" (run 51818002262, job 160198159890) at `5f3899871`, a head of #1390 without product code: seven database sessions of the second server were ended, and broadcast two did not reach bob there within 15 s. The job's server logs were not read. [run: 44812370178, 51818002262]
 - On a receipted WS send the first-hop wait gives up at about 8 s while a gap renewal runs to 7 s and 10.5 s
   with its stretch, so the last renewal mostly finds the message ended and is served nothing (a run showed
   request 4 at 8.5 s writing no frame). Ruled a stated limit for 1.0 (D1172). [run: D1172, #1243]
