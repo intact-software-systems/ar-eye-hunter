@@ -80,8 +80,9 @@ Asked for by criterion 5 or by a ruling on the first rung, and owned by no row a
   reported only; it cannot fail criterion 5, and shows neither Firefox beside Chrome nor Safari. The other option was "1.0 without a Firefox
   run". **The phone was checked by hand by the maintainer on 2026-12-26,** about 22:30 UTC, on the
   live Relic Hunters (`main` daae7a37f), one phone and one computer in one room: a round on both, the phone locked for 30 s, and a round after
-  it. In the maintainer's words: "yes the phone and computer test worked". It is one check by hand, with no delivery times; the phone's model,
-  browser and network and its time to come back are not recorded. It did not read whether a hidden page's checkpoint write finishes.
+  it. In the maintainer's words: "yes the phone and computer test worked". It is one check by hand, with no delivery times. The phone, in the
+  maintainer's words: "iPhone, Safari, Wi-Fi". Its model and iOS version, the computer's browser and the time to come back are not recorded, and
+  mobile data was not tried. It did not read whether a hidden page's checkpoint write finishes.
 - **After the rung:** the latency and memory levels, and decision 11's ruling on server-side WS backpressure and relay fanout.
   The rules for both are proposed before the figures (`alm-hosted-chain-preparation.md`, 6.1).
 
