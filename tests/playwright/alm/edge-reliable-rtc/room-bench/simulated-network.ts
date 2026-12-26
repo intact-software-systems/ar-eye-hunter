@@ -2,6 +2,7 @@ import type { Timers } from '@shared/resilience/timers.ts';
 
 import { NetworkImpairmentHeldUnits } from '../../../../../packages/shared-test/network-impairment/network-impairment-held-units.ts';
 import { NetworkImpairmentRelayLinks } from '../../../../../packages/shared-test/network-impairment/network-impairment-relay-links.ts';
+import { NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES } from '../../../../../packages/shared-test/network-impairment/network-impairment-stream-relay.ts';
 import {
     UNIMPAIRED_NETWORK,
     type NetworkImpairment
@@ -109,13 +110,20 @@ export class SimulatedNetwork {
         this.streams.delete(stream as HeldStream);
     }
 
+    /** When the last segment is through: each takes a delay of its own, and none overtakes. */
     private computeStreamReleaseAtMs(linkName: string, sizeBytes: number): number {
         const arrivalMs = this.clock.nowMs();
-        const decision = this.streamLinks.getLink(linkName, linkName).scheduleUnit({ sizeBytes, arrivalMs });
-        if (decision.kind !== 'release') {
-            throw new Error('A stream link dropped bytes');
+        const link = this.streamLinks.getLink(linkName, linkName);
+        let releaseAtMs = arrivalMs;
+        for (let sent = 0; sent < sizeBytes; sent += NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES) {
+            const segmentBytes = Math.min(NETWORK_IMPAIRMENT_STREAM_SEGMENT_BYTES, sizeBytes - sent);
+            const decision = link.scheduleUnit({ sizeBytes: segmentBytes, arrivalMs });
+            if (decision.kind !== 'release') {
+                throw new Error('A stream link dropped bytes');
+            }
+            releaseAtMs = decision.releaseAtMs;
         }
-        return decision.releaseAtMs + LOOPBACK_MS;
+        return releaseAtMs + LOOPBACK_MS;
     }
 
     private stall(): void {
