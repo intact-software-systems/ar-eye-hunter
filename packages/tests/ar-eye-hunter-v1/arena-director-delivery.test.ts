@@ -67,6 +67,7 @@ import {
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { createMessageDelivery, type MessageDeliveryFixture } from '../shared-web/messages/test-message-delivery.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 
 /** The director's own Rallar session and room cache, for the one case that sends a match output through the real relay. */
 const directorRallar = getRallarFacadeMocks();
@@ -580,6 +581,27 @@ describe('arena match lifecycle delivery', () => {
         await act(async () => {
             await expect(arena.current?.setRematchReady(true)).rejects.toThrow(/director|presence/i);
         });
+    });
+
+    it('says that the presence is not current, and sends no rematch command, by an expired room', async () => {
+        await renderDirector(arena, createMatchFixture(Date.now() - 62_000).ended);
+        const entered = mockRallar.rooms.state();
+        const received: GameRealtimeMessage[] = [];
+        mockMatch.sendIntent.mockImplementation(async (intent) => {
+            received.push(intent);
+            return { status: 'sent' };
+        });
+        mockRallar.rooms.state.mockReturnValue(toExpiredRoomState(entered));
+        await act(async () => {
+            await expect(arena.current?.setRematchReady(true)).rejects.toThrow(
+                'Your room presence is not current. Refresh the arena, then try Play again.'
+            );
+        });
+        expect(received).toEqual([]);
+
+        mockRallar.rooms.state.mockReturnValue(entered);
+        await act(async () => arena.current?.setRematchReady(true));
+        expect(received).toMatchObject([{ kind: 'match-rematch-intent', command: { kind: 'ready', ready: true } }]);
     });
 
     it('asks for a reconnection, not a refresh, when a rematch click finds no server time to prove presence by', async () => {

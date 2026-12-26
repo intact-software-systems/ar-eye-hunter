@@ -15,24 +15,31 @@ outage in every room the page entered, selected or not.
 Applications must keep a bounded unavailable outcome and local exit for a room
 that cannot be restored, including a missing or inactive room.
 
-| Capability                                                                 | Owner                                                                             |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Private link, pending sign-in destination, scoped reload, and cancellation | `entry/rallar-room-entry.ts` and `entry/room-entry-validation.ts`                 |
-| Account-scoped recent history and local Forget                             | `recent-rooms/rallar-recent-rooms.ts`; Return uses the entry owner above          |
-| Create a room                                                              | `create-and-join-room.ts`                                                         |
-| Join, Watch, Quick Join, Move, and clean up the previous room              | `join-room.ts`                                                                    |
-| Restore presence in entered rooms on a new socket; check access on notice  | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
-| Remember which rooms this page entered and has not left                    | `entry/entered-rooms.ts`, held by `room-state-store.ts`                           |
-| Remember the rooms no return is assumed to, after a refusal or a leave     | `entry/room-absences.ts`, held by `room-state-store.ts`                           |
-| Wait until a presence write is listed in the room's presence summary       | `room-presence.ts`                                                                |
-| Adopt admitted snapshots and recover conflicting observations              | `adopt-joined-room.ts`                                                            |
-| Leave membership and presence                                              | `leave-room.ts`                                                                   |
-| Invite, revoke, rotate codes, and govern members                           | `room-membership.ts`                                                              |
-| Read or conditionally extend a durable named room deadline                 | `deadlines/room-deadlines.ts`                                                     |
-| Apply a targeted room mutation and accept its snapshot                     | `update-room.ts`                                                                  |
-| Resolve scope and fence replaced sessions or aborted operations            | `room-target.ts`, `room-session-fence.ts`                                         |
-| Observe current state, presence readiness, and accepted transport targets  | `room-state-store.ts`, `room-presence.ts`, `room-transport-target-observation.ts` |
-| Plan and observe formation/layout commands                                 | `formation/`                                                                      |
+`rooms.state().shownRoom` is `currentRoom`, or, once that snapshot has expired, the last
+one the page knew until the server answers (D1363). A game reads it in two places only:
+where it shows the room, and where it resets what it shows because the room is gone.
+Whatever sends, accepts, appoints or changes reads `currentRoom`. `toShownRooms` in
+`room-group-state-translation.ts` gives the room list with the shown room in it.
+
+| Capability                                                                    | Owner                                                                             |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Private link, pending sign-in destination, scoped reload, and cancellation    | `entry/rallar-room-entry.ts` and `entry/room-entry-validation.ts`                 |
+| Account-scoped recent history and local Forget                                | `recent-rooms/rallar-recent-rooms.ts`; Return uses the entry owner above          |
+| Create a room                                                                 | `create-and-join-room.ts`                                                         |
+| Join, Watch, Quick Join, Move, and clean up the previous room                 | `join-room.ts`                                                                    |
+| Restore presence in entered rooms on a new socket; check access on notice     | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
+| Remember which rooms this page entered and has not left                       | `entry/entered-rooms.ts`, held by `room-state-store.ts`                           |
+| Remember the rooms no return is assumed to, after a refusal or a leave        | `entry/room-absences.ts`, held by `room-state-store.ts`                           |
+| Remember the room to show once its snapshot expired, until the server answers | `entry/kept-room.ts`, held by `room-state-store.ts`                               |
+| Wait until a presence write is listed in the room's presence summary          | `room-presence.ts`                                                                |
+| Adopt admitted snapshots and recover conflicting observations                 | `adopt-joined-room.ts`                                                            |
+| Leave membership and presence                                                 | `leave-room.ts`                                                                   |
+| Invite, revoke, rotate codes, and govern members                              | `room-membership.ts`                                                              |
+| Read or conditionally extend a durable named room deadline                    | `deadlines/room-deadlines.ts`                                                     |
+| Apply a targeted room mutation and accept its snapshot                        | `update-room.ts`                                                                  |
+| Resolve scope and fence replaced sessions or aborted operations               | `room-target.ts`, `room-session-fence.ts`                                         |
+| Observe current state, presence readiness, and accepted transport targets     | `room-state-store.ts`, `room-presence.ts`, `room-transport-target-observation.ts` |
+| Plan and observe formation/layout commands                                    | `formation/`                                                                      |
 
 The group-state workflows own command identity and HTTP retry policy. Creation,
 admission, and presence use `room-group-state-workflows.ts`; lifecycle/configuration

@@ -48,7 +48,7 @@ export class OnlineSession {
     private readonly changes = new SynchronousNotifications<void>((error) =>
         console.error('Lobby listener failed', error)
     );
-    private rooms: RallarRoomState = { rooms: [], members: [] };
+    private rooms: RallarRoomState = { rooms: [], shownRoom: undefined, members: [] };
     private invitation: { groupId: string; owner: string; link: URL; } | undefined;
     private invitationTimeout: ReturnType<typeof setTimeout> | undefined;
     private error = '';
@@ -121,7 +121,7 @@ export class OnlineSession {
                 return;
             }
             this.connected = started.connected;
-            this.rooms = started.roomState ?? { rooms: [], members: [] };
+            this.rooms = started.roomState ?? { rooms: [], shownRoom: undefined, members: [] };
             if (started.session) {
                 await this.startAccount();
             }

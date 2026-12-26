@@ -229,7 +229,14 @@ class EntryBrowser {
     public currentRoom(roomRef: GroupRef | null): void {
         const currentRoom = roomRef ? roomSnapshot(roomRef) : undefined;
         for (const listener of this.roomListeners) {
-            void listener({ rooms: [], members: [], currentRoom, currentRoomId: roomRef?.groupId, currentRoomRef: roomRef ?? undefined });
+            void listener({
+                rooms: [],
+                members: [],
+                currentRoom,
+                currentRoomId: roomRef?.groupId,
+                currentRoomRef: roomRef ?? undefined,
+                shownRoom: currentRoom
+            });
         }
     }
 
