@@ -80,7 +80,9 @@ export function decodeEventInvitationId(input: unknown): string {
 }
 
 /** The private binding survives replacement invitations until the event ends. */
-export function decodeGuestClaims(event: PlainJsonRecord): Pick<RoomEvent, 'guestClaims' | 'opposingInvitationId' | 'matchedActivity'> {
+export function decodeGuestClaims(
+    event: PlainJsonRecord
+): Pick<RoomEvent, 'guestClaims' | 'opposingInvitationId' | 'matchedActivity'> {
     const { guestClaims, opposingInvitationId, matchedActivity, guestHosted, organizerId } = event;
     if (opposingInvitationId === undefined && matchedActivity !== undefined) {
         throw new TypeError('A matched activity requires an opposing invitation.');

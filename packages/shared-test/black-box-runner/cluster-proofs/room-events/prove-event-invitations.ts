@@ -1,10 +1,13 @@
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+
 import { decodeEventMatchSnapshot, type EventMatchRequest } from '@shared/api/matchmaking/event-match.ts';
 import { decodeMatchmakingMutationResult } from '@shared/api/matchmaking/matchmaking-request.ts';
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { decodeRoomEventView } from '@shared/api/room-events/decode-room-event-view.ts';
 import { hashRoomInvitationSecret } from '@shared/api/room-guests/invitation.ts';
 import { isTemporaryRoomAdmission, type TemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
-import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+
 import type { NearbyProofOrigins } from './prove-nearby-rooms.ts';
 
 export const invitationScope = { applicationId: 'pickup-event', workspaceId: 'nearby-proof' };
@@ -311,6 +314,13 @@ async function proveRestrictedEntry(
 ) {
     const { room: lobby, access } = created;
     const path = base + '/groups/' + lobby.groupId;
+    const response = await fetch(origins.withdrawal + path + '/event', {
+        headers: { authorization: 'Bearer ' + access.accessToken, 'x-client-id': access.clientId }
+    });
+    assert.equal(response.status, 200);
+    const event = decodeRoomEventView(await response.json());
+    assert.equal(event.matchedActivity, activity);
+    assert.equal(event.isOrganizer, true);
     const link = await fetch(origins.visitor + toApiMutationRequestPath(path + '/guests', crypto.randomUUID()), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
