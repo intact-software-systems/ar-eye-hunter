@@ -178,3 +178,11 @@ Every session gets a row of its own. Only the share "beside weak" that comes lat
 run in the browser only if that share is large at 15 s. A fourth plain form joins the lane test: held copies are woken when the
 channel drains (`bufferedamountlow`) instead of being tried again on a clock. D is left out of the browser runs: it ends messages
 instead of delivering them. A form that makes fewer of the weak player's `command`s arrive is a trade to be ruled on, not a repair.
+
+**Three checks after the ten sessions at 15 s, 2026-12-26, written before their runs.** All under A, room of 8, 15 s. They explain; they judge nothing.
+
+- **Why a weak relay stays.** The pages also record each round-trip probe on their channels, and the trial's server prints each report it gets and
+  each decision of the planner with its reason. Nothing it decides is changed.
+- **The weak player's place.** It was always the third to join. Two sessions in which it joins last, two in which it joins second, over `rtc`.
+- **Fallback.** Three sessions with the same split by path, for `command` as well as `live`: the earlier ones with fallback had the 120 s age and
+  no record of the paths.
