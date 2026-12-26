@@ -51,7 +51,7 @@ export namespace DeadLinkReporterFixture {
     }
 
     /** What a test changes of the room beside who is in it. */
-    export type RoomChange = Partial<Pick<GroupSnapshot['group'], 'lifecycleState' | 'memberPolicy'>>;
+    export type RoomChange = Partial<Pick<GroupSnapshot['group'], 'lifecycleState' | 'memberPolicy' | 'workspaceId'>>;
 
     export interface LayoutChange {
         /** The room the layout is of, the first one unless stated. */

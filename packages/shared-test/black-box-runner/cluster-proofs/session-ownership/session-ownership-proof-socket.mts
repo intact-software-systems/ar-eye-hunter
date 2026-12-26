@@ -4,6 +4,7 @@ import { decodeALNackPayload } from '@shared/al-contracts/al-control-value-codec
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import type { QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import type { ToApiWsUrlInput } from '@shared/websocket/to-api-ws-url.ts';
@@ -127,16 +128,18 @@ export class SessionOwnershipProofSocket extends ClusterProofSocket {
 
     /**
      * Sends one signal as a browser does: the envelope its signaling transport builds, with the expiry its outbound
-     * planner stamps before the frame leaves. The server refuses a signal that names no deadline.
+     * planner stamps before the frame leaves. The server refuses a signal that names no deadline, and one that names no
+     * room (D1256).
      */
-    sendSignal(signal: QRtcSignalingMessage): ALMessage {
+    sendSignal(signal: QRtcSignalingMessage, room: GroupRef): ALMessage {
         const built = newALUnicastMessage({
             createdAtEpochMs: this.policy.now(),
             senderId: signal.fromId,
             route: newALEventRoute(AppTopics.rtcSignaling, signal.toId),
             toPeerId: signal.toId,
             typeId: AppTopics.rtcSignaling,
-            resource: signal
+            resource: signal,
+            options: { groupRef: room }
         });
         const message = toALOutboundMessage(built, normalizeALQosPolicy(built).effective);
         this.send(message);

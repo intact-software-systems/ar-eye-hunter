@@ -5,5 +5,6 @@ export const UNGATED_RTC_BENCHMARK_PEER_ADMISSION: WebRtcConnectionService.PeerA
     decideInbound: () => 'allow',
     decideInboundAtCap: () => 'deny',
     wouldAdmitInboundAtCap: () => false,
+    decideOfferToKnownPeer: () => 'allow',
     decideOutbound: () => 'allow'
 };

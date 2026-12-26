@@ -22,11 +22,13 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import { isStateSnapshotTopic } from '@shared/api/state-snapshot-page.ts';
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
 import { SimulatedWebSocket } from '../../../shared/native-websocket-fixture.ts';
 import { attachTestWebSocket } from '../../../shared/websocket/attach-test-web-socket.ts';
+import { admitRoomNamingSignals, createRtcSignalingRoom } from '../communication/rtc-signaling-relay-fixture.ts';
 import { createRallarMiddlewareTestRuntime } from './rallar-middleware-test-runtime.ts';
 
 const invalidIngressCases = [
@@ -35,6 +37,7 @@ const invalidIngressCases = [
     'topic',
     'payload-type',
     'page',
+    'no-room',
     'room-frame-route',
     'room-frame-type',
     AppTopics.viewInvalidated,
@@ -45,6 +48,8 @@ const invalidIngressCases = [
     AppTopics.clientStateSnapshot
 ] as const;
 type InvalidIngressCase = typeof invalidIngressCases[number];
+
+const ROOM = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'signal-room' };
 
 describe('middleware pre-admission', () => {
     it.each(invalidIngressCases)(
@@ -83,11 +88,14 @@ describe('middleware pre-admission', () => {
                     workQueue: signalingBackend.workQueue
                 }
             });
+            admitRoomNamingSignals(runtime.wsQBoxServerService);
             installRtcSignalingWsTopic({
                 service: runtime.wsQBoxServerService,
                 publication: undefined,
                 decideDelivery: deliverToOpenSocket,
+                readRoom: async () => createRtcSignalingRoom(['sender', 'receiver'], ROOM),
                 nowEpochMs: Date.now,
+                timers: createDefaultTimers(),
                 timing: undefined
             });
             runtime.qboxEngine.start();
@@ -133,7 +141,8 @@ function signalingMessage(): ALMessage {
             offerId: 'offer-1',
             connectionGeneration: 1,
             payload: { description: { type: 'offer', sdp: 'sdp' }, candidate: null }
-        }
+        },
+        options: { groupRef: ROOM }
     });
     // A client's carrier stamps the deadline its outbound admission keeps the signal for, as every real signal names.
     return toALOutboundMessage(message, normalizeALQosPolicy(message).effective);
@@ -155,6 +164,8 @@ function invalidMessage(message: ALMessage, corruption: InvalidIngressCase): ALM
         };
     }
     switch (corruption) {
+        case 'no-room':
+            return { ...message, targets: { mode: 'unicast', toPeerId: 'receiver' } };
         case 'room-frame-route':
             return { ...message, route: { ...message.route, topicId: AppTopics.serverRoomSnapshot } };
         case 'room-frame-type':

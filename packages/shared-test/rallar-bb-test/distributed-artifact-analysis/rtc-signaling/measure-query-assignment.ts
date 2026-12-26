@@ -26,8 +26,8 @@ export interface Relay {
     readonly response: number;
 }
 
-// Only single-query relays reach this join. A publication issues its one query; a local send issues none, so a query
-// beside one belongs to no treatment.
+// Only relays with one query beside their room read reach this join. A publication issues its one query; a local send
+// issues none, so a query beside one belongs to no treatment.
 function route(relay: Relay): Assignment['route'] {
     return relay.operation === 'cluster-notice' ? 'clusterNotice' : 'unclassified';
 }

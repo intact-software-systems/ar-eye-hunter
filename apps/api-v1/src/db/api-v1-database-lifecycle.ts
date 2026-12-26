@@ -22,6 +22,11 @@ import { PostgresStatementCensus, startPostgresStatementCensusTiming } from './p
 
 export interface ApiV1DatabaseLifecycle {
     readonly database: PSqlSql;
+    /**
+     * The same pool for a read that must end: a statement outside a transaction ends at the statement timeout, or
+     * after 20 s without one, also while the server is silent. A PGlite database is never silent.
+     */
+    readonly endingReadDatabase: PSqlSql;
     readonly notification: ApiV1DatabaseNotificationPort | null;
     readonly readiness: Promise<void>;
     close(): Promise<void>;
@@ -42,6 +47,7 @@ export interface ApiV1PGliteResource {
 }
 
 export interface ApiV1PostgresClient extends PSqlSql {
+    endingStatementsAfter(timeoutMs: number): PSqlSql;
     notify(channel: string, payload: string): Promise<void | object>;
     listen(
         channel: string,
@@ -89,6 +95,9 @@ export interface CreateApiV1DatabaseLifecycleInput {
 }
 
 const STATEMENT_CENSUS_INTERVAL_MS = 5_000;
+
+/** The end of a read that must end while the configuration gives PostgreSQL no statement timeout. */
+const UNLIMITED_STATEMENT_READ_END_MS = 20_000;
 
 export async function createDefaultApiV1DatabaseLifecycle(
     input: CreateApiV1DatabaseLifecycleInput
@@ -146,6 +155,9 @@ async function createPostgresLifecycle(
     let closing: Promise<void> | undefined;
     return {
         database: application,
+        endingReadDatabase: application.endingStatementsAfter(
+            configuration.applicationPool.statementTimeoutMs || UNLIMITED_STATEMENT_READ_END_MS
+        ),
         notification: createPostgresNotificationPort(application, listener),
         readiness: Promise.resolve(),
         close: () => {
@@ -237,6 +249,7 @@ async function createPGliteLifecycle(
         let closing: Promise<void> | undefined;
         return {
             database,
+            endingReadDatabase: database,
             notification: null,
             readiness: Promise.resolve(),
             close: () => {

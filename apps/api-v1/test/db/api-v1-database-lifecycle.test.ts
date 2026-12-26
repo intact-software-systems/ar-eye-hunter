@@ -73,6 +73,7 @@ test('database lifecycle constructs PostgreSQL application and listener pools ex
         }
     ]);
     assert.equal(lifecycle.database, clients[0]);
+    assert.equal(lifecycle.endingReadDatabase, clients[0].endingStatementsAfter(12_345));
     assert.ok(lifecycle.notification);
     await lifecycle.readiness;
 
@@ -96,6 +97,21 @@ test('database lifecycle constructs PostgreSQL application and listener pools ex
     assert.deepEqual(events.slice(-2), ['postgres:close:2', 'postgres:close:7']);
 });
 
+test('a current-room read ends after 20 seconds where PostgreSQL is given no statement timeout', async () => {
+    const clients: ApiV1PostgresClient[] = [];
+    const configuration = postgresConfiguration();
+    const lifecycle = await createApiV1DatabaseLifecycle(
+        toApiV1DatabaseLifecycleInput(
+            { ...configuration, applicationPool: { ...configuration.applicationPool, statementTimeoutMs: 0 } },
+            { mode: 'disabled', pollIntervalMs: 25 }
+        ),
+        fakeOperations({ events: [], clients })
+    );
+
+    assert.equal(lifecycle.endingReadDatabase, clients[0].endingStatementsAfter(20_000));
+    await lifecycle.close();
+});
+
 for (const mode of ['pglite-memory', 'pglite-file'] as const) {
     test(`database lifecycle owns ${mode} readiness, bootstrap, evidence, and close`, async () => {
         const events: string[] = [];
@@ -112,6 +128,7 @@ for (const mode of ['pglite-memory', 'pglite-file'] as const) {
         );
 
         assert.equal(lifecycle.database, database);
+        assert.equal(lifecycle.endingReadDatabase, database);
         assert.equal(lifecycle.notification, null);
         assert.deepEqual(
             events,
@@ -305,7 +322,13 @@ function fakePGliteResource(events: string[]): ApiV1PGliteResource {
 }
 
 function fakePostgresClient(max: number, events: string[]): ApiV1PostgresClient {
+    const endingHandles = new Map<number, PSqlSql>();
     return Object.assign(fakeDatabase(), {
+        endingStatementsAfter: (timeoutMs: number) => {
+            const handle = endingHandles.get(timeoutMs) ?? fakeDatabase();
+            endingHandles.set(timeoutMs, handle);
+            return handle;
+        },
         notify: (channel: string, payload: string) => {
             events.push(`postgres:notify:${channel}:${payload}`);
             return Promise.resolve();

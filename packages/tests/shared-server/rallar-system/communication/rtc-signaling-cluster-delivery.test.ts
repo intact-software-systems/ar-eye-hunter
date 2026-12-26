@@ -11,22 +11,22 @@ import type { RallarTimingEvent } from '@shared-server/rallar-system/observabili
 import type { LiveWsNotice } from '@shared-server/rallar-system/queue-pubsub/live-ws-notice.ts';
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { createApiV1WsReceiptObserver } from '../../../../../apps/api-v1/src/composition/create-api-v1-ws-receipt-observer.ts';
 import { toSafeApiTimingRecord } from '../../../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 
 import { deliverToOpenSocket } from '@shared-test/shared-server/deliver-to-open-socket.ts';
-import {
-    createServerIngressFixture,
-    type ServerIngressFixture
-} from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
+import type { ServerIngressFixture } from '../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
 import { TestWebSocket } from '../../../shared/websocket/test-web-socket.ts';
 import { SESSION, TestCluster, TestProcess } from '../websocket/session-route/session-route-test-cluster.ts';
 import {
     connectRtcSignalingReceiver,
     createLiveWsNoticeBus,
     createRtcSignalingMessage,
+    createRtcSignalingServer,
     installLiveWsNoticeBusSubscriber,
+    readRtcSignalingRoom,
     RTC_SIGNALING_NOTICE_CHANNEL
 } from './rtc-signaling-relay-fixture.ts';
 
@@ -34,7 +34,7 @@ const scope = { applicationId: 'app', workspaceId: 'workspace' };
 
 describe('the RTC signaling relay', () => {
     it('sends a signal to a recipient connected here without awaiting or publishing a notice', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const receiver = await connectRtcSignalingReceiver(fixture);
         const notices: LiveWsNotice[] = [];
         let release: () => void = () => undefined;
@@ -56,7 +56,9 @@ describe('the RTC signaling relay', () => {
                 publisherId: 'publisher-a'
             },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -70,8 +72,8 @@ describe('the RTC signaling relay', () => {
 
     it('publishes a signal no socket here takes, and its recipient on another server receives it once', async () => {
         const bus = createLiveWsNoticeBus();
-        const serverA = await createServerIngressFixture(undefined, 'sender');
-        const serverB = await createServerIngressFixture(undefined, 'peer-b');
+        const serverA = await createRtcSignalingServer('sender');
+        const serverB = await createRtcSignalingServer('peer-b');
         const receiver = await connectRtcSignalingReceiver(serverB);
         await installLiveWsNoticeBusSubscriber(serverA, bus, 'publisher-a');
         await installLiveWsNoticeBusSubscriber(serverB, bus, 'publisher-b');
@@ -79,7 +81,9 @@ describe('the RTC signaling relay', () => {
             service: serverA.service,
             publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -98,8 +102,8 @@ describe('the RTC signaling relay', () => {
 
     it('publishes a signal for a session whose socket here is not its connection, and writes that socket nothing', async () => {
         const bus = createLiveWsNoticeBus();
-        const serverA = await createServerIngressFixture(undefined, 'sender');
-        const serverB = await createServerIngressFixture(undefined, 'peer-b');
+        const serverA = await createRtcSignalingServer('sender');
+        const serverB = await createRtcSignalingServer('peer-b');
         // The recipient reconnected to server B; its old socket here is not yet closed.
         const staleReceiver = await connectRtcSignalingReceiver(serverA);
         const liveReceiver = await connectRtcSignalingReceiver(serverB);
@@ -109,7 +113,9 @@ describe('the RTC signaling relay', () => {
             service: serverA.service,
             publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: () => 'not-here',
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -123,18 +129,20 @@ describe('the RTC signaling relay', () => {
 
     it('neither writes nor publishes a signal for a connection here while this process\'s lease is not valid', async () => {
         const bus = createLiveWsNoticeBus();
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const receiver = await connectRtcSignalingReceiver(fixture);
         const asked: (string | undefined)[] = [];
         const timing: RallarTimingEvent[] = [];
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
+            readRoom: readRtcSignalingRoom,
             decideDelivery: (connection) => {
                 asked.push(connection?.id);
                 return 'refuse';
             },
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
         const message = createRtcSignalingMessage('offer-1');
@@ -151,10 +159,10 @@ describe('the RTC signaling relay', () => {
         expect(toSafeApiTimingRecord(JSON.stringify(timing[0]))).toMatchObject({ operation: 'undelivered', status: 'ok' });
     });
 
-    it('follows a session that reconnects on another server by each process\'s own view, and reads nothing', async () => {
+    it('follows a session that reconnects on another server by each process\'s own view, and reads no route', async () => {
         const bus = createLiveWsNoticeBus();
-        const serverA = await createServerIngressFixture(undefined, 'sender');
-        const serverB = await createServerIngressFixture(undefined, 'sender');
+        const serverA = await createRtcSignalingServer('sender');
+        const serverB = await createRtcSignalingServer('sender');
         const cluster = new TestCluster();
         const a = new TestProcess(cluster, 'a', serverA.server);
         const b = new TestProcess(cluster, 'b', serverB.server);
@@ -165,7 +173,9 @@ describe('the RTC signaling relay', () => {
                 service: fixture.service,
                 publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId },
                 decideDelivery: process.handover.decideDelivery,
+                readRoom: readRtcSignalingRoom,
                 nowEpochMs: Date.now,
+                timers: createDefaultTimers(),
                 timing: undefined
             });
         }
@@ -208,7 +218,7 @@ describe('the RTC signaling relay', () => {
         const bus = createLiveWsNoticeBus();
         const cluster = new TestCluster();
         const fixtures = await Promise.all(['a', 'b', 'c'].map(async (holderId) => {
-            const server = await createServerIngressFixture(undefined, 'sender');
+            const server = await createRtcSignalingServer('sender');
             const process = new TestProcess(cluster, holderId, server.server);
             const publisherId = `publisher-${holderId}`;
             await installLiveWsNoticeBusSubscriber(server, bus, publisherId, process.handover.decideDelivery);
@@ -216,7 +226,9 @@ describe('the RTC signaling relay', () => {
                 service: server.service,
                 publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId },
                 decideDelivery: process.handover.decideDelivery,
+                readRoom: readRtcSignalingRoom,
                 nowEpochMs: Date.now,
+                timers: createDefaultTimers(),
                 timing: undefined
             });
             return { server, process };
@@ -251,23 +263,21 @@ describe('the RTC signaling relay', () => {
     });
 
     it('publishes a signal whose local recipient is not current for its scope', async () => {
-        const fixture = await createServerIngressFixture(
-            undefined,
-            'sender',
-            {
-                readAuthenticatedConnectionScope: (connection) => ({
-                    scope: connection.id === 'receiver' ? { applicationId: 'other', workspaceId: 'workspace' } : scope,
-                    expiresAtEpochMs: Date.now() + 60_000
-                })
-            }
-        );
+        const fixture = await createRtcSignalingServer('sender', {
+            readAuthenticatedConnectionScope: (connection) => ({
+                scope: connection.id === 'receiver' ? { applicationId: 'other', workspaceId: 'workspace' } : scope,
+                expiresAtEpochMs: Date.now() + 60_000
+            })
+        });
         const receiver = await connectRtcSignalingReceiver(fixture);
         const bus = createLiveWsNoticeBus();
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
 
@@ -279,13 +289,15 @@ describe('the RTC signaling relay', () => {
     });
 
     it('names the shared admission of a signal too large to travel inline', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const bus = createLiveWsNoticeBus();
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = createRtcSignalingMessage('offer-1', { sdp: 'v=0\r\n'.repeat(2_000) });
@@ -325,11 +337,12 @@ describe('the RTC signaling relay', () => {
             }
         ] as const
     )('attributes only the relay stages attempted through $outcome', async ({ outcome, delivery, operation, status, durationMs, phases }) => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         await connectRtcSignalingReceiver(fixture);
         const timing: RallarTimingEvent[] = [];
-        const query = { queryCount: 1, queryPreSendMs: 2, queryResponseMs: 3, queryCompletionMs: 1 };
-        let scoped = false;
+        const query = { queryPreSendMs: 2, queryResponseMs: 3, queryCompletionMs: 1 };
+        // The room read issues two queries, the notice's publication one. Each scope counts its own.
+        const scopes: { queryCount: number; }[] = [];
         let now = Date.now();
         const send = fixture.service.sendToTargetsWithResult.bind(fixture.service);
         vi.spyOn(fixture.service, 'sendToTargetsWithResult').mockImplementation((input) => {
@@ -345,6 +358,7 @@ describe('the RTC signaling relay', () => {
                 transport: {
                     publish: async () => {
                         now += 11;
+                        scopes.at(-1)!.queryCount++;
                         if (outcome === 'publish failure') {
                             throw new Error(outcome);
                         }
@@ -355,18 +369,26 @@ describe('the RTC signaling relay', () => {
                 publisherId: 'publisher-a'
             },
             decideDelivery: () => delivery,
+            readRoom: async () => {
+                scopes.at(-1)!.queryCount += 2;
+                return await readRtcSignalingRoom();
+            },
             nowEpochMs: () => now,
+            timers: createDefaultTimers(),
             queryTiming: {
                 run: async (action) => {
-                    scoped = true;
+                    scopes.push({ queryCount: 0 });
                     try {
                         return await action();
                     }
                     finally {
-                        scoped = false;
+                        scopes.pop();
                     }
                 },
-                getDetails: () => scoped && outcome !== 'send failure' ? query : undefined
+                getDetails: () => {
+                    const queryCount = scopes.at(-1)?.queryCount;
+                    return queryCount ? { queryCount, ...query } : undefined;
+                }
             },
             timing: (event) => timing.push(event)
         });
@@ -381,7 +403,9 @@ describe('the RTC signaling relay', () => {
             recipientCount: count,
             sentCount: count,
             ...phases,
-            ...(outcome === 'send failure' ? {} : query)
+            ...(delivery === 'not-here' ? { queryCount: 1, ...query } : {}),
+            roomReadQueryCount: 2,
+            roomReadMs: 6
         });
         if (outcome === 'publish failure') {
             expect(timing[0].error?.message).toBe(outcome);
@@ -389,13 +413,15 @@ describe('the RTC signaling relay', () => {
     });
 
     it('reports a signal undelivered when the addressee has no connection here and the process has no publication', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const timing: RallarTimingEvent[] = [];
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: undefined,
             decideDelivery: () => 'not-here',
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: () => 0,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
 
@@ -406,14 +432,16 @@ describe('the RTC signaling relay', () => {
     });
 
     it('records a successful local relay even if the query observer cannot report its measurements', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const receiver = await connectRtcSignalingReceiver(fixture);
         const timing: RallarTimingEvent[] = [];
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: undefined,
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: () => 0,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event),
             queryTiming: {
                 run: (action) => action(),
@@ -446,7 +474,7 @@ describe('the RTC signaling relay', () => {
             serviceId: 'api-a'
         });
         const stores = createVolatileALInboundRuntimeStores({ namespace: 'rtc-drain', nowMs: Date.now }, undefined);
-        const fixture = await createServerIngressFixture(undefined, 'sender', {
+        const fixture = await createRtcSignalingServer('sender', {
             receiptObserver,
             inboundVolatileStores: stores,
             inboundDiagnostics: createRtcSignalingQueueTiming({ sink: record, publisherId: 'publisher-a', stores, nowMs: Date.now })
@@ -456,7 +484,9 @@ describe('the RTC signaling relay', () => {
             service: fixture.service,
             publication: { transport: createLiveWsNoticeBus(), channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: record
         });
         const local = createRtcSignalingMessage('offer-1');
@@ -544,7 +574,7 @@ describe('the RTC signaling relay', () => {
         const timing: RallarTimingEvent[] = [];
         let now = Date.now();
         const stores = createVolatileALInboundRuntimeStores({ namespace: 'rtc-expiry', nowMs: () => now }, undefined);
-        const fixture = await createServerIngressFixture(undefined, 'sender', {
+        const fixture = await createRtcSignalingServer('sender', {
             inboundVolatileStores: stores,
             inboundDiagnostics: createRtcSignalingQueueTiming({ sink: (event) => timing.push(event), publisherId: 'publisher-a', stores, nowMs: () => now })
         });
@@ -562,14 +592,16 @@ describe('the RTC signaling relay', () => {
 
     it('reports the expired relay without publishing or delivering it', async () => {
         const timing: RallarTimingEvent[] = [];
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const receiver = await connectRtcSignalingReceiver(fixture);
         const bus = createLiveWsNoticeBus();
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: () => Number.MAX_SAFE_INTEGER,
+            timers: createDefaultTimers(),
             timing: (event) => timing.push(event)
         });
         const local = createRtcSignalingMessage('expired');
@@ -585,14 +617,16 @@ describe('the RTC signaling relay', () => {
     });
 
     it('keeps non-RTC unicast on the ordinary forwarding path', async () => {
-        const fixture = await createServerIngressFixture(undefined, 'sender');
+        const fixture = await createRtcSignalingServer('sender');
         const receiver = await connectRtcSignalingReceiver(fixture);
         const bus = createLiveWsNoticeBus();
         installRtcSignalingWsTopic({
             service: fixture.service,
             publication: { transport: bus, channel: RTC_SIGNALING_NOTICE_CHANNEL, publisherId: 'publisher-a' },
             decideDelivery: deliverToOpenSocket,
+            readRoom: readRtcSignalingRoom,
             nowEpochMs: Date.now,
+            timers: createDefaultTimers(),
             timing: undefined
         });
         const message = newALUnicastMessage(

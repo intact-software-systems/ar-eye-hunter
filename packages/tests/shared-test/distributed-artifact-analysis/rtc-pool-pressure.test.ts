@@ -50,6 +50,17 @@ const drain = {
     }
 };
 
+it('assigns a notice its one publication query when the relay also read the room', () => {
+    const notice = {
+        ...relay,
+        operation: 'cluster-notice',
+        details: { ...relay.details, recipientCount: 0, sentCount: 0, roomReadQueryCount: 2, roomReadMs: 10 }
+    };
+    const report = computeRtcPoolPressure([notice, dispatch], [{ ...query, assignmentMs: 75 }]);
+
+    expect(report.assignments).toMatchObject([{ route: 'clusterNotice', preSendMs: 80 }]);
+});
+
 it('separates observed queued deferral from response and unrelated lease waits on one replica', () => {
     const lease = { kind: 'lease', leaseKind: 'transaction', waitedMs: 12, atEpochMs: 60 };
     const report = computeRtcPoolPressure([relay, drain], [

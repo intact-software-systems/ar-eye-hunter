@@ -5682,10 +5682,166 @@ The question and its options, word for word as put to the maintainer:
 - Source: the maintainer's answer of 2026-12-22 to a question card of the coordinating session,
   relayed by it; #1229.
 
+### D1256
+
+- Date: 2026-12-24
+- Status: In force
+- Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
+  D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
+  holds for a signal as well); D1252 (no public result name is added).
+- Question, summarized by the session: what does the RTC signaling relay check of the room a signal belongs to, and
+  where?
+- Options, summarized by the session: A, the delivering process checks the room list it holds in memory; A2, each
+  socket keeps the sessions it shares a room with, refreshed on a timer; B, the signal names its room, and the
+  sender's process checks it with one room read when the signal is sent; C, the relay checks no room.
+- Decision: the maintainer: "yes, build the room check on every signal, continue". That is option B: a room named on
+  every signal and checked with one read when it is sent.
+- Reason, as the chosen option gives it: one room read for each signal, at a connection's set-up, and no read while
+  no signal is sent.
+- The rule, as worded by the session and not said by the maintainer:
+  - A signal names its room: the `groupRef` of its unicast target. A signal that names no room is refused at ingress
+    as malformed, and its sender is sent nothing. A signal that names a room outside the application and workspace
+    its connection authenticated in is refused by the scope rule every message passes.
+  - The relay delivers a signal only between current members of the room it names. The rule is per room: two
+    sessions that are current members of another room signal by naming that room.
+  - A current member is a session live in the room's presence for a member whose status is active and whose guest
+    access has not ended, in a room that is neither archived, deleted nor expired: the audience a room message
+    reaches. A member that left, was removed or was banned is none; neither is a session outside the room's presence
+    or one whose presence has expired.
+  - The sender's process reads the room's current snapshot at most once for each hand-over of a signal, before it asks
+    the session route. While the read fails or is overdue (below), the signal is neither written nor published, and the
+    relay lane hands the copy again. The read is `readCurrentSnapshot`: one statement that probes the room's version,
+    and a second that reads the room again when its row changed since the cached copy, so the first signal after a
+    presence heartbeat costs two statements.
+  - A signal sets a connection up and is no application data: a spectator's signal passes, and so does a signal in a
+    room that is forming, planned, connecting or reconnecting. The rules a room's application data passes (the
+    pre-activation policy, a halted transport, a spectator's role) are not asked.
+  - A process that receives a signal through a cluster notice writes it by its own session route and reads no room:
+    the room was read where the signal was sent. D1235's window for a message on its way holds for it. The rule holds
+    for a signal when the process that sends it runs a build that reads the room: in a rollout that restarts the
+    processes one at a time, for the signals of the processes already restarted. A hosted rollout stops all processes
+    together.
+  - A signal the relay does not deliver is neither written nor published. Its sender is told nothing, as for a signal
+    the session route refuses, and the relay's timing row reads `undelivered`. No counter and no result name is added.
+  - A browser names the first room of its connection's application and workspace that allows dialing the peer. It
+    neither dials nor signals a peer no such room allows dialing: the same rooms give the permission and the name. An
+    offer from a peer it already has is not answered until such a room exists, because the answer names a room too.
+    The page that sends no offers itself holds it under `stage-layout-mismatch`, as it holds one from a new peer, and
+    the adoption of a layout releases it. The page that sends the offers holds none (D1334): the copy of the offer
+    (RTC3) brings it back.
+  - A copy of an unanswered offer (RTC3) and the answer to it are signals of their own: each names the room that allows
+    dialing the peer when it is sent, and each is checked with a room read of its own. An offer that gets no answer
+    costs one read when it is sent and one after 2, 6, 14, 30 and 62 s, then one every 32 s. The copy repairs what the
+    relay refused for a moment: an offer in a room one side was leaving, when the two share another, and an offer that
+    came before the recipient's presence in the room.
+  - A guest's frames are held to the guest's room by the guest frame policy as well
+    (`apps/api-v1/src/runtime/room-guest-frame-policy.ts`), which also holds the frames written to a guest. Both
+    rules hold for a guest's signal.
+- Chosen by the session, on the maintainer's instruction to take the recommended option where the evidence is clear:
+  a current member is live in the room's presence, and membership alone does not pass. In local runs of three
+  browsers on one API process, with one member's network cut for 17 s, 18.5 s, 20 s and 45 s (5 runs each), the
+  connections were whole again 3.0 to 4.0 s after the network came back (the medians of the four cuts), at most
+  6.3 s. A page whose socket returns before its room
+  presence has its signals refused until presence is back, and dials again: 18 of 212 signals, all in outages of 17 s
+  and 18.5 s. In an outage of 5 s the connections did not drop and no signal was sent; from about 20 s the browser
+  SDK ends the page's connection, and the next connect restores presence before a signal is sent.
+- Chosen by the session on the maintainer's standing instruction ("choose recommended option for me if it is based on
+  evidence and clearly the correct way"), 2026-12-24: a room read has a deadline of 1 s. A signal whose read has not
+  answered by then is not delivered, and the relay lane hands the copy again until the signal expires, 30 s after it
+  was sent. Until the overdue read ends, each signal of its room goes back to the lane without a read, so the lane goes
+  on with the other rooms. Each does so in a task of its own, so that the read's answer can come in between two of
+  them: without that, one run with 150 members failed 17,200 hand-overs in 10 s before the answer was taken in. A
+  signal is relayed on an answered read alone: neither a kept snapshot nor the late answer of an overdue read stands in
+  for one.
+  - Options, summarized by the session: a read without a deadline; a deadline after which the signal is dropped; the
+    read outside the lane; a deadline after which a kept snapshot answers; a deadline and the lane's retry (chosen).
+  - The deadline, from the durations of single reads in local runs of three API processes on one 4-core machine: at 16
+    signals a second the longest of 1,038 reads took 33 ms, and 199 ms beside 8 processes that kept the processors
+    busy; at 192 signals a second the longest of 12,434 took 224 ms. With both, a load at which the machine no longer
+    kept up with the signals, 24 of 2,115 took over 500 ms, 7 over 1 s and 2 over 2 s. A longer deadline holds the
+    other rooms longer, and a shorter one sends more signals to the retry.
+  - An overdue read ends by itself. The statements of a current-room read end at the application pool's statement
+    timeout (D1114, 20 s; 20 s as well where it is disabled) also while the server is silent: the driver cancels the
+    statement, and when no answer comes within its 5 s it closes the connection and the pool opens another. The end is
+    not at the 1 s deadline, because the next signal of the room would then start the next read and hold the lane
+    again.
+  - A signal handed again can arrive after a later one of the same pair, as one can after a failed read or a failed
+    notice. A browser holds an ICE candidate that comes before its description, the newest 64 for each connection.
+- Limit: a signal that names a room one of the two sessions is just leaving is not relayed, also when they share another
+  room. A page names the room until it hears of the leave. Its offer is sent again (RTC3), and a copy sent after that
+  names the other room.
+- Decided by the orchestrating session under delegation, 2026-12-25: a page does not dial a peer it shares only rooms of
+  another application or workspace with. A signal for that peer can name no room its connection may name, so a dial
+  only uses up the peer's attempt budget: in a local run 11 signals of such a dial failed, and then the budget was
+  exhausted. The peer stays a wanted peer of its room, and the page does not report its link to that peer as dead
+  (D1225). Peer-addressed `realtime` sends and media do not reach across applications or workspaces.
+- Confirmed by the maintainer, 2026-12-25, asked whether the read can be avoided and shown its cost and three cached
+  forms: "We keep the read, but make a followup of "Remember a successful check for about 1 second" If we want to
+  support large rooms > 100, then it might be an issue."
+  - Order ruled by the maintainer, 2026-12-26, shown the figures below beside "the check and the follow-up at once" and
+    "the check without a follow-up": "A: check now, then memory (Recommended)". The check is merged first and the
+    follow-up is built directly after it.
+  - The follow-up is not built. It belongs to [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380).
+    A member that just left would pass for up to that second.
+  - Its reason to exist is a mass reconnect, measured on 2026-12-26: every member of one room lost its connection for 25 s
+    and came back at once. One API process and one PostgreSQL 16 shared a 4-core machine with the pages, which a script
+    played: ten links for each member, an offer or an answer with three candidates each, unanswered offers sent again as
+    RTC3 does. Three runs each, alternating; the range of the three. "Kept 1 s" is the follow-up as a local experiment,
+    two runs.
+
+    | Members (links) | Build     | Signals sent  | Expired in the relay | All pairs answered after | Room reads a second | Read p50, highest p99 |
+    | --------------- | --------- | ------------- | -------------------- | ------------------------ | ------------------- | --------------------- |
+    | 10 (40)         | no check  | 320           | 0                    | 1.5 to 2.0 s             | none                |                       |
+    | 10 (40)         | the check | 320           | 0                    | 1.8 to 2.0 s             | 253 to 296          | 0.7 to 1.0, 19 ms     |
+    | 50 (250)        | no check  | 2,364–2,394   | 0                    | 7.1 to 8.7 s             | none                |                       |
+    | 50 (250)        | the check | 2,470–2,632   | 0                    | 10.4 to 13.6 s           | 241 to 301          | 0.9 to 1.2, 13 ms     |
+    | 100 (500)       | no check  | 5,174–5,578   | 0                    | 14.9 to 18.2 s           | none                |                       |
+    | 100 (500)       | the check | 6,400–6,452   | 0                    | 29.1 to 31.2 s           | 252 to 272          | 1.3 to 1.6, 14 ms     |
+    | 100 (500)       | kept 1 s  | 5,388–5,662   | 0                    | 14.2 to 15.4 s           | under 1             |                       |
+    | 150 (750)       | no check  | 7,674–7,876   | 0                    | 23.0 to 28.5 s           | none                |                       |
+    | 150 (750)       | the check | 10,104–10,180 | 700 to 1,410         | 44.2 to 51.0 s           | 207 to 269          | 1.4 to 1.8, 23 ms     |
+    | 150 (750)       | kept 1 s  | 7,758–8,078   | 0                    | 22.4 to 22.8 s           | under 1             |                       |
+
+  - The lane relays one signal after another, so the reads add up, and what adds up is their mean, which lies above
+    the median in the table: 2.5 to 3.3 ms at 150 members. From about 100 members the signals wait for each other so
+    long that the setup takes about twice as long, and more offers are sent again meanwhile. At 150 members some waited
+    past their 30 s and expired; in this reconnect the copies of their offers completed every pair. With four links for
+    each of 150 members (300 pairs, two runs) none expired, and all pairs were answered after 25.0 to 27.6 s, against
+    16.0 s. No signal between members was refused, and the reads wrote nothing.
+  - The worst case measured is all offers sent at one instant, with no reconnect that spreads them, and it was watched
+    for about 33 s. With 150 members 705, 684 and 750 of the 750 pairs were done by then, and 749, 931 and 130 of about
+    9,600 signals had not arrived; without the check every pair was done after 15.0 to 18.1 s. With 100 members every
+    pair was done after 20.1 to 23.4 s, against 9.5 to 11.6 s.
+  - A busier server is slower still. In one run of 150 members while other work used the machine (load about 4), the mean
+    read took 8.1 ms, the reconnect 87 s, and 3,604 of 9,984 signals (36 %) expired; the copies still completed every
+    pair. Of the offers sent at one instant, 158 of 750 pairs were done after 33 s. So the table is no upper bound, and
+    other machines have other figures.
+- Not answered here: a rule that asks for membership without live presence. The room read holds presence rows of live
+  sessions only, so the relay would need another source for the member a session belongs to.
+- Stated by the session, not said by the maintainer:
+  - The member rule is `toAuthorizedRoomAudience`, the audience of a room message. The room authorizer itself is not
+    called: it decides for application data.
+  - The check is in the relay and not in the topic's `authorize` hook: the router runs room authorization at ingress
+    and again when it routes, and the ruling is one read for each signal.
+- Code and tests: `packages/shared-server/rallar-system/communication/is-rtc-signal-between-room-members.ts`,
+  `install-rtc-signaling-ws-topic.ts` and `decode-rtc-signaling-route.ts` beside it;
+  `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`;
+  `packages/shared/services/group-dial/web-rtc-group-peer-ledger.ts`;
+  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-membership.test.ts`,
+  `rtc-signaling-room-read-deadline.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
+  `decode-rtc-signaling-route.test.ts`; `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`;
+  `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
+  `packages/tests/shared/webrtc-group-manager.test.ts`;
+  `packages/tests/shared-web/rtc/dead-link/rtc-dead-link-reporter.test.ts`;
+  `packages/tests/shared-web/connection/browser-rtc-held-offer-adoption.test.ts`;
+  `packages/tests/shared/services/web-rtc-connection-service-held-signals.test.ts`;
+  `apps/api-v1/test/composition/rtc-signal-room-members.test.ts`.
+- Source: the live delivery orchestrating session, 2026-12-24; `plans/active/live-delivery.md`, slice 1.
+
 ### D1254
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1256
 - Other entries: amends D1132 (its second answer: the accepted hold of about two minutes becomes no hold; its first
   answer, that fencing relies on the existing lease, stands and is what the drop below reads) and D1122 (for these
   messages a process no longer fails closed on every uncertainty, and the new connection is served before the old

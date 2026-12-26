@@ -499,6 +499,10 @@ class RecordingPeerAdmission implements WebRtcConnectionService.PeerAdmission {
         return true;
     }
 
+    decideOfferToKnownPeer(): 'allow' {
+        return 'allow';
+    }
+
     decideOutbound(): 'allow' {
         return 'allow';
     }
