@@ -5,23 +5,25 @@ import { isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { useEffect, useState, type SubmitEvent } from 'react';
 
-import { readPartyInvitation } from '../../read-invitation.ts';
+import { readPairingSecret, readPartyInvitation } from '../../read-invitation.ts';
 import { GameNightShare } from '../../table-invitation.tsx';
 import { scope } from '../../table-participants.ts';
 import { setupTableGuest, stopGameNight } from '../event.ts';
 import { saveApprovedVisit } from '../game-night-admission.ts';
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { forgetPartyVisit } from '../game-night-visits.ts';
+import { forgetPartyVisit, useRoomVisits } from '../game-night-visits.ts';
 import { NearbyHost } from '../nearby/nearby-host.tsx';
 import { NearbySearch } from '../nearby/nearby-search.tsx';
 import { tableRollout } from '../table-rollout.ts';
 import { toParticipantCode } from '../to-participant-code.ts';
+import { PartyInvitation } from './party-invitation.tsx';
 import { createParty, openParty, type PartyRoom } from './party-room.ts';
 import '../lobby.css';
 
 interface GatheringProps {
     readonly action: 'host' | 'find' | 'resume' | 'link';
     readonly value: string;
+    readonly pairingSecret?: string;
     openNight(): void;
 }
 
@@ -29,7 +31,31 @@ function back() {
     gameNightNavigation.returnToLibrary(false);
 }
 
-export function Gathering({ action, value, openNight }: GatheringProps) {
+export function PairParty({ link, openNight }: { link: string; openNight(): void; }) {
+    const parties = useRoomVisits(tableRollout.parties, 'party');
+    const [chosen, choose] = useState<string>();
+    const secret = readPairingSecret(link);
+    const groupId = chosen ?? (parties.length === 1 ? parties[0] : undefined);
+    if (secret && groupId) {
+        return <Gathering action="resume" value={groupId} pairingSecret={secret} openNight={openNight} />;
+    }
+    return (
+        <main className="page lobby night">
+            <button className="back" onClick={back}>Back to library</button>
+            <h1>Connect your party</h1>
+            {!secret ? <p role="alert">Invalid pairing link.</p> : (
+                <>
+                    <p>Open this link on the phone hosting your party.</p>
+                    {parties.map((id, index) => (
+                        <button key={id} onClick={() => choose(id)}>Review party {index + 1}</button>
+                    ))}
+                </>
+            )}
+        </main>
+    );
+}
+
+export function Gathering({ action, value, openNight, pairingSecret }: GatheringProps) {
     const [ready, setReady] = useState(false);
     const [room, setRoom] = useState<PartyRoom>();
     const [error, setError] = useState('');
@@ -152,12 +178,18 @@ export function Gathering({ action, value, openNight }: GatheringProps) {
                     </button>
                 </form>
             )}
-            {room && <Party room={room} />}
+            {room && <Party room={room} pairingSecret={pairingSecret} openNight={openNight} />}
         </main>
     );
 }
 
-function Party({ room }: { readonly room: PartyRoom; }) {
+function Party(
+    { room, pairingSecret, openNight }: {
+        readonly room: PartyRoom;
+        readonly pairingSecret: string | undefined;
+        openNight(): void;
+    }
+) {
     const [members, setMembers] = useState<readonly RallarRoomMember[]>([]);
     useEffect(() =>
         rallar.rooms.onChange((state) => {
@@ -179,6 +211,14 @@ function Party({ room }: { readonly room: PartyRoom; }) {
                     </li>
                 ))}
             </ul>
+            {tableRollout.parties && (
+                <PartyInvitation
+                    source={room.roomRef}
+                    host={host}
+                    pairingSecret={pairingSecret}
+                    openNight={openNight}
+                />
+            )}
             {host && <NearbyHost roomRef={room.roomRef} />}
             {host && room.link && <GameNightShare link={room.link} label="Party link" />}
         </>

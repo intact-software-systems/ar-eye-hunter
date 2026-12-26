@@ -12,16 +12,20 @@ import {
     copyInvitation,
     createGameNight,
     expectVisitor,
+    finishCheckers,
+    hostGameNight,
+    openInvitation,
+    releaseTable,
     replayEventRequest,
     takeSeat
 } from './guest-lobby.ts';
-import { hostParty, members, visitParty } from './households.ts';
+import { hostParty, joinGameNight, members, pairParties, resumeParty, visitParty } from './households.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
-test('two parties can gather independently and resume after a library visit', async ({ browser, page: alex }) => {
-    test.setTimeout(90000);
+test('two parties gather independently, share an evening and return to their own houses', async ({ browser, page: alex }) => {
+    test.setTimeout(180000);
     const [bea, cam, dan, eli, finn] = await Promise.all(
         Array.from({ length: 5 }, () => browser.newPage({ viewport: { width: 390, height: 760 } }))
     );
@@ -39,9 +43,58 @@ test('two parties can gather independently and resume after a library visit', as
         ]);
         await expect(members(alex)).toHaveCount(3);
         await expect(members(dan)).toHaveCount(3);
-        await bea.getByRole('button', { name: 'Back to library' }).click();
-        await bea.getByRole('button', { name: 'Resume party' }).click();
-        await expect(members(bea)).toHaveCount(3);
+        const blue = await members(alex).allTextContents();
+        const red = await members(dan).allTextContents();
+        await resumeParty(bea, a.party);
+        await hostGameNight(alex);
+        const link = await copyInvitation(alex);
+        await pairParties(alex, dan);
+        const participants = alex.getByRole('list', { name: 'Participants' }).getByRole('listitem');
+        await finn.getByRole('button', { name: 'Stay in party' }).click();
+        await expect(participants).toHaveCount(1);
+        await Promise.all([
+            joinGameNight(bea, 'Bea'),
+            joinGameNight(cam, 'Cam'),
+            joinGameNight(dan, 'Dan'),
+            joinGameNight(eli, 'Eli')
+        ]);
+        await expect(participants).toHaveCount(5);
+        await expect(members(finn)).toHaveCount(3);
+        await joinGameNight(finn, 'Finn');
+        await expect(participants).toHaveCount(6);
+        const seventh = await browser.newPage();
+        try {
+            await openInvitation(seventh, link);
+            await expect(seventh.getByRole('alert')).toContainText(/full/i);
+            await expect(seventh.getByRole('button', { name: 'Join', exact: true })).toBeHidden();
+        }
+        finally {
+            await seventh.close();
+        }
+        await takeSeat(bea);
+        await expect(bea.getByText('Waiting for opponent')).toBeVisible();
+        await takeSeat(eli);
+        await play(bea, ['c3', 'd4']);
+        await expectMoves(eli, ['c3–d4']);
+        await eli.reload();
+        await expect(bea.getByText(/Waiting for reconnect/)).toBeVisible();
+        await eli.getByRole('button', { name: 'Resume seat' }).click();
+        await expectMoves(eli, ['c3–d4']);
+        await finishCheckers(bea, eli);
+        await releaseTable(alex);
+        await takeSeat(bea);
+        await expect(bea.getByText('Waiting for opponent')).toBeVisible();
+        await takeSeat(finn);
+        await play(bea, ['a3', 'b4']);
+        await expectMoves(finn, ['a3–b4']);
+        await releaseTable(alex);
+        await expect(participants).toHaveCount(6);
+        await Promise.all([
+            ...[alex, bea, cam].map((phone) => resumeParty(phone, a.party)),
+            ...[dan, eli, finn].map((phone) => resumeParty(phone, b.party))
+        ]);
+        await expect(members(alex)).toHaveText(blue);
+        await expect(members(dan)).toHaveText(red);
     }
     finally {
         await Promise.all([bea, cam, dan, eli, finn].map((page) => page.close()));
@@ -49,6 +102,7 @@ test('two parties can gather independently and resume after a library visit', as
 });
 
 test('a nearby visitor joins a private Game Night by name and resumes without a link', async ({ browser, page }) => {
+    test.skip(process.env.TABLE_NEARBY === 'false', 'Requires nearby discovery');
     const visitor = await browser.newPage({ viewport: { width: 375, height: 730 } });
     try {
         await Promise.all(

@@ -8,6 +8,9 @@ Object.assign(process.env, {
             'rallar-table': { workspaceId: 'default', maximumCourts: 2, defaultCapacity: 6, maximumCapacity: 6 }
         }
     ),
+    RALLAR_EVENT_INVITATION_SCOPES_JSON: JSON.stringify(
+        process.env.TABLE_PARTIES === 'true' ? [{ applicationId: 'rallar-table', workspaceId: 'default' }] : []
+    ),
     RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify(
         process.env.TABLE_PARTIES === 'true'
             ? { 'rallar-table': { defaultCapacity: 6, maximumCapacity: 6, emptyReturnWindowMs: 14_400_000 } }

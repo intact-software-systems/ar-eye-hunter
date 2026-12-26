@@ -5,8 +5,11 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { toGameNightLink } from '../read-invitation.ts';
 import { GameNightShare } from '../table-invitation.tsx';
+import { scope } from '../table-participants.ts';
 import { PairDisplay } from './display/pair-display.tsx';
 import { followMembers, type GameNightVisit } from './event.ts';
+import { gameNightNavigation } from './game-night-navigation.ts';
+import { PartyInvitation } from './gathering/party-invitation.tsx';
 import { NearbyHost } from './nearby/nearby-host.tsx';
 import type { EventActions } from './seating.tsx';
 import { tableRollout } from './table-rollout.ts';
@@ -38,6 +41,9 @@ export function OrganizerControls({ event, visit, act, disabled, view }: Organiz
                 </button>
             )}
             <Participants event={event} visit={visit} act={act} handover={handover} />
+            {tableRollout.parties && gameNightNavigation.sourceParty && (
+                <PartyInvitation source={{ ...scope, groupId: gameNightNavigation.sourceParty }} lobby={visit.lobby} />
+            )}
             <NearbyHost roomRef={visit.lobby} />
             {tableRollout.showStandings && <PairDisplay key={view.lobby.groupId} lobbyId={view.lobby.groupId} />}
             {visit.invitationSecret !== null && <GameNightShare link={toGameNightLink(visit)} />}

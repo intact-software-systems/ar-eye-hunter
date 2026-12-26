@@ -1,9 +1,14 @@
 import { expect, type Page, type Request } from '@playwright/test';
 
 import type { NightGame, nightGames } from '../../src/game-night/round.ts';
+import { play } from '../players.ts';
 
-export async function createGameNight(page: Page, tables: 1 | 2 | 'mixed' = 1, game: NightGame = 'checkers') {
+export async function createGameNight(page: Page, tables?: 1 | 2 | 'mixed', game?: NightGame) {
     await page.goto('/');
+    await hostGameNight(page, tables, game);
+}
+
+export async function hostGameNight(page: Page, tables: 1 | 2 | 'mixed' = 1, game: NightGame = 'checkers') {
     const host = page.getByRole('button', { name: 'Host Game Night' });
     await expect(host).toBeVisible();
     await host.click();
@@ -27,10 +32,11 @@ export async function createGameNight(page: Page, tables: 1 | 2 | 'mixed' = 1, g
     await page.getByRole('button', { name: /^Create/ }).click();
 }
 
-export async function copyInvitation(page: Page) {
+export async function copyInvitation(page: Page, kind: 'event' | 'party' = 'event') {
     await page.evaluate(() => {
         let copied = '';
         Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
             value: {
                 writeText: async (text: string) => {
                     copied = text;
@@ -43,7 +49,7 @@ export async function copyInvitation(page: Page) {
     const link = await page.evaluate(() => navigator.clipboard.readText());
     const url = new URL(link);
     expect(url.origin === new URL(page.url()).origin && url.pathname === '/' && url.search === '').toBe(true);
-    expect(url.hash.startsWith('#rallar-event?')).toBe(true);
+    expect(url.hash.startsWith('#rallar-' + kind + '?')).toBe(true);
     const fields = new URLSearchParams(url.hash.split('?')[1]);
     expect(fields.size === 4 && ['applicationId', 'groupId', 'invite', 'workspaceId'].every((key) => fields.has(key)))
         .toBe(true);
@@ -87,6 +93,17 @@ export async function takeSeat(page: Page) {
 export async function releaseTable(host: Page) {
     await host.getByRole('button', { name: 'Release table' }).click();
     await host.getByRole('button', { name: 'Confirm release' }).click();
+}
+
+/** Continue after Red's opening c3–d4 through the winning capture. */
+export async function finishCheckers(red: Page, ivory: Page) {
+    const continuation =
+        'f6-e5 d4-f6 e7-g5 g3-h4 d8-e7 h4-f6-d8 g7-f6 b2-c3 d6-e5 a3-b4 e5-f4 e3-g5-e7 f8-d6 b4-a5 d6-e5 c1-b2 b6-c5 d8-b6-d4-f6 h6-g5 f6-h4 h8-g7 c3-d4 a7-b6 a5-c7 b8-d6 d2-c3 d6-e5 d4-f6-h8';
+    for (const [index, turn] of continuation.split(' ').entries()) {
+        await play(index % 2 ? red : ivory, turn.split('-'));
+    }
+    await expect(red.getByText('You won')).toBeVisible();
+    await expect(ivory.getByText('You lost')).toBeVisible();
 }
 
 // Replay in the same browser origin. Playwright's API client can print credentials on failure,

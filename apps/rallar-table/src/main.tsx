@@ -23,6 +23,7 @@ const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
     : undefined;
 const Lobby = lazy(async () => ({ default: (await import('./game-night/lobby.tsx')).Lobby }));
 const Gathering = lazy(async () => ({ default: (await import('./game-night/gathering/gathering.tsx')).Gathering }));
+const PairParty = lazy(async () => ({ default: (await import('./game-night/gathering/gathering.tsx')).PairParty }));
 const Display = lazy(async () => ({ default: (await import('./game-night/display/display.tsx')).Display }));
 const enabled = import.meta.env.VITE_GAME_NIGHT === 'true';
 const showDisplay = enabled && tableRollout.showStandings;
@@ -36,6 +37,7 @@ const incoming = gameNightNavigation.takeInvitation();
 
 type Selection =
     | { readonly mode: 'gathering'; readonly action: 'host' | 'find' | 'resume' | 'link'; readonly value: string; }
+    | { readonly mode: 'pair'; readonly link: string; }
     | { readonly mode: 'night'; readonly link: string; }
     | { readonly mode: 'scan'; }
     | {
@@ -51,6 +53,9 @@ type Selection =
     };
 
 function invitationScreen(link: string): Selection {
+    if (URL.parse(link)?.hash.startsWith('#rallar-pair?')) {
+        return { mode: 'pair', link };
+    }
     if (URL.parse(link)?.hash.startsWith('#rallar-party?')) {
         return { mode: 'gathering', action: 'link', value: link };
     }
@@ -84,7 +89,10 @@ function RallarTable() {
                 gameNightNavigation.takeAlert();
             }
             const invitation = gameNightNavigation.takeInvitation();
-            if (invitation && !current) {
+            if (
+                invitation &&
+                (!current || (current.mode === 'gathering' && URL.parse(invitation)?.hash.startsWith('#rallar-pair?')))
+            ) {
                 setCurrent(invitationScreen(invitation));
             }
         }
@@ -121,6 +129,9 @@ interface ScreenProps {
 }
 
 function Screen({ current, setCurrent, leave, visits }: ScreenProps) {
+    if (current?.mode === 'pair') {
+        return <PairParty link={current.link} openNight={() => setCurrent({ mode: 'night', link: '' })} />;
+    }
     if (current?.mode === 'gathering') {
         return (
             <Gathering

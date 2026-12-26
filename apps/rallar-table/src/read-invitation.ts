@@ -47,6 +47,21 @@ export function toPartyLink(invitation: GameNightInvitation, base = invitationBa
     return guestLink('party', invitation, base);
 }
 
+export function toPairingLink(secret: string, base = invitationBase()) {
+    const url = new URL(base);
+    url.hash = 'rallar-pair?' + new URLSearchParams({ ...scope, pair: secret });
+    return url.href;
+}
+
+export function readPairingSecret(link: string, base = invitationBase()) {
+    const fragment = URL.parse(link)?.hash;
+    if (!fragment?.startsWith('#rallar-pair?')) {
+        return;
+    }
+    const secret = new URLSearchParams(fragment.slice('#rallar-pair?'.length)).get('pair');
+    return isGuestInvitationVerifier(secret) && toPairingLink(secret, base) === link ? secret : undefined;
+}
+
 function guestLink(kind: 'party' | 'event', { lobby, invitationSecret }: GameNightInvitation, base: URL) {
     const url = new URL(base);
     url.hash = 'rallar-' + kind + '?' + new URLSearchParams({

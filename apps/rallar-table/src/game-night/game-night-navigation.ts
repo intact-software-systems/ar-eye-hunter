@@ -7,6 +7,7 @@ import { scope } from '../table-participants.ts';
 
 interface Destination {
     readonly gameNight?: string;
+    readonly sourceParty?: string;
     readonly pausedGameNight?: string;
     readonly alert?: CourtAlertMessage;
     readonly library?: boolean;
@@ -26,6 +27,14 @@ class GameNightNavigation {
 
     get active() {
         return this.current.gameNight;
+    }
+
+    get sourceParty() {
+        return this.current.sourceParty;
+    }
+
+    hostFromParty(sourceParty: string) {
+        this.replace({ sourceParty });
     }
 
     get paused() {
@@ -72,7 +81,7 @@ class GameNightNavigation {
 
     activate(groupId: string) {
         if (groupId !== this.active) {
-            this.replace({ gameNight: groupId });
+            this.replace({ gameNight: groupId, ...(this.sourceParty && { sourceParty: this.sourceParty }) });
         }
     }
 
