@@ -212,15 +212,14 @@ the message's own deadline plus the 30 s receipt grace, so a replay inside the d
 (D125). The deadline term is capped at the message-owner lifetime (`msgOwnerTtlMs`,
 60 min by default), the bound a durable message-owner row already has, so a sender's deadline never sets how long
 a receiver keeps the row: a replay after the cap and before a deadline further out is delivered again. A message
-that names no deadline keeps the window. `semantic-key` dedup keeps the window whatever the deadline, since held
-to the deadline it would drop new messages that share the key. Memory, IndexedDB and the WS server's PostgreSQL
+that names no deadline keeps the window. Memory, IndexedDB and the WS server's PostgreSQL
 store write the row through the one mutation.
 
-A copy is also `duplicate` while the message-owner row of its id and sender lives, whatever dedup key it names: another
-`semanticKey`, `msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
+A copy is also `duplicate` while the message-owner row of its id and sender lives, whatever dedup key it names:
+`msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
 ([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29 and 2026-12-02, S7). So
 a dedup window shorter than the owner row no longer readmits the same id and sender: the windows above decide only how
-long a copy under the same key with another id, or from another sender, is dropped. The owner row lives
+long the dedup row itself is kept. The owner row lives
 `msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane. There the sweep reclaims
 an unreceipted message's owner row early, so the admission also writes a live-id marker of its id and sender
 ([`al-inbound-live-id-marker.ts`](./lane/al-inbound-live-id-marker.ts), ruled 2026-12-02, "Keep a small id marker"): a
@@ -690,6 +689,8 @@ message is answered from it
   [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
   readiness already.
 
+A receipt is given only for a message this peer took in (D1390).
+
 A copy on the other carrier than the message's first admission is answered as
 well, whatever next hops it names: a sender that hands a message from RTC to
 WS (D56) admits the same envelope there, and this peer's first ACK went out
@@ -1014,6 +1015,12 @@ is the message's own TTL, or `bufferedMessageTtlMs` (the repository TTL of 60 mi
 Until the sweep runs, every admission on that ordered track, which reads every buffered slot of the track, stalls on
 `ALAdmissionCorruptionError`; other tracks and every other row are untouched. Memory pairs start empty after a reload or
 a restart, so they hold no such row. Nothing is migrated.
+
+**The dedup-key window.** The effective policy's `semanticKey` option is gone (D1388). An older build wrote it into
+the plan of every buffered slot, as the default key, asked or not. `decodeALInboundPlan` therefore still reads the
+option in a stored plan and ignores it, so an update stalls no track. Remove `FORMER_DEDUP_OPTIONS` once no such build
+runs and the rows it wrote are gone, each at its message's deadline or after 60 minutes when it names none. An envelope that asks the removed mode or names the option is refused `malformed`.
+Nothing is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
 
 **The envelope-version window.** PostgreSQL rows carry no schema identity, so the roster-fence bump
 (D147) made older browser schemas incompatible, which current opening refuses without resetting them.

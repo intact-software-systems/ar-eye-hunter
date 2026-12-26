@@ -1993,3 +1993,8 @@ and it has no status list.
   the scene once instead of walking a kept list at each frame, which removes
   the checks in `arena-peer-view.ts` and `arena-scene-step.ts`. About 75 lines
   without the last step, an estimate.
+- After the release with D1388, once no older build runs and the rows it wrote
+  are gone (a day at the default lifetimes): remove the read of the old dedup
+  field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
+  parameter of `assertPersistedALQos`, its test, and the exception in
+  `docs/rallar-alm-upgrade-rule.md`.

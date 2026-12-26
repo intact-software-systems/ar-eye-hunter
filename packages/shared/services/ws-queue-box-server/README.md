@@ -597,7 +597,7 @@ They hold:
   deadline ahead of the admission's clock the sender gate admitted, for a data
   message and for an exempt signal. A deadline past its horizon raises no peak:
   it is refused under `deadlineHorizon`.
-- `longestKeys`: the longest message id, ordering key, semantic key,
+- `longestKeys`: the longest message id, ordering key,
   supersedence key and replaced message id, in characters, on every message
   that is no control and reached the sender gate, whether or not it is
   refused.

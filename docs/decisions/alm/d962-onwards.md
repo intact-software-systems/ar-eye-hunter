@@ -17532,7 +17532,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1382
 
 - Date: 2026-12-26
-- Status: In force
+- Status: Superseded by D1388
 - Question, put by the orchestrating session: "What should a receipt say when the message was dropped as a repeat: A or B?"
   It concerns `qos.dedup: 'semantic-key'`: a recipient that has a message drops a later one with the same key and another
   id, and answers `delivered` for it.
@@ -17916,3 +17916,65 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/grumpy-town/src/match/agreement/recovery-policy.ts`, `packages/tests/grumpy-town/host-stops-waiting.test.ts`,
   `tests/playwright/grumpy-town/host-page-reload.spec.ts`, which joins the required files of the `grumpy-town` game lane.
 - Source: the maintainer's answer of 2026-12-26, relayed word for word by the coordinating session.
+
+### D1388
+
+- Date: 2026-12-26
+- Status: In force
+- Replaces: D1382, which kept and documented the mode.
+- First question to the maintainer, by the orchestrating session: "Should the duplicate filter with an own key be removed
+  for 1.0?" Options, in short: A, remove it (recommended); B, repair it; C, keep it and state the limit. Decision: "A.
+  Make a note in limits and link findings in issue". Later the same day: "Review removal, intelligence in filter
+  instead?", so removal, repair and a filter at the hand-over to the application were built and compared (#1311).
+- Second question, with that comparison: "Should 1.0 ship without the filter by an own key?"
+- Options: A "Ship 1.0 without the filter (my recommendation). It can be added later without changing any messages or
+  stored data. The other way round is harder: removing a public function after 1.0 breaks other people's apps. The design
+  and measurements are kept in issue #1311". B "Build the smarter filter for 1.0. That makes sense if you're planning an
+  app that needs it. It would still need to be built properly, tested and reviewed."
+- Decision: "Yes", so A.
+- Reason: less code; no application uses the mode, and one that needs it puts its own id into the message.
+- Consequence: the value `semantic-key`, the option `semanticKey` and the capacity count `semanticKey` are gone. A page's
+  own send that asks it fails with `invalid-qos`; the server and a receiving page refuse the message as `malformed`.
+- Exception to the [upgrade rule](../../rallar-alm-upgrade-rule.md#the-rule): every ordered message an older build stored
+  to wait for an earlier one carries the default key, used or not. The maintainer was told that nothing stalls if the new
+  build can still read that field, so a stored plan may still name it; it is ignored. Messages may not. It can go once no
+  build from before D1388 runs and the rows it wrote are gone, each at its message's deadline or after 60 minutes when it
+  names none (`plans/backlog.md`). No row is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
+- Measured, one run each, with a row written by the build before this one: a page's stores with a faked clock refused 0 of
+  29 later messages of the stream, a server's with PostgreSQL and a message lifetime of 20 s 0 of 26, and both delivered
+  the stored one. Without the exception the first refused 24 in 120 s and the second 10 in about 30 s. A page stores a
+  waiting message only when its send asks `local-inbox`.
+- Code and tests: `packages/shared/al-contracts/al-policy.ts`, `packages/shared/al-contracts/normalize-al-qos-policy.ts`,
+  `packages/shared/al-contracts/al-message-persistence/assert-persisted-al-qos.ts`,
+  `packages/shared/alm/inbound/decode-al-inbound-plan.ts`,
+  `packages/tests/shared-web/messages/browser-rallar-message-sender.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ingress.test.ts`,
+  `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1390
+
+- Date: 2026-12-26
+- Status: In force
+- Question to the maintainer, by the orchestrating session: is a correction to receipts made before 1.0 or after it? The
+  full text of the question was put to the maintainer in chat.
+- Decision: "Repair it for 1.0". Approved by the maintainer on 26 December.
+- Rule: a receipt is given only for a message this recipient took in. The recipient checks its own record of that before
+  it confirms a repeated copy.
+- Consequence: no stored row, message or default changes, and nothing is written that was not written before. Until the
+  message's deadline the record lives as long as the row that makes a copy a duplicate, and a later copy draws no
+  receipt.
+- Second read: a recipient that finds the dedup row but no owner row reads the owner row again. One commit writes both,
+  and the memory and PostgreSQL stores do not read from one snapshot, so a copy can be taken in between the two reads.
+- Measured: the build before and this one gave the same answers in 3,584 repeats of one message at times around its
+  deadline and its dedup window, in 192 flows (resent, held for a missing number, overtaken by a newer value, over both
+  carriers in either order, after a page load; memory, IndexedDB and PostgreSQL), in 64 flows on PostgreSQL rows the
+  build before wrote, in 96 with two tabs of one session, in 48 with a message kept until its room could be judged, and
+  in 704 with a second copy arriving while the first is taken in.
+- Code and tests: `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
+  `packages/shared/alm/inbound/al-inbound-admission-store.ts`,
+  `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
+  `packages/tests/shared/alm/inbound/al-inbound-cross-carrier-duplicate.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
