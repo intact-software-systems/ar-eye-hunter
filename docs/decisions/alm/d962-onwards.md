@@ -16285,7 +16285,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1355
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1373 (eight messages a task instead of one)
 - Other entries: D1326 (the messages that wait for their room), whose bounds stay as they are
 - Question: when a room's state or layout reaches a page late, how are the messages that waited for it judged? D1326 let
   them all in at once, and the page neither drew nor took input until the last of them was judged.
@@ -16313,7 +16313,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-web/browser/state-read/`, `web-rtc-rx-streamer-service.ts`; `rtc-room-frame-waits.test.ts`,
   `rtc-frame-between-layouts.test.ts`, `web-rtc-rx-streamer-admission.test.ts`.
 - Database writes outside AppInbox: none.
-- What it leaves, ruled by the maintainer, 2026-12-26, asked by the session of #1309 on a question card: "On a slow device, a busy room can make a player's page fall many seconds behind. Should that stay a stated limit for 1.0?" The card gave the figures of the limits page, 14 to 17 s behind after 6 s at a quarter of a desktop's speed, and said that no real phone and no real match was checked. The options were "Yes, state it as a limit (Recommended)", "Measure on real devices first" and "Repair it before 1.0". Answer: "Yes, state it as a limit (Recommended)".
+- What it leaves, ruled by the maintainer, 2026-12-26, asked by the session of #1309 on a question card: "On a slow device, a busy room can make a player's page fall many seconds behind. Should that stay a stated limit for 1.0?" The card gave the figures of the limits page, 14 to 17 s behind after 6 s at a quarter of a desktop's speed, and said that no real phone and no real match was checked. The options were "Yes, state it as a limit (Recommended)", "Measure on real devices first" and "Repair it before 1.0". Answer: "Yes, state it as a limit (Recommended)". D1373 repaired part of it later that day; the limits page gives its figures, and the ruling covers what is left.
 - Source: decided by the orchestrating session under the maintainer's delegation; #1385.
 
 ### D1316
@@ -17920,6 +17920,80 @@ Card G, a dead tab's message, asked on its own after the six:
   `compute-al-inbound-admission.ts` beside it;
   `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
   `packages/tests/shared/multicast/rtc-held-copy-receipt.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-26.
+
+### D1373
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: amends D1355; the bounds of D1326 stay as they are
+- Question, from the orchestrating session's order: after a page's room state arrives late, the messages that waited and
+  those that arrive meanwhile should reach the game in order, and the queue should empty. With one message in each
+  browser task (D1355) a page that gets messages about as fast as it judges them never caught up. What replaces that
+  rule?
+- Options, in the order: a number of messages in each task, or a time for judging in each task.
+- Decision, taken by the orchestrating session under delegation, to repair it before 1.0; the number and the second part
+  follow from the measurements below. Two parts:
+  - One task judges at most eight messages. It judges either messages that waited for the room or messages that queued at
+    their arrival, never both, because the former go on later within the task.
+  - A copy that its neighbour sent before is dropped while the earlier one still waits. The earlier one answers for both.
+    Before the room's state is there the second copy is refused with a NACK as before; while the messages are let in it
+    gets no answer, and the sender's receipt schedule sends again if nothing answers the first.
+- Reason for the number: one in a task was too slow, and without a limit the page stood still for up to 0.7 s.
+- Reason for the second part: 60 to 75 % of what arrived at the director's page while the queue stood were repeats. Answers were
+  late, so neighbours sent again, which made the queue longer.
+- Measured in Chromium with the built AR Eye Hunter client, matches of 60 s with 6 players who reload in turn, on a
+  4-core machine that was nearly full (3.3 to 3.9 cores). `main` at 3e36a152a against this change, five pairs, the page
+  with the highest value:
+
+  | Pair | Longest wait in the queue, s | Longest queue, s | Messages over 1 s late | Longest gap between two frames in the queue, ms |
+  | ---- | ---------------------------- | ---------------- | ---------------------- | ----------------------------------------------- |
+  | 1    | 26.6 / 3.7                   | 50.0 / 45.4      | 3,377 / 1,880          | 326 / 448                                       |
+  | 2    | 21.1 / 1.9                   | 43.6 / 14.9      | 2,453 / 441            | 282 / 338                                       |
+  | 3    | 0.9 / 2.7                    | 7.3 / 3.0        | 0 / 34                 | 174 / 202                                       |
+  | 4    | 17.0 / 3.6                   | 30.9 / 10.9      | 1,538 / 402            | 252 / 276                                       |
+  | 5    | 15.6 / 4.7                   | 34.2 / 16.0      | 1,696 / 783            | 224 / 296                                       |
+
+  Matches with the same seed differ, so a pair shows a direction and not a size. Messages that waited for the room and
+  expired there: 1 on `main`, 2 here. Messages that queued at their arrival and expired: 1,157 on `main`, 358 here. One
+  pair with 4 players: at most 0.5 s of queue in both.
+- How long the unchanged bounds last in a full match of 16 players who all fire: 128 copies of a room 0.4 s with the
+  trigger held and 0.7 s at three clicks a second, on a median page. Calculated with the repository's own layout planner
+  from the rates of a measured match of four; a match of 16 was not measured.
+- Price: while the queue stands the page draws less often. The median gap between two frames of the director's page was
+  50 to 52 ms on `main` and 86 to 156 ms here, for a shorter time. A slow device was not measured: a trial at a quarter
+  of the speed gave no usable comparison.
+- What stays: a page that gets more than it can judge is still late, and the queue has no bound (`docs/rallar-alm-limits.md`).
+- What dropping a copy costs: a copy sent again to have the relay pass it to a child it would skip (D1126) does so only at
+  the next attempt when the first copy still waits; and when a connection is replaced while the first copy is in turn and
+  the room loses its layout again before that turn, both are gone unless the sender sends again. Read in the code, not
+  seen in a run.
+- When two rooms' messages alternate in the queue, the rule against mixing brings back one message a task for that
+  stretch.
+- Tried and rejected:
+  - 8 ms of judging in each task: no gain here either (4 players, 3 s held: all in after 1.1 and 1.4 s, one a task 1.6 and
+    1.2 s);
+  - a part of the queue in each task, a quarter plus one: about as fast (one match 8.5 s of queue, another 39.2 s), but a
+    task grows with the queue, so a slow page would stand still longer;
+  - one message a task with repeats dropped: the queue stood for 51 s, up to 13.9 s late;
+  - all at once with repeats dropped: 6.1 and 1.1 s of queue, with standstills up to 0.7 s.
+- Checked, not repaired: when the room names yet another layout while an author's own messages are let in again, a page
+  can show ordered messages and never pass them on, a limit D1354 states (D1374). In a test with 48 messages at once, two rounds
+  of 48 runs each: 28 runs and 251 messages, then 5 runs and 176 on `main`; 17 runs and 224 messages, then 2 runs and 47
+  here. In the second round every such message was admitted and then judged a duplicate, so its queued forward found no
+  layout. Without the second change none was lost. The queue does not cause it.
+- Weak point: messages of one stream that are let in together keep their order only when the browser ends WebCrypto calls
+  in the order they were made. Counted in Chromium (0 of 7,800 out of order), not in Firefox or Safari. With the check of
+  the first of two messages forced to end last, `main` and this change do the same: an ordered stream reaches the app in
+  order, nothing is lost and no receipt leaves before the app has the message; a latest-wins track skips the older
+  value; messages without an order arrive swapped. An ordered stream the page first hears in its middle waits about 7 to
+  11 s for the numbers before it, and then both messages arrive.
+- Code and tests: `packages/shared-web/browser/state-read/rtc-room-frame-waits.ts`; `rtc-room-frame-waits.test.ts`,
+  `rtc-frame-between-layouts.test.ts` and `rtc-frame-checks-out-of-order.test.ts` in
+  `packages/tests/shared-web/state-read/`. The page fixture
+  (`connected-rtc-page-fixture.ts`) ends WebCrypto calls in the order they were made, as Chromium does (0 of 7,800 out of
+  order; Node 2,330 of 7,800).
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-26.
 
