@@ -524,10 +524,11 @@ for path; do /usr/bin/readlink -- "\${path}" || exit 1; done
 exit 0`
         );
 
-        await host.rollOut(GOOD_RUN);
+        const { stderr } = await host.rollOut(GOOD_RUN);
 
         expect(existsSync(path.join(second, 'node_modules/installed'))).toBe(true);
         expect(existsSync(third)).toBe(false);
+        expect(stderr).not.toContain('does not show the folder');
     });
 
     it.for([

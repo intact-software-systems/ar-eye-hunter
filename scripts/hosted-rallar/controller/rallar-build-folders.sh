@@ -37,7 +37,7 @@ create_rallar_build_dir() {
 }
 
 # Whether a unit file names the text in any line, or a process works in a folder whose path has it. Units that cannot
-# be read count as in use, and so does a process that lives and does not show its folder: root sees every one.
+# be read count as in use, and so does a process that lives and does not show its folder: root normally sees each.
 is_rallar_folder_in_use() {
 	local folder_text="$1" unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}" grep_status=0 process_dir work_dir is_any_shown=0
 	grep -rqF -- "${folder_text}" "${unit_dir}" || grep_status=$?
