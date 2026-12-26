@@ -16036,7 +16036,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - A frame whose first store write fails three times while the layout is missing is shown later from its stored row, and
     is not passed on if the layout is still missing then. Nobody is told: the page's diagnostics say only that the frame
     was stored for later (`pending-admission`). With a receipt from all recipients the author sends it again to those who
-    did not confirm it; without one it is lost. Found by reading.
+    did not confirm it; without one it is lost. Found by reading, measured in D1374.
   - When a stored frame comes again after it was passed on, and no neighbour's link is open, the page takes it for never
     passed on. The store answers that it was, so nothing is sent twice; only the diagnostic is wrong.
 - Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
@@ -17393,6 +17393,35 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/alm/inbound/al-inbound-dedup-retention.test.ts`.
 - Database writes outside AppInbox: none.
 
+### D1374
+
+- Date: 2026-12-26
+- Status: In force
+- Question, from the orchestrating session's order: a page that shows a room message over RTC while its layout is missing
+  passes it on later. When the room changes again just as it does, the message is not passed on. Is a sender told an
+  untrue success, and is a repair needed before 1.0?
+- Options: try the forward again, or correct the stated limits.
+- Decision, taken by the orchestrating session under delegation: correct the text, no repair. A confirmed `receiver`
+  receipt stayed true in every run.
+- Measured on `main` at 49e9fd65e in simulation, with the real author, page and next page, one run for each case; the
+  missing layout came 150 ms after the messages, each with a lifetime of 30 s:
+  - The second change forced exactly at the forward, ordered and unordered. `receiver`: the author sends again, the next
+    page has the message after about 2 s and only then is it confirmed. `subtree`: the same after 0.4 s. `hop`:
+    confirmed, and the next page never gets it; that receipt states only the author's neighbours. `none`: lost, and
+    nobody is told.
+  - Batches of 1 to 48 `receiver` messages at once while the layout is missing, no second change: 188 of 188 arrived,
+    none confirmed before the next page had it. The slowest took 3.9 s (48 ordered; 196 copies sent for 48 messages).
+- Measured on the page alone, without an author who sends again: messages one after another and a second change at 12
+  different moments: 1 of 6,912 not passed on. 48 ordered messages at once without a receipt: 33 of 576 not passed on
+  when the second change came over WS, none with the two other kinds of change or with no change.
+- In real rooms: not measured yet.
+- Not run: a layout that stays away longer than the receipt, an author who leaves meanwhile, a page reload with many
+  messages arriving.
+- No caller in `apps` or `packages` asks for `hop` or `subtree`, tests aside.
+- Code and tests: no code changed; the measuring tests are not kept.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-26; D1354 states the limit first.
+
 ### D1372
 
 - Date: 2026-12-26
@@ -17456,7 +17485,11 @@ Card G, a dead tab's message, asked on its own after the six:
   - C: "Look into another number first."
 - Decision: "A".
 - Row 4 was put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
-  send 0.3 to 1.7 s after that. The limits page states this apart, as not ruled.
+  send 0.3 to 1.7 s after that. The limits page states this apart, as not ruled. One run before D1372 (689cefd02) had 2
+  such sends of 241, so it is not an effect of that repair. With `subtree` 59 of 1,920 read `failed`; in 2 every player
+  had the send already, in 25 the last one got it up to 2.0 s later.
+- Row 3 was put too favourably: after a reload the page's application has no handle, so it is not told. The page's
+  diagnostics state the end. The limits page says so.
 - Measured for 1, on 2026-12-26: 15 browser pages on one machine in a tree, RTC alone, one best-effort send a second from
   every page with a life of 5 s, a join or leave every 2.5 s on average, about 182 s a run, ten runs a row:
 
@@ -17466,8 +17499,13 @@ Card G, a dead tab's message, asked on its own after the six:
   | 21 to 30, alternating | 590dd705a | 6,982 of 256,926 | 2.72 % |
   | 21 to 30, alternating | 042afdeac | 7,990 of 262,183 | 3.05 % |
 
-  The two builds do not differ measurably (-0.34 points, 95 % interval -1.06 to +0.39). The logs are not kept in the
-  repository.
+  The two builds do not differ measurably (-0.34 points as the mean over the pairs of runs, 95 % interval -1.06 to
+  +0.39). Single runs gave 1.6 to 4.9 %. Half of the leaves were a closed tab: after 26 of 175 closed tabs, in the first
+  row's runs, some player heard nothing from some other for more than 2.5 s, 5.1 s at most. A send counts when its player
+  was in the room and stayed 5 s more. The logs are not kept in the repository.
+- Measured for 2, on `main` of 26 December 2026, morning: 10 browser runs with 3 pages, before the connection 100 to
+  400 ms of delay each way, 5 % loss and stalls of 1 to 5 s. All 60 link ends opened, median 4.1 s, slowest 11.0 s, 5
+  later than 8 s, in 3 of the runs. No receipted send was made.
 - Measured for 4 and 5: 8 browser runs at 49e9fd65e with one line added that only reports, 15 pages over RTC, 154 joins,
   leaves or closed pages and 268 layout changes, four senders with a `receiver` or a `subtree` send every second in turn.
   `receiver`: 1,839 confirmed, 1 falsely. `subtree`: 1,861 confirmed, 66 falsely; in 61 the player had no place in the
@@ -17475,6 +17513,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Tried for a page that changes its place, not taken: sending again to pages that moved. In 1,374 simulated `subtree`
   sends it took false confirmations from 7 to 2, but 16 sends that every page had then ended `receipt-exhausted`.
 - Not seen on this code: a send confirmed with only the connection of an earlier layout open, 0 of 105 simulated.
+  D1359 had seen it for 1 of 14 `subtree` sends in browsers, on an earlier build.
 - Code and tests: none; `docs/rallar-alm-limits.md`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
