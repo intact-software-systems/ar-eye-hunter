@@ -109,7 +109,7 @@
       "connection": "api",
       "request": {
         "method": "POST",
-        "path": "/api/auth/register/requests/bb-register-bob-003-{runId}",
+        "path": "/api/auth/register/requests/bb-register-bob-003-{runId}-state-quota",
         "body": {
           "username": "statequota-bob-{runId}",
           "password": "{clientPassword}",
@@ -129,7 +129,7 @@
       "connection": "api",
       "request": {
         "method": "POST",
-        "path": "/api/auth/login/requests/bb-login-bob-004-{runId}",
+        "path": "/api/auth/login/requests/bb-login-bob-004-{runId}-state-quota",
         "body": {
           "username": "statequota-bob-{runId}",
           "password": "{clientPassword}"
