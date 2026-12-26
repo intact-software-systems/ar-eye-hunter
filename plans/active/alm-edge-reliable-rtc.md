@@ -692,7 +692,8 @@ its evidence first, and the maintainer's word before it ships.
 
 1. It misses no pair, gives no application a message twice and tells no wrong outcome, on every network and size where today manages that.
 2. Its 99th percentile and slowest delivery are better than today's, beyond the range that chance explains, on the good and the mobile-like network, and no worse on the poor one.
-3. Its busiest page (frames, bytes, and CPU where measured) and the server's traffic are no worse than today's.
+3. Its busiest page (frames, bytes, and CPU where measured) and the server's traffic are at most a quarter above today's, and any extra only where mark 2 is met. Agreed by the maintainer on 2026-12-26: "Up to a quarter more".
+   It read "no worse than today's" before, which almost nothing could meet. Proposed and not agreed: where today's figure is near zero, a fixed allowance of half a server copy a message.
 4. It is chosen over the whole range. If different ways win at different sizes, that is reported as it is, with the cost of keeping two.
 5. **When two ways are close, the simpler one wins.** Close means that chance could explain the difference in marks 2 and 3. A more complex way has to show a gain beyond that.
 6. "Undecided" stays a possible answer, and so does "none is good enough at 200".
