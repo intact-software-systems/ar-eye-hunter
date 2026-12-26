@@ -1,16 +1,20 @@
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from '@playwright/test';
-import { build } from 'esbuild';
 import { once } from 'node:events';
 import { writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { cpus } from 'node:os';
-import { join, resolve } from 'node:path';
 
 import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { runClosedLink, type ClosedLinkPlan, type ClosedLinkRecord } from '../closed-link/run-closed-link.ts';
+import {
+    runClosedLink,
+    type ClosedLinkPage,
+    type ClosedLinkPlan,
+    type ClosedLinkRecord
+} from '../closed-link/run-closed-link.ts';
+import { UdpLinkCut } from '../closed-link/udp-link-cut.ts';
 import {
     EDGE_TRIAL_GLOBAL,
     EDGE_TRIAL_PAGE_PORT,
@@ -20,9 +24,9 @@ import {
 import { startEdgeTrialApiServer } from './edge-trial-api-server.ts';
 import { EdgeTrialNetwork } from './edge-trial-network.ts';
 import { evaluateTrialPage } from './evaluate-trial-page.ts';
+import { runEdgeTrialChurn } from './run-edge-trial-churn.ts';
 import type { EdgeTrialNetworkEvidence } from './to-edge-trial-network-evidence.ts';
 
-const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_ORIGIN = `http://localhost:${EDGE_TRIAL_PAGE_PORT}`;
 const ROOM_READY_TIMEOUT_MS = 60_000;
 /** Longer than a room takes to end its sends, leave and be read after the drain, so the network stays bad to the end. */
@@ -105,21 +109,6 @@ interface OpenParticipant {
     readonly taskMsAtStart: number;
     readonly consoleErrors: readonly string[];
     readonly contactedHosts: ReadonlySet<string>;
-}
-
-export async function bundleEdgeTrialPage(): Promise<string> {
-    const result = await build({
-        absWorkingDir: REPOSITORY_ROOT,
-        entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
-        tsconfig: join(REPOSITORY_ROOT, 'tsconfig.json'),
-        bundle: true,
-        format: 'esm',
-        platform: 'browser',
-        target: 'es2022',
-        write: false,
-        logLevel: 'error'
-    });
-    return result.outputFiles[0]!.text;
 }
 
 export async function runEdgeTrial(input: EdgeTrialRunInput, script: string): Promise<EdgeTrialRun> {
@@ -255,8 +244,12 @@ class EdgeTrialRoom {
         return plan && await runClosedLink({
             plan,
             startedAtMs,
-            readPage: (sessionId) => this.readPage(sessionId),
+            nowMs: () => Date.now(),
+            waitUntil: async (atMs) => await delay(atMs - Date.now()),
+            getPage: (sessionId) => toClosedLinkPage(this.readPage(sessionId)),
             readLayout: async () => await evaluateTrialPage(this.present[0]!.page, 'readLayout'),
+            prepareCut: async ({ from, to }) =>
+                new UdpLinkCut(await evaluateTrialPage(this.readPage(from), 'readLinkPorts', to)),
             keepPresent: (sessionIds) => this.keptSessionIds = sessionIds
         });
     }
@@ -277,20 +270,20 @@ class EdgeTrialRoom {
     }
 
     private async churnUntil(endAtMs: number): Promise<void> {
-        let leaves = true;
-        while (this.input.churnEveryMs > 0 && Date.now() + this.input.churnEveryMs < endAtMs) {
-            const nextAtMs = Date.now() + this.input.churnEveryMs;
-            await (leaves ? this.leave() : this.joinRunningRoom());
-            leaves = !leaves;
-            await delay(nextAtMs - Date.now());
-        }
-        await delay(endAtMs - Date.now());
+        await runEdgeTrialChurn({
+            churnEveryMs: this.input.churnEveryMs,
+            endAtMs,
+            random: this.random,
+            nowMs: Date.now,
+            waitUntil: async (atMs) => await delay(atMs - Date.now()),
+            // Any but the first, whose player owns the room.
+            getLeavers: () => this.present.slice(1).filter(({ sessionId }) => !this.keptSessionIds.includes(sessionId)),
+            leave: async (participant) => await this.leave(participant),
+            join: async () => await this.joinRunningRoom()
+        });
     }
 
-    /** Closes a random tab but the first, whose player owns the room. */
-    private async leave(): Promise<void> {
-        const leavers = this.present.slice(1).filter(({ sessionId }) => !this.keptSessionIds.includes(sessionId));
-        const participant = leavers[Math.floor(this.random() * leavers.length)]!;
+    private async leave(participant: OpenParticipant): Promise<void> {
         this.present = this.present.filter((stayer) => stayer !== participant);
         const leftAtMs = Date.now();
         this.ended.push(
@@ -397,6 +390,16 @@ class EdgeTrialRoom {
             await delay(250);
         }
     }
+}
+
+function toClosedLinkPage(page: Page): ClosedLinkPage {
+    return {
+        holdLink: async (peerId) => await evaluateTrialPage(page, 'holdLink', peerId),
+        disconnectLink: async (peerId) => await evaluateTrialPage(page, 'disconnectLink', peerId),
+        releaseLink: async (peerId) => await evaluateTrialPage(page, 'releaseLink', peerId),
+        startProbe: async (input) => await evaluateTrialPage(page, 'startProbe', input),
+        stopProbe: async () => await evaluateTrialPage(page, 'stopProbe')
+    };
 }
 
 function readHostCpuTimes(): { readonly busy: number; readonly total: number; } {

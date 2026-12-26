@@ -114,7 +114,8 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
             return createTodaySend(input.roomId, 'rtc');
         case 'today-fallback':
             return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
-        default:
+        case 'ends-only':
+        case 'ends-and-cache':
             return createEdgeSend(input);
     }
 }
