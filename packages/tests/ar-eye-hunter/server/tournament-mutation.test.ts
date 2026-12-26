@@ -2,9 +2,10 @@ import { EMPTY_INPUT } from '@ar-eye-hunter/arena-player-state.ts';
 import { decodeArenaTournamentSnapshot } from '@ar-eye-hunter/arena-tournament-snapshot.ts';
 import { ARENA_TOURNAMENT_FINISH_TOPIC, installArenaTournamentClock } from '@ar-eye-hunter/server/arena-tournament-deadline.ts';
 import { registerArenaTournamentInbox } from '@ar-eye-hunter/server/arena-tournament-inbox.ts';
-import { ArenaTournamentMutation } from '@ar-eye-hunter/server/arena-tournament-mutation.ts';
+import { ArenaTournamentMutation, decodeArenaTournamentCommand } from '@ar-eye-hunter/server/arena-tournament-mutation.ts';
 import { ArenaTournamentPublication, installArenaTournamentFinishPublication } from '@ar-eye-hunter/server/arena-tournament-publication.ts';
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
+import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { SESSIONS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
@@ -18,7 +19,7 @@ import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { describe, expect, it } from 'vitest';
-import { createSqlServerAppInbox } from '../../shared-server/rallar-server/create-test-server-app-inbox.ts';
+import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../shared-server/rallar-server/create-test-server-app-inbox.ts';
 import { createAppInboxTestResilience } from '../../shared-server/rallar-system/app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import {
     commitMutation,
@@ -334,6 +335,63 @@ describe('AR Eye tournament mutation authority', () => {
             await game.storage.close();
         }
     });
+
+    it.each([['applied', 2], ['refused', 1]] as const)(
+        'advances the match at its tick beside an input of the same id that was %s',
+        async (status, sequence) => {
+            const game = await createArenaTournamentSqlFixture();
+            try {
+                const { runtime, operation } = startArenaInbox(game);
+                const first = await connectOwner(game);
+                await drainArenaInbox(runtime, operation, first);
+                const [clock] = await readArenaClocks(game);
+                game.nowEpochMs = clock.capturedAtEpochMs;
+                const input = { ...first, requestId: clock.requestId, input: { ...first.input, sequence } };
+                const answered = await drainArenaInbox(runtime, operation, input);
+                expect(answered.status).toBe(status);
+                expect(await readArenaClocks(game)).toHaveLength(1);
+
+                await makeArenaClockClaimable(game);
+                await runtime.outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+                await runtime.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+
+                const ticked = await game.service.read(tick('after-tick'), 'arena-test');
+                expect(ticked.state?.simulatedAtEpochMs).toBe(clock.capturedAtEpochMs);
+                expect(await readArenaClocks(game)).toHaveLength(2);
+                expect(await drainArenaInbox(runtime, operation, input)).toEqual(answered);
+                expect((await drainArenaInbox(runtime, operation, clock)).status).toBe('applied');
+                expect((await game.service.read(tick('after-repeats'), 'arena-test')).save).toEqual(ticked.save);
+                expect(await readArenaClocks(game)).toHaveLength(2);
+            }
+            finally {
+                await game.storage.close();
+            }
+        }
+    );
+
+    it('answers each player\'s input and its repeats by that player\'s own first result', async () => {
+        const game = await createArenaTournamentSqlFixture();
+        try {
+            const { runtime, operation } = startArenaInbox(game);
+            const byOwner = await connectOwner(game);
+            const byAbsentPlayer = {
+                ...byOwner,
+                actor: { principalId: 'bob', sessionId: 'bob-session', issuedAtEpochMs: byOwner.actor.issuedAtEpochMs }
+            };
+
+            const refused = await drainArenaInbox(runtime, operation, byAbsentPlayer);
+            const applied = await drainArenaInbox(runtime, operation, byOwner);
+
+            expect(refused).toMatchObject({ status: 'refused', reason: 'invalid-session' });
+            expect(applied).toMatchObject({ status: 'applied' });
+            expect(await drainArenaInbox(runtime, operation, byAbsentPlayer)).toEqual(refused);
+            expect(await drainArenaInbox(runtime, operation, byOwner)).toEqual(applied);
+        }
+        finally {
+            await game.storage.close();
+        }
+    });
+
     it('does not publish or advance the attempt if the checkpoint outbox write is rolled back', async () => {
         const game = await createArenaTournamentSqlFixture();
         try {
@@ -421,6 +479,45 @@ describe('AR Eye tournament mutation authority', () => {
         }
     }, 30000);
 });
+
+function startArenaInbox(game: ArenaTournamentSqlFixture) {
+    const runtime = createSqlServerAppInbox({ database: game.storage.sql, nowEpochMs: () => game.nowEpochMs });
+    const operation = registerArenaTournamentInbox({
+        appInbox: runtime.inbox,
+        mutations: game.service,
+        onCheckpointCommitted: () => {},
+        nowEpochMs: () => game.nowEpochMs
+    });
+    installArenaTournamentClock({ outbox: runtime.outbox, operation, nowEpochMs: () => game.nowEpochMs });
+    runtime.inbox.start();
+    return { runtime, operation };
+}
+
+async function drainArenaInbox(
+    runtime: SqlServerAppInboxTestRuntime,
+    operation: RallarServerAppInbox.Operation<ArenaTournamentMutation.Command, ArenaTournamentMutation.Result>,
+    command: ArenaTournamentMutation.Command
+): Promise<ArenaTournamentMutation.Result> {
+    const admitted = await operation.enqueue({ command, traceId: 'arena-request' });
+    expect(admitted.left).toBeUndefined();
+    await runtime.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+    const result = await admitted.right!.wait();
+    expect(result.left).toBeUndefined();
+    return result.right!;
+}
+
+async function readArenaClocks(game: ArenaTournamentSqlFixture): Promise<readonly ArenaTournamentMutation.Command[]> {
+    const rows = await game.storage.sql<readonly { resource: string; }[]>`
+        select ri_resource as resource from resource_inbox where ri_topic_id = 'app:ar-eye:tournament-clock' order by ri_row_id
+    `;
+    return rows.map((row) => decodeArenaTournamentCommand(JSON.parse(JSON.parse(row.resource).payload.resource)));
+}
+
+/** Queue claims use PostgreSQL time, so only the logically due clock rows are made claimable. */
+async function makeArenaClockClaimable(game: ArenaTournamentSqlFixture): Promise<void> {
+    await game.storage.sql`update resource_inbox set next_ts = now() at time zone 'UTC'
+        where ri_topic_id = 'app:ar-eye:tournament-clock' and next_ts <= ${new Date(game.nowEpochMs).toISOString()}::timestamp`;
+}
 
 async function waitForBlockedHydration(sql: PSqlSql, pid: number): Promise<void> {
     const deadline = Date.now() + 10000;

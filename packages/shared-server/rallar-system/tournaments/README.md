@@ -6,6 +6,12 @@ The service captures storage and issued-session authority, computes with
 and commits bracket, private attempts, room admissions and outbox together.
 `TournamentRepository` owns the bracket CAS and attempt persistence.
 
+Players and the server's own clock send commands to this inbox, and to the Relic
+expedition and AR Eye arena inboxes. A player's row is keyed by that player and
+the request id, the clock's row by the clock's id, both in the match's context
+([TN2](../../../../docs/decisions/tournaments/tn2.md#tn2)). Each sender's repeat
+reads its own first answer.
+
 Native games publish immutable results through `tournament-result.ts` and
 `tournament-result-repository.ts`. Durable signals in `tournament-signals.ts`
 feed reconciliation back through the same mutation service. A result or deadline
