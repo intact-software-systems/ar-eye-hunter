@@ -83,17 +83,37 @@ describe('Rallar match protocol admission', () => {
         }
     });
 
+    it('accepts a state shown by a present player, also of a match this page does not know', () => {
+        const action = { kind: 'show', digest: 'a'.repeat(64), snapshot: '{}', checkpointEpoch: 2, proposalSequence: 10 };
+        const shown = decodeTownMatchFrame(JSON.stringify({ ...frame, matchId: 'missed', action })).right!;
+        expect(shown.action).toEqual(action);
+        expect(validateTownMatchFrame(shown, reception)).toEqual([]);
+        expect(validateTownMatchFrame(shown, { ...reception, matchId: undefined })).toEqual([]);
+        expect(validateTownMatchFrame(shown, { ...reception, senderId: 'outsider' })).not.toEqual([]);
+        expect(validateTownMatchFrame({ ...shown, epoch: 2 }, reception)).not.toEqual([]);
+        for (
+            const invalid of [{ ...action, digest: 'x' }, { ...action, snapshot: 'x'.repeat(196_609) }, { ...action, checkpointEpoch: 0 }, {
+                ...action,
+                proposalSequence: Number.MAX_SAFE_INTEGER - 1
+            }]
+        ) {
+            expect(decodeTownMatchFrame(JSON.stringify({ ...frame, action: invalid })).left).toBeDefined();
+        }
+    });
+
     it('rejects the previous movement build with reload guidance only for an authorized peer', () => {
         const older = decodeTownMatchFrame(JSON.stringify({ ...frame, build: 'grumpy-town-v6' })).right!;
         expect(older).toBeDefined();
         expect(validateTownMatchFrame(older, reception)).toEqual([
             'Players are using different game versions. Reload Grumpy Town on every device to play together.'
         ]);
-        for (const invalid of [
-            { ...reception, senderId: 'outsider' },
-            { ...reception, targetRoomRef: { ...roomRef, groupId: 'other' } },
-            { ...reception, matchId: 'previous-round' }
-        ]) {
+        for (
+            const invalid of [
+                { ...reception, senderId: 'outsider' },
+                { ...reception, targetRoomRef: { ...roomRef, groupId: 'other' } },
+                { ...reception, matchId: 'previous-round' }
+            ]
+        ) {
             const issues = validateTownMatchFrame(older, invalid);
             expect(issues.length).toBeGreaterThan(0);
             expect(issues.join(' ')).not.toContain('Reload');

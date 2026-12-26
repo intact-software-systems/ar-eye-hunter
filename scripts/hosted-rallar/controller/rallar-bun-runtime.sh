@@ -82,7 +82,7 @@ read_rallar_bun_version_at_commit() {
 
 # Refuses a commit that the installed Bun and the units this file writes cannot run: it must carry the lockfile
 # npm ci installs from, each app's Bun entry point without the Deno configuration of pre-Bun source, the
-# configuration check a rollout asks an API or game server's build with, and pin a Bun no newer than this host's.
+# configuration check a rollout asks the build with, and pin a Bun no newer than this host's.
 require_rallar_bun_runnable_commit() {
 	local checkout_dir="$1"
 	local commit="$2"
@@ -102,8 +102,7 @@ require_rallar_bun_runnable_commit() {
 			echo "Refusing ${commit}: ${app_dir} has no src/main.ts for its Bun unit to run." >&2
 			return 1
 		fi
-		if [[ "${app_dir}" != apps/rallar-black-box-control-server ]] &&
-			! git -C "${checkout_dir}" cat-file -e "${commit}:${app_dir}/src/check-configuration.ts" 2>/dev/null; then
+		if ! git -C "${checkout_dir}" cat-file -e "${commit}:${app_dir}/src/check-configuration.ts" 2>/dev/null; then
 			echo "Refusing ${commit}: ${app_dir} has no configuration check. Roll it out with the scripts of its own commit." >&2
 			return 1
 		fi
@@ -181,9 +180,13 @@ EOF
 	done
 }
 
+# States the checkout's build in the unit. Needs rallar-controller-role.sh for that, which the caller loads.
 write_rallar_control_server_unit() {
 	local checkout_dir="$1"
 	local storage_dir="$2"
+	local RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
+
+	read_rallar_checkout_build "${checkout_dir}" || return 1
 
 	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/rallar-black-box-control.service" <<EOF
 [Unit]
@@ -197,6 +200,8 @@ User=rallar
 Group=rallar
 WorkingDirectory=${checkout_dir}/apps/rallar-black-box-control-server
 EnvironmentFile=/etc/rallar/control-server.env
+Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
+Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
 ExecStart=/usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5

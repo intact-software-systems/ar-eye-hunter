@@ -1,13 +1,21 @@
 import { Either } from '@shared/resilience/Either.ts';
 
+import type { TownMatchFrame } from '../match-protocol.ts';
 import type { TownMatchIdentity, TownMatchState } from '../town-match.ts';
 import {
     isLaterCheckpoint,
     sameCheckpoint,
     sameRoster,
-    validateCheckpointProposal,
-    validateCheckpointSuccession
+    validateCheckpointProposal
 } from './checkpoint-policy.ts';
+import { isShownStateAhead } from './is-shown-state-ahead.ts';
+import {
+    computeRetainedProposals,
+    isAcknowledgedByAll,
+    isFromParticipant,
+    isReportedByEveryone
+} from './recovery-policy.ts';
+import { TownAgreementWait } from './town-agreement-wait.ts';
 
 export interface TownMatchAuthority {
     readonly epoch: number;
@@ -43,8 +51,13 @@ export namespace TownMatchCheckpoints {
         readonly retainedProposals: readonly TownCheckpoint[];
         /** This player follows another host and its own newest state may be behind or ahead of that host's. */
         readonly catchingUp: boolean;
-        /** Narrower than catching up: this player's own connection was interrupted, or it was replaced as host. */
+        /**
+         * Narrower than catching up: this player's own connection was interrupted, it was replaced as host, or it
+         * waited in vain for an agreement under the present host.
+         */
         readonly returning: boolean;
+        /** This player agreed with nobody for too long under the present host, and now goes on wherever that host is. */
+        readonly waitedInVain: boolean;
     }
 }
 
@@ -61,6 +74,8 @@ export class TownMatchCheckpoints {
     private recoveryCommitWitness = false;
     private resynchronizing = false;
     private wasAway = false;
+    private readonly wait = new TownAgreementWait();
+    private agreedUnderHost = false;
 
     constructor(authority: TownMatchAuthority, localSessionId: string) {
         this.authority = authority;
@@ -68,11 +83,6 @@ export class TownMatchCheckpoints {
     }
 
     getState(): TownMatchCheckpoints.State {
-        const recoveryMembers = this.authority.members.filter((member) =>
-            this.recoveryCheckpoint?.state.members.some((previous) =>
-                previous.sessionId === member.sessionId && previous.id === member.id
-            )
-        );
         return {
             authority: this.authority,
             pending: this.pending,
@@ -80,11 +90,14 @@ export class TownMatchCheckpoints {
             recoveryRequired: this.recoveryRequired,
             recoveryCheckpoint: this.recoveryCheckpoint,
             retainedProposals: this.retainedProposals,
-            catchingUp: (this.resynchronizing || this.wasAway) && this.localSessionId !== this.authority.sessionId,
-            returning: this.wasAway && this.localSessionId !== this.authority.sessionId,
-            recovered: this.recoveryCommitWitness && recoveryMembers.length >= 2 &&
-                recoveryMembers.some((member) => member.sessionId === this.authority.sessionId) &&
-                recoveryMembers.every((member) => this.recoverySessions.has(member.sessionId))
+            catchingUp: (this.resynchronizing || this.lostTouch) && this.localSessionId !== this.authority.sessionId,
+            waitedInVain: this.wait.inVain,
+            returning: this.lostTouch && this.localSessionId !== this.authority.sessionId,
+            recovered: this.recoveryCommitWitness && isReportedByEveryone({
+                authority: this.authority,
+                checkpoint: this.recoveryCheckpoint,
+                reportedBy: this.recoverySessions
+            })
         };
     }
 
@@ -152,6 +165,10 @@ export class TownMatchCheckpoints {
         // Only a host the others could not reach is replaced, whatever it still confirmed to itself meanwhile.
         this.wasAway ||= this.authority.sessionId === this.localSessionId &&
             authority.sessionId !== this.localSessionId;
+        if (authority.epoch !== this.authority.epoch) {
+            this.wait.restart();
+            this.agreedUnderHost = false;
+        }
         this.authority = authority;
         this.retainPendingProposal();
         this.recoverySessions.clear();
@@ -182,20 +199,13 @@ export class TownMatchCheckpoints {
         const candidate = [this.recoveryCheckpoint, ...this.retainedProposals].find((retained) =>
             sameCheckpoint(retained, checkpoint)
         );
-        if (
-            this.authority.members.length < 2 ||
-            !this.authority.members.some((member) => member.sessionId === senderId) ||
-            !candidate?.state.members.some((member) => member.sessionId === senderId)
-        ) {
+        if (!isFromParticipant(candidate, this.authority, senderId)) {
             return Either.ofLeft('Recovery reports must come from current sessions that held the named checkpoint.');
         }
         if (!sameCheckpoint(this.recoveryCheckpoint, checkpoint)) {
             const previous = this.recoveryCheckpoint;
-            if (
-                !committed ||
-                (previous && !isLaterCheckpoint(candidate, previous)) ||
-                validateCheckpointSuccession({ previous, next: candidate, wasAway: this.wasAway }).length > 0
-            ) {
+            // This player already accepted the proposal, so only its place in time is left to judge.
+            if (!committed || (previous && !isLaterCheckpoint(candidate, previous))) {
                 return Either.ofLeft(
                     'Recovery must name committed state or a locally verified proposal with a commit witness.'
                 );
@@ -210,38 +220,88 @@ export class TownMatchCheckpoints {
         return Either.ofRight(this.getState().recovered);
     }
 
-    private retainPendingProposal(): void {
-        const pending = this.pending?.checkpoint;
-        const latest = this.retainedProposals[0];
-        if (
-            pending &&
-            (!latest || isLaterCheckpoint(pending, latest)) &&
-            validateCheckpointSuccession({ previous: latest, next: pending, wasAway: this.wasAway }).length === 0
-        ) {
-            this.retainedProposals = [pending, ...this.retainedProposals].slice(0, 2);
+    /** A page without an agreement for too long follows the host, so no single page can stop the others for good. */
+    observeWait(now: number): void {
+        const waiting = this.differsFromHost || this.pending !== undefined;
+        this.wait.observe(waiting && this.localSessionId !== this.authority.sessionId, now);
+    }
+
+    /** The page cannot hear the host, so this time does not count. */
+    interruptWait(): void {
+        this.wait.interrupt();
+    }
+
+    observeHostMatch(proposal: Pick<TownMatchFrame, 'epoch' | 'matchId' | 'sequence'>): void {
+        this.wait.observeHostMatch(this.committed, proposal);
+    }
+
+    /**
+     * The confirmed state, while this player and the host do not agree. That the host reported the same state does not
+     * matter: its page can have been loaded again since.
+     */
+    readStateToShowHost(confirmationStalled: boolean): TownCheckpoint | undefined {
+        if (this.authority.sessionId === this.localSessionId || !(this.differsFromHost || confirmationStalled)) {
+            return undefined;
         }
+        return this.recoveryCommitWitness ? this.recoveryCheckpoint : this.committed;
+    }
+
+    /**
+     * As host, goes on from a later state that a player shows; without it the others would refuse this host's. Once
+     * others have agreed under this host, it is not behind and takes nothing.
+     */
+    adoptShownState(checkpoint: TownCheckpoint, senderId: string): boolean {
+        const known = this.recoveryCheckpoint ?? this.committed;
+        const { authority } = this;
+        if (
+            authority.sessionId !== this.localSessionId || this.agreedUnderHost ||
+            !isShownStateAhead({ checkpoint, senderId, authority, known })
+        ) {
+            return false;
+        }
+        this.settleOn(checkpoint);
+        return true;
+    }
+
+    private get differsFromHost(): boolean {
+        return this.recoveryRequired || this.wait.hostInOtherMatch;
+    }
+
+    private get lostTouch(): boolean {
+        return this.wasAway || this.wait.inVain;
+    }
+
+    private retainPendingProposal(): void {
+        this.retainedProposals = computeRetainedProposals(this.retainedProposals, this.pending?.checkpoint);
         this.pending = undefined;
     }
 
     get acknowledgedByAll(): boolean {
-        const pending = this.pending;
-        return !!pending &&
-            this.authority.members.every((member) => pending.acknowledgements.includes(member.sessionId));
+        return isAcknowledgedByAll(this.authority, this.pending);
     }
 
     private commitAcknowledged(): boolean {
         const pending = this.pending;
-        if (!pending?.commitReceived || !this.acknowledgedByAll) {
+        // A host confirms only what everyone acknowledged. A page that waited in vain takes its word for that: the next
+        // proposal can arrive before the others' acknowledgements, time and again.
+        if (!pending?.commitReceived || !(this.wait.inVain || this.acknowledgedByAll)) {
             return false;
         }
-        this.committed = pending.checkpoint;
+        this.settleOn(pending.checkpoint);
+        this.agreedUnderHost ||= pending.checkpoint.state.members.length > 1;
+        return true;
+    }
+
+    private settleOn(checkpoint: TownCheckpoint): void {
+        this.committed = checkpoint;
+        this.pending = undefined;
         this.retainedProposals = [];
+        this.recoverySessions.clear();
         this.recoveryCheckpoint = undefined;
         this.recoveryCommitWitness = false;
         this.recoveryRequired = false;
         this.resynchronizing = false;
         this.wasAway = false;
-        this.pending = undefined;
-        return true;
+        this.wait.restart();
     }
 }

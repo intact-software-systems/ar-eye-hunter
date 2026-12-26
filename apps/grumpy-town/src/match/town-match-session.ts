@@ -258,6 +258,7 @@ export class TownMatchSession {
             }
             const checkpoints = this.round.checkpoints;
             if (!this.connection.getView().available || !checkpoints) {
+                checkpoints?.interruptWait();
                 this.pauseRound(this.dependencies.timers.nowMs());
                 this.changes.publishLatest(undefined);
                 return;

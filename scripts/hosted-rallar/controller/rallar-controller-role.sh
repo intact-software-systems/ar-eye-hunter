@@ -147,8 +147,8 @@ rallar_controller_role_url_origin() {
 }
 
 # Sets RALLAR_BUILD_ID and RALLAR_BUILD_COMMITTED_AT_EPOCH_MS to the build a checkout states: its commit id and
-# that commit's committer time in epoch milliseconds. The API replicas, the game servers and the SPA builds carry the
-# same two values; a caller declares both local. Fails when the checkout's commit cannot be read.
+# that commit's committer time in epoch milliseconds. The API replicas, the game servers, the control server and the
+# SPA builds carry the same two values; a caller declares both local. Fails when the checkout's commit cannot be read.
 read_rallar_checkout_build() {
 	local checkout_dir="$1" committed_at_seconds
 	RALLAR_BUILD_ID="$(git -C "${checkout_dir}" rev-parse HEAD)" || return 1

@@ -188,4 +188,28 @@ describe('inbound dedup retention', () => {
             await expect.poll(() => runtime.delivered).toEqual(['dispatched', 'dispatched']);
         }
     );
+
+    // Ruled 2026-12-26 (D1382): the receipt says the recipient has this message or an earlier one of the same key.
+    it.each<InboundTestStorage>(['memory', 'indexeddb'])(
+        'acknowledges another message of a delivered semantic key as delivered without handing it over, over %s',
+        async (storage) => {
+            const runtime = createRuntime(storage);
+            const toKeyed = (msgId: string): ALMessage => ({
+                ...createRetriedCopy(msgId),
+                qos: { ...createRetriedCopy(msgId).qos, dedup: { algo: 'semantic-key', opts: { semanticKey: 'door-1' } } }
+            });
+
+            await runtime.runtime.ready();
+            await runtime.runtime.admitIncomingMessage(toKeyed('opened'), SOURCE);
+            await expect.poll(() => runtime.delivered).toEqual(['dispatched']);
+            const closed = await runtime.runtime.admitIncomingMessage(toKeyed('closed'), SOURCE);
+
+            await expect.poll(() => readAcks(runtime).map(({ ackedMsgId, status }) => [ackedMsgId, status])).toEqual([
+                ['opened', 'delivered'],
+                ['closed', 'delivered']
+            ]);
+            expect(closed.right).toEqual({ kind: 'duplicate', cause: 'dedup-row' });
+            expect(runtime.delivered).toEqual(['dispatched']);
+        }
+    );
 });

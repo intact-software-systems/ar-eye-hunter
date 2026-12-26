@@ -6,41 +6,15 @@ import {
     TOWN_MATCH_PROTOCOL,
     type TownMatchFrame
 } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
-import type { TownMatchRoom } from '../../../apps/grumpy-town/src/match/town-match-room.ts';
 import { TownMatchRound } from '../../../apps/grumpy-town/src/match/town-match-round.ts';
 import { createTownMatch, type TownMatchState } from '../../../apps/grumpy-town/src/match/town-match.ts';
+import { toHostedRoomView } from './hosted-room-view.ts';
 import { seatDeadlineClock } from './seat-deadline-clock.ts';
 
 const HOST_EPOCH = 2;
 const ROOM = { applicationId: 'game', workspaceId: 'friends', groupId: 'square' };
 const bob = { id: 'bob', sessionId: 'bob-session', displayName: 'Bob' };
 const alice = { id: 'alice', sessionId: 'alice-session', displayName: 'Alice' };
-
-function toRoomView(members: TownMatchRoom.View['members']): TownMatchRoom.View {
-    return {
-        director: {
-            role: 'director',
-            state: 'fresh',
-            isDirector: true,
-            isFresh: true,
-            active: true,
-            freshness: 'fresh',
-            nowEpochMs: 0,
-            appointment: {
-                version: 1,
-                mode: 'appointed-spa',
-                heartbeatTtlMs: 11_000,
-                epoch: HOST_EPOCH,
-                sessionId: bob.sessionId,
-                principalId: bob.id,
-                appointedAtEpochMs: 0
-            }
-        },
-        members,
-        departedIds: [],
-        appointmentEligibility: { allowed: true, status: 'allowed' }
-    };
-}
 
 /** Bob hosts and both players have confirmed the given phase. */
 function createConfirmedRound(phase: TownMatchState['phase']): TownMatchRound {
@@ -59,10 +33,10 @@ function createConfirmedRound(phase: TownMatchState['phase']): TownMatchRound {
             timers: { nowMs: () => 0 },
             newMatchId: () => 'round-1'
         },
-        { getView: () => toRoomView([bob, alice]) },
+        { getView: () => toHostedRoomView(bob, [bob, alice], HOST_EPOCH) },
         new AbortController().signal
     );
-    round.reconcileAuthority(toRoomView([bob, alice]));
+    round.reconcileAuthority(toHostedRoomView(bob, [bob, alice], HOST_EPOCH));
     const checkpoint: TownCheckpoint = {
         epoch: HOST_EPOCH,
         sequence: 5,
@@ -89,8 +63,8 @@ function toHostFrame(action: TownMatchFrame['action']): TownMatchFrame {
 }
 
 function leaveAndReturn(round: TownMatchRound): void {
-    round.reconcileAuthority(toRoomView([bob]));
-    round.reconcileAuthority(toRoomView([bob, alice]));
+    round.reconcileAuthority(toHostedRoomView(bob, [bob], HOST_EPOCH));
+    round.reconcileAuthority(toHostedRoomView(bob, [bob, alice], HOST_EPOCH));
 }
 
 it.each(['interrupted', 'finished'] as const)(
@@ -130,7 +104,7 @@ it('drops a start when the host itself was briefly disconnected', () => {
 it('drops a request for a new round once a later host is appointed', () => {
     const round = createConfirmedRound('interrupted');
     round.intent = { frame: toHostFrame({ kind: 'rematch', nextMatchId: 'round-2' }), sessionId: bob.sessionId };
-    const view = toRoomView([bob, alice]);
+    const view = toHostedRoomView(bob, [bob, alice], HOST_EPOCH);
     const appointment = { ...view.director.appointment!, epoch: HOST_EPOCH + 1, sessionId: alice.sessionId };
 
     round.reconcileAuthority({ ...view, director: { ...view.director, appointment } });

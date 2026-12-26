@@ -738,10 +738,9 @@ describe('fanout selection over the union of two layouts', () => {
         }
     });
 
-    // Two ids of one length that differ in one character rank the same way for almost every message id, so these
-    // children's ids differ in their first characters: `frame-0` ranks `accepted-child` first and `frame-5` ranks
-    // `previous-child` first. Accepted-first selection is shown against both rank orders.
-    const RANKED_BOTH_WAYS_MSG_IDS = ['frame-0', 'frame-5'];
+    // `frame-1` ranks `accepted-child` first and `frame-0` ranks `previous-child` first, so accepted-first selection is
+    // shown against both rank orders.
+    const RANKED_BOTH_WAYS_MSG_IDS = ['frame-0', 'frame-1'];
 
     // `random-k` ranks within each layout: the ready accepted children by rank, then the ready replaced-layout children,
     // then the accepted neighbour count cuts the list.
@@ -763,13 +762,11 @@ describe('fanout selection over the union of two layouts', () => {
         }
     });
 
-    // Peer ids of different lengths: the rank of `${msgId}:${peerId}` then orders them differently from one id to the
-    // next (with ids of one length that differ in one character the order hardly ever changes).
     it('with no replaced layout in force random-k selects by rank among the accepted neighbours alone', () => {
         const layouts = { acceptedPeerIds: ['birch', 'cedar', 'dogwood'], replacedPeerIds: undefined, readyPeerIds: ['birch', 'cedar', 'dogwood'] };
-        const selections = ['frame-0', 'frame-1', 'frame-2', 'frame-5'].map((msgId) =>
-            planOriginFanout({ fanout: { algo: 'random-k', opts: { limit: 2 } } }, msgId, layouts)
+        const selections = MSG_IDS.map((msgId) => planOriginFanout({ fanout: { algo: 'random-k', opts: { limit: 2 } } }, msgId, layouts));
+        expect(new Set(selections.map((selection) => selection.toSorted().join(' ')))).toEqual(
+            new Set(['birch cedar', 'birch dogwood', 'cedar dogwood'])
         );
-        expect(selections).toEqual([['dogwood', 'birch'], ['dogwood', 'birch'], ['birch', 'cedar'], ['birch', 'cedar']]);
     });
 });
