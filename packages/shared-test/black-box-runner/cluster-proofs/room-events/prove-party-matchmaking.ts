@@ -130,18 +130,24 @@ export async function proveOpposingParties(api: MatchmakingApi): Promise<void> {
         assert.deepEqual(new Map(room.members.map((member) => [member.principalId, member.matchSide])), sides);
     }
 
-    await proveVacatedSeat(api, { path, outsider, second, sides });
+    const owner = sessions.find((session) => session.clientId === matched.leaderPrincipalId);
+    assert.ok(owner);
+    await proveVacatedSeat(api, { path, outsider, owner, second, sides });
     await proveDisconnectedParty(api, sessions);
 }
 
 interface VacatedSeat {
     readonly path: string;
     readonly outsider: AuthSession;
+    readonly owner: AuthSession;
     readonly second: AuthSession;
     readonly sides: ReadonlyMap<string, string | undefined>;
 }
 
-async function proveVacatedSeat(api: MatchmakingApi, { path, outsider, second, sides }: VacatedSeat): Promise<void> {
+async function proveVacatedSeat(
+    api: MatchmakingApi,
+    { path, outsider, owner, second, sides }: VacatedSeat
+): Promise<void> {
     const leave = (session: AuthSession) =>
         api.request(`${path}/members/${session.clientId}/requests/${crypto.randomUUID()}`, {
             method: 'PUT',
@@ -162,11 +168,46 @@ async function proveVacatedSeat(api: MatchmakingApi, { path, outsider, second, s
     const replacement = await join(outsider);
     assert.equal(replacement.status, 403);
     assert.equal((await replacement.text()).includes('matchSide'), false);
+    await proveListedMatchSkipped(api, { path, owner, outsider });
     const returning = await join(second);
     assert.equal(returning.status, 200);
     const restored = requireRecord(await returning.json(), 'Restored match');
     validateAuthoritativeGroupSnapshot(restored);
     assert.deepEqual(new Map(restored.members.map((member) => [member.principalId, member.matchSide])), sides);
+}
+
+async function proveListedMatchSkipped(
+    api: MatchmakingApi,
+    { path, owner, outsider }: Pick<VacatedSeat, 'path' | 'owner' | 'outsider'>
+): Promise<void> {
+    const listed = await api.request(`${path}/requests/${crypto.randomUUID()}`, {
+        method: 'PUT',
+        headers: headers(owner),
+        body: JSON.stringify({ directoryListing: 'listed' })
+    });
+    assert.equal(listed.status, 200);
+    // A temporary room is a Quick Join candidate only while a player is present.
+    const online = await api.request(`${path}/sessions/${owner.sessionId}/requests/${crypto.randomUUID()}`, {
+        method: 'PUT',
+        headers: headers(owner),
+        body: JSON.stringify({
+            principalId: owner.clientId,
+            generationId: crypto.randomUUID(),
+            connectionGenerationId: 'party-browser',
+            publicationKey: null
+        })
+    });
+    assert.equal(online.status, 200);
+    const quickJoin = await api.request(
+        '/api/state/apps/game/workspaces/default/groups/quick-join/requests/' + crypto.randomUUID(),
+        {
+            method: 'POST',
+            headers: headers(outsider),
+            body: JSON.stringify({ includeEmpty: true })
+        }
+    );
+    assert.equal(quickJoin.status, 200);
+    assert.deepEqual(await quickJoin.json(), { status: 'unavailable' });
 }
 
 async function proveDisconnectedParty(api: MatchmakingApi, sessions: readonly AuthSession[]): Promise<void> {
