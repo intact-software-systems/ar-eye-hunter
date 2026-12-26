@@ -68,6 +68,19 @@ const REPLICA_LINK_SETTING_PATHS = [
 
 export type { DecodeApiV1ConfigurationInput } from './decode-api-v1-configuration-source.ts';
 
+function readWebPush(raw: string | undefined, decoder: ApiV1ConfigurationValueDecoder) {
+    if (raw === undefined) {
+        return null;
+    }
+    try {
+        return decodeWebPushCredentials(raw);
+    }
+    catch {
+        decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
+        return null;
+    }
+}
+
 export function decodeApiV1Configuration(
     input: DecodeApiV1ConfigurationInput
 ): ApiV1Configuration {
@@ -86,19 +99,10 @@ export function decodeApiV1Configuration(
         staticClientsSource: input.staticClientsSource,
         hardwareConcurrency: input.hardwareConcurrency
     });
-    let webPush = null;
-    if (secrets.webPushVapid !== undefined) {
-        try {
-            webPush = decodeWebPushCredentials(secrets.webPushVapid);
-        }
-        catch {
-            decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
-        }
-    }
     const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
     const configuration: ApiV1Configuration = {
         nearby: decodeApiV1Nearby(secrets.nearby, decoder),
-        webPush,
+        webPush: readWebPush(secrets.webPushVapid, decoder),
         profile: decodeProfile(decoder, structuredValues, input),
         http: decodeHttp(decoder, structuredValues),
         publicApi: decodePublicApi(decoder),

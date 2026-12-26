@@ -25,6 +25,7 @@ export interface EventInvitationView {
     readonly title: string;
     readonly available: number | null;
     readonly placesNeeded: number;
+    readonly observedAtEpochMs: number;
     readonly expiresAtEpochMs: number;
     readonly admitted: boolean;
 }
@@ -105,26 +106,30 @@ export function decodeEventClaim(input: unknown): { result: EventInvitationResul
     return { result, access };
 }
 
+const invitationViewFields = [
+    'invitationId',
+    'status',
+    'side',
+    'leader',
+    'counterpart',
+    'matchingCode',
+    'lobby',
+    'title',
+    'available',
+    'placesNeeded',
+    'observedAtEpochMs',
+    'expiresAtEpochMs',
+    'admitted'
+] satisfies readonly (keyof EventInvitationView)[];
+
 export function decodeEventInvitationView(input: unknown): EventInvitationView | null {
     if (input === null) {
         return null;
     }
     const view = requireRecord(input, 'Invitation');
-    requireExactKeys(view, [
-        'invitationId',
-        'status',
-        'side',
-        'leader',
-        'counterpart',
-        'matchingCode',
-        'lobby',
-        'title',
-        'available',
-        'placesNeeded',
-        'expiresAtEpochMs',
-        'admitted'
-    ], 'Invitation');
-    const { leader, counterpart, matchingCode, title, available, placesNeeded, expiresAtEpochMs, admitted } = view;
+    requireExactKeys(view, invitationViewFields, 'Invitation');
+    const { leader, counterpart, matchingCode, title, available, placesNeeded, admitted } = view;
+    const { observedAtEpochMs, expiresAtEpochMs } = view;
     if (typeof leader !== 'boolean' || typeof admitted !== 'boolean') {
         throw new TypeError('Invalid invitation permissions.');
     }
@@ -137,7 +142,11 @@ export function decodeEventInvitationView(input: unknown): EventInvitationView |
     requireString(title, 'Event title');
     requireNullableEpoch(available, 'Available places');
     requireEpoch(placesNeeded, 'Places needed');
+    requireEpoch(observedAtEpochMs, 'Invitation observation');
     requireEpoch(expiresAtEpochMs, 'Invitation expiry');
+    if (expiresAtEpochMs <= observedAtEpochMs) {
+        throw new TypeError('Invitation already expired at observation.');
+    }
     return {
         invitationId: decodeEventInvitationId(view.invitationId),
         status: requireOneOf(view.status, invitationStates, 'Invitation status'),
@@ -149,6 +158,7 @@ export function decodeEventInvitationView(input: unknown): EventInvitationView |
         title,
         available,
         placesNeeded,
+        observedAtEpochMs,
         expiresAtEpochMs,
         admitted
     };

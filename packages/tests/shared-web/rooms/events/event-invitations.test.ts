@@ -27,6 +27,7 @@ afterEach(() => {
         owner.stop();
     }
     owners.clear();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
 });
 
@@ -56,7 +57,8 @@ function fixture() {
         title: 'Friday',
         available: 2,
         placesNeeded: 3,
-        expiresAtEpochMs: Date.now() + 60_000,
+        observedAtEpochMs: 1_000_000,
+        expiresAtEpochMs: 1_060_000,
         admitted: false
     };
     return { scope, source, party, lobby, view };
@@ -85,6 +87,58 @@ function wake(browser: ViewPushBrowser, source: GroupRef | PartyRef) {
     browser.deliver({ ...message, targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...scope, principalId } } });
 }
 
+async function pairingId(secret: string) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+it('rechecks a pending invitation at its deadline and cancels the next deadline on stop', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    const { party, view } = fixture();
+    const { owner } = resource(party);
+    const pending = { ...view, status: 'pending', expiresAtEpochMs: view.observedAtEpochMs + 150 };
+    let current: typeof pending | null = pending;
+    const fetch = vi.fn(async () => Response.json(current));
+    vi.stubGlobal('fetch', fetch);
+    await owner.start();
+    expect(owner.getState().view).toEqual(pending);
+    current = null;
+    await vi.advanceTimersByTimeAsync(149);
+    expect(owner.getState().view).toEqual(pending);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(owner.getState().view).toBeNull();
+    current = { ...pending, expiresAtEpochMs: view.observedAtEpochMs + 500 };
+    await owner.refresh();
+    owner.stop();
+    fetch.mockClear();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(fetch).not.toHaveBeenCalled();
+});
+
+it('withdraws the sharing secret when the server no longer offers the pairing', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    const { source, lobby, view } = fixture();
+    await saveEventGuestAccess(new GuestRoomRequests(source, 'room').key, access('host'));
+    await saveEventGuestAccess(new GuestRoomRequests(lobby, 'room').key, access('organizer'));
+    const { owner } = resource(source);
+    let current: EventInvitationView | null = null;
+    vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+        if (url.endsWith('/view')) {
+            return Response.json(current);
+        }
+        const { request } = JSON.parse(String(options.body));
+        const id = await pairingId(request.pairingSecret);
+        current = { ...view, invitationId: id, status: 'pairing', side: 'sender', expiresAtEpochMs: view.observedAtEpochMs + 150 };
+        return Response.json({ status: 'pairing', invitationId: id });
+    });
+    await owner.start();
+    expect(await owner.open(lobby)).toMatch(/^[0-9a-f]{64}$/);
+    current = null;
+    await vi.advanceTimersByTimeAsync(150);
+    await vi.waitFor(() => expect(owner.pairingSecret).toBeNull());
+    expect(owner.getState().view).toBeNull();
+});
+
 it('pairs as the source host while connected to the destination and confirms only the reviewed match', async () => {
     const { source, lobby, view } = fixture();
     await saveEventGuestAccess(new GuestRoomRequests(source, 'room').key, access('host'));
@@ -101,10 +155,9 @@ it('pairs as the source host while connected to the destination and confirms onl
             return Response.json(current);
         }
         if (request.action === 'open') {
-            const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.pairingSecret));
             current = {
                 ...view,
-                invitationId: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(''),
+                invitationId: await pairingId(request.pairingSecret),
                 status: 'pairing',
                 side: 'sender'
             };

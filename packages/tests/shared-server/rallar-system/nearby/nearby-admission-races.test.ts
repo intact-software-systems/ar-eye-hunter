@@ -6,6 +6,7 @@ import { computeGuestAdmissionChange, readGuestAdmissionChange } from '@shared-s
 import { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/nearby-admission-service.ts';
 import type { NearbyApplication } from '@shared-server/rallar-system/nearby/nearby-application.ts';
 import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
+import { NEARBY_LEASE_MS } from '@shared-server/rallar-system/nearby/nearby-storage.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import type { NearbyRoomRequest } from '@shared/api/nearby/nearby-room.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
@@ -66,7 +67,7 @@ async function applyForSeat(race: Awaited<ReturnType<typeof createAdmissionRace>
     return { visitor, application, approval, accessTokenDigest, input };
 }
 
-it.each(['withdrawal', 'last seat', 'cancellation'] as const)('rechecks the pending seat after losing a commit race to %s', async (winner) => {
+it.each(['withdrawal', 'last seat', 'cancellation', 'expiry'] as const)('rechecks the pending seat after losing a commit race to %s', async (winner) => {
     const fixture = await createRetentionDatabaseFixture();
     try {
         const race = await createAdmissionRace(fixture);
@@ -79,6 +80,9 @@ it.each(['withdrawal', 'last seat', 'cancellation'] as const)('rechecks the pend
             const before = await available(...args);
             if (winner === 'withdrawal') {
                 await race.advertise({ action: 'stop', handle });
+            }
+            else if (winner === 'expiry') {
+                fixture.nowEpochMs += NEARBY_LEASE_MS;
             }
             else {
                 const winning = await race.submit(
@@ -93,13 +97,14 @@ it.each(['withdrawal', 'last seat', 'cancellation'] as const)('rechecks the pend
         await race.drain();
         expect((await stale.wait()).right).toEqual({ status: second ? 'full' : 'unavailable' });
         const attempts = race.timing.filter((event) => event.requestId === first.approval.requestId);
-        expect(attempts.filter((event) => event.operation === 'write').map((event) => event.status)).toEqual(['error', 'ok']);
+        const failurePhase = winner === 'expiry' ? 'commit' : 'write';
+        expect(attempts.filter((event) => event.operation === failurePhase).map((event) => event.status)).toEqual(['error', 'ok']);
         for (const operation of ['read', 'compute', 'validate']) {
             expect(attempts.filter((event) => event.operation === operation && event.status === 'ok')).toHaveLength(2);
         }
         expect(await race.dependencies.authSessions.findSessionBySessionIdEntry(first.visitor.sessionId)).toBeUndefined();
         const status = await race.admissions.status(RETENTION_REF, first.visitor.principalId, first.application);
-        expect(status).toBe(second ? 'pending' : winner === 'withdrawal' ? 'unavailable' : 'cancelled');
+        expect(status).toBe(second ? 'pending' : winner === 'cancellation' ? 'cancelled' : 'unavailable');
         const active = (await fixture.repository.listMembers(RETENTION_REF)).filter((member) => member.status === 'active');
         expect(active.map((member) => member.principalId).sort()).toEqual([race.issuer.principalId, ...(second ? [second.visitor.principalId] : [])].sort());
         race.stop();

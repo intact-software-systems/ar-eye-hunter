@@ -15,6 +15,7 @@ import {
 } from '@shared/api/room-events/event-invitation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
+import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../../runtime-state/runtime-state-repository.ts';
 import {
     groupStateChildStorageKeySuffix,
@@ -43,6 +44,10 @@ export interface InvitationSlot {
     readonly key: string;
     readonly entry: RuntimeStateEntry | undefined;
     readonly invitationId: string | null;
+}
+
+export function isInvitationClosed(record: EventInvitationRecord): boolean {
+    return record.status === 'revoked' || record.status === 'declined';
 }
 
 export function sameSource(left: GroupRef | PartyRef, right: GroupRef | PartyRef) {
@@ -74,7 +79,7 @@ export async function readEventInvitation(
     runtime: Pick<RuntimeStateRepositoryLike, 'findEntry'>,
     scope: StateScope,
     id: string
-) {
+): Promise<RuntimeStateEntryValue<EventInvitationRecord> | null> {
     const { namespace, key } = invitationKey(scope, id);
     const entry = await runtime.findEntry(namespace, key);
     if (!entry) {
@@ -90,22 +95,24 @@ export async function readEventInvitation(
     return { entry, value };
 }
 
+const invitationFields = [
+    'invitationId',
+    'requestId',
+    'sender',
+    'recipient',
+    'senderRevision',
+    'recipientRevision',
+    'organizerSessionId',
+    'lobby',
+    'eventRevision',
+    'expiresAtEpochMs',
+    'status',
+    'claims'
+] as const satisfies readonly (keyof EventInvitationRecord)[];
+
 export function decodeInvitationRecord(input: unknown): EventInvitationRecord {
     const record = requireRecord(input, 'Invitation');
-    requireExactKeys(record, [
-        'invitationId',
-        'requestId',
-        'sender',
-        'recipient',
-        'senderRevision',
-        'recipientRevision',
-        'organizerSessionId',
-        'lobby',
-        'eventRevision',
-        'expiresAtEpochMs',
-        'status',
-        'claims'
-    ], 'Invitation');
+    requireExactKeys(record, invitationFields, 'Invitation');
     const {
         requestId,
         senderRevision,

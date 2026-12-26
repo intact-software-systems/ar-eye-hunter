@@ -25,7 +25,7 @@ export function isGuestPrincipalId(principalId: string): boolean {
     return /^guest-[0-9a-f]{64}$/u.test(principalId);
 }
 
-export function isGuestAdmissionRoom(group: Group): boolean {
+export function isGuestAdmissionGroup(group: Group): boolean {
     return group.kind === 'room' && (group.eventRoom
         ? group.eventRoom.guestHosted === true && group.eventRoom.lobbyGroupId === group.groupId
         : group.temporaryPlayerRoom === true);
@@ -36,7 +36,7 @@ export function isGuestAdmissionRequest(
     group: Group,
     member: GroupMember
 ): member is GroupMember & { readonly invitationExpiresAtEpochMs: number; } {
-    return isGuestAdmissionRoom(group) && isGuestPrincipalId(member.principalId) &&
+    return isGuestAdmissionGroup(group) && isGuestPrincipalId(member.principalId) &&
         !member.guestLease && member.joined === null && member.invitationExpiresAtEpochMs !== null &&
         (member.status === 'pending' || member.status === 'left');
 }

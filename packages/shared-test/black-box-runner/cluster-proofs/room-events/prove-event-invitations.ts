@@ -59,6 +59,7 @@ export async function proveEventInvitations({ host, visitor, withdrawal }: Nearb
     assert.equal((await other(host, offer)).status, 'unavailable');
     assert.equal(await other(host, null), null);
     const offered = await a(withdrawal, null);
+    assert.ok(Number.isSafeInteger(offered.observedAtEpochMs) && offered.observedAtEpochMs < offered.expiresAtEpochMs);
     assert.equal(offered.matchingCode, (await b(host, null)).matchingCode);
     assert.ok(offered.matchingCode);
     const accept = { action: 'accept', invitationId };

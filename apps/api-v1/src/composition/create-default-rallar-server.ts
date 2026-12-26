@@ -1,4 +1,3 @@
-import { FriendsRepository } from '@shared-server/rallar-system/friends/friends-repository.ts';
 import { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/nearby-admission-service.ts';
 import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
 import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
@@ -62,7 +61,7 @@ import {
     type ApiV1AdminServices,
     type CreateApiV1AdminServicesInput
 } from './create-api-v1-admin-services.ts';
-import { createApiV1FriendsServices } from './create-api-v1-friends-services.ts';
+import { createApiV1FriendsServices, type ApiV1FriendsServices } from './create-api-v1-friends-services.ts';
 import { createApiV1MatchmakingServices } from './create-api-v1-matchmaking-services.ts';
 import { createApiV1PartyServices } from './create-api-v1-party-services.ts';
 import { createApiV1RouteInstallers, type CreateApiV1RouteInstallersInput } from './create-api-v1-route-installers.ts';
@@ -448,7 +447,7 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
             scopes: configuration.group.eventInvitationScopes,
             mutations: runtime.groupStateService,
             parties: new PartyRepository(runtimeStateRepository, nowEpochMs),
-            profiles: new FriendsRepository(runtimeStateRepository),
+            profiles: friends.profiles,
             friends: friends.service,
             friendLifetimeMs: configuration.friends.invitationLifetimeMs
         }),
@@ -604,7 +603,7 @@ interface DefaultApiV1RouteInstallersInput {
     readonly crdtLogRepository: PSqlCrdtLogRepository;
     readonly crdtAdminMutations: CrdtAdminMutations;
     readonly authUserRepository: AuthUserRepository;
-    readonly friends: ReturnType<typeof createApiV1FriendsServices>;
+    readonly friends: ApiV1FriendsServices;
     readonly eventInvitations: EventInvitationService;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
     readonly series: GroupSessionSeriesService;

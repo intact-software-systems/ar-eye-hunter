@@ -25,7 +25,8 @@ import {
     type InvitationCommand,
     type InvitationSubmission
 } from './invitation-command.ts';
-import { invitationStamp, invitationView, readInvitation } from './read-event-invitation.ts';
+import { invitationStamp, invitationView } from './invitation-view.ts';
+import { readInvitation } from './read-event-invitation.ts';
 
 export namespace EventInvitationService {
     export interface Dependencies
@@ -87,12 +88,13 @@ export class EventInvitationService {
         input: InvitationSubmission,
         traceId: string
     ): Promise<Either<AppInboxFailure, EventInvitationResult>> {
-        const now = this.dependencies.nowEpochMs();
-        const command = { ...input, capturedAtEpochMs: now, authority: 'uncaptured' };
-        const retained = await this.operation.readReplay(command);
+        const intent = { ...input, capturedAtEpochMs: 0, authority: 'uncaptured' };
+        const retained = await this.operation.readReplay(intent);
         if (retained) {
             return retained;
         }
+        const now = this.dependencies.nowEpochMs();
+        const command = { ...intent, capturedAtEpochMs: now };
         const { invitationId } = command.request;
         const read = await readInvitation(this.dependencies, { actor: input, invitationId, now, command });
         if (!read || !decideInvitation(read, command)) {
@@ -111,12 +113,11 @@ export class EventInvitationService {
         if (!read || !decideInvitation(read, command) || invitationStamp(read) !== command.authority) {
             return attempt;
         }
-        const requestId = 'event-' +
-            computeSha256CanonicalJson({ invitationId, principalId, requestId: command.requestId });
-        const facts = { requestId, traceId, nowEpochMs: now };
         if (request.action === 'invite') {
             const delivery = await readAccountDelivery(this.dependencies, {
-                ...facts,
+                invitationId,
+                traceId,
+                nowEpochMs: now,
                 principalId,
                 sessionId,
                 capturedAtEpochMs,
@@ -128,6 +129,9 @@ export class EventInvitationService {
         if (request.action !== 'claim') {
             return attempt;
         }
+        const requestId = 'event-' +
+            computeSha256CanonicalJson({ invitationId, principalId, requestId: command.requestId });
+        const facts = { requestId, traceId, nowEpochMs: now };
         const roomRef = request.lobby;
         if (!request.guest) {
             const account = await readAccountEventAdmission(this.dependencies, {
@@ -178,15 +182,14 @@ export class EventInvitationService {
         if (issues[0]) {
             throw issues[0].cause;
         }
-        const { result, admission, delivery, publication } = computed;
+        const { result, admission, delivery, publication, validBeforeEpochMs } = computed;
         return timeRallarAsync(
             timing,
             { ...event, operation: 'commit' },
             () =>
-                appInbox.commit(
-                    context,
-                    result,
-                    (transaction) =>
+                appInbox.commit(context, result, {
+                    validBeforeEpochMs,
+                    write: (transaction) =>
                         timeRallarAsync(timing, { ...event, operation: 'write' }, async () => {
                             if (delivery) {
                                 await writeFriendsMutation(transaction, delivery);
@@ -196,7 +199,7 @@ export class EventInvitationService {
                             }
                             await writeGuardedViewPublication(transaction, publication);
                         })
-                )
+                })
         );
     }
 }

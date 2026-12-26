@@ -10,7 +10,7 @@ import {
 import { saveEventGuestAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { bind } from './pickup-action.ts';
+import { bind } from './bind.ts';
 import { controls } from './pickup-event-view.ts';
 import { joinPickupLobby, pickupInvitationLink, type PickupInvitation } from './pickup-invitation.ts';
 import { pickupAdvertisement } from './pickup-nearby.ts';

@@ -20,8 +20,8 @@ import { assertGroupAdmissionAllowed } from './compute-group-admission-mutation.
 import { computeMembershipSubscriptionEffects } from './compute-group-membership-mutation.ts';
 import {
     assertGuestTransport,
+    isGuestAdmissionGroup,
     isGuestAdmissionRequest,
-    isGuestAdmissionRoom,
     isGuestPrincipalId,
     type GroupGuestAdmission
 } from './group-guest-admission.ts';
@@ -157,7 +157,7 @@ function canChangeGuestAdmission({ available, input, read }: GuestAdmissionChang
     const group = read.group?.value;
     if (
         !available || !group || read.idempotency || !Number.isSafeInteger(input.expiresAtEpochMs) ||
-        input.expiresAtEpochMs <= input.nowEpochMs || !isGuestAdmissionRoom(group)
+        input.expiresAtEpochMs <= input.nowEpochMs || !isGuestAdmissionGroup(group)
     ) {
         return false;
     }

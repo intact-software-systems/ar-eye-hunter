@@ -5,18 +5,13 @@ import { watchNearbyRooms } from '@shared-web/browser/rooms/nearby/watch-nearby-
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { NearbyRoom } from '@shared/api/nearby/nearby-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { bind } from './pickup-action.ts';
+import { bind } from './bind.ts';
 import { pickupApplicants, waitForApproval } from './pickup-requests.ts';
 
-export function offerNearbySearch(scope: StateScope, signal: AbortSignal): void {
-    const search = document.querySelector<HTMLButtonElement>('#find-nearby')!;
+function nearbySelection() {
     const results = document.querySelector<HTMLElement>('#results')!;
     const detail = document.querySelector<HTMLElement>('#nearby-detail')!;
     const request = document.querySelector<HTMLFieldSetElement>('#request')!;
-    const name = document.querySelector<HTMLInputElement>('#applicant-name')!;
-    const apply = document.querySelector<HTMLButtonElement>('#apply')!;
-    const notice = document.querySelector<HTMLElement>('#request-status')!;
-    let stop: (() => void) | undefined;
     let selected: string | undefined;
     const render = (rooms: readonly NearbyRoom[], error?: Error) => {
         const chosen = rooms.find((room) => room.handle === selected);
@@ -42,18 +37,32 @@ export function offerNearbySearch(scope: StateScope, signal: AbortSignal): void 
                 : 'No nearby rooms found.';
         }
     };
-    function stopSearch() {
-        stop?.();
-        stop = undefined;
+    function clear() {
         results.replaceChildren();
         request.hidden = true;
         selected = undefined;
         detail.textContent = '';
+    }
+    return { render, clear, selected: () => selected };
+}
+
+export function offerNearbySearch(scope: StateScope, signal: AbortSignal): void {
+    const search = document.querySelector<HTMLButtonElement>('#find-nearby')!;
+    const name = document.querySelector<HTMLInputElement>('#applicant-name')!;
+    const apply = document.querySelector<HTMLButtonElement>('#apply')!;
+    const notice = document.querySelector<HTMLElement>('#request-status')!;
+    const selection = nearbySelection();
+    let stop: (() => void) | undefined;
+    function stopSearch() {
+        stop?.();
+        stop = undefined;
+        selection.clear();
         search.textContent = 'Find nearby';
     }
     bind(apply, async () => {
-        if (selected && name.reportValidity()) {
-            const visit = await NearbyAdmission.request(scope, selected, name.value, signal);
+        const handle = selection.selected();
+        if (handle && name.reportValidity()) {
+            const visit = await NearbyAdmission.request({ scope, handle, displayName: name.value, signal });
             stopSearch();
             waitForApproval(visit, signal);
         }
@@ -65,7 +74,7 @@ export function offerNearbySearch(scope: StateScope, signal: AbortSignal): void 
         else {
             notice.textContent = '';
             search.textContent = 'Stop searching';
-            stop = watchNearbyRooms({ scope, auth: rallar.auth, onChange: render });
+            stop = watchNearbyRooms({ scope, auth: rallar.auth, onChange: selection.render });
         }
     };
     signal.addEventListener('abort', stopSearch, { once: true });

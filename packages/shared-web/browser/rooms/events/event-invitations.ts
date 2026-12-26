@@ -5,9 +5,11 @@ import {
     type EventInvitationRequest,
     type EventInvitationView
 } from '@shared/api/room-events/event-invitation.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { AuthenticatedResource } from '../../api/authenticated-resource.ts';
+import { subscribeViewDeadline } from '../../api/subscribe-view-deadline.ts';
 import { subscribeViewInvalidations } from '../../api/subscribe-view-invalidations.ts';
 import type { SubscribeViewRecovery } from '../../api/subscribe-view-recovery.ts';
 import { BrowserActivity } from '../../browser-activity.ts';
@@ -32,36 +34,54 @@ export class EventInvitations extends AuthenticatedResource<EventInvitationView 
     constructor(browser: EventInvitations.Browser, sourceRef: GroupRef | PartyRef) {
         const source = decodeEventSource(sourceRef);
         const invitations = new EventInvitationApi(source);
+        const timers = createDefaultElapsedTimers();
         super({
             auth: {
                 session: () => browser.session(),
                 onChange: (listener, options) => browser.auth.onChange(listener, options)
             },
             activity: new BrowserActivity(),
-            timers: createDefaultTimers(),
+            timers,
             createId: () => crypto.randomUUID()
         }, {
             scope: source,
             changeResult: 'read',
-            subscribeRefresh: (refresh) =>
-                subscribeViewInvalidations({
-                    browser,
-                    rooms: browser.rooms,
-                    scope: source,
-                    resource: 'partyId' in source ? 'party' : 'room-access',
-                    changed: (notice) => {
-                        // The organizer can receive the first notice before the opening response.
-                        const lobby = this.getState().view?.lobby ?? browser.session()?.guestRoom;
-                        if (
-                            !notice || 'partyId' in source || ('groupId' in notice &&
-                                (source.groupId === notice.groupId || lobby?.groupId === notice.groupId))
-                        ) {
-                            void refresh();
-                        }
-                    }
-                })
+            subscribeRefresh: (refresh) => {
+                const subscriptions = new SubscriptionScope();
+                subscriptions.add(this.subscribeNotices(browser, source, refresh));
+                subscriptions.add(subscribeViewDeadline<EventInvitationView>({
+                    timers,
+                    onChange: (listener) => this.onChange(listener),
+                    remainingMs: (view) => view.expiresAtEpochMs - view.observedAtEpochMs,
+                    refresh
+                }));
+                return () => subscriptions.unsubscribe();
+            }
         }, invitations);
         this.invitations = invitations;
+    }
+
+    private subscribeNotices(
+        browser: EventInvitations.Browser,
+        source: GroupRef | PartyRef,
+        refresh: () => Promise<void>
+    ) {
+        return subscribeViewInvalidations({
+            browser,
+            rooms: browser.rooms,
+            scope: source,
+            resource: 'partyId' in source ? 'party' : 'room-access',
+            changed: (notice) => {
+                // The organizer can receive the first notice before the opening response.
+                const lobby = this.getState().view?.lobby ?? browser.session()?.guestRoom;
+                if (
+                    !notice || 'partyId' in source || ('groupId' in notice &&
+                        (source.groupId === notice.groupId || lobby?.groupId === notice.groupId))
+                ) {
+                    void refresh();
+                }
+            }
+        });
     }
 
     /** Share only as a private link fragment. A retry or reload can recover the current pairing. */

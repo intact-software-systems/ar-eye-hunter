@@ -21,14 +21,10 @@ interface HostBrowser extends SubscribeViewRecovery.RoomBrowser {
     readonly auth: Pick<RallarAuthFacade, 'onChange'>;
 }
 
-export class NearbyApplicants
-    extends AuthenticatedResource<
-        readonly NearbyApplicant[],
-        Extract<NearbyAdmissionRequest, { action: 'approve' | 'decline'; }>
-    > {
+type HostDecision = Extract<NearbyAdmissionRequest, { action: 'approve' | 'decline'; }>;
+
+export class NearbyApplicants extends AuthenticatedResource<readonly NearbyApplicant[], HostDecision> {
     constructor(browser: HostBrowser, roomRef: GroupRef) {
-        const baseUrl = readApiBaseUrl();
-        const path = toStateGroupHttpPath(roomRef, roomRef.groupId) + '/nearby';
         super({
             auth: {
                 session: () => browser.session(),
@@ -52,39 +48,43 @@ export class NearbyApplicants
                         }
                     }
                 })
-        }, {
-            async read({ session, signal }) {
-                return decodeNearbyApplicants(
-                    await sendApiHttpRequest({
-                        baseUrl,
-                        path: path + '/applicants',
-                        method: 'GET',
-                        body: undefined,
-                        options: { authSession: session, signal }
-                    })
-                );
-            },
-            async change({ session, signal, requestId, request }) {
-                const result = decodeNearbyAdmissionResult(
-                    await sendApiHttpRequest({
-                        baseUrl,
-                        path: toApiMutationRequestPath(path + '/admissions', requestId),
-                        method: 'POST',
-                        body: request,
-                        options: { authSession: session, signal }
-                    })
-                );
-                if (result.status === 'full') {
-                    return 'No seats remain. Try again if a seat opens.';
-                }
-                if (result.status === 'unavailable') {
-                    return 'This request is no longer available.';
-                }
-                if (result.status !== (request.action === 'approve' ? 'approved' : 'declined')) {
-                    throw new TypeError('Unexpected admission result');
-                }
-                return null;
-            }
-        });
+        }, applicantsApi(roomRef));
     }
+}
+
+function applicantsApi(roomRef: GroupRef): AuthenticatedResource.Api<readonly NearbyApplicant[], HostDecision> {
+    const baseUrl = readApiBaseUrl();
+    const path = toStateGroupHttpPath(roomRef, roomRef.groupId) + '/nearby';
+    return {
+        async read({ session, signal }) {
+            const applicants = await sendApiHttpRequest({
+                baseUrl,
+                path: path + '/applicants',
+                method: 'GET',
+                body: undefined,
+                options: { authSession: session, signal }
+            });
+            return decodeNearbyApplicants(applicants);
+        },
+        async change({ session, signal, requestId, request }) {
+            const response = await sendApiHttpRequest({
+                baseUrl,
+                path: toApiMutationRequestPath(path + '/admissions', requestId),
+                method: 'POST',
+                body: request,
+                options: { authSession: session, signal }
+            });
+            const result = decodeNearbyAdmissionResult(response);
+            if (result.status === 'full') {
+                return 'No seats remain. Try again if a seat opens.';
+            }
+            if (result.status === 'unavailable') {
+                return 'This request is no longer available.';
+            }
+            if (result.status !== (request.action === 'approve' ? 'approved' : 'declined')) {
+                throw new TypeError('Unexpected admission result');
+            }
+            return null;
+        }
+    };
 }

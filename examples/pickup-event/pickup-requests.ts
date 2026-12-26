@@ -3,7 +3,7 @@ import { NearbyAdmission } from '@shared-web/browser/rooms/nearby/nearby-admissi
 import { NearbyApplicants } from '@shared-web/browser/rooms/nearby/nearby-applicants.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { NearbyAdmissionStatus } from '@shared/api/nearby/nearby-admission.ts';
-import { bind } from './pickup-action.ts';
+import { bind } from './bind.ts';
 import { pickupInvitationLink } from './pickup-invitation.ts';
 
 const outcomes = {

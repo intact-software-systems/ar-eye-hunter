@@ -28,6 +28,7 @@ export interface InvitationEventAuthority {
     readonly guestHosted: boolean;
     readonly title: string;
     readonly available: number | null;
+    readonly accountMembers: readonly string[];
     readonly removed: readonly string[];
     readonly fences: readonly RuntimeStateGuardedBatchEffect[];
 }
@@ -102,6 +103,8 @@ export async function readInvitationEvent(
         guestHosted: guestHosted === true,
         title: group.displayName,
         available: group.maxMembers === null ? null : Math.max(0, group.maxMembers - countGroupPlayers(snapshot)),
+        accountMembers: snapshot.members.filter((member) => member.status === 'active' && !member.guestLease)
+            .map((member) => member.principalId),
         removed,
         fences: [
             fenceRuntimeStateEntry(GROUPS_NAMESPACE, authorityGuard.entry),

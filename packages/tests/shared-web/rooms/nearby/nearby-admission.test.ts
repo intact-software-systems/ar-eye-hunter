@@ -45,7 +45,7 @@ it('recovers a lost request, then recovers the granted seat after a competing ca
         return Response.json({ status: 'admitted', access });
     });
     const { signal } = new AbortController();
-    await expect(NearbyAdmission.request(scope, 'b'.repeat(64), 'Finn', signal)).rejects.toThrow('Response lost');
+    await expect(NearbyAdmission.request({ scope, handle: 'b'.repeat(64), displayName: 'Finn', signal })).rejects.toThrow('Response lost');
     const visit = await NearbyAdmission.resume(scope, signal);
     if (!visit) {
         throw new Error('Missing saved request');
@@ -69,7 +69,7 @@ it('refuses selection outside the requested scope before creating guest proof', 
     const fetch = vi.fn(async () => Response.json({ roomRef: { ...scope, workspaceId: 'other', groupId: 'room' }, kind: 'event' }));
     vi.stubGlobal('fetch', fetch);
     const { signal } = new AbortController();
-    await expect(NearbyAdmission.request(scope, 'e'.repeat(64), 'Mia', signal)).rejects.toThrow('another workspace');
+    await expect(NearbyAdmission.request({ scope, handle: 'e'.repeat(64), displayName: 'Mia', signal })).rejects.toThrow('another workspace');
     expect(await NearbyAdmission.resume(scope, signal)).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);
 });
@@ -101,7 +101,7 @@ async function resumeExpiredVisit() {
             ? Response.json({ status: 'pending', application: 'a'.repeat(64) })
             : Response.json({ status: 'unavailable' });
     });
-    await NearbyAdmission.request(scope, 'b'.repeat(64), 'Finn', signal);
+    await NearbyAdmission.request({ scope, handle: 'b'.repeat(64), displayName: 'Finn', signal });
     const visit = await NearbyAdmission.resume(scope, signal);
     if (!visit) {
         throw new Error('Missing saved request');

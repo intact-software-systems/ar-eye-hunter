@@ -84,6 +84,13 @@ export function readApiV1ConfigurationSecrets(
     };
 }
 
+export interface InvalidSourceValue {
+    readonly sourceValue: ApiV1ConfigurationResolvedSourceValue;
+    readonly path: string;
+    readonly code: string;
+    readonly message: string;
+}
+
 export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvariantCollector {
     readonly #sources: readonly ApiV1ConfigurationSource[];
     readonly #issues: ApiV1ConfigurationIssue[];
@@ -133,12 +140,12 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             return false;
         }
         if (typeof sourceValue.value !== 'boolean') {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-boolean',
-                'Value must be a boolean.'
-            );
+                code: 'invalid-boolean',
+                message: 'Value must be a boolean.'
+            });
             return false;
         }
         return sourceValue.value;
@@ -157,12 +164,12 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             typeof sourceValue.value !== 'string' ||
             !values.includes(sourceValue.value)
         ) {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-enum',
-                `Value must be one of ${values.join(', ')}.`
-            );
+                code: 'invalid-enum',
+                message: `Value must be one of ${values.join(', ')}.`
+            });
             return values[0];
         }
         return sourceValue.value as T[number];
@@ -184,14 +191,14 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             value < minimum ||
             value > maximum
         ) {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-integer',
-                maximum === Number.MAX_SAFE_INTEGER
+                code: 'invalid-integer',
+                message: maximum === Number.MAX_SAFE_INTEGER
                     ? `Value must be a safe integer greater than or equal to ${minimum}.`
                     : `Value must be a safe integer from ${minimum} through ${maximum}.`
-            );
+            });
             return minimum;
         }
         return value;
@@ -225,12 +232,12 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             value < 0 ||
             value > 1
         ) {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-ratio',
-                'Value must be a finite number from 0 through 1.'
-            );
+                code: 'invalid-ratio',
+                message: 'Value must be a finite number from 0 through 1.'
+            });
             return 0;
         }
         return value;
@@ -250,12 +257,12 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             sourceValue.value.length === 0 ||
             sourceValue.value.trim() !== sourceValue.value
         ) {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-string',
-                'Value must be a non-empty string without surrounding whitespace.'
-            );
+                code: 'invalid-string',
+                message: 'Value must be a non-empty string without surrounding whitespace.'
+            });
             return '';
         }
         return sourceValue.value;
@@ -389,12 +396,7 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
         });
     }
 
-    reportInvalidSourceValue(
-        sourceValue: ApiV1ConfigurationResolvedSourceValue,
-        path: string,
-        code: string,
-        message: string
-    ): void {
+    reportInvalidSourceValue({ sourceValue, path, code, message }: InvalidSourceValue): void {
         this.#invalidPaths.add(path);
         this.#issues.push({
             source: sourceValue.source,

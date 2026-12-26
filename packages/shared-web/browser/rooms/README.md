@@ -130,7 +130,7 @@ network exit is only a hint. Never present a result as a verified household or W
   Await the returned stop function on withdrawal. Show its uncertain state if a response was lost.
 - Start `watchNearbyRooms` from `rooms/nearby/watch-nearby-rooms.ts` on explicit search and unsubscribe
   on exit. Its labels and handles expire independently of room membership.
-- On selection call `NearbyAdmission.request(scope, handle, displayName, signal)` from
+- On selection call `NearbyAdmission.request({ scope, handle, displayName, signal })` from
   `rooms/nearby/nearby-admission.ts`. Use `resume(scope, signal)` on reload. Construct
   `new NearbyAdmission(visit)` and call `watch` until a decision. The applicant has no socket yet.
   An admitted result saves the scoped guest access before delivery. Call `clear()` after saving
