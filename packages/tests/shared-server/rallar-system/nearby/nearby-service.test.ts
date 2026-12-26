@@ -1,5 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { expect, it, vi } from 'vitest';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
 import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app-inbox-failure.ts';
@@ -16,7 +20,12 @@ import {
     RETENTION_REF,
     type RetentionDatabaseFixture
 } from '../group-state/retention/group-retention-database-fixture.ts';
-import { connectGuest, createNearbyRoom, disconnectNearbyHost, joinNearbyRoom } from './create-nearby-room.ts';
+import {
+    connectGuest,
+    createNearbyRoom,
+    disconnectNearbyHost,
+    joinNearbyRoom
+} from './create-nearby-room.ts';
 
 const network = 'a'.repeat(64);
 const otherNetwork = 'b'.repeat(64);
@@ -78,6 +87,15 @@ function createReplica(fixture: RetentionDatabaseFixture, dependencies: NearbyRo
     };
 }
 
+async function expectPublicationRejectedOnRedelivery(host: Replica, admitted: RallarServerAppInbox.Admission<NearbyRoomResult>) {
+    const resilience = createAppInboxTestResilience(0);
+    await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, resilience);
+    expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
+    await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, resilience);
+    expect((await admitted.wait()).right).toEqual({ status: 'unavailable' });
+    expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
+}
+
 it.each(['advertise', 'renew'] as const)('does not revive a withdrawal when %s redelivers at the same instant', async (action) => {
     const fixture = await createRetentionDatabaseFixture();
     try {
@@ -104,13 +122,44 @@ it.each(['advertise', 'renew'] as const)('does not revive a withdrawal when %s r
             expect(await competing.submit('withdraw', { action: 'stop', handle: activeHandle })).toEqual({ status: 'stopped' });
             return earlier;
         });
-        const resilience = createAppInboxTestResilience(0);
-        await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, resilience);
-        expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
-        await host.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, resilience);
-        expect((await admitted.right.wait()).right).toEqual({ status: 'unavailable' });
-        expect(await host.service.list(RETENTION_REF, network)).toEqual([]);
+        await expectPublicationRejectedOnRedelivery(host, admitted.right);
         expect(await host.submit('new-choice', advertise)).toMatchObject({ status: 'active' });
+    }
+    finally {
+        await fixture.storage.close();
+    }
+});
+
+it.each(['previous lease', 'host presence', 'new lease'] as const)('does not publish when the %s expires between read and commit', async (deadline) => {
+    const fixture = await createRetentionDatabaseFixture();
+    try {
+        const { issuer, dependencies } = await createNearbyRoom(fixture);
+        const host = createReplica(fixture, dependencies, issuer);
+        const start = fixture.nowEpochMs;
+        if (deadline === 'previous lease') {
+            expect(await host.submit('publish', advertise)).toMatchObject({ status: 'active', handle });
+        }
+        fixture.nowEpochMs += 10_000;
+        if (deadline !== 'host presence') {
+            const [hostSession] = (await fixture.repository.readPresenceSummaryEntries(RETENTION_REF)).presenceSessions;
+            await fixture.repository.putPresenceSession({
+                ...hostSession.value,
+                lastHeartbeatAtEpochMs: fixture.nowEpochMs,
+                expiresAtEpochMs: start + 90_000
+            });
+        }
+        const admitted = await host.enqueue('delayed', deadline === 'previous lease' ? { action: 'renew', handle } : advertise);
+        if (!admitted?.right) {
+            throw new Error('Expected successful queue admission');
+        }
+        const sessions = dependencies.authSessions;
+        const findSession = sessions.findSessionBySessionIdEntry.bind(sessions);
+        vi.spyOn(sessions, 'findSessionBySessionIdEntry').mockImplementationOnce(async (sessionId) => {
+            const earlier = await findSession(sessionId);
+            fixture.nowEpochMs = start + (deadline === 'new lease' ? 70_000 : 60_000);
+            return earlier;
+        });
+        await expectPublicationRejectedOnRedelivery(host, admitted.right);
     }
     finally {
         await fixture.storage.close();

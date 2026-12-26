@@ -9,14 +9,22 @@ import { validateComputedProjection } from '../computed-data-validation.ts';
 import { timeRallarAsync, type RallarTimingSink } from '../observability/timing.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
-import { computeNearbyChange, computeNearbyPrecondition, type NearbyRead } from './compute-nearby-change.ts';
+import {
+    computeNearbyChange,
+    computeNearbyPrecondition,
+    type NearbyRead
+} from './compute-nearby-change.ts';
 import {
     decodeNearbyCommand,
     decodeNearbyResult,
     type NearbyCommand,
     type NearbySubmission
 } from './nearby-command.ts';
-import { NEARBY_LEASE_MS, readNearbyIndex, readNearbyLease } from './nearby-storage.ts';
+import {
+    NEARBY_LEASE_MS,
+    readNearbyIndex,
+    readNearbyLease
+} from './nearby-storage.ts';
 import { readNearbyRoom, type NearbyRoomDependencies } from './read-nearby-room.ts';
 
 export namespace NearbyService {
@@ -170,16 +178,15 @@ export class NearbyService {
             timing,
             { ...event, operation: 'commit' },
             () =>
-                appInbox.commit(
-                    context,
-                    computed.result,
-                    (transaction) =>
-                        timeRallarAsync(timing, { ...event, operation: 'write' }, async () => {
-                            if (computed.storage) {
-                                await writeRuntimeStateConditionalBatch(transaction, computed.storage);
-                            }
-                        })
-                )
+                appInbox.commit(context, computed.result, {
+                    validBeforeEpochMs: computed.validBeforeEpochMs,
+                    timing: { sink: timing, event: { ...event, operation: 'write' } },
+                    write: async (transaction) => {
+                        if (computed.storage) {
+                            await writeRuntimeStateConditionalBatch(transaction, computed.storage);
+                        }
+                    }
+                })
         );
     }
 }
