@@ -18,6 +18,9 @@ info:
     `prod-hardened` for admin-only registration, disabled static clients, and
     forced production hardening.
 
+    A request body holds at most 1 MiB (1,048,576 bytes). The server answers a longer one
+    with 413, without a body and without CORS headers, so a browser page sees a network error.
+
 servers:
   - url: http://localhost:8080
   - url: http://localhost:8090
