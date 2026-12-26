@@ -347,10 +347,38 @@ clock that is behind. None of them speaks of the one-sided loss of short lifetim
 their 30 s. A change of the shared reading would move their deadlines too, and whatever else expires by it; that was not tried. A change for `live` alone would need the purpose
 at the check.
 
-## 9. The silence over `rtc`
+## 9. Result: the silence over `rtc`
 
-The first step is shown. In a cold session at 350 ms every refusal before the silence is `refused`, `congested` ("Carrier backpressure dropped
-the send"), the first at 3.5 s; `circuit-open` follows from 4.8 s on. The comparison of section 4 is still to run.
+**The cause is shown.** In a cold session at 350 ms every refusal before the silence is `refused`, `congested` ("Carrier backpressure dropped
+the send"), the first at 3.5 s; `circuit-open` follows from 4.8 s on. In a throwaway unit test three `congested` refusals open a breaker that allows two, and it then
+refuses a send although the channels have drained. With the exemption the test passes, and in all 25 sessions with it no breaker opened.
+
+**The exemption alone is not the repair.** 50 sessions, all within the limit. Lifetime 1,000 ms, exempt against today:
+
+| Case                            | Carrier  | Share today | Share exempt | Difference                            |
+| ------------------------------- | -------- | ----------- | ------------ | ------------------------------------- |
+| 350 ms, cold                    | `rtc`    | 2 to 13%    | 17 to 21%    | +12.6 ±4.5                            |
+|                                 | fallback | 46 to 76%   | 33 to 39%    | **-22.4 ±15.0**; age **+657 ±428 ms** |
+| some far, cold, worst-off (far) | `rtc`    | 39 to 42%   | 39 to 43%    | -1.6 ±2.5, close                      |
+| some far, cold, near players    | `rtc`    | 75%         | 91%          | +16.0 ±0.1                            |
+| full, 30 kB/s                   | `rtc`    | 0 to 1%     | 0 to 1%      | -0.5 ±0.5, close                      |
+|                                 | fallback | 35 to 56%   | 29 to 38%    | **-13.5 ±9.7**; age **+181 ±137 ms**  |
+| good                            | both     | 100%        | 100%         | none                                  |
+
+- **Over `rtc` alone the open breaker only does harm.** For 10 s nobody gets anything. It also silences a far player towards near ones, and that is the
+  16 points of the near players.
+- **With the fallback it helps by accident.** In those 10 s everything goes over `ws` and 99 to 100% arrives. Without it the hand-over ends once the channel is a
+  little below its limit of 64 KiB: from second 6 on about 21 to 37% arrive over `rtc` and ever fewer over `ws`, since a nearly full channel accepts copies that expire
+  while they wait in it.
+- So `congested` was left counting by nobody's decision, and yet something now rests on it.
+
+**Candidates, named and not built:**
+
+1. **The exemption for sends that have no other carrier.** Where there is a fallback, the breaker stays as it is. Each half is measured above, but
+   not both in one page: the breaker belongs to the session and both kinds of send share it.
+2. **A lower limit of unsent bytes for `live`, together with the exemption.** It goes to the cause, the copies accepted into a channel that cannot carry them in
+   time. Not tried here; the plan has a first trial of the same idea.
+3. **What a full uplink does with the fallback in general** is the switch trial's question (D1378), and it should be settled before 1 or 2.
 
 ## 10. A proposal for the app, not built
 
