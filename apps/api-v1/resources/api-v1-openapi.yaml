@@ -11577,7 +11577,8 @@ components:
             Omit it to let the server generate a code. A custom code needs at
             least 12 letters A-Z or digits, in either case, and the room keeps
             the first 12; spaces and other characters do not count. A shorter
-            one is refused `400`. A code set earlier admits until it expires.
+            one is refused `400`. A code set earlier admits until it expires or is
+            replaced.
         expiresAtEpochMs:
           type: integer
           format: int64
