@@ -96,6 +96,23 @@ describe('leaving a room whose server keeps the player as its last owner', () =>
         expect(isRoomLeftByLastOwner(page.rooms, 'owned', failure)).toBe(false);
     });
 
+    it.each([
+        { answer: 'ended its presence', keepsPresence: false, isLeft: true },
+        { answer: 'still lists its presence', keepsPresence: true, isLeft: false }
+    ])('stops showing a room whose copy expired when it leaves, and has left it: $isLeft, when the server $answer', async ({ keepsPresence, isLeft }) => {
+        const page = await openPageIn('owned');
+        const leftAtMs = Date.now() + 61_000;
+        vi.spyOn(Date, 'now').mockReturnValue(leftAtMs);
+        expect(page.rooms.state()).toMatchObject({ currentRoomId: undefined, shownRoom: { group: { groupId: 'owned' } } });
+        server.keepsPresence = keepsPresence;
+
+        const failure = await readLeaveFailure(page);
+
+        expect(failure).toMatchObject({ status: 403 });
+        expect(page.rooms.state().shownRoom).toBeUndefined();
+        expect(isRoomLeftByLastOwner(page.rooms, 'owned', failure)).toBe(isLeft);
+    });
+
     it.each([400, 409, 429, 503])('has not left the room when the server answers %i to the leave', async (status) => {
         const page = await openPageIn('owned');
         await readLeaveFailure(page);

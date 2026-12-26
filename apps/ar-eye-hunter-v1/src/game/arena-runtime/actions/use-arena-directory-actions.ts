@@ -10,6 +10,7 @@ import {
 
 import { rallar, type RallarRoomSummary } from '@shared-web/browser/rallar.ts';
 import { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/rallar-room-directory.ts';
+import { toShownRooms } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupDirectoryEntry, GroupDirectoryOrder } from '@shared/api/group-directory/group-directory-types.ts';
 
@@ -110,8 +111,9 @@ async function refreshArenaRooms(
         if (!isCurrent()) {
             return;
         }
-        input.setRooms(state.rooms);
-        input.setRoomId(isArenaLeftUntold(state.currentRoomId) ? undefined : state.currentRoomId);
+        const shownRoomId = state.shownRoom?.group.groupId;
+        input.setRooms(toShownRooms(state));
+        input.setRoomId(isArenaLeftUntold(shownRoomId) ? undefined : shownRoomId);
         await directory.refresh();
     }
     catch (error) {

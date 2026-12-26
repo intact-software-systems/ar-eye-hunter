@@ -56,6 +56,7 @@ import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunte
 import { ArenaDirectorOfferAnswers } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-offer-answers.ts';
 import { ArenaDirectorStateRecovery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-state-recovery.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 import { createLiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 interface PickupSnapshotFixture {
@@ -456,6 +457,27 @@ describe('arena game realtime acceptance and egress', () => {
         const receive = mockRallar.realtime.onJson.mock.calls.findLast(([lane]) => lane === 'combat')?.[1];
         await act(async () => receive?.({ peerId: 'another-peer', data: peerShotMessage(arenaRoomRef) }));
         expect(arena.current?.remoteShots).toEqual([]);
+    });
+
+    it('sends no accepted shot to its peers by an expired room', async () => {
+        await arena.render();
+        await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
+        const entered = mockRallar.rooms.state();
+        const received: ArenaPeerShotMessage[] = [];
+        mockRallar.realtime.room.mockReturnValue({
+            send: async (payload: ArenaPeerShotMessage) => {
+                received.push(payload);
+                return { status: 'sent', peerIds: ['peer-1'], desiredPeerIds: ['peer-1'], results: [], transport: 'rtc', laneId: 'combat' };
+            }
+        });
+        const message = peerShotMessage(arenaRoomRef);
+        mockRallar.rooms.state.mockReturnValue(toExpiredRoomState(entered));
+        await act(async () => arena.current?.sendShot(message.accepted.shot, message.accepted));
+        expect(received).toEqual([]);
+
+        mockRallar.rooms.state.mockReturnValue(entered);
+        await act(async () => arena.current?.sendShot(message.accepted.shot, message.accepted));
+        expect(received).toMatchObject([{ roomRef: arenaRoomRef, accepted: { shot: { sessionId: session.sessionId, seq: 1 } } }]);
     });
 
     it('puts current full room identity on the actual accepted-shot fallback payload', async () => {

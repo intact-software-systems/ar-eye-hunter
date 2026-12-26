@@ -34,6 +34,9 @@ class AppointedRoomCache implements RallarStateCacheReadPort {
     findGroupSnapshotByRef(): GroupSnapshot | undefined {
         return this.snapshot;
     }
+    findLastGroupSnapshotByRef(): GroupSnapshot | undefined {
+        return this.snapshot;
+    }
     findFirstGroupRefForSession() {
         return this.snapshot.group;
     }

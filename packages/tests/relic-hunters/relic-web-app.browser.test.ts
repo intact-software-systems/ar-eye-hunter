@@ -338,7 +338,7 @@ it.each([
     rallarMock.onWsStatus.mockImplementation(ws.onStatus);
     writeSession(session());
     if (!inRoom) {
-        rallarMock.roomState = { ...roomState(1), currentRoom: undefined, currentRoomId: undefined, currentRoomRef: undefined };
+        rallarMock.roomState = { ...roomState(1), currentRoom: undefined, currentRoomId: undefined, currentRoomRef: undefined, shownRoom: undefined };
     }
     stubSnapshotFetchSequence(snapshotWithPlayers(1, 'planning'));
     await renderApp();
@@ -374,7 +374,7 @@ it.each([
     });
     writeSession(session());
     if (!inRoom) {
-        rallarMock.roomState = { ...roomState(1), currentRoom: undefined, currentRoomId: undefined, currentRoomRef: undefined };
+        rallarMock.roomState = { ...roomState(1), currentRoom: undefined, currentRoomId: undefined, currentRoomRef: undefined, shownRoom: undefined };
     }
     stubSnapshotFetchSequence(snapshotWithPlayers(1, 'planning'));
     await renderApp();
@@ -1180,6 +1180,7 @@ function roomState(onlineMemberCount: number): RallarRoomState {
         currentRoomId: 'room-1',
         currentRoomRef: roomRef,
         currentRoom: snapshot,
+        shownRoom: snapshot,
         rooms: [
             {
                 roomId: 'room-1',
