@@ -17818,10 +17818,12 @@ Card G, a dead tab's message, asked on its own after the six:
 - Exception to the [upgrade rule](../../rallar-alm-upgrade-rule.md#the-rule): every ordered message an older build stored
   to wait for an earlier one carries the default key, used or not. The maintainer was told that nothing stalls if the new
   build can still read that field, so a stored plan may still name it; it is ignored. Messages may not. It can go once no
-  build from before D1388 runs and an hour has passed. No row is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
-- Measured, one run each, with a row written by the build before this one: a page
-  refused 0 of 29 later messages of the stream, a server with PostgreSQL 0 of 26, and both delivered the stored one.
-  Without the exception the page refused 24 in 120 s and the server 10 in about 30 s.
+  build from before D1388 runs and the rows it wrote are gone, each at its message's deadline or after 60 minutes when it
+  names none (`plans/backlog.md`). No row is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
+- Measured, one run each, with a row written by the build before this one: a page's stores with a faked clock refused 0 of
+  29 later messages of the stream, a server's with PostgreSQL and a message lifetime of 20 s 0 of 26, and both delivered
+  the stored one. Without the exception the first refused 24 in 120 s and the second 10 in about 30 s. A page stores a
+  waiting message only when its send asks `local-inbox`.
 - Code and tests: `packages/shared/al-contracts/al-policy.ts`, `packages/shared/al-contracts/normalize-al-qos-policy.ts`,
   `packages/shared/al-contracts/al-message-persistence/assert-persisted-al-qos.ts`,
   `packages/shared/alm/inbound/decode-al-inbound-plan.ts`,

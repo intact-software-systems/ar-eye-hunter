@@ -219,7 +219,7 @@ A copy is also `duplicate` while the message-owner row of its id and sender live
 `msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
 ([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29 and 2026-12-02, S7). So
 a dedup window shorter than the owner row no longer readmits the same id and sender: the windows above decide only how
-long a copy under the same key with another id, or from another sender, is dropped. The owner row lives
+long the dedup row itself is kept. The owner row lives
 `msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane. There the sweep reclaims
 an unreceipted message's owner row early, so the admission also writes a live-id marker of its id and sender
 ([`al-inbound-live-id-marker.ts`](./lane/al-inbound-live-id-marker.ts), ruled 2026-12-02, "Keep a small id marker"): a
@@ -1017,7 +1017,7 @@ a restart, so they hold no such row. Nothing is migrated.
 **The dedup-key window.** The effective policy's `semanticKey` option is gone (D1388). An older build wrote it into
 the plan of every buffered slot, as the default key, asked or not. `decodeALInboundPlan` therefore still reads the
 option in a stored plan and ignores it, so an update stalls no track. Remove `FORMER_DEDUP_OPTIONS` once no such build
-runs and an hour has passed. An envelope that asks the removed mode or names the option is refused `malformed`.
+runs and the rows it wrote are gone, each at its message's deadline or after 60 minutes when it names none. An envelope that asks the removed mode or names the option is refused `malformed`.
 Nothing is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
 
 **The envelope-version window.** PostgreSQL rows carry no schema identity, so the roster-fence bump

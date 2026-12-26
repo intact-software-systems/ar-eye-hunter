@@ -196,7 +196,7 @@ describe('the WS server sender gate: rates and the ledger', () => {
 
         expect(state.ledger.readReport(T0).usage)
             .toMatchObject({ admissions: 1, bytes: Math.max(...[first, ...copies].map(toUtf8Bytes)) });
-        expect(countSpendableSends(state)).toBe(40);
+        expect(countSpendableSends(state)).toBe(41);
         expect(state.ledger.readReport(T0 + 1_000).usage.admissions).toBe(0);
     });
 

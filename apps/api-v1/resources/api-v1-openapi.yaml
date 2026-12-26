@@ -7376,7 +7376,7 @@ components:
             idCharacters:
               type: integer
               minimum: 1
-              description: The longest each of the five sender-chosen keys may be, in characters.
+              description: The longest each of the four sender-chosen keys may be, in characters.
             dataHorizonMs:
               type: integer
               minimum: 1

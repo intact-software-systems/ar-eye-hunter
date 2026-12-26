@@ -84,8 +84,8 @@ const EFFECTIVE_OPTION_FIELDS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /**
- * A build before D1388 stored a default `semanticKey` with every plan. Remove this once no such build runs and an hour
- * has passed: a waiting row lives to its message's expiry, at most 60 minutes when it names none.
+ * A build before D1388 stored a default `semanticKey` with every plan. Remove this once no such build runs and the rows
+ * it wrote are gone: a waiting row lives to its message's deadline, or 60 minutes when it names none.
  */
 const FORMER_DEDUP_OPTIONS = ['semanticKey'];
 

@@ -97,7 +97,7 @@ export type WsQueueBoxServerCapacityCountLimit =
     | 'live-bytes'
     | 'tracks';
 
-/** The five keys a sender chooses and names that the id rule judges, each the stem of a row key the server keeps. */
+/** The four keys a sender chooses and names that the id rule judges, each the stem of a row key the server keeps. */
 export type WsQueueBoxServerCapacityKeyField =
     | 'message-id'
     | 'ordering-key'

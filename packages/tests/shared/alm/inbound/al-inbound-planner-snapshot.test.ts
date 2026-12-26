@@ -28,6 +28,8 @@ const RTC_ARRIVAL: ALInboundMessageRuntime.Source = { kind: 'rtc-peer', peerId: 
 /** The durable lane keeps a message's owner row this long past its admission. */
 const MSG_OWNER_TTL_MS = 5 * 60_000;
 const DEDUP_WINDOW_MS = 60_000;
+/** The dedup row of a copy that lives 60 s ends with the receipt grace after its deadline, past its window. */
+const DEDUP_ROW_MS = 90_000;
 const MSG_ID: Dedup = { algo: 'msg-id', opts: { windowMs: DEDUP_WINDOW_MS } };
 const MSG_ID_AND_SENDER: Dedup = { algo: 'msg-id+sender', opts: { windowMs: DEDUP_WINDOW_MS } };
 
@@ -55,9 +57,9 @@ describe('computeALInboundPlanningObservations: a copy of a live message id', ()
         expect(computeALInboundPlanningObservations(read)).toMatchObject({ dedupSeen: true, duplicateCause: 'live-id' });
     });
 
-    it('is a duplicate under its own key past that key\'s window while the owner row lives', async () => {
+    it('is a duplicate under its own key past that key\'s row while the owner row lives', async () => {
         const receiver = await admitFirstCopy(MSG_ID);
-        vi.setSystemTime(Date.now() + DEDUP_WINDOW_MS);
+        vi.setSystemTime(Date.now() + DEDUP_ROW_MS);
 
         const read = await readInboundTestDecisionSurface(receiver.stores.admissionStore, toCopy(MSG_ID));
 
