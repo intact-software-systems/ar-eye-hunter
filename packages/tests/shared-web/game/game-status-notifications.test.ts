@@ -33,7 +33,7 @@ function createMatchStatus(): StatusSource {
 function createAuthorityStatus(): StatusSource {
     const rallar = createRallarFacade();
     const client = new RallarGameAuthorityClient({
-        rallar: { ...rallar, rooms: { ...rallar.rooms, state: () => ({ rooms: [], members: [] }) } },
+        rallar: { ...rallar, rooms: { ...rallar.rooms, state: () => ({ rooms: [], shownRoom: undefined, members: [] }) } },
         protocol: 'status-test',
         topicId: 'status-test',
         authority: { kind: 'server', id: 'authority', epoch: 1 }
@@ -83,7 +83,7 @@ it('publishes stopped authority status and can restart after failed cleanup', as
             ...rallar,
             rooms: {
                 ...rallar.rooms,
-                state: () => ({ rooms: [], members: [] }),
+                state: () => ({ rooms: [], shownRoom: undefined, members: [] }),
                 onChange: () => {
                     activeListeners++;
                     return () => {

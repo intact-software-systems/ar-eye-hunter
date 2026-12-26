@@ -2,13 +2,17 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 
 import type { RallarDirectorStatus, RallarRoomSummary } from '@shared-web/browser/rallar.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import { toShownRooms } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { RemotePlayer } from '../../arena-contracts.ts';
+import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type { DirectorAttemptSource, DirectorAttemptState } from '../arena-connection-contracts.ts';
-import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
+import { isArenaSpectator, isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
+import type { ArenaNetworkTransportSupport } from './use-arena-network-transport-support.ts';
 
 export interface ArenaSessionSubscriptionsInput {
+    readonly arenaMatchRef: Readonly<RefObject<ArenaRallarGameMatchHandle | undefined>>;
     readonly attemptDirectorAppointment: (source: DirectorAttemptSource) => Promise<void>;
     readonly isDirectorAway: (roomId: string) => boolean;
     readonly directorAttemptRef: RefObject<DirectorAttemptState>;
@@ -16,6 +20,7 @@ export interface ArenaSessionSubscriptionsInput {
     readonly clearRoomScopedArenaState: () => void;
     readonly bumpNetworkGeneration: () => number;
     readonly roomIdRef: RefObject<string | undefined>;
+    readonly runBestEffortNetworkTask: ArenaNetworkTransportSupport['runBestEffortNetworkTask'];
     readonly setDirectorStatus: Dispatch<SetStateAction<RallarDirectorStatus>>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
@@ -26,24 +31,35 @@ export interface ArenaSessionSubscriptionsInput {
 
 export function startArenaSessionSubscriptions(input: ArenaSessionSubscriptionsInput): () => void {
     let spectating = isCurrentArenaSpectator();
+    let isRoomOnlyShown = false;
     const subscriptions = rallar.subscriptions()
         .add(
             rallar.rooms.onChange((state) => {
                 // The end of the session takes its rooms along; what stays on the screen then is the auth change's.
-                if (!rallar.session()) {
+                const session = rallar.session();
+                if (!session) {
                     return;
                 }
-                const nextSpectating = isCurrentArenaSpectator();
-                if (input.roomIdRef.current !== state.currentRoomId || spectating !== nextSpectating) {
+                const { shownRoom } = state;
+                const shownRoomId = shownRoom?.group.groupId;
+                const nextSpectating = isArenaSpectator(shownRoom, session.clientId);
+                if (input.roomIdRef.current !== shownRoomId || spectating !== nextSpectating) {
                     input.bumpNetworkGeneration();
                     spectating = nextSpectating;
                     input.clearRoomScopedArenaState();
-                    input.roomIdRef.current = state.currentRoomId;
+                    input.roomIdRef.current = shownRoomId;
                 }
+                else if (isRoomOnlyShown && state.currentRoom) {
+                    // The match refused every arena while the room was only shown; a new match asks by itself.
+                    input.runBestEffortNetworkTask(() =>
+                        input.arenaMatchRef.current?.requestSync({ reason: 'arena-room-back' })
+                    );
+                }
+                isRoomOnlyShown = shownRoom !== undefined && !state.currentRoom;
                 const snapshot = input.arenaSnapshotRef.current;
                 if (snapshot) {
                     const players = snapshot.players.filter((player) =>
-                        keepsArenaPlayerSession(state.currentRoom, player.sessionId)
+                        keepsArenaPlayerSession(shownRoom, player.sessionId)
                     );
                     if (players.length !== snapshot.players.length) {
                         const next = { ...snapshot, players };
@@ -52,11 +68,11 @@ export function startArenaSessionSubscriptions(input: ArenaSessionSubscriptionsI
                 }
                 input.setRemotePlayers((previous) =>
                     new Map(
-                        [...previous].filter(([sessionId]) => keepsArenaPlayerSession(state.currentRoom, sessionId))
+                        [...previous].filter(([sessionId]) => keepsArenaPlayerSession(shownRoom, sessionId))
                     )
                 );
-                input.setRooms(state.rooms);
-                input.setRoomId(state.currentRoomId);
+                input.setRooms(toShownRooms(state));
+                input.setRoomId(shownRoomId);
                 input.setDirectorStatus(
                     rallar.director.status(state.currentRoomRef)
                 );

@@ -34,7 +34,7 @@ function lobbyState(username: string | undefined, resourceError: string | null):
         connected: true,
         busy: false,
         error: '',
-        rooms: { rooms: [], members: [] },
+        rooms: { rooms: [], shownRoom: undefined, members: [] },
         entry: { destination: null, status: 'idle', failure: null, principalId: null },
         matchmaking: resource,
         friends: resource

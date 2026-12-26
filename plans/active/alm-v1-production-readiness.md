@@ -199,7 +199,7 @@ to use two rooms this way; the API reference offers it (`leaveCurrent: false`).
 **Row 23: a room message sent right after a reconnect was refused `membership-fenced` (D1176, #1255), closed on 2026-12-23 (`a3d55cf7b`).**
 Ruled 2026-12-22, "Fix it in the browser (Recommended)". The page sent what waited before the server had let it back into the room, and
 unreceipted messages were lost in 2 of 2 unordered runs. Now a room send waits until the room shows the page's open connection, and the page keeps
-naming its room meanwhile (D1200, decided under delegation). By D1176's text the trial fix had 0 refusals in 64 runs on PostgreSQL against 754 without
+naming its room meanwhile (D1200, decided under delegation; since D1363, #1394, it goes on showing the last known room past 60 s without the server, but acts for it no longer). By D1176's text the trial fix had 0 refusals in 64 runs on PostgreSQL against 754 without
 it (read, not run here). It leaves one case in which a send ends `expired`: a page that is listed in a room it did not enter, until its next heartbeat.
 
 **Counted under criterion 2 since 2026-12-23, by the coordinating session's reading and not ruled as rows:**

@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded,
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-25 the 202 marked points were 101 with a recorded run, 10 with a run not recorded and 91 read only. A point
+behind it. On 2026-12-25 the 203 marked points were 103 with a recorded run, 9 with a run not recorded and 91 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1460,12 +1460,6 @@ fault that was only read before building its repair.
   runs. Read from the code, not run; on `main` before the C2-a reclaim, which
   handles only its own `schema-mismatch` reset this way. It needs a red test
   before any change. [read in code, not run]
-- After more than a minute without the server a page shows for a moment that it has no room, and the player loses more than the label says.
-  Ruled on 2026-12-25 that it is repaired: decided, being built as D1363, in its own pull request. The page's snapshot of the room expires after 60 s. Measured on `main`, 2026-12-25, by the session that repairs it. HTTP and WebSocket were cut; the direct connection between the players went on for about 17 s:
-  - Relic Hunters, a plan chosen but not sent, 65 to 72 s without the server: "No Expedition" showed in 6 of 13 steps, and in all 6 the server carried out "search" in place of the chosen "move".
-  - AR Eye Hunter, 65 to 75 s without the server in a running match: 6 of 10 runs named no room for 0.36 to 0.55 s. In those 6 the player was back at a spawn point with health 100, and the match was off the screen for 2.3 to 5.0 s. Match, score and seat survived in 10 of 10.
-  - Shorter losses do not show it since #1255: 0 of 36 in Relic Hunters (0.5 to 45 s), 0 of 4 in AR Eye Hunter (10 s).
-  - Delete this entry when that pull request is on `main`. [run not recorded]
 - AR Eye Hunter: a room link to a full arena says "Room entry was denied. Check that the room and invitation or code are still valid." (3 of 3 runs, `main` 655ce6862, 2026-12-25). A click on the arena in the list says that it is full since D1338 (#1378). By reading, the game can tell the case without a platform change: `entry.failure.cause` is the server's error with the code `group-full`. Shown in `arena-ui/arena-room-entry.tsx`. [run not recorded]
 - AR Eye Hunter's top bar does not fit a phone held upright. At 390x844 and 360x640 "Diag" lies outside the right
   edge, so diagnostics and "Request sync" cannot be reached, and "Ops" covers part of the audio button. Held
@@ -1807,9 +1801,18 @@ fault that was only read before building its repair.
   wide the panel is hidden (`.arena-blocker` in `apps/ar-eye-hunter-v1/src/styles.css`); the label at the top
   and a notice say "Rejoining arena...". Under heavy load no click was refused with #1268 (0 of 18; 12 of 15
   without). [run: #1377]
-- AR Eye Hunter can lose a running timed match over a long server restart: after 60 s in 2 of 3 runs, never after 10 or
-  20 s (three runs each, 2026-12-25, main eba7e396e, two players in Chromium). The players come back to the arena, but
-  not to the match. The cause was not looked for. [run: #1387]
+- AR Eye Hunter's results can lack the points of a player who is away when a match ends. Two players, a one-minute
+  match, everything cut for 70 s, main 54dd1416f, 2026-12-25: with the guest away, the guest's row and 18 points were
+  missing from the results on both pages (2 of 2). With the host away, the host's page showed 18 points for the host and
+  the other page 0 (2 of 2). The cause was not looked for. [run: #1394]
+- In AR Eye Hunter two pages act as the director while the director is away without any connection: the absent page keeps
+  the role, and another takes it over. Main 54dd1416f, 2026-12-25: 41 to 51 s with two players (8 runs), 32 to 58 s with
+  three (4 runs), in all 12 runs; never after the return. What a player sees of it was not measured. [run: #1394]
+- Relic Hunters shows its player a raw technical text during an outage: "$.roomRef: Room-scoped WS messages require a
+  scoped roomRef." It appears 52 to 54 s after the connection is lost and goes 1 to 4 s after it is back: in all 14 runs
+  of 70 and 100 s in which a page logged its notices (2026-12-25, two players in Chromium; 2 runs on main 3c7b9913e, 12
+  with D1363). The player should read that the connection is lost and that the game is trying to return. What sends the
+  message was not looked for. [run: #1394]
 - Three errors are read out twice by a screen reader, because two alerts on the page show the same text (D1335): in AR Eye
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created. [read in code, not run as far as D1335 says]
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,

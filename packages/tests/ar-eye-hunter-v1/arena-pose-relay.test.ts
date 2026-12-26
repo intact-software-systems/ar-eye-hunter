@@ -5,6 +5,7 @@ import {
     ArenaRuntimeTestHarness,
     arenaSnapshot,
     mockMatch,
+    mockRallar,
     poseChannel,
     session,
     waitForState
@@ -14,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 import { createRelayedPoseMessage } from './relayed-pose-fixture.ts';
 
 const DIRECTOR = 'director-session';
@@ -36,6 +38,21 @@ describe('an arena position without a direct link to the director', () => {
             intent: { kind: 'player-pose-intent', pose: { sessionId: session.sessionId, seq: 7 } },
             options: { recipientPeerIds: [DIRECTOR], ttlMs: 1_000, reliability: 'best-effort', ack: 'none' }
         }]);
+    });
+
+    it('goes through no other player\'s link by an expired room', async () => {
+        await renderConnected(DIRECTOR);
+        const refused: GameRealtimeMessage[] = [];
+        mockMatch.sendInput.mockImplementation(async (intent) => {
+            refused.push(intent);
+            return { status: 'not-ready', reason: 'Current room participation is not confirmed.' };
+        });
+        mockRallar.rooms.state.mockReturnValue(toExpiredRoomState(mockRallar.rooms.state()));
+
+        await sendPose(7);
+
+        expect(refused).toMatchObject([{ kind: 'player-pose-intent', pose: { seq: 7 } }]);
+        expect(poseChannel.sent).toEqual([]);
     });
 
     it('is not sent a second time when the direct link took it', async () => {

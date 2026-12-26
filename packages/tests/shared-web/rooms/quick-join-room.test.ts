@@ -336,6 +336,7 @@ describe('Quick Join through the browser facade and HTTP workflow', () => {
             resolveOperationScope: (requested) => requested ?? scope,
             resolveDefaultRoomRef: () => current?.group,
             runAuthAwareOperation: async (operation) => await operation(),
+            withdrawPresence: () => undefined,
             departKeptRoom: () => undefined,
             acceptSnapshots: async ({ groups }) => {
                 adopted.push(...groups.map((snapshot) => snapshot.group.groupId));
