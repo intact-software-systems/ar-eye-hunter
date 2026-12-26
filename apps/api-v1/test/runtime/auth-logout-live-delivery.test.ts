@@ -7,6 +7,8 @@ import {
 import {
     ApiV1RtcTopologyProofApi,
     requestJson,
+    requireRecord,
+    type ProofJsonObject,
     type ProofPrincipal,
     type ProofSession
 } from '@shared-test/black-box-runner/topology-replay/api-v1-rtc-topology-proof-api.mts';
@@ -18,7 +20,10 @@ import { toApiWsUrl, type ToApiWsUrlInput } from '@shared/websocket/to-api-ws-ur
 import { IN_MEMORY_API_STARTUP_TIMEOUT_MS, startInMemoryApiProcess, type InMemoryApiProcess } from './in-memory-api-process.ts';
 
 const SCOPE: StateScope = { applicationId: 'auth-logout-live-delivery', workspaceId: 'workspace' };
+const SIGNAL_ROOM = { proofId: 'auth-logout-live-delivery', ...SCOPE, groupId: 'signal-room' };
 const RTC_SIGNALING_TOPIC = 'rtc-signaling';
+const ROOM_LAYOUT_TOPIC = 'overlay.topology';
+const CO_MEMBER_VIEW_TOPIC = 'client-state.co-member-view';
 const PRINCIPAL_SNAPSHOT_TOPIC = 'client-state.snapshot';
 const PRINCIPAL_EVENT_TOPIC = 'client-state.event';
 const LOGOUT_TOPIC = 'auth.session.logout';
@@ -111,7 +116,7 @@ const TEST_TIMEOUT_MS = IN_MEMORY_API_STARTUP_TIMEOUT_MS + 60_000;
  */
 
 test('a logged-out socket is closed promptly, and RTC signals go on reaching a session still logged in', async () => {
-    const scene = await openLogoutScene();
+    const scene = await openLogoutScene('signal-room');
     try {
         const beforeLogout = writeRtcSignal(scene.peer, scene.loggedOut);
         await scene.loggedOut.socket.waitForFrame(isFrame(beforeLogout));
@@ -171,12 +176,25 @@ test('a socket ticket issued before the logout is refused at the upgrade after i
  * Each scene owns its API: the profile admits five logins of one username a minute, and a scene logs alice in twice.
  * The session that stays logged in opens first, so its connect publishes nothing to its principal later on.
  */
-async function openLogoutScene(): Promise<LogoutScene> {
+async function openLogoutScene(room: 'signal-room' | 'no-room' = 'no-room'): Promise<LogoutScene> {
     const api = await startInMemoryApiProcess();
     try {
-        const stillLoggedIn = await openLoggedInClient(api, 'alice', 'still-logged-in');
-        const loggedOut = await openLoggedInClient(api, 'alice', 'logged-out');
-        return { api, loggedOut, stillLoggedIn, peer: await openLoggedInClient(api, 'bob', 'peer') };
+        const stillLoggedIn = await logIn(api, 'alice', 'still-logged-in');
+        const loggedOut = await logIn(api, 'alice', 'logged-out');
+        const peer = await logIn(api, 'bob', 'peer');
+        if (room === 'signal-room') {
+            await joinSignalRoom(stillLoggedIn, [loggedOut, peer]);
+        }
+        const scene = {
+            api,
+            stillLoggedIn: await openClientSocket(stillLoggedIn),
+            loggedOut: await openClientSocket(loggedOut),
+            peer: await openClientSocket(peer)
+        };
+        if (room === 'signal-room') {
+            await waitForRoomFramesOfConnects(scene);
+        }
+        return scene;
     }
     catch (error) {
         api.child.kill('SIGKILL');
@@ -184,15 +202,59 @@ async function openLogoutScene(): Promise<LogoutScene> {
     }
 }
 
-async function openLoggedInClient(
-    api: InMemoryApiProcess,
-    principal: ProofPrincipal,
-    label: string
-): Promise<LoggedInClient> {
-    const session = await logIn(api, principal, label);
+/**
+ * A signal names its room and is relayed only between current members of it (D1256): every session of the scene is
+ * live in one room's presence, connected before its socket opens. The scene is as quiet when a logout is asked as a
+ * scene with no room: the room has published everything the joins cause before a socket opens, so no socket is owed
+ * a room event.
+ */
+async function joinSignalRoom(owner: ProofSession, others: readonly ProofSession[]): Promise<void> {
+    await proofApi.createGroup({ ...SIGNAL_ROOM, owner });
+    for (const actor of [owner, ...others]) {
+        await proofApi.activateMember({ ...SIGNAL_ROOM, actor, memberClientId: actor.clientId });
+        await proofApi.connectPresence({ ...SIGNAL_ROOM, actor });
+    }
+    const deadline = performance.now() + DELIVERY_TIMEOUT_MS;
+    while (!isSettledRoom(await proofApi.readGroup(SIGNAL_ROOM, owner))) {
+        expect(performance.now()).toBeLessThan(deadline);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+}
+
+/**
+ * The joins cause two room events, each once: the layout planned for the sessions' presence is accepted, and the
+ * activation status is published for that layout. No member reports a measurement here, so the status counts no
+ * evidence and arms no clock that would publish it again.
+ */
+function isSettledRoom(read: ProofJsonObject): boolean {
+    const { acceptedLayoutIdentity, activationStatus } = requireRecord(read.group, 'group');
+    if (acceptedLayoutIdentity === null || activationStatus === null) {
+        return false;
+    }
+    const accepted = requireRecord(acceptedLayoutIdentity, 'accepted layout');
+    const basis = requireRecord(requireRecord(activationStatus, 'activation status').coverageBasisLayoutIdentity, 'status layout');
+    return accepted.presenceRevision === requireRecord(read.causalRevision, 'causal revision').presenceRevision &&
+        basis.version === accepted.version &&
+        basis.presenceRevision === accepted.presenceRevision;
+}
+
+/**
+ * What a connect in a room sends: each socket its room's layout, and the two sockets of the principal that connected
+ * first the co-member view the peer's connect changes.
+ */
+async function waitForRoomFramesOfConnects(scene: LogoutScene): Promise<void> {
+    for (const client of [scene.stillLoggedIn, scene.loggedOut, scene.peer]) {
+        await client.socket.waitForFrame((frame) => frame.route.topicId === ROOM_LAYOUT_TOPIC);
+    }
+    for (const client of [scene.stillLoggedIn, scene.loggedOut]) {
+        await client.socket.waitForFrame((frame) => frame.route.topicId === CO_MEMBER_VIEW_TOPIC);
+    }
+}
+
+async function openClientSocket(session: ProofSession): Promise<LoggedInClient> {
     const socket = await CloseRecordingSocket.open(
         await writeClusterProofSocketTarget({ api: proofApi, session, scope: SCOPE }),
-        { label, closeReason: 'test-complete', timeoutMs: DELIVERY_TIMEOUT_MS, now: () => Date.now() }
+        { label: session.label, closeReason: 'test-complete', timeoutMs: DELIVERY_TIMEOUT_MS, now: () => Date.now() }
     );
     return { session, socket };
 }
@@ -282,7 +344,7 @@ function writeRtcSignal(sender: LoggedInClient, recipient: LoggedInClient): ALMe
         route: newALEventRoute(RTC_SIGNALING_TOPIC, toId),
         toPeerId: toId,
         typeId: RTC_SIGNALING_TOPIC,
-        options: { ttlMs: SIGNAL_TTL_MS },
+        options: { ttlMs: SIGNAL_TTL_MS, groupRef: { ...SCOPE, groupId: SIGNAL_ROOM.groupId } },
         resource: {
             channel: 'RtcSignal',
             type: 'Signal',
