@@ -1,7 +1,9 @@
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { MatchmakingMutationResult, MatchmakingRefusal } from '@shared/api/matchmaking/matchmaking-request.ts';
+
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
+import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
 import type {
     RuntimeStateGuardedBatchEffect
 } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
@@ -27,10 +29,17 @@ import { computeMatchmakingDeadlines, matchmakingCommitDeadline } from './matchm
 import {
     areMatchmakingPartiesCurrent,
     computeMatchmakingPartyGuards,
-    computeMatchmakingPartyStart
+    computeMatchmakingPartyPresence,
+    computeMatchmakingPartyStart,
+    findActiveMatchmakingLogin,
+    type MatchmakingPartyPresence
 } from './matchmaking-party-authority.ts';
 import type { MatchmakingPartyStart } from './matchmaking-party-search.ts';
-import type { MatchmakingActor, MatchmakingIntent, MatchmakingTransition } from './matchmaking-pool.ts';
+import type {
+    MatchmakingActor,
+    MatchmakingIntent,
+    MatchmakingTransition
+} from './matchmaking-pool.ts';
 import type { MatchmakingRepository } from './matchmaking-repository.ts';
 import type { MatchmakingService } from './matchmaking-service.ts';
 
@@ -119,14 +128,14 @@ export function computeMatchmakingMutation(read: MatchmakingService.Read): Match
     if (command.capturedAtEpochMs === null || command.policy === null || command.serviceId === null) {
         throw new TypeError('Matchmaking execution requires winning ingress facts');
     }
-    const partyInput = { command, pool: read.pool, authority: read.partyAuthority, nowEpochMs: read.nowEpochMs };
     if (command.request.action === 'start' && read.pool.partyAccounts[command.principalId]!.account.partyId !== null) {
         return refused(read, 'party-required');
     }
-    if (!areMatchmakingPartiesCurrent(partyInput)) {
+    if (!areMatchmakingPartiesCurrent(read)) {
         return refused(read, 'party-changed');
     }
-    const partyStart = command.request.action === 'start-party' ? computeMatchmakingPartyStart(partyInput) : null;
+    const presence = computeMatchmakingPartyPresence(read);
+    const partyStart = command.request.action === 'start-party' ? computeMatchmakingPartyStart(read, presence) : null;
     if (partyStart?.left !== undefined) {
         return refused(read, partyStart.left);
     }
@@ -146,12 +155,13 @@ export function computeMatchmakingMutation(read: MatchmakingService.Read): Match
         nowEpochMs: read.nowEpochMs,
         command: toMatchmakingIntent(read, command.capturedAtEpochMs, partyStart?.right ?? null)
     }, event?.stale);
-    const admissions = proposed.admission === null ? [] : computeAdmission(read, proposed);
+    const admissions = !presence || proposed.admission === null ? [] : computeAdmission(read, proposed);
     const transition = proposed.admission !== null && admissions.length === 0 ? failedAdmission(proposed) : proposed;
-    return computeAcceptedMatchmakingMutation({ read, transition, admissions, serviceId: command.serviceId });
+    return computeAcceptedMatchmakingMutation({ read, transition, admissions, presence, serviceId: command.serviceId });
 }
 
 interface AcceptedMatchmakingMutationInput {
+    readonly presence: MatchmakingPartyPresence | undefined;
     readonly read: MatchmakingService.Read;
     readonly transition: MatchmakingTransition;
     readonly admissions: readonly GroupMutationComputedWrite[];
@@ -159,7 +169,7 @@ interface AcceptedMatchmakingMutationInput {
 }
 
 function computeAcceptedMatchmakingMutation(input: AcceptedMatchmakingMutationInput): MatchmakingMutation {
-    const { read, transition, admissions, serviceId } = input;
+    const { read, transition, admissions, presence, serviceId } = input;
     const { command } = read;
     const settlement = computeMatchmakingSettlement(
         {
@@ -170,14 +180,18 @@ function computeAcceptedMatchmakingMutation(input: AcceptedMatchmakingMutationIn
             finishedRetentionMs: read.finishedRetentionMs
         },
         transition,
-        computeMatchmakingAuthority(read)
+        computeMatchmakingAuthority(read, presence)
     );
     return {
         read,
         transition,
         storage: settlement.storage,
         admissions,
-        validBeforeEpochMs: matchmakingCommitDeadline(read.eventAuthority, transition),
+        validBeforeEpochMs: matchmakingCommitDeadline(
+            read.eventAuthority,
+            transition,
+            presence?.validBeforeEpochMs ?? null
+        ),
         outbox: [
             ...settlement.outbox,
             ...computeMatchmakingDeadlines({
@@ -229,18 +243,16 @@ function toMatchmakingIntent(
     return { ...command.request, ...actor };
 }
 
-function computeMatchmakingAuthority(read: MatchmakingService.Read): readonly RuntimeStateGuardedBatchEffect[] {
-    const authority = read.sessions.map((session): RuntimeStateGuardedBatchEffect => ({
-        effectId: `auth:${session.value.sessionId}`,
-        operation: 'update',
-        namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
-        key: session.entry.key,
-        value: session.entry.value,
-        expireAtTimestamp: session.entry.expireAtTimestamp,
-        expectedRevision: session.entry.revision
-    }));
+function computeMatchmakingAuthority(
+    read: MatchmakingService.Read,
+    presence: MatchmakingPartyPresence | undefined
+): readonly RuntimeStateGuardedBatchEffect[] {
+    const authority = read.sessions.map(({ entry }) =>
+        fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, entry)
+    );
     return [
         ...authority,
+        ...presence?.guards ?? [],
         ...read.eventAuthority?.manager.fences ?? [],
         ...read.eventAuthority?.opponent?.fences ?? [],
         ...computeMatchmakingPartyGuards(read.partyAuthority)
@@ -273,11 +285,9 @@ export async function writeMatchmakingMutation(transaction: PSqlSql, computed: M
 }
 
 function isCurrentActor(read: MatchmakingService.Read, actor: MatchmakingActor): boolean {
-    const session = read.sessions.find((stored) => stored.value.sessionId === actor.sessionId)?.value;
-    return session !== undefined && !session.guestRoom && session.clientId === actor.principalId &&
-        session.issuedAtEpochMs === actor.sessionIssuedAtEpochMs &&
-        session.expiresAtEpochMs === actor.sessionExpiresAtEpochMs &&
-        session.expiresAtEpochMs > read.nowEpochMs;
+    const session = findActiveMatchmakingLogin(read, actor.principalId, actor.sessionId);
+    return session !== undefined && session.issuedAtEpochMs === actor.sessionIssuedAtEpochMs &&
+        session.expiresAtEpochMs === actor.sessionExpiresAtEpochMs;
 }
 
 function computeAdmission(

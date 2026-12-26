@@ -464,11 +464,14 @@ party capacity follows the game's configured match size.
 The party leader searches for everyone while all members are present. A party stays indivisible;
 other searching parties or solo players fill remaining seats. A full party proceeds directly to
 confirmation. Every member confirms separately. A roster change cancels a pending search or
-confirmation, and nobody enters unless the whole matched group can be admitted.
+confirmation. Every party member still needs a live connection at admission. If anyone in a party
+loses their last connection before the match is committed, nobody enters.
 
 Games can also offer **Find another party**. In that search a pair waits for another pair,
 and a trio waits for another trio. If the game does not support the group's size the leader can
 choose an ordinary search or change the roster. Waiting never switches formats automatically.
+Only the original players can enter this match. A player who leaves can return to their own side.
+The vacancy stays with that player.
 
 Party membership survives reload, gameplay, Play again and Move together. The leader can transfer
 leadership or disband; leaving transfers leadership to the earliest remaining member. When the

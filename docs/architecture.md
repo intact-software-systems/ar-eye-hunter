@@ -243,6 +243,8 @@ confirmation the same resolution supplies internal admission facts, including th
 creator. Group state commits the assignment as `GroupMember.matchSide` in the same transaction
 as the match result. Games read it from the authorized room roster, including on reconnect.
 The assignment belongs to that room, survives a later search and grants no role or permission.
+[Fixed rosters](decisions/rooms.md#rm11) use that assignment for re-entry. An unassigned account
+cannot take an empty place or obtain the roster through a membership change.
 Ordinary matches omit the field. Set `stateApi.strictReadAuthorization` to true on **every**
 replica serving the rooms before enabling the format. Keep it enabled while those rooms remain
 accessible, including after disabling new searches. See [RM6](decisions/rooms.md#rm6).
@@ -342,7 +344,10 @@ Party capacity derives from matchmaking policy. Whole-unit allocation remains in
 matchmaker: earliest complete cohorts fill the configured size without splitting parties. Party
 searches bind the leader and roster revision; every member supplies their own confirmation. Roster
 changes fence the matchmaking pool and cancel affected pending cohorts in the same transaction.
-Final admission rechecks party, session and presence authority. Party-aware Move together binds the
+Search and final admission require live authenticated presence for each party member. The chosen
+client session, principal and login are guarded with the pool update. A concurrent disconnect
+forces a fresh read, and expiry limits the commit deadline. Solo seats keep their login rule.
+Party-aware Move together binds the
 same roster revision and one selected source session per account to the existing all-or-none
 admission write. Room-wide movement is a separate selection choice, not an alternate implementation.
 
