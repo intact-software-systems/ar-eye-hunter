@@ -8,6 +8,7 @@
 | [RM4](#rm4) | Commit before the earliest admission deadline   | In force |
 | [RM5](#rm5) | Match two whole parties in the existing pool   | In force |
 | [RM6](#rm6) | Each matched member carries their own side     | In force |
+| [RM7](#rm7) | One guest manager reserves one whole gathering | In force |
 
 ### RM1
 
@@ -134,4 +135,25 @@
   `packages/shared-server/rallar-system/group-state/mutation/membership/read-new-group-cohort-admission.ts`,
   `packages/tests/shared-server/rallar-system/parties/party-matchmaking-service.test.ts`,
   `apps/api-v1/test/matchmaking/matchmaking-integration.test.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM7
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How do temporary parties of different sizes find an opponent without guest accounts?
+- Options: Queue every guest separately, add a guest queue or let the current manager enter one
+  existing search with an authoritative roster term.
+- Decision: Give the current manager one ticket in the application and workspace pool. Use a
+  scoped room credential and the same manager, roster, session, invitation slot and expiry checks
+  used for private sharing. The server resolves an activity to an exact capacity and court layout.
+  Pair the oldest compatible sources that fit together. Never use network proximity. Expiry and
+  cancellation release the proposal without entering anyone. The host must still choose to host.
+- Reason, as the tests show: Two managers can recover a 3+2 proposal while keeping the other
+  gathering's room, names and credentials private. Existing room-access invalidations and deadline
+  reads suffice for private updates. Account confirmation can never admit this pair.
+- Code and tests: `packages/shared-server/rallar-system/matchmaking/event-match-authority.ts`,
+  `packages/shared-server/rallar-system/room-events/invitations/read-event-invitation.ts`,
+  `apps/api-v1/test/matchmaking/event-match-integration.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
 - Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).

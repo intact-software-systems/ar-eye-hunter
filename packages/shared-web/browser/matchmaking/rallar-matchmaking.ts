@@ -1,7 +1,6 @@
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import type {
     MatchmakingMutationResult,
-    MatchmakingRefusal,
     MatchmakingRequest
 } from '@shared/api/matchmaking/matchmaking-request.ts';
 import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
@@ -15,20 +14,7 @@ import { subscribeViewInvalidations } from '../api/subscribe-view-invalidations.
 import type { SubscribeViewRecovery } from '../api/subscribe-view-recovery.ts';
 import { BrowserActivity } from '../browser-activity.ts';
 import type { RallarRoomEntry } from '../rooms/entry/rallar-room-entry.ts';
-
-import { matchmakingHttpApi } from './matchmaking-http-api.ts';
-
-const REFUSAL_MESSAGES: Readonly<Record<MatchmakingRefusal, string>> = {
-    unauthorized: 'Sign in again to find players.',
-    'search-not-current': 'Your search changed. Review its current state before continuing.',
-    'party-required': 'Search with your party, or leave it to search alone.',
-    'party-changed': 'Your party changed. Review its roster before searching again.',
-    'party-leader-required': 'Only the party leader can start a group search.',
-    'party-member-away': 'Everyone in your party must be present before searching.',
-    'opponents-unavailable': 'This game cannot match your party size. Change your roster or choose an ordinary search.',
-    'search-capacity': 'Matchmaking is busy. Please try a new search shortly.',
-    'search-ended': 'This search has ended. Start a new search to find players.'
-};
+import { assertMatchmakingAccountScope, matchmakingHttpApi, resolveMatchmakingResult } from './matchmaking-http-api.ts';
 
 export namespace RallarMatchmaking {
     export interface Config {
@@ -82,11 +68,7 @@ export class RallarMatchmaking extends AuthenticatedResource<MatchmakingSnapshot
             },
             async change(attempt) {
                 const result = await dependencies.api.change(attempt);
-                assertMatchmakingAccountScope(result, attempt);
-                if (result.requestId !== attempt.requestId) {
-                    throw new TypeError('Matchmaking result belongs to another request');
-                }
-                return result.code === null ? null : REFUSAL_MESSAGES[result.code];
+                return resolveMatchmakingResult(result, attempt);
             }
         });
         this.entry = dependencies.entry;
@@ -150,14 +132,5 @@ export class RallarMatchmaking extends AuthenticatedResource<MatchmakingSnapshot
         finally {
             this.finishOperation(attempt);
         }
-    }
-}
-
-function assertMatchmakingAccountScope(
-    value: Pick<MatchmakingSnapshot, 'scope' | 'principalId'>,
-    attempt: AuthenticatedResource.ReadInput
-): void {
-    if (!isSameGroupScope(value.scope, attempt.scope) || value.principalId !== attempt.session.clientId) {
-        throw new TypeError('Matchmaking response belongs to another account or scope');
     }
 }

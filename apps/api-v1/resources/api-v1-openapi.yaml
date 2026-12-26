@@ -223,6 +223,83 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '503':
           $ref: '#/components/responses/ApiMutationFailure'
+  /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}/gatherings/{groupId}:
+    get:
+      tags: [Matchmaking]
+      summary: Read the current gathering manager's event search
+      description: Requires a guest credential for this temporary room in an enabled workspace. A proposal reveals the activity, party sizes, hosting role and deadline. The other gathering and any destination remain private.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Manager-only search view with this gathering's roster revision.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventMatchSnapshot'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '429':
+          $ref: '#/components/responses/ApiMutationFailure'
+  /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}/gatherings/{groupId}/requests/{requestId}:
+    post:
+      tags: [Matchmaking]
+      summary: Find another gathering or cancel a search
+      description: The guest manager submits the activity and current roster revision. AppInbox binds the request to this source and session. A proposal reserves two compatible gatherings until cancellation or expiry. Joining an event requires a separate invitation decision.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EventMatchRequest'
+      responses:
+        '200':
+          description: Durable applied or refused result, including replay. Read the gathering search for its current state.
+          headers:
+            x-request-id:
+              $ref: '#/components/headers/XRequestId'
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchmakingMutationResult'
+        '400':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '409':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '429':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/friends/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Friends]
@@ -6435,6 +6512,72 @@ components:
       minLength: 1
       maxLength: 96
       pattern: '^(?!\.{1,2}$)[A-Za-z0-9._:-]+$'
+    EventMatchActivity:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^(?!\.{1,2}$)[A-Za-z0-9._:-]+$'
+    GatheringRevision:
+      type: string
+      pattern: '^[a-f0-9]{64}$'
+    EventMatchRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, searchId, activity, rosterRevision]
+          properties:
+            action: { const: start-event }
+            searchId: { $ref: '#/components/schemas/MatchmakingSearchId' }
+            activity: { $ref: '#/components/schemas/EventMatchActivity' }
+            rosterRevision: { $ref: '#/components/schemas/GatheringRevision' }
+        - type: object
+          additionalProperties: false
+          required: [action, searchId]
+          properties:
+            action: { const: cancel }
+            searchId: { $ref: '#/components/schemas/MatchmakingSearchId' }
+    EventMatchSnapshot:
+      type: object
+      additionalProperties: false
+      required: [source, rosterRevision, size, status, searchId, activity, opponentSize, host, observedAtEpochMs, expiresAtEpochMs]
+      properties:
+        source: { $ref: '#/components/schemas/GroupRef' }
+        rosterRevision: { $ref: '#/components/schemas/GatheringRevision' }
+        size: { type: integer, minimum: 1 }
+        status: { enum: [idle, searching, proposed] }
+        searchId:
+          oneOf:
+            - { $ref: '#/components/schemas/MatchmakingSearchId' }
+            - { type: 'null' }
+        activity:
+          oneOf:
+            - { $ref: '#/components/schemas/EventMatchActivity' }
+            - { type: 'null' }
+        opponentSize: { type: [integer, 'null'], minimum: 1 }
+        host: { type: boolean }
+        observedAtEpochMs: { type: integer, minimum: 0 }
+        expiresAtEpochMs: { type: [integer, 'null'], minimum: 0 }
+      oneOf:
+        - properties:
+            status: { const: idle }
+            searchId: { const: null }
+            activity: { const: null }
+            opponentSize: { const: null }
+            host: { const: false }
+            expiresAtEpochMs: { const: null }
+        - properties:
+            status: { const: searching }
+            searchId: { type: string }
+            activity: { type: string }
+            opponentSize: { const: null }
+            host: { const: false }
+            expiresAtEpochMs: { type: integer }
+        - properties:
+            status: { const: proposed }
+            searchId: { type: string }
+            activity: { type: string }
+            opponentSize: { type: integer }
+            expiresAtEpochMs: { type: integer }
     MatchmakingRequest:
       oneOf:
         - type: object

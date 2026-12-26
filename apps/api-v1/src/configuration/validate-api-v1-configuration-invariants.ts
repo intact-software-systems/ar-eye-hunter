@@ -11,6 +11,7 @@ import type {
     ApiV1BlackBoxConfiguration,
     ApiV1ConfigurationProfile,
     ApiV1DatabaseConfiguration,
+    ApiV1GroupConfiguration,
     ApiV1HttpConfiguration,
     ApiV1IceConfiguration,
     ApiV1MatchmakingConfiguration,
@@ -19,6 +20,7 @@ import type {
     ApiV1TopologyConfiguration
 } from './api-v1-configuration.ts';
 import { computeApiShutdownGraceMs } from './compute-api-shutdown-grace-ms.ts';
+import { collectEventMatchHostingIssues } from './decode-api-v1-matchmaking.ts';
 
 export interface ApiV1ConfigurationInvariantCollector {
     isValid(...paths: readonly string[]): boolean;
@@ -34,6 +36,7 @@ export interface ValidateApiV1ConfigurationInvariantsInput {
     readonly authentication: ApiV1AuthenticationConfiguration;
     readonly stateApi: ApiV1StateApiConfiguration;
     readonly matchmaking: ApiV1MatchmakingConfiguration;
+    readonly group: ApiV1GroupConfiguration;
     readonly topology: ApiV1TopologyConfiguration;
     readonly appInbox: ApiV1AppInboxConfiguration;
     readonly ice: ApiV1IceConfiguration;
@@ -62,6 +65,7 @@ export function validateApiV1ConfigurationInvariants(
     validateHttpWaitBoundInvariants(collector, configuration);
     validateDatabaseModeInvariants(collector, configuration);
     validateStateReadAuthorization(collector, configuration);
+    collectEventMatchHostingIssues(collector, configuration.group, configuration.matchmaking);
     if (
         collector.isValid('authentication.credentialSecret') &&
         configuration.authentication.credentialSecret.length < 32
@@ -122,7 +126,7 @@ function validateStateReadAuthorization(
     }
     else if (
         Object.values(configuration.matchmaking.policiesByApplication).some((policy) =>
-            policy.opposingPartySizes !== undefined
+            policy.opposingPartySizes !== undefined || policy.eventFormats !== undefined
         )
     ) {
         collector.invariant(

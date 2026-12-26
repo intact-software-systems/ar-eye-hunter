@@ -1,6 +1,9 @@
 import { requireExactOptionalKeys, requireRecord } from '../exact-object-decoding.ts';
 
+import { decodeEventMatchFormat, type EventMatchFormat } from './event-match.ts';
+
 export interface MatchmakingPolicy {
+    readonly eventFormats?: readonly EventMatchFormat[];
     readonly players: number;
     /** Only applications offering whole-party opponents list their eligible roster sizes. */
     readonly opposingPartySizes?: readonly number[];
@@ -14,12 +17,13 @@ export function decodeMatchmakingPolicy(value: unknown): MatchmakingPolicy {
     requireExactOptionalKeys({
         value: policy,
         required: ['players', 'searchTimeoutMs', 'confirmationTimeoutMs', 'maxSearching'],
-        optional: ['opposingPartySizes'],
+        optional: ['opposingPartySizes', 'eventFormats'],
         label: 'Matchmaking policy'
     });
     const players = decodeBoundedInteger(policy.players, [2, 16], 'Matchmaking players');
     return {
         players,
+        ...('eventFormats' in policy ? { eventFormats: decodeFormats(policy.eventFormats) } : {}),
         ...('opposingPartySizes' in policy
             ? { opposingPartySizes: decodeSizes(policy.opposingPartySizes, players) }
             : {}),
@@ -31,6 +35,17 @@ export function decodeMatchmakingPolicy(value: unknown): MatchmakingPolicy {
         ),
         maxSearching: decodeBoundedInteger(policy.maxSearching, [16, 1024], 'Search capacity')
     };
+}
+
+function decodeFormats(value: unknown): EventMatchFormat[] {
+    if (!Array.isArray(value) || !value.length || value.length > 32) {
+        throw new TypeError('Expected between one and 32 opposing event formats');
+    }
+    const formats = Array.from(value, decodeEventMatchFormat);
+    if (new Set(formats.map((format) => format.activity)).size !== formats.length) {
+        throw new TypeError('Each event activity requires a distinct identifier');
+    }
+    return formats;
 }
 
 function decodeSizes(value: unknown, players: number): number[] {

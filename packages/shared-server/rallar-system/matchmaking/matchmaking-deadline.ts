@@ -12,7 +12,34 @@ import { computeAppOutboxInsert, type AppOutboxInsert } from '../app-outbox/app-
 import { AppOutboxType } from '../app-outbox/app-outbox-type.ts';
 import { groupStateScopeStorageKey } from '../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
-import type { MatchmakingPool } from './matchmaking-pool.ts';
+import type { EventMatchAuthority } from './event-match-authority.ts';
+import type { MatchmakingPool, MatchmakingTransition } from './matchmaking-pool.ts';
+
+/** AppInbox rechecks this bound on commit, even when approval was timely at the read. */
+export function matchmakingCommitDeadline(
+    eventAuthority: EventMatchAuthority | null,
+    transition: MatchmakingTransition
+): number | null {
+    if (transition.admission) {
+        return Math.min(
+            transition.admission.expiresAtEpochMs,
+            ...transition.admission.participants.map((player) => player.sessionExpiresAtEpochMs)
+        );
+    }
+    if (!eventAuthority || transition.rejection) {
+        return null;
+    }
+    const { manager, opponent } = eventAuthority;
+    const proposal = transition.pool.proposals.find((row) =>
+        row.participants.some((member) => member.searchId === transition.searchId)
+    );
+    const search = transition.pool.searching.find((row) => row.searchId === transition.searchId);
+    return Math.min(
+        manager.validBeforeEpochMs,
+        opponent?.validBeforeEpochMs ?? Infinity,
+        proposal?.expiresAtEpochMs ?? search?.expiresAtEpochMs ?? Infinity
+    );
+}
 
 export interface MatchmakingDeadline {
     readonly scope: StateScope;

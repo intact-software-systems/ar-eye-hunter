@@ -1,7 +1,9 @@
-import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
+
+import { requireRecord } from '@shared/api/exact-object-decoding.ts';
+
 import { installApiDocumentationRoutes } from '../../src/routes/swagger-routes.ts';
 
 test('published matchmaking API describes exact commands and all private recovery states', async () => {
@@ -34,4 +36,31 @@ test('published matchmaking API describes exact commands and all private recover
     const state = requireRecord(schemas.MatchmakingState, 'state schema');
     assert.ok(Array.isArray(state.oneOf));
     assert.equal(state.oneOf.length, 5);
+    const gathering = base + '/gatherings/{groupId}';
+    assert.ok(requireRecord(paths[gathering], 'gathering search').get);
+    assert.ok(requireRecord(paths[gathering + '/requests/{requestId}'], 'gathering command').post);
+    const eventMatch = requireRecord(schemas.EventMatchRequest, 'event match request');
+    assert.ok(Array.isArray(eventMatch.oneOf));
+    assert.deepEqual(
+        eventMatch.oneOf.map((value) => {
+            const request = requireRecord(value, 'guest request');
+            assert.equal(request.additionalProperties, false);
+            return requireRecord(requireRecord(request.properties, 'properties').action, 'action').const;
+        }),
+        ['start-event', 'cancel']
+    );
+    const view = requireRecord(schemas.EventMatchSnapshot, 'gathering proposal');
+    assert.equal(view.additionalProperties, false);
+    assert.deepEqual(view.required, [
+        'source',
+        'rosterRevision',
+        'size',
+        'status',
+        'searchId',
+        'activity',
+        'opponentSize',
+        'host',
+        'observedAtEpochMs',
+        'expiresAtEpochMs'
+    ]);
 });

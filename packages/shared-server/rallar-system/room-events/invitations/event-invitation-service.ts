@@ -26,7 +26,7 @@ import {
     type InvitationSubmission
 } from './invitation-command.ts';
 import { invitationStamp, invitationView } from './invitation-view.ts';
-import { readInvitation } from './read-event-invitation.ts';
+import { readAvailableGathering, readInvitation, type GatheringManager } from './read-event-invitation.ts';
 
 export namespace EventInvitationService {
     export interface Dependencies
@@ -72,6 +72,10 @@ export class EventInvitationService {
             },
             writeQueuedCommand: (command, context) => this.execute(command, context)
         });
+    }
+
+    async readAvailableGathering(actor: GatheringManager, now: number) {
+        return readAvailableGathering(this.dependencies, actor, now);
     }
 
     async view(actor: InvitationActor) {

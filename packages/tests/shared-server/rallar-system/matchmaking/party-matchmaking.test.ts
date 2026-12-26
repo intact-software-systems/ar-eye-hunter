@@ -170,6 +170,15 @@ describe('indivisible party matchmaking', () => {
         expect(expired.partySearches).toEqual([]);
     });
 
+    it('never reuses the expired search identity for a second generation in the same attempt', () => {
+        const party = { partyId: 'friends', principals: ['alice', 'bob'], opponents: true as const };
+        const waiting = startParty({ ...initial(), policy: opposingPolicy }, party);
+        const duplicate = startParty({ ...after(waiting), policy: opposingPolicy, nowEpochMs: 121000 }, party);
+        expect(duplicate.finished).toHaveLength(2);
+        expect(duplicate.pool.searching).toEqual([]);
+        expect(duplicate.partySearches).toEqual([]);
+    });
+
     it('starts a replacement party search while expiring the old search in the same attempt', () => {
         const waiting = startParty(initial(), { partyId: 'friends', principals: ['alice', 'bob'] });
         const replacement = computeMatchmaking({
