@@ -186,3 +186,22 @@ instead of delivering them. A form that makes fewer of the weak player's `comman
 - **The weak player's place.** It was always the third to join. Two sessions in which it joins last, two in which it joins second, over `rtc`.
 - **Fallback.** Three sessions with the same split by path, for `command` as well as `live`: the earlier ones with fallback had the 120 s age and
   no record of the paths.
+
+**How a repair of the lane is chosen, 2026-12-26, after the lane test without browsers and before any browser run of a repair.**
+
+- **P is out.** In the lane test with one slow channel and receipts on, 72 to 79 % of the weak player's `command`s came in time, 95 % under A.
+- **P+** is P in which `live` steps back while a reliable copy waits for its turn. **W** here is the form woken by `bufferedamountlow`, not the
+  byte window of the same letter above. Each may get one adjustment in the lane test before the browser runs, and none after them.
+- **The lane test must hold at 8 and at 30 players**, one channel stuck or slow, three runs each: in every run at least 90 % of the `live` for the
+  other channels in time, and the weak player's `command`s and `notification`s on average not more than 5 points below A. A form that fails is
+  not run in the browser.
+- **The browser runs:** room of 8 over `rtc`, 15 s, A and each form that is left, five blocks, one at a time, the order turned from block to block. The weak
+  player joins last: it is then more often a leaf, and there is more to see "beside weak". A session in which less than 10 % of the healthy
+  pairs are "beside weak" says nothing on the lane; it is kept, shown and followed by one more, three more in all at most for each way.
+- **A form passes** when its "beside weak" share in time is clearly above A's and by at least 10 points, and the weak player's `command`s and
+  `notification`s are not more than 5 points below A's on average. The layouts differ from session to session, so the sessions are not paired: clear
+  means that the difference of the means is more than 2.31 times the root of the sum of the two squared standard errors.
+- **Between two that pass**, P+ is taken, as it has the smaller change, unless W is clearly better by at least 5 points in "beside weak" or in the
+  weak player's `command`s, in the browser or in the lane test at 30. If none passes, no repair is proposed.
+- The chosen form gets one session without a weak player and one with receipts on. "Through weak" is shown beside every result.
+- Rooms above 30 with receipts are not covered: the lane test itself is overloaded there. That limit goes into the report.
