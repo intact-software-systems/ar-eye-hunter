@@ -9,7 +9,7 @@ import {
     SimulatedPeerConnection,
     type SimulatedPeerNetwork
 } from './simulated-peer-connection.ts';
-import { SimulatedRealm } from './simulated-realm.ts';
+import { SimulatedRealm, type SimulatedGlobal, type SimulatedGlobals } from './simulated-realm.ts';
 import { createRealmGlobal, type SimulatedApi } from './simulated-server.ts';
 import { createSimulatedPageSockets } from './simulated-web-socket.ts';
 import type { VirtualClock } from './virtual-clock.ts';
@@ -50,11 +50,11 @@ const PAGE_GLOBAL_NAMES = [
     'performance'
 ] as const;
 
-type PageProgram = (...globals: unknown[]) => void;
+type PageProgram = (...globals: SimulatedGlobal[]) => void;
 type DatabaseProgram = (
     globalThis: object,
-    setImmediate: unknown
-) => { IDBFactory: new() => IDBFactory; IDBKeyRange: unknown; };
+    setImmediate: SimulatedGlobal
+) => { IDBFactory: new() => IDBFactory; IDBKeyRange: object; };
 
 /** Compiled once and run once for each page, so each page has its own module state and all share the compiled code. */
 export interface SimulatedPagePrograms {
@@ -116,7 +116,7 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
         visibilityState: 'visible',
         baseURI: 'http://page.simulated/'
     });
-    const globals: Record<string, unknown> = {
+    const globals: SimulatedGlobals = {
         ...realm.globals,
         ...createDatabaseGlobals(realm, input.programs),
         document,
@@ -141,7 +141,7 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
         console: createPageConsole(consoleErrors)
     };
     const window = new SimulatedEventTarget();
-    const global = createRealmGlobal(globals) as Record<string, unknown>;
+    const global = createRealmGlobal(globals) as SimulatedGlobals;
     global.window = window;
     global.globalThis = global;
     input.programs.page(...PAGE_GLOBAL_NAMES.map((name) => global[name]));
@@ -162,7 +162,7 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     };
 }
 
-function createDatabaseGlobals(realm: SimulatedRealm, { database }: SimulatedPagePrograms): Record<string, unknown> {
+function createDatabaseGlobals(realm: SimulatedRealm, { database }: SimulatedPagePrograms): SimulatedGlobals {
     const { setImmediate } = realm.globals;
     const { IDBFactory, IDBKeyRange } = database(createRealmGlobal({ setImmediate }), setImmediate);
     return { indexedDB: new IDBFactory(), IDBKeyRange };
@@ -201,10 +201,10 @@ function createSimulatedFetch(realm: SimulatedRealm, { network, server }: Simula
 
 /** Web Locks for the one tab that asks for them. */
 function createSimulatedLocks(): object {
-    const tails = new Map<string, Promise<unknown>>();
+    const tails = new Map<string, Promise<SimulatedGlobal>>();
     return {
-        request: async (name: string, ...rest: unknown[]) => {
-            const work = rest.at(-1) as (lock: object | null) => Promise<unknown>;
+        request: async (name: string, ...rest: SimulatedGlobal[]) => {
+            const work = rest.at(-1) as (lock: object | null) => Promise<SimulatedGlobal>;
             const options = (rest.length > 1 ? rest[0] : {}) as { readonly ifAvailable?: boolean; };
             if (options.ifAvailable === true && tails.has(name)) {
                 return await work(null);
@@ -241,6 +241,6 @@ function createPageConsole(errors: string[]): Console {
         info: silent,
         debug: silent,
         warn: silent,
-        error: (...values: unknown[]) => errors.push(values.map(String).join(' ').slice(0, 300))
+        error: (...values: SimulatedGlobal[]) => errors.push(values.map(String).join(' ').slice(0, 300))
     });
 }

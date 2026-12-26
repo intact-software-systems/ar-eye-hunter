@@ -4,7 +4,9 @@ import { createSimulatedCrypto } from './simulated-crypto.ts';
 import type { VirtualClock } from './virtual-clock.ts';
 
 /** What the code of one page or of the server finds in place of the machine's clock, timers and randomness. */
-export type SimulatedGlobals = Record<string, unknown>;
+export type SimulatedGlobals = Record<string, SimulatedGlobal>;
+/** One such global, or a value that code hands to one. A function or a class is an object here. */
+export type SimulatedGlobal = object | string | number | boolean | null | undefined;
 
 /** Browsers and Node alike let at least this pass before a timer runs, so a loop of zero delays still ends. */
 const SHORTEST_TIMER_MS = 1;
@@ -68,7 +70,8 @@ export class SimulatedRealm {
 
     private createTimers(): SimulatedGlobals {
         const setTimer =
-            (repeats: boolean) => (run: (...values: unknown[]) => void, delayMs = 0, ...values: unknown[]) =>
+            (repeats: boolean) =>
+            (run: (...values: SimulatedGlobal[]) => void, delayMs = 0, ...values: SimulatedGlobal[]) =>
                 new SimulatedTimer(this, {
                     run: () => run(...values),
                     delayMs: delayMs >= SHORTEST_TIMER_MS && delayMs <= LONGEST_TIMER_MS ? delayMs : SHORTEST_TIMER_MS,
@@ -78,7 +81,7 @@ export class SimulatedRealm {
         return {
             setTimeout: setTimer(false),
             setInterval: setTimer(true),
-            setImmediate: (run: (...values: unknown[]) => void, ...values: unknown[]) =>
+            setImmediate: (run: (...values: SimulatedGlobal[]) => void, ...values: SimulatedGlobal[]) =>
                 this.schedule(0, () => run(...values)),
             clearTimeout: clearTimer,
             clearInterval: clearTimer
@@ -132,7 +135,7 @@ function createSimulatedDate(clock: VirtualClock): DateConstructor {
         }
 
         /** A date the database read is one of the machine's own. */
-        static [Symbol.hasInstance](value: unknown): boolean {
+        static [Symbol.hasInstance](value: SimulatedGlobal): boolean {
             return Object.prototype.toString.call(value) === '[object Date]';
         }
     } as DateConstructor;
@@ -163,12 +166,12 @@ function createSimulatedAbortSignal(realm: SimulatedRealm): typeof AbortSignal {
 }
 
 /** Two ports whose messages arrive in a task of their own, which is all that the page's yielding needs. */
-function createSimulatedMessageChannel(realm: SimulatedRealm): unknown {
+function createSimulatedMessageChannel(realm: SimulatedRealm): object {
     class SimulatedPort extends EventTarget {
         other: SimulatedPort | undefined;
         onmessage: ((event: MessageEvent) => void) | null = null;
 
-        postMessage(data: unknown): void {
+        postMessage(data: SimulatedGlobal): void {
             realm.schedule(0, () => {
                 const event = new MessageEvent('message', { data });
                 this.other?.onmessage?.(event);

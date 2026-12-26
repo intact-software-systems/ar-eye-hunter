@@ -15,7 +15,7 @@ const FRAME_HEADER_BYTES = 8;
 const CONTROL_BYTES = 200;
 
 export interface SimulatedPageSockets {
-    readonly WebSocket: unknown;
+    readonly WebSocket: object;
     /** From now on the server hears of a closed socket only this much later. */
     delayClosing(delayMs: number): void;
     /** Ends every socket that the page left open, as a closing tab does. */

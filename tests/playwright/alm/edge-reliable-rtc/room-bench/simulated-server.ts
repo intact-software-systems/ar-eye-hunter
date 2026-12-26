@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { createEdgeTrialApiEnvironment } from '../run/create-edge-trial-api-environment.ts';
-import type { SimulatedRealm } from './simulated-realm.ts';
+import type { SimulatedGlobals, SimulatedRealm } from './simulated-realm.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 /** Where the bundled server finds the clock, timers and randomness of its realm. */
@@ -14,7 +14,7 @@ export const SIMULATED_API_ORIGIN = 'http://api.simulated';
 
 /** Bun's `ServerWebSocket`, as far as the server and Hono use it. */
 interface BunServerSocket {
-    readonly data: unknown;
+    readonly data: object | undefined;
     readonly readyState: number;
     send(text: string): number;
     close(code?: number, reason?: string): void;
@@ -117,11 +117,11 @@ export class SimulatedServer implements SimulatedApi {
         onOpen: (socket: SimulatedServerSocket) => void
     ): Promise<boolean> {
         const request = new Request(url.replace(/^ws/, 'http'), { headers: { upgrade: 'websocket' } });
-        let data: unknown;
+        let data: object | undefined;
         let isUpgraded = false;
         await this.options.fetch(request, {
             requestIP: () => ({ address: '127.0.0.1' }),
-            upgrade: (_request: Request, upgrade: { readonly data: unknown; }) => {
+            upgrade: (_request: Request, upgrade: { readonly data: object | undefined; }) => {
                 isUpgraded = true;
                 data = upgrade.data;
                 return true;
@@ -134,7 +134,7 @@ export class SimulatedServer implements SimulatedApi {
     }
 
     private openSocket(
-        data: unknown,
+        data: object | undefined,
         sink: SimulatedSocketSink,
         onOpen: (socket: SimulatedServerSocket) => void
     ): void {
@@ -187,7 +187,7 @@ function createBunResponse(): typeof Response {
 }
 
 /** Code that names a global through `globalThis` finds the realm's own; every other global is the machine's. */
-export function createRealmGlobal(globals: Readonly<Record<string, unknown>>): object {
+export function createRealmGlobal(globals: Readonly<SimulatedGlobals>): object {
     return Object.create(globalThis, Object.getOwnPropertyDescriptors({ ...globals }));
 }
 

@@ -3,9 +3,11 @@ import { join } from 'node:path';
 
 import { computeNearestRank } from '@shared/measurement/compute-nearest-rank.ts';
 
+import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
 import { toJudgedEdgeTrialRun } from '../run/compute-edge-trial-verdict.ts';
 import type { EdgeTrialRun } from '../run/run-edge-trial.ts';
+import { computeLoadRatios, computeMeanLoad, computeRoomLoad, type RoomLoad } from './compute-load-ratios.ts';
 import { computeLongTailCause } from './compute-long-tail-cause.ts';
 
 /**
@@ -13,7 +15,10 @@ import { computeLongTailCause } from './compute-long-tail-cause.ts';
  * `summarize-runs.ts <directory of run JSON files>...`, one line for each cell and way.
  */
 interface RunSummary {
+    /** The condition, the room, the rate and who sends: what the ways are compared in. */
     readonly cell: string;
+    readonly arm: EdgeTrialArm;
+    readonly load: RoomLoad;
     readonly seed: number;
     readonly messages: number;
     readonly figures: ReturnType<typeof computeEdgeTrialFigures>;
@@ -28,7 +33,9 @@ for (const directory of process.argv.slice(2)) {
         const { condition, pageCount, sendIntervalMs, arm, seed } = run.input;
         const { figures, pairDelaysMs } = toJudgedEdgeTrialRun(directory, run);
         summaries.push({
-            cell: `${condition} ${pageCount}p ${sendIntervalMs}ms ${arm}`,
+            cell: `${condition} ${pageCount}p ${sendIntervalMs}ms${name.includes('-one-sender') ? ' one sender' : ''}`,
+            arm,
+            load: computeRoomLoad(run),
             seed,
             messages: figures.messages,
             figures,
@@ -37,9 +44,26 @@ for (const directory of process.argv.slice(2)) {
         });
     }
 }
-for (const [cell, runs] of Object.entries(Object.groupBy(summaries, (summary) => summary.cell))) {
-    console.log(`\n${cell}: ${runs!.length} run(s), seeds ${runs!.map(({ seed }) => seed).join(' ')}`);
-    console.log(toLines(runs!).map((line) => `  ${line}`).join('\n'));
+for (const [cell, cellRuns] of Object.entries(Object.groupBy(summaries, (summary) => summary.cell))) {
+    const loadByArm = new Map(
+        [...Map.groupBy(cellRuns!, ({ arm }) => arm)].map((
+            [arm, runs]
+        ) => [arm, computeMeanLoad(runs.map(({ load }) => load))])
+    );
+    const today = loadByArm.get('today-fallback');
+    for (const [arm, load] of loadByArm) {
+        const runs = cellRuns!.filter((run) => run.arm === arm);
+        console.log(`\n${cell} ${arm}: ${runs.length} run(s), seeds ${runs.map(({ seed }) => seed).join(' ')}`);
+        console.log([...toLines(runs), toLoadLine(load, today)].map((line) => `  ${line}`).join('\n'));
+    }
+}
+
+function toLoadLine(load: RoomLoad, today: RoomLoad | undefined): string {
+    const ratios = today && computeLoadRatios(load, today);
+    const toText = (figure: keyof RoomLoad) => `${load[figure].toFixed(2)} (${ratios?.[figure]?.toFixed(2) ?? '-'})`;
+    return `load, and as a multiple of today's: busiest page ${toText('busiestFramesPerSecond')} frames and ${
+        toText('busiestBytesPerSecond')
+    } bytes a second, the server ${toText('serverCopiesPerMessage')} copies a message`;
 }
 
 function toLines(runs: readonly RunSummary[]): readonly string[] {
