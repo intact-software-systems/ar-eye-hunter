@@ -1,5 +1,6 @@
 import { readRateLimiter, readRequestClientKey } from '@shared-server/http/rate-limit-service.ts';
 import { getAcceptedClientId, readBearerToken } from '@shared-server/http/request-auth-service.ts';
+import { ROOM_GUEST_TOKEN_PREFIX } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
@@ -39,6 +40,7 @@ interface LoginAdmissionInput {
     readonly clientIdsByLogin: LatestRepository<string, string>;
     /** A hash of the token, so no token is kept. */
     readonly loginKey: string;
+    readonly isGuestLogin: boolean;
     readonly request: StateApiQuotaRequest;
 }
 
@@ -67,7 +69,13 @@ export function createStateApiRequestQuota(
             if (token === undefined || isAnonymousRoomRequest(request)) {
                 return readAddressLimiter(policies, request).allow() ? COUNTED_ON_ADMISSION : undefined;
             }
-            const login = { policies, clientIdsByLogin, loginKey: computeSha256CanonicalJson(token), request };
+            const login: LoginAdmissionInput = {
+                policies,
+                clientIdsByLogin,
+                loginKey: computeSha256CanonicalJson(token),
+                isGuestLogin: token.startsWith(ROOM_GUEST_TOKEN_PREFIX),
+                request
+            };
             const clientId = clientIdsByLogin.readAt(login.loginKey, Date.now());
             return clientId === undefined ? admitUnknownLogin(login) : admitKnownLogin(login, clientId);
         }
@@ -75,7 +83,7 @@ export function createStateApiRequestQuota(
 }
 
 function admitKnownLogin(login: LoginAdmissionInput, clientId: string): StateApiAdmission | undefined {
-    const { policies, clientIdsByLogin, loginKey, request } = login;
+    const { policies, clientIdsByLogin, loginKey, isGuestLogin, request } = login;
     if (!readClientLimiter(policies, clientId, request.path).allow()) {
         return undefined;
     }
@@ -89,8 +97,9 @@ function admitKnownLogin(login: LoginAdmissionInput, clientId: string): StateApi
                 return;
             }
             readRefusedLoginLimiter(policies, request).allow();
-            // Refused under its own client's id, the login has ended, and its next calls are not that client's.
-            if (request.header('x-client-id') === clientId) {
+            // An account refused under its own id has ended, so its next calls are not that client's. A guest reads 401
+            // on routes for accounts while its seat is valid.
+            if (!isGuestLogin && request.header('x-client-id') === clientId) {
                 clientIdsByLogin.delete(loginKey);
             }
         }

@@ -1,4 +1,9 @@
-import { readRoomGuestCredential, toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import {
+    readRoomGuestCredential,
+    ROOM_GUEST_TOKEN_PREFIX,
+    toRoomGuestCredential
+} from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import { decodeBase64Url, toBase64Url } from '@shared/encoding/base64url.ts';
 import { describe, expect, it } from 'vitest';
 
 const room = { applicationId: 'town', workspaceId: 'dev', groupId: 'square' };
@@ -91,7 +96,11 @@ describe('a guest credential issued earlier', () => {
             clientId: 'guest-1111111111111111111111111111111111111111111111111111111111111111',
             sessionId: 'guest-session-8a6d1a9cf1dc810e9da076bed484469e8cb280ed978c21bc44be6fef52ad7a11'
         }
-    ])('still names its guest: $form', async ({ accessToken, clientId, sessionId }) => {
+    ])('names its guest, and only in that text: $form', async ({ accessToken, clientId, sessionId }) => {
         expect(await readRoomGuestCredential(accessToken)).toMatchObject({ roomRef, clientId, sessionId });
+
+        const payload = decodeBase64Url(accessToken.slice(ROOM_GUEST_TOKEN_PREFIX.length)).right!;
+        const written = ROOM_GUEST_TOKEN_PREFIX + toBase64Url(new Uint8Array([...payload, 0x20]));
+        expect(await readRoomGuestCredential(written)).toBeUndefined();
     });
 });

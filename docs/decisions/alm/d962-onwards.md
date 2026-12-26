@@ -17673,14 +17673,14 @@ Card G, a dead tab's message, asked on its own after the six:
   - A call whose login is not known yet takes from an allowance of its address first
     (`stateApi.rateLimits.refusedLogin`) and gives it back when a check accepts the login and the client's quota pays.
     Past the allowance such a call reads 429 without a session read.
-  - A known login that reads 401 under its own client's id is forgotten, so its next calls are its address's and not the client's.
+  - A known account login that reads 401 under its own client's id is forgotten, so its next calls are its address's and not the client's.
   - The login check itself records the client it accepted. The response status cannot say so: a guest without a seat
     reads 403, and some routes answer before any check.
   - The allowance is 6,000 a minute, 2,000 for each of three replicas. It also bounds the first calls in flight, and a
     restarted replica knows no login: the first number, 600, was too low for 200 players behind one address who return
     together. That each of them makes ten calls at once is an assumption.
   - Each kind of counter holds at most 50,000 per server process. A full store drops only counters that have refilled,
-    which answer as new ones do. If none has, new keys share one counter.
+    which answer as new ones do, and does so at most once a second. While it is full, new keys share one counter.
 - What stays: 300 calls a minute for a client and 60 for event lists, the open room calls, and the 429 answers, those of
   mutations included. No quota reads the database.
 - What it costs: a new login behind an address that is over its allowance reads 429 until the allowance refills. The

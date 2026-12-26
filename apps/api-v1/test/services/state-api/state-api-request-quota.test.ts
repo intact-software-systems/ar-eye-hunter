@@ -81,3 +81,28 @@ test('a login stays known for ten minutes after its last accepted call', () => {
         assert.equal(callAccepted(quota, 'alice'), false);
     });
 });
+
+test('a store full of logins no longer in use takes a new one', () => {
+    runAtTime((setNow) => {
+        const quota = createQuota(5);
+        for (let index = 0; index < MAX_KNOWN_LOGINS; index += 1) {
+            assert.equal(callAccepted(quota, `login-${index}`), true);
+        }
+        setNow(12 * WINDOW_MS);
+        assert.equal(callAccepted(quota, 'late'), true);
+        useAddressAllowance(quota);
+
+        assert.equal(callAccepted(quota, 'late'), true);
+    });
+});
+
+test('a call that never reached its route costs the address nothing', () => {
+    runAtTime(() => {
+        const quota = createQuota(1);
+        for (let index = 0; index < 5; index += 1) {
+            const admission = quota.admit(toRequest('alice'));
+            assert.notEqual(admission, undefined);
+            admission!.settle(undefined);
+        }
+    });
+});

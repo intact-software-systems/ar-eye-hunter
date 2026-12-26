@@ -1,4 +1,4 @@
-import { requireApiAuthSession } from '@shared-server/http/request-auth-service.ts';
+import { authenticationRequired, requireApiAuthSession } from '@shared-server/http/request-auth-service.ts';
 import { ROOM_GUEST_TOKEN_PREFIX, toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
@@ -111,16 +111,19 @@ async function createSeatedGuestApi(limits: Partial<ApiV1StateApiRateLimits>) {
     const { app: routes } = createGroupStateRouteTestRuntime({
         installStateAuthentication: false,
         strictReadAuthorization: true,
-        requireApiAuthSession: () => Promise.reject(new Error('A guest has no account session')),
+        requireApiAuthSession: () => Promise.reject(authenticationRequired('A guest has no account session')),
         nowEpochMs: () => 120,
         readGroupSnapshot: () => Promise.resolve({ source: 'durable', status: 'found', snapshot: { ...snapshot, members } })
     });
     const app = new Hono();
     app.use('/api/state/*', createQuota(limits));
     app.route('/', routes);
-    const read = async (guest: Readonly<{ accessToken: string; clientId: string; }>): Promise<number> => {
+    const read = async (
+        guest: Readonly<{ accessToken: string; clientId: string; }>,
+        path = '/groups/room-1'
+    ): Promise<number> => {
         const headers = { authorization: `Bearer ${guest.accessToken}`, 'x-client-id': guest.clientId };
-        return (await app.request('/api/state/apps/app-1/workspaces/workspace-1/groups/room-1', { headers })).status;
+        return (await app.request(`/api/state/apps/app-1/workspaces/workspace-1${path}`, { headers })).status;
     };
     return { roomRef, seated, read };
 }
@@ -331,4 +334,13 @@ test('a guest is served only for its credential as issued', async () => {
         await countStatuses(50, (index) => read({ accessToken: spell(index), clientId: seated.clientId })),
         { 200: 1, 401: 2, 429: 47 }
     );
+});
+
+test('a seated guest stays known after a route for accounts refuses it', async () => {
+    const { roomRef, seated, read } = await createSeatedGuestApi({ refusedLogin: 2 });
+    assert.equal(await read(seated), 200);
+    await countStatuses(5, async (index) => await read(await toRoomGuestCredential(roomRef, index.toString(16).padStart(64, '0'))));
+
+    assert.equal(await read(seated, '/groups'), 401);
+    assert.equal(await read(seated), 200);
 });
