@@ -424,22 +424,27 @@ gone.
 Ordered by measured value, not yet sliced. Each becomes concrete when the meter and the previous
 slice's evidence select it.
 
-- **Compressed heartbeat answers, next: the hosted Caddy `api` role.** A room heartbeat is answered with the whole room,
-  uncompressed: 5.3 KB for 2 members, 14.9 KB for 8, 27.7 KB for 16. At a 1 s renewal a member receives, all traffic and
-  headers counted, 5.4, 14.1 and 25.0 KiB/s. With Caddy's `zstd gzip` on state reads and heartbeats: 1.9, 3.5 and 5.3 KiB/s
-  (Measured, 2026-12-25, Caddy 2.6.2 on one machine, in-memory API).
-  - Caddy and not API-v1: a few lines, no work in the Bun process. Caddy used 0.3 to 0.9 ms more CPU per heartbeat (coarse),
-    where the API used 50 to 105 ms. Compressing in the API costs 0.07 to 0.15 ms per answer at 1,000 a second, but
-    Hono's middleware ignores its size threshold under Bun and sends no `Vary`.
-  - Only named routes: answers that hold a token beside text another person chose stay uncompressed (BREACH): login, tickets,
-    ICE, join codes and every guest route.
-  - Two traps that `caddy validate` accepts: a bare `encode` compresses nothing in 2.6.2, and `*` in a path does not cross `/`.
-    So the test runs the rule in a real Caddy.
-  - No API traffic passes through Cloudflare: the apps talk to Hetzner directly (the maintainer, 2026-12-26). So nothing
-    compresses these answers before this slice. The maintainer asked to build it the same day.
-  - Acceptance: at most 2 KiB/s received by an idle member of a two-member room at 1 s; no route with a secret compressed.
+- **Compressed heartbeat answers: built in https://github.com/intact-software-systems/ar-eye-hunter/pull/1438, full CI green, waits for the
+  maintainer** ("hold mergin to main", 2026-12-26). A room heartbeat is answered with the whole room, uncompressed: 5.3 KB
+  for 2 members, 14.9 KB for 8, 27.7 KB for 16. At a 1 s renewal a member receives, all traffic and headers counted, 5.4,
+  14.1 and 25.0 KiB/s.
+  - Result (Measured, Caddy 2.11.9, in-memory API, room of two): 5.39 to 5.41 KiB/s before, 1.84 to 1.92 after. Rooms of
+    8 and 16 were measured only with the first, wider rule: 3.5 and 5.3 KiB/s.
+  - The rule names two answers: the `POST` heartbeats of a client and of a group session. Compressing the snapshot reads
+    too added nothing visible in this workload, so they wait until the meter shows that they matter.
+  - It matches the request target as Caddy forwards it, `{uri}`. Caddy decodes `%2F` before a `path` match, so other routes
+    could reach a match on the path (Measured).
+  - Caddy and not API-v1: a few lines, no work in the Bun process, about 0.07 to 0.15 ms per answer saved there. So a local,
+    self-hosted or CI server answers uncompressed, and a budget on wire bytes over HTTP needs a Caddy in the lane.
+  - A test runs the written Caddyfile in a real Caddy and sends all 144 operations of the OpenAPI document through it,
+    because `caddy validate` accepts rules that compress too much or nothing.
+  - Grumpy Town (1 s) and Dropworks (2.5 s) gain. AR Eye renews at the default 20 s. Relic uses the games host, which has no
+    such rule; a short renewal there would need one.
+  - It lowers the wire bytes only: before compression a member still receives 5.4 KiB/s, so the idle row stays open (RW1).
+  - Open: whether RW16, which accepts frame-size hints on the WebSocket, also covers these HTTP answers.
 - **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
-  differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived). A full answer
+  differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived), against 1.9 with
+  compression. A full answer
   every 20 s must remain, because it repairs what a page missed. It helps only products with a short lease.
 - **Survivors take over when they may: measured, waits for the maintainer.** It is a Grumpy Town change (RW5 leaves that app
   outside), so it is no slice of this plan and would be its own pull request. The page reads the room when the claim falls
