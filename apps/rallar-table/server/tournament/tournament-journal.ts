@@ -1,7 +1,10 @@
 import { KeyedSerialRuns } from '../../../../packages/shared/resilience/keyed-serial-runs.ts';
+
+import type { NightGame } from '../../src/game-night/round.ts';
 import type { TableSnapshotStore } from '../persistence/table-snapshot-store.ts';
 import type { Roster } from './compute-roster.ts';
 import type { Cup } from './cup.ts';
+import { decodeTournamentSnapshot } from './decode-tournament-snapshot.ts';
 
 export interface TournamentSnapshot {
     readonly roster: Roster;
@@ -9,6 +12,8 @@ export interface TournamentSnapshot {
 }
 
 export interface TournamentStorage {
+    readonly game: NightGame;
+    readonly tableCount: number;
     readonly lobbyId: string;
     readonly closesAt: number;
     snapshots?(): Promise<TableSnapshotStore>;
@@ -38,7 +43,7 @@ export class TournamentJournal {
             const store = await snapshots();
             if (this.committed === undefined) {
                 const saved = await store.read(lobbyId, closesAt);
-                const snapshot: TournamentSnapshot | undefined = saved ? JSON.parse(saved.value) : undefined;
+                const snapshot = saved ? decodeTournamentSnapshot(JSON.parse(saved.value), this.storage) : undefined;
                 owner.recover(snapshot);
                 this.committed = snapshot?.roster.revision ?? 0;
                 this.storedVersion = saved?.revision ?? 0;

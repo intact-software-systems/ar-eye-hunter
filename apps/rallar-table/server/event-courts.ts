@@ -51,12 +51,24 @@ export class EventCourts {
     }
 
     async tournament(ticket: ApiJsonValue): Promise<TournamentReply> {
-        const event = await readTableEvent(this.dependencies.target, ticket);
-        const lobby = event && this.getActiveLobby(event, this.dependencies.timers.nowMs());
-        if (!event || !lobby || !isApiJsonObject(ticket)) {
-            return { error: 'Reconnect to Game Night.', view: null };
+        const reconnect = { error: 'Reconnect to Game Night.', view: null };
+        if (!isApiJsonObject(ticket) || typeof ticket.lobbyId !== 'string') {
+            return reconnect;
         }
-        return lobby.tournament.respond(event, ticket);
+        const { target, timers } = this.dependencies;
+        // After a referee restart, open tournament tabs poll directly without entering the lobby again.
+        if (!this.lobbies.has(ticket.lobbyId)) {
+            const access = await verifyRound(target, { ...ticket, kind: 'lobby' });
+            if (typeof access === 'number' || access.kind !== 'lobby' || this.ended || access.closesAt <= timers.nowMs()) {
+                return reconnect;
+            }
+            if (!this.lobbies.has(access.lobbyId)) {
+                this.startLobby(access);
+            }
+        }
+        const event = await readTableEvent(target, ticket);
+        const lobby = event && this.getActiveLobby(event, timers.nowMs());
+        return event && lobby ? lobby.tournament.respond(event, ticket) : reconnect;
     }
 
     publicView(event: RoomEvent.View): LiveDisplay | undefined {

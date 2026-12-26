@@ -13,7 +13,7 @@ export interface TournamentActions {
 
 function useTournamentFeed(lobbyId: string) {
     const [view, show] = useState<TournamentView | null>();
-    const [error, report] = useState<string | null>(null);
+    const [feedError, reportFeedError] = useState<string | null>(null);
     const [offline, setOffline] = useState(false);
     const pending = useRef(false);
     const [lifetime] = useState(() => new AbortController());
@@ -36,8 +36,8 @@ function useTournamentFeed(lobbyId: string) {
                     );
                     if (!signal.aborted && !pending.current) {
                         setOffline(false);
+                        reportFeedError(reply.error);
                         if (reply.error) {
-                            report(reply.error);
                             show(undefined);
                             return;
                         }
@@ -59,11 +59,12 @@ function useTournamentFeed(lobbyId: string) {
         };
     }, [signal, lifetime, lobbyId]);
 
-    return { view, show, error, report, offline, setOffline, pending, signal };
+    return { view, show, feedError, offline, setOffline, pending, signal };
 }
 
 export function useTournament(lobbyId: string) {
-    const { view, show, error, report, offline, setOffline, pending, signal } = useTournamentFeed(lobbyId);
+    const { view, show, feedError, offline, setOffline, pending, signal } = useTournamentFeed(lobbyId);
+    const [error, report] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
     async function submit(command: TournamentCommand) {
@@ -97,5 +98,5 @@ export function useTournament(lobbyId: string) {
         }
     }
 
-    return { view, error, offline, busy, submit };
+    return { view, error: feedError ?? error, offline, busy, submit };
 }

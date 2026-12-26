@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 
 import { openTableSnapshots } from '../../server/persistence/open-table-snapshots.ts';
-import { startTable } from '../game-night/round-table.ts';
+import { openTable, startTable } from '../game-night/round-table.ts';
 
 test('a restarted referee keeps the accepted result but clears grants and recalls an unfinished shared game', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'table-recovery-'));
@@ -35,8 +35,15 @@ test('a restarted referee keeps the accepted result but clears grants and recall
         expect(await tournament(host, 16, { type: 'call', slot: 2, attempt: 1, station: 1 })).toMatchObject({ error: null });
         await store.close();
         store = await openTableSnapshots(directory);
-        const after = await startTable('four-in-a-row', config);
-        const recovered = await after.tournament('visitor', 0, { type: 'read' });
+        const after = await openTable('four-in-a-row', config);
+        after.event.inactive = 'visitor';
+        expect(await after.tournament('visitor', 0, { type: 'read' })).toMatchObject({ view: null });
+        after.event.inactive = undefined;
+        const [recovered, concurrent] = await Promise.all([
+            after.tournament('visitor', 0, { type: 'read' }),
+            after.tournament(host, 0, { type: 'read' })
+        ]);
+        expect(concurrent).toMatchObject({ error: null, view: { title: 'Recovery' } });
         expect(recovered).toMatchObject({
             view: {
                 title: 'Recovery',
