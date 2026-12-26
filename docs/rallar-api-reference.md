@@ -2152,6 +2152,12 @@ live send, which is pending, not degraded: a live caller waits for its own
 terminal state instead. Surface every other outcome to the product as degraded
 or failed delivery.
 
+`failed` with `failure.kind: 'receipt-exhausted'` means that the send was not
+confirmed in time, not that it did not arrive: some or all of its recipients can
+have it. The library shows a repeated copy of one message once, but an app that
+sends the same content again sends a new message, and a recipient that has the
+first gets both. Give the content an id of your own where that would do harm.
+
 ### Topic Policy
 
 A topic's fanout and participation are declared on the WS server
@@ -3817,8 +3823,11 @@ named or not. It then sends one best-effort, unreceipted WS copy, scoped to the
 room, on a room message channel (`channels.messages`) to the named recipients
 whose RTC lane did not accept it. A named session whose lane accepted gets no
 WS copy, and a session not named never gets one. A message channel's `rtc-with-ws-fallback` hands a whole message to WS or
-none of it, and a send with `ack: 'none'` never falls back, so on that channel a
-recipient RTC misses gets nothing. The RTC copy waits for no readiness and no
+none of it. A send with `ack: 'none'` goes to WS only when RTC refuses it at its
+admission (because no neighbour's link is open, or as `circuit-open`,
+`rate-limited`, `unsupported` or `congested`), or when it was stored and a reload
+resumed it; otherwise a recipient RTC misses gets nothing, except that a neighbour whose link opens
+before the send expires gets it then. The RTC copy waits for no readiness and no
 lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and
 `rtcMaxAgeMs`; the WS copy lives `wsTtlMs`. Each recipient is listed once, no
 recipient means no send, a failed RTC send leaves every recipient to WS, a

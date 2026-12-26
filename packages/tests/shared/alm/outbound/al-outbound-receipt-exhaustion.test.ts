@@ -109,6 +109,7 @@ function createTimerRepairAdmission(input: TimerRepairAdmissionInput): ALOutboun
         clock,
         planOutgoingMessage: input.planner,
         planRepairMessage: undefined,
+        planWaitingMessage: undefined,
         hopPeerIds: undefined,
         relayPeerId,
         diagnostics: undefined,
