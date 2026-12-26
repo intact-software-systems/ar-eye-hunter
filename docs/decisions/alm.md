@@ -1381,3 +1381,4 @@ sentence, or the question); its status.
 - [D1356](alm/d962-onwards.md#d1356): Adaptive ALM: when is slice 3 decided? After the baseline, by the maintainer, with its numbers. Status: In force
 - [D1357](alm/d962-onwards.md#d1357): Adaptive ALM: is a slow, overloaded device measured before slice 3 is decided? Yes, as a small step after the baseline. Status: In force
 - [D1358](alm/d962-onwards.md#d1358): AR Eye Hunter: some shots were not shown on another page because the director's page sent too many messages; where is it repaired? In the game: "Only in game yes?" The director sends its shots and judged hits as one message each 125 ms. Status: In force.
+- [D1377](alm/d962-onwards.md#d1377): Every match message carried the room's whole record where a room reference belongs; where is it repaired? Where the browser makes the reference: the facade hands out the room's three ids and nothing else. Status: In force

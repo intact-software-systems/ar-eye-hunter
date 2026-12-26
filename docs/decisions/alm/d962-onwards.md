@@ -16514,3 +16514,43 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1/arena-hit-delivery.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; issue #1311.
+
+### D1377
+
+- Date: 2026-12-26
+- Status: In force
+- Question, from the orchestrating session's order: every match message of AR Eye Hunter carries the room's whole record
+  where its type asks for a `GroupRef`. Where is that repaired?
+- Options: at each place that sends, or where the browser makes the reference.
+- Decision, taken by the session that carried the order out: where the reference is made. Every room reference the
+  browser facade hands to an application is the room's identity alone, `applicationId`, `workspaceId` and `groupId`, made
+  with `toCanonicalGroupRef`, also when the application names the room by its whole record.
+- Reason: an application puts the reference it is handed into its own messages, so a repair per sender leaves the next
+  sender open. Relic Hunters' motion message had the same defect and needed no change of its own.
+- Why it went unseen: a room record has every field of a `GroupRef`, so the type checker accepts it, and AR Eye Hunter's
+  size test passes a reference written by hand.
+- The guard is one test over every room reference the facade returns, and one over the match messages a director sends.
+  Nothing is checked when a message is sent.
+- Nothing read the other fields through a reference. Receivers read the three fields and ignore others, so pages loaded
+  before and after this change play in one room. An older page sends the long form until it is reloaded.
+- Measured with three pages of the built game on one machine for 60 s, no player moving or shooting, two runs each in
+  turn, UTF-8 bytes counted where the page hands them to its sockets and data channels, before WebSocket compression:
+
+  | What a page sends                             | Before, bytes    | After, bytes     |
+  | --------------------------------------------- | ---------------- | ---------------- |
+  | Position, on the realtime lane                | 3,034 to 3,037   | 1,347 to 1,354   |
+  | Position to the director                      | 3,130 to 3,136   | 1,349 to 1,360   |
+  | Director's frame of positions, `live`         | 6,906 to 6,917   | 5,265 to 5,272   |
+  | Arena snapshot                                | 15,021 to 15,026 | 13,271 to 13,590 |
+  | Match event                                   | 4,436 to 4,439   | 2,779 to 2,792   |
+  | All that the director's page offers, a second | 116.8, 119.6 kB  | 82.9, 88.8 kB    |
+
+- Not claimed: that this alone lets more through on a full uplink. The runs behind #1396 did not show that.
+- Left as they are, because they stay in the page's memory: the bootstrap layout's `groupRef` and the room a peer
+  connection group is made with. The server's graph diagnostic answers with the whole record as `groupRef`; that is
+  another surface and not part of this change.
+- Code and tests: `packages/shared-web/browser/rooms/room-state-store.ts`, `room-group-state-translation.ts` beside it;
+  `packages/tests/shared-web/rooms/facade-room-ref.test.ts`,
+  `packages/tests/shared-web/game/match-envelope-room-ref.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25; measurement in #1396.
