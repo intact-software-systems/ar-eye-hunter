@@ -521,9 +521,8 @@ on a socket. Bun holds up to 16 MiB for each connection (its documented default)
 | Does a relay get into trouble with its share of the copies?               | At 15 players: the pages' counters of dropped, deferred and handed-over sends                                                                              |
 | And with 50 players in one room?                                          | Cannot be shown; manifests 07 and 09 are the only hosted runs of that size                                                                                 |
 
-So the rung can say that nothing went wrong at this load, and not what a slow page does. The local slow-page test has run (five pages, `ws`): the
-server closes the socket of a page that stops reading, and no other page missed a message. A page that vanishes while messages are small is still
-being checked. The maintainer has not ruled.
+So the rung can say that nothing went wrong at this load, and not what a slow page does. Both local checks have run, a page that
+stops reading and a page that vanishes (five pages, `ws`); no other page missed a message in either. The maintainer has not ruled.
 Proposed rule: if the runs show no connection that fell without a fault and no dropped or deferred send, and that local test shows the slow page
 closed, back again and nobody else disturbed, both stay outside 1.0 as stated limits. If either shows more, the figures go to the maintainer first.
 
