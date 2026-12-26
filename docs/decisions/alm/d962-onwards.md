@@ -17429,3 +17429,50 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/multicast/rtc-held-copy-receipt.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-26.
+
+### D1387
+
+- Date: 2026-12-26
+- Status: In force
+- Question to the maintainer, by the orchestrating session: "Should these six gaps stay as stated limits for 1.0?" The
+  six, as put:
+  1. unconfirmed updates do not reach every player while people keep joining and leaving, about 3 in 100;
+  2. on a very bad network a new direct connection takes longer than 8 s; a confirmed message misses that player and the
+     sender is told so; 5 of 60 connections;
+  3. a player reloads, or everyone they are connected to changes, while their message waits: it is lost and the sender is
+     told so; common, but only in this rare moment, forced in tests;
+  4. the sender sees "failed" even though everyone got it, only in the two preview types;
+  5. "delivered" although someone who just joined does not get it: 66 of 1,861, only in `subtree`; `receiver` once in
+     1,839, for a player who had joined 25 ms earlier;
+  6. after a reload a page holds only a limited number of waiting messages: reached in 1 of 27 reloads, all 25 refused
+     were duplicates.
+- Options, as put:
+  - A: "State all six as limits (my recommendation). The limits page gets these figures and advises developers to use the
+    normal confirmation."
+  - B: "State the limits, and add a list for number 5 of players who may not have the message. It costs almost nothing and
+    catches 61 of the 66 cases. But of the 131 players it named, 54 did have the message."
+  - C: "Look into another number first."
+- Decision: "A".
+- Row 4 was put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
+  send 0.3 to 1.7 s after that. The limits page states this apart, as not ruled.
+- Measured for 1, on 2026-12-26: 15 browser pages on one machine in a tree, RTC alone, one best-effort send a second from
+  every page with a life of 5 s, a join or leave every 2.5 s on average, about 182 s a run, ten runs a row:
+
+  | Seeds                 | Build     | Missed of due    | Share  |
+  | --------------------- | --------- | ---------------- | ------ |
+  | 11 to 20              | 590dd705a | 7,872 of 258,271 | 3.05 % |
+  | 21 to 30, alternating | 590dd705a | 6,982 of 256,926 | 2.72 % |
+  | 21 to 30, alternating | 042afdeac | 7,990 of 262,183 | 3.05 % |
+
+  The two builds do not differ measurably (-0.34 points, 95 % interval -1.06 to +0.39). The logs are not kept in the
+  repository.
+- Measured for 4 and 5: 8 browser runs at 49e9fd65e with one line added that only reports, 15 pages over RTC, 154 joins,
+  leaves or closed pages and 268 layout changes, four senders with a `receiver` or a `subtree` send every second in turn.
+  `receiver`: 1,839 confirmed, 1 falsely. `subtree`: 1,861 confirmed, 66 falsely; in 61 the player had no place in the
+  layout yet, in 5 the page was changing its place. The harness is not kept.
+- Tried for a page that changes its place, not taken: sending again to pages that moved. In 1,374 simulated `subtree`
+  sends it took false confirmations from 7 to 2, but 16 sends that every page had then ended `receipt-exhausted`.
+- Not seen on this code: a send confirmed with only the connection of an earlier layout open, 0 of 105 simulated.
+- Code and tests: none; `docs/rallar-alm-limits.md`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
