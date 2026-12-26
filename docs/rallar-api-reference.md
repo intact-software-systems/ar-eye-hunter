@@ -1678,17 +1678,11 @@ own receipt. A send asking `ack: 'group-leader'` whose leader has not
 subscribed is NACKed `no-leader`, and a room unicast to an unsubscribed session
 `unauthorized`.
 
-A send that asks `qos.dedup: { algo: 'semantic-key' }` changes what its receipt
-means. A recipient that got an earlier message with the same key inside the
-dedup window (60 s by default) drops this one and still answers `delivered`:
-the receipt then says that the recipient has this message or an earlier one
-with the same key (D1382). Without a `semanticKey` of its own the key is the
-sender, topic, context and `resourceId`. Use it for true repeats, such as one
-order sent twice, and not for values that change: a later value is dropped and
-its receipt completes. It is no way to send again after `failed`: a relay or the
-server that has the first message drops the second and does not pass it on, so a
-recipient that missed the first gets neither. Put an id of your own into the
-payload for that.
+`qos.dedup` drops a repeat of one message by its id: `msg-id`, the default, or
+`msg-id+sender`. Two calls of `send` are two messages, and Rallar has no filter
+by a key of your own (D1388). For something a player must handle once, such as
+one order sent twice, put an id of your own into the payload, keep it when you
+send again, and let the listener ignore an id it has handled.
 
 Over WS the server answers for a receipted send it admitted, and until it first
 does the sending page holds the send's first hop: a send with a logical receipt

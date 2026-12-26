@@ -17532,7 +17532,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1382
 
 - Date: 2026-12-26
-- Status: In force
+- Status: Superseded by D1388
 - Question, put by the orchestrating session: "What should a receipt say when the message was dropped as a repeat: A or B?"
   It concerns `qos.dedup: 'semantic-key'`: a recipient that has a message drops a later one with the same key and another
   id, and answers `delivered` for it.
@@ -17796,3 +17796,28 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/grumpy-town/src/match/agreement/recovery-policy.ts`, `packages/tests/grumpy-town/host-stops-waiting.test.ts`,
   `tests/playwright/grumpy-town/host-page-reload.spec.ts`, which joins the required files of the `grumpy-town` game lane.
 - Source: the maintainer's answer of 2026-12-26, relayed word for word by the coordinating session.
+
+### D1388
+
+- Date: 2026-12-26
+- Status: In force
+- Replaces: D1382, which kept and documented the mode.
+- Question to the maintainer, by the orchestrating session: "Should the duplicate filter with an own key be removed for
+  1.0?"
+- Options, in short: A, remove it (recommended); B, repair it; C, keep it and state the limit.
+- Decision: "A. Make a note in limits and link findings in issue".
+- Reason: less code; no application uses the mode, and one that needs it puts its own id into the message.
+- Consequence: the value `semantic-key`, the option `semanticKey` and the capacity count `semanticKey` are gone, with no
+  compatibility path. A page's own send that asks it fails with `invalid-qos`; the server and a receiving page refuse the
+  message as `malformed`.
+- Consequence for stored rows, found while building and not part of the question: every ordered message an older build
+  stored to wait for an earlier one carries the default key, used or not, and cannot be read by this build. Its ordered
+  track stalls until the expiry sweep removes the row. By the upgrade rule no row is migrated and
+  `AL_ADMISSION_SCHEMA_ID` is not bumped for a field. The limits page states it under "Upgrade skew".
+- Code and tests: `packages/shared/al-contracts/al-policy.ts`, `packages/shared/al-contracts/normalize-al-qos-policy.ts`,
+  `packages/shared/al-contracts/al-message-persistence/assert-persisted-al-qos.ts`,
+  `packages/tests/shared-web/messages/browser-rallar-message-sender.test.ts`,
+  `packages/tests/shared/services/ws-queue-box-server-ingress.test.ts`,
+  `packages/tests/shared/alm/al-inbound-persistence-validation.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
