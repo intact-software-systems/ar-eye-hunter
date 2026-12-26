@@ -12,13 +12,13 @@ That recovery is the first release test. It exercises a turn that changes owners
 
 ## What players get
 
-| Proposed order | Game | What makes the game worth adding | Required in Computer and Rallar Friend |
-| --- | --- | --- | --- |
-| 1 | Hex, 11×11 | Simple turns, deep connection strategy | Either side, opening swap, visible winning chain |
-| 2 | Shogi, 9×9 | Captured pieces can return to play | Clear pieces in hand, legal drops, promotion choices, check and mate |
-| 3 | Go, 13×13 | A step up from the existing 9×9 board | Accurate touch selection, captures, scoring agreement and dispute recovery |
-| 4 | Xiangqi, 9 files by 10 ranks | Different movement and threats on an intersection board | River, palace, cannon screens, blocked moves, facing generals and stalemate |
-| 5 | Go, 19×19 | Full-board strategy on a phone or desktop | Zoom and precise play, responsive searches, long-match recovery and scoring |
+| Proposed order | Game                         | What makes the game worth adding                        | Required in Computer and Rallar Friend                                      |
+| -------------- | ---------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 1              | Hex, 11×11                   | Simple turns, deep connection strategy                  | Either side, opening swap, visible winning chain                            |
+| 2              | Shogi, 9×9                   | Captured pieces can return to play                      | Clear pieces in hand, legal drops, promotion choices, check and mate        |
+| 3              | Go, 13×13                    | A step up from the existing 9×9 board                   | Accurate touch selection, captures, scoring agreement and dispute recovery  |
+| 4              | Xiangqi, 9 files by 10 ranks | Different movement and threats on an intersection board | River, palace, cannon screens, blocked moves, facing generals and stalemate |
+| 5              | Go, 19×19                    | Full-board strategy on a phone or desktop               | Zoom and precise play, responsive searches, long-match recovery and scoring |
 
 This adds three games and two board sizes. Keep 9×9 Go available. Show each size explicitly in setup, invitations, history and rematches. Preserve all 13 existing games, their computer levels and their friend flows. Keep the library familiar with original artwork, an objective, **How to play**, favorites and recent games. Measure duration before promising a play time.
 
@@ -38,14 +38,14 @@ Use the [Hex rules and pie rule](https://www.hexwiki.net/index.php/Rules) with t
 
 Paths below are relative to [apps/rallar-table](../../apps/rallar-table). Proposed new paths are named explicitly. Follow the existing [Table decisions](../../docs/decisions/rallar-table.md), particularly RT1–3, RT5, RT8, RT15–16 and RT18. Record new rulings there when implementation evidence settles them.
 
-| Responsibility | Existing owner and proposed fit |
-| --- | --- |
-| Library and identity | Register `hex` version 1 in `src/games.ts`. Follow `src/catalogue.ts` for lazy setup, help and friend loading. Keep rules and rendering out of initial admission. Check `src/library/library-preferences.ts` for valid saved options. |
-| Legal turns | Use `TableRules` and `playTurn` in `src/table-match.ts`. The rules own actions, position transitions and outcomes. The match owns revision, history, resignation and stale-turn rejection. The renderer and computer propose actions. |
-| Computer | Reuse `src/game-setup.tsx`, `src/computer-match.tsx` and `src/run-computer.ts`. Compare `src/search-turn.ts` against the Hex workload before extending it. Keep CPU work off the UI thread and solo play independent of Rallar availability. |
+| Responsibility          | Existing owner and proposed fit                                                                                                                                                                                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Library and identity    | Register `hex` version 1 in `src/games.ts`. Follow `src/catalogue.ts` for lazy setup, help and friend loading. Keep rules and rendering out of initial admission. Check `src/library/library-preferences.ts` for valid saved options.                                                                 |
+| Legal turns             | Use `TableRules` and `playTurn` in `src/table-match.ts`. The rules own actions, position transitions and outcomes. The match owns revision, history, resignation and stale-turn rejection. The renderer and computer propose actions.                                                                 |
+| Computer                | Reuse `src/game-setup.tsx`, `src/computer-match.tsx` and `src/run-computer.ts`. Compare `src/search-turn.ts` against the Hex workload before extending it. Keep CPU work off the UI thread and solo play independent of Rallar availability.                                                          |
 | Public two-player games | Follow `src/reversi/friend-match.tsx` into `src/online/online-match.tsx`. Use `src/table-room.ts` for room identity and `src/online/online-table.ts` for the existing Rallar game match, director, commands and snapshots. The director accepts turns. A transport receipt alone never advances play. |
-| Go | Keep the existing `PartyGame` and `server/create-referee.ts` path. Today `src/go/stones.ts` fixes size at nine and `src/party/games.ts` declares one Go identity. Prove size agreement before introducing another board. |
-| Platform boundary | Keep rules and presentation in Table. No new Rallar API, database, account system or second transport is proposed. A suspected platform defect needs a minimal reproduction on a supported surface and a failing shared regression before a platform change. |
+| Go                      | Keep the existing `PartyGame` and `server/create-referee.ts` path. Today `src/go/stones.ts` fixes size at nine and `src/party/games.ts` declares one Go identity. Prove size agreement before introducing another board.                                                                              |
+| Platform boundary       | Keep rules and presentation in Table. No new Rallar API, database, account system or second transport is proposed. A suspected platform defect needs a minimal reproduction on a supported surface and a failing shared regression before a platform change.                                          |
 
 ## Next two implementation slices
 
@@ -85,13 +85,13 @@ Paths below are relative to [apps/rallar-table](../../apps/rallar-table). Propos
 
 Run from the repository root. These are future implementation checks. Introduce the Hex tests before running their filters.
 
-| Check | Command |
-| --- | --- |
-| Existing baseline | `npm --workspace rallar-table run test:browser -- reversi.spec.ts computer.spec.ts` |
+| Check                               | Command                                                                                            |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Existing baseline                   | `npm --workspace rallar-table run test:browser -- reversi.spec.ts computer.spec.ts`                |
 | Hex rules and existing match guards | `npm exec --workspace rallar-table -- vitest run tests/hex tests/table-match.test.ts tests/online` |
-| Real browser journeys | `npm --workspace rallar-table run test:browser -- hex.spec.ts` |
-| Full Table regression | `npm --workspace rallar-table test` and `npm --workspace rallar-table run test:browser` |
-| Types and production bundles | `npm --workspace rallar-table run typecheck` and `npm --workspace rallar-table run build` |
+| Real browser journeys               | `npm --workspace rallar-table run test:browser -- hex.spec.ts`                                     |
+| Full Table regression               | `npm --workspace rallar-table test` and `npm --workspace rallar-table run test:browser`            |
+| Types and production bundles        | `npm --workspace rallar-table run typecheck` and `npm --workspace rallar-table run build`          |
 
 For each game and size, show a computer game from each side and a two-profile Rallar game. Include legal completion, a refused action, reconnect, resignation and clean rematch. Test normal and degraded rendering. Check a narrow phone and a desktop, record actual hardware separately from emulation, and compare both views after an interrupted turn. A stuck search, silent divergence, unauthorized move or unusable phone board blocks that release.
 
