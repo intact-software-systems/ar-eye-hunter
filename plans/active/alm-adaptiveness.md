@@ -678,11 +678,10 @@ not show. The weaknesses it looks for:
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
 - **What the addendum of the baseline's report changes** (2026-12-26). The evidence is one game, AR Eye Hunter, with three
   players and only the director's uplink capped, without loss, two runs each. Judging `live` alone, by a fixed limit or by a
-  measured rate, was not shown to help. The report judges that two corrections come first: the room record that the game's
-  match writes into every message goes (repaired separately), and what goes to several players goes over the server. The second
-  changes what `rtc` with fallback means and its server load is not measured, so it is the maintainer's to decide. A
-  switch that moves everything to the server once a link holds 64 KiB, and stays there for a while, did nearly as well as always
-  using the server and nothing on a good network. The server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails alone and comes
+  measured rate, was not shown to help. The report judges that one plain
+  correction comes first: once an uplink is full, what has a fallback goes over the server and stays there for a while. It
+  changes what `rtc` with fallback means and can hold a server path that carries almost nothing, so it is the maintainer's
+  to decide. The room record in every message is repaired (#1407). The server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails alone and comes
   back by itself.
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
