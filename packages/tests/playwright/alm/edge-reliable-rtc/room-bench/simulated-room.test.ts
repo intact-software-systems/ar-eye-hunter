@@ -29,6 +29,7 @@ const INPUT: RoomBenchInput = {
     degreeLimit: 5,
     senders: 'every-page',
     closedLink: undefined,
+    observesLinks: false,
     peerTimes: { descriptionMs: 1, handshakeMs: 5, remoteCloseMs: 3 },
     tabCloseMs: 300,
     bundleDirectory: ''

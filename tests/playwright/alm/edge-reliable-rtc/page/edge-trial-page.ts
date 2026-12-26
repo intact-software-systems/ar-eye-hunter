@@ -14,6 +14,7 @@ import {
     EDGE_TRIAL_TTL_MS,
     type EdgeTrialArrivalWay,
     type EdgeTrialCacheCounts,
+    type EdgeTrialLinkObservation,
     type EdgeTrialPage,
     type EdgeTrialPageInput,
     type EdgeTrialPayload,
@@ -32,9 +33,8 @@ const CACHE_POLICY = { maxAgeMs: 10_000, maxBytes: 3_000_000, maxFramesPerAnswer
 const MAX_OPEN_MESSAGES = 1_000;
 const ROOM_SCOPE = { applicationId: 'edge-trial', workspaceId: 'default' };
 
-interface ObservedLinks {
+interface LinkFaults {
     readonly control: EdgeTrialLinkControl;
-    readonly observer: EdgeTrialLinkObserver;
     readonly probe: EdgeTrialProbe;
 }
 
@@ -62,7 +62,8 @@ let sending: ReturnType<typeof setTimeout> | undefined;
 let sessionId = '';
 let pageName = '';
 let roomId = '';
-let links: ObservedLinks | undefined;
+let linkObserver: EdgeTrialLinkObserver | undefined;
+let linkFaults: LinkFaults | undefined;
 
 function deliver({ key }: EdgeTrialPayload, way: EdgeTrialArrivalWay): void {
     receipts.push({ key, atMs: Date.now(), way });
@@ -216,17 +217,24 @@ function readLayout(): OverlayInfo | undefined {
     return readOverlayForGroup(readableAcceptedOverlayCache(), { ...ROOM_SCOPE, groupId: roomId });
 }
 
-function observeLinks(): ObservedLinks {
+function startLinkObserver(): EdgeTrialLinkObserver {
     const connections = rallar.advanced.middleware().middleware.webRtcConnectionService;
-    const observed = {
-        control: new EdgeTrialLinkControl(connections),
-        observer: new EdgeTrialLinkObserver({ connections, selfSessionId: sessionId, readLayout }),
-        probe: new EdgeTrialProbe({ messages: rallar.messages, roomId, reportFailure })
-    };
-    observed.control.start();
-    observed.observer.start();
-    observed.probe.startReceiving();
-    return observed;
+    const observer = new EdgeTrialLinkObserver({ connections, selfSessionId: sessionId, readLayout });
+    observer.start();
+    return observer;
+}
+
+function startLinkFaults(): LinkFaults {
+    const control = new EdgeTrialLinkControl(rallar.advanced.middleware().middleware.webRtcConnectionService);
+    const probe = new EdgeTrialProbe({ messages: rallar.messages, roomId, reportFailure });
+    control.start();
+    probe.startReceiving();
+    return { control, probe };
+}
+
+function readLinkObservation(): EdgeTrialLinkObservation | undefined {
+    const probed = linkFaults?.probe.readRecord() ?? { probeSends: [], probeReceipts: [] };
+    return linkObserver && { ...linkObserver.readObservation(), ...probed };
 }
 
 const page: EdgeTrialPage = {
@@ -254,7 +262,8 @@ const page: EdgeTrialPage = {
         }
         // The listeners stand before the join, so no message to this page finds none.
         sendTrialMessage = createSend(input);
-        links = input.observesLinks ? observeLinks() : undefined;
+        linkFaults = input.closesLinks ? startLinkFaults() : undefined;
+        linkObserver = input.observesLinks ? startLinkObserver() : undefined;
         if (!input.createsRoom) {
             await rallar.rooms.join(input.roomId);
         }
@@ -273,16 +282,16 @@ const page: EdgeTrialPage = {
         clearInterval(sending);
     },
     readLayout: () => readLayout()?.nextHopsBySessionId ?? {},
-    readLinkPorts: async (peerId) => await links!.control.readPorts(peerId),
-    holdLink: (peerId) => links!.control.hold(peerId),
-    disconnectLink: (peerId) => links!.control.disconnect(peerId),
-    releaseLink: async (peerId) => await links!.control.release(peerId),
-    startProbe: (input) => links!.probe.startSending(input),
-    stopProbe: () => links!.probe.stopSending(),
+    readLinkPorts: async (peerId) => await linkFaults!.control.readPorts(peerId),
+    holdLink: (peerId) => linkFaults!.control.hold(peerId),
+    disconnectLink: (peerId) => linkFaults!.control.disconnect(peerId),
+    releaseLink: async (peerId) => await linkFaults!.control.release(peerId),
+    startProbe: (input) => linkFaults!.probe.startSending(input),
+    stopProbe: () => linkFaults!.probe.stopSending(),
     readRecord: () => {
         todaySendEnds.readOpenHandles();
         return {
-            linkObservation: links && { ...links.observer.readObservation(), ...links.probe.readRecord() },
+            linkObservation: readLinkObservation(),
             sessionId,
             sends,
             receipts,

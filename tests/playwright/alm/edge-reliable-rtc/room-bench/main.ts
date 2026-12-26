@@ -29,6 +29,8 @@ const { values } = parseArgs({
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
         senders: { type: 'string', default: 'every-page' },
+        /** Notes the layouts, links and frames of each page. */
+        observe: { type: 'boolean', default: false },
         /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
         fault: { type: 'string' },
         'close-choice': { type: 'string', default: 'dead-end' },
@@ -59,6 +61,7 @@ const { run, cost } = await runRoomBench({
         closeForSeconds: values['close-for'],
         probeIntervalMs: values.probe
     }),
+    observesLinks: values.observe,
     condition: values.condition as AlmSevereConditionName,
     seed: 1_000 + Number(values.round),
     pageCount: Number(values.pages),
