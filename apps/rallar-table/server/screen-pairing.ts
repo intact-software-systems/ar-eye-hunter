@@ -13,6 +13,7 @@ import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 import type { DisplayView, PendingDisplay } from '../src/game-night/display/display-view.ts';
 import type { LiveStation } from '../src/tournament/station-view.ts';
 import type { EventCourts } from './event-courts.ts';
+import { isPaused } from './tournament/pilot.ts';
 import type { Tournament } from './tournament/tournament.ts';
 import { readTableEvent } from './verify-round.ts';
 
@@ -74,7 +75,9 @@ export class ScreenPairing {
         if (role === 'station' && request.kind === 'exit') {
             return { ok: this.exitStation(request) };
         }
-        if (request.kind !== 'pair' && request.kind !== 'revoke') {
+        if (
+            (request.kind !== 'pair' && request.kind !== 'revoke') || (request.kind === 'pair' && isPaused('pairing'))
+        ) {
             return { ok: false };
         }
         const { target, courts } = this.dependencies;
@@ -169,7 +172,7 @@ export class ScreenPairing {
         }
         const screen = this.screens.get(key);
         if (!screen) {
-            return this.issue(role, key, now);
+            return isPaused('pairing') ? revoked : this.issue(role, key, now);
         }
         if (now >= screen.expiresAt) {
             return this.revoke(key, now);

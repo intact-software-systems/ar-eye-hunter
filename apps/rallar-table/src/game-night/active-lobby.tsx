@@ -164,6 +164,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
                 key={view.lobby.groupId + ':' + view.principalId + ':' + view.isOrganizer}
                 lobbyId={view.lobby.groupId}
                 organizer={view.isOrganizer}
+                invitationSecret={visit.invitationSecret}
                 name={visit.displayName}
                 back={() => setTournament(false)}
             />

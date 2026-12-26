@@ -9,10 +9,14 @@ export async function addPlayers(host: Page, names: readonly string[]) {
     }
 }
 
-export async function connectTablet(host: Page, tablet: Page) {
+export async function connectTablet(host: Page, tablet: Page, station: 1 | 2 = 1) {
     await tablet.goto('/');
     await tablet.getByRole('button', { name: 'Shared station' }).click();
-    await host.getByRole('button', { name: 'Pair station' }).click();
+    const pairing = host.getByRole('button', { name: 'Pair station' });
+    if (await pairing.getAttribute('aria-expanded') === 'false') {
+        await pairing.click();
+    }
+    await host.getByLabel('Station number').selectOption(String(station));
     const code = await tablet.getByRole('region', { name: 'Station code' }).innerText();
     await host.getByLabel('Station code').fill(code);
     await host.getByRole('button', { name: 'Connect station', exact: true }).click();

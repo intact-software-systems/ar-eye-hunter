@@ -265,3 +265,47 @@ their own deadlines. Releasing an unfinished table awards no points.
   each view and records finished games in [EveningScores](server/evening-scores.ts).
   [TV and standings](src/game-night/standings/scoreboard.tsx) read spectator views
   and public totals. Ending the lobby discards its in-memory tables and scores.
+
+## Tournament Night
+
+For two people at one device, select Four in a Row or Checkers, then **Pass and play**.
+You can finish and swap starting seats without an account. Leaving discards this local game.
+
+For a group, host a Game Night with either game and open **Tournament Night** in the lobby.
+Open registration and add people by name. Only give a name permission to appear in public
+after the player agrees. People who join later by phone can request an entry using its
+number. Compare the code on the phone before approving.
+
+Use a fresh browser profile on shared equipment. From the library, choose **Show on TV**
+on the big screen and **Shared station** on the tablet. Enter the TV code from the Game
+Night lobby and the station code from the tournament. The codes expire in 45 seconds.
+Choose **Show join QR** only when everyone in sight may join. Hide it again before
+leaving the room. Locking the draw hides it automatically.
+
+Players using a tablet should check both names and seat numbers before confirming.
+They take turns openly. The referee checks which seat may move, but cannot tell whose
+finger touched the screen. Confirming station exit clears the assignment for replay.
+A dropped connection pauses play without awarding a point.
+
+### Referee operations
+
+One referee process owns the private database in `~/.rallar/table/referee-<port>`.
+The referee opens it on demand. Keep the same server account and port for recovery.
+The Rallar guest event must still be active. A restart of the in-memory guest API
+ends those sessions. A referee restart alone requires pairing screens again.
+Accepted results survive. The referee recalls interrupted shared assignments for
+replay and checks saved phone positions against the rules before resuming them.
+Protect the server home directory. Expiration of guest access does not erase the
+database or its backups.
+
+To pause a pilot while keeping the referee running, create an empty file under
+`~/.rallar/table/` using the server account. Remove that file to resume.
+
+| File                 | Startup alternative        | Pauses                                      |
+| -------------------- | -------------------------- | ------------------------------------------- |
+| `pause-registration` | `TABLE_REGISTRATION=false` | New competitions, entrants and phone claims |
+| `pause-pairing`      | `TABLE_PAIRING=false`      | New TV and tablet codes and approvals       |
+| `pause-assignments`  | `TABLE_ASSIGNMENTS=false`  | New calls to tables                         |
+
+Active play, recorded scores and revocation remain available. For a privacy incident,
+disconnect the TV and each station immediately and turn off new pairing.

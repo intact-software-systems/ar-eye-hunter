@@ -1,3 +1,5 @@
+import type { GroupRef } from '@shared/api/group-types.ts';
+import type { TournamentScreen } from '../../tournament/screen.ts';
 import type { NightGame, RoundView } from '../round.ts';
 import type { EveningStandings } from '../standings/standings.ts';
 
@@ -7,6 +9,8 @@ export interface DisplayTable {
 }
 
 export interface LiveDisplay {
+    readonly tournament: TournamentScreen | null;
+    readonly lobby: GroupRef;
     readonly status: 'live';
     readonly game: NightGame;
     readonly tables: readonly DisplayTable[];

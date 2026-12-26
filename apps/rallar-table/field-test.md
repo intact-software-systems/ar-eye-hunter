@@ -157,3 +157,31 @@ phone before release. Expect one win and one loss even after a host change.
 Keep the other pair playing within the time limit throughout this check.
 Release their unfinished table and wait 35 seconds. It should add no
 result. Repeat with **Computer at Table 2** and check its separate totals.
+
+## Run an eight-person Tournament Night
+
+Use consenting test names. Set up three phones, a shared tablet with a clean browser
+profile, and a 16:9 TV or a laptop connected to it. Ask one observer to sit across
+the room. Record the start time. Use the same trusted URL on every device.
+
+1. Alex hosts Four in a Row with two tables and connects the TV. Open Tournament Night,
+   start registration and briefly show the join QR. Bea and Cam join on phones first.
+   Add Dani and Eli manually. Register Alex on the host phone. Add Fran, Gio and Hal
+   without accounts. Check names, number labels, attendance and consent on the TV.
+2. Pair the tablet. Check the seven-match estimate and lock the draw. Verify the QR
+   disappears. Start Bea and Cam on phones and Dani and Eli on the tablet. Note the
+   time of the first move and any help needed. Ask the observer whose turn it is at
+   each board and which pair will play next.
+3. Finish the phone game first. Check why the second table waits. Play Alex and Fran,
+   then Gio and Hal, on the tablet. Record time waiting for equipment, missed calls
+   and any wrong seats. No one should pass an unlocked personal account around.
+4. Run both semifinals. For a scripted trial arrange for two manual entrants to
+   reach the final. Hand over hosting to another phone, pair a fresh display during
+   the final and check that it follows the game without a seat.
+5. Ask the observer to name the champion. Count seven accepted results, one advance
+   per match, no account prompts for manual entrants and no private names on screens.
+   Close the event. Check that both TV and tablet lose access.
+
+Report the devices, browser versions, viewing distance, elapsed times, missed calls,
+prompt counts, help needed and any unexpected result. Omit invitations, screen keys,
+private names, screenshots of codes and device identifiers.

@@ -1,8 +1,12 @@
 import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 import { hasExactKeys } from '../../../../packages/shared/api/exact-object-decoding.ts';
-import { isRoomGuestDisplayName } from '../../../../packages/shared/api/room-guests/invitation.ts';
+import {
+    isGuestInvitationVerifier,
+    isRoomGuestDisplayName
+} from '../../../../packages/shared/api/room-guests/invitation.ts';
 
 import { entrantNameLength, tournamentTitleLength, type TournamentCommand } from '../../src/tournament/roster.ts';
+import { modes } from '../../src/tournament/screen.ts';
 
 export function isTournamentCommand(command: unknown): command is TournamentCommand {
     if (!isApiJsonObject(command)) {
@@ -11,6 +15,10 @@ export function isTournamentCommand(command: unknown): command is TournamentComm
     const { type, title, name, publicName, id, present } = command;
     const target = typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
     switch (type) {
+        case 'screen':
+            return hasExactKeys(command, ['type', 'mode', 'invitation']) &&
+                modes.some((mode) => mode === command.mode) &&
+                (command.invitation === null || isGuestInvitationVerifier(command.invitation));
         case 'lock':
         case 'read':
             return hasExactKeys(command, ['type']);

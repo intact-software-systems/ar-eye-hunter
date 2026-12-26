@@ -27,11 +27,16 @@ interface SnapshotOwner {
 export class TournamentJournal {
     private readonly storage: TournamentStorage;
     private readonly queue = new KeyedSerialRuns<string>();
-    private committed: number | undefined;
-    private storedVersion = 0;
+    private committed: TournamentSnapshot | undefined;
+    private storedVersion: number | undefined;
 
     constructor(storage: TournamentStorage) {
         this.storage = storage;
+    }
+
+    // A TV poll runs outside the command queue, including while a candidate awaits persistence.
+    getCommitted(owner: SnapshotOwner) {
+        return this.storage.snapshots ? this.committed : owner.snapshot();
     }
 
     run<T>(owner: SnapshotOwner, execute: () => T): Promise<T> {
@@ -41,30 +46,31 @@ export class TournamentJournal {
                 return execute();
             }
             const store = await snapshots();
-            if (this.committed === undefined) {
+            if (this.storedVersion === undefined) {
                 const saved = await store.read(lobbyId, closesAt);
                 const snapshot = saved ? decodeTournamentSnapshot(JSON.parse(saved.value), this.storage) : undefined;
                 owner.recover(snapshot);
-                this.committed = snapshot?.roster.revision ?? 0;
+                this.committed = snapshot;
                 this.storedVersion = saved?.revision ?? 0;
             }
             const reply = execute();
             const state = owner.snapshot();
-            if (!state || this.committed === state.roster.revision) {
+            if (!state || this.committed?.roster.revision === state.roster.revision) {
                 return reply;
             }
-            this.committed = undefined;
+            const expectedRevision = this.storedVersion;
+            this.storedVersion = undefined;
             const saved = await store.save({
                 lobbyId,
                 closesAt,
-                expectedRevision: this.storedVersion,
+                expectedRevision,
                 value: JSON.stringify(state)
             });
             if (!saved) {
                 throw new Error('Tournament changed during save.');
             }
-            this.storedVersion++;
-            this.committed = state.roster.revision;
+            this.storedVersion = expectedRevision + 1;
+            this.committed = state;
             return reply;
         });
     }

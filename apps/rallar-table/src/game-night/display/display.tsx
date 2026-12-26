@@ -5,9 +5,11 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import { exchangeTableMessage } from '../../party/request-table.ts';
+import { toGameNightLink } from '../../read-invitation.ts';
 import type { CupCommand } from '../../tournament/cup.ts';
 import { GameBoard } from '../../tournament/game-board.tsx';
 import type { StationView } from '../../tournament/station-view.ts';
+import { Television } from '../../tournament/television.tsx';
 import { RoundBoard, turnLabel } from '../round-table.tsx';
 import { nightGames } from '../round.ts';
 import { ScoreTables } from '../standings/scoreboard.tsx';
@@ -213,6 +215,11 @@ function DisplayContent({ view, station, storageKey }: DisplayProps) {
                     <p>Waiting for a pairing</p>
                 </section>
             );
+        }
+        if (view.tournament) {
+            const { invitation } = view.tournament;
+            const link = invitation ? toGameNightLink({ lobby: view.lobby, invitationSecret: invitation }) : null;
+            return <Television screen={{ ...view.tournament, invitation: link }} />;
         }
         return <LiveTables view={view} />;
     }

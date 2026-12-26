@@ -1,12 +1,13 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test } from 'vitest';
 
-import { createDraw } from '../../server/tournament/draw.ts';
+import { computeDraw, createDraw } from '../../server/tournament/draw.ts';
 import { fourInARow } from '../../src/four-in-a-row/four-in-a-row.ts';
 import { createMatch } from '../../src/table-match.ts';
 import { Bracket } from '../../src/tournament/bracket.tsx';
 import type { CupState } from '../../src/tournament/cup.ts';
 import type { TournamentView } from '../../src/tournament/roster.ts';
+import { Television } from '../../src/tournament/television.tsx';
 
 const entrants = Array.from({ length: 8 }, (_, index) => ({
     id: index + 1,
@@ -26,6 +27,8 @@ const preview: CupState = {
 const view: TournamentView = {
     revision: 1,
     title: 'Friday cup',
+    mode: 'auto',
+    showingInvitation: false,
     stations: [1],
     preview,
     cup: null,
@@ -71,4 +74,39 @@ test('the draw list follows the board through a pause and reconnection', () => {
     }
     expect(liveMatch(true)).toContain('Table 1 · Phones · Paused');
     expect(liveMatch(false)).toContain('Table 1 · Phones · Live');
+});
+
+test('the TV calls a known semifinal before a placeholder and keeps out-of-order results visible', () => {
+    let draw = preview.draw;
+    function finish(slot: number, outcome: number) {
+        draw = computeDraw(draw, { slot, attempt: 1, outcome }).right!;
+    }
+    function broadcast(slot: number, players: readonly [number, number]) {
+        const tournament: TournamentView = {
+            ...view,
+            preview: null,
+            cup: {
+                ...preview,
+                draw,
+                assignments: [{
+                    slot,
+                    attempt: 1,
+                    table: 1,
+                    station: null,
+                    players,
+                    ready: [],
+                    allowed: [],
+                    view: { game: 'four-in-a-row', seat: null, ready: 0, interrupted: false, paused: false }
+                }]
+            }
+        };
+        return renderToStaticMarkup(<Television screen={{ view: tournament, mode: 'auto', invitation: null }} />);
+    }
+    finish(2, 3);
+    finish(3, 5);
+    finish(4, 7);
+    expect.soft(broadcast(1, [1, 2])).toContain('Next · Player 5 vs Player 7');
+    finish(6, 7);
+    finish(1, 2);
+    expect(broadcast(5, [2, 3])).toContain('Player 2 won #1');
 });

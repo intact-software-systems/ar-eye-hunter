@@ -59,7 +59,9 @@ export class EventCourts {
         // After a referee restart, open tournament tabs poll directly without entering the lobby again.
         if (!this.lobbies.has(ticket.lobbyId)) {
             const access = await verifyRound(target, { ...ticket, kind: 'lobby' });
-            if (typeof access === 'number' || access.kind !== 'lobby' || this.ended || access.closesAt <= timers.nowMs()) {
+            if (
+                typeof access === 'number' || access.kind !== 'lobby' || this.ended || access.closesAt <= timers.nowMs()
+            ) {
                 return reconnect;
             }
             if (!this.lobbies.has(access.lobbyId)) {
@@ -83,7 +85,15 @@ export class EventCourts {
             const occupied = availableSeats < capacity && round?.config.occurrence === occurrence;
             return { computer: capacity === 1, view: occupied ? round.publicView() : null };
         });
-        return { status: 'live', game: lobby.game, tables, scores: lobby.scores.toStandings(), now };
+        return {
+            status: 'live',
+            tournament: lobby.tournament.screen(),
+            lobby: event.lobby,
+            game: lobby.game,
+            tables,
+            scores: lobby.scores.toStandings(),
+            now
+        };
     }
 
     async connect(socket: WebSocket, ticket: ApiJsonValue) {

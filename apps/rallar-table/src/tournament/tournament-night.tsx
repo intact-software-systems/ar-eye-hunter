@@ -4,6 +4,7 @@ import { PairDisplay } from '../game-night/display/pair-display.tsx';
 import { Bracket } from './bracket.tsx';
 import { Registration } from './registration.tsx';
 import { entrantLimit, tournamentTitleLength } from './roster.ts';
+import { ScreenControls } from './screen-controls.tsx';
 import { useTournament, type TournamentActions } from './use-tournament.ts';
 import './tournament.css';
 
@@ -11,10 +12,11 @@ interface TournamentNightProps {
     readonly lobbyId: string;
     readonly organizer: boolean;
     readonly name: string;
+    readonly invitationSecret: string;
     back(): void;
 }
 
-export function TournamentNight({ lobbyId, organizer, name, back }: TournamentNightProps) {
+export function TournamentNight({ lobbyId, organizer, name, back, invitationSecret }: TournamentNightProps) {
     const { view, busy, error, offline, submit } = useTournament(lobbyId);
     return (
         <section className="tournament" aria-label="Tournament Night">
@@ -31,6 +33,13 @@ export function TournamentNight({ lobbyId, organizer, name, back }: TournamentNi
                     <PairDisplay
                         lobbyId={lobbyId}
                         stationAssignments={view.cup?.assignments ?? []}
+                    />
+                )}
+                {view && organizer && (
+                    <ScreenControls
+                        view={view}
+                        submit={submit}
+                        invitationSecret={invitationSecret}
                     />
                 )}
                 {view && <Bracket view={view} organizer={organizer} submit={submit} />}

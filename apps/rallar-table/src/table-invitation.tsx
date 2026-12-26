@@ -43,7 +43,7 @@ export function TableInvitation(
     );
 }
 
-function InvitationQr({ link }: { readonly link: string; }) {
+export function InvitationQr({ link }: { readonly link: string; }) {
     const [large, setLarge] = useState(false);
     const [failed, setFailed] = useState(false);
     const image = useMemo(() =>

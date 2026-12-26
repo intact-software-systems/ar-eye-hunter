@@ -2,25 +2,26 @@ import type { ApiJsonObject, ApiJsonValue } from '../../../../packages/shared/ap
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 
 import type { NightGame } from '../../src/game-night/round.ts';
-import { toParticipantCode } from '../../src/game-night/to-participant-code.ts';
 import type { CupCommand } from '../../src/tournament/cup.ts';
-import { entrantLabel } from '../../src/tournament/entrant-label.ts';
 import type { TournamentCommand, TournamentReply, TournamentView } from '../../src/tournament/roster.ts';
+import type { ScreenMode, TournamentScreen } from '../../src/tournament/screen.ts';
 import type { LiveStation } from '../../src/tournament/station-view.ts';
 import { computeRoster, type Roster } from './compute-roster.ts';
-import { computeCup, createCup, toCupView, type Cup, type CupAccess, type CupActor } from './cup.ts';
+import { computeCup, createCup, type Cup, type CupAccess, type CupActor } from './cup.ts';
 import { isTournamentCommand } from './is-tournament-command.ts';
+import { pilotRestriction } from './pilot.ts';
 
+import { toStationView, toTournamentView } from './to-tournament-view.ts';
 import { TournamentJournal, type TournamentSnapshot, type TournamentStorage } from './tournament-journal.ts';
 
 interface TournamentOptions extends TournamentStorage {
-    readonly game: NightGame;
-    readonly tableCount: number;
     now(): number;
 }
 
 export class Tournament {
     private readonly journal: TournamentJournal;
+    private mode: ScreenMode = 'auto';
+    private invitation: string | null = null;
     private roster: Roster | undefined;
     private cup: Cup | undefined;
     private readonly stations = new Set<1 | 2>();
@@ -51,8 +52,16 @@ export class Tournament {
         }
     }
 
+    screen(): TournamentScreen | null {
+        const view = this.project(
+            { principalId: null, organizer: false, station: null },
+            this.journal.getCommitted(this)
+        );
+        return view ? { view, mode: this.mode, invitation: this.invitation } : null;
+    }
+
     get open() {
-        return !!this.roster;
+        return !!this.journal.getCommitted(this);
     }
 
     pairStation(station: 1 | 2) {
@@ -95,13 +104,8 @@ export class Tournament {
             : isTournamentCommand(command) && (command.type === 'turn' || command.type === 'ready')
             ? this.play(command, actor)
             : 'Invalid station action.';
-        const view = this.project(actor);
-        if (!view) {
-            return;
-        }
-        const assignment = view.cup?.assignments.find((entry) => entry.station === station) ?? null;
-        const labels = assignment?.players.map((id) => entrantLabel(view, id)) ?? [];
-        return { status: 'live', station, title: view.title, assignment, labels, error };
+        const view = this.project(actor, this.snapshot());
+        return toStationView(view, station, error);
     }
 
     respond(event: RoomEvent.View, ticket: ApiJsonObject) {
@@ -113,9 +117,9 @@ export class Tournament {
         const actor = { principalId: event.principalId, organizer: event.isOrganizer, station: null };
         this.seen.set(event.principalId, this.now());
         const error = isTournamentCommand(command)
-            ? this.apply(event, command, revision)
+            ? pilotRestriction(command) ?? this.apply(event, command, revision)
             : 'Invalid tournament request.';
-        return { error, view: this.project(actor) };
+        return { error, view: this.project(actor, this.snapshot()) };
     }
 
     private apply(
@@ -127,13 +131,21 @@ export class Tournament {
         if (command.type === 'read') {
             return null;
         }
-        if (command.type === 'ready' || command.type === 'turn') {
+        if (command.type === 'screen') {
+            if (!actor.organizer || !this.roster || (this.cup && command.invitation !== null)) {
+                return 'Only the organizer can operate this screen during the current phase.';
+            }
+            this.mode = command.mode;
+            this.invitation = command.invitation;
+            return null;
+        }
+        if (command.type === 'ready' || command.type === 'turn' || command.type === 'call') {
             return this.play(command, actor);
         }
         if (revision !== (this.roster?.revision ?? 0)) {
             return 'The tournament changed. Check the latest draw and try again.';
         }
-        if (command.type === 'call' || command.type === 'reschedule') {
+        if (command.type === 'reschedule') {
             return this.play(command, actor);
         }
         if (this.cup) {
@@ -145,6 +157,7 @@ export class Tournament {
             }
             const result = createCup(this.roster, this.game, this.tableCount);
             if (result.right) {
+                this.invitation = null;
                 this.cup = result.right;
                 this.roster = { ...this.roster, revision: this.roster.revision + 1 };
             }
@@ -169,22 +182,16 @@ export class Tournament {
         return result.left ?? null;
     }
 
-    private project(actor: CupActor): TournamentView | null {
-        const roster = this.roster;
+    private project(actor: CupActor, snapshot: TournamentSnapshot | undefined): TournamentView | null {
+        const roster = snapshot?.roster;
         if (!roster) {
             return null;
         }
-        const { principalId, organizer } = actor;
-        const entrants = roster.entrants.map(({ id, name, publicName, present, owner, claimant }) => {
-            const mine = owner !== null && owner === principalId;
-            const label = publicName || mine || organizer ? name : 'Player ' + id;
-            const requestedByMe = claimant !== null && claimant === principalId;
-            const claim = claimant && (organizer || requestedByMe) ? toParticipantCode(claimant) : null;
-            return { id, label, publicName, present, personal: owner !== null, mine, claim, requestedByMe };
+        return toTournamentView(this.access(roster, actor), snapshot.cup, {
+            game: this.game,
+            tableCount: this.tableCount,
+            mode: this.mode,
+            showingInvitation: this.invitation !== null
         });
-        const preview = this.cup ? null : createCup(roster, this.game, this.tableCount).right ?? null;
-        const access = this.access(roster, actor);
-        const cup = this.cup ? toCupView(this.cup, access) : null;
-        return { revision: roster.revision, title: roster.title, entrants, stations: access.stations, preview, cup };
     }
 }

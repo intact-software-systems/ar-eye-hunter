@@ -2,21 +2,43 @@ import { assert, expect, test, vi } from 'vitest';
 
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 
-import { startTable, type RoundTable } from '../game-night/round-table.ts';
+import { openTable, startTable, type RoundTable } from '../game-night/round-table.ts';
 
 const host = 'organizer';
 const lock = { type: 'lock' };
 const call = { type: 'call', slot: 1, attempt: 1, station: 1 };
 
-async function fullRoster() {
-    const table = await startTable('four-in-a-row');
-    const { tournament } = table;
+async function fullRoster(table?: RoundTable) {
+    const active = table ?? await startTable('four-in-a-row');
+    const { tournament } = active;
     await tournament(host, 0, { type: 'create', title: 'Evening' });
     for (const [i, name] of ['Ari', 'Bo', 'Cal', 'Dee'].entries()) {
         await tournament(host, i + 1, { type: 'add', name, publicName: false });
     }
-    return table;
+    return active;
 }
+
+test('a ready signal at one table does not invalidate a call at another or authorize a stale replay', async () => {
+    const table = await openTable('four-in-a-row');
+    const view = table.event.view.bind(table.event);
+    vi.spyOn(table.event, 'view').mockImplementation((id) => {
+        const event = view(id);
+        return { ...event, courts: [...event.courts, { ...event.courts[0], groupId: 'second' }] };
+    });
+    const lobby = await table.lobby(host);
+    await lobby.read();
+    const { tournament, station } = await fullRoster(table);
+    await tournament(host, 5, lock);
+    const first = await pairTablet(station);
+    await pairTablet(station, 2);
+    await tournament(host, 6, call);
+    await station({ ...first, command: { type: 'ready', slot: 1, attempt: 1, seat: 0 } });
+    expect(await tournament(host, 7, { type: 'reschedule', slot: 1, attempt: 1 })).toMatchObject({ error: expect.any(String) });
+    expect(await tournament(host, 7, { ...call, slot: 2, station: 2 })).toMatchObject({
+        error: null,
+        view: { cup: { assignments: [{ slot: 1, ready: [0] }, { slot: 2 }] } }
+    });
+});
 
 test('the current host locks a checked draw and only the assigned station can confirm shared seats', async () => {
     const { tournament, station } = await fullRoster();
@@ -112,9 +134,9 @@ test('a shared station distinguishes players with the same public name by entry 
     expect(await station(tablet)).toMatchObject({ labels: ['#1 · Bea', '#2 · Bea'] });
 });
 
-async function pairTablet(station: RoundTable['station']) {
+async function pairTablet(station: RoundTable['station'], number = 1) {
     const tablet = { kind: 'station', key: crypto.randomUUID() };
     const { code } = await station(tablet);
-    await station({ kind: 'pair', code, station: 1 }, host);
+    await station({ kind: 'pair', code, station: number }, host);
     return tablet;
 }
