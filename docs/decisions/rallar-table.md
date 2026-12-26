@@ -50,6 +50,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT43](#rt43) | Score leagues and challenges independently of the boards      | In force                  |
 | [RT44](#rt44) | Require agreement at physical boards                          | In force                  |
 | [RT45](#rt45) | Limit calls and name reuse to the current participant and tab | In force                  |
+| [RT46](#rt46) | Find another party for two Checkers tables                    | In force                  |
 
 ### RT1
 
@@ -768,3 +769,20 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   `apps/rallar-table/src/tournament/reuse-roster.tsx`, `apps/rallar-table/browser/tournament/calls.spec.ts`,
   `apps/rallar-table/browser/tournament/reuse.spec.ts`
 - Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)
+
+### RT46
+
+- Date: 2026-12-26
+- Status: In force
+- Question: Which choices belong to Table when two gatherings meet through matchmaking?
+- Options: Customize team selection locally or offer a fixed activity through the platform.
+- Decision: Offer Checkers on two human tables in a six-person Game Night. Reuse the
+  matchmaking panel, event creation, acceptance and voluntary entry. Keep the original
+  proposal with the pending request. A transfer link supplies only the lobby locator.
+  The existing transfer code moves a place. Retain the private path for custom layouts.
+- Reason: Unrelated hosts need to agree on the activity before creation. A matched lobby
+  cannot issue a general invitation. Players must still be able to change devices.
+- Code and tests: `apps/rallar-table/src/game-night/gathering/party-invitation.tsx`,
+  `apps/rallar-table/src/game-night/table-layout.ts`,
+  `apps/rallar-table/browser/game-night/evening.spec.ts`
+- Source: [PR #1443](https://github.com/intact-software-systems/ar-eye-hunter/pull/1443).

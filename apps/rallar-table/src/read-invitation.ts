@@ -47,6 +47,10 @@ export function toPartyLink(invitation: GameNightInvitation, base = invitationBa
     return guestLink('party', invitation, base);
 }
 
+export function toTransferLink(lobby: GroupRef, base = invitationBase()) {
+    return guestLink('event-transfer', { lobby, invitationSecret: null }, base);
+}
+
 export function toPairingLink(secret: string, base = invitationBase()) {
     const url = new URL(base);
     url.hash = 'rallar-pair?' + new URLSearchParams({ ...scope, pair: secret });
@@ -62,38 +66,65 @@ export function readPairingSecret(link: string, base = invitationBase()) {
     return isGuestInvitationVerifier(secret) && toPairingLink(secret, base) === link ? secret : undefined;
 }
 
-function guestLink(kind: 'party' | 'event', { lobby, invitationSecret }: GameNightInvitation, base: URL) {
+interface TransferDestination {
+    readonly lobby: GroupRef;
+    readonly invitationSecret: null;
+}
+
+function guestLink(
+    kind: 'party' | 'event' | 'event-transfer',
+    { lobby, invitationSecret }: GameNightInvitation | TransferDestination,
+    base: URL
+) {
     const url = new URL(base);
-    url.hash = 'rallar-' + kind + '?' + new URLSearchParams({
-        applicationId: lobby.applicationId,
-        workspaceId: lobby.workspaceId,
-        groupId: lobby.groupId,
-        invite: invitationSecret
-    });
+    const { applicationId, workspaceId, groupId } = lobby;
+    const fields = new URLSearchParams({ applicationId, workspaceId, groupId });
+    if (invitationSecret !== null) {
+        fields.set('invite', invitationSecret);
+    }
+    url.hash = 'rallar-' + kind + '?' + fields;
     return url.href;
 }
 
 export function readGameNightInvitation(link: string, base = invitationBase()): GameNightInvitation | undefined {
-    return readGuestLink('event', link, base);
+    return readGuestInvitation('event', link, base);
 }
 
 export function readPartyInvitation(link: string, base = invitationBase()): GameNightInvitation | undefined {
-    return readGuestLink('party', link, base);
+    return readGuestInvitation('party', link, base);
 }
 
-function readGuestLink(kind: 'event' | 'party', link: string, base: URL) {
-    const url = URL.parse(link);
-    const marker = '#rallar-' + kind + '?';
-    if (!url?.hash.startsWith(marker)) {
-        return;
+export function readGameNightLink(
+    link: string,
+    base = invitationBase()
+): GameNightInvitation | TransferDestination | undefined {
+    const transfer = readLobbyFields('event-transfer', link);
+    if (!transfer) {
+        return readGameNightInvitation(link, base);
     }
-    const fields = new URLSearchParams(url.hash.slice(marker.length));
-    const groupId = fields.get('groupId');
-    const invitationSecret = fields.get('invite');
-    if (!groupId || !validateRallarRouteId(groupId).ok || !isGuestInvitationVerifier(invitationSecret)) {
-        return;
-    }
+    const { lobby } = transfer;
+    return toTransferLink(lobby, base) === link ? { lobby, invitationSecret: null } : undefined;
+}
 
-    const invitation = { lobby: { ...scope, groupId }, invitationSecret };
+function readGuestInvitation(kind: 'event' | 'party', link: string, base: URL) {
+    const fields = readLobbyFields(kind, link);
+    if (!fields || !isGuestInvitationVerifier(fields.invitationSecret)) {
+        return;
+    }
+    const invitation = { lobby: fields.lobby, invitationSecret: fields.invitationSecret };
     return guestLink(kind, invitation, base) === link ? invitation : undefined;
+}
+
+function readLobbyFields(kind: 'event' | 'party' | 'event-transfer', link: string) {
+    const marker = '#rallar-' + kind + '?';
+    const fragment = URL.parse(link)?.hash;
+    if (!fragment?.startsWith(marker)) {
+        return;
+    }
+    const fields = new URLSearchParams(fragment.slice(marker.length));
+    const groupId = fields.get('groupId');
+    if (!groupId || !validateRallarRouteId(groupId).ok) {
+        return;
+    }
+    return { lobby: { ...scope, groupId }, invitationSecret: fields.get('invite') };
 }

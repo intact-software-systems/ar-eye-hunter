@@ -3,6 +3,7 @@ import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
+import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 
 import { scope } from '../table-participants.ts';
 
@@ -20,6 +21,7 @@ export function readPartyId(value: ApiJsonValue | undefined): string | undefined
 interface Destination {
     readonly gameNight?: string;
     readonly sourceParty?: string;
+    readonly match?: GuestEventMatch;
     readonly pausedGameNight?: string;
     readonly pausedParty?: string;
     readonly alert?: CourtAlertMessage;
@@ -46,12 +48,21 @@ class GameNightNavigation {
         return this.current.gameNight;
     }
 
+    get match() {
+        if (this.current.match !== undefined) {
+            return decodeGuestEventMatch(this.current.match, scope);
+        }
+    }
+
     get sourceParty() {
+        if (this.match) {
+            return this.match.source.groupId;
+        }
         return readPartyId(this.current.sourceParty);
     }
 
     shortcut(query: URLSearchParams, nearbyEnabled: boolean, partiesEnabled: boolean): GameNightScreen | undefined {
-        if (this.active) {
+        if (this.active || this.current.match) {
             return { mode: 'night', link: '' };
         }
         if (nearbyEnabled && query.has('find')) {
@@ -71,8 +82,8 @@ class GameNightNavigation {
         this.replace({}, '?party=' + encodeURIComponent(groupId));
     }
 
-    hostFromParty(sourceParty: string) {
-        this.replace({ sourceParty });
+    hostFromParty(source: string | GuestEventMatch) {
+        this.replace(typeof source === 'string' ? { sourceParty: source } : { match: source });
     }
 
     getPausedVisit(kind: RoomVisitKind) {

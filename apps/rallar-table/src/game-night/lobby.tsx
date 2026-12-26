@@ -14,6 +14,7 @@ import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { nightGames, turnSeconds } from './round.ts';
 import { tableLayouts } from './table-layout.ts';
+import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
 import { Welcome } from './welcome.tsx';
 import './lobby.css';
 
@@ -88,7 +89,18 @@ interface LobbyContentProps {
 }
 
 function LobbyContent({ entry, signal, entered }: LobbyContentProps) {
+    const [transferring, setTransferring] = useState(false);
     switch (entry?.kind) {
+        case 'transfer':
+            return (
+                <ReceiveTransfer
+                    entry={entry}
+                    signal={signal}
+                    entered={entered}
+                    busy={transferring}
+                    setBusy={setTransferring}
+                />
+            );
         case undefined:
             return <p role="status">Opening Game Night…</p>;
         case 'active':

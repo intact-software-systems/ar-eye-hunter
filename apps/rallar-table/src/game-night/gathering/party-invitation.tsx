@@ -1,3 +1,5 @@
+import { EventMatchmakingPanel } from '@shared-react/matchmaking-panel.tsx';
+import { EventMatchmaking } from '@shared-web/browser/matchmaking/event-matchmaking.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { EventInvitations } from '@shared-web/browser/rooms/events/event-invitations.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
@@ -7,6 +9,8 @@ import { toPairingLink } from '../../read-invitation.ts';
 import { InvitationQr } from '../../table-invitation.tsx';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import { nightGames, readNightTitle } from '../round.ts';
+import { matchedNight } from '../table-layout.ts';
+import { tableRollout } from '../table-rollout.ts';
 import { JoinNight } from './join-night.tsx';
 import './party-invitation.css';
 
@@ -20,6 +24,7 @@ interface PartyScreen {
 interface OrganizerScreen {
     readonly source: GroupRef;
     readonly lobby: GroupRef;
+    readonly opposing: boolean;
 }
 
 export function PartyInvitation(screen: PartyScreen | OrganizerScreen) {
@@ -63,7 +68,9 @@ function StartInvitation({ screen, resource, pairingSecret }: {
     pairingSecret: string | undefined;
 }) {
     if ('lobby' in screen) {
-        return <button onClick={() => void resource.open(screen.lobby)}>Invite another party</button>;
+        return screen.opposing
+            ? null
+            : <button onClick={() => void resource.open(screen.lobby)}>Invite another party</button>;
     }
     const { host, source, openNight } = screen;
     if (!host) {
@@ -80,15 +87,38 @@ function StartInvitation({ screen, resource, pairingSecret }: {
         );
     }
     return (
-        <button
-            className="primary"
-            onClick={() => {
-                gameNightNavigation.hostFromParty(source.groupId);
-                openNight();
-            }}
-        >
-            Host Game Night
-        </button>
+        <>
+            {tableRollout.matchmaking && <FindOpponents key={source.groupId} source={source} openNight={openNight} />}
+            <button
+                className="primary"
+                onClick={() => {
+                    gameNightNavigation.hostFromParty(source.groupId);
+                    openNight();
+                }}
+            >
+                Host Game Night
+            </button>
+        </>
+    );
+}
+
+function FindOpponents({ source, openNight }: Pick<PartyScreen, 'source' | 'openNight'>) {
+    const [owner] = useState(() => new EventMatchmaking(rallar, source));
+    return (
+        <div>
+            <p>Checkers · Two tables · Play someone from the other party.</p>
+            <EventMatchmakingPanel
+                owner={owner}
+                activity={matchedNight.game}
+                hostLabel="Host matched Game Night"
+                onHost={({ searchId, expiresAtEpochMs }) => {
+                    if (searchId && expiresAtEpochMs !== null) {
+                        gameNightNavigation.hostFromParty({ source, searchId, expiresAtEpochMs });
+                        openNight();
+                    }
+                }}
+            />
+        </div>
     );
 }
 
