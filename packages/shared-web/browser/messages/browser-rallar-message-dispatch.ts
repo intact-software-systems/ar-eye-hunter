@@ -48,6 +48,7 @@ import { RallarRtcCaptureUnverifiedError } from '@shared-web/browser/connection/
 import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 import { BrowserOrderedTrackStorage } from './browser-ordered-track-storage.ts';
 import type { BrowserRallarDeliveryRegistry } from './browser-rallar-delivery-registry.ts';
+import { BrowserServerPathHold } from './browser-server-path-hold.ts';
 import type { BrowserSessionDeliveries } from './browser-session-deliveries.ts';
 import type { BrowserPublicationRequest, BrowserPublicationStages } from './publication/browser-publication-stages.ts';
 import type {
@@ -116,6 +117,7 @@ export namespace BrowserRallarMessageDispatch {
         readonly publicationStages: BrowserPublicationStages;
         /** The session principal's effective permissions on a topic in the room's cached snapshot; none cached, undefined. */
         readPublicationPermissions(roomRef: GroupRef, topicId: string): GroupPublicationTopicPermissions | undefined;
+        nowMonotonicMs(): number;
     }
 }
 
@@ -127,9 +129,11 @@ export class BrowserRallarMessageDispatch {
     private readonly input: BrowserRallarMessageDispatch.Input;
     /** Whether each room track the page sends on is stored at its receivers, fixed by the track's first send. */
     private readonly trackStorage = new BrowserOrderedTrackStorage();
+    private readonly serverPathHold: BrowserServerPathHold;
 
     constructor(input: BrowserRallarMessageDispatch.Input) {
         this.input = input;
+        this.serverPathHold = new BrowserServerPathHold(() => input.nowMonotonicMs());
     }
 
     /** A send its admission refuses settles at once; a live one is staged, and its leg waits for its opportunity. */
@@ -329,7 +333,7 @@ export class BrowserRallarMessageDispatch {
         if (mintTrackKey !== undefined && turn.holdsKey()) {
             await this.input.deliveries.handOverTrack(mintTrackKey, delivery.context, turn);
         }
-        const result = refusal ?? (delivery.carrier === 'ws' && !turn.holdsKey()
+        const result = refusal ?? this.readServerPathHold(delivery) ?? (delivery.carrier === 'ws' && !turn.holdsKey()
             ? toUnadmittedAdmission(delivery.message, TRACK_TURN_LOST)
             : await this.writeChannelAdmission(delivery, lifetime));
         if (result === undefined || !lifetime.isOpen()) {
@@ -365,6 +369,27 @@ export class BrowserRallarMessageDispatch {
         if (end) {
             sink(end);
         }
+    }
+
+    /**
+     * The refusal that hands an RTC leg to WS while a peer link is full or was so lately (D1378). A leg WS could not
+     * take now stays on RTC: the page's socket is closed, or the server refuses the publication.
+     */
+    private readServerPathHold(
+        delivery: BrowserRallarMessageDispatch.Delivery
+    ): CapturedMessageAdmission | undefined {
+        const { webRtcConnectionService, webSocketQueueBox } = delivery.context.middleware;
+        const isHeld = delivery.carrier === 'rtc' && delivery.canFallback &&
+            this.serverPathHold.decideHeld(webRtcConnectionService) &&
+            webSocketQueueBox.readHealth().isOpen &&
+            this.readPublicationRefusal({ ...delivery, carrier: 'ws' }) === undefined;
+        return isHeld
+            ? toUnadmittedAdmission(delivery.message, {
+                kind: 'refused',
+                reason: 'congested',
+                detail: 'A peer link is full or was so lately, so the send goes over the server.'
+            })
+            : undefined;
     }
 
     /**

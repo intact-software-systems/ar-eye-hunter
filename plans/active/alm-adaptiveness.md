@@ -676,6 +676,8 @@ not show. The weaknesses it looks for:
   work.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
+- **Slice 3 is started** (D1378): the switch to the server path that holds is built and compared by the rules in
+  [its own plan](alm-server-path-hold.md), and is no default before the maintainer has seen the comparison.
 - **What the addendum of the baseline's report changes** (2026-12-26). The evidence is one game, AR Eye Hunter, with three
   players and only the director's uplink weak, two runs each; the server path never lost packets. Judging `live` alone, by a fixed limit or by a
   measured rate, was not shown to help. The report judges that one plain

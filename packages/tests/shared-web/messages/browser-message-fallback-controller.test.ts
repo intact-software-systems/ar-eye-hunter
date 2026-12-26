@@ -70,6 +70,7 @@ function createFallbackFixture(
     sessionDeliveries.beginSession(context.session);
     const epoch = feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
     const dispatch = new BrowserRallarMessageDispatch({
+        nowMonotonicMs: Date.now,
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),

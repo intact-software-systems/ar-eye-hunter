@@ -791,6 +791,7 @@ function createDispatchHarness({ registry, carrier, admits, publication }: Dispa
     sessionDeliveries.beginSession(middleware.session);
     feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
     const dispatch = new BrowserRallarMessageDispatch({
+        nowMonotonicMs: Date.now,
         deliveries: registry,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),

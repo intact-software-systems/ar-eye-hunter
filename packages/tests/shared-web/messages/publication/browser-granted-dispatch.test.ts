@@ -76,6 +76,7 @@ function createGrantedDispatchFixture(): GrantedDispatchFixture {
     feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
     // No room is cached: the advertised policy alone makes the send a granted delivery.
     const dispatch = new BrowserRallarMessageDispatch({
+        nowMonotonicMs: Date.now,
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),

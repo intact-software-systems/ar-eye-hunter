@@ -17136,3 +17136,39 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/game/match-envelope-room-ref.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; the finding is #1396's, the figures above are this change's own.
+
+### D1378
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: D1356 (slice 3 waits for a decision), D1347 to D1349 (the method), D1380 (the same wish for fair comparisons, for reliable delivery)
+- Question, as the orchestrator put it on 2026-12-26, word for word: "Should I start slice 3 with A, building the switch to
+  the server while a player's upload is full?"
+- Options, word for word:
+  - "**A (recommended): build this switch.** Test first, and it only becomes the default if a before/after comparison shows a
+    clear gain and no harm on a good network."
+  - "**B: always use the server for these messages.** On a slow upload this did best, with 100% on time. But every room then uses
+    server traffic all the time (about 13 kB/s out for three players), and the game gets slower when the server is far away."
+    The 13 kB/s was an earlier figure; the reviewed one is 11.
+  - "**C: leave it as it is.** On a slow upload, only 17–52% of positions arrive within a second."
+- Decision: ""When a player's upload is full" When can this happen? We can build the switch and gather evidence and then have
+  a fair comparison."
+- It is a trial until the maintainer has also decided about its time: ruling 4 of the plan (2026-12-01) puts adaptive
+  behaviour after ALM 1.0, with only measurement before it. The orchestrator brings that up with the comparison.
+- What follows: it is built and compared by the rules of [the comparison](../../../plans/active/alm-server-path-hold.md),
+  which were committed before any code or run. It does not merge as a default before the maintainer has seen the comparison.
+- Code and tests: `packages/shared-web/browser/messages/browser-server-path-hold.ts`,
+  `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`,
+  `packages/tests/shared-web/messages/browser-server-path-hold.test.ts`.
+- Database writes outside AppInbox: **This writes outside AppInbox.** No writing code is added or changed, but existing writes on an incoming path happen more
+  often, which is treated as widening them. It departs from the rule of CLAUDE.md, "AppInbox is mandatory for every incoming
+  database mutation".
+  - Path: while the switch holds, `live` and `command` messages that went from page to page reach the server's WebSocket ingress. On a
+    server that shares PostgreSQL between instances, that ingress admits every such message through the database.
+  - Rows: `alm-inbound-admission` and `resource_inbox` for each message, and `alm-receipt-record` for a `command` with receipts. The
+    registry holds these stores as `approved` for this path.
+  - Extra rows a second, by purpose and room size: to be measured (row X4 of the comparison).
+  - What AppInbox would cost instead: not measured.
+  - The question to the maintainer, with every option: not yet asked. The orchestrator puts it with the comparison, and nothing
+    merges before the answer.
+- Source: the maintainer's answer, 2026-12-26, as the orchestrator relayed it word for word.

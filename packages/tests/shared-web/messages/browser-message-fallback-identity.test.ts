@@ -716,6 +716,7 @@ function createChannel(input: ChannelInput): ChannelFixture {
         },
         deliveries,
         dispatch: new BrowserRallarMessageDispatch({
+            nowMonotonicMs: Date.now,
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),

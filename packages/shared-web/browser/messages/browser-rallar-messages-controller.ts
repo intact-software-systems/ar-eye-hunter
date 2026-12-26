@@ -100,7 +100,8 @@ export class BrowserRallarMessagesController {
             deliveries: input.deliveries,
             sessionDeliveries: input.sessionDeliveries,
             publicationStages: input.publicationStages,
-            readPublicationPermissions: input.readPublicationPermissions
+            readPublicationPermissions: input.readPublicationPermissions,
+            nowMonotonicMs: input.nowMonotonicMs
         });
         const sender = createMessageSender(input, { dispatch: this.dispatch, inputValidator, edgeOrderStreams });
         this.sender = sender;

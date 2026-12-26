@@ -774,6 +774,7 @@ function createReceiptLoopOrigin(
     sessionDeliveries.beginSession(middleware.session);
     feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
     const dispatch = new BrowserRallarMessageDispatch({
+        nowMonotonicMs: Date.now,
         deliveries: owners.registry,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
