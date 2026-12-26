@@ -1,6 +1,6 @@
 // Relative paths: each app's Vite config loads this file, and a config is loaded without the path aliases.
 import type { PlatformBuild } from '../../../shared/api/api-config.ts';
-import { decodePlatformBuildEnvironment } from '../../../shared/api/decode-platform-build-environment.ts';
+import { decodePlatformBuildEnvironment } from '../../../shared/api/platform-build/decode-platform-build-environment.ts';
 
 // Each app's Vite build replaces this name with the define below; where nothing defined it, it names no binding.
 declare const __RALLAR_PAGE_BUILD__: PlatformBuild | null;

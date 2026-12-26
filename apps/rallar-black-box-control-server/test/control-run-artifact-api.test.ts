@@ -8,11 +8,19 @@ import {
     parseControlServerMessage,
     RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES
 } from '@shared-test/rallar-bb-test/control-protocol.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
 
 import { BUILD, BUILD_ENVIRONMENT } from '../../../packages/tests/shared/api/platform-build-environment-spellings.ts';
 import { registerAgent, waitForJsonl, waitForSocketClose, waitForSocketOpen } from './support/control-api-test-agent.ts';
 import { reportEnvelope } from './support/control-api-test-fixtures.ts';
 import { ADMIN_TOKEN, adminHeaders, canBindLoopback, getJson, startControlServer } from './support/control-api-test-server.ts';
+
+interface HealthResponse {
+    readonly ok: boolean;
+    readonly app: string;
+    readonly protocolVersion: number;
+    readonly build: PlatformBuild | null;
+}
 
 test('REST API enforces tokens, queues commands, and exports run artifacts', async () => {
     if (!(await canBindLoopback())) {
@@ -25,7 +33,7 @@ test('REST API enforces tokens, queues commands, and exports run artifacts', asy
         RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN: '1'
     });
     try {
-        expect(await getJson<unknown>(server.baseUrl, '/health')).toEqual({
+        expect(await getJson<HealthResponse>(server.baseUrl, '/health')).toEqual({
             ok: true,
             app: 'rallar-black-box-control-server',
             protocolVersion: 1,

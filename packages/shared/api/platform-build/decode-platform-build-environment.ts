@@ -1,11 +1,11 @@
 // Relative paths: each app's Vite config loads this file, and a config is loaded without the path aliases.
-import { Either } from '../resilience/Either.ts';
+import { Either } from '../../resilience/Either.ts';
 import {
     validatePlatformBuild,
     validatePlatformBuildCompleteness,
     type PlatformBuild,
     type PlatformBuildIssue
-} from './api-config.ts';
+} from '../api-config.ts';
 
 const ENVIRONMENT_NAME_BY_FIELD: Readonly<Record<keyof PlatformBuild, string>> = {
     id: 'RALLAR_BUILD_ID',

@@ -6,7 +6,7 @@ import { DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS } from '@shared-server/process/defa
 import { RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { ControlRunSnapshotBounds } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
-import { decodePlatformBuildEnvironment } from '@shared/api/decode-platform-build-environment.ts';
+import { decodePlatformBuildEnvironment } from '@shared/api/platform-build/decode-platform-build-environment.ts';
 import type { Either } from '@shared/resilience/Either.ts';
 
 import {
