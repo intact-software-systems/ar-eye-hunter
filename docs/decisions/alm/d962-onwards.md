@@ -17861,7 +17861,7 @@ Card G, a dead tab's message, asked on its own after the six:
   is said openly (all three carriers would be six runs). "1.0 without this run": dropped from criterion 5 and stated
   openly as not tested.
 - Told before the answer: about 100 to 165 lines plus tests, in the test tools only; 11 to 13 minutes a run with almost
-  all parallel jobs taken; 0 to 61 MB of relay allowance a run, up to twice that; about 27,000 database rows a run.
+  all parallel jobs taken; 0 to 61 MB of relay allowance a run, up to twice that; about 27,000 rows a run.
 - Decision: "Build it and run twice".
 - Reason: D643 rules the stretch rung as 50 agents in five rooms of ten, and the materialiser refused every room but the
   manifest's own.
