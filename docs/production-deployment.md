@@ -6,7 +6,8 @@ Gate** for repository validation and deploy nothing.
 Server hosting is on Hetzner across three controller VMs. The API server is rolled
 out with the **Deploy Hetzner Controller** workflow. The game servers are updated
 by **Deploy Hetzner Games**, which **Deploy Web + API** calls after the pages are
-live and which can be started by hand. The
+live and which can be started by hand. The black-box control server is updated by
+**Deploy Hetzner Control Server**, by hand. The
 [controller scripts](../scripts/hosted-rallar/controller/README.md) cover every
 server, the control server included.
 The browser apps are Cloudflare Workers that serve static assets, deployed by

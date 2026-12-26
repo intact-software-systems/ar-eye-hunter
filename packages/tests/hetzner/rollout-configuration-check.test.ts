@@ -16,6 +16,10 @@ RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS=operations-admin
 CORS_ORIGINS=https://old.example.test
 RALLAR_UNKNOWN=dropped
 `;
+const CONTROL_ENVIRONMENT = `PORT=5180
+RALLAR_BLACK_BOX_ADMIN_TOKEN=stable-admin-token
+RALLAR_BLACK_BOX_ALLOWED_ORIGINS=https://old.example.test
+`;
 const COMMIT = 'abcdef0123456789abcdef0123456789abcdef01';
 
 interface ControllerHost {
@@ -23,6 +27,7 @@ interface ControllerHost {
     readonly authorityDir: string;
     readonly linkDir: string;
     readonly apiEnvironmentFile: string;
+    readonly controlEnvironmentFile: string;
     /** A copy of the environment file the last check was given. */
     readonly checkedEnvironmentFile: string;
     readonly temporaryDir: string;
@@ -32,12 +37,12 @@ interface ControllerHost {
 }
 
 /**
- * An API or games host in one directory: the whole rollout script runs, with every path it writes or cleans inside that
+ * A host of one role in one directory: the whole rollout script runs, with every path it writes or cleans inside that
  * directory and the commands that reach the system recorded instead of run.
  */
 async function createControllerHost(
     context: TestContext,
-    input: { readonly role: 'api' | 'games'; readonly hasCheck: boolean; }
+    input: { readonly role: 'api' | 'games' | 'control'; readonly hasCheck: boolean; }
 ): Promise<ControllerHost> {
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-controller-host-'));
     context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
@@ -53,6 +58,9 @@ async function createControllerHost(
         await writeFile(at(`env/${name}.env`), `DATABASE_URL=postgres://${role}:${'a'.repeat(64)}@127.0.0.1:5432/${role}\n`);
     }
     await writeFile(at('env/api.env'), API_ENVIRONMENT);
+    if (input.role === 'control') {
+        await writeFile(at('env/control.env'), CONTROL_ENVIRONMENT);
+    }
     await writeFile(at(`units/${relicService}`), 'the old unit\n');
     await writeInstallWithoutOwners(at('bin'), at('owners.log'));
     await writeFile(
@@ -79,6 +87,11 @@ git:*/deno.json) exit 1 ;;
 git:*/src/check-configuration.ts) exit ${input.hasCheck ? 0 : 1} ;;
 git:*rallar-bun-runtime.sh) echo 'RALLAR_MIN_BUN_VERSION="\${RALLAR_MIN_BUN_VERSION:-1.4.4}"' ;;
 dpkg-query:*) printf installed ;;
+curl:*'-D '*)
+	# The public control address: the headers go to the file after -D, the status to the output.
+	printf 'access-control-allow-origin: https://blackbox.rallar.intactss.com\\r\\n' >"$3"
+	printf 200
+	;;
 esac
 `,
         { mode: 0o755 }
@@ -129,6 +142,7 @@ esac
         authorityDir: at('authority'),
         linkDir: at('link'),
         apiEnvironmentFile: at('env/api.env'),
+        controlEnvironmentFile: at('env/control.env'),
         checkedEnvironmentFile: at('checked.env'),
         temporaryDir: at('tmp'),
         rollOut,
@@ -231,6 +245,26 @@ describe('the configuration check of a rollout', () => {
 
         const commands = await host.readCommands();
         expect(commands.filter((command) => /^systemctl stop|^git .* checkout |^(npm|runuser) /.test(command))).toEqual([]);
+    });
+});
+
+describe('the rollout of the control server', () => {
+    it('stops and starts the control server alone, and keeps its tokens', async (context) => {
+        const host = await createControllerHost(context, { role: 'control', hasCheck: false });
+
+        const { stdout } = await host.rollOut('accepts');
+
+        expect((await host.readCommands()).filter((command) => /^systemctl (?!status)|prisma|^systemd-run/.test(command))).toEqual([
+            'systemctl daemon-reload',
+            'systemctl stop rallar-black-box-control.service',
+            'systemctl daemon-reload',
+            'systemctl enable --now rallar-black-box-control.service',
+            'systemctl reload caddy.service'
+        ]);
+        expect(await readFile(host.controlEnvironmentFile, 'utf8')).toBe(
+            CONTROL_ENVIRONMENT.replace('https://old.example.test', 'https://blackbox.rallar.intactss.com')
+        );
+        expect(stdout).toContain('Rollout complete');
     });
 });
 

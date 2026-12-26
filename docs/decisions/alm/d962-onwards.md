@@ -13455,7 +13455,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `.github/workflows/deploy-hetzner-games.yml`, `.github/actions/hetzner-ssh/action.yml`,
   `.github/actions/copy-hetzner-controller-scripts/action.yml`,
   `.github/actions/run-hetzner-controller-rollout/action.yml`,
-  `packages/tests/hetzner/games-rollout-workflow.test.ts`.
+  `packages/tests/hetzner/server-rollout-workflow.test.ts`.
 - Source: the maintainer's words and the answer to a question card, both of 2026-12-23, relayed by the coordinating session. The id was given by it.
 
 ### D1319
@@ -13495,6 +13495,34 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/games-server-changes.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`.
 - Source: the coordinating session's messages of 2026-12-24, after the second manual run (51609793856). The id was given
   by it.
+
+### D1371
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: D1247 and D1319, the games server's workflow, whose steps it shares
+- Question: how is the black-box control server (`control.rallar.intactss.com`) updated? No workflow rolled it out. On
+  2026-12-26 it refused a hosted run (51919478965) because its build did not know the manifest's `clockFrom`.
+- Options, weighed by the implementing session:
+  - A copy of the games workflow, or one action that both use.
+  - A queue of its own, or the one of the distributed runs.
+  - The running build read over SSH from the checkout, or stated by the server.
+- Decision: a workflow of its own, started by hand with one full commit on `main`, with a key of its own. The rollout is
+  one action, `roll-out-hetzner-server`, that the games workflow uses too. It runs in the queue of the distributed runs.
+  The server states its build in `/health`.
+- Reason:
+  - The two rollouts differ in role, host and address only.
+  - Run 51919478965 used this server while it held that queue, and a rollout ends every connection of such a run.
+  - A failed rollout can leave the checkout on a commit that the server does not run, so the checkout proves nothing.
+- What was measured: the refusal, compared with that of the control server at nine commits, dates the old build between
+  2026-11-27 (#923) and 2026-12-23 (#1233). Today's build started on a snapshot that the build of 2026-11-13 wrote.
+- What it costs: each rollout ends the open connections to this server for some seconds.
+- Database writes outside AppInbox: none.
+- Code and tests: `.github/workflows/deploy-hetzner-control.yml`, `.github/actions/roll-out-hetzner-server/action.yml`,
+  `apps/rallar-black-box-control-server/src/routes/control-http-router.ts`,
+  `packages/tests/hetzner/server-rollout-workflow.test.ts`.
+- Source: the coordinating session's task of 2026-12-26, which asked for the workflow, its two secrets, shared steps and
+  a stated build. The id was given by it. The rest was decided by the implementing session.
 
 ### D1172
 

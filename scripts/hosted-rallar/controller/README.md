@@ -1260,7 +1260,7 @@ click **New repository variable**, and give the name
 `GAMES_SERVER_AUTOMATIC_UPDATE` and the value `off`. Delete the variable to switch
 it on again.
 
-### Setting it up once
+### Setting the games key up once
 
 The workflow needs two secrets. The key is one made for this workflow, not the
 API server's: it opens the games server only, and can be withdrawn alone.
@@ -1312,6 +1312,51 @@ API server's: it opens the games server only, and can be withdrawn alone.
 
 To withdraw the key, delete the line that ends in `github-games-rollout` from
 `~/.ssh/authorized_keys` on the server.
+
+## GitHub Action: Control Server Rollout
+
+The workflow `.github/workflows/deploy-hetzner-control.yml` updates the black-box
+control server (role `control`, `control.rallar.intactss.com`). It is started by
+hand and takes the same steps as the games server's, through the action they
+share, `.github/actions/roll-out-hetzner-server` (D1371):
+
+```text
+Actions
+Deploy Hetzner Control Server
+Run workflow
+commit: the full 40-character commit, which must be on main
+```
+
+What differs from the games server:
+
+- The running commit is read from `build.id` in
+  `https://control.rallar.intactss.com/health`.
+- It waits for a distributed run that is going on, and distributed runs wait for
+  it, because a rollout ends every connection to this server. `Manage Hetzner
+  Headless Browsers` is not in that queue: do not start a rollout while its
+  workers are in use.
+- The server is stopped for some seconds, and at most 70. Its runs are written to
+  disk when it stops and read back when it starts. When it cannot read them, it
+  does not start; its README says how to recover.
+- `RALLAR_BLACK_BOX_ALLOWED_ORIGINS` is set back to the black-box page alone, so an
+  origin added by hand on the server is lost.
+- A headless worker on this server is not stopped, but the rollout deletes the
+  browser build it was started from.
+
+**To go back**, run it with the commit on the summary's "Running on" line. A commit
+from before D1371 does not state its build: a run to such a commit ends red in the
+last step although the rollout succeeded, and the first run shows `not stated`, so
+note its "Checked out" commit instead.
+
+### Setting the control key up once
+
+Follow "Setting the games key up once" above, with these differences:
+
+- sign in with `ssh root@control.rallar.intactss.com`
+- write `github-control-rollout` wherever it says `github-games-rollout`
+- name the secrets `HETZNER_CONTROL_SSH_PRIVATE_KEY` and
+  `HETZNER_CONTROL_KNOWN_HOSTS`
+- begin the known-hosts line with `control.rallar.intactss.com`
 
 ## GitHub Action: Headless Browsers
 
