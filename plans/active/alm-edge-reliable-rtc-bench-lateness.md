@@ -8,7 +8,7 @@ network, and the browser 0.57 %. **T** is today's default (`today-fallback`), **
 ## The answer
 
 **Why the bench showed too few late messages.** A message comes late when it names a player who has just joined while its sender does not have the layout with that player yet, or when it is sent just after a player left. The bench made both moments too short.
-Its joining page did its own work in no time, its leaver said goodbye where the browser's vanished, and its server's database took no time. And its planner gets no round trips, so fewer senders stand far from a joiner. The first three are corrected. The last was found after the judgement had begun; [a test shows it to be a cause](#the-bench-gives-the-planner-no-round-trips), and it is still in the bench.
+Its joining page did its own work in no time, and its leaver said goodbye where the browser's vanished. (That its server's database took no time mattered little by itself.) And its planner gets no round trips, so fewer senders stand far from a joiner. All but the last are corrected. That one was found after the judgement had begun; [a test shows it to be a cause](#the-bench-gives-the-planner-no-round-trips), and it is still in the bench.
 
 **Can it be made right for lateness? On the good network yes, roughly. On bad networks no.**
 
