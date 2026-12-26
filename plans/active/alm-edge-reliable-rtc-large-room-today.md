@@ -77,14 +77,19 @@ a pilot figure. They are not changed afterwards.
 
 # Results
 
-**Interim, 10 of 80 runs. Not a conclusion.** One round a cell; everything at 50 and 100 pages was never compared with a browser.
+**Interim, 26 of 80 runs. Not a conclusion.** Mostly one round a cell; everything at 50, 100 and 200 pages was never compared with a browser. The full table follows when the rounds are in.
 
-| Cell | ACK frames a message | Data frames | RTC kB a message | Busiest page, kB a message | Missed, twice, wrong |
-| ---- | -------------------: | ----------: | ---------------: | -------------------------: | -------------------: |
-| A7   |                 13.8 |         5.5 |               28 |                         10 |                    0 |
-| A15  |                 46.7 |        13.4 |               92 |                         23 |                    0 |
-| A30  |                  258 |          67 |              537 |                         33 |                    0 |
-| A50  |                  525 |         121 |            1,140 |                         48 |                    0 |
-| S30  |                  255 |          69 |              538 |                         47 |                    0 |
-| S50  |                  522 |         130 |            1,168 |                         68 |                    0 |
-| S100 |                1,283 |         287 |            3,293 |                        179 |                    0 |
+| Cell | Rounds | ACK frames a message | Data frames | RTC kB a message | Busiest page, kB a message | Missed, twice, wrong |
+| ---- | -----: | -------------------: | ----------: | ---------------: | -------------------------: | -------------------: |
+| A7   |      5 |            12.9–14.8 |     5.4–5.5 |            27–30 |                     7.5–11 |                    0 |
+| A15  |      2 |                47–54 |          13 |           92–102 |                      21–23 |                    0 |
+| A30  |      2 |              258–269 |       67–71 |          537–563 |                      32–33 |                    0 |
+| A50  |      1 |                  525 |         121 |            1,140 |                         48 |                    0 |
+| A100 |      1 |                1,337 |         269 |            3,259 |                         60 |                    0 |
+| A200 |      1 |                3,045 |         559 |            9,061 |                        103 |                    0 |
+| S30  |      2 |              255–267 |          69 |          538–555 |                      47–67 |                    0 |
+| S50  |      1 |                  522 |         130 |            1,168 |                         68 |                    0 |
+| S100 |      1 |                1,283 |         287 |            3,293 |                        179 |                    0 |
+| S200 |      1 |                3,089 |         570 |            9,227 |                        380 |                    0 |
+
+**The 200-page room only shrinks.** The trial page creates its room with 200 places (`edge-trial-page.ts`). A page that closes keeps its place for a while, so the newcomer that follows it is refused with `group-full`: six refused joins in each run, and the room goes from 200 to 193. The refusal is the server's rule for a full room, not a delivery fault, and it leaves the traffic figures standing. It does mean that no join was tried at 200 pages.
