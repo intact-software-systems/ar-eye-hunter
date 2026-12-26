@@ -122,6 +122,15 @@ function acceptLayoutWithDBelowB(page: RtcOriginOverlayFixture): void {
     page.acceptOverlay(layout.overlay);
 }
 
+/** The room replaced `a`-`b` by `a`-`d` just now; no link of `a` is open. */
+function createPageAfterLayoutChange(): RtcOriginOverlayFixture {
+    const page = createPage({ a: ['b'], b: ['a', 'd'], d: ['b', 'g'], g: ['d'] }, []);
+    const layout = toAcceptedLayout(page.groups.read('room')!, toPromotedLayout(SOLE_NEIGHBOUR), 'a');
+    page.groups.accept('room', layout.snapshot);
+    page.acceptOverlay(layout.overlay);
+    return page;
+}
+
 interface NeighbourAnswer {
     readonly page: RtcOriginOverlayFixture;
     readonly message: ALMessage;
@@ -438,5 +447,132 @@ describe('a page\'s own send over RTC alone while no neighbour\'s link is open',
 
         expect(admitted).toBe(RTC_LATE_CHILD_MAX_COPIES);
         expect(last.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
+    });
+});
+
+const RECEIPTED_KINDS = DURABILITIES.flatMap((durability) => (['hop', 'subtree', 'receiver'] as const).map((kind) => ({ durability, kind })));
+const KEPT_KINDS: readonly { readonly durability: Durability; readonly kind: Kind; }[] = [
+    { durability: 'local-outbox', kind: 'none' },
+    ...RECEIPTED_KINDS
+];
+
+describe('a send just after a layout change, with no link open', () => {
+    useFakeClock();
+
+    it.each(KEPT_KINDS)('reaches the room through the replaced neighbour, whose link opens first: $durability $kind', async ({ durability, kind }) => {
+        const page = createPageAfterLayoutChange();
+        await vi.advanceTimersByTimeAsync(1_000);
+        const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        await vi.advanceTimersByTimeAsync(3_000);
+        page.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+
+        expect(readSentNames(page, 'b')).toEqual(['message']);
+        if (kind !== 'none') {
+            await acceptAnswers({ page, message, kind, peerIds: kind === 'receiver' ? ['b', 'd', 'g'] : ['b'] });
+        }
+        await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
+        expect(readSentNames(page, 'b')).toEqual(['message']);
+        expect(readEnds(page, message)).toEqual([kind === 'none' ? 'expired' : kind === 'receiver' ? 'confirmed' : 'receipt-exhausted']);
+    });
+
+    it.each(RECEIPTED_KINDS)('is confirmed once the new neighbour answered too: $durability $kind', async ({ durability, kind }) => {
+        const page = createPageAfterLayoutChange();
+        await vi.advanceTimersByTimeAsync(1_000);
+        const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        await vi.advanceTimersByTimeAsync(3_000);
+        page.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        if (kind !== 'receiver') {
+            await acceptAnswers({ page, message, kind, peerIds: ['b'] });
+        }
+        await vi.advanceTimersByTimeAsync(1_000);
+        page.ready.peerIds = ['b', 'd'];
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+        await acceptAnswers({ page, message, kind, peerIds: kind === 'receiver' ? ['b', 'd', 'g'] : ['d'] });
+        await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
+
+        expect(readSentNames(page, 'b')).toEqual(['message']);
+        expect(readSentNames(page, 'd')).toEqual(['message']);
+        expect(readEnds(page, message)).toEqual(['confirmed']);
+    });
+
+    it.each(KEPT_KINDS)('waits for the new neighbour alone past the first half of the overlap: $durability $kind', async ({ durability, kind }) => {
+        const page = createPageAfterLayoutChange();
+        await vi.advanceTimersByTimeAsync(9_000);
+        const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        await vi.advanceTimersByTimeAsync(3_000);
+        page.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
+
+        expect(readSentNames(page, 'b')).toEqual([]);
+        expect(readEnds(page, message)).toEqual(['expired']);
+    });
+
+    it.each(['none', 'live'] as const)('waits for the new neighbour alone without a receipt or storage: %s', async (kind) => {
+        const page = createPageAfterLayoutChange();
+        await vi.advanceTimersByTimeAsync(1_000);
+        const message = createFrame({ kind, durability: 'volatile', name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        page.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(3_000);
+        page.ready.peerIds = ['b', 'd'];
+        await vi.advanceTimersByTimeAsync(PROMPT_MS);
+
+        expect(readSentNames(page, 'b')).toEqual([]);
+        expect(readSentNames(page, 'd')).toEqual(['message']);
+    });
+
+    it.each(RECEIPTED_KINDS)(
+        'starts its receipt when the copy to the replaced neighbour leaves after 12 s: $durability $kind',
+        async ({ durability, kind }) => {
+            const page = createPageAfterLayoutChange();
+            await vi.advanceTimersByTimeAsync(1_000);
+            const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+            await page.manager.enqueueLegIfAbsent(message, 'hold');
+            await vi.advanceTimersByTimeAsync(12_000);
+            page.ready.peerIds = ['b'];
+            await vi.advanceTimersByTimeAsync(7_500);
+            expect(readEnds(page, message)).toEqual([]);
+            await vi.advanceTimersByTimeAsync(1_000);
+
+            expect(new Set(readSentNames(page, 'b'))).toEqual(new Set(['message']));
+            expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+        }
+    );
+
+    it.each(RECEIPTED_KINDS)('waits until it expires while neither link opens: $durability $kind', async ({ durability, kind }) => {
+        const page = createPageAfterLayoutChange();
+        await vi.advanceTimersByTimeAsync(1_000);
+        const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS - 1_000);
+        expect(readEnds(page, message)).toEqual([]);
+        await vi.advanceTimersByTimeAsync(2_000);
+
+        expect(new Set(readEnds(page, message))).toEqual(new Set(['expired']));
+    });
+
+    it.each(RECEIPTED_KINDS)('goes on over a layout that replaced this one while it waited: $durability $kind', async ({ durability, kind }) => {
+        const page = createPageAfterLayoutChange();
+        await vi.advanceTimersByTimeAsync(1_000);
+        const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        await vi.advanceTimersByTimeAsync(4_000);
+        const movedBack = { tree: { a: ['b'], b: ['a', 'd'], d: ['b', 'g'], g: ['d'] }, version: 3 };
+        const layout = toAcceptedLayout(page.groups.read('room')!, movedBack, 'a');
+        page.groups.accept('room', layout.snapshot);
+        page.acceptOverlay(layout.overlay);
+        await vi.advanceTimersByTimeAsync(6_000);
+        page.ready.peerIds = ['b'];
+        await vi.advanceTimersByTimeAsync(2_000);
+        await acceptAnswers({ page, message, kind, peerIds: kind === 'receiver' ? ['b', 'd', 'g'] : ['b', 'd'] });
+        await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
+
+        expect(new Set(readSentNames(page, 'b'))).toEqual(new Set(['message']));
+        expect(readEnds(page, message)).toEqual(['confirmed']);
     });
 });

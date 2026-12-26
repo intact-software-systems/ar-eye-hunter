@@ -170,23 +170,26 @@ export class RtcOriginDispatchPlanner {
         const { msg, context, qos, acceptance, stage } = input;
         const { connectionService, lateChildCopies } = this.#dependencies;
         if (acceptance !== undefined && stage === 'waiting') {
-            return { awaitedPeerIds: context.overlay.nextHopSessionIds, leftOutPeerIds: [] };
+            return {
+                awaitedPeerIds: [...acceptance.acceptedPeerIds, ...acceptance.refusedPeerIds],
+                leftOutPeerIds: []
+            };
         }
         const isUnavailable = isRtcOriginRouteUnavailable(acceptance);
         if (acceptance === undefined || isUnavailable && (stage === 'hand-over' || stage === 'leg-admission')) {
             return NO_RTC_LATE_CHILDREN;
         }
         const readyPeerIds = connectionService.readyPeerIdsForLane();
+        const isTriedAgain = readyPeerIds.length === 0 && shouldAwaitALRoute(normalizeALQosPolicy(msg, qos).effective);
         const frame = {
             msg,
             fromPeerId: undefined,
-            neighborPeerIds: context.overlay.nextHopSessionIds.filter((peerId) =>
-                acceptance.refusedPeerIds.includes(peerId)
+            neighborPeerIds: acceptance.refusedPeerIds.filter((peerId) =>
+                isTriedAgain || context.overlay.nextHopSessionIds.includes(peerId)
             ),
             readyPeerIds,
             qos
         };
-        const isTriedAgain = readyPeerIds.length === 0 && shouldAwaitALRoute(normalizeALQosPolicy(msg, qos).effective);
         return isTriedAgain && lateChildCopies.readLateChildren({ ...frame, plan: 'receipt' }).leftOutPeerIds.length > 0
             ? NO_RTC_LATE_CHILDREN
             : lateChildCopies.readLateChildren({ ...frame, plan: 'dispatch' });

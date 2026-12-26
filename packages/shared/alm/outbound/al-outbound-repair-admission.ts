@@ -336,7 +336,8 @@ export class ALOutboundRepairAdmission<TPrepared> {
         }
         const plan = this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage?.(msg);
         const waiting = plan === undefined ? undefined : await readALOutboundWaitingAttempt(this.admissionStore, {
-            ...attempt,
+            attempt,
+            sendEffectIds: read.storedMessage?.sendEffectIds ?? [],
             preparedMessages: plan.preparedMessages
         });
         const firstDeadlineAtMs = waiting?.kind === 'left' ? waiting.firstLeftAtMs + pending.timeoutMs : nowMs;
