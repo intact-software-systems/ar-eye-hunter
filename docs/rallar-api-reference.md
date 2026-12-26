@@ -577,8 +577,13 @@ another reason, such as a reply the page could not read, leaves the room named.
 After a leave that failed, the room is no longer named once a snapshot shows this page's presence gone,
 whatever ended it, until the page is back in the room.
 
-A page that hears nothing of the room for 60 s drops its snapshot, and
-`rooms.current()` is then empty too; `rooms.onChange` reports that only with the next change.
+A page that hears nothing of the room for 60 s drops its snapshot, and `rooms.current()` is then empty too;
+`rooms.onChange` reports that only with the next change. `rooms.state().shownRoom` still holds the room: it is
+`currentRoom`, or the last snapshot the page knew of it until the server answers or one of the ends above comes
+(D1363, [`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1363)), so its member list can be old.
+Read `shownRoom` where the app shows the room, and where it resets what it shows because the room is gone. It is
+for display only: whatever sends, accepts, appoints or changes reads `currentRoom`, which the page's rights in the
+room end with.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 

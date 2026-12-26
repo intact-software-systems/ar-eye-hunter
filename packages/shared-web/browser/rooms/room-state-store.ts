@@ -14,6 +14,7 @@ import { toAuthSessionKey } from '../auth/to-auth-session-key.ts';
 import type { StateCacheChangeListener } from '../state-cache/browser-state-cache-lifecycle.ts';
 import type { RallarStateCacheReadPort } from '../state-cache/rallar-state-store.ts';
 import { EnteredRooms } from './entry/entered-rooms.ts';
+import { KeptRoom } from './entry/kept-room.ts';
 import { RoomAbsences } from './entry/room-absences.ts';
 import type { RallarRoomState } from './rallar-room-contracts.ts';
 import {
@@ -118,6 +119,7 @@ export class RoomStateStore implements RallarRoomStateStorePort {
     private readonly input: RoomStateStore.Input;
     private readonly entered: EnteredRooms;
     private readonly absences: RoomAbsences;
+    private readonly keptRoom: KeptRoom;
     private selection: { session: string; room: GroupRef; } | undefined;
     private clearedSelectionSession: string | undefined;
 
@@ -127,6 +129,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
         this.absences = new RoomAbsences({
             readSession: input.readSession,
             findSnapshot: (room) => this.findGroupSnapshot(room)
+        });
+        this.keptRoom = new KeptRoom({
+            readSession: input.readSession,
+            absences: this.absences,
+            stateCache: input.stateCache,
+            findSnapshot: (room) => this.findGroupSnapshot(room),
+            wasSnapshotObserved: (room) => this.wasGroupSnapshotObserved(room)
         });
     }
 
@@ -139,11 +148,13 @@ export class RoomStateStore implements RallarRoomStateStorePort {
             clientViews: this.readCurrentRoomClientViews(currentRoom),
             sessionId,
             currentRoomRef,
-            currentRoom
+            currentRoom,
+            keptRoom: this.keptRoom.find(this.returningRoom())
         });
     }
 
     emit(state: RallarRoomState): boolean {
+        this.keptRoom.recordShown(state.shownRoom);
         return this.notifications.publishLatest(state);
     }
 

@@ -39,6 +39,7 @@ import { Command } from '@shared/cache/Command.ts';
 import { CommandsOrchestrator } from '@shared/cache/CommandsOrchestrator.ts';
 import {
     findGroupStateSnapshotByRef,
+    findLastGroupStateSnapshotByRef,
     refreshGroupStateSnapshotIfUnchanged,
     waitForGroupStateSnapshotChangesIdle
 } from '@shared/repository/group-state-snapshots-repository.ts';
@@ -144,6 +145,7 @@ export interface CreateBrowserRallarRoomsInput {
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly runRoomLeave: LeaveRoomForGoodInput['runRoomLeave'];
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
+    readonly withdrawPresence: LeaveRoomForGoodInput['withdrawPresence'];
     readonly departKeptRoom: LeaveRoomForGoodInput['departKeptRoom'];
     readonly roomLayoutSlots: RallarRoomLayoutSlotsPort;
 }
@@ -571,6 +573,7 @@ async function refreshAuthenticatedRoom(
     });
     const context = await input.connect(operationOptions);
     const observed = findGroupStateSnapshotByRef(roomRef);
+    const lastHeld = findLastGroupStateSnapshotByRef(roomRef);
     const fence = captureRoomSession(input.requireSession, operationOptions.signal);
     const session = fence.session;
     const assertCurrent = () => fence.assertCurrent(context);
@@ -609,9 +612,9 @@ async function refreshAuthenticatedRoom(
                 await input.acceptSnapshots({ context, clients: [], groups: [], scope, assertCurrent });
             }
         }
-        if (error instanceof ApiHttpError && error.status === 404 && observed) {
+        if (error instanceof ApiHttpError && error.status === 404 && lastHeld) {
             assertCurrent();
-            await removeMissingRoomSnapshot(roomRef, observed);
+            await removeMissingRoomSnapshot(roomRef, lastHeld);
         }
         throw error;
     }
