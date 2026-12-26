@@ -36,6 +36,11 @@ export interface RoomBenchInput extends
     > {
     readonly senders: 'every-page' | 'first-page';
     readonly peerTimes: SimulatedPeerTimes;
+    /**
+     * From the time a page is noted as gone, when it answers no more, until the server hears its socket close. A browser
+     * run reads the page and closes its tab in that time, and the other players still name it in their messages.
+     */
+    readonly tabCloseMs: number;
     /** Where the bundled server is written. */
     readonly bundleDirectory: string;
 }
@@ -188,7 +193,7 @@ class SimulatedRoom {
         const player = leavers[Math.floor(this.random() * leavers.length)]!;
         this.present = this.present.filter((stayer) => stayer !== player);
         this.ended.push(this.toEnded(player, 0, this.clock.nowMs()));
-        player.simulated.close();
+        player.simulated.close(this.input.tabCloseMs);
     }
 
     private async joinRunningRoom(): Promise<void> {
@@ -230,7 +235,7 @@ class SimulatedRoom {
             roomId: ROOM_ID,
             createsRoom: name === 'p1'
         }).catch((error) => {
-            simulated.close();
+            simulated.close(0);
             throw error;
         });
         const player = { name, sessionId, simulated, joinedAtMs: this.clock.nowMs() };

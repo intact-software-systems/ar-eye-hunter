@@ -49,3 +49,27 @@ A family is trusted only when it holds in every cell named. One that fails is no
 - **Every time that comes from a busy processor.** The bench's code runs in no time at all. So the median and the 95th percentile on the
   good network, the pairs later than 0.5 s at 15 and 30 pages, and the time until `acknowledged` there are not judged.
 - CPU, signatures' cost, and how late the ledger runs on a page's engine.
+
+## The first judgement: two families failed
+
+64 runs at commit `5889024b`, the settings frozen before. All four known facts held. Three families held: loss and truth, the tail on the good network, and
+the RTC load. Two failed, by the letter of the marks above:
+
+| Family                 | What failed                                                                                                                                                                                               |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Server load, T         | At 15 pages 0.61 copies a message against 1.59. The other four cells held (0.17, 1.34, 1.14 and 3.96)                                                                                                     |
+| Delay on a bad network | One figure of twelve: E's 99th percentile on poor is a missed pair, against 27.9 s, because the bench missed 1.6 % of the pairs there and the browser 0.7 %. The other eleven were within a factor of 1.4 |
+
+**The server load had a fault of the bench behind it.** In the browser runs a page stops answering when it is noted as gone, and the server hears of it only some
+200 to 350 ms later. Until then the other players name it in their messages, which nobody can confirm, and T hands those to the server. The bench told the
+server at once. This was found on the tuning rounds, by the messages themselves. A first correction, which let the page answer until the end, changed nothing. The
+second gives 37 messages handed over on round 2020, where the browser had 37, and 0.93 copies a message against 0.94.
+
+**No fault was found behind the poor network's misses**, and nothing was changed for them. In the 6 rounds they were 0, 4, 14, 16, 10 and 1, and in the browser 13 of 21 came from one round.
+
+## Written before the second judgement
+
+- One setting is new: the server hears of a closed tab 300 ms after it. Everything else is as it was.
+- New rounds, used by nothing before: good at 7 pages 3400 to 3409, at 15 pages 3420 to 3425, at 30 pages 3440 to 3443; mobile-like 3450 to 3455; poor 3460 to 3471.
+  Poor gets 12 rounds in place of 6, since its misses come in lumps.
+- The marks stay word for word as they are above. This is a second try, so a family that only just holds has earned less trust than its mark says.

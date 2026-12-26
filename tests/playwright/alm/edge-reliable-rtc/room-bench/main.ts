@@ -32,6 +32,7 @@ const { values } = parseArgs({
         'description-ms': { type: 'string', default: '2' },
         'handshake-ms': { type: 'string', default: '300' },
         'remote-close-ms': { type: 'string', default: '3' },
+        'tab-close-ms': { type: 'string', default: '300' },
         out: { type: 'string', default: 'tmp/edge/bench' }
     }
 });
@@ -61,6 +62,7 @@ const { run, cost } = await runRoomBench({
         handshakeMs: Number(values['handshake-ms']),
         remoteCloseMs: Number(values['remote-close-ms'])
     },
+    tabCloseMs: Number(values['tab-close-ms']),
     bundleDirectory: join(values.out, `server-${process.pid}`)
 });
 const name = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${values.arm}`;

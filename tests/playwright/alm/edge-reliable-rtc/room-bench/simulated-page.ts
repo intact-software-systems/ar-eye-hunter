@@ -76,8 +76,8 @@ export interface SimulatedPageInput {
 export interface SimulatedPage {
     readonly page: EdgeTrialPage;
     readonly consoleErrors: readonly string[];
-    /** Closes the tab: its code stops, and its sockets and peers hear of it as they do in a browser. */
-    close(): void;
+    /** Closes the tab: its code stops and its links fall silent at once, and the server hears of it after `socketCloseMs`. */
+    close(socketCloseMs: number): void;
 }
 
 export async function compileSimulatedPagePrograms(): Promise<SimulatedPagePrograms> {
@@ -142,9 +142,9 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     return {
         page: global[EDGE_TRIAL_GLOBAL] as EdgeTrialPage,
         consoleErrors,
-        close: () => {
+        close: (socketCloseMs) => {
             realm.close();
-            sockets.closeAll();
+            input.clock.schedule(socketCloseMs, () => sockets.closeAll());
             connections.forEach((connection) => connection.abandon());
         }
     };
