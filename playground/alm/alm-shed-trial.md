@@ -147,3 +147,12 @@ share. Two plain changes test it, over `rtc` and with fallback:
 - The other conditions run one at a time too, not side by side. "Important too much" is dropped: it was there to
   tell T and E from L, and neither went on.
 - The larger room is 8 players of whom 3 send, the weak one among them, on "mostly `live`".
+
+**A third plain change, 2026-12-26, after a test of the lane without browsers and before any browser run of it.** In that test
+most of the copies held at the full channel were `command` and `notification`, so D can end only a small part of the tries. B breaks three tests:
+a lone held copy would wait ten times as long, and so would its hand-over to the server.
+
+- **P**: the copies held for one full channel take turns, 50 ms apart, and none waits more than 500 ms. A lone held copy keeps today's 50 ms.
+- P joins the single runs beside B and D. The room of 8 over `rtc` under A is run at least five times, with a control in which no
+  player is weak. That is a weakness of `main` and is reported apart from the two steps.
+- That test ran on the same machine during block 2 of the other conditions and used up to 88 % of it together with a run. Those runs are kept and marked.
