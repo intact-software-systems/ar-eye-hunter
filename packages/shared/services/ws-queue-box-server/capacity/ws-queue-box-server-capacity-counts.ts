@@ -80,7 +80,6 @@ export interface WsQueueBoxServerCapacityPeaks {
 export interface WsQueueBoxServerCapacityLongestKeys {
     readonly messageId: number;
     readonly orderingKey: number;
-    readonly semanticKey: number;
     readonly supersedenceKey: number;
     readonly replacesMessageId: number;
 }
@@ -126,7 +125,6 @@ const LONGEST_KEY_BY_FIELD: Readonly<
 > = {
     'message-id': 'messageId',
     'ordering-key': 'orderingKey',
-    'semantic-key': 'semanticKey',
     'supersedence-key': 'supersedenceKey',
     'replaces-message-id': 'replacesMessageId'
 };
@@ -176,7 +174,6 @@ export class WsQueueBoxServerCapacityCounts {
     readonly #longestKeys: Record<keyof WsQueueBoxServerCapacityLongestKeys, number> = {
         messageId: 0,
         orderingKey: 0,
-        semanticKey: 0,
         supersedenceKey: 0,
         replacesMessageId: 0
     };

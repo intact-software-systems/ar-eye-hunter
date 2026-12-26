@@ -332,7 +332,7 @@ process started; nothing resets them:
   and bytes, tracks, `streams` with a floor), each bucket's `deepestDraws` (the sender's are its
   shared buckets), and `farthestDeadlineAheadMs` for data and for
   an exempt signal.
-- `longestKeys`: the longest message id, ordering key, semantic key, supersedence key and replaced
+- `longestKeys`: the longest message id, ordering key, supersedence key and replaced
   message id seen, in characters.
 - `held`: the connection and sender states held now.
 

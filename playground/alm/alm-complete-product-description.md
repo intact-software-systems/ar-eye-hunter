@@ -949,11 +949,10 @@ limits.
 Deduplication explicitly declares its identity domain:
 
 - global message ID;
-- sender + message ID;
-- a namespaced semantic key.
+- sender + message ID.
 
 The compare-and-set domain matches the key's scope, so concurrent senders cannot
-both win a global/semantic identity. Retention is at least the maximum retry and
+both win a global identity. Retention is at least the maximum retry and
 replay horizon.
 
 Latest-wins supersedence declares a namespaced key and optional replaced message
@@ -969,13 +968,12 @@ is earlier. The cap bounds only the deadline term, never the window
 (`computeALInboundDedupExpiryMs` in
 `packages/shared/alm/inbound/admission/al-inbound-delivery-mutations.ts`; the
 default retention is in `packages/shared/alm/ALStoreRetention.ts`), so a replay
-inside its deadline is not admitted twice on any durability tier (D85). A
-semantic-key dedup keeps the window alone.
+inside its deadline is not admitted twice on any durability tier (D85).
 
 **CURRENT — R1, shared arbitration proof:** Both admission stores re-read the
 dedup and supersedence observations inside the write transaction and return
 `conflict` when they changed, so two stale reads of one shared row cannot both
-win: a semantic dedup key across senders, and a supersedence latest within one
+win: a dedup key, and a supersedence latest within one
 sender, whose row is that sender's alone (#1019). Two senders naming one
 supersedence key write two rows and both commit.
 [`al-shared-key-arbitration.test.ts`](../../packages/tests/shared/alm/al-shared-key-arbitration.test.ts)

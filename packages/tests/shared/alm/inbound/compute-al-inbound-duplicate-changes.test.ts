@@ -32,6 +32,7 @@ import {
     computeALInboundBufferedReleasePlanningObservations,
     computeALInboundPlanningObservations
 } from '@shared/alm/inbound/al-inbound-planner-snapshot.ts';
+import { toALInboundMessageOwnerKey } from '@shared/alm/inbound/al-inbound-source-validation.ts';
 import {
     computeALInboundControlAdmission,
     toALInboundControlCommitBundle
@@ -321,6 +322,22 @@ async function computeCopyWithoutEnvelope(first: ALMessage, copy: ALMessage): Pr
     return await computeArrival(admissionStore, copy, { peer: RELAY_PEER, carrier: 'rtc' });
 }
 
+/** Commits the first copy over RTC, removes the record that this peer took it in, then plans `copy` over `carrier`. */
+async function computeCopyWithoutOwner(first: ALMessage, copy: ALMessage, carrier: ALDeliveryCarrier): Promise<ALInboundCommitBundle> {
+    const { backend, stores } = createInboundTestBackendStores({
+        namespace: 'inbound-duplicate-changes',
+        storage: 'memory',
+        observer: createPassThroughIndexedDbOperationObserver()
+    });
+    const { admissionStore } = stores;
+    expect(await admissionStore.commitBundle(await computeArrival(admissionStore, first, { peer: FROZEN_LEAF_PEER, carrier: 'rtc' })))
+        .toBe('committed');
+    const ownerKey = toALInboundMessageOwnerKey(admissionStore.namespace, first.id.msgId, first.id.senderId);
+    expect(await backend.read(ownerKey, (value) => value)).toBeDefined();
+    await backend.write((transaction) => transaction.remove(ownerKey));
+    return await computeArrival(admissionStore, copy, { peer: FROZEN_LEAF_PEER, carrier });
+}
+
 /** The release of the buffered copy of `msg`, computed as the ordered delivery does once its predecessor was admitted. */
 async function computeBufferedRelease(
     store: ALInboundAdmissionStore,
@@ -506,6 +523,23 @@ describe('a duplicate on the other carrier than its first admission (D56, R-S3b-
         const msg = createInboundTestMessage({ msgId: 'unacknowledged' });
 
         expect(toRepeatedAcks(await computeSecondArrival(msg, LEAF_PEER, ['rtc', 'ws']))).toEqual([]);
+    });
+});
+
+describe('receipt for a repeated copy (D1390)', () => {
+    it.each(['rtc', 'ws'] as const)('is not given over %s without that record, and writes nothing', async (carrier) => {
+        const msg = createFrozenReceiverMessage('never-taken-in');
+        const bundle = await computeCopyWithoutOwner(msg, toRetriedHopCopy(msg), carrier);
+
+        expect(bundle.durableEffects).toEqual([]);
+        expect(bundle.mutations).toEqual([]);
+    });
+
+    it.each(['rtc', 'ws'] as const)('is given over %s when this peer\'s record shows it took the message in', async (carrier) => {
+        const msg = createFrozenReceiverMessage('taken-in');
+        const bundle = await computeRetriedArrival(msg, toRetriedHopCopy(msg), { peer: FROZEN_LEAF_PEER, carriers: ['rtc', carrier] });
+
+        expect(toRepeatedAcks(bundle).map((ack) => ack.status)).toEqual(['delivered']);
     });
 });
 
