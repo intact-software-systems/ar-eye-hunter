@@ -58,14 +58,15 @@ export class SessionOwnershipProcessFaults {
 
     /**
      * Restarts the process behind the proof's database relay, where it stays until the faults are restored. Its
-     * sockets close with it, so a scenario does this before it connects anything.
+     * sockets close with it, so a scenario does this before it connects anything. Answers when the process was ready.
      */
-    async routeThroughDatabaseRelay(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
+    async routeThroughDatabaseRelay(apiProcess: SessionOwnershipProofSocket.Process): Promise<number> {
         const plan = this.#toPlan(apiProcess);
         this.#faulted.add(apiProcess);
         await this.#input.controls.stop(plan.port, 'graceful');
         const relayedUrl = this.#input.databaseRelay.toRelayedUrl(plan.env.DATABASE_URL!);
         await this.#start(apiProcess, { ...plan.env, DATABASE_URL: relayedUrl });
+        return Date.now();
     }
 
     /** Partitions every process behind the relay from the database until the faults are restored. */
