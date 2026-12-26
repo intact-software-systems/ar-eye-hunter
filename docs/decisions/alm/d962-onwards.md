@@ -13798,8 +13798,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1287
 
 - Date: 2026-12-23
-- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer can
-  change it.
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; confirmed by the maintainer on 2026-12-26.
 - Other entries: D1243, which found it.
 - Question: a member can miss a message sent around its join. What is done about it?
 - Options, as the measuring session listed them: 1, state it, documents only; 2, the server answers presence only once
@@ -13817,12 +13816,13 @@ Card G, a dead tab's message, asked on its own after the six:
     with a page.
 - In the four games, joining a running match, no lasting wrong state: the pages agreed 7 to 9 s after the join.
 - Database writes outside AppInbox: none.
+- Confirmed by the maintainer, 2026-12-26, asked by the session of #1309 on a question card about this entry, D1289 and D1292: "Do you accept these three stated limits, where a message can be lost? They were decided on your behalf on 23 December." The options were "Accept all three (Recommended)", "Fix number 3 before 1.0" and "Look into one first". Answer: "Accept all three (Recommended)".
 - Source: the measuring session's runs and the orchestrator's message of 2026-12-23.
 
 ### D1289
 
 - Date: 2026-12-23
-- Status: In force; decided by the coordinating session under the maintainer's delegation; the maintainer can change it.
+- Status: In force; decided by the coordinating session under the maintainer's delegation; confirmed by the maintainer on 2026-12-26.
 - Other entries: D1285, which left this rest.
 - Question: what is done about a message that is too large for a direct connection?
 - Options:
@@ -13844,6 +13844,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - `rallar.realtime` has a limit of its own: 262,144 bytes arrived 20 of 20, and 262,145 throws.
 - Not verified: relayed and larger rooms; granted topics.
 - Code and tests: none changed; the runs were not kept as tests. The [limits page](../../rallar-alm-limits.md) states it.
+- Confirmed by the maintainer, 2026-12-26: "Accept all three (Recommended)", with D1287, whose entry has the question and the options.
 - Source: runs of 2026-12-23 for #1309, and the coordinating session's decision of the same day.
 
 ### D1290
@@ -13859,8 +13860,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1292
 
 - Date: 2026-12-23
-- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; the maintainer can
-  change it.
+- Status: In force; decided by the orchestrator under the maintainer's delegation of 22 December 2026; confirmed by the maintainer on 2026-12-26.
 - Other entries: found beside D1243.
 - Question: the server answers "admitted" to a message on an `outbox` topic and then cannot store it. The sender hears
   nothing and the server prints nothing. What is done about it?
@@ -13883,6 +13883,7 @@ Card G, a dead tab's message, asked on its own after the six:
     bytes. A real page already sends both.
   - One failed write, or one write conflict, loses nothing.
 - Database writes outside AppInbox: none.
+- Confirmed by the maintainer, 2026-12-26: "Accept all three (Recommended)", with D1287, whose entry has the question and the options.
 - Source: the implementing session's runs, the review of #1319 and the orchestrator's messages of 2026-12-23.
 
 ### D1293
@@ -14218,7 +14219,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1197
 
 - Date: 2026-12-23
-- Status: In force; decided under delegation, so the maintainer can change it
+- Status: In force; decided under delegation, confirmed by the maintainer on 2026-12-26
 - Other entries: D1143 (what "runs in a game" means; stands), D1129 and D1130 (the ordered tracks that
   reach a page).
 - Question: as the implementing session put it to the coordinating session: "The 1.0 mode 'Ordering with
@@ -14231,8 +14232,7 @@ Card G, a dead tab's message, asked on its own after the six:
   - "Only the ALM lane counts for this mode": "the same result as A, but stated as an exception to
     criterion 8."
 - Decision: the coordinating session, 2026-12-23, under the maintainer's delegation as that session
-  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer did not see
-  this question.
+  relayed it ("Choose recommended if backed by evidence"): the first option. The maintainer had not seen this question then; the answer of 2026-12-26 is below.
 - Reason, as the coordinating session gave it: the second is "a product change made for a test", the
   third "an exception that A does not need".
 - Evidence put with the question, local runs in headless Chromium:
@@ -14259,6 +14259,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/alm/inbound/gap-renewal/al-inbound-gap-renewal.test.ts`, and the server that
   answers, in `packages/tests/shared/services/ws-queue-box-server-ordered-repair.test.ts`. The browser
   runs above are not in the repository.
+- Confirmed by the maintainer, 2026-12-26, asked by the session of #1309 on a question card: "Is it enough that a game proves ordered sending, while our automated delivery tests prove that a missing message is fetched again?" The options were "Yes, that is enough (Recommended)", "No, a game must show it" and "Yes, but as an exception". Answer: "Yes, that is enough (Recommended)".
 - Source: the coordinating session's message of 2026-12-23; #1252. The id was given by it.
 
 ### D1180
@@ -16107,6 +16108,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared-web/browser/state-read/`, `web-rtc-rx-streamer-service.ts`; `rtc-room-frame-waits.test.ts`,
   `rtc-frame-between-layouts.test.ts`, `web-rtc-rx-streamer-admission.test.ts`.
 - Database writes outside AppInbox: none.
+- What it leaves, ruled by the maintainer, 2026-12-26, asked by the session of #1309 on a question card: "On a slow device, a busy room can make a player's page fall many seconds behind. Should that stay a stated limit for 1.0?" The card gave the figures of the limits page, 14 to 17 s behind after 6 s at a quarter of a desktop's speed, and said that no real phone and no real match was checked. The options were "Yes, state it as a limit (Recommended)", "Measure on real devices first" and "Repair it before 1.0". Answer: "Yes, state it as a limit (Recommended)".
 - Source: decided by the orchestrating session under the maintainer's delegation; #1385.
 
 ### D1316
