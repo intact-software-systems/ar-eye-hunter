@@ -16369,10 +16369,20 @@ Card G, a dead tab's message, asked on its own after the six:
 - Answer: "Yes, build it"
 - The cost put to the maintainer with the question: the host is hit more often by shots that seem to miss on its own
   screen.
+- Second question, of 2026-12-26: "How should AR Eye judge a shot that falls between two stored positions?"
+- Options, with the share of a guest's right shots that count at a delay of 100 ms:
+  - A: "a computed point in between: 98%" (recommended)
+  - B: "the nearer stored position: 89%"
+  - C: "the next stored position, as built now: 80%"
+- Told with it: without a delay the shares are 86 %, 85 % and 84 %; the earlier of the two positions is often a little
+  older than 150 ms; without a delay 2.5 % of the counted hits were wrong on both screens with A and 1.4 % with C.
+- Answer: "A"
 - Decision: a guest's shot names the position its page checked the shot against, by that position's number. The host
   looks the number up among the positions it held itself, by its own clock, and judges the shot there.
   - At most 150 ms back: for an older number it takes the position it held 150 ms ago, which can have come earlier.
-  - A position that never reached the host, as when it is relayed: the next one the host took.
+  - A position that never reached the host, as when it is relayed: the point between the two stored positions around its
+    number, in the proportion of the numbers. At the earliest that is between the place the host held 150 ms ago and the
+    next one it stored.
   - No number, or one newer than all the host holds: where the target is now, as before.
   - Stored positions start anew when a player comes back and when the page becomes the director again. A position the
     host drops as older than the player's return is not stored. At most 16 are kept for each player.
@@ -16419,7 +16429,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/ar-eye-hunter-v1/arena-held-places.test.ts`, `arena-shown-place.test.ts` and
   `arena-predicted-hit.test.ts`.
 - Database writes outside AppInbox: none.
-- Source: the maintainer's answer of 2026-12-25.
+- Source: the maintainer's answers of 2026-12-25 and 2026-12-26.
 
 ### D1350
 

@@ -1,3 +1,5 @@
+import { lerpRallarMotionVec3 } from '@shared/rallar-motion/mod.ts';
+
 import type { PlayerArenaState, Vec3Tuple } from '@ar-eye-hunter/arena-contracts.ts';
 
 /** How far back a guest's shot may look for its target. */
@@ -61,15 +63,22 @@ export class ArenaHeldPlaces {
     }
 
     /**
-     * The position the shot names or, if that one did not reach the director, the next one it took. For one from before
-     * the reach, the position held when the reach began, which can have come earlier. Without a seq, or with one newer
-     * than all held, there is none.
+     * The position the shot names or, if that one did not reach the director, the point between the ones before and
+     * after it, by their seqs. For one from before the reach, the position held when the reach began, which can have come
+     * earlier. Without a seq, or with one newer than all held, there is none.
      */
     getShown({ target, shownSeq, directorEpoch, nowMonotonicMs }: ArenaHeldPlaces.Shot): Vec3Tuple | undefined {
         if (!Number.isSafeInteger(shownSeq) || directorEpoch !== this.directorEpoch) {
             return undefined;
         }
-        return this.getReachable(target, nowMonotonicMs).find((held) => held.seq >= shownSeq!)?.position;
+        const reachable = this.getReachable(target, nowMonotonicMs);
+        const nextIndex = reachable.findIndex((held) => held.seq >= shownSeq!);
+        const next = reachable[nextIndex];
+        const before = reachable[nextIndex - 1];
+        if (!next || !before) {
+            return next?.position;
+        }
+        return lerpRallarMotionVec3(before.position, next.position, (shownSeq! - before.seq) / (next.seq - before.seq));
     }
 
     /** The places since the player's last return, from the one held when the reach began. */

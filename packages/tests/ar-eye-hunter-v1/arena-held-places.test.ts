@@ -30,11 +30,24 @@ describe('the places a director holds', () => {
         expect(getShown(places, 1, { seq: 3, atMs: 60_000 })).toEqual(toPlace(3));
     });
 
-    it('gives the next place the director took for one that did not reach it', () => {
+    it('gives the point between the places before and after one that did not reach the director, by their numbers', () => {
         // Relayed positions come at most ten a second, while a neighbor of the player is shown twenty.
-        const places = recordPlaces([{ seq: 1, atMs: 0 }, { seq: 3, atMs: 50 }, { seq: 6, atMs: 100 }]);
-        expect(getShown(places, 2, { seq: 6, atMs: 110 })).toEqual(toPlace(3));
-        expect(getShown(places, 4, { seq: 6, atMs: 110 })).toEqual(toPlace(6));
+        const places = recordPlaces([{ seq: 1, atMs: 0 }, { seq: 3, atMs: 50 }, { seq: 7, atMs: 60 }]);
+        expect(getShown(places, 2, { seq: 7, atMs: 110 })).toEqual([2, 1.72, 0]);
+        expect(getShown(places, 4, { seq: 7, atMs: 110 })).toEqual([4, 1.72, 0]);
+    });
+
+    it('starts such a point from no place older than the one held when the reach began', () => {
+        const places = recordPlaces([{ seq: 1, atMs: 0 }, { seq: 5, atMs: 100 }, { seq: 9, atMs: 200 }]);
+        const atBound = 100 + SHOWN_PLACE_REACH_MS;
+        expect(getShown(places, 3, { seq: 9, atMs: atBound - 1 })).toEqual([3, 1.72, 0]);
+        expect(getShown(places, 3, { seq: 9, atMs: atBound })).toEqual(toPlace(5));
+        expect(getShown(places, 7, { seq: 9, atMs: atBound })).toEqual([7, 1.72, 0]);
+    });
+
+    it('gives no point between a place from before a player\'s return and one after it', () => {
+        const places = recordPlaces([{ seq: 1, atMs: 0 }, { seq: 5, atMs: 40, respawnedAtEpochMs: 77 }]);
+        expect(getShown(places, 3, { seq: 5, atMs: 50, respawnedAtEpochMs: 77 })).toEqual(toPlace(5));
     });
 
     it('knows no place for a seq that is missing, no whole number or not held yet', () => {
