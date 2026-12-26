@@ -22,7 +22,7 @@ code or the plan) or **estimate**.
 | `ws` at full length on three processes                        | open           | ran on one process only                                                                                                                                                                                                                     |
 | Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                                                                                                                                                                           |
 | Connect times, direct or relayed pairs, periodic ALM counters | proven locally | ran: three whole runs with them, all passed; cost in section 2.1                                                                                                                                                                            |
-| 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                                                                                                                                                                  |
+| 15 browsers on five runners against the hosted API            | proven hosted  | hosted: run 51938332485 of 2026-12-26, manifest 26, `rtc`, 5 min without a fault: 8,400 of 8,400 deliveries, none overtaken. One run; `ws`, the fallback and the faults have not run hosted                                                 |
 
 ## 2. Local runs
 
@@ -166,17 +166,17 @@ relayed pairs over the internet, and real players on the stopped replica.
 
 ## 5. What the rung costs and touches
 
-| Question                                   | Answer                                                                                                                                                                                |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Runs                                       | 16: three carriers steady twice; fault 1 on `rtc` and fallback twice; seeded loss on three carriers twice (read)                                                                      |
-| Wall time                                  | about 11 min a run, about 3 h in all (estimate, from the plan)                                                                                                                        |
-| Runner time                                | about 50 job-minutes a run, 700 to 800 in all; not billed, the repository is public (estimate)                                                                                        |
-| Players during the 12 runs without fault 1 | 15 more sessions in a room of their own (read)                                                                                                                                        |
-| Players during the 4 fault runs            | each stops one of three API processes for 30 s; every player connected to it reconnects, and players can in rare cases miss an update, with D1326 too (ran, with the run's own pages) |
-| API restart                                | none asked for with `rollout_control_plane` `false`, but a different `server_timing` can still cause one (read)                                                                       |
-| Left behind for good, a run                | 15 users with about 7 state rows each, and one room with about 7 (ran)                                                                                                                |
-| Left behind for a day, a run               | about 3,000 inbox and outbox rows (ran)                                                                                                                                               |
-| Relayed traffic                            | cannot be bounded by a run: the pages use whatever ICE servers the API returns. In `local` mode it returns none, so nothing is relayed; which mode the hosted API uses is open (read) |
+| Question                                   | Answer                                                                                                                                                                                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Runs                                       | 16: three carriers steady twice; fault 1 on `rtc` and fallback twice; seeded loss on three carriers twice (read)                                                                                                                                 |
+| Wall time                                  | about 11 min a run, about 3 h in all (estimate, from the plan)                                                                                                                                                                                   |
+| Runner time                                | about 50 job-minutes a run, 700 to 800 in all; not billed, the repository is public (estimate)                                                                                                                                                   |
+| Players during the 12 runs without fault 1 | 15 more sessions in a room of their own (read)                                                                                                                                                                                                   |
+| Players during the 4 fault runs            | each stops one of three API processes for 30 s; every player connected to it reconnects, and players can in rare cases miss an update, with D1326 too (ran, with the run's own pages)                                                            |
+| API restart                                | none asked for with `rollout_control_plane` `false`, but a different `server_timing` can still cause one (read)                                                                                                                                  |
+| Left behind for good, a run                | 15 users with about 7 state rows each, and one room with about 7 (ran)                                                                                                                                                                           |
+| Left behind for a day, a run               | about 3,000 inbox and outbox rows (ran)                                                                                                                                                                                                          |
+| Relayed traffic                            | cannot be bounded by a run: the pages use whatever ICE servers the API returns. In `local` mode it returns none; the hosted API does return them, as the runs of 2026-12-26 relayed 392,928 bytes (manifest 25) and 4,718 (manifest 26) (hosted) |
 
 The hosted store also holds about 755,000 inbox rows and 577,000 result rows of October 2026 that have no end (hosted, run
 51579299615). They stay, and #698 stopped that kind (ran). So for a run's own rows compare an `inspect` before with one after,
@@ -190,7 +190,7 @@ In this order:
 2. D1326 live; it is on `main` since 2026-12-25 (#1362, af78fa93e). Its local fault runs are done (section 4).
 3. D1352 live; it is on `main` since 2026-12-25 (#1381, 0999df569): the maintainer ruled the repair of D1230 in on 2026-12-25. Three other causes are repaired
    separately: a relay without a layout (D1354, on `main` since 2026-12-25, #1393), and a new connection that opens late (D1353, on `main` since 2026-12-25, #1384), which cost 3 of 67,200 deliveries in eight runs with D1352's first version. The sender's side of the latter is D1359: a page's own messages over a link that is still opening, ruled 2026-12-25 "Build it for 1.0", on `main` since 2026-12-26 (#1399, 590dd705a). With all four on `main` the local fault runs were repeated on 2026-12-26: 16 of 16 passed (section 4). Only the four runs that stop a replica wait for 2 and 3.
-4. The maintainer's go-ahead for the runs. Given on 2026-12-26 for one of the 16, manifest 26 once, and only after manifest 25 has passed; the other 15 are asked later (the plan, section 10).
+4. The maintainer's go-ahead for the runs. Given on 2026-12-26 for one of the 16, manifest 26 once, and only after manifest 25 has passed; both passed that day. The other 15 are asked later (the plan, section 10).
 
 `GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it
 for each replica.

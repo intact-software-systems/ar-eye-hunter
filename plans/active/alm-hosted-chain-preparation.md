@@ -120,7 +120,7 @@ No value of any secret belongs in a chat, a manifest, a workflow input or this f
   job of the main-push run 51073243189 (2026-12-22, `main` at `6979daa`) all three replicas started at 13:49 UTC with
   `"iceMode":"metered"`, and `RALLAR_ICE_MODE` and `METERED_APP_NAME` among the environment overrides applied. So the
   deployed API runs in `metered` mode today.
-- Not verified: that Metered accepts the key and returns servers today. Nothing hosted records the effective mode:
+- Not verified when this was written: that Metered accepts the key and returns servers. The runs of 2026-12-26 relayed traffic (section 10, item 2), so it does. Nothing hosted records the effective mode:
   the `inspect` action prints no ICE line (ran: the log of inspect run 45728678122 has no match for `RALLAR_ICE`,
   `metered` or `iceServers`), and no run artifact holds an ICE field. The two documents disagree:
   `docs/github-actions-black-box-headless-runbook.md:219` says "TURN is configured on the Hetzner plane", the campaign
@@ -575,7 +575,7 @@ The api host has 3.7 GiB of memory by both logs' `free -h`; its server type is s
 ## 10. What is ready and what is not
 
 **The rung's go-ahead is not yet due by its own condition.** Decision 13 asks it again "when the workload family
-runs hosted and the hosted fault step exists". The fault step is built since #1360 and has not run hosted; the workload family has not run hosted. What can be decided now is the two guidance
+runs hosted and the hosted fault step exists". The fault step is built since #1360 and has not run hosted; the workload family has run hosted since 2026-12-26, manifests 25 and 26 once each (item 2 below). What can be decided now is the two guidance
 runs, which are already approved, and the build work below.
 
 Dispatchable today: the two guidance runs of manifests 07 and 09 (approved since 2026-11-13), and the one command of
@@ -586,15 +586,23 @@ removes it (section 9).
 
 Not ready, in the order the chain needs them:
 
-1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
-2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them. A first run on 2026-12-26 (51919478965, `main` 49f0f4669) is void: the control server had an old build. Its operator log says "POST /distributed-runs failed with HTTP 400" and "clockFrom: Unexpected property" (read in the log), so it does not know a field that the manifest uses. Its last recorded update was by hand on 19 December, at that day's merge commit 01033788b (issue #1194, comment of 10:06 UTC). The checkout on the server was still at that commit on 26 December, by the log of the first run of its new workflow (51934779423). No workflow rolled it out then. The maintainer, 2026-12-26: "Build the GitHub action"; it is on `main` since that day (D1371, #1417, `3e36a152a`) and its first rollout brought the server to `3e36a152a` that day (51934779423). The runs can start again. Since #1418 the prepare phase asks the control server whether it accepts the manifest, so an old build is refused before any browser starts (read in its text and change, not run here).
+1. The rung's manifests in the catalogue, with their tests: built (11.2). Manifest 26 has passed hosted once (item 2); 27 to 33 have not run hosted.
+2. Manifest 25 (3.1). Proven hosted: the principal step and the granted topic passed in the second run. A first run on 2026-12-26 (51919478965, `main` 49f0f4669) is void: the control server had an old build. Its operator log says "POST /distributed-runs failed with HTTP 400" and "clockFrom: Unexpected property" (read in the log), so it does not know a field that the manifest uses. Its last recorded update was by hand on 19 December, at that day's merge commit 01033788b (issue #1194, comment of 10:06 UTC). The checkout on the server was still at that commit on 26 December, by the log of the first run of its new workflow (51934779423). No workflow rolled it out then. The maintainer, 2026-12-26: "Build the GitHub action"; it is on `main` since that day (D1371, #1417, `3e36a152a`) and its first rollout brought the server to `3e36a152a` that day (51934779423).
+   - **Both approved runs passed on 2026-12-26**, API and control server on `3e36a152a`, browsers from `7e00ad831`. Verdict and inputs are read in the operators' logs; the counts are the coordinating session's. With them the approval is used up.
+
+     | Run         | Manifest                               | Updates    | Deliveries | Lost | Overtaken | Routes                        | Relayed       |
+     | ----------- | -------------------------------------- | ---------- | ---------- | ---- | --------- | ----------------------------- | ------------- |
+     | 51937688051 | 25, granted room of 5                  | 60 of 60   | 120        | 0    | 0         | 4 pairs direct, 3 relayed     | 392,928 bytes |
+     | 51938332485 | 26, `rtc`, 15 browsers, 5 min, no loss | 600 of 600 | 8,400      | 0    | 0         | 14 pairs direct when it ended | 4,718 bytes   |
+
+     After them the maintainer's Metered dashboard showed 73 to 74 MB used of 500 a month. Not recorded here yet: delivered ages and the clock offset between machines. Since #1418 the prepare phase asks the control server whether it accepts the manifest, so an old build is refused before any browser starts (read in its text and change, not run here).
    - **The go-ahead for two runs**, the maintainer, 2026-12-26, relayed word for word by the coordinating session. Question: "May I start these two hosted test runs today, once #1402's rollout is reported good, and then stop?" Options: "A: Start both today (my recommendation)." / "B: Wait until tomorrow." Answer: "Start both runs today". The two are manifest 25 (5 browsers) and, only if it passes, manifest 26 (15 browsers, `rtc`, steady). It covers nothing else: the other 15 runs of the rung and manifests 07 and 09 are asked later. If the repeat falls on another day, the coordinating session tells the maintainer first.
    - Told with it: about 800 rows stay for good and about 7,600 for a day (corrected after the answer, no objection), and at most about 170 MB are relayed, of a free plan of 500 MB a month.
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
-4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the go-ahead like the other 12, and for the repairs D1326, D1352, D1353, D1354 and D1359 to be live, all on `main` since 2026-12-26. With them the repeat of the local fault runs passed on 2026-12-26, 16 of 16 (`alm-first-rung-readiness.md`, section 4).
+4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the go-ahead like the 11 others that have not run, and for the repairs D1326, D1352, D1353, D1354 and D1359 to be live, all on `main` since 2026-12-26. With them the repeat of the local fault runs passed on 2026-12-26, 16 of 16 (`alm-first-rung-readiness.md`, section 4).
 5. The recorders: on `main` with #1342 (section 6), not yet run hosted. Those of the API replicas' memory and the store's row counts are
    built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`).
-6. A hosted 15-agent delivery pass: none is on record; the rung's first steady-state run over `rtc` is that pass.
+6. A hosted 15-agent delivery pass: on record since 2026-12-26, the rung's first steady-state run over `rtc` (51938332485, item 2).
 
 ## 11. Rulings of 2026-12-22 and what has been built since
 
