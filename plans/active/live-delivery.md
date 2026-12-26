@@ -49,9 +49,12 @@ best-effort RTC signals in memory. A worker still claims and processes them. Bef
 wrote to a local socket and then checked its generation through an uncached snapshot, so a
 successful socket write could reach an obsolete connection.
 [D860](../../docs/decisions/alm/d852-d961.md#d860) explains why a cache with only a TTL could not
-replace that check. Since #1229 the relay asks the session route first and reads nothing
-([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)). The worker stays, and a recipient with
-no connection on the relay's process still goes through PostgreSQL publication.
+replace that check. Since #1229 the relay asks the session route before it writes, and the route
+reads nothing ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)). The relay's one read is the
+room's: a signal names its room and is relayed only between current members of that room, with one
+room read for each signal ([D1256](../../docs/decisions/alm/d962-onwards.md#d1256)). The worker
+stays, and a recipient with no connection on the relay's process still goes through PostgreSQL
+publication.
 
 ```text
 Before slice 1
@@ -59,8 +62,8 @@ Browser outbox → WS ingress → volatile inbox → worker → relay
   local  → socket write → durable currentness read → publish if stale
   remote → PostgreSQL NOTIFY → receiving replica → socket
 
-Since slice 1 (#1229)
-Browser outbox → WS ingress → volatile inbox → worker → relay
+Since slice 1 (#1229, D1256)
+Browser outbox → WS ingress → volatile inbox → worker → one room read → relay
   local  → route decision in memory → socket write
   remote → PostgreSQL NOTIFY → receiving replica → route decision in memory → socket
 
@@ -437,11 +440,14 @@ Still to be asked, each when its slice has the evidence:
      with none missing on the new socket. With the takeover the old socket closes within
      milliseconds, so that count cannot be measured that way again. The `lost-notices` scenario of the
      session ownership proof stands for it: there the old socket stays open about 14 s because its
-     process is not told, and the session renames its principal six times through that process. Only
-     the rows that process takes from the queue itself can reach the old socket, so the two other
-     processes are paused for the renames and the scenario reads from its log how many rows it sent.
-     With the refusal switched off the old socket took a frame for each of the 12 rows; with it, none.
-     Every rename reached the new socket before the old one closed. Since #1229 the same scenario then
+     process is not told. A member of the session's room renames its principal once through that
+     process, and then the session renames its own three times. A rename stores a co-member view for
+     the sessions of the room's other principal, so the member's is stored for the session, and it
+     names the new connection as the session's own rows do. Only the rows that process takes from the
+     queue itself can reach the old socket, so the two other processes are paused for the renames and
+     the scenario reads from its log how many rows it sent. With the refusal switched off the old
+     socket took 6 frames of the session's own rows and that view; with it, none of either. Every
+     rename reached the new socket before the old one closed. Since #1229 the same scenario then
      has a second sender on that process send until the close (D1254). The renames come first, because
      those batches run until the close and the renames need the socket open.
   2. **Room presence learns the number (step 3, first release).** Group presence accepts an optional
@@ -559,7 +565,7 @@ Which of the two meets each condition of "Done when" below:
 | No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: the four places that write a live unicast ask the view. A process that has not heard of a reconnect still writes its old socket, for 15 s at most: a sender on that process reaches the old socket alone, and a sender on a third process reaches both sockets, as on `main` before the rule (the limit D1254 states; `lost-notices` holds the bound, `rtc-signaling-cluster-delivery.test.ts` the third process). |
 | No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                                                                                                                                                                                                                                                                                  |
 | No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: no owner; an open question with the maintainer.                                                                                                                                                                                                                     |
-| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send, and the black-box pool harness lost its mode for the deleted read (both run by hand on a hosted fleet, not run here).                                                                                                                               |
+| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send beside its room read (D1256), and the black-box pool harness lost its mode for the deleted read (both run by hand on a hosted fleet, not run here).                                                                                                  |
 | Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Drops counted while uncertain                                | #1229. A unicast is dropped only where the process holds the session's connection and its own lease is not valid (D1254), counted as `wsUnicastRefusedLeaseLapsedCount` in the admin realtime read. No cluster run reaches it (the fence closes the sockets first); unit tests hold it at the view and at each place.                                                                                                                                                                                         |
 | Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132. D1254 amends the bound: a signal is not held back for it.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -619,6 +625,7 @@ and the server relay to the receiving callback. Record actual work before changi
 that a blocked worker delays the old path, then prove the replacement submits before the
 originating callback yields at each hop. Guard against hidden enqueue, async authorizer waits,
 retry timers and SQL. Include one application-defined event to prevent an ICE-only shortcut.
+Whether the room read of D1256 stays on this path is open (see "To be decided before code").
 
 Slice 3's link is built before this slice's product code
 ([D1257](../../docs/decisions/alm/d962-onwards.md#d1257), "Build slice 3 first"). The steps of this
@@ -640,12 +647,14 @@ the merged sequence: its first step sends over the links straight from arrival (
 
 Done when the paired 75-agent local run on one replica shows zero expired unclaimed immediate
 messages and zero database operations on the path, and the public API snapshot, the browser
-bundle check and the new lane cell are in the same change.
+bundle check and the new lane cell are in the same change. What "zero database operations" means
+beside the one room read of D1256 is open (see "To be decided before code").
 
 #### What slice 1 left, and the steps of slice 2
 
-Read and run on #1229's code on 2026-12-24. #1229 removed the per-signal database read: for a
-recipient connected here the relay decides in memory and writes the socket without awaiting
+Read and run on #1229's code on 2026-12-24. #1229 removed the read of the
+session's connection: once the relay has read the room a signal names (D1256), it decides in memory
+for a recipient connected here and writes the socket without awaiting
 (`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts`). It did
 not remove the queue or the worker. A client's application unicast still publishes its notice
 before it writes the addressee's connection here (`publishUnicastLiveWsNotice` in
@@ -773,6 +782,15 @@ To be decided before code. Each is named here, not decided:
 - **How an application asks for an immediate send** (see "Still to be asked"), before step 4.
 - **Whether an immediate room event may be authorized from the room list a process holds in
   memory**, before step 4.
+- **How "zero database operations on the path" stands beside D1256**, before step 1. A signal is
+  relayed only between current members of the room it names, and the relay reads that room once for
+  each signal: one statement, two when the room's row changed. (a) The read stays, and slice 2's
+  condition reads "one room read and no other database operation". The candidate is then written
+  after an `await`, and it waits while the database does: 1 s at most before the relay goes on with the
+  other signals, and longer for its own room. (b) The rule is answered from the room
+  list the process holds in memory, which notices refresh. That needs no read, and the list can lack
+  a session that joined and can name one that left until a lease ends (D1235, D1243), so D1256 would
+  be amended.
 - **`dropped` for uncertain authority.** D1252's table maps `dropped` with no route and with no
   capacity to the handle's states. It does not map `dropped` for uncertain authority. Since D1254 a
   unicast is dropped for that reason only on the server, where the process's own lease is not
@@ -905,10 +923,10 @@ AppInbox, so the pull request that adds the column carries the disclosure and D1
 
 - The three API processes run on one machine, bound to `127.0.0.1` ports 8080 to 8082, behind Caddy
   ([role script](../../scripts/hosted-rallar/controller/rallar-controller-role.sh)). Separate hosts
-  are coming (D1260): the published address must be one another host reaches, and the links keep
-  mutual TLS.
-- The hosted scripts issue no certificate for anything but the public hosts, which Caddy obtains.
-  Nothing issues or rotates a certificate between API processes today.
+  are coming (D1260): the published address must then be one another host reaches, and the links keep
+  mutual TLS. Until there is a second host the scripts publish `127.0.0.1` (D1274).
+- Caddy obtains the certificates of the public hosts. The certificates between API processes come
+  from the deploy scripts, as "Link certificates and the check before the stop" below describes.
 - The controlled rollout stops every API process, applies the migrations, starts them all and then
   waits for their health ([rollout script](../../scripts/hosted-rallar/controller/08-rollout-controller.sh)).
   Old and new processes do not run side by side in it today. In its two logged runs with three
@@ -921,11 +939,149 @@ AppInbox, so the pull request that adds the column carries the disclosure and D1
   runs as the script does today, all stopped and then all started (D1265), so old and new processes
   never meet in it. After it both sides of a rollout speak links, and a link refuses only a peer
   that states another protocol version.
-- The link certificates come from a private authority in the deploy scripts, one certificate per
-  host (D1264). The tests make such an authority with `openssl`: a certificate names the addresses
-  its host is reached by and serves on both ends of a link. No deploy script is changed by this
-  slice's first pull request; that change goes to the maintainer first. Until a deployment has
-  certificates, its API processes start no links.
+
+### Link certificates and the check before the stop
+
+This part must run on the live servers before a build that requires the six settings
+([D1264](../../docs/decisions/alm/d962-onwards.md#d1264), "Private CA in the deploy scripts"). With
+it the API processes hold their links and still send nothing over them.
+
+What the live scripts did before it, read in the code and shown by a run of the whole script with
+recorded commands: they gave no server any of the six settings, and a rollout stopped every server
+of the role, migrated and started the new build without asking it anything. A build that refuses its
+configuration was seen only then, as a unit that restarts every 5 s while nothing serves.
+
+**Certificates** ([D1274](../../docs/decisions/alm/d962-onwards.md#d1274),
+[script](../../scripts/hosted-rallar/controller/rallar-replica-link.sh)):
+
+| What               | Choice                                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Authority          | One per controller host, made by the first rollout: EC P-256, may issue leafs only, 3,650 days. `/etc/rallar/replica-link-ca`, folder `0700`, key `0600`, root. Never copied, never printed.     |
+| Leaf               | One per host, shared by its processes: EC P-256, `CA:FALSE`, `serverAuth` and `clientAuth`, 730 days. `/etc/rallar-replica-link`, folder `0750` `root:rallar`, key `0640` `root:rallar`.         |
+| Identity           | A subject alternative name for the host of the advertised address, which is what the link checks on both ends: `IP:127.0.0.1`.                                                                   |
+| Addresses          | Listen and advertise on `127.0.0.1`, at the HTTP port plus 100: 8180 to 8182 on the API host, 8190 and 8191 on the games host. Nothing outside the host reaches them.                            |
+| Second run         | Changes no file.                                                                                                                                                                                 |
+| When it is live    | Prepared in a folder beside the live files, checked there, and put in place by renames only when the new build accepts. A refusal or a full disk leaves the present files.                       |
+| Renewal            | Any rollout with less than 365 days left issues a new leaf. A leaf that names another host, does not match its key or is of another authority is replaced too, as an interrupted run leaves one. |
+| The authority ends | An authority that would end before a new leaf is replaced together with the leaf. All processes of the host restart in that rollout, so no overlap of two authorities is needed on one host.     |
+| Seeing it expire   | Every rollout prints the end dates. `07-status-controller.sh` warns below 180 days or when there is no certificate.                                                                              |
+
+The leaf is not under `/etc/rallar`, which only root can enter: the servers run as `rallar`. The long
+life is deliberate. A process does not start with an expired certificate, so a short life would turn
+"no rollout for three months" into an outage at the next restart, and it would protect little: the
+key is on the same host as everything it opens. What it guarantees is a little over **one** year after
+the last rollout, not two, because a rollout keeps a leaf that has 366 to 729 days left. The warning
+is seen only by someone who runs the status script; without a rollout nothing else looks.
+
+**Separate hosts later.** The folders, the six settings, a port per process, the renewal and the check
+stay, and no stored data changes, because a process publishes its address anew at each start. Three
+parts are replaced, and nothing of this is built:
+
+- The authority per host. One authority must sign for all hosts. Its key stays off the API hosts, and
+  only leafs and the authority's certificate are copied to them.
+- The one constant `RALLAR_REPLICA_LINK_HOSTNAME`. It is the listen address, the advertised address
+  and the name in the leaf at once; each host then has its own private address.
+- The byte comparison of `ca.crt` with the host's own authority. Replacing a shared authority needs a
+  file with two certificates for a while (D1264). Given such a file, today's script replaces it with
+  one certificate and issues a new leaf.
+
+Outside these scripts, a rollout must stop all and start all across hosts (D1265), and the database
+must be one that every host reaches.
+
+**Game servers** ([D1275](../../docs/decisions/alm/d962-onwards.md#d1275)). Each is one process with a
+database of its own, so its link has no peer. Measured on one Relic Hunter server, 200 room
+creations a run, three runs each, on a machine with other load:
+
+| Setting                                 | Room creation p50, ms | p99, ms       | Database connections | Transactions per second at rest |
+| --------------------------------------- | --------------------- | ------------- | -------------------- | ------------------------------- |
+| `RALLAR_DB_PUBSUB=postgres`, no link    | 48, 48, 47            | 122, 106, 123 | 7                    | 5 to 6                          |
+| `RALLAR_DB_PUBSUB=disabled`             | 47, 51, 37            | 95, 114, 92   | 6                    | not separated from other work   |
+| `postgres`, with a certificate, no peer | 41, 48, 38            | 90, 111, 73   | 7                    | 7 to 8                          |
+
+The three do not differ beyond the noise. `disabled` would save the certificate, but on `main` it
+also moves RTC signals from memory to the database inbox (`keepsVolatileMessageInMemory` in
+`create-api-v1-runtime.ts` is set for `postgres` only), `prod-hardened` refuses it, and a second
+process beside the first would silently reach none of its sessions. So the game servers get a
+certificate that serves no link. The reason about RTC signals holds only until the first traffic step
+takes signals out of that inbox. The maintainer was told that a server that runs alone may turn the
+pub/sub off instead, except on `prod-hardened`, so that choice stays open to them.
+
+**The check before the stop** ([D1276](../../docs/decisions/alm/d962-onwards.md#d1276),
+[script](../../scripts/hosted-rallar/controller/rallar-configuration-check.sh)). Each of the three
+servers has `src/check-configuration.ts`, which runs the server's own configuration reader and the
+link's own certificate checks and opens no database and no port. The rollout writes the units and the
+API's environment file beside the live ones, and `systemd-run` runs the check with the properties of
+each written unit, so user, sandbox, file rights and the order of environment files are the unit's.
+A refusal ends the rollout with the build's own reason; the services, units, environment file and
+certificates are as they were. A build that has no check is refused before the checkout changes.
+Going back runs the scripts of the commit it goes back to, so an older build never meets this script
+on a supported way (D1276).
+
+Shown locally with three API processes on the files and units the scripts wrote, on Bun 1.4.4 and
+1.4.5: every process has its 2 links up; a second run leaves all five files byte for byte the same; a
+leaf with 100 days left is replaced and the links are up after stop all, start all; an expired leaf,
+one for another host, one of another authority and a missing setting are each refused by the check;
+two running processes refuse a third that has another authority. The check took under 0.2 s a
+process.
+
+What stays open:
+
+- A refused rollout has already moved the checkout and its `node_modules` to the new build. The old
+  processes run on from memory, but a restart before the next good rollout starts the new build with
+  the old unit. This was so for every rollout that failed before the stop. "Each build in its own
+  folder" below ends it.
+- The check cannot see a port that is taken, a database that is down or a migration that fails.
+- The check reads the unit the scripts write, not the drop-in files (`<unit>.d/*.conf`) a server may
+  have besides. systemd adds those at the start, so a setting that only a drop-in changes is not
+  checked. The log of a live rollout shows two on the first API process, `10-metered-turn.conf` and
+  `deno-runtime.conf`.
+- After a rollout the leases of the stopped processes stay valid for up to 120 s. Until then each
+  process lists their old addresses as links that are down and counts `hello-refused`, because a new
+  process now listens there.
+
+### Each build in its own folder
+
+**A slice of its own, to merge before the first traffic step.** Not built.
+
+Today there is one checkout per host. A rollout moves it to the new commit and replaces its packages
+while the old servers still run from it, and only then builds, checks and stops. So until the stop,
+and after every rollout that ends before it, a process that restarts by itself (`Restart=always`, 5 s
+after its end) or with the host does not come back as the build that was running:
+
+- When the build refuses its configuration, that process ends and restarts every 5 s. With one API
+  process down Caddy uses the other two; with one game server down that game is down; after a reboot
+  everything is.
+- When the check itself failed, the new build starts with the old unit, on a database that was not
+  migrated, and states the old build id.
+- While the packages are being replaced, which took 45 to 50 s on the API host on 2026-12-25, no
+  process can start at all.
+- The first traffic step raises the link protocol from 2 to 3. One restarted process then has no link
+  to the two old ones: that step's own measurement saw 0 of 50 signals arrive from new to old. D1265
+  says that old and new never meet, and nothing would report that they did.
+
+It was so before the check as well, but the check adds a reason to stop there, and it turns a loud
+failure into a quiet one. A restart in that window is not likely: PostgreSQL on the API host has been
+up since 16 October, so the host was not rebooted in over two months. How often a process crashed was
+not counted.
+
+What to build:
+
+- Each build gets a folder of its own, for example `/opt/rallar/releases/<commit>`, with the checkout,
+  `npm ci`, the SPA build and the check. Nothing in the running build's folder changes.
+- `WorkingDirectory` in the unit names that folder, so the unit and its build change together at the
+  stop, and until then the old unit always starts the old build with its own packages.
+- Going back to a build whose folder is still there needs no install. Older folders are removed after
+  a good rollout. Both hosts have 38 GB disks with 17 and 27 GB free; a build's packages are about
+  0.7 GB.
+- The other scripts that read `RALLAR_CHECKOUT_DIR` (deploy, status, headless workers, the readiness
+  file, the store scripts) follow the running build.
+
+Done when: a rollout that is refused, or that fails in `npm ci`, leaves a host on which killing a
+server's process starts the old build again, and a restart during `npm ci` succeeds.
+
+**The smaller alternative**, if this must wait: when a rollout fails before the stop, put the checkout
+back to the revision it had and run `npm ci` again. It costs about a minute, can fail itself, and
+leaves the time during the install as it is.
 
 ### Steps
 
@@ -1133,7 +1289,8 @@ The reads per signal measured above come from the queue engine's passes, which a
 entering the volatile inbox. So no traffic step puts a live message on a link from the worker. The
 orchestrating session chose this order on the maintainer's standing instruction
 ([D1269](../../docs/decisions/alm/d962-onwards.md#d1269)); the maintainer can overrule it. D1257
-("Build slice 3 first") stays true for the link.
+("Build slice 3 first") stays true for the link. "Each build in its own folder" above merges before
+step 1, because step 1 raises the link protocol.
 
 | # | Behaviour                                                                                                                                                                                                                                                                                                              | From                               | Deleted                                                                                                     | Done when                                                                                                                                                                                                                                               |
 | - | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1190,11 +1347,8 @@ orchestrating session chose this order on the maintainer's standing instruction
    implementation"). As built, the settings select no behaviour between two delivery paths: no
    traffic goes over a link in steps 1 to 3. From the first traffic step a process without links could not reach a
    recipient on another process, so the settings must be required then, or the absence must stay a
-   single-process deployment's case; that is to be decided before that step. The hosted deployment
-   gets its certificates only when the deploy scripts change (D1264).
-6. The deploy scripts must issue host certificates that are `CA:FALSE`, serve on both ends, and
-   are at most 738 bytes of DER: an EC key, or an RSA key of 2,048 bits signed by an EC authority
-   (D1264, D1268). A process with another certificate does not start.
+   single-process deployment's case; that is to be decided before that step. The deploy scripts give
+   every hosted server the six settings (D1274).
 
 ## Roadmap and qualification
 

@@ -40,8 +40,8 @@ describe('JsonWebSocketServer', () => {
             onParseError: (_connection, rawText) => parseErrors.push(rawText)
         });
         server.onMessageDo('messages', {
-            onMessage: async (_connection, data) => {
-                messages.push(JSON.stringify(data));
+            onMessage: async (_connection, decode) => {
+                messages.push(JSON.stringify(decode()));
             }
         });
 

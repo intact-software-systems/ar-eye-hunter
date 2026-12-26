@@ -47,7 +47,10 @@ export interface WsQueueBoxServerCapacityRefusalCounts {
 export interface WsQueueBoxServerRefusalNackCounts {
     /** Written to a socket of the refused sender. */
     readonly sent: number;
-    /** Held back by the connection's refusal NACK budget. */
+    /**
+     * Refused without a reply because the connection had spent a budget: its refusal NACK budget, or its allowance for
+     * refused reads, past which the frame is dropped unparsed.
+     */
     readonly withheld: number;
     /**
      * Not sendable: a control, an undecodable frame, a foreign claimed sender, a closed connection, no open socket of

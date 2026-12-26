@@ -511,6 +511,7 @@ function createRepairAdmission(
         clock,
         planOutgoingMessage,
         planRepairMessage: undefined,
+        planWaitingMessage: undefined,
         hopPeerIds: undefined,
         relayPeerId: undefined,
         diagnostics: undefined,

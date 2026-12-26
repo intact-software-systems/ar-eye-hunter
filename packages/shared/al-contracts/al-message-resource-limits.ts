@@ -2,7 +2,7 @@ import {
     RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES,
     RALLAR_ROUTE_ID_MAX_LENGTH
 } from '../api/rallar-validation.ts';
-import { computeUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
+import { computeUtf8ByteLength, exceedsUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { Either } from '../resilience/Either.ts';
 
 export const AL_MESSAGE_RESOURCE_LIMITS = {
@@ -113,7 +113,7 @@ export function validateSerializedALMessageSize(
     if (!isValidALMessageByteLimits(byteLimits)) {
         return [{ code: 'malformed', message: 'AL envelope byte policy is invalid' }];
     }
-    return exceedsUtf8Limit(serialized, byteLimits.envelopeBytes)
+    return exceedsUtf8ByteLength(serialized, byteLimits.envelopeBytes)
         ? [{ code: 'oversized', message: 'AL envelope exceeds the byte limit' }]
         : [];
 }
@@ -244,7 +244,7 @@ function computeALMessageCollectionSize(
         if (!array && descriptor.value === undefined) {
             continue;
         }
-        if (exceedsUtf8Limit(key, byteLimits.envelopeBytes)) {
+        if (exceedsUtf8ByteLength(key, byteLimits.envelopeBytes)) {
             return Either.ofLeft({ code: 'oversized', message: 'AL envelope key exceeds the byte limit' });
         }
         bytes += (array ? 0 : computeJsonStringByteLength(key) + 1) + (children.length > 0 ? 1 : 0);
@@ -264,13 +264,13 @@ function validateALMessageString(
     if (location === 'route-identifier' && value.length > AL_MESSAGE_RESOURCE_LIMITS.routeIdCharacters) {
         return [{ code: 'oversized', message: 'AL route identifier exceeds the character limit' }];
     }
-    if (exceedsUtf8Limit(value, byteLimits.envelopeBytes)) {
+    if (exceedsUtf8ByteLength(value, byteLimits.envelopeBytes)) {
         return [{ code: 'oversized', message: 'AL envelope string exceeds the byte limit' }];
     }
     if (location !== 'payload-json') {
         return [];
     }
-    if (exceedsUtf8Limit(value, byteLimits.payloadBytes)) {
+    if (exceedsUtf8ByteLength(value, byteLimits.payloadBytes)) {
         return [{ code: 'oversized', message: 'AL payload exceeds the byte limit' }];
     }
     try {
@@ -299,17 +299,6 @@ function resolveALMessageResourceLocation(parent: ALMessageResourceLocation, key
         return 'hop-budget';
     }
     return parent === 'diagnostics' && key === 'visitedPeerIds' ? 'visited-peers' : 'other';
-}
-
-function exceedsUtf8Limit(value: string, limit: number): boolean {
-    if (value.length > limit) {
-        return true;
-    }
-    // UTF-8 needs at most three bytes per UTF-16 code unit, including lone surrogates.
-    if (value.length * 3 <= limit || !NON_ASCII_CHARACTER.test(value)) {
-        return false;
-    }
-    return computeUtf8ByteLength(value) > limit;
 }
 
 function computeJsonStringByteLength(value: string): number {

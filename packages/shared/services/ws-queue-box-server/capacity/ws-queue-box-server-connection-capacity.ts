@@ -2,6 +2,7 @@ import type { Either } from '../../../resilience/Either.ts';
 import type { RateLimiter } from '../../../resilience/rate-limiter.ts';
 import {
     computeWsQueueBoxServerFrameAdmission,
+    toWsQueueBoxServerFrameBytes,
     type WsQueueBoxServerFrame,
     type WsQueueBoxServerFrameAdmission
 } from './compute-ws-queue-box-server-frame-admission.ts';
@@ -17,23 +18,29 @@ export interface WsQueueBoxServerFrameHold {
     readonly decision: Either<WsQueueBoxServerCapacityRefusal, WsQueueBoxServerFrameAdmission>;
     /** Releases the frame's hold once, however often it runs; a refused frame holds nothing to release. */
     readonly settle: () => void;
+    /** Whether the frame may be parsed: always for an admitted one, within the read allowance for a refused one. */
+    readonly isReadable: boolean;
 }
 
 /**
- * One connection's gate state: its two frame buckets, the frames and bytes whose handling has not settled, and the
- * budget of the refusal NACKs the server writes to it.
+ * One connection's gate state: its two frame buckets, the frames and bytes whose handling has not settled, the bytes of
+ * refused frames the server still reads, and the budget of the refusal NACKs the server writes to it.
  */
 interface WsQueueBoxServerConnectionFrameState {
     readonly frameRate: RateLimiter;
     readonly frameBytes: RateLimiter;
+    /** Holds as much as `frameBytes`: refused frames cost at most as much reading as admitted ones. */
+    readonly refusedReads: RateLimiter;
     readonly refusalNacks: RateLimiter;
     framesInFlight: number;
     bytesInFlight: number;
 }
 
 /**
- * The connection gate: one state per connection, in this server's memory. A frame it refuses spends and holds nothing
- * and is counted under its limit; its caller answers it. A connection's state leaves when it closes.
+ * The connection gate: one state per connection, in this server's memory. A frame it refuses spends nothing an admitted
+ * frame would and holds nothing. It is counted under its limit, and its caller answers it, unless the connection has
+ * spent its allowance for refused reads: then nobody parses the frame and its NACK is counted as withheld. A
+ * connection's state leaves when it closes.
  */
 export class WsQueueBoxServerConnectionCapacity {
     readonly #limits: WsQueueBoxServerConnectionCapacityLimits;
@@ -58,14 +65,21 @@ export class WsQueueBoxServerConnectionCapacity {
             reading: state,
             nowEpochMs
         });
-        const settle = decision.fold(
+        return decision.fold<WsQueueBoxServerFrameHold>(
             (refusal) => {
                 this.#counts.recordRefusal(refusal);
-                return () => undefined;
+                const isReadable = state.refusedReads.allowAt(nowEpochMs, toWsQueueBoxServerFrameBytes(frame));
+                if (!isReadable) {
+                    this.#counts.recordRefusalNack('withheld');
+                }
+                return { decision, settle: () => undefined, isReadable };
             },
-            (admission) => this.holdFrame(state, admission.frameBytes, nowEpochMs)
+            (admission) => ({
+                decision,
+                settle: this.holdFrame(state, admission.frameBytes, nowEpochMs),
+                isReadable: true
+            })
         );
-        return { decision, settle };
     }
 
     /**
@@ -127,6 +141,7 @@ export class WsQueueBoxServerConnectionCapacity {
         const state = {
             frameRate: createWsQueueBoxServerRateLimiter(this.#limits.frameRate, nowEpochMs),
             frameBytes: createWsQueueBoxServerRateLimiter(this.#limits.frameBytes, nowEpochMs),
+            refusedReads: createWsQueueBoxServerRateLimiter(this.#limits.frameBytes, nowEpochMs),
             refusalNacks: createWsQueueBoxServerRateLimiter(this.#limits.refusalNackRate, nowEpochMs),
             framesInFlight: 0,
             bytesInFlight: 0

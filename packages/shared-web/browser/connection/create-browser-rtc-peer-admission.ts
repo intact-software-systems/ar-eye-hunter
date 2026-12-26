@@ -22,6 +22,11 @@ export function createBrowserRtcPeerAdmission(
     ledger: BrowserRtcPeerAdmissionLedger
 ): WebRtcConnectionService.PeerAdmission {
     return {
+        // The answer names a room of the peer (D1256), and the layout that gives one can still be on its way.
+        decideOfferToKnownPeer: ({ peerId }) =>
+            ledger.isPeerDialAllowedByAnyGroup(peerId)
+                ? { decision: 'allow' }
+                : { decision: 'retry', reason: BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON },
         decideInbound: ({ peerId }, peers) =>
             ledger.isPeerDialAllowedByAnyGroup(peerId)
                 ? toInboundPeerCreationDecision(ledger.admitInboundPeer(peerId, peers))

@@ -467,9 +467,22 @@ runs:
 14-run-distributed-recipe.sh   # creates, stages, starts, polls, exports
 ```
 
-`operator_phase=prepare` stops after the rollout and writes the marker
+`operator_phase=prepare` stops after the rollout. It first asks the control server
+to resolve the run's targets (`POST /distributed-runs/resolve-targets`), which
+decodes the manifest as creating the run does and creates nothing. When the control
+server refuses the manifest or does not answer, the phase fails with that answer in
+the log and the stage `manifest-acceptance`, before any agent starts. Agents that are
+not connected yet do not fail it. Then the phase writes the marker
 `/tmp/rallar-distributed-prepare-<distributedRunId>.json`; it runs no recipe and
-uploads no distributed artifacts. `operator_phase=run` skips rollout, checks
+uploads no distributed artifacts. The control server is on a host of its own, which
+this rollout does not touch: when it does not know a property of the manifest, it runs
+an older build than the run and needs its own rollout (role `control`).
+
+The check covers the manifest the `prepare` phase was given. A `full` run has no such
+phase, the supported-manifests workflow prepares once with its first manifest, and a
+run id that is already in use is refused only when the run is created.
+
+`operator_phase=run` skips rollout, checks
 `/var/lib/rallar-black-box-control/deployment-readiness.json` against the ref
 for non-external agents, and checks the prepare marker when the manifest sets
 `metadata.rtcTopologyEnv`. Outside the `run` phase such a manifest requires
@@ -574,6 +587,10 @@ no `distributed-run.json`. The analyzer recognises that folder as a control
 request failure and writes `analysis/analysis.json`, `analysis/summary.md` and
 `analysis/fix-proposal.md` naming the failed request, its status and the error
 body. It writes no `performance.md`, because no run exists to measure.
+
+`Unexpected property` in that error usually means that the control server's build is
+older than the manifest. `build.id` in its `/health` names the build; the workflow
+**Deploy Hetzner Control Server** updates it.
 
 ## Failure Handling
 

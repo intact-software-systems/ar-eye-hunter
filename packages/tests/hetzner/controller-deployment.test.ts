@@ -10,6 +10,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import playwrightPackage from 'playwright/package.json';
 import {
     describe,
@@ -73,6 +74,20 @@ describe('Hetzner controller contracts and effects', () => {
         expect(workflow).not.toContain('RALLAR_WRITE_HEADLESS_ENV=0 ./11-restart-headless-workers.sh');
     });
 
+    it.each([
+        { action: 'start', rollout_before_start: true, scripts: 'older-commit' },
+        { action: 'restart', rollout_before_start: true, scripts: 'older-commit' },
+        { action: 'start', rollout_before_start: false, scripts: '' },
+        { action: 'stop', rollout_before_start: true, scripts: '' },
+        { action: 'status', rollout_before_start: true, scripts: '' }
+    ])('takes the scripts of the commit it rolls out ($action, rollout $rollout_before_start), and its own otherwise', async ({ scripts, ...inputs }) => {
+        const workflow = await readFile(path.join(repoRoot, '.github/workflows/hetzner-headless-browsers.yml'), 'utf8');
+        const ref = /uses: actions\/checkout@v7\n\s+with:\n\s+ref: \$\{\{ (.*) \}\}\n/.exec(workflow)?.[1];
+
+        // An empty ref is the commit the workflow was started from.
+        expect(ref === undefined ? '' : runInNewContext(ref, { inputs: { ...inputs, ref: 'older-commit' } })).toBe(scripts);
+    });
+
     it('mints per-agent run tokens for regular headless browser starts', async () => {
         const workflow = await readFile(
             path.join(repoRoot, '.github/workflows/hetzner-headless-browsers.yml'),
@@ -95,19 +110,20 @@ describe('Hetzner controller contracts and effects', () => {
         );
     });
 
-    it('defaults to a TLS control URL for distributed-run admin API calls', async () => {
+    it('defaults to a TLS control URL for distributed-run admin API calls', async (context) => {
         const workflow = await readFile(path.join(repoRoot, distributedRunnerWorkflowPath), 'utf8');
-        const script = await readFile(
-            path.join(repoRoot, 'scripts/hosted-rallar/controller/14-run-distributed-recipe.sh'),
-            'utf8'
-        );
+        const { stdout } = await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: [
+                '-c',
+                'source "$1"; control_url /distributed-runs',
+                'bash',
+                path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-control-server.sh')
+            ],
+            options: { env: { PATH: process.env.PATH } }
+        });
 
-        expect(script).toContain(
-            'RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL:-https://control.rallar.intactss.com}"'
-        );
-        expect(script).not.toContain(
-            'RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL:-http://127.0.0.1:5180}"'
-        );
+        expect(stdout).toBe('https://control.rallar.intactss.com/distributed-runs');
         expect(workflow).toContain('control_http_url:');
         expect(workflow).toContain('default: https://control.rallar.intactss.com');
         expect(workflow).toContain('RALLAR_CONTROL_HTTP_URL: ${{ inputs.control_http_url }}');

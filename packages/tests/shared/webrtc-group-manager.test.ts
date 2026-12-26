@@ -178,6 +178,8 @@ describe('WebRtcGroupManager', () => {
 
         expect(groupPeerLedger.ownerGroupsOfPeer('peer-a')).toEqual(['room']);
         expect(groupPeerLedger.isPeerDialAllowedByAnyGroup('peer-a')).toBe(false);
+        // A signal names a room that allows dialing its peer: with none, it has no room to name.
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toBeUndefined();
         expect(connection.service.activePeerIds()).toEqual(['peer-a']);
     });
 
@@ -208,6 +210,76 @@ describe('WebRtcGroupManager', () => {
         expect(connection.nativePeer('z-peer')).toBe(answeringSetup);
     });
 
+    it('names the next room that allows dialing a peer once the first one no longer does', async () => {
+        const groupCache = new LatestRepository<string, GroupSnapshot>();
+        const rtcQBox = createRtcConnectionHarness('self');
+        const acceptedOverlayCache = new LatestRepository<string, OverlayInfo>();
+        const groupPeerLedger = createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, {
+            overlayTransitionGraceMs: 0
+        });
+        const manager = new WebRtcGroupManager(
+            rtcQBox.service,
+            groupPeerLedger,
+            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        );
+        const first = createGroupSnapshot({ groupId: 'group-1', membershipVersion: 1, memberSessionIds: ['self', 'peer-a'] });
+        await acceptActiveLayoutGroup(manager, acceptedOverlayCache, first);
+        await acceptActiveLayoutGroup(
+            manager,
+            acceptedOverlayCache,
+            createGroupSnapshot({ groupId: 'group-2', membershipVersion: 1, memberSessionIds: ['self', 'peer-a'] })
+        );
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toMatchObject({ groupId: 'group-1' });
+
+        await manager.acceptGroupUpdate(toPresenceUpdate(first, 2, ['self']));
+
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toMatchObject({ groupId: 'group-2' });
+    });
+
+    it('dials a peer only through a room of the page\'s own application and workspace, whose name its signals carry', async () => {
+        const { connection, manager, groupPeerLedger, acceptedOverlayCache } = createRoomScopeScenario();
+        await acceptActiveLayoutGroup(
+            manager,
+            acceptedOverlayCache,
+            createGroupSnapshot({
+                groupId: 'other-room',
+                membershipVersion: 1,
+                memberSessionIds: ['self', 'peer-a', 'peer-b'],
+                workspaceId: 'workspace-2'
+            })
+        );
+        expect(connection.knownPeerIds()).toEqual([]);
+        expect(groupPeerLedger.isPeerDialAllowedByAnyGroup('peer-a')).toBe(false);
+        expect(groupPeerLedger.ownerGroupsOfPeer('peer-a')).toEqual(['other-room']);
+
+        await acceptActiveLayoutGroup(
+            manager,
+            acceptedOverlayCache,
+            createGroupSnapshot({ groupId: 'own-room', membershipVersion: 1, memberSessionIds: ['self', 'peer-a'] })
+        );
+
+        expect(connection.knownPeerIds()).toEqual(['peer-a']);
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toMatchObject({ groupId: 'own-room' });
+    });
+
+    it('drops its dial to a peer once only a room of another workspace still wants it', async () => {
+        const { connection, manager, acceptedOverlayCache } = createRoomScopeScenario();
+        const ownRoom = createGroupSnapshot({ groupId: 'own-room', membershipVersion: 1, memberSessionIds: ['self', 'peer-a'] });
+        const otherRoom = createGroupSnapshot({
+            groupId: 'other-room',
+            membershipVersion: 1,
+            memberSessionIds: ['self', 'peer-a'],
+            workspaceId: 'workspace-2'
+        });
+        await acceptActiveLayoutGroup(manager, acceptedOverlayCache, ownRoom);
+        await acceptActiveLayoutGroup(manager, acceptedOverlayCache, otherRoom);
+        expect(connection.service.inFlightPeerIds()).toEqual(['peer-a']);
+
+        await manager.delete(ownRoom.group);
+
+        expect(connection.service.inFlightPeerIds()).toEqual([]);
+    });
+
     it('reports group-scoped desired and connectable peers', async () => {
         const groupCache = new LatestRepository<string, GroupSnapshot>();
         const rtcQBox = createRtcConnectionHarness('self', ['peer-orphan']);
@@ -235,6 +307,10 @@ describe('WebRtcGroupManager', () => {
         expect(rtcQBox.knownPeerIds().sort()).toEqual(['peer-a', 'peer-b', 'peer-c']);
         expect(groupPeerLedger.ownerGroupsOfPeer('peer-a')).toEqual(['group-1', 'group-2']);
         expect(groupPeerLedger.isPeerDialAllowedByAnyGroup('peer-b')).toBe(true);
+        // A signal names the first room that allows dialing its peer, in its full scope.
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-a')).toMatchObject({ groupId: 'group-1' });
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-c')).toMatchObject({ groupId: 'group-2' });
+        expect(groupPeerLedger.resolveSignalRoomOfPeer('peer-unknown')).toBeUndefined();
 
         expect(manager.state()).toEqual({
             groupIds: ['group-1', 'group-2'],
@@ -325,7 +401,7 @@ describe('WebRtcGroupManager', () => {
                 groupId: 'shared-room',
                 membershipVersion: 1,
                 memberSessionIds: ['self', 'peer-a'],
-                workspaceId: 'workspace-a'
+                workspaceId: 'workspace-1'
             })
         );
         await acceptActiveLayoutGroup(
@@ -335,12 +411,12 @@ describe('WebRtcGroupManager', () => {
                 groupId: 'shared-room',
                 membershipVersion: 1,
                 memberSessionIds: ['self', 'peer-b'],
-                workspaceId: 'workspace-b'
+                workspaceId: 'workspace-2'
             })
         );
 
         expect(groupPeerLedger.size()).toBe(2);
-        expect(rtcQBox.peerIdsWithNoReconnectableLanes().sort()).toEqual(['peer-a', 'peer-b']);
+        expect(rtcQBox.knownPeerIds()).toEqual(['peer-a']);
         expect(groupPeerLedger.ownerGroupsOfPeer('peer-a')).toEqual(['shared-room']);
         expect(groupPeerLedger.ownerGroupsOfPeer('peer-b')).toEqual(['shared-room']);
     });
@@ -357,28 +433,30 @@ describe('WebRtcGroupManager', () => {
             groupPeerLedger,
             { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
-        const workspaceA = createGroupSnapshot({
+        const ownWorkspace = createGroupSnapshot({
             groupId: 'shared-room',
             membershipVersion: 1,
             memberSessionIds: ['self', 'peer-a'],
-            workspaceId: 'workspace-a'
+            workspaceId: 'workspace-1'
         });
-        const workspaceB = createGroupSnapshot({
+        const otherWorkspace = createGroupSnapshot({
             groupId: 'shared-room',
             membershipVersion: 1,
             memberSessionIds: ['self', 'peer-b'],
-            workspaceId: 'workspace-b'
+            workspaceId: 'workspace-2'
         });
 
-        await acceptActiveLayoutGroup(manager, acceptedOverlayCache, workspaceA);
-        await acceptActiveLayoutGroup(manager, acceptedOverlayCache, workspaceB);
+        await acceptActiveLayoutGroup(manager, acceptedOverlayCache, ownWorkspace);
+        await acceptActiveLayoutGroup(manager, acceptedOverlayCache, otherWorkspace);
+        expect(rtcQBox.knownPeerIds()).toEqual(['peer-a']);
 
-        await expect(manager.delete(workspaceA.group)).resolves.toBe(true);
+        await expect(manager.delete(ownWorkspace.group)).resolves.toBe(true);
 
         expect(groupPeerLedger.size()).toBe(1);
-        expect(rtcQBox.peerIdsWithNoReconnectableLanes()).toEqual(['peer-b']);
-        expect(groupPeerLedger.getIfPresent(workspaceA.group)).toBeUndefined();
-        expect(groupPeerLedger.getIfPresent(workspaceB.group)?.targetPeerIds()).toEqual(['peer-b']);
+        expect(rtcQBox.knownPeerIds()).toEqual([]);
+        expect(groupPeerLedger.getIfPresent(ownWorkspace.group)).toBeUndefined();
+        expect(groupPeerLedger.getIfPresent(otherWorkspace.group)?.targetPeerIds()).toEqual(['peer-b']);
+        expect(groupPeerLedger.ownerGroupsOfPeer('peer-b')).toEqual(['shared-room']);
     });
 
     it('disconnects peers when groups are deleted or cleared', async () => {
@@ -1030,10 +1108,15 @@ interface AcceptedPresenceScenario {
     readonly group: GroupSnapshot;
 }
 
-async function createAcceptedPresenceScenario(
-    sessionId: string,
-    peerIds: readonly string[]
-): Promise<AcceptedPresenceScenario> {
+interface RoomScopeScenario {
+    readonly connection: RtcConnectionHarness;
+    readonly manager: WebRtcGroupManager;
+    readonly groupPeerLedger: WebRtcGroupPeerLedger;
+    readonly acceptedOverlayCache: LatestRepository<string, OverlayInfo>;
+}
+
+/** A page in no room yet, whose server connection is authenticated in the ledger fixture's application and workspace. */
+function createRoomScopeScenario(sessionId = 'self'): RoomScopeScenario {
     const acceptedOverlayCache = new LatestRepository<string, OverlayInfo>();
     const connection = createRtcConnectionHarness(sessionId);
     const groupPeerLedger = createTestGroupPeerLedger(connection.service.input.sessionId, {
@@ -1045,6 +1128,14 @@ async function createAcceptedPresenceScenario(
         groupPeerLedger,
         { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
+    return { connection, manager, groupPeerLedger, acceptedOverlayCache };
+}
+
+async function createAcceptedPresenceScenario(
+    sessionId: string,
+    peerIds: readonly string[]
+): Promise<AcceptedPresenceScenario> {
+    const { connection, manager, groupPeerLedger, acceptedOverlayCache } = createRoomScopeScenario(sessionId);
     const group = createGroupSnapshot({ groupId: 'room', membershipVersion: 1, memberSessionIds: [sessionId, ...peerIds] });
     await acceptActiveLayoutGroup(manager, acceptedOverlayCache, group);
     return { connection, manager, groupPeerLedger, group };

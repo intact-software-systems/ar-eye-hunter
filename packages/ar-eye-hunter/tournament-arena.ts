@@ -316,12 +316,16 @@ function fireTournamentShot(
         )
     };
     const opponent = next.players.find((entry) => entry.sessionId !== player.principalId)!;
-    const hit = resolvePlayerHitIntent(next, {
-        shot,
-        targetSessionId: opponent.sessionId,
-        predictedImpact: opponent.position,
-        sentAtEpochMs: nowEpochMs
-    }, nowEpochMs);
+    const hit = resolvePlayerHitIntent({
+        state: next,
+        nowEpochMs,
+        intent: {
+            shot,
+            targetSessionId: opponent.sessionId,
+            predictedImpact: opponent.position,
+            sentAtEpochMs: nowEpochMs
+        }
+    });
     if (hit.accepted) {
         next = hit.state;
     }

@@ -688,19 +688,19 @@ describe.each(['at-least-once', 'best-effort'] as const)(
             expect(origin.diagnostics.filter((event) => /planner-drop|no-route/.test(JSON.stringify(event)))).toEqual([]);
         });
 
-        it('after the overlap, or with an overlap of zero, an origin with no ready accepted edge fails as today', async () => {
+        it('after the overlap, or with an overlap of zero, an origin with no ready accepted edge keeps the send for the edge\'s opening', async () => {
             const expired = createPromotedOrigin(SERVED_REPLACED_LAYOUT_OVERLAP_MS);
             await vi.advanceTimersByTimeAsync(SERVED_REPLACED_LAYOUT_OVERLAP_MS);
             const unbounded = createPromotedOrigin(0);
-            const failure = reliability === 'at-least-once'
-                ? { kind: 'skipped', reason: 'planner-drop' }
-                : { kind: 'unroutable', reason: 'no-route' };
 
             for (const origin of [expired, unbounded]) {
                 const result = await enqueueAndDrain(origin.manager, createPromotionFrame(reliability));
 
-                expect(result.verdict).toMatchObject(failure);
+                expect(result.verdict).toMatchObject({ kind: 'admitted' });
+                origin.ready.peerIds = ['b', 'c'];
+                await vi.advanceTimersByTimeAsync(200);
                 expect(origin.channels.b!.sent).toEqual([]);
+                expect(origin.channels.c!.sent).toHaveLength(1);
             }
         });
     }

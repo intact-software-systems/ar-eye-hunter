@@ -407,13 +407,13 @@ changes select it, skipped in draft or when the diff is exclusively platform, an
 deploy path.
 Its lanes run in parallel:
 
-| Lane                    | Runs                                                                                                                                                                                                                              |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks-games`          | game app builds and game Bun server checks                                                                                                                                                                                        |
-| `bun-games`             | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                               |
-| `fjordfall-smoke`       | the Fjordfall smoke set on desktop, tablet and phone, as four Playwright shards; only when selected                                                                                                                               |
-| `fjordfall-multiplayer` | Fjordfall type check and multiplayer browser tests; only when selected                                                                                                                                                            |
-| `e2e-game-rooms`        | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (five shared-round files; two more, observed only) |
+| Lane                    | Runs                                                                                                                                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks-games`          | game app builds and game Bun server checks                                                                                                                                                                                       |
+| `bun-games`             | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
+| `fjordfall-smoke`       | the Fjordfall smoke set on desktop, tablet and phone, as four Playwright shards; only when selected                                                                                                                              |
+| `fjordfall-multiplayer` | Fjordfall type check and multiplayer browser tests; only when selected                                                                                                                                                           |
+| `e2e-game-rooms`        | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.

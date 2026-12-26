@@ -147,8 +147,8 @@ jobs:
           ref: ${{ inputs.ref }}
 
       # The requested ref can be older than this workflow, as in a rollback, so the rule by which the run restarts the API
-      # comes from this workflow's own commit.
-      - name: Checkout the restart rule
+      # and the check of its manifest come from this workflow's own commit.
+      - name: Checkout the restart rule and the manifest check
         uses: actions/checkout@v7
         with:
           path: .rallar-workflow
@@ -461,8 +461,10 @@ jobs:
           REMOTE
           scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
             "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
-          scp -i ~/.ssh/hetzner .rallar-workflow/scripts/hosted-rallar/controller/rallar-api-rollout-cause.sh \
-            "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
+          for script in rallar-api-rollout-cause.sh rallar-control-server.sh; do
+            scp -i ~/.ssh/hetzner ".rallar-workflow/scripts/hosted-rallar/controller/${script}" \
+              "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
+          done
           ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
             bash -s <<'REMOTE'
           set -euo pipefail
@@ -738,6 +740,10 @@ jobs:
           fi
 
           if [[ "${RALLAR_HETZNER_OPERATOR_PHASE}" == "prepare" ]]; then
+            # After the rollout: this phase is also how `main` reaches the API, and the control server is another host's.
+            echo "RALLAR_OPERATION_STAGE=manifest-acceptance"
+            source ./rallar-control-server.sh
+            check_control_server_accepts_manifest "${RALLAR_DISTRIBUTED_MANIFEST_PATH}"
             write_prepare_marker
             echo "RALLAR_OPERATION_STAGE=prepare-complete"
             echo "Hetzner prepare phase complete; skipping agent wait and distributed run."

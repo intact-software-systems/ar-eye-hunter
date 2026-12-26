@@ -132,11 +132,6 @@ export type GameRealtimeMessage =
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;
-        kind: 'director-eye-attack-accepted';
-        accepted: EyeAttackAccepted;
-    }>
-    | Readonly<{
-        protocol: typeof GAME_PROTOCOL;
         kind: 'director-pose-frame';
         poses: readonly PlayerPose[];
     }>
@@ -146,6 +141,8 @@ export type GameRealtimeMessage =
         kind: 'director-combat-tick';
         shots: readonly ShotAccepted[];
         hits: readonly PlayerHitAccepted[];
+        /** The enemies' hits; absent when the tick has none. */
+        eyeHits?: readonly EyeAttackAccepted[];
     }>
     | Readonly<{
         protocol: typeof GAME_PROTOCOL;

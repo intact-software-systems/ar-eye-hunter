@@ -15,7 +15,7 @@ import {
     requireString
 } from '@shared/api/exact-object-decoding.ts';
 import { toGroupPresencePublicationKey } from '@shared/api/group-presence/to-group-presence-publication-key.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import {
@@ -252,7 +252,7 @@ describe('Quick Join through the browser facade and HTTP workflow', () => {
             name: 'RallarRoomSwitchPartialFailureError',
             operation: 'quick-join',
             joinedRoom: connected,
-            previousRoomRef: previous.group,
+            previousRoomRef: toCanonicalGroupRef(previous.group),
             leaveError
         });
         expect(facade.rooms.current()).toEqual(connected);
@@ -336,6 +336,7 @@ describe('Quick Join through the browser facade and HTTP workflow', () => {
             resolveOperationScope: (requested) => requested ?? scope,
             resolveDefaultRoomRef: () => current?.group,
             runAuthAwareOperation: async (operation) => await operation(),
+            withdrawPresence: () => undefined,
             departKeptRoom: () => undefined,
             acceptSnapshots: async ({ groups }) => {
                 adopted.push(...groups.map((snapshot) => snapshot.group.groupId));

@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/rallar-control-server.sh"
 
-RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL:-https://control.rallar.intactss.com}"
 RALLAR_DISTRIBUTED_MANIFEST_PATH="${RALLAR_DISTRIBUTED_MANIFEST_PATH:-}"
 RALLAR_DISTRIBUTED_ARTIFACT_DIR="${RALLAR_DISTRIBUTED_ARTIFACT_DIR:-/tmp/rallar-distributed-runs}"
 RALLAR_DISTRIBUTED_TERMINAL_TIMEOUT_SECONDS="${RALLAR_DISTRIBUTED_TERMINAL_TIMEOUT_SECONDS:-}"
@@ -14,7 +14,6 @@ RALLAR_DISTRIBUTED_CONTROL_RUN_ID="${RALLAR_DISTRIBUTED_CONTROL_RUN_ID:-}"
 RALLAR_BLACK_BOX_APPLICATION_ID="${RALLAR_BLACK_BOX_APPLICATION_ID:-}"
 RALLAR_BLACK_BOX_WORKSPACE_ID="${RALLAR_BLACK_BOX_WORKSPACE_ID:-}"
 RALLAR_BLACK_BOX_ROOM_ID="${RALLAR_BLACK_BOX_ROOM_ID:-}"
-RALLAR_CONTROL_ENV_FILE="${RALLAR_CONTROL_ENV_FILE:-/etc/rallar/control-server.env}"
 
 require_command() {
 	if ! command -v "$1" >/dev/null 2>&1; then
@@ -30,15 +29,6 @@ validate_positive_integer() {
 		echo "${key} must be a positive integer. Received: ${value}" >&2
 		exit 1
 	fi
-}
-
-read_env_value() {
-	local env_file="$1"
-	local key="$2"
-	if [[ ! -r "${env_file}" ]]; then
-		return 0
-	fi
-	grep -E "^${key}=" "${env_file}" | tail -n 1 | cut -d= -f2- || true
 }
 
 urlencode() {
@@ -71,19 +61,6 @@ safe_bundle_file_name() {
 	fi
 	return 1
 }
-
-control_url() {
-	local path="$1"
-	printf '%s/%s' "${RALLAR_CONTROL_HTTP_URL%/}" "${path#/}"
-}
-
-curl_args=()
-admin_token="${RALLAR_BLACK_BOX_ADMIN_TOKEN:-$(read_env_value "${RALLAR_CONTROL_ENV_FILE}" "RALLAR_BLACK_BOX_ADMIN_TOKEN")}"
-if [[ -n "${admin_token}" ]]; then
-	curl_args=(-H "Authorization: Bearer ${admin_token}")
-fi
-CONTROL_POST_LAST_HTTP_CODE=""
-CONTROL_POST_LAST_CURL_STATUS=""
 
 control_get() {
 	local path="$1"
@@ -152,72 +129,6 @@ control_get_text_to_file() {
 	fi
 
 	mv "${tmp_file}" "${destination}"
-}
-
-control_post() {
-	local path="$1"
-	local body="${2:-}"
-	local response_file body_file http_code curl_status
-	local post_args
-	CONTROL_POST_LAST_HTTP_CODE=""
-	CONTROL_POST_LAST_CURL_STATUS=""
-	response_file="$(mktemp /tmp/rallar-control-post.XXXXXX.json)"
-	body_file=""
-	post_args=(-sS -o "${response_file}" -w "%{http_code}" -H "Content-Type: application/json" -X POST)
-	if [[ -n "${body}" ]]; then
-		# A manifest body can exceed the kernel's single-argument limit (128 KiB), so curl reads it from a file.
-		body_file="$(mktemp /tmp/rallar-control-post-body.XXXXXX.json)"
-		printf '%s' "${body}" >"${body_file}"
-		post_args+=(--data-binary "@${body_file}")
-	fi
-
-	set +e
-	if ((${#curl_args[@]} > 0)); then
-		http_code="$(curl "${curl_args[@]}" "${post_args[@]}" "$(control_url "${path}")")"
-	else
-		http_code="$(curl "${post_args[@]}" "$(control_url "${path}")")"
-	fi
-	curl_status=$?
-	set -e
-	if [[ -n "${body_file}" ]]; then
-		rm -f -- "${body_file}"
-	fi
-	CONTROL_POST_LAST_HTTP_CODE="${http_code}"
-	CONTROL_POST_LAST_CURL_STATUS="${curl_status}"
-
-	if [[ -s "${response_file}" ]]; then
-		cat "${response_file}"
-	fi
-
-	if [[ "${curl_status}" -ne 0 ]]; then
-		echo "POST ${path} failed before receiving an HTTP response (curl exit ${curl_status})." >&2
-		if [[ -s "${response_file}" ]]; then
-			echo "Response body:" >&2
-			cat "${response_file}" >&2
-			echo >&2
-		fi
-		rm -f "${response_file}"
-		return "${curl_status}"
-	fi
-
-	if [[ ! "${http_code}" =~ ^[0-9][0-9][0-9]$ ]]; then
-		echo "POST ${path} returned an invalid HTTP status: ${http_code}" >&2
-		rm -f "${response_file}"
-		return 22
-	fi
-
-	if [[ "${http_code}" != 2* ]]; then
-		echo "POST ${path} failed with HTTP ${http_code}." >&2
-		if [[ -s "${response_file}" ]]; then
-			echo "Response body:" >&2
-			cat "${response_file}" >&2
-			echo >&2
-		fi
-		rm -f "${response_file}"
-		return 22
-	fi
-
-	rm -f "${response_file}"
 }
 
 control_post_error_file_name() {
@@ -489,11 +400,6 @@ export_artifacts() {
 		jq -r '.files["summary.md"] // empty' "${run_artifact_dir}/fleet-report-artifact-bundle.json" \
 			>"${run_artifact_dir}/fleet-report-summary.md" || true
 	fi
-}
-
-build_create_body() {
-	local source_manifest_file="$1"
-	jq -n -c --slurpfile manifest "${source_manifest_file}" '{manifest: $manifest[0]}'
 }
 
 resolve_terminal_timeout_seconds() {

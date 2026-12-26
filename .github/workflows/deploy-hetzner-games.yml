@@ -100,103 +100,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: production
-    env:
-      GAMES_SSH: root@relic.rallar.intactss.com
-
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Accept only a full commit on main
-        shell: bash
-        env:
-          PRIVATE_KEY: ${{ secrets.HETZNER_GAMES_SSH_PRIVATE_KEY }}
-          KNOWN_HOSTS: ${{ secrets.HETZNER_GAMES_KNOWN_HOSTS }}
-        run: |
-          set -euo pipefail
-          [[ -n "${PRIVATE_KEY}" && -n "${KNOWN_HOSTS}" ]] || {
-            echo '::error::Add the secrets HETZNER_GAMES_SSH_PRIVATE_KEY and HETZNER_GAMES_KNOWN_HOSTS first.' >&2
-            exit 1
-          }
-          [[ "${GAMES_COMMIT}" =~ ^[0-9a-f]{40}$ ]] || {
-            echo '::error::Give the full 40-character commit, not a branch name or a short id.' >&2
-            exit 1
-          }
-          git merge-base --is-ancestor "${GAMES_COMMIT}" origin/main || {
-            echo '::error::This commit is not on main.' >&2
-            exit 1
-          }
-          mkdir "${RUNNER_TEMP}/games-source"
-          git archive "${GAMES_COMMIT}" scripts/hosted-rallar/controller | tar -x -C "${RUNNER_TEMP}/games-source"
-
-      - name: Configure SSH
-        uses: ./.github/actions/hetzner-ssh
+      - name: Roll out the games server
+        uses: ./.github/actions/roll-out-hetzner-server
         with:
+          role: games
+          host: relic.rallar.intactss.com
+          build-urls: https://relic.rallar.intactss.com/api/time https://ar-eye.rallar.intactss.com/api/time
+          commit: ${{ inputs.commit }}
           private-key: ${{ secrets.HETZNER_GAMES_SSH_PRIVATE_KEY }}
           known-hosts: ${{ secrets.HETZNER_GAMES_KNOWN_HOSTS }}
-
-      # A failed rollout can leave the checkout on a commit the servers do not run, so the summary states both.
-      - name: Record what runs now
-        shell: bash
-        run: |
-          set -euo pipefail
-          checkout_commit="$(ssh -i ~/.ssh/hetzner "${GAMES_SSH}" \
-            'git -C "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}" rev-parse HEAD')"
-          {
-            printf '### Games server rollout\n\n'
-            printf -- '- Requested commit: `%s`\n' "${GAMES_COMMIT}"
-            printf -- '- Checked out on the server before this run: `%s`\n' "${checkout_commit}"
-            for host in ${GAMES_PUBLIC_HOSTS}; do
-              running="$(curl -fsS --max-time 10 "https://${host}/api/time" | jq -r '.build.id // "not stated"')" || running='no answer'
-              printf -- '- Running on %s before this run: `%s`\n' "${host}" "${running}"
-            done
-            printf '\nTo go back, run this workflow with the commit from a "Running on" line above, not the checked-out one.\n\n'
-          } | tee -a "${GITHUB_STEP_SUMMARY}"
-
-      - name: Copy controller scripts
-        uses: ./.github/actions/copy-hetzner-controller-scripts
-        with:
-          host: relic.rallar.intactss.com
-          user: root
-          source-directory: ${{ runner.temp }}/games-source/scripts/hosted-rallar/controller
-
-      - name: Write the rollout settings
-        shell: bash
-        run: |
-          set -euo pipefail
-          printf 'RALLAR_CONTROLLER_ROLE=games\nRALLAR_REPO_REF=%s\n' "${GAMES_COMMIT}" > "${RUNNER_TEMP}/rallar-controller-rollout.env"
-
-      - name: Run controlled rollout
-        uses: ./.github/actions/run-hetzner-controller-rollout
-        with:
-          host: relic.rallar.intactss.com
-          user: root
-          settings-file: ${{ runner.temp }}/rallar-controller-rollout.env
-
-      - name: Check the public addresses
-        shell: bash
-        run: |
-          set -euo pipefail
-          ssh -i ~/.ssh/hetzner "${GAMES_SSH}" \
-            'cd "${HOME}/rallar-controller" && RALLAR_CONTROLLER_ROLE=games ./03-smoke-controller.sh'
-
-      - name: Confirm both servers run the commit
-        shell: bash
-        run: |
-          set -euo pipefail
-          confirmed=true
-          for host in ${GAMES_PUBLIC_HOSTS}; do
-            for attempt in 1 2 3 4 5; do
-              running="$(curl -fsS --max-time 10 "https://${host}/api/time" | jq -r '.build.id // "not stated"')" || running='no answer'
-              [[ "${running}" != "${GAMES_COMMIT}" && "${attempt}" -lt 5 ]] || break
-              sleep 3
-            done
-            printf -- '- Running on %s after this run: `%s`\n' "${host}" "${running}" | tee -a "${GITHUB_STEP_SUMMARY}"
-            if [[ "${running}" != "${GAMES_COMMIT}" ]]; then
-              echo "::error::${host} does not run the requested commit; it answers: ${running}." >&2
-              confirmed=false
-            fi
-          done
-          [[ "${confirmed}" == true ]]

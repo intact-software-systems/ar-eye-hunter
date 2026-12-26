@@ -577,8 +577,13 @@ another reason, such as a reply the page could not read, leaves the room named.
 After a leave that failed, the room is no longer named once a snapshot shows this page's presence gone,
 whatever ended it, until the page is back in the room.
 
-A page that hears nothing of the room for 60 s drops its snapshot, and
-`rooms.current()` is then empty too; `rooms.onChange` reports that only with the next change.
+A page that hears nothing of the room for 60 s drops its snapshot, and `rooms.current()` is then empty too;
+`rooms.onChange` reports that only with the next change. `rooms.state().shownRoom` still holds the room: it is
+`currentRoom`, or the last snapshot the page knew of it until the server answers or one of the ends above comes
+(D1363, [`docs/decisions/alm/d962-onwards.md`](decisions/alm/d962-onwards.md#d1363)), so its member list can be old.
+Read `shownRoom` where the app shows the room, and where it resets what it shows because the room is gone. It is
+for display only: whatever sends, accepts, appoints or changes reads `currentRoom`, which the page's rights in the
+room end with.
 
 `rooms.onChange(listener, options?)` subscribes to derived room state.
 
@@ -1673,6 +1678,15 @@ own receipt. A send asking `ack: 'group-leader'` whose leader has not
 subscribed is NACKed `no-leader`, and a room unicast to an unsubscribed session
 `unauthorized`.
 
+A send that asks `qos.dedup: { algo: 'semantic-key' }` changes what its receipt
+means. A recipient that got an earlier message with the same key inside the
+dedup window (60 s by default) drops this one and still answers `delivered`:
+the receipt then says that the recipient has this message or an earlier one
+with the same key (D1382). Without a `semanticKey` of its own the key is the
+sender, topic, context and `resourceId`. Use it for true repeats, such as one
+order sent twice, and not for values that change: a later value is dropped and
+its receipt completes.
+
 Over WS the server answers for a receipted send it admitted, and until it first
 does the sending page holds the send's first hop: a send with a logical receipt
 that is not addressed to the server and has at least one retry is written again
@@ -1786,8 +1800,14 @@ staged after the boundary, unless that value displaces it; on a page whose
 main thread is busy that pass can take seconds, so the last value of a stream
 can end `expired` there (D1248). Each boundary admits at most `drain.messages`
 values and `drain.bytes` bytes, each stream oldest first, and the rest wait for
-the next boundary. Each boundary starts at the stream after the last one the previous
-boundary served, so one busy stream never starves its siblings; two live
+the next boundary. The streams take turns: a stream joins at the end when it is first
+staged and goes back to the end once its turn is used, so one busy stream
+never starves its siblings. A stream whose value expired or was cancelled
+before its turn, or was refused by a limit of the session such as
+`rate-limited`, keeps its turn. Over `ws` the server refuses what is over its
+send rate and the page does not learn it in time, so each boundary hands over
+starting at another stream; the shares are then uneven, and a stream can wait minutes
+(see the [limits page](./rallar-alm-limits.md#capacity)). Two live
 channels never share a budget. A late pass admits once, never a catch-up
 burst. An admitted value continues as any send on its
 channel's carrier and fallback. Values of one stream share the latest-wins key,
@@ -1804,7 +1824,12 @@ the oldest of its stream frees that value's share first. A value that would stil
 pass one ends `rejected` with
 `failure: { kind: 'refused', reason: 'capacity', limit }`, `limit` naming the
 bound it would pass: `streams`, `staged-values` or `staged-bytes`, beside the
-volatile bound's `admissions`, `bytes`, `age` and `tracks`. `cancel()` on a
+volatile bound's `admissions`, `bytes`, `age` and `tracks`. A channel may
+publish more than 64 streams, up to 1,024 in use or recently used, ids used once
+included: a stream refused for `streams`
+keeps its turn, and once that comes before the turn of a stream that holds a
+place, it takes that place. A value already `staged` can therefore still end
+`rejected` with limit `streams`. `cancel()` on a
 staged value removes it before its boundary: the handle ends `cancelled` with
 no attempt, and the value never reaches a carrier. A value its boundary already
 admitted is cancelled on its carrier, as any send is. A cancel that lands
@@ -2146,6 +2171,12 @@ then reports whether the resolved state is `accepted`, `queued`,
 live send, which is pending, not degraded: a live caller waits for its own
 terminal state instead. Surface every other outcome to the product as degraded
 or failed delivery.
+
+`failed` with `failure.kind: 'receipt-exhausted'` means that the send was not
+confirmed in time, not that it did not arrive: some or all of its recipients can
+have it. The library shows a repeated copy of one message once, but an app that
+sends the same content again sends a new message, and a recipient that has the
+first gets both. Give the content an id of your own where that would do harm.
 
 ### Topic Policy
 
@@ -3812,8 +3843,11 @@ named or not. It then sends one best-effort, unreceipted WS copy, scoped to the
 room, on a room message channel (`channels.messages`) to the named recipients
 whose RTC lane did not accept it. A named session whose lane accepted gets no
 WS copy, and a session not named never gets one. A message channel's `rtc-with-ws-fallback` hands a whole message to WS or
-none of it, and a send with `ack: 'none'` never falls back, so on that channel a
-recipient RTC misses gets nothing. The RTC copy waits for no readiness and no
+none of it. A send with `ack: 'none'` goes to WS only when RTC refuses it at its
+admission (because no neighbour's link is open, or as `circuit-open`,
+`rate-limited`, `unsupported` or `congested`), or when it was stored and a reload
+resumed it; otherwise a recipient RTC misses gets nothing, except that a neighbour whose link opens
+before the send expires gets it then. The RTC copy waits for no readiness and no
 lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and
 `rtcMaxAgeMs`; the WS copy lives `wsTtlMs`. Each recipient is listed once, no
 recipient means no send, a failed RTC send leaves every recipient to WS, a

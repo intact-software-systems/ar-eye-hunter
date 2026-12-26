@@ -2,6 +2,7 @@ import { spyOn, test } from 'bun:test';
 import type { WSContext } from 'hono/ws';
 import assert from 'node:assert/strict';
 
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { configureGroupStateSnapshotRepository } from '@shared/repository/group-state-snapshots-repository.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -48,8 +49,8 @@ test('a frame arriving after the server closed its socket gets no clock reply an
     };
     const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
     const socketServer = new JsonWebSocketServer().onMessageDo('recorder', {
-        onMessage: (_connection, message) => {
-            dispatched.push(JSON.stringify(message));
+        onMessage: (_connection, decode) => {
+            dispatched.push(JSON.stringify(decode()));
             return Promise.resolve();
         }
     });
@@ -91,7 +92,10 @@ async function observeConnection(
     };
     const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
     const events = createJsonWebSocketEvents(
-        new JsonWebSocketServer(),
+        new JsonWebSocketServer().onMessageDo('limited', {
+            maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
+            onMessage: () => Promise.resolve()
+        }),
         { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
         { serverPeerId: 'node-a', nowEpochMs: () => nowEpochMs, build: null, guestSocket }
     );

@@ -667,13 +667,20 @@ message is answered from it
   for the recorded parent's copy (D1161). The origin is nobody's child, so
   its copy never comes from a sibling; a retried copy is forwarded as planned
   against the peer that sent it, not the first arrival. A former parent that
-  is still present gets the sibling answer at once: it no longer waits on this
+  is still present gets the sibling answer: it no longer waits on this
   peer, so its own row completes and, under `receiver`, its own delivery is
   still confirmed by its terminal ACK (R-S2c-ii-14);
 - from a sibling, a sender that does not own this peer while the recorded
-  parent is still present, the relay answers with its own terminal ACK at
-  once, so the sibling's row completes whatever the visited exclusion missed
-  (R-S2c-ii-8c). The real terminal still reaches the recorded parent;
+  parent is still present, the relay answers with its own terminal ACK
+  without waiting for its subtree, so the sibling's row completes whatever the
+  visited exclusion missed (R-S2c-ii-8c). The real terminal still reaches the
+  recorded parent. While the relay holds the message behind a gap it answers
+  neither a sibling nor a former parent: the slot records each, and the release
+  answers it with `delivered`, apart from the one that is the recorded parent by
+  then, which the row answers. A relay that will not deliver the held message,
+  since a newer one of its supersedence key replaced it or since it no longer
+  subscribes, answers them at once with the ACK that ends the hop and, under
+  `receiver` and `leader`, confirms nobody (D1372);
 - a peer with no relay row sends its own ACK again, unless its track still holds the copy's sequence buffered
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
   for the first copy. Under a `receiver` or `leader` receipt, it opens a row on the copy of the peer it first admitted
@@ -692,9 +699,12 @@ other carrier sends its own ACK again over the carrier the copy came in on
 delivery is what the other carrier's receipt counts; the ACKs it relayed stay
 on the first carrier (R-S3b-21). One rule holds on both carriers: a copy whose sequence its track still holds buffered
 draws no answer on either, nor does one whose held slot outlives the gap until its release completes, which may
-deliver nothing, so no `delivered` confirms a message before its release. Answering one would complete the
+deliver nothing, so no `delivered` confirms a message before its release. Answering a
+held copy would complete the
 recipient's statement at its relay and its origin, which then refuse every renewal of the gap that holds the
-message back. The buffered slot records instead every carrier and peer pair that brought a copy (`copyCarriers`: each
+message back. Only a session that may no longer deliver the held message, one whose subscription ended for example,
+answers at once: `subtree-complete-not-subscribed` under a `receiver` or `leader` receipt, which confirms nobody, and
+`subtree-complete` under `hop` and `subtree`, which count the hop and not its delivery (D1372). The buffered slot records instead every carrier and peer pair that brought a copy (`copyCarriers`: each
 carrier with the peer its copy acknowledges to, the slot's own pair first, each pair once): a copy from a pair the slot
 does not record yet adds it, and the release sends `delivered` to each recorded pair once. A sender that handed the
 message over (D56) holds its receipt on the carrier it moved to, and a parent a reshape gave this peer while the gap
@@ -806,9 +816,10 @@ check is defensive. A layout
 without an adjacency keeps every child. A peer that is the only recipient keeps no
 child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
 frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
-`visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
-left out, and the receipt does not expect it
-([the outbound README](../outbound/README.md#a-relays-copies-for-a-late-child)) (D1353).
+`visitedPeerIds`, and does not confirm the subtree before the child has. Past the bound on kept copies (128) the child is
+left out, and the relay's receipt does not expect it
+([the outbound README](../outbound/README.md#copies-for-a-late-child)) (D1353). The origin keeps its own send for such a
+child in the same way, and its `hop` or `subtree` receipt expects also a child left out (D1359).
 A relay that is no recipient, whose adjacency places a recipient and leads
 none of its children to one, reads its layout as disagreeing with its sender's (the
 recipient is behind its sender, or outside its tree), so it keeps every neighbour,
@@ -848,6 +859,9 @@ record stays, from the same instant, when a newer layout of the room arrives in
 the named one's place; an older or incomparable layout, another room's, a removal
 and a tombstone clear it
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A layout that arrives with the number and the adjacency of the one it takes over
+from is that layout stated again, not a replacement: the layout replaced before
+it stays the newest one, from its own instant (D1369).
 A newer layout can also arrive before the snapshot that names the one before it.
 Beside the planned layout, the session therefore keeps up to four that newer ones
 overtook, whichever arrived first, and accepts one of them when a snapshot names it
@@ -1577,6 +1591,15 @@ when its own read leaves it without the layout; a copy that waits sends nothing,
 sessions come and go before the layout is there. A sender that re-sends on its receipt schedule meanwhile hands over
 copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. An ordered lane
 delivers its messages in the order of their sequence, those that waited before those that came after the layout.
+
+A copy that comes straight from its author needs no layout to be admitted, so a page that lacks the layout its room names
+delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
+judges it again: the app gets it once, and the duplicate that was never forwarded gets its first forward, which also waits
+for a neighbour whose channel opens late. The copy waits again while the room names yet another layout, and it stays when
+its author's connection ends, to be judged once more. When its author has left the room it is not passed on. A page whose
+own presence drains still routes over the layout it holds and keeps nothing.
+Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
+only acknowledged again and never passed on.
 
 The copies are let in in the order they were first refused, one in each browser task, so the page draws and takes input
 between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before the last of

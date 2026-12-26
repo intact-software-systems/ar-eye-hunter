@@ -274,7 +274,9 @@ Using the existing choice keeps all 25 operational dispatch inputs available.
 All-local jobs retain their existing local stack lifecycle.
 
 This phase applies `metadata.rtcTopologyEnv` to the Hetzner API/control
-environment and writes a remote prepare marker. The later operator run uses
+environment, asks the control server whether it accepts the run's manifest, and
+writes a remote prepare marker. A refusal fails `prepare-hetzner` with the control
+server's answer, so no GitHub agent job starts. The later operator run uses
 `operator_phase=run`, skips rollout, validates the marker, waits for external
 agents, and starts the distributed run. Do not bypass `prepare-hetzner` for
 topology manifests, because restarting the API/control plane while GitHub

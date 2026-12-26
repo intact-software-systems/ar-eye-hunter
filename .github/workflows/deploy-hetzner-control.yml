@@ -1,0 +1,58 @@
+name: Deploy Hetzner Control Server
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full 40-character commit on main to run on the black-box control server
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# The group of the distributed runs: a rollout ends every connection of the run that uses this server.
+concurrency:
+  group: hetzner-production-distributed-recipe
+  cancel-in-progress: false
+  queue: max
+
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
+jobs:
+  deploy:
+    name: Roll out the control server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: State what the rollout does to this server
+        run: |
+          cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
+          ### What a rollout does to the control server
+
+          - The server stops for some seconds, and every connection to it ends.
+          - The result files in `/tmp/rallar-distributed-runs` on the server are deleted.
+          - The allowed origins are set back to the black-box page alone.
+          - The stored runs are copied first. A notice of this run names the copy, which the way back may need (controller README, "Control Server Rollout").
+
+          SUMMARY
+
+      - name: Roll out the control server
+        uses: ./.github/actions/roll-out-hetzner-server
+        with:
+          role: control
+          host: control.rallar.intactss.com
+          build-urls: https://control.rallar.intactss.com/health
+          commit: ${{ inputs.commit }}
+          private-key: ${{ secrets.HETZNER_CONTROL_SSH_PRIVATE_KEY }}
+          known-hosts: ${{ secrets.HETZNER_CONTROL_KNOWN_HOSTS }}

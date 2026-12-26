@@ -60,7 +60,7 @@ function createRecordedStage(maxStagedValues = 2): RecordedStage {
         taskId: 'al-outbound-publication-stage',
         queueEngine: engine,
         clock: { nowMs: () => clock.atMs },
-        submit: async () => {},
+        submit: async () => [],
         settle: () => {},
         diagnostics: (event) => ports.outboundDiagnostics(event),
         limits: { ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues }

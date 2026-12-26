@@ -98,6 +98,8 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
     };
     public readonly commands: DeliveredCommand[] = [];
     public readonly reads: string[] = [];
+    /** The rooms whose game a page had the server create. */
+    public readonly createdGames: string[] = [];
     private readonly snapshots = new Map<string, RelicPublicSnapshot>();
     public wsDelivery: RelicWsCommandDelivery | undefined;
     public rejectPreviousLeave = false;
@@ -220,7 +222,7 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
                 reconnectExhausted: false
             }
         });
-        this.setRooms({ rooms: [], members: [] });
+        this.setRooms({ rooms: [], shownRoom: undefined, members: [] });
     }
 
     public get authSubscriptionCount(): number {
@@ -255,8 +257,9 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         return this.state;
     }
     public setRooms(state: RallarRoomState): void {
-        this.state = state;
-        this.roomListeners.publishLatest(state);
+        // As the platform has it: whatever is the current room is the shown one.
+        this.state = state.currentRoom ? { ...state, shownRoom: state.currentRoom } : state;
+        this.roomListeners.publishLatest(this.state);
     }
     public async refreshRooms() {
         return this.state;
@@ -320,10 +323,11 @@ export class RelicRuntimeBackend implements RelicHuntersRuntime.Dependencies {
         this.admit(roomId);
     }
     public async initializeGame(roomId: string) {
+        this.createdGames.push(roomId);
         return this.snapshots.get(roomId) ?? relicSnapshot(roomId, 20);
     }
     public async leaveRoom(_roomId: string) {
-        this.setRooms({ rooms: [], members: [] });
+        this.setRooms({ rooms: [], shownRoom: undefined, members: [] });
     }
     public async resetGame(roomId: string) {
         return relicSnapshot(roomId, 30);
@@ -404,6 +408,7 @@ export function stateFor(roomId: string): RallarRoomState {
         currentRoomId: roomId,
         currentRoomRef: ref,
         currentRoom,
+        shownRoom: currentRoom,
         members: [{
             principalId: 'client-1',
             username: 'Alice',

@@ -163,7 +163,8 @@ function createRetentionRouteDependencies(
         commandDestinations: { httpAllowedHosts: [], httpAllowedOrigins: [], wsAllowedHosts: [], wsAllowedOrigins: [] },
         retentionMaxRuns: 1,
         runTokenTtlMs: 60_000,
-        now: () => 3_000
+        now: () => 3_000,
+        build: null
     };
 }
 

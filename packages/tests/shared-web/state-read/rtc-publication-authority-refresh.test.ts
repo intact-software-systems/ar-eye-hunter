@@ -142,6 +142,7 @@ function createRefreshedReceiver(keys: PublicationKeys, refreshNamesKey: boolean
         roomAuthorityRefresh: new RtcGroupSnapshotRefresh({
             timers: createDefaultTimers(),
             selfPrincipalId: 'c',
+            selfSessionId: 'c',
             refreshGroupSnapshot: async (roomRef) => {
                 refreshedRooms.push(roomRef.groupId);
                 receiver.acceptSnapshot(toRoomSnapshot(
@@ -172,6 +173,7 @@ function createUngrantedReceiver(keys: PublicationKeys, snapshotVersion: number)
         roomAuthorityRefresh: new RtcGroupSnapshotRefresh({
             timers: createDefaultTimers(),
             selfPrincipalId: 'c',
+            selfSessionId: 'c',
             refreshGroupSnapshot: async (roomRef) => {
                 refreshedRooms.push(roomRef.groupId);
                 receiver.acceptSnapshot(toRoomSnapshot(4, toRegisteredKeys(keys), GRANTS));

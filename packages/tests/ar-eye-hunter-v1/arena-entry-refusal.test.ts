@@ -135,7 +135,7 @@ describe('what an arena says when it does not let the player in', () => {
         mockRallar.rooms.join.mockReturnValue(promotion.promise);
         await press('Join as player');
         await press('Leave arena');
-        const none = { rooms: [], members: [], currentRoomId: undefined, currentRoomRef: undefined, currentRoom: undefined };
+        const none = { rooms: [], members: [], currentRoomId: undefined, currentRoomRef: undefined, currentRoom: undefined, shownRoom: undefined };
         mockRallar.rooms.state.mockReturnValue(none);
         mockRallar.rooms.refresh.mockResolvedValue(none);
         await act(async () => roomStates.publishLatest(none));
@@ -314,7 +314,7 @@ describe('what an arena says when it does not let the player in', () => {
     /** What the platform tells the page once the player is in `groupId`, by whatever way; of Move together it hears no more. */
     async function publishRoom(groupId: string): Promise<void> {
         const snapshot = createGroupSnapshotFixture({ ...OPEN_ARENA, groupId, sessionIds: ['session-1'] });
-        const state = { rooms: [], members: [], currentRoomId: groupId, currentRoomRef: snapshot.group, currentRoom: snapshot };
+        const state = { rooms: [], members: [], currentRoomId: groupId, currentRoomRef: snapshot.group, currentRoom: snapshot, shownRoom: snapshot };
         mockRallar.rooms.state.mockReturnValue(state);
         mockRallar.rooms.refresh.mockResolvedValue(state);
         await act(async () => roomStates.publishLatest(state));

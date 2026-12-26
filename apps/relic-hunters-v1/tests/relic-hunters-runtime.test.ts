@@ -16,6 +16,7 @@ import {
     type RelicPlannedRound,
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
+import { toRallarRoomState } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type {
     GroupDirectoryEntry,
@@ -26,6 +27,7 @@ import { SynchronousNotifications } from '@shared/cache/synchronous-notification
 
 import { requireRelicCommandApplied } from '../../../packages/tests/relic-hunters/require-relic-command-applied.ts';
 import { createGroupSnapshotFixture } from '../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
+import { toExpiredRoomState } from '../../../packages/tests/shared-web/rooms/to-expired-room-state.ts';
 import { RelicCommandRefusedError } from '../src/game/api.ts';
 import { RelicHuntersRuntime } from '../src/game/relic-hunters-runtime.ts';
 import type { RelicWsCommandDelivery } from '../src/game/send-relic-ws-command.ts';
@@ -579,7 +581,7 @@ describe('RelicHuntersRuntime', () => {
 
     it('loads safe public directory pages without turning them into member snapshots', async () => {
         const backend = new RelicRuntimeBackend();
-        backend.setRooms({ rooms: [], currentRoomId: undefined, members: [] });
+        backend.setRooms({ rooms: [], currentRoomId: undefined, shownRoom: undefined, members: [] });
         const first = directoryEntry('first');
         const second = directoryEntry('second');
         const requests: GroupDirectoryRequest[] = [];
@@ -834,7 +836,7 @@ describe('RelicHuntersRuntime', () => {
         });
         const admitted = { ...room, group: { ...room.group, joinMode: 'code' as const } };
         backend.createRoom = async () => {
-            backend.setRooms({ rooms: [], currentRoomId: undefined, members: [] });
+            backend.setRooms({ rooms: [], currentRoomId: undefined, shownRoom: undefined, members: [] });
             throw Object.assign(new Error('Cannot remove the last owner'), {
                 name: 'RallarRoomSwitchPartialFailureError',
                 operation: 'create-and-switch',
@@ -942,7 +944,7 @@ describe('RelicHuntersRuntime', () => {
             sessionIds: []
         });
         backend.createRoom = async () => {
-            backend.setRooms({ rooms: [], currentRoomId: undefined, members: [] });
+            backend.setRooms({ rooms: [], currentRoomId: undefined, shownRoom: undefined, members: [] });
             return admitted;
         };
         const pending = runtime.getState().createRoom('code');
@@ -1048,6 +1050,131 @@ describe('RelicHuntersRuntime', () => {
         backend.deliverSnapshot({ ...finished, phase: 'planning', updatedAtEpochMs: finished.updatedAtEpochMs + 1 });
         await runtime.getState().setRematchReady(false, 'kael-ironstride');
         expect(backend.commands).toHaveLength(3);
+    });
+
+    it('sends no Play again confirmation by an expired room', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        backend.deliverSnapshot({ ...relicSnapshot('room-1', 21), phase: 'finished' as const });
+        backend.setRooms(toExpiredRoomState(backend.roomState()));
+
+        expect(await runtime.getState().setRematchReady(true, 'kael-ironstride')).toBe('interrupted');
+        expect(backend.commands).toEqual([]);
+    });
+
+    it.each(['player', 'spectator'] as const)('keeps the expedition of a %s and its room in the list while the cached room is expired', async (role) => {
+        const backend = new RelicRuntimeBackend();
+        const state = backend.roomState();
+        const room = state.currentRoom!;
+        const currentRoom = { ...room, members: room.members.map((member) => ({ ...member, role })) };
+        const entered = toRallarRoomState({
+            groupSnapshots: [currentRoom],
+            clientViews: [],
+            sessionId: 'alice-session',
+            currentRoomRef: currentRoom.group,
+            currentRoom
+        });
+        backend.setRooms(entered);
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        backend.deliverSnapshot(relicSnapshot('room-1', 21));
+        const readShown = () => {
+            const { roomId, participation, snapshot, onlinePlayerCount, rooms } = runtime.getState();
+            return { roomId, participation, snapshot, onlinePlayerCount, names: rooms.map((row) => row.name) };
+        };
+        const before = readShown();
+        expect(before).toMatchObject({ roomId: 'room-1', participation: role, names: [entered.rooms[0].name] });
+        const reads = backend.reads.length;
+
+        backend.setRooms(toExpiredRoomState(entered));
+        expect(readShown()).toEqual(before);
+        expect(backend.reads).toHaveLength(reads);
+
+        backend.setRooms({ rooms: [], shownRoom: undefined, members: [] });
+        expect(readShown()).toMatchObject({ roomId: undefined, participation: undefined, snapshot: undefined });
+    });
+
+    it('reads the expedition again once its room is back, since it took no snapshot meanwhile', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const entered = backend.roomState();
+        backend.setRooms(toExpiredRoomState(entered));
+        const reads = backend.reads.length;
+
+        backend.setRooms(entered);
+        backend.setRooms(entered);
+
+        expect(backend.reads).toHaveLength(reads + 1);
+    });
+
+    it('starts no expedition by an expired room', async () => {
+        const backend = new RelicRuntimeBackend();
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        backend.setRooms(toExpiredRoomState(backend.roomState()));
+
+        await runtime.getState().startExpedition();
+
+        expect(backend.commands).toEqual([]);
+    });
+
+    it('sends a command while the page has heard nothing of its room having expired', async () => {
+        const backend = new RelicRuntimeBackend();
+        backend.wsDelivery = { state: 'acknowledged', reason: undefined, unanswered: false };
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        vi.spyOn(backend, 'roomState').mockReturnValue(toExpiredRoomState(backend.roomState()));
+
+        await runtime.getState().startExpedition();
+
+        expect(backend.commands.map((entry) => entry.command.kind)).toEqual(['start-expedition']);
+    });
+
+    it('creates no game, and reads none, by an expired room when its socket is back', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const entered = backend.roomState();
+        const readBefore = [...backend.reads];
+        backend.fetchSnapshot = async (roomId) => {
+            backend.reads.push(roomId);
+            return undefined;
+        };
+        backend.setRooms(toExpiredRoomState(entered));
+
+        backend.recovery.publishLatest();
+        await backend.timers.advance(0);
+        expect(backend.reads).toEqual(readBefore);
+        expect(backend.createdGames).toEqual([]);
+
+        backend.setRooms(entered);
+        await backend.timers.advance(0);
+        expect(backend.reads).toEqual([...readBefore, 'room-1']);
+        expect(backend.createdGames).toEqual(['room-1']);
+    });
+
+    it('creates no game for a read that was under way when its room expired', async () => {
+        const backend = new RelicRuntimeBackend();
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        const answer = Promise.withResolvers<undefined>();
+        const readBefore = [...backend.reads];
+        backend.fetchSnapshot = async (roomId) => {
+            backend.reads.push(roomId);
+            return await answer.promise;
+        };
+        backend.recovery.publishLatest();
+        const recovery = backend.timers.advance(0);
+        await vi.waitFor(() => expect(backend.reads).toEqual([...readBefore, 'room-1']));
+        backend.setRooms(toExpiredRoomState(backend.roomState()));
+
+        answer.resolve(undefined);
+        await recovery;
+
+        expect(backend.createdGames).toEqual([]);
     });
 
     it('sends gameplay over WS and records the receipt without a second REST attempt', async () => {

@@ -129,6 +129,8 @@ interface RemoteRecipeScenario {
     readonly recipeExit: number;
     /** Server timing selection and the API env file the controller reads it back from. */
     readonly serverTiming?: Readonly<{ requested: string; apiEnvFile: string; }>;
+    /** Absent when the control server accepts the run's manifest. */
+    readonly manifestCheckExit?: number;
 }
 
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -457,6 +459,7 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
     await mkdir(path.dirname(checkedOutController), { recursive: true });
     await rename(fixture.controllerDirectory, checkedOutController);
     await rm(path.join(checkedOutController, 'rallar-api-rollout-cause.sh'));
+    await rm(path.join(checkedOutController, 'rallar-control-server.sh'));
     for (const step of steps.filter(({ uses, with: input }) => uses?.startsWith('actions/checkout@') && input?.path !== undefined)) {
         const checkedOutPath = String(step.with?.['sparse-checkout']);
         await cp(path.join(repoRoot, checkedOutPath), path.join(checkout, String(step.with?.path), checkedOutPath), { recursive: true });
@@ -503,6 +506,8 @@ async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): P
         '16-wait-for-control-agents.sh': 'printf "wait\\n" >> "${OWNED_EFFECTS}"',
         '14-run-distributed-recipe.sh': 'printf "recipe\\n" >> "${OWNED_EFFECTS}"; exit "${OWNED_RECIPE_EXIT}"',
         '17-export-run-journals.sh': 'printf "journals|%s\\n" "$*" >> "${OWNED_EFFECTS}"',
+        'rallar-control-server.sh':
+            'check_control_server_accepts_manifest() { printf "manifest-check|%s\\n" "$1" >> "${OWNED_EFFECTS}"; return "${OWNED_MANIFEST_CHECK_EXIT}"; }',
         'rallar-deployment-readiness.sh': 'validate_rallar_deployment_readiness() { printf "deployment|%s\\n" "$2" >> "${OWNED_EFFECTS}"; }'
     };
     for (const [name, body] of Object.entries(scripts)) {
@@ -563,7 +568,8 @@ async function runRemoteRecipe(context: TestContext, fixture: RemoteRecipeFixtur
                 OWNED_REMOTE_ENV: remoteEnvPath,
                 OWNED_REMOTE_BODY: path.join(fixture.directory, 'remote-body.sh'),
                 OWNED_REMOTE_BOUNDARIES: path.join(fixture.directory, 'remote-boundaries.sh'),
-                OWNED_RECIPE_EXIT: String(scenario.recipeExit)
+                OWNED_RECIPE_EXIT: String(scenario.recipeExit),
+                OWNED_MANIFEST_CHECK_EXIT: String(scenario.manifestCheckExit ?? 0)
             }
         }
     });
@@ -721,7 +727,7 @@ describe('Hetzner workflow contracts and effects', () => {
         });
         await writeFile(fixture.manifestPath, '{"materializedIdentity":"run"}\n');
         await runRemoteRecipe(context, fixture, { ...scenario, phase: 'run', rollout: false });
-        const successfulEffects = ['stop', 'rollout||2||', 'wait', 'recipe', runJournalExportEffect];
+        const successfulEffects = ['stop', 'rollout||2||', `manifest-check|${fixture.manifestPath}`, 'wait', 'recipe', runJournalExportEffect];
         expect((await readFile(fixture.effectsPath, 'utf8')).trim().split('\n')).toEqual(successfulEffects);
         await runRemoteRecipe(context, fixture, { ...scenario, phase: 'run', rollout: false, sourceHash: 'different-source-hash' });
         expect((await readFile(fixture.effectsPath, 'utf8')).trim().split('\n')).toEqual([...successfulEffects, runJournalExportEffect]);
@@ -755,8 +761,52 @@ describe('Hetzner workflow contracts and effects', () => {
         });
 
         const effects = await readFile(fixture.effectsPath, 'utf8').catch(() => '');
-        expect(effects.trim().split('\n').filter((line) => line !== '')).toEqual(input.effects);
+        expect(effects.trim().split('\n').filter((line) => line !== '')).toEqual([...input.effects, `manifest-check|${fixture.manifestPath}`]);
         expect(JSON.parse(await readFile(fixture.markerPath, 'utf8'))).toMatchObject({ serverTiming: input.requested });
+    });
+
+    it('fails a prepare phase whose manifest the control server refuses, after the rollout and without a marker', async (context) => {
+        const fixture = await createRemoteRecipeFixture(context);
+
+        await runRemoteRecipe(context, fixture, {
+            phase: 'prepare',
+            agentSource: 'external',
+            rollout: true,
+            sourceHash: 'owned-source-hash',
+            recipeExit: 0,
+            topology: {},
+            manifestCheckExit: 1
+        });
+
+        expect((await readFile(fixture.effectsPath, 'utf8')).trim().split('\n')).toEqual([
+            'stop',
+            'rollout||||',
+            `manifest-check|${fixture.manifestPath}`
+        ]);
+        expect(await readFile(path.join(fixture.directory, 'run-output.txt'), 'utf8')).toContain('exit_code=1\n');
+        const log = await readFile(path.join(fixture.directory, 'hetzner-operation.log'), 'utf8');
+        expect(log.match(/^RALLAR_OPERATION_STAGE=.*$/gm)?.at(-1)).toBe('RALLAR_OPERATION_STAGE=manifest-acceptance');
+        await expect(readFile(fixture.markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('asks the control server about the manifest of a revision older than that check', async (context) => {
+        const fixture = await createRemoteRecipeFixture(context);
+        await deliverOlderControllerScripts(context, fixture);
+
+        await runRemoteRecipe(context, fixture, {
+            phase: 'prepare',
+            agentSource: 'external',
+            rollout: false,
+            sourceHash: 'owned-source-hash',
+            recipeExit: 0,
+            // Nothing listens on the discard port, so the delivered check itself reports the failure.
+            topology: { RALLAR_CONTROL_HTTP_URL: 'http://127.0.0.1:9' }
+        });
+
+        const log = await readFile(path.join(fixture.directory, 'hetzner-operation.log'), 'utf8');
+        expect(log).toContain('POST /distributed-runs/resolve-targets failed before receiving an HTTP response');
+        expect(log).not.toContain('No such file or directory');
+        expect(await readFile(path.join(fixture.directory, 'run-output.txt'), 'utf8')).toContain('exit_code=1\n');
     });
 
     // A rollback: the workflow of `main` runs an older ref, whose controller scripts have no such rule.

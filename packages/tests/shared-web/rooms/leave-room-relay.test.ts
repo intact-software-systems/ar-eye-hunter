@@ -274,7 +274,6 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
                 findGroupSnapshot: () => snapshot,
                 departureRoom: () => ROOM_REF,
                 departRoom: () => false,
-                withdrawPresence: () => undefined,
                 isPresenceEnded: () => false,
                 clearCurrentRoomIfMatches: () => {
                     clearedCurrent = true;
@@ -293,6 +292,7 @@ function createLeaveRoomHarness(input: LeaveRoomHarnessInput): LeaveRoomHarness 
             runAuthAwareOperation: async (operation) => await operation(),
             runRoomLeave: async (leave) => await leave(),
             acceptSnapshots: async () => undefined,
+            withdrawPresence: () => undefined,
             departKeptRoom: () => undefined
         },
         promote: async (identity) => {

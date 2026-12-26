@@ -268,6 +268,9 @@ What the sender reads, on the handle's `lifecycle()`
   (`expectedRecipientPeerIds`, [`ALReceiptPayload`](../packages/shared/al-contracts/al-control.ts)).
   It ends the page's wait for its first hop; the handle is not done.
 - **`complete`.** Every expected recipient confirmed, or answered that it is outside the audience.
+  A member outside the audience said that it does not take the message: it does not subscribe, or it
+  joined after the ordered stream's start. `lifecycle().evidence.outsideAudienceRecipientPeerIds` lists these members, so
+  read it before you tell a user that everybody has the message.
   The handle reads `acknowledged`
   ([`compute-al-delivery-lifecycle.ts`](../packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts),
   `isAcknowledged`).
@@ -292,6 +295,8 @@ application can be told `gave-up` for the range it missed; otherwise nothing tel
 ([Carriers](./rallar-alm-limits.md#carriers), D1221, D1242). Read the current state again after every
 reconnect: `rallar.ws.onLifecycle` delivers `close` when the connection drops and `open` when it is
 back.
+Wait for the room event `restored` (`rallar.rooms.onPresenceRestore`) before you send something that must arrive at once:
+sent earlier, it can take about 9 to 12 s ([Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats), D1366).
 
 `timed-out` does not prove the recipient lacks the message. A recipient whose ACK was lost still
 has it, and a message whose publishing server stopped is not sent again and reads `timed-out` at

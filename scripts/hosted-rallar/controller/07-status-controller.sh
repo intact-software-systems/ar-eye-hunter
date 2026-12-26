@@ -456,6 +456,14 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 	done
 fi
 
+# Not there when the script is streamed over SSH stdin without its sibling scripts.
+if [[ "${RALLAR_CONTROLLER_ROLE}" != control && -r "${SCRIPT_DIR}/rallar-replica-link.sh" ]]; then
+	source "${SCRIPT_DIR}/rallar-replica-link.sh"
+	echo
+	echo "==> Replica link certificate"
+	print_rallar_replica_link_certificate_status
+fi
+
 echo
 echo "==> Memory"
 free -h

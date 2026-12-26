@@ -280,6 +280,13 @@ compares the dates of a dialing peer's certificate with its own clock, so the ho
 whose proof is refused is counted under `replicaLinks.proofRefusals` on the process that refused it, by cause
 (`expired` among them).
 
+On the hosted controllers the deploy scripts make the authority, the certificate and these settings, see
+[Replica link certificates](../scripts/hosted-rallar/controller/README.md#replica-link-certificates).
+
+`bun run src/check-configuration.ts` in the folder of a server (`apps/api-v1`, `apps/relic-hunter-server-v1`,
+`apps/ar-eye-hunter-server-v1`, `apps/rallar-black-box-control-server`) answers whether that build would accept the environment it is run with, these
+files included. It exits 1 with the reason when not, and opens no database and no port.
+
 An example for the process on host `api-1.internal`, whose peers dial it by that name:
 
 ```sh
@@ -292,7 +299,7 @@ RALLAR_REPLICA_LINK_CA_PATH=/etc/rallar/link-ca.crt
 ```
 
 An authority and that host's certificate (about 456 bytes of DER) with OpenSSL 3.0. The authority's key, `link-ca.key`,
-stays off the API hosts:
+stays off the API hosts when there is more than one:
 
 ```sh
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 365 \
@@ -796,6 +803,8 @@ variables in the shell or through the parent script/process.
 | Variable                                        | Required | Default                           | Usage                                                                                                                                                                                                                                                                                     |
 | ----------------------------------------------- | -------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PORT`                                          | No       | `5180`                            | HTTP and WebSocket listen port. Parsed with `Number(...)`.                                                                                                                                                                                                                                |
+| `RALLAR_BUILD_ID`                               | No       | None                              | The full commit id the process was started from, stated as `build.id` on `GET /health`. Both or neither; without them it states `build: null`, and the server refuses one alone or an invalid one at startup. The Hetzner control unit sets both.                                         |
+| `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`            | No       | None                              | That commit's committer time in epoch milliseconds, stated as `build.committedAtEpochMs`.                                                                                                                                                                                                 |
 | `RALLAR_PRODUCTION_HARDENING`                   | No       | Disabled                          | `1`, `true`, `yes`, or `on` enables production startup validation for black-box control.                                                                                                                                                                                                  |
 | `RALLAR_BLACK_BOX_ALLOWED_COMMANDS`             | No       | All command kinds                 | Comma-separated allow-list of command kinds accepted by the control service.                                                                                                                                                                                                              |
 | `RALLAR_BLACK_BOX_ALLOWED_ORIGINS`              | No       | No origin restriction             | Comma-separated request origins accepted by the general request policy.                                                                                                                                                                                                                   |

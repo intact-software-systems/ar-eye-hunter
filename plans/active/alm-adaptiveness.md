@@ -642,6 +642,52 @@ twice, delivered age, time to recover after the impairment ends.
   the baseline every later mechanism is compared against; it claims nothing about hosted scale.
 - Validation: the lane's own run of the profile, plus the reachability check for any new test file.
 
+### Slice 2b: settings that can never work
+
+The maintainer asked on 2026-12-26 for "spots in which the users of Rallar and ALM can configure them
+into an impossible situation where they achieve no QoS at all", and after the review answered "Add and
+start the slice". ALM mostly checks each setting alone: not whether the settings fit each other or
+the room.
+
+Measured on `main` at `49f0f466` with throwaway simulations of the real planner, RTC runtime and
+publication stage (no browser, one run each):
+
+| Setting                                                                  | Result                                                           | What the sender is told         |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------- | ------------------------------- |
+| `ttlMs` 0 or `ttlHops` 0                                                 | Accepted by the validator; every message expires at once         | `expired`                       |
+| `ttlMs` 250, 300 ms a link, room of five                                 | 0 of 10 reached anybody                                          | Best effort: nothing            |
+| `ttlHops` 2 in a chain of five                                           | The third and fourth step got 0 of 10                            | Nothing, or `receipt-exhausted` |
+| `fanoutLimit` 1, four neighbours                                         | One neighbour got 10 of 10, the others 0                         | Nothing                         |
+| `random-k` 1 of 4, 2,000 messages, session ids as UUIDs                  | 1,734, 199, 64 and 3; in a second set 1,311, 411, 233 and 45     | Nothing                         |
+| `semantic-key` dedup, 10 updates of one `resourceId`                     | Each recipient got 1 of 10                                       | All 10 receipts complete        |
+| `live`: 60 streams, a value each 2 s, 1 s lifetime, one message a 100 ms | The same 10 streams were sent, 50 never                          | `expired`                       |
+| `live`: 40 streams at 10 Hz, drain 64, the RTC limit of 20 a second      | The same 20 streams passed, 20 never; with drain 2 all 40 passed | `rejected`                      |
+| `drain.bytes` below one envelope                                         | Nothing sent                                                     | `rejected`, `oversized`         |
+| Receipt timeout 50 ms, 150 ms a link                                     | All arrived, in four times the copies                            | All 10 `receipt-exhausted`      |
+| `cadenceMs` 5,000, 1 s lifetime, a value each 2 s                        | 6 of 29 values sent                                              | `superseded` or `expired`       |
+
+A burst of 64 sends did not open the circuit breaker: the carrier took 20 and refused the rest.
+
+- Outcome: a setting that can never deliver is refused where it is stated, with a typed issue, and a
+  valid setting never starves the same recipients or streams for good or reports a delivery that did
+  not happen.
+- Part 1, refusals: only what cannot work on any network or in any room. A refusal changes the public
+  surface, so its list goes to the maintainer before it merges.
+- Part 2, defects, each reproduced by a failing test first: the skew of `random-k`, and the `live` streams served first
+  every time. The receipts under `semantic-key` were listed here too; the maintainer ruled "A: Keep and document" (D1382).
+- Result of part 2, 2026-12-26 (D1381, D1382): `random-k` and the `live` streams are repaired. The `live` fault was wider
+  than the table: it also met more than 64 streams, and `ws`, where the page does not learn what the server refused. Over
+  36 settings a carrier, those with a stream below a quarter of the mean went from 18 to 0 on `rtc` and from 36 to 1 on `ws`, where a stream can still wait minutes in
+  other settings. The uneven shares left on `ws`, the meaning of a `semantic-key` receipt, and `fanoutLimit`, which always keeps the same first neighbours, are stated on the
+  limits page. Whether `fanoutLimit` should choose other neighbours in each message is for the maintainer.
+- Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
+  timeout from the measured round trip, hops from the layout's depth) and telling an app that a
+  recipient of `live` gets nothing. They follow the lifetime trial.
+- Open against section 5.3: a doomed send ends `expired` before it is sent. With a lifetime below the
+  route's delay that rule guarantees that nothing arrives, so it can only apply once the lifetime the
+  app allows is used up.
+- Validation: focused unit tests, the public API snapshots, the bundle budgets, and the ALM lane.
+
 ### Later outcomes, after 1.0
 
 Outcome-shaped, in the order current evidence suggests. Each needs its own design and its own
@@ -676,6 +722,11 @@ not show. The weaknesses it looks for:
   work.
 - **QoS levels, the shed order and the floor.** The level of section 5.1 is derived and stated;
   shedding follows the order of ruling 2; a send shed at the call is refused with a typed value.
+- **What the addendum of the baseline's report changes** (2026-12-26). The evidence is one game, AR Eye Hunter, with three
+  players and only the director's uplink weak, two runs each; the server path never lost packets. Judging `live` alone, by a fixed limit or by a
+  measured rate, was not shown to help. The report judges that one plain
+  correction comes first: once an uplink is full, what has a fallback goes over the server and stays there, 60 s at first. It changes what `rtc` with fallback means, can hold a server path that carries almost nothing, and can be tripped by a page that stalls, so it is the maintainer's to decide. The room record in every message is repaired (#1407). The server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails alone and comes
+  back by itself.
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
   [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.
@@ -724,10 +775,10 @@ not show. The weaknesses it looks for:
     - Both builds of a pair run in one job on one runner, one after the other. Hosted runners have processors of
       several models, so on two of them the machine would be part of the difference. Each run's file names its
       `processor`; the baseline's own files do not, and its report names them from the jobs' logs.
-    - Before the profile runs on a `main` with #1374, which compresses every API-v1 WebSocket, its filler must shrink
-      as much as recorded messages of a game do, seeded, with the ratio and its source stated. Today it is one repeated
-      letter: 3,900 bytes become about 0.1 kB by calculation. "Narrow" is then stated in bytes on the wire, and is not
-      tuned to give a bad result. The baseline's commit is older than #1374.
+    - "Narrow" over `ws` is no severe condition on a `main` with #1374, which compresses every API-v1 WebSocket: the profile
+      then uses about 6% of the link, and messages that shrink like a recorded game's would use about 12%, by calculation.
+      The profile's filler stays as it is. A run records the compression setting, and runs that differ in it are not
+      joined.
     - A second run of each seed, on both builds, follows where the named measure is close or a watched
       measure is clearly worse: with many watched measures, one is expected to look worse by chance.
       The first runs are A then B and the second B then A, so together they are the A-B-B-A.

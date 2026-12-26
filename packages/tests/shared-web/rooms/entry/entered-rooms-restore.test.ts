@@ -12,6 +12,7 @@ import {
 import {
     createRoomSnapshot,
     getRoomWorkflowMocks,
+    holdRelayLayout,
     notifyCacheListeners,
     publishRoomSnapshots,
     resetRoomWorkflowTestRuntime,
@@ -22,6 +23,7 @@ import {
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+import { BROWSER_STATE_CACHE_TTL_MS } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
 import { removeMissingRoomSnapshot } from '@shared-web/browser/state-read/reconciliation.ts';
 import { newALRoute, newALUntargetedMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
@@ -1045,6 +1047,152 @@ describe('the rooms a page returns to when its socket is replaced', { timeout: 2
         });
     });
 
+    describe('after more than 60 s without news of its room', () => {
+        // The runtime's own session would expire in the meantime.
+        beforeEach(() => {
+            const lasting = { ...runtime.session, expiresAtEpochMs: Date.now() + 3_600_000 };
+            runtime.readSession.mockReturnValue(lasting);
+            onTestFinished(() => void Object.assign(runtime.context, { session: runtime.session }));
+            Object.assign(runtime.context, { session: lasting });
+        });
+
+        /** The room's snapshot expired, and then the page hears of something else, such as another person. */
+        async function hearNothingOfTheRoom(): Promise<void> {
+            onTestFinished(() => void vi.useRealTimers());
+            vi.setSystemTime(Date.now() + BROWSER_STATE_CACHE_TTL_MS + 1);
+            expect(findGroupStateSnapshotByRef({ ...scope, groupId: 'a' })).toBeUndefined();
+            await notifyCacheListeners([]);
+        }
+
+        /** The next connection of the page begins with an empty cache. */
+        async function openNextConnection(page: RallarFacade): Promise<void> {
+            await runtime.serverClocks.at(-1)?.close(new Error('Remote clock observation has expired.'));
+            configureGroupStateSnapshotRepository({ ttlMs: BROWSER_STATE_CACHE_TTL_MS });
+            await page.connect();
+            await notifyCacheListeners([]);
+        }
+
+        it.each([
+            { name: 'its own connection', reconnect: async () => {} },
+            { name: 'a new connection', reconnect: openNextConnection }
+        ])('shows the room without a break until it is back over $name', async ({ reconnect }) => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            const shown = recordShownRooms(page);
+            server.dropSocket();
+            await hearNothingOfTheRoom();
+            expect(page.rooms.state().shownRoom?.group.groupId).toBe('a');
+
+            await reconnect(page);
+            server.reopenSocket();
+            await vi.waitFor(() => expect(server.isPresent('a')).toBe(true), 8_000);
+            await settle();
+
+            expect(new Set(shown)).toEqual(new Set(['a']));
+        });
+
+        describe.each([
+            { cache: 'the expired snapshot', reconnect: async () => {} },
+            {
+                cache: 'the empty cache of a new connection',
+                reconnect: async (page: RallarFacade) => {
+                    // The next connection reads its rooms at once, and would so fill its cache.
+                    server.fail('a', 503);
+                    await openNextConnection(page);
+                    await settle();
+                    server.fail('a', undefined);
+                }
+            }
+        ])('with $cache', ({ reconnect }) => {
+            it.each<Readonly<{ answer: string; prepare: () => void; isRefused: boolean; }>>([
+                { answer: 'is accepted', prepare: () => {}, isRefused: false },
+                { answer: 'finds no room', prepare: () => server.fail('a', 404), isRefused: true },
+                { answer: 'loses its answer', prepare: () => server.loseDisconnectAnswers(), isRefused: true }
+            ])('shows no room, for good, after a leave that $answer', async ({ prepare, isRefused }) => {
+                const page = await openPage(server);
+                await page.rooms.join('a', { scope });
+                await hearNothingOfTheRoom();
+                await reconnect(page);
+                const shown = recordShownRooms(page);
+                expect(shown).toEqual(['a']);
+                prepare();
+
+                const leaving = page.rooms.leave({ timeoutMs: 1_000 });
+                await (isRefused ? expect(leaving).rejects.toThrow() : leaving);
+
+                expect(page.rooms.state().shownRoom).toBeUndefined();
+                expect(shown.at(-1)).toBeUndefined();
+                await notifyCacheListeners([]);
+                expect(page.rooms.state().shownRoom).toBeUndefined();
+            });
+
+            it('refuses what names no room, and reads no snapshot or director of the shown one', async () => {
+                const page = await openPage(server);
+                await page.rooms.join('a', { scope });
+                await hearNothingOfTheRoom();
+                await reconnect(page);
+                const room = { ...scope, groupId: 'a' };
+                expect(page.rooms.state().shownRoom?.group.groupId).toBe('a');
+                expect(page.rooms.current()).toBeUndefined();
+                expect(listRooms(page)).toEqual([]);
+
+                await expect(page.director.appoint()).rejects.toThrow('Cannot appoint director: no room selected.');
+                await expect(page.director.resign()).rejects.toThrow('Cannot resign director: no room selected.');
+                await expect(page.messages.ws.send({ topicId: 'room.feed', typeId: 'note', payload: {} })).rejects.toThrow();
+                expect(() => page.rooms.session()).toThrow('Cannot create room session: no scoped room reference.');
+                expect(page.rooms.session(room).snapshot()).toBeUndefined();
+                expect(page.director.status().role).toBe('none');
+            });
+        });
+
+        it('has no peer to send to there, and no role on its topics', async () => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            const room = { ...scope, groupId: 'a' };
+            await holdRelayLayout(room);
+            const joined = createRoomSnapshot('a', ['session-1', 'peer-a', 'peer-c'], scope);
+            const topics = { 'room.feed': { publish: true, subscribe: true } };
+            const grant = { ...room, principalId: runtime.session.clientId, topics, updated: joined.group.updated };
+            const acceptedLayoutIdentity = { groupRevision: 1, presenceRevision: 3, version: 1, state: 'active' as const };
+            const group = { ...joined.group, acceptedLayoutIdentity };
+            await publishRoomSnapshots([{ ...joined, group, publicationGrants: [grant] }]);
+            const readRights = () => [page.rtc.roomStatus(room).rtc.desiredPeerIds, page.rooms.session(room).topicRole('room.feed')];
+            expect(readRights()).toEqual([['peer-a', 'peer-c'], 'publisher-subscriber']);
+
+            await hearNothingOfTheRoom();
+
+            expect(page.rooms.state().shownRoom?.group.groupId).toBe('a');
+            expect(readRights()).toEqual([[], 'none']);
+        });
+
+        it('shows no room once the server answers that the player was removed meanwhile', async () => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            const statuses = recordRestoresOf(page, 'a');
+            server.dropSocket();
+            await hearNothingOfTheRoom();
+            server.loseSilently('a', 'removed');
+            expect(page.rooms.state().shownRoom?.group.groupId).toBe('a');
+
+            server.reopenSocket();
+            await vi.waitFor(() => expect(statuses).toEqual(['ended']), 8_000);
+
+            expect(page.rooms.state().shownRoom).toBeUndefined();
+            expect(listRooms(page)).toEqual([]);
+        });
+
+        it('shows no room once a refresh finds none', async () => {
+            const page = await openPage(server);
+            await page.rooms.join('a', { scope });
+            await hearNothingOfTheRoom();
+            server.fail('a', 404);
+
+            await expect(page.rooms.session({ ...scope, groupId: 'a' }).refresh()).rejects.toThrow();
+
+            expect(page.rooms.state().shownRoom).toBeUndefined();
+        });
+    });
+
     describe('while its stored session cannot be read', () => {
         let document: EventTarget & { visibilityState: string; };
         let page: RallarFacade;
@@ -1168,6 +1316,13 @@ function recordNamedRooms(page: RallarFacade): readonly (string | undefined)[] {
     const named: (string | undefined)[] = [];
     onTestFinished(page.rooms.onChange((state) => void named.push(state.currentRoomRef?.groupId)));
     return named;
+}
+
+/** What the page shows from now on, first the room it shows already. */
+function recordShownRooms(page: RallarFacade): readonly (string | undefined)[] {
+    const shown: (string | undefined)[] = [];
+    onTestFinished(page.rooms.onChange((state) => void shown.push(state.shownRoom?.group.groupId)));
+    return shown;
 }
 
 function listRooms(page: RallarFacade): readonly string[] {

@@ -82,8 +82,6 @@ describe('Bun server systemd units', () => {
                 bind: ['Environment=RALLAR_HTTP_HOSTNAME=127.0.0.1'],
                 // Each of the three replicas enforces its share of the fleet's per-client limits.
                 replicas: ['Environment=RALLAR_API_REPLICA_COUNT=3'],
-                // Every replica states the commit its checkout holds and that commit's time on each clock answer.
-                build: true,
                 // The optional secrets file carries the Metered TURN credentials 13-configure-metered-turn.sh writes.
                 environment: ['EnvironmentFile=/etc/rallar/api-v1.env', 'EnvironmentFile=-/etc/rallar/api-v1.secrets.env'],
                 writes: []
@@ -95,7 +93,6 @@ describe('Bun server systemd units', () => {
                 name: 'rallar-black-box-control.service',
                 app: 'apps/rallar-black-box-control-server',
                 replicas: [],
-                build: false,
                 bind: [],
                 execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                 environment: ['EnvironmentFile=/etc/rallar/control-server.env'],
@@ -109,8 +106,6 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-ar-eye-hunter-server-v1.service',
                     app: 'apps/ar-eye-hunter-server-v1',
                     replicas: [],
-                    // A game server is an api-v1 assembly its game's pages ask the time, so it states its build as the API does.
-                    build: true,
                     bind: [],
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/ar-eye-hunter-server-v1.env'],
@@ -120,8 +115,6 @@ describe('Bun server systemd units', () => {
                     name: 'rallar-relic-hunter-server-v1.service',
                     app: 'apps/relic-hunter-server-v1',
                     replicas: [],
-                    // A game server is an api-v1 assembly its game's pages ask the time, so it states its build as the API does.
-                    build: true,
                     bind: [],
                     execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
                     environment: ['EnvironmentFile=/etc/rallar/relic-hunter-server-v1.env'],
@@ -143,14 +136,11 @@ describe('Bun server systemd units', () => {
             expect(unit.serviceLines.filter((line) => line.startsWith('Environment=RALLAR_API_REPLICA_COUNT='))).toEqual(
                 expected.replicas
             );
-            expect(unit.serviceLines.filter((line) => line.startsWith('Environment=RALLAR_BUILD_'))).toEqual(
-                expected.build
-                    ? [
-                        `Environment=RALLAR_BUILD_ID=${checkout.commitId}`,
-                        `Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${checkout.committedAtEpochMs}`
-                    ]
-                    : []
-            );
+            // Every server states the commit its checkout holds: on each clock answer, or on the control server's /health.
+            expect(unit.serviceLines.filter((line) => line.startsWith('Environment=RALLAR_BUILD_'))).toEqual([
+                `Environment=RALLAR_BUILD_ID=${checkout.commitId}`,
+                `Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${checkout.committedAtEpochMs}`
+            ]);
             expect(unit.serviceLines.filter((line) => line.startsWith('EnvironmentFile='))).toEqual(expected.environment);
             expect(unit.serviceLines.filter((line) => bunServerHardening.includes(line))).toEqual(bunServerHardening);
             expect(unit.serviceLines.filter((line) => line.startsWith('ReadWritePaths='))).toEqual(expected.writes);

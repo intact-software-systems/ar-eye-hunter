@@ -138,18 +138,21 @@ describe('Postgres inbound delivery completion', () => {
         const namespace = `${NAMESPACE}:expired-other`;
         const store = createPostgresInboundAdmissionStore(completing!, namespace);
         const first = createInboundTestMessage({ msgId: 'expired-other-1', seq: 1 });
-        const expiring = {
-            ...toRecordedCopy(createInboundTestMessage({ msgId: 'expired-other-60', seq: 60 }), 55),
-            constraints: { expiresAtMs: Date.now() + 250 }
-        };
+        const expiring = toRecordedCopy(createInboundTestMessage({ msgId: 'expired-other-60', seq: 60 }), 55);
         const past = toRecordedCopy(createInboundTestMessage({ msgId: 'expired-other-3', seq: 3 }), 1);
         for (const message of [first, expiring, past]) {
             await admitPostgresInboundTestMessage(store, message);
         }
         const orderedDelivery = createInboundTestOrderedDelivery(store);
         expect(await orderedDelivery.complete(first, 'delivered', 0)).toMatchObject({ kind: 'completed' });
-        await new Promise((resolve) => setTimeout(resolve, 400));
         const expiredSlot = `${namespace}:buffered:${toALOrderingTrackKey(expiring)}:60`;
+        // Expired in its row, not by waiting: a lifetime short enough to wait for can end before a slow admission commits.
+        const expired = await completing!<{ store_key: string; }[]>`
+            update runtime_state_store set expire_at_ts = now() - interval '1 second'
+            where store_namespace = ${namespace} and store_key = ${expiredSlot}
+            returning store_key
+        `;
+        expect(expired).toEqual([{ store_key: expiredSlot }]);
         const readSlotKeys = async () =>
             (await completing!<{ store_key: string; }[]>`
             select store_key from runtime_state_store where store_namespace = ${namespace}

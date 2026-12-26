@@ -7287,7 +7287,11 @@ components:
             withheld:
               type: integer
               minimum: 0
-              description: Held back by the connection's refusal NACK budget, `limits.connection.refusalNackRate`.
+              description: >-
+                Refused without a reply because the connection had spent a budget: its refusal NACK budget,
+                `limits.connection.refusalNackRate`, or its allowance for refused frames the server still reads, as many
+                bytes as `limits.connection.frameBytes` in a bucket of its own. A frame past that allowance is dropped
+                unparsed and counts here whatever it held.
             unaddressed:
               type: integer
               minimum: 0
@@ -7330,8 +7334,8 @@ components:
         connection:
           type: object
           description: >-
-            What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it, before
-            any authority reads it.
+            What one socket may send, judged on each frame's raw size before anything parses it. `frameBytes` also
+            bounds, in a bucket of its own, the refused frames the server still reads.
           required: [frameRate, frameBytes, framesInFlight, bytesInFlight, refusalNackRate]
           properties:
             frameRate:

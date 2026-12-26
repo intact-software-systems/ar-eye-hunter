@@ -11,9 +11,10 @@ import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/brows
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { RoomStateStore } from '@shared-web/browser/rooms/room-state-store.ts';
 import { createRallarStateCacheReadPort } from '@shared-web/browser/state-cache/rallar-state-store.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readSession } from '@shared/api/auth.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
-import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupMember, type GroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 
 import {
     createActiveGroupMemberFixture,
@@ -75,6 +76,14 @@ vi.mock('@shared/repository/group-state-snapshots-repository.ts', () => ({
                 snapshot.group.groupId === roomRef.groupId
         );
     },
+    findLastGroupStateSnapshotByRef: (roomRef: GroupRef) => {
+        requireConfiguredRepositories();
+        return stateMocks.groups.find((snapshot) => isSameGroupRef(snapshot.group, roomRef));
+    },
+    wasGroupStateSnapshotObservedByRef: () => {
+        requireConfiguredRepositories();
+        return true;
+    },
     getAllGroupStateSnapshots: () => {
         requireConfiguredRepositories();
         return [...stateMocks.groups];
@@ -97,7 +106,7 @@ describe('room state store current-room projection', () => {
         stateMocks.repositoriesConfigured = true;
         let session = stateMocks.session;
         const store = new RoomStateStore({ runtime, readSession: () => session, stateCache: createRallarStateCacheReadPort() });
-        expect(store.resolveCurrentRoomRef()).toEqual(current.group);
+        expect(store.resolveCurrentRoomRef()).toEqual(toCanonicalGroupRef(current.group));
         expect(store.selectedRoom()).toBeUndefined();
         store.setCurrentRoom(current);
         const previous = store.selectedRoom();
@@ -164,7 +173,7 @@ describe('room state store current-room projection', () => {
         expect(returning.store.isInRoom(returning.selected.group)).toBe(false);
     });
 
-    it('names no room without a snapshot, and is still in it until the page leaves', () => {
+    it('names no room whose snapshot the cache removed, and is still in it until the page leaves', () => {
         const { store, runtime, selected } = selectReturningRoom();
         const left: boolean[] = [];
         onTestFinished(store.onRoomLeft(() => {
@@ -184,6 +193,18 @@ describe('room state store current-room projection', () => {
         stateMocks.groups.length = 0;
         store.refuseReturn(selected.group);
         expect(store.isInRoom(selected.group)).toBe(false);
+    });
+
+    it('tells a kept room\'s departure only from the room the page was in', () => {
+        const { store, runtime } = selectReturningRoom();
+        store.clearCurrentRoomIfMatches('selected', false);
+        runtime.clearCurrentRoom();
+        const [current, selected] = stateMocks.groups;
+
+        expect(store.state().currentRoom).toBe(current);
+        expect(store.departKeptRoom(selected!.group, true)).toBe(false);
+        expect(store.departKeptRoom(current!.group, true)).toBe(true);
+        expect(store.state().currentRoom).toBeUndefined();
     });
 
     it('is not in an archived room that still lists its presence', () => {
@@ -349,7 +370,7 @@ describe('room state store current-room projection', () => {
 
         runtime.setDefaults({ applicationId: 'app-1', workspaceId: 'workspace-1' });
 
-        expect(store.resolveCurrentRoomRef()).toEqual(sessionRoom.group);
+        expect(store.resolveCurrentRoomRef()).toEqual(toCanonicalGroupRef(sessionRoom.group));
     });
 });
 

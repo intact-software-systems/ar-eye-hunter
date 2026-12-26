@@ -73,7 +73,10 @@ it.each([
     }).enableDefaultCallbacks();
     onTestFinished(() => service.close());
     const ingress = vi.spyOn(service, 'acceptIncomingMessage');
-    const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+    const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+        creationEpochMs: Date.now,
+        resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+    });
     const delivered: string[] = [];
     await transport.connect({
         sessionId: 'self',

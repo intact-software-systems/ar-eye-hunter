@@ -277,6 +277,10 @@ refused message. Its sender reads one `al.control.nack` with reason `overloaded`
 socket of that sender on the refusing instance, so the NACK writes no row; a sender with no open
 socket there is not answered. Each connection gets at most `connection.refusalNackRate` of those
 NACKs, 10 a second with a burst of 10 by default; a refusal past it is still a refusal, with no NACK.
+Of the frames the connection gate refuses, the server reads at most as many bytes a connection as
+`connection.frameBytes`, 1 MiB a second with a burst of 2 MiB by default, besides those it admits;
+past that a refused frame is dropped unread, with no NACK, and the connection stays open. Raising
+`connection.frameBytes` raises both.
 A refused send spends nothing, so its next copy is judged afresh: a receipted send is offered again
 at its first-hop deadline (2 s, up to three resends). The [limits page](rallar-alm-limits.md#capacity)
 states what a refusal costs an application, and the
@@ -319,7 +323,8 @@ process started; nothing resets them:
 - `floorless`: admitted sends of a stream past the session's 16th, which hold no floor and draw
   from the shared buckets alone.
 - `refusalNacks`: what became of each refusal's NACK, summing to the `refused` total. `sent`:
-  written to the sender's socket. `withheld`: held back by the connection's NACK budget.
+  written to the sender's socket. `withheld`: refused without a reply because the connection had
+  spent a budget, its NACK budget or its allowance for refused frames the server still reads.
   `unaddressed`: not sendable (a control or an undecodable frame, a frame claiming another sender,
   a closed connection, no open socket of the sender on this instance, or a NACK the control limits
   refuse to build); none of these spends a token of the budget.
@@ -356,7 +361,15 @@ What to watch:
   storm can refuse first offers.
 - `refused.idLength`: after a deploy, open tabs loaded before #1008 are refused on every
   live-channel send over WS until they reload.
-- `refusalNacks.withheld` rising: one connection is refused more than 10 times a second.
+- `refusalNacks.withheld` rising: one connection is refused more than 10 times a second, or sends
+  more than 1 MiB a second of refused frames on top of what is admitted. When
+  `refused.frameBytes` or `refused.frameRate` rises far faster than `refusalNacks.sent`, a client
+  floods the server or sends far more ACKs than the frame rate. Only frames past the read allowance
+  are dropped unread. The counts are per process and name no connection, so find it by its traffic at
+  the proxy; the server does not close it for this. Raise the limits only for legitimate traffic.
+- `refusalNacks.unaddressed` with `refused.frameRate` or `refused.frameBytes`: refused frames the
+  server read and could not answer. A guest's frames meet the same gate as an account's, so frames
+  outside its room or that do not decode count here too once refused.
 
 A frame the socket drops for its size never reaches the gates and is not counted (the limits page's
 [Capacity](rallar-alm-limits.md#capacity) lists the frame and payload sizes).

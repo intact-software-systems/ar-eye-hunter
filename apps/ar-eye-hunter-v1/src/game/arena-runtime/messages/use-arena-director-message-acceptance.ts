@@ -64,16 +64,13 @@ function acceptArenaDirectorOutput(
     if (message.kind === 'director-combat-tick') {
         acceptArenaRemoteShots(input, message.shots, isCurrent);
         message.hits.forEach((accepted) => input.acceptPlayerHit(accepted, isCurrent));
+        // Each hit names the revision it was judged at, so the order between the two lists does not matter.
+        message.eyeHits?.forEach((accepted) => input.acceptEyeAttack(accepted, isCurrent));
         return;
     }
 
     if (message.kind === 'director-pickup-accepted') {
         input.acceptPickup(message.accepted, isCurrent);
-        return;
-    }
-
-    if (message.kind === 'director-eye-attack-accepted') {
-        input.acceptEyeAttack(message.accepted, isCurrent);
         return;
     }
 

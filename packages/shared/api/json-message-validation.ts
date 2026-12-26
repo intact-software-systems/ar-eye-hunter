@@ -1,3 +1,4 @@
+import { exceedsUtf8ByteLength } from '../encoding/compute-utf8-byte-length.ts';
 import { Either } from '../resilience/Either.ts';
 
 export interface JsonMessageRejection {
@@ -5,7 +6,7 @@ export interface JsonMessageRejection {
     readonly message: string;
 }
 
-/** Measures native wire data without parsing, copying binary data, or encoding a complete text frame. */
+/** Measures native wire data without parsing it or copying binary data. */
 export function validateJsonMessageSize<T>(value: T, maxBytes: number): Either<JsonMessageRejection, T> {
     if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) {
         return Either.ofLeft({
@@ -13,50 +14,20 @@ export function validateJsonMessageSize<T>(value: T, maxBytes: number): Either<J
             message: 'JSON message byte limit must be a non-negative safe integer'
         });
     }
-    let bytes: number;
+    let isOversized: boolean;
     if (typeof value === 'string') {
-        bytes = measureBoundedUtf8(value, maxBytes);
+        isOversized = exceedsUtf8ByteLength(value, maxBytes);
     }
     else if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
-        bytes = value.byteLength;
+        isOversized = value.byteLength > maxBytes;
     }
     else if (typeof Blob !== 'undefined' && value instanceof Blob) {
-        bytes = value.size;
+        isOversized = value.size > maxBytes;
     }
     else {
         return Either.ofLeft({ code: 'malformed', message: 'Expected native text or binary message data' });
     }
-    return bytes > maxBytes
+    return isOversized
         ? Either.ofLeft({ code: 'oversized', message: 'Serialized JSON message exceeds the byte limit' })
         : Either.ofRight(value);
-}
-
-function measureBoundedUtf8(value: string, maxBytes: number): number {
-    if (value.length > maxBytes) {
-        return maxBytes + 1;
-    }
-    let bytes = 0;
-    for (let index = 0; index < value.length; index++) {
-        const code = value.charCodeAt(index);
-        if (code <= 0x7f) {
-            bytes++;
-        }
-        else if (code <= 0x7ff) {
-            bytes += 2;
-        }
-        else if (
-            code >= 0xd800 && code <= 0xdbff && index + 1 < value.length &&
-            value.charCodeAt(index + 1) >= 0xdc00 && value.charCodeAt(index + 1) <= 0xdfff
-        ) {
-            bytes += 4;
-            index++;
-        }
-        else {
-            bytes += 3;
-        }
-        if (bytes > maxBytes) {
-            return bytes;
-        }
-    }
-    return bytes;
 }

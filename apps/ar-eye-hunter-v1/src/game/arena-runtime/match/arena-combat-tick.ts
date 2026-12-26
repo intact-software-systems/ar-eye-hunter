@@ -1,7 +1,12 @@
 import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
-import { GAME_PROTOCOL, type PlayerHitAccepted, type ShotAccepted } from '@ar-eye-hunter/arena-contracts.ts';
+import {
+    GAME_PROTOCOL,
+    type EyeAttackAccepted,
+    type PlayerHitAccepted,
+    type ShotAccepted
+} from '@ar-eye-hunter/arena-contracts.ts';
 import type { ArenaCombatTickMessage } from '../../arena-contracts.ts';
 
 /**
@@ -26,13 +31,15 @@ export namespace ArenaCombatTick {
         readonly shots: ShotAccepted[];
         /** In the order they were judged: two hits of one millisecond are told apart by it alone. */
         readonly hits: PlayerHitAccepted[];
+        readonly eyeHits: EyeAttackAccepted[];
         entryBytes: number;
     }
 }
 
 /**
- * The shots and judged hits of a room's director, collected for one message a tick. Nothing collected is dropped: a tick
- * that would be too large is divided, and one whose timer is late, as in a hidden page, is sent with the next entry.
+ * The shots, judged hits and enemies' hits of a room's director, collected for one message a tick. Nothing collected
+ * is dropped: a tick that would be too large is divided, and one whose timer is late, as in a hidden page, is sent with
+ * the next entry.
  */
 export class ArenaCombatTick {
     private readonly input: ArenaCombatTick.Input;
@@ -53,6 +60,11 @@ export class ArenaCombatTick {
         this.publishIfDue();
     }
 
+    addEyeHit(accepted: EyeAttackAccepted): void {
+        this.openFor(accepted).eyeHits.push(accepted);
+        this.publishIfDue();
+    }
+
     publishOpen(): void {
         const open = this.open;
         if (!open) {
@@ -64,7 +76,8 @@ export class ArenaCombatTick {
             protocol: GAME_PROTOCOL,
             kind: 'director-combat-tick',
             shots: open.shots,
-            hits: open.hits
+            hits: open.hits,
+            ...(open.eyeHits.length > 0 ? { eyeHits: open.eyeHits } : {})
         });
     }
 
@@ -78,7 +91,7 @@ export class ArenaCombatTick {
         return resume;
     }
 
-    private openFor(entry: ShotAccepted | PlayerHitAccepted): ArenaCombatTick.Open {
+    private openFor(entry: ShotAccepted | PlayerHitAccepted | EyeAttackAccepted): ArenaCombatTick.Open {
         const bytes = computeUtf8ByteLength(JSON.stringify(entry));
         if (this.open && this.open.entryBytes + bytes > ARENA_COMBAT_TICK_MAX_BYTES) {
             this.publishOpen();
@@ -88,6 +101,7 @@ export class ArenaCombatTick {
             cancelTimer: this.input.timers.schedule(() => this.publishOpen(), ARENA_COMBAT_TICK_MS),
             shots: [],
             hits: [],
+            eyeHits: [],
             entryBytes: 0
         };
         this.open.entryBytes += bytes;

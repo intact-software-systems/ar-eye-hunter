@@ -61,7 +61,7 @@ import {
     readableGroupStateSnapshotCache,
     setGroupStateSnapshot
 } from '@shared/repository/group-state-snapshots-repository.ts';
-import { configureOverlayRepositories } from '@shared/repository/overlays-repository.ts';
+import { configureOverlayRepositories, setAcceptedOverlayById } from '@shared/repository/overlays-repository.ts';
 import { toOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
@@ -73,7 +73,7 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 
 import { requireMessageSendHandle } from '../../shared-test/rallar-browser-runtime/require-message-send-handle.ts';
-import { drainUntil } from '../../shared/advance-until.ts';
+import { advanceSettlingWebCrypto, drainUntil } from '../../shared/advance-until.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createRoomPublicationVerifier } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -140,6 +140,7 @@ describe('RTC room authority recovery', () => {
         const receiverRepository = configureGroupStateSnapshotRepository({ ttlMs: 60_000 });
         onTestFinished(() => receiverRepository.dispose());
         configureOverlayRepositories({ plannedOverlays: { ttlMs: 60_000 }, acceptedOverlays: { ttlMs: 60_000 }, nowEpochMs: Date.now });
+        setAcceptedOverlayById(toScopedOverlayId(room), createOverlay('sender'));
         const senderGroups = new LatestRepository<string, GroupSnapshot>();
         onTestFinished(() => senderGroups.dispose());
         const snapshot = createAcceptedRoomSnapshot();
@@ -154,6 +155,7 @@ describe('RTC room authority recovery', () => {
         const refresh = new RtcGroupSnapshotRefresh({
             timers: createDefaultTimers(),
             selfPrincipalId: 'receiver',
+            selfSessionId: 'receiver',
             refreshGroupSnapshot: async (roomRef, minSnapshotVersion, signal) => {
                 const read = await readStateGroupSnapshot(roomRef.groupId, roomRef, {
                     authSession: {
@@ -318,7 +320,7 @@ describe('RTC room authority recovery', () => {
         }
         if (['refresh-failed', 'wrong-scope', 'removed-member', 'insufficient-floor'].includes(scenario)) {
             // The read brought no room the frame can be judged by, and none follows before the frame expires.
-            await vi.advanceTimersByTimeAsync(30_000);
+            await advanceSettlingWebCrypto(30_000);
         }
         await Promise.all([receiving, ...duplicateAdmissions]);
         await receiverDisposal;
@@ -411,6 +413,7 @@ describe('the roster fence at an RTC receiver', () => {
             refresh: new RtcGroupSnapshotRefresh({
                 timers: createDefaultTimers(),
                 selfPrincipalId: 'receiver',
+                selfSessionId: 'receiver',
                 refreshGroupSnapshot: async (_roomRef, minSnapshotVersion) => {
                     refreshedFloors.push(minSnapshotVersion);
                 }

@@ -438,6 +438,7 @@ function createWaits(): WaitsFixture {
     const roomReads: number[] = [];
     const refresh = new RtcGroupSnapshotRefresh({
         selfPrincipalId: SELF_PRINCIPAL_ID,
+        selfSessionId: SELF_PRINCIPAL_ID,
         refreshGroupSnapshot: async (_roomRef, minSnapshotVersion) => {
             roomReads.push(minSnapshotVersion);
             throw new Error('The server is stopped.');

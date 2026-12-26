@@ -22,6 +22,7 @@ source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
 source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-bun-runtime.sh"
+source "${SCRIPT_DIR}/rallar-configuration-check.sh"
 apply_rallar_controller_role
 
 rallar_user_home() {
@@ -235,11 +236,26 @@ write_rollout_role_units() {
 		;;
 	games)
 		write_rallar_game_server_unit "${RALLAR_RELIC_SERVICE}" "${RALLAR_RELIC_APP_DIR}" "${RALLAR_RELIC_ENV_FILE}" \
-			"${RALLAR_RELIC_STORE_FAILURE_FILE}" "${RALLAR_CHECKOUT_DIR}"
+			"${RALLAR_RELIC_STORE_FAILURE_FILE}" "${RALLAR_CHECKOUT_DIR}" "${RALLAR_RELIC_PORT}"
 		write_rallar_game_server_unit "${RALLAR_AR_EYE_SERVICE}" "${RALLAR_AR_EYE_APP_DIR}" "${RALLAR_AR_EYE_ENV_FILE}" \
-			"${RALLAR_AR_EYE_STORE_FAILURE_FILE}" "${RALLAR_CHECKOUT_DIR}"
+			"${RALLAR_AR_EYE_STORE_FAILURE_FILE}" "${RALLAR_CHECKOUT_DIR}" "${RALLAR_AR_EYE_PORT}"
 		;;
 	esac
+}
+
+# An older build refuses to start on runs that only a newer one can read, so the way back needs the file from before.
+# The server replaces that file by a rename, so a copy of the live one is whole. A failed copy ends the rollout with the server still running.
+copy_control_snapshot() {
+	local snapshot="${RALLAR_ROLLOUT_CONTROL_STATE_DIR}/control-snapshot.json" incomplete copy
+	[[ -e "${snapshot}" ]] || return 0
+	copy="${snapshot}.before-$(date -u +%Y%m%dT%H%M%SZ)-${current_revision}"
+	incomplete="$(mktemp "${snapshot}.tmp-XXXXXX")" || return 1
+	if ! cp -p -- "${snapshot}" "${incomplete}" || ! mv -- "${incomplete}" "${copy}"; then
+		rm -f -- "${incomplete}"
+		return 1
+	fi
+	find "${RALLAR_ROLLOUT_CONTROL_STATE_DIR}" -maxdepth 1 -name 'control-snapshot.json.before-*' | sort | head -n -5 | xargs -r -d '\n' rm -f --
+	echo "::notice::The stored runs from before this rollout are in ${copy} on the server."
 }
 
 stopped_services=0
@@ -479,6 +495,44 @@ update_control_allowed_origins() {
 	update_env_value "${RALLAR_CONTROL_ENV_FILE}" "RALLAR_BLACK_BOX_ALLOWED_ORIGINS" "${RALLAR_BLACK_BOX_ALLOWED_ORIGINS}"
 }
 
+# Brings the API environment file that RALLAR_API_ENV_FILE names to this rollout's settings.
+update_api_environment() {
+	echo "==> Normalizing API environment allowlist"
+	normalize_api_environment_allowlist
+
+	echo "==> Updating API CORS origins"
+	update_api_cors_origins
+
+	echo "==> Updating API RTC topology env"
+	update_api_rtc_topology_env
+
+	echo "==> Writing API timing env"
+	write_api_timing_environment
+
+	echo "==> Ensuring black-box operator token broker secret"
+	ensure_operator_token_secret "${operator_token_ttl_ms}"
+
+	echo "==> Ensuring stable API auth credential secret"
+	ensure_api_auth_credential_secret
+
+	echo "==> Writing API prod profile env"
+	write_api_prod_profile_environment
+}
+
+# Asks the new build about the complete configuration it will start with, prepared in the staging directory, so a
+# refusal leaves the live files and the running services as they are.
+check_new_build_configuration() {
+	mkdir "${staging_dir}/units"
+	if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
+		install -m 0600 "${RALLAR_API_ENV_FILE}" "${staging_dir}/api-v1.env"
+		local RALLAR_API_ENV_FILE="${staging_dir}/api-v1.env"
+		update_api_environment
+	fi
+	local RALLAR_SYSTEMD_UNIT_DIR="${staging_dir}/units" RALLAR_REPLICA_LINK_DIR="${staging_dir}/link"
+	write_rollout_role_units
+	check_rallar_role_configuration "${staging_dir}/units"
+}
+
 require_command git
 require_command npm
 require_command bun
@@ -562,6 +616,28 @@ if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
 	install_rallar_api_postgres_server
 fi
 
+if [[ "${RALLAR_CONTROLLER_ROLE}" == control ]]; then
+	staging_dir="$(mktemp -d)"
+else
+	staging_dir="$(create_rallar_replica_link_staging_dir)"
+fi
+trap 'rm -rf -- "${staging_dir}"' EXIT
+if [[ "${RALLAR_CONTROLLER_ROLE}" != control ]]; then
+	echo "==> Preparing the replica link certificates"
+	prepare_rallar_replica_link_certificates "${staging_dir}"
+fi
+
+echo "==> Checking the new build's configuration"
+check_new_build_configuration
+
+if [[ "${RALLAR_CONTROLLER_ROLE}" == control ]]; then
+	echo "==> Copying the stored runs"
+	copy_control_snapshot
+else
+	echo "==> Installing the replica link certificates"
+	install_rallar_replica_link_certificates "${staging_dir}"
+fi
+
 echo "==> Writing systemd units"
 write_rollout_role_units
 systemctl daemon-reload
@@ -590,26 +666,8 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 	echo "==> Writing SPA public env audit"
 	write_rallar_black_box_spa_env_file
 
-	echo "==> Normalizing API environment allowlist"
-	normalize_api_environment_allowlist
-
-	echo "==> Updating API CORS origins"
-	update_api_cors_origins
-
-	echo "==> Updating API RTC topology env"
-	update_api_rtc_topology_env
-
-	echo "==> Writing API timing env"
-	write_api_timing_environment
-
-	echo "==> Ensuring black-box operator token broker secret"
-	ensure_operator_token_secret "${operator_token_ttl_ms}"
-
-	echo "==> Ensuring stable API auth credential secret"
-	ensure_api_auth_credential_secret
-
-	echo "==> Writing API prod profile env"
-	write_api_prod_profile_environment
+	echo "==> Installing the checked API environment"
+	install -m 0600 -o root -g root "${staging_dir}/api-v1.env" "${RALLAR_API_ENV_FILE}"
 fi
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == "control" ]]; then

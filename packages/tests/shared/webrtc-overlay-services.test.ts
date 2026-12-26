@@ -268,7 +268,8 @@ describe('WebRtc overlay services', () => {
 
         const plan = service.createOriginatingPlan(
             msg,
-            createOverlayContext(['self', 'peer-1', 'peer-2'], ['peer-1', 'peer-2'], groupRef('group-1'))
+            createOverlayContext(['self', 'peer-1', 'peer-2'], ['peer-1', 'peer-2'], groupRef('group-1')),
+            { awaitedChildPeerIds: [], qos: undefined }
         );
 
         expect(plan.handlingPlan.dropReason).toBeUndefined();
