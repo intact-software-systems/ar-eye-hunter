@@ -595,12 +595,23 @@ Not ready, in the order the chain needs them:
      | 51937688051 | 25, granted room of 5                  | 60 of 60   | 120        | 0    | 0         | 4 pairs direct, 3 relayed     | 392,928 bytes |
      | 51938332485 | 26, `rtc`, 15 browsers, 5 min, no loss | 600 of 600 | 8,400      | 0    | 0         | 14 pairs direct when it ended | 4,718 bytes   |
 
-     After them the maintainer's Metered dashboard showed 73 to 74 MB used of 500 a month. Not recorded here yet: delivered ages and the clock offset between machines. Since #1418 the prepare phase asks the control server whether it accepts the manifest, so an old build is refused before any browser starts (read in its text and change, not run here).
+     After them the maintainer's Metered dashboard showed 73 to 74 MB used of 500 a month.
+
+     Read from the artifacts by the coordinating session (17907867499 and 17908593327), ages as bounds of the recorded buckets:
+
+     | Run | Ages             | Median        | 95 % and 99 %, each | Clock against the API's       | Uncertainty | Connect       | Periodic samples an agent |
+     | --- | ---------------- | ------------- | ------------------- | ----------------------------- | ----------- | ------------- | ------------------------- |
+     | 25  | 6 to 308 ms, 120 | 200 to 308 ms | 200 to 308 ms       | +2 to +4 ms                   | 52 to 53 ms | 3.6 to 10.0 s | 11 to 13                  |
+     | 26  | 30 to 287, 8,400 | 50 to 100 ms  | 100 to 200 ms       | -2 to +20 ms, drift at most 3 | 52 to 66 ms | 6.7 to 20.3 s | 66 to 68                  |
+
+     So every age carries about ±0.1 s. Connecting includes the wait for one ready peer and no sign-in. The counters of dropped, deferred, handed over and rate-limited sends and of an open circuit are all 0. Why manifest 25's median is higher was not examined; 3 of its 7 pairs were relayed. The operators' logs count 13 and 61 memory samples of the API host; whether the figures of each replica and the store's rows are complete is still being read.
+
+   Since #1418 the prepare phase asks the control server whether it accepts the manifest, so an old build is refused before any browser starts (read in its text and change, not run here).
    - **The go-ahead for two runs**, the maintainer, 2026-12-26, relayed word for word by the coordinating session. Question: "May I start these two hosted test runs today, once #1402's rollout is reported good, and then stop?" Options: "A: Start both today (my recommendation)." / "B: Wait until tomorrow." Answer: "Start both runs today". The two are manifest 25 (5 browsers) and, only if it passes, manifest 26 (15 browsers, `rtc`, steady). It covers nothing else: the other 15 runs of the rung and manifests 07 and 09 are asked later. If the repeat falls on another day, the coordinating session tells the maintainer first.
    - Told with it: about 800 rows stay for good and about 7,600 for a day (corrected after the answer, no objection), and at most about 170 MB are relayed, of a free plan of 500 MB a month.
-3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
+3. The clock offset (3.2): read hosted in both runs of 2026-12-26, at most 20 ms with an uncertainty of 52 to 66 ms (item 2).
 4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the go-ahead like the 11 others that have not run, and for the repairs D1326, D1352, D1353, D1354 and D1359 to be live, all on `main` since 2026-12-26. With them the repeat of the local fault runs passed on 2026-12-26, 16 of 16 (`alm-first-rung-readiness.md`, section 4).
-5. The recorders: on `main` with #1342 (section 6), not yet run hosted. Those of the API replicas' memory and the store's row counts are
+5. The recorders: on `main` with #1342 (section 6); the periodic counters and connect times came through in both hosted runs (item 2). Those of the API replicas' memory and the store's row counts are
    built (11.5, item 4) and have run hosted, in manifests 01 to 05a (`alm-first-rung-readiness.md`).
 6. A hosted 15-agent delivery pass: on record since 2026-12-26, the rung's first steady-state run over `rtc` (51938332485, item 2).
 
