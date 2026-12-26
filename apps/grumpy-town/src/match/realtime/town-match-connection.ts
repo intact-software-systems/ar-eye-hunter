@@ -115,7 +115,11 @@ export class TownMatchConnection {
         const view = this.getView();
         if (!view.recovering) {
             this.round.recovery.resetWait();
-            if (!view.match || view.available) {
+            const { director, members } = this.room.getView();
+            // The others wait for the first in line, also when its page was loaded again and has no match to recover.
+            const mayHaveToHost = view.match !== undefined ||
+                (director.appointment !== undefined && members.length > 1);
+            if (view.available || !mayHaveToHost) {
                 this.recoveryError = '';
                 return;
             }

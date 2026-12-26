@@ -1787,11 +1787,10 @@ and it has no status list.
   again, where both agreed after 164 s, or 4 s with the mark cleared by any confirmed play.
   `town-match-recovery-window.test.ts` holds the present rule on purpose, so its reason has to be found first. To be
   repaired before a page keeps trying to return (D1375).
-- In Grumpy Town nobody takes over by itself when the host's page is loaded again and its player comes first in the
-  order of player ids: the others wait for that player, whose page has no round and so claims nothing. Both see "Host
-  match" and a press goes on with the round. In Chromium in 3 of 3 runs in which the host sorted first, 1 with D1376 and
-  2 with D1375; in the 4 in which the guest did, the guest took over (2026-12-25). An outage alone does not load the page
-  again. Next after D1375.
+- In Grumpy Town a round ends after about 29 s when the host loads its page again and another player takes over before
+  the page is back, although both are there: the new host waits for a report that the reloaded page cannot give. In
+  Chromium in 7 of 7 such runs (2026-12-26, D1385). Ending that wait changes when a round ends, so the maintainer
+  decides; the question has been put.
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
   says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.

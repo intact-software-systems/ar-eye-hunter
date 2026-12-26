@@ -203,6 +203,8 @@ the same round, running or ended. It then loses the points it had after that mom
 whole round, so that nobody stays stuck (D1375). The host believes a present
 player: nothing proves that a shown state was confirmed by all, so a changed page could move or stop the round of a host
 on which the others have not agreed yet.
+A page that was loaded again has no round, but it takes the host role in its turn while another player is there, and gets
+the round back that way (D1385).
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute

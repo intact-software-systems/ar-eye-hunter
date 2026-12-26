@@ -17385,3 +17385,26 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-dedup-retention.test.ts`.
 - Database writes outside AppInbox: none.
+
+### D1385
+
+- Date: 2026-12-26
+- Status: In force
+- Question: in Grumpy Town the page of a host is loaded again. The others wait for the first player in the order of ids to
+  take the host role. If that is the reloaded player, its page has no round, so it claims nothing, and nobody hosts. Who
+  goes on?
+- Decision, by the coordinating session under delegation, open to being overturned by the maintainer: a page without a
+  round claims the host role in its turn like any other. It then gets the round from a player who stayed (D1375).
+- Bounds: only in a town that has had a host, and only while another player is there. So opening a town, or coming back
+  to an empty one, still opens no lobby by itself.
+- Measured in Chromium, two players, the host reloads and comes first in the order. On `main` nobody took over and the
+  guest was still paused when the 45 s watched ended (8 of 8). With this the same round went on after 6.5 to 6.8 s in 5
+  of 6.
+- Not repaired: in the sixth the guest had taken over 1.4 s after the reload, before the page was back. The new host then
+  waits for a report that a reloaded page cannot give, and the round ends after about 29 s. The same happens whenever the
+  guest comes first in the order (4 of 4 with this, 2 of 2 without). It is no consequence of this change: in slower runs,
+  with the browser's trace recording on, the guest took over first on `main` as well (4 of 8). In `plans/backlog.md`.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/match/realtime/town-match-connection.ts` (`recoverConnection`),
+  `packages/tests/grumpy-town/page-without-round-hosts.test.ts`.
+- Source: the coordinating session's messages of 2026-12-26 to the working session.

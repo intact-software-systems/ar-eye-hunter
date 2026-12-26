@@ -1,0 +1,61 @@
+// @vitest-environment happy-dom
+import { expect, it, onTestFinished } from 'vitest';
+
+import { SimulatedTown } from './simulated-town.ts';
+
+const PLAYS_ON_WITHIN_MS = 10_000;
+
+/** The first player hosts, and all of them play. */
+async function openRound(players: readonly string[]): Promise<{ town: SimulatedTown; matchId: string; }> {
+    const town = new SimulatedTown(players[0]);
+    onTestFinished(() => town.stop());
+    for (const player of players) {
+        town.open(player);
+    }
+    await town.host(players[0]);
+    await town.until('one lobby', () => players.every((player) => town.view(player).match?.members.length === players.length), 10_000);
+    for (const player of players) {
+        await town.act(player, { kind: 'ready', ready: true });
+    }
+    await town.until('all are ready', () => town.view(players[0]).match?.members.every((member) => member.ready) === true, 10_000);
+    await town.act(players[0], { kind: 'start' });
+    await town.until('all play', () => players.every((player) => town.view(player).match?.phase === 'playing'), 10_000);
+    await town.pass(5_000);
+    return { town, matchId: town.view(players[0]).match?.matchId ?? '' };
+}
+
+async function expectRoundGoesOn(town: SimulatedTown, players: readonly string[], matchId: string): Promise<void> {
+    await town.until('the round goes on for all', () =>
+        players.every((player) => {
+            const { match, recovering } = town.view(player);
+            return match?.matchId === matchId && match.phase === 'playing' && !recovering;
+        }), PLAYS_ON_WITHIN_MS);
+}
+
+it.each([600, 800, 1_000])('lets a reloaded host that is first in line host again after %d ms', async (awayMs) => {
+    const { town, matchId } = await openRound(['alice', 'bob', 'carol']);
+    await town.reload('alice', awayMs);
+    await expectRoundGoesOn(town, ['alice', 'bob', 'carol'], matchId);
+    expect(town.view('alice').isDirector).toBe(true);
+});
+
+it('leaves a player whose page is loaded again alone in the town to press for a lobby, until another player is back', async () => {
+    const { town, matchId } = await openRound(['alice', 'bob']);
+    town.cutOff('bob', 'closed');
+    await town.pass(15_000);
+    await town.reload('alice', 1_000);
+    await town.pass(10_000);
+    expect(town.view('alice')).toMatchObject({ isDirector: false, match: undefined, appointmentEligibility: { allowed: true } });
+
+    town.bringBack('bob');
+    await town.until('alice hosts', () => town.view('alice').isDirector, PLAYS_ON_WITHIN_MS);
+    await town.until('both share one match', () => ['alice', 'bob'].every((player) => town.view(player).match?.matchId === matchId), PLAYS_ON_WITHIN_MS);
+});
+
+it('opens no town by itself that never had a host', async () => {
+    const town = new SimulatedTown('alice');
+    onTestFinished(() => town.stop());
+    town.open('alice');
+    await town.pass(10_000);
+    expect(town.view('alice')).toMatchObject({ isDirector: false, match: undefined, appointmentEligibility: { allowed: true } });
+});
