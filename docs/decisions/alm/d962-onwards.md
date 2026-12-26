@@ -17136,3 +17136,26 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/game/match-envelope-room-ref.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; the finding is #1396's, the figures above are this change's own.
+
+### D1381
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: amends D891, whose chosen option says "Expiry is never extended", for the lifetime of `live` alone.
+- Question, as the orchestrating session put it to the maintainer, about `live` messages that arrive too late because the
+  players are far away: "Do you want A, B or C, as the rule we test before building anything?"
+- Options:
+  - "A (recommended): ALM may extend their lifetime, only up to a limit the app has set. Without a limit, nothing
+    changes."
+  - "B: ALM extends it automatically for all live messages, up to a limit Rallar sets."
+  - "C: never extend it; only tell the app that its messages arrive too late."
+- Decision: "A: App sets a limit".
+- What it means: the rule is tested before anything is built. Where an app sets no limit, a `live` message keeps the
+  lifetime it has. Every other promise of D891 stands, and so does the lifetime of `command` and `notification`. The
+  ruling that adaptive behaviour follows ALM 1.0 stands too.
+- Reason, as the maintainer's scenario gives it: "An app configures time-to-live on live messages to be 250 milliseconds.
+  However, let's say there is a group of 5 an none of them can receive any data due to them being further away latency
+  wise. This can be noticed in ALM, if there is 100 percent loss, the ttl can be adaptive to achieve some qos."
+- Code and tests: none
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer, 2026-12-26, as the orchestrating session relayed it word for word.

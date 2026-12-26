@@ -20,11 +20,11 @@ Adaptive ALM changes what a configured figure means:
 
 Three kinds of thing are kept apart, and the whole plan follows from the split:
 
-| Kind        | What it is                                                                                | What adaptiveness does                                                        |
-| ----------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| **Promise** | What a send asked for: its receipt mode, durability, ordering, audience and deadline.     | Never changes it. A promise ALM cannot keep ends as a typed value.            |
-| **Figure**  | How ALM tries: timeouts, backoff, cadence, carrier choice, wait windows, what is shed.    | Moves it inside bounds, from observation, and states the effective value.     |
-| **Floor**   | The traffic a room needs to be online at all, and the application traffic declared vital. | Protects it last. Everything else is slowed or shed first, in a stated order. |
+| Kind        | What it is                                                                                | What adaptiveness does                                                          |
+| ----------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| **Promise** | What a send asked for: its receipt mode, durability, ordering, audience and deadline.     | Never changes it, but for ruling 12. One ALM cannot keep ends as a typed value. |
+| **Figure**  | How ALM tries: timeouts, backoff, cadence, carrier choice, wait windows, what is shed.    | Moves it inside bounds, from observation, and states the effective value.       |
+| **Floor**   | The traffic a room needs to be online at all, and the application traffic declared vital. | Protects it last. Everything else is slowed or shed first, in a stated order.   |
 
 ## 2. Rulings
 
@@ -226,11 +226,25 @@ Recorded as D1350, D1328, D1342, D1330. Later rulings of the maintainer are D134
   measurement and adds nothing for applications. The profile's two recovery figures are the
   session's and the orchestrator's definitions, not part of this ruling.
 
+Asked on 2026-12-26 by the plan's orchestrator. Recorded as D1381. It amends ruling 3 for the lifetime of `live` alone.
+The scenario, in the maintainer's words: "An app configures time-to-live on live messages to be 250 milliseconds. However,
+let's say there is a group of 5 an none of them can receive any data due to them being further away latency wise. This can
+be noticed in ALM, if there is 100 percent loss, the ttl can be adaptive to achieve some qos."
+
+12. **Live messages that arrive too late because the players are far away.** "Do you want A, B or C, as the rule we
+    test before building anything?"
+
+- "A (recommended): ALM may extend their lifetime, only up to a limit the app has set. Without a limit, nothing changes."
+- "B: ALM extends it automatically for all live messages, up to a limit Rallar sets."
+- "C: never extend it; only tell the app that its messages arrive too late."
+- Answer: **"A: App sets a limit"**. It is the rule to test, not a mechanism: section 7's gate and ruling 4 apply to it.
+
 ## 3. Principles
 
-1. **A promise is never adapted** (ruling 3). Receipt mode, durability, ordering, audience and
-   deadline stay what the send asked. Expiry is a promise to the audience about staleness, so the
-   deadline is never moved, in either direction. One mechanism may end a send before its deadline:
+1. **A promise is never adapted** (ruling 3), with one exception. Receipt mode, durability, ordering,
+   audience and deadline stay what the send asked. Expiry is a promise to the audience about staleness, so the
+   deadline is not moved, in either direction. The exception is `live` (ruling 12): where an app sets a
+   limit beside the lifetime, ALM may extend the lifetime up to it, and the limit is then the promise. One mechanism may end a send before its deadline:
    a send the estimate says cannot arrive in time ends `expired` at the sender (section 5.3). That
    ends the attempt early; it does not change the deadline, and its cost is a send ended that would
    have arrived, which the benefit gate counts (section 7).
@@ -366,18 +380,19 @@ priority or replaces it is settled before the level model is designed, not durin
 
 ### 5.3 What adapts and what does not
 
-| Figure         | Signal                                            | Direction under pressure                                       | Bounded by                                              |
-| -------------- | ------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------- |
-| ACK timeout    | Receipt latency and its variation, first attempts | Follows the path, up or down                                   | A floor, the configured timeout's ceiling, the deadline |
-| Retry interval | The ACK timeout above, the attempt number         | Grows per attempt, with jitter                                 | The message's remaining lifetime                        |
-| `live` cadence | Backpressure, congestion episodes, the QoS level  | Slower; recovers in steps when clean                           | `cadenceMs` as the floor, a declared ceiling            |
-| Carrier choice | Lifetime left against each carrier's estimate     | Hands over while the other carrier can still meet the deadline | The carriers the send allows                            |
-| Doomed send    | Lifetime left against the estimated one-way delay | Ends `expired` at the sender instead of being sent             | A stated margin; the deadline itself does not move      |
-| Receiver waits | Inter-arrival jitter per stream                   | Follows the stream                                             | A floor, today's fixed value as the ceiling             |
-| Shed order     | The QoS level                                     | `live`, `notification`, `command`, essential                   | The platform floor                                      |
+| Figure          | Signal                                            | Direction under pressure                                       | Bounded by                                              |
+| --------------- | ------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------- |
+| ACK timeout     | Receipt latency and its variation, first attempts | Follows the path, up or down                                   | A floor, the configured timeout's ceiling, the deadline |
+| Retry interval  | The ACK timeout above, the attempt number         | Grows per attempt, with jitter                                 | The message's remaining lifetime                        |
+| `live` cadence  | Backpressure, congestion episodes, the QoS level  | Slower; recovers in steps when clean                           | `cadenceMs` as the floor, a declared ceiling            |
+| Carrier choice  | Lifetime left against each carrier's estimate     | Hands over while the other carrier can still meet the deadline | The carriers the send allows                            |
+| `live` lifetime | Not chosen; the trial of D1381 compares signals   | Longer, and back when the route allows it                      | The limit the app sets; without one it does not move    |
+| Doomed send     | Lifetime left against the estimated one-way delay | Ends `expired` at the sender instead of being sent             | A stated margin; the deadline itself does not move      |
+| Receiver waits  | Inter-arrival jitter per stream                   | Follows the stream                                             | A floor, today's fixed value as the ceiling             |
+| Shed order      | The QoS level                                     | `live`, `notification`, `command`, essential                   | The platform floor                                      |
 
-Never adapted: the receipt mode, durability tier, ordering, audience, deadline, retry count and
-repair budget of a send; the size limits; the server's capacity figures, which the ruling of
+Never adapted: the receipt mode, durability tier, ordering, audience, retry count and
+repair budget of a send, and its deadline but for the `live` lifetime above; the size limits; the server's capacity figures, which the ruling of
 2026-11-28 makes configuration; and the ceiling of one hop-ordered track, whose ruling is a typed
 refusal (#1002). Adaptiveness must not hide a stated limit: a limit stays stated, and a refusal
 stays a refusal.
@@ -807,7 +822,8 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
 ## 10. Boundaries
 
 - Not a 1.0 mode, and no 1.0 exit criterion waits on it.
-- No promise is weakened, automatically or by declaration (ruling 3).
+- No promise is weakened, automatically or by declaration (ruling 3), but for the lifetime of `live` up to a limit the
+  app sets (ruling 12).
 - No change to clocks or deadlines across devices; [shared time](./rallar-shared-time.md) owns
   them.
 - No change to `rallar.realtime`, which is not ALM, or to Rallar Motion, whose estimator is
