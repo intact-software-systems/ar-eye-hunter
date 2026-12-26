@@ -72,6 +72,7 @@ Asked for by criterion 5 or by a ruling on the first rung, and owned by no row a
 - **One phone and one second browser engine** in the first rung, reported and not gated (decision 12). None of the 16 runs is either. The
   workflow has a `browser_engine` input; nothing runs a phone.
 - **After the rung:** the latency and memory levels, and decision 11's ruling on server-side WS backpressure and relay fanout.
+  The rules for both are proposed before the figures (`alm-hosted-chain-preparation.md`, 6.1).
 
 Criterion 2, the evidence. R1 is closed: the typed refusal is on `main` (#1002, merged 2026-12-03; the server's
 per-track rate, #1150, merged 2026-12-10), and the limits page states the ceiling as measured on `main` in the

@@ -463,6 +463,65 @@ beyond section 2.4 is not defined anywhere; the maintainer names the list or acc
 figure comes from every run of the rung, a level is set from the two runs of one point at one build, and the stretch
 rung's runs report the same figures at 50 agents.
 
+### 6.1 The levels and decision 11: the rule before the figures
+
+Written on 2026-12-26, before any of the rung's 16 runs, so that no figure can shape its own rule. A proposal: nothing here is ruled. The empty
+cells are filled from the runs. The figures of the two earlier hosted runs (section 10) are known and are not used for a level.
+
+**How exact a figure is.** The judge states the median, 95th and 99th percentile of the delivery time as a bucket (its bounds are 20, 50, 100,
+200, 500, 1,000 and 2,000 ms in the range that matters); only the smallest and the largest are exact. A time compares two pages' clocks, which
+adds up to the two pages' uncertainties, 105 to 130 ms in the earlier runs. So a difference of some ms between two runs cannot be read, and
+neither the band nor a level can be stated finer than a bucket.
+
+**Delivery time.** One row for each carrier in each condition, from its two runs:
+
+| Point                    | Manifest | Median, run 1 and 2 | 95 %, run 1 and 2 | 99 %, run 1 and 2 | Largest, run 1 and 2 | Missed windows | Level for 95 % |
+| ------------------------ | -------- | ------------------- | ----------------- | ----------------- | -------------------- | -------------- | -------------- |
+| `rtc`, steady            | 26       |                     |                   |                   |                      |                |                |
+| `ws`, steady             | 27       |                     |                   |                   |                      |                |                |
+| fallback, steady         | 28       |                     |                   |                   |                      |                |                |
+| `rtc`, 10 % loss         | 29       |                     |                   |                   |                      |                |                |
+| `ws`, 10 % loss          | 30       |                     |                   |                   |                      |                |                |
+| fallback, 10 % loss      | 31       |                     |                   |                   |                      |                |                |
+| `rtc`, server stopped    | 32       |                     |                   |                   |                      |                | none           |
+| fallback, server stopped | 33       |                     |                   |                   |                      |                | none           |
+
+- **The level:** take the upper bound of the 95 % bucket in the slower of the two runs, add the largest joint clock uncertainty of the publisher
+  and a subscriber in that run, and round up to the next bucket bound. An example with made-up figures: a bucket of 50 to 100 ms and 120 ms of
+  uncertainty give 220, so the level is 500 ms.
+- **What it is for:** a later hosted run of the same manifest that passes its level is looked into. It is no promise to an application and no
+  alarm for an operator: a deployed API has no counter of delivery time. The runbook's sentence that latency levels "come from the first hosted
+  rung" has to say so.
+- **No level** for the largest time, which is one of 8,400 deliveries, for the points with a stopped server, whose rule is the reconnect bound of
+  D1144, or for a lost message, which the judge rules on.
+
+**Memory of an API replica**, every 5 s in `api-host-figures.json`:
+
+| Runs                   | Smallest | Largest | Largest at the first run's start and the last run's end, by replica | Level |
+| ---------------------- | -------- | ------- | ------------------------------------------------------------------- | ----- |
+| The 16, three replicas |          |         |                                                                     |       |
+
+- **The level:** the largest reading of any replica in the runs without a stopped server, and half as much again, rounded up to 50 MiB. The half is
+  a choice, not a finding. It holds for 15 players in one room and what else the servers did in those minutes.
+- **What five minutes cannot show** is a slow leak. The 16 runs last about three hours: the replicas that no fault and no rollout restarted in
+  between can be compared from the first run's start to the last run's end. That needs each reading's build and start time beside it.
+
+**Decision 11: does 1.0 need server-side WS backpressure or relay fanout reduction?** Read in code: the server sets no limit of its own for what waits
+on a socket. Bun holds up to 16 MiB for each connection (its documented default), and past that the server closes the socket
+(`apps/api-v1/src/runtime/to-api-bun-serve-options.ts`), so the page reconnects and no later frame passes a silent hole.
+
+| Question                                                                  | The 16 runs                                                                                                                                                |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Does an ordinary room of 15 come near the limit?                          | Only by its signs: connections that fell without a fault, and memory. No figure of what waits on a socket is recorded                                      |
+| What happens to a page that reads slowly or not at all, and to the others | Cannot be shown: every page reads fast. At about 2.7 KB a frame and 2 a second, 16 MiB would take about 50 minutes to fill (an estimate); a run lasts five |
+| Does a relay get into trouble with its share of the copies?               | At 15 players: the pages' counters of dropped, deferred and handed-over sends                                                                              |
+| And with 50 players in one room?                                          | Cannot be shown; manifests 07 and 09 are the only hosted runs of that size                                                                                 |
+
+So the rung can say that nothing went wrong at this load, and not what a slow page does. A local test could: one page that stops reading, a room that
+sends large frames, and a read of the server's memory, of the socket's end, and of what the page and the others then have. It is not written.
+Proposed rule: if the runs show no connection that fell without a fault and no dropped or deferred send, and that local test shows the slow page
+closed, back again and nobody else disturbed, both stay outside 1.0 as stated limits. If either shows more, the figures go to the maintainer first.
+
 ## 7. Findings from the local runs
 
 Where the "ran" marks of this document come from: GitHub facts from `gh api` reads of the repository's workflow runs,
