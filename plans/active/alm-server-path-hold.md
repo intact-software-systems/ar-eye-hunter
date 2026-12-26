@@ -120,6 +120,10 @@ separately; if the peer links then fall silent, the later ordered messages are l
 The series has no message with an `orderingKey`, so **until these rows are run, ordered messages across a hold are a gap**. (AR Eye
 Hunter's events and snapshots use the `edge` order, which the receiver sorts, and they do cross the hold in E1.)
 
+Later the same day that session found the loss was the simulation's own: its two paths had separate stores. In three real browser pages
+all 20 later messages arrived, in 12 of 12 runs (#1422). X6 and X7 still run, because a hold moves many ordered messages and brings them back. Both
+use real pages with the product's own stores.
+
 - The ordered `command` is 1 kB, names an `orderingKey` and no `seq`, and has the receipts and deadline of the load's own `command`.
 - Counted: ordered copies that never reached the application, that reached it out of order, that reached it twice, and messages
   told `expired` or `failed`. Rule 4 judges them, H against A, and every case is looked at.
