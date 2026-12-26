@@ -411,7 +411,7 @@ gone.
      a moving Town guest's (Derived). The page already has each of those snapshots from its own heartbeat's HTTP
      response (Measured). Pages with a short lease skip the 20 s rule that every other page follows.
    - Silencing them on the server would leave a sequence gap before the next real event, and save 0.02 KiB/s more.
-   - Accepted (RW19, PR 1401): on a slow machine play resumes 0.9 s later after a lost host (12.95 to 13.87 s, 12 and 14 matches,
+   - Accepted (RW19, PR 1401, merged 2026-12-26): on a slow machine play resumes 0.9 s later after a lost host (12.95 to 13.87 s, 12 and 14 matches,
      Measured); at full speed there is no measurable difference. The room lease used to reach the server aged by the client
      request before it, and now lasts its configured 11 s.
    - Acceptance: one client renewal per 20 s while the room renews each round; the idle 1 s room at or below 0.05 KiB/s
