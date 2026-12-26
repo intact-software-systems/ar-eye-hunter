@@ -649,7 +649,7 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: `ws`; a cluster.
   - Removed by: Nothing planned.
   - Source: [WS server README, "Capacity gates"](../packages/shared/services/ws-queue-box-server/README.md#capacity-gates) (#994, #1029); [runbook](rallar-alm-operations-runbook.md#capacity-counters).
-- **Blocker for 1.0; fix not started.** Hosted scale is not measured: no hosted run of the publication workload family exists yet, and the first hosted rung has not run, so this page states no capacity figure for a hosted deployment.
+- **Blocker for 1.0; fix not started.** Hosted scale is not measured: of the first hosted rung's 16 runs none has run on the final build. One earlier run of it, and one with 5 browsers, passed on 2026-12-26: two runs at one low load, so this page states no capacity figure for a hosted deployment.
   - Applies to: Every deployment.
   - Removed by: The first hosted rung, passed (1.0 criterion 5).
   - Source: [P1; 1.0 criterion 5]

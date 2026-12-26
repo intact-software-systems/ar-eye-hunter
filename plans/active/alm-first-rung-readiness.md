@@ -155,7 +155,7 @@ confidence).
 
 **Repeated on the build with D1372, D1373, D1388 and D1390, 2026-12-26**, 18:59 to 20:24 UTC (another session's runs, read here): `main`
 769e82af5 with #1441 and #1440 merged in locally. #1441 is on `main` with the same code; #1440 (D1389, how often a page reads one RTC value)
-is not yet, so this is `main` plus that change. One machine, PostgreSQL, 15 pages, one of three API processes stopped for 30 s.
+was not yet, so this is `main` with that change. The hosted runs start after #1440 has merged. One machine, PostgreSQL, 15 pages, one of three API processes stopped for 30 s.
 
 | Runs                                | Passed | Arrived          | Slowest  | Longest away | Publisher on the stopped process |
 | ----------------------------------- | ------ | ---------------- | -------- | ------------ | -------------------------------- |
@@ -213,7 +213,7 @@ In this order:
 2. D1326 live; it is on `main` since 2026-12-25 (#1362, af78fa93e). Its local fault runs are done (section 4).
 3. D1352 live; it is on `main` since 2026-12-25 (#1381, 0999df569): the maintainer ruled the repair of D1230 in on 2026-12-25. Three other causes are repaired
    separately: a relay without a layout (D1354, on `main` since 2026-12-25, #1393), and a new connection that opens late (D1353, on `main` since 2026-12-25, #1384), which cost 3 of 67,200 deliveries in eight runs with D1352's first version. The sender's side of the latter is D1359: a page's own messages over a link that is still opening, ruled 2026-12-25 "Build it for 1.0", on `main` since 2026-12-26 (#1399, 590dd705a). With all four on `main` the local fault runs were repeated on 2026-12-26: 16 of 16 passed (section 4). Only the four runs that stop a replica wait for 2 and 3.
-4. The maintainer's go-ahead for the runs. Given on 2026-12-26 for one of the 16, manifest 26 once, and only after manifest 25 has passed; both passed that day. The rest is asked later, as 16 runs on the final build, that one included (the plan, section 10).
+4. The maintainer's go-ahead for the runs. Given on 2026-12-26 for one of the 16, manifest 26 once, and only after manifest 25 has passed; both passed that day. The rest, as 16 runs on the final build, that one included: given the same day, "Start the 16 runs when ready", relayed by the coordinating session. It does not cover manifests 07 and 09.
 
 `GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it
 for each replica.
