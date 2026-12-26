@@ -114,6 +114,11 @@ describe and decide nothing. X6 and X7 are described below the table.
 | X6 | C4, and the weak publisher also sends one ordered `command` a second                                                               | 3       | A, H |
 | X7 | X6 without the free time, and from 30 s of the bad time all its peer links are silent while its server path works                  | 3       | A, H |
 
+**Fixed before the counted extra rows, 2026-12-26,** from one run on the good network: the uplink of X2 is 61.5 kB/s, 1.5 times what its messages cost for
+one neighbour. X4 is run as three ways, today, only `live` and only `command` over the server, and counts the rows during the 90 s. In X3 the copies to the
+player that vanished are left out. One trial of each row and way was run to prove the instruments and is not counted. In X2 the 30 messages
+a second pass the limit of 20 a second on the peer links as well, so today's way sends much of the load over the server too.
+
 **X6 and X7, written on 2026-12-26 while the series ran and before either was run.** Another session found, in a simulation of
 main, that an ordered message which finds no peer route and goes to the server can leave the two paths numbering the track
 separately; if the peer links then fall silent, the later ordered messages are lost. A hold hands messages over in the same way.
