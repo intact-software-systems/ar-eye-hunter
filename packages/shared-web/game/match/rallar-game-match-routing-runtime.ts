@@ -53,7 +53,7 @@ export class RallarGameMatchRoutingRuntime<TInput, TIntent, TSnapshot, TEvent, T
         options: RallarGameMatchEgressRuntime.EnvelopeOptions
     ): RallarGameEnvelope<T> {
         const room = this.input.readRoomTarget();
-        const roomRef = room.roomRef;
+        const roomRef = room.roomRef && (globalThis as any).__sendLess?.ref ? { applicationId: room.roomRef.applicationId, workspaceId: room.roomRef.workspaceId, groupId: room.roomRef.groupId } : room.roomRef;
         if (!roomRef || (options.roomId !== undefined && options.roomId !== roomRef.groupId)) {
             throw new Error('Cannot create Rallar Game envelope without the exact scoped room.');
         }
