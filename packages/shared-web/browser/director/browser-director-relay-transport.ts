@@ -1,4 +1,5 @@
 import type {
+    RallarDirectorIntentLifetime,
     RallarDirectorOutputOptions,
     RallarDirectorRelayClaim,
     RallarDirectorRelayEnvelope,
@@ -50,8 +51,8 @@ export namespace BrowserDirectorRelayTransport {
     }
 
     export interface SendCommandInput<T> extends EnvelopeInput<T> {
-        /** The resource an intent claims; undefined for a shared intent and every sync request. */
-        readonly claim: RallarDirectorRelayClaim | undefined;
+        /** An intent's own lifetime or its claim; undefined for every other intent and every sync request. */
+        readonly lifetime: RallarDirectorIntentLifetime | RallarDirectorRelayClaim | undefined;
     }
 
     /** An output or a snapshot: one message to the room, over RTC or, when RTC has no ready lane, over WS. */
@@ -93,11 +94,9 @@ export class BrowserDirectorRelayTransport {
                 .send(createEnvelope(input), {
                     ack: 'group-leader',
                     strategy: 'rtc-with-ws-fallback',
-                    ...(input.claim === undefined
-                        ? {}
-                        : { ownership: 'exclusive', resourceId: input.claim.resourceId, ttlMs: input.claim.ttlMs })
+                    ...toIntentDelivery(input.lifetime)
                 });
-            return await readDirectorReceipt(receipt, toDirectorReceiptWaitMs(input.claim));
+            return await readDirectorReceipt(receipt, toDirectorReceiptWaitMs(input.lifetime));
         }
         catch (error) {
             if (!isRallarValidationError(error)) {
@@ -211,10 +210,22 @@ async function readRoomSendAdmission(
         : { status: 'failed', reason: lifecycle.evidence.reason };
 }
 
-/** A claiming intent lives no longer than its claim, so its confirmation is awaited no longer either. */
-function toDirectorReceiptWaitMs(claim: RallarDirectorRelayClaim | undefined): number {
+/** A claiming intent is exclusive on its resource (D176); one with a lifetime alone stays shared (D1391). */
+function toIntentDelivery(lifetime: RallarDirectorIntentLifetime | RallarDirectorRelayClaim | undefined) {
+    if (lifetime === undefined) {
+        return {};
+    }
+    return lifetime.resourceId === undefined
+        ? { ttlMs: lifetime.ttlMs }
+        : { ownership: 'exclusive' as const, resourceId: lifetime.resourceId, ttlMs: lifetime.ttlMs };
+}
+
+/** An intent's confirmation is awaited no longer than the intent lives. */
+function toDirectorReceiptWaitMs(
+    lifetime: RallarDirectorIntentLifetime | RallarDirectorRelayClaim | undefined
+): number {
     const commandTtlMs = AL_CHANNEL_SEND_DEFAULTS.command.ttlMs;
-    return claim === undefined ? commandTtlMs : Math.min(claim.ttlMs, commandTtlMs);
+    return lifetime === undefined ? commandTtlMs : Math.min(lifetime.ttlMs, commandTtlMs);
 }
 
 /**

@@ -45,7 +45,7 @@ const commandInput = {
     topicId: 'room.director',
     typeId: 'room.director.intent.v1',
     payload: { revision: 7 },
-    claim: undefined
+    lifetime: undefined
 };
 
 describe('director heartbeat admission', () => {
@@ -240,7 +240,7 @@ describe('director command', () => {
             { room: toRoomOperation(room), rtcSend: rejectCarrierSend }
         );
 
-        const sending = transport.sendCommand({ ...commandInput, claim: { resourceId: 'pickup-1', ttlMs: 4_000 } });
+        const sending = transport.sendCommand({ ...commandInput, lifetime: { resourceId: 'pickup-1', ttlMs: 4_000 } });
         await vi.waitFor(() => expect(sentEnvelopes).toHaveLength(1));
         recordDirectorReceipt(command);
 
@@ -255,6 +255,27 @@ describe('director command', () => {
                 ttlMs: 4_000
             }
         );
+    });
+
+    it('sends an intent whose lifetime names no resource as a shared command that claims nothing', async () => {
+        const command = createMessageDelivery('ws', { kind: 'admitted', durable: false, queuedAttempts: 1 }, 'group-leader');
+        const sentOptions: unknown[] = [];
+        const room = createRoomChannel(async (_envelope, options) => {
+            sentOptions.push(options);
+            return command.handle;
+        });
+        const transport = createTransport(
+            createMessageDelivery('rtc', undefined),
+            rejectCarrierSend,
+            { room: toRoomOperation(room), rtcSend: rejectCarrierSend }
+        );
+
+        const sending = transport.sendCommand({ ...commandInput, lifetime: { resourceId: undefined, ttlMs: 1_500 } });
+        await vi.waitFor(() => expect(sentOptions).toHaveLength(1));
+        recordDirectorReceipt(command);
+        await sending;
+
+        expect(sentOptions).toEqual([{ ack: 'group-leader', strategy: 'rtc-with-ws-fallback', ttlMs: 1_500 }]);
     });
 
     it('reports an intent whose resource another session holds as held-by-other, with its receipt and reason', async () => {
@@ -274,7 +295,7 @@ describe('director command', () => {
             { room: toRoomOperation(createRoomChannel(async () => command.handle)), rtcSend: rejectCarrierSend }
         );
 
-        expect(await transport.sendCommand({ ...commandInput, claim: { resourceId: 'pickup-1', ttlMs: 4_000 } })).toEqual({
+        expect(await transport.sendCommand({ ...commandInput, lifetime: { resourceId: 'pickup-1', ttlMs: 4_000 } })).toEqual({
             status: 'held-by-other',
             receipt: command.handle,
             reason: 'The server relay refused the message: held-by-other.'
@@ -383,7 +404,7 @@ describe('director command', () => {
         );
         let settled = false;
 
-        const sending = transport.sendCommand({ ...commandInput, claim: { resourceId: 'pickup-1', ttlMs: 4_000 } })
+        const sending = transport.sendCommand({ ...commandInput, lifetime: { resourceId: 'pickup-1', ttlMs: 4_000 } })
             .then((result) => {
                 settled = true;
                 return result;
