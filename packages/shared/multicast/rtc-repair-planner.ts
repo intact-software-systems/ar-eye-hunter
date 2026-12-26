@@ -80,8 +80,9 @@ export class RtcRepairPlanner {
     }
 
     /**
-     * The closed children of the accepted layout that have no copy, as one that a newer layout gave this session: a
-     * `hop` or `subtree` retry sends them nothing, and the message is not confirmed without them.
+     * The closed children of the accepted layout that the retry's plan leaves out, as one that a newer layout gave this
+     * session: a `hop` or `subtree` retry sends them nothing, and the message is not confirmed without them. Under `hop`
+     * one that a layout took away and a newer one gave back can hold an earlier copy.
      */
     private readClosedUnsentChildPeerIds(
         { msg, request, unsentChildPeerIds }: RtcRepairPlanner.Repair,

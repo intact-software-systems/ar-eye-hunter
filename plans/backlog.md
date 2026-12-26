@@ -331,6 +331,11 @@ and it has no status list.
   got the message; `main` before D1359 reached it only because another loss forced a later retry, and with every other
   link open from the start in 0 of 8 repeats. A trial of one line reached it in 8 of 8. It stays out for 1.0: it changes
   what every such retry waits for, and it was tried on this one history only.
+- After a reload a stored RTC room send that has no route yet, because the page has no layout for a moment, is tried
+  again every 50 ms until it has one (D1359; found by simulation, on `main` too and there more often). It could wait
+  for the layout instead.
+- A `local-checkpoint` RTC room send whose plan has no neighbour at all is held and never taken up again: it reaches
+  nobody and ends without telling the sender (simulated, on `main` too). A `local-outbox` one is planned again.
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once

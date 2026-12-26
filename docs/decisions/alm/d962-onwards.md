@@ -15521,7 +15521,15 @@ Card G, a dead tab's message, asked on its own after the six:
     a page reads whom a `local-checkpoint` or `local-outbox` message still waits for from its stored receipt and sends.
     For `hop` a copy that left 50 ms or more after its planning counts as one that waited, so this also holds for a link
     that closed just after the planning. A copy that a busy page sent that late over an open link is judged the same way,
-    which only makes the end stricter: the same copies leave, but the message is not confirmed without that neighbour;
+    which only makes the end stricter: the same copies leave, but the message is not confirmed without that neighbour.
+    A stored receipted message that waits when the page reloads can still be lost at that neighbour, and then ends
+    `receipt-exhausted`: the reloaded page gets another neighbour whose link opens late, or it has no layout for a moment,
+    the receipt's deadline falls into that gap and counts as a try, and the receipt then no longer waits. If the link
+    opened about 2 s after the reload the message was delivered and confirmed. Browser, `hop`, an old or another link open,
+    links 11 s late, reload about 1.6 s after sending, one run each: here (020ad786f) 9 messages waited, none arrived after
+    the reload and none was confirmed; on `main` (5c87bf5fb) none of 6 waited, 4 were `failed` at once and 2 confirmed
+    falsely, so the closed neighbour got none on either side. That `main` also loses a stored waiting message after a
+    reload is shown by simulation only (56 cases per side, same arrivals; 2f79a9f5a against 19f660b28);
   - once every other neighbour has confirmed, a `hop` or `subtree` retry sends nothing again. The late neighbour then gets
     one copy, and if that copy or its answer is lost, the message ends `receipt-exhausted`. While another neighbour still
     owes its answer, or a new layout added one, a retry may repeat copies;
@@ -15566,6 +15574,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - a `receiver` message in a stream that promises no order can reach fewer pages than on `main` when the layout changes
     while it waits: 3 messages, 4 deliveries, in 500 simulated histories with very slow links. The opposite happens too,
     and the sender is told;
+  - a `hop` or `subtree` receipt can be stricter than needed, also when a layout gives the page a neighbour and a later one
+    takes it away again: simulated, 43 messages that every page had stayed unconfirmed here, and `main` confirmed them;
   - what `main` delivered by accident: a `hop` or `subtree` message could reach a page behind one that had left or moved,
     because a retry forced by another gap went over the new layout; it no longer does (simulated).
 - Why `hop` needed its own rule: its retry replaces the neighbours it expects by those it sends to. It would have
