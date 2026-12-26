@@ -2,16 +2,19 @@ import {
     validateAuthoritativeActiveGroupSession,
     validateAuthoritativeGroupEvent
 } from './authoritative-state-validation.ts';
-import { decodeAuthoritativeGroup, decodeAuthoritativeGroupMember } from './authoritative-state/group-fields.ts';
 import {
     causalRevision,
+    decodeAuthoritativeGroup,
+    decodeAuthoritativeGroupMember,
+    sameGroupRef
+} from './authoritative-state/group-fields.ts';
+import {
     decodeArray,
     decodeRecord,
     decodeStringArray,
     exact,
     fail,
     nonNegativeInteger,
-    sameGroupRef,
     type WireObject,
     type WireValue
 } from './authoritative-state/wire-fields.ts';

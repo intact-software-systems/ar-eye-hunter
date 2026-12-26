@@ -1,9 +1,20 @@
+import {
+    describe,
+    expect,
+    it
+} from 'vitest';
+
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
-import { describe, expect, it } from 'vitest';
+
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
 describe('authoritative group causal invariants', () => {
-    it('requires group snapshotVersion to equal causal groupRevision', () => {
+    it.each(
+        [
+            ['snapshotVersion', /snapshotVersion.*causalRevision\.groupRevision/u],
+            ['presenceVersion', /presenceVersion.*causalRevision\.presenceRevision/u]
+        ] as const
+    )('identifies a mismatched group %s and its causal revision', (field, diagnostic) => {
         const snapshot = createGroupSnapshotFixture({
             applicationId: 'app-1',
             workspaceId: 'workspace-1',
@@ -15,8 +26,8 @@ describe('authoritative group causal invariants', () => {
         expect(() =>
             validateAuthoritativeGroupSnapshot({
                 ...snapshot,
-                group: { ...snapshot.group, snapshotVersion: 2 }
+                group: { ...snapshot.group, [field]: snapshot.group[field] + 1 }
             })
-        ).toThrow(/snapshotVersion.*causalRevision/u);
+        ).toThrow(diagnostic);
     });
 });
