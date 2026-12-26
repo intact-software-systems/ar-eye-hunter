@@ -153,6 +153,14 @@ around the stop. None was confirmed falsely, and none failed though every page h
 receipt went over RTC and none over the WebSocket fallback; and four runs bound the share of runs with a false receipt only at 53 % (95 %
 confidence).
 
+**While players join and leave, the same day** (the coordinating session's runs, read here; no rung run does this): 15 pages in a tree, one
+update a second, somebody joining or leaving every 2.5 s, no receipts. About 2.6 to 3.2 % of the updates missed a page, on `main` before and
+after #1393, #1399 and #1404 (042afdeac and 590dd705a); single runs 1.6 to 4.9 %. In the deciding round, old and new in turn over ten fresh
+seeds, the new build missed 0.34 points less (95 % interval 1.06 less to 0.39 more, p 0.34). So no worsening is shown, and one above about 0.4
+points is unlikely; the two are not shown to be equal either, as such a round finds a difference of 1.0 point in 8 of 10 cases. An earlier
+comparison, not in turn, had the new build 0.44 points worse (p 0.031), which did not repeat. What moves the share most is whether a closed
+tab was one that passes updates on.
+
 Only a hosted run proves: SSH as the deploy user and a cancelled job, Caddy's switch of live sockets, reconnects and
 relayed pairs over the internet, and real players on the stopped replica.
 
