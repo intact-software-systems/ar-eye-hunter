@@ -436,7 +436,7 @@ describe('a frame that reaches a page between two room layouts', () => {
     });
 
     it('keeps the order of its ordered lane, with the frames that arrive after the layout behind those that waited', async () => {
-        const frames = await createRelayedFrames('b', [1, 2, 3, 4].map(createOrderedFrame));
+        const frames = await createRelayedFrames('b', [1, 2, 3, 4].map((seq) => createOrderedFrame(seq)));
         const page = await openPageThatMissedTheReplacement();
 
         frames.slice(0, 3).forEach((frame) => page.startReceive(frame, 'b'));

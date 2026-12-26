@@ -17644,14 +17644,19 @@ Card G, a dead tab's message, asked on its own after the six:
   - one message a task with repeats dropped: the queue stood for 51 s, up to 13.9 s late;
   - all at once with repeats dropped: 6.1 and 1.1 s of queue, with standstills up to 0.7 s.
 - Checked, not repaired: when the room names yet another layout while an author's own messages are let in again, a page
-  can show ordered messages and never pass them on. In a test with 48 messages and 48 runs each: 28 runs and 251 messages
-  on `main`, 17 runs and 224 messages here. The queued forward finds no layout; the queue does not cause it.
-  `plans/backlog.md` holds it.
-- Weak point: eight messages of one stream keep their order only because the browser ends WebCrypto calls in the order
-  they were made. Counted in Chromium (0 of 7,800 out of order), not in Firefox or Safari. Messages that arrive close
-  together have always depended on it.
-- Code and tests: `packages/shared-web/browser/state-read/rtc-room-frame-waits.ts`; `rtc-room-frame-waits.test.ts` and
-  `rtc-frame-between-layouts.test.ts` in `packages/tests/shared-web/state-read/`. The page fixture
+  can show ordered messages and never pass them on, a limit D1354 states. In a test with 48 messages at once, two rounds
+  of 48 runs each: 28 runs and 251 messages, then 5 runs and 176 on `main`; 17 runs and 224 messages, then 2 runs and 47
+  here. In the second round every such message was admitted and then judged a duplicate, so its queued forward found no
+  layout. Without the second change none was lost. The queue does not cause it.
+- Weak point: messages of one stream that are let in together keep their order only when the browser ends WebCrypto calls
+  in the order they were made. Counted in Chromium (0 of 7,800 out of order), not in Firefox or Safari. With the check of
+  the first of two messages forced to end last, `main` and this change do the same: an ordered stream reaches the app in
+  order, nothing is lost and no receipt leaves before the app has the message; a latest-wins track skips the older
+  value; messages without an order arrive swapped. An ordered stream the page first hears in its middle waits about 7 to
+  11 s for the numbers before it, and then both messages arrive.
+- Code and tests: `packages/shared-web/browser/state-read/rtc-room-frame-waits.ts`; `rtc-room-frame-waits.test.ts`,
+  `rtc-frame-between-layouts.test.ts` and `rtc-frame-checks-out-of-order.test.ts` in
+  `packages/tests/shared-web/state-read/`. The page fixture
   (`connected-rtc-page-fixture.ts`) ends WebCrypto calls in the order they were made, as Chromium does (0 of 7,800 out of
   order; Node 2,330 of 7,800).
 - Database writes outside AppInbox: none.

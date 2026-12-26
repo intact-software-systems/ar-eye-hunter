@@ -1880,9 +1880,6 @@ and it has no status list.
   1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
   by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355, D1373). A log line that
   names the bound that was reached belongs with it.
-- A page can show an author's ordered messages and never pass them on, when the room names yet another layout while these
-  messages are let in again after a wait. The forward that was queued for them finds no layout, ends without a send and
-  is not tried again (D1373: 251 of 2,304 messages in a test that forces it, on `main`; not seen in a match).
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
   them changes the stored record and the published list of causes.

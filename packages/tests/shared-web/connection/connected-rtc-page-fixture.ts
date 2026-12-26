@@ -90,8 +90,12 @@ export interface ConnectedRtcPage {
     receiveLayout(topology: RallarOverlayTopologySnapshot): Promise<void>;
     /** Every message written to the native data channel to `peerId`. */
     readSent(peerId: string): readonly ALMessage[];
+    /** Every message the page had written to its data channels when its app was handed `message`. */
+    readSentBeforeDelivery(message: ALMessage): readonly ALMessage[];
     /** The reason of every admission outcome of `message`, in order. */
     readAdmissionReasons(message: ALMessage): readonly string[];
+    /** Has the page's WebCrypto end the checks of `message` last, after those it began later, until the returned call. */
+    holdBackProof(message: ALMessage): () => void;
     /** How often the page read the room by HTTP since it connected. */
     readRoomReadCount(): number;
 }
@@ -115,18 +119,25 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
     vi.spyOn(stateSnapshots, 'refreshStateSnapshots').mockImplementation(async () => ({ clients: [], groups: [server.state.snapshot] }));
 
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
-    const connected = await initialiseMiddleware(session, 'rtc', createConnectOptions(input, (event) => diagnostics.push(event)));
+    const heldBackProofs: HeldBackProofs = new Map();
+    const connected = await initialiseMiddleware(
+        session,
+        'rtc',
+        createConnectOptions(input, createPageSubtle(ROOM_PUBLICATION_CRYPTO.subtle, heldBackProofs), (event) => diagnostics.push(event))
+    );
     onTestFinished(async () => {
         await closeBrowserTransportResources({ ...connected.middleware, serverClock: connected.serverClock });
     });
 
+    const channels = new Map<string, SimulatedNativeRtcDataChannel>();
     const delivered: ALMessage[] = [];
+    const sentBeforeDelivery = new Map<string, SimulatedNativeRtcDataChannel['sent']>();
     connected.middleware.rtcRxStreamer.onInboxMessageDo(input.typeId, {
         onMessage: async (message) => {
             delivered.push(message);
+            sentBeforeDelivery.set(message.id.msgId, [...channels.values()].flatMap(({ sent }) => sent));
         }
     });
-    const channels = new Map<string, SimulatedNativeRtcDataChannel>();
     const openPeer = async (peerId: string): Promise<void> => {
         channels.set(peerId, await openPeerChannel(connected, nativeRuntime, peerId));
     };
@@ -148,8 +159,14 @@ export async function openConnectedRtcPage(input: ConnectedRtcPageInput): Promis
         receiveRoom: async (snapshot) => await receiveFromServer(toRoomSnapshotMessages(snapshot)),
         receiveLayout: async (topology) => await receiveFromServer(toLayoutHydration(topology, input.sessionId)),
         readSent: (peerId) => channels.get(peerId)!.sent.flatMap(toSentMessage),
+        readSentBeforeDelivery: (message) => sentBeforeDelivery.get(message.id.msgId)!.flatMap(toSentMessage),
         readAdmissionReasons: (message) =>
             diagnostics.flatMap((event) => event.kind === 'admission-outcome' && event.msgId === message.id.msgId ? [event.reason] : []),
+        holdBackProof: (message) => {
+            const { promise, resolve } = Promise.withResolvers<void>();
+            heldBackProofs.set(message.id.msgId, promise);
+            return resolve;
+        },
         readRoomReadCount: () => roomReads.length - connectReadCount
     };
 }
@@ -166,13 +183,13 @@ function createPageSession(sessionId: string): AuthSession {
 
 function createConnectOptions(
     input: ConnectedRtcPageInput,
+    subtle: SubtleCrypto,
     inboundDiagnostics: (event: ALInboundRuntimeDiagnosticsEvent) => void
 ): BrowserConnectOptions {
     const scope = {
         applicationId: input.room.snapshot.group.applicationId,
         workspaceId: input.room.snapshot.group.workspaceId
     };
-    const subtle = createInOrderSubtle(ROOM_PUBLICATION_CRYPTO.subtle);
     return {
         scope,
         readIceCandidates: async () => ({ iceServers: [], expiresAtEpochMs: Date.now() + 600_000 }),
@@ -205,18 +222,26 @@ function createConnectOptions(
     };
 }
 
+/** By message id, what the end of that message's proof digest waits for. */
+type HeldBackProofs = Map<string, Promise<void>>;
+
 /**
- * WebCrypto whose calls end in the order they were made, as in Chromium. Node runs them on several threads, which end in
- * any order and would let one of a sender's messages pass another.
+ * WebCrypto whose calls end in the order they were made, as in Chromium, but for the digests `heldBack` names. Node runs
+ * them on several threads, which end in any order and would let one of a sender's messages pass another.
  */
-function createInOrderSubtle(subtle: SubtleCrypto): SubtleCrypto {
+function createPageSubtle(subtle: SubtleCrypto, heldBack: HeldBackProofs): SubtleCrypto {
     let last: Promise<void> = Promise.resolve();
     return new Proxy(subtle, {
         // Each property is an operation that returns a promise; `digest` stands for the type of them all.
-        get: (target, name): SubtleCrypto['digest'] => (...input) => {
+        get: (target, name): SubtleCrypto['digest'] => async (...input) => {
             const operation: SubtleCrypto['digest'] = Reflect.get(target, name, target);
-            const result = last.then(async () => await operation.apply(target, input));
-            last = result.then(() => {}, () => {});
+            const inOrder = last.then(async () => await operation.apply(target, input));
+            last = inOrder.then(() => {}, () => {});
+            const result = await inOrder;
+            if (name === 'digest') {
+                const digested = new TextDecoder().decode(input[1]);
+                await [...heldBack].find(([msgId]) => digested.includes(msgId))?.[1];
+            }
             return result;
         }
     });
