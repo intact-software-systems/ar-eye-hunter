@@ -1,0 +1,325 @@
+# Rallar Wire decisions
+
+Rallar Wire is the platform's promise about what its products cost in bytes: the wire rules, the
+meter and the two budgets.
+
+| Id            | Decision                                                                 | Status   |
+| ------------- | ------------------------------------------------------------------------ | -------- |
+| [RW1](#rw1)   | Two budgets: bytes on the wire and bytes before compression              | In force |
+| [RW2](#rw2)   | Rallar is the subject; application protocols are outside                 | In force |
+| [RW3](#rw3)   | The wire meter and the budgets are black-box capabilities                | In force |
+| [RW4](#rw4)   | The ALM envelope changes as planned work, with no migration              | In force |
+| [RW5](#rw5)   | The Grumpy Town budget is what the platform alone reaches                | In force |
+| [RW6](#rw6)   | A byte-counting proxy measures compressed bytes                          | In force |
+| [RW7](#rw7)   | The envelope version lands after ALM 1.0                                 | In force |
+| [RW8](#rw8)   | The `audit.createdBy` check goes with `audit`, with no replacement       | In force |
+| [RW9](#rw9)   | Envelope and payload budgets confirmed; traffic budgets provisional      | In force |
+| [RW10](#rw10) | One compression context per connection, Bun's `dedicated` mode           | In force |
+| [RW11](#rw11) | Director liveness derives from the session lease                         | In force |
+| [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                                | In force |
+| [RW13](#rw13) | The game-free workload is a new two-member room recipe                   | In force |
+| [RW14](#rw14) | API-v1 also keeps a context for what clients send                        | In force |
+| [RW15](#rw15) | A WebSocket message over 1 MiB closes its connection                     | In force |
+| [RW16](#rw16) | What compressed frame sizes can reveal is accepted                       | In force |
+| [RW17](#rw17) | Ten messages over 128 KiB in 10 seconds close the connection             | In force |
+| [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread             | In force |
+| [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines | In force |
+
+### RW1
+
+- Date: 2026-12-01
+- Status: In force
+- Question: What does Rallar budget when it limits what a product sends?
+- Options: not recorded
+- Decision: Two budgets. One for bytes on the wire (player data usage, server egress) and one for bytes before
+  compression (parse time, memory and battery on phones). Each budget is stated twice.
+- Reason, as the plan states it: Compression must not hide waste.
+- Code and tests: `plans/active/rallar-wire.md`
+- Source: `plans/active/rallar-wire.md`, "Product decision"
+
+### RW2
+
+- Date: 2026-12-01
+- Status: In force
+- Question: Whose traffic does Rallar Wire govern?
+- Options: not recorded
+- Decision: Rallar is the subject. Grumpy Town is the example workload that shows the effect, and other apps in the
+  repository serve as further examples when one is needed. Application protocols, such as Grumpy Town's checkpoint
+  format, are outside.
+- Reason not recorded
+- Code and tests: `plans/active/rallar-wire.md`
+- Source: `plans/active/rallar-wire.md`, "Product decision"
+
+### RW3
+
+- Date: 2026-12-01
+- Status: In force
+- Question: Who owns the wire meter and the budgets?
+- Options: not recorded
+- Decision: The Rallar black box is in the loop. The meter and the budgets are black-box capabilities.
+- Reason, as the plan states it: So a recipe run reports wire cost the same way it reports delivery.
+- Code and tests: `plans/active/rallar-wire.md`
+- Source: `plans/active/rallar-wire.md`, "Product decision"
+
+### RW4
+
+- Date: 2026-12-01
+- Status: In force
+- Question: How does the ALM envelope change for Rallar Wire?
+- Options: not recorded
+- Decision: The ALM envelope changes as planned work. No migration code is written and no app needs a migration.
+  The repository stays consistent: every producer, decoder, test, recipe and document moves to the new envelope in
+  the same change.
+- Reason not recorded
+- Code and tests: `plans/active/rallar-wire.md`, `docs/rallar-alm-upgrade-rule.md`
+- Source: `plans/active/rallar-wire.md`, "Product decision"
+
+### RW5
+
+- Date: 2026-12-23
+- Status: In force
+- Other entries: confirms RW2
+- Question: "Whether the Grumpy Town guest budget before compression moves to what the platform alone can reach, or
+  Grumpy Town's move to value channels comes into this plan as the example's own change."
+- Options: the two the question names. The session recommended the first: "Keep the app out of scope and move the
+  budget to what the platform alone reaches".
+- Decision: "record all four recommendations as rulings in the plan". The guest budget before compression is what
+  the platform alone reaches with the app unchanged, set from the meter's figure for the platform's own encoding
+  levels. Grumpy Town's move to value channels is a line in `plans/backlog.md`.
+- Reason, as the recommendation gives it: The ruling of 2026-12-01 (RW2) made Rallar the subject and put application
+  protocols outside; a budget the platform cannot meet without an app change reverses that. Grumpy Town stringifies
+  its snapshot and then its frame before the platform adds two levels of its own.
+- Code and tests: `plans/active/rallar-wire.md`, `plans/backlog.md`,
+  `apps/grumpy-town/src/match/agreement/match-snapshot.ts`,
+  `apps/grumpy-town/src/match/realtime/town-match-transport.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW6
+
+- Date: 2026-12-23
+- Status: In force
+- Question: "How the meter measures compressed bytes on the wire: a proxy, server socket counters, or a Derived
+  figure only."
+- Options: the three the question names. The session recommended: "A byte-counting proxy in the black-box run, with
+  the Derived deflate figure kept beside it".
+- Decision: "record all four recommendations as rulings in the plan". A byte-counting pass-through proxy between
+  agent and API gives the measured figure per connection. Deflating the recorded frames is kept beside it as a
+  derived cross-check and is the only per-topic figure on the wire. On-the-wire budgets are per receiver, so they
+  rest on the proxy.
+- Reason, as the recommendation gives it: A browser's WebSocket API and Playwright's frame events report a payload
+  after decompression, and the server's counter measures the text before it. A proxy counts real bytes without
+  touching either end and works the same for browser and headless agents. No server counter of compressed bytes was
+  found, and one would depend on Bun internals.
+- Code and tests: `plans/active/rallar-wire.md`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW7
+
+- Date: 2026-12-23
+- Status: In force
+- Question: "Whether the envelope version lands before or after ALM 1.0 and the hosted upgrade rehearsal."
+- Options: before, or after. The session recommended: "After ALM 1.0 and the hosted rehearsal row".
+- Decision: "record all four recommendations as rulings in the plan". The envelope version of RW4 lands after the
+  last ALM 1.0 exit criterion and the hosted row of the upgrade rehearsal (D1133). The meter, compression, the
+  duplicate snapshot page, silent liveness and room deltas do not wait for it; a payload shape any of them changes
+  follows the upgrade rule.
+- Reason, as the recommendation gives it: About 250 files build or parse `payload.resource` as a string, and a
+  change that wide makes each open 1.0 exit criterion harder to close. Rewriting the captured frames shows
+  compression takes the Grumpy Town guest from about 60 KiB/s to about 4.7 KiB/s on the wire without the envelope,
+  which adds a further drop to about 2.9 KiB/s.
+- Code and tests: `plans/active/rallar-wire.md`, `docs/rallar-alm-upgrade-rule.md`,
+  `packages/shared/al-contracts/al-contract.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW8
+
+- Date: 2026-12-23
+- Status: In force
+- Question: "What replaces the `audit.createdBy` check once `audit` leaves the envelope."
+- Options: not put as options. The session recommended: "Drop it with no replacement, after one confirmation".
+- Decision: "record all four recommendations as rulings in the plan". The comparison of `audit.createdBy` with
+  `id.senderId` goes with `audit` and nothing replaces it. The condition: the envelope change first confirms that no
+  producer relies on the two differing. If one does, that intent gets an explicit field and the maintainer is asked
+  again.
+- Reason, as the recommendation gives it: The publication proof classes `audit` as `excluded`, so the field is
+  unsigned and the comparison proves nothing a signer attests. Both readers go on to check topic, type, expiry,
+  targets and revisions.
+- Code and tests: `packages/shared/api/state-snapshot-page.ts`,
+  `packages/shared-web/browser/state-cache/is-rtc-topology-current-state-message.ts`,
+  `packages/shared/al-contracts/publication-proof/al-publication-proof.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW9
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "The budget numbers above, after slice 1 reruns the workloads."
+- Options: not put as options. The session recommended: "Confirm the envelope and payload rows now; leave the traffic rows provisional until slice 1".
+- Decision: "Record all five". The envelope around a small room message (≤ 300 B) and a payload of N bytes of JSON (≤ N + envelope), both before compression, are confirmed. Each traffic budget is set from the meter's figures, and none fails a run before then.
+- Reason, as the recommendation gives it: The first two are design targets that new measurements do not change. The traffic rows depend on the workload.
+- Code and tests: `plans/active/rallar-wire.md`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW10
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "Whether compression keeps a shared context per connection (best ratio, more memory per socket) or resets per message."
+- Options: the two the question names. The session recommended: "One context per connection, using Bun's `dedicated` mode, with reset per message as the per-deployment fallback".
+- Decision: "Record all five". API-v1 keeps one compression context per connection with Bun's `dedicated` compressor. Reset per message (Bun's `shared` compressor) is the per-deployment fallback. The medium-scale run confirms CPU and memory before `dedicated` becomes the default.
+- Reason, as the recommendation gives it: With synthetic frames on Bun 1.4.5, one run per mode, `dedicated` left 8% of the bytes at about 236 KiB per connection, and `shared` left 25% at about 7 KiB. At 25% the Grumpy Town guest would land near 15 KiB/s and miss the 6 KiB/s target.
+- Code and tests: `plans/active/rallar-wire.md`, `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW11
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "Whether director liveness may be derived from the session lease alone, or the director needs its own published lease."
+- Options: the two the question names. The session recommended: "Derive it from the session lease; keep a loss anchor on the server only".
+- Decision: "Record all five". Members derive director liveness from the director's session lease. The copy in group metadata is no longer published. The server keeps the director's last lease end, unpublished, to date a loss.
+- Reason, as the recommendation gives it: The liveness check already requires the director's session lease to be live, so the metadata copy is redundant for members, who learn renewed leases from their own heartbeat's HTTP response. A loss never starts after the lease the director last held, so the server still needs that value.
+- Code and tests: `packages/shared/api/group-director.ts`, `packages/shared/api/room-directors/room-director-succession-presence.ts`, `packages/shared-web/browser/director/room-director-operations.ts`, `packages/shared-web/game/director/room-director-succession-runtime.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW12
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "Whether a recipient copy may omit `targets.groupRef` when the route already names the room."
+- Options: omit it, or keep it. The session recommended: "No, keep it".
+- Decision: "Record all five". A recipient copy keeps `targets.groupRef`.
+- Reason, as the recommendation gives it: The route's `contextId` holds only the `groupId`, and the same `groupId` can exist in several applications or workspaces. Recipients also check snapshot pages and topology messages against `groupRef`. It is about 100 B and repeats in every frame, so a per-connection context should compress most of it away.
+- Code and tests: `packages/shared/services/ws-queue-box-server/scope/to-ws-queue-box-server-recipient-copy.ts`, `packages/shared/api/state-snapshot-page.ts`, `packages/shared-web/browser/state-cache/is-rtc-topology-current-state-message.ts`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW13
+
+- Date: 2026-12-24
+- Status: In force
+- Question: "Which platform example with no game in it is the second standing workload."
+- Options: not put as options. The session recommended: "A new two-member idle room recipe, then the same room with small messages".
+- Decision: "Record all five". Two browser agents share a room with no director on the default 20 s heartbeat: idle first, then sending small room messages.
+- Reason, as the recommendation gives it: The idle part fills the idle budget at the default heartbeat, which was not measured, and the messages test the envelope budget. The existing room scoreboard test brings a director and a clock whose traffic would be counted too.
+- Code and tests: `plans/active/rallar-wire.md`
+- Source: [PR #1313](https://github.com/intact-software-systems/ar-eye-hunter/pull/1313); the maintainer's answer
+  in the session that reviewed the plan
+
+### RW14
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Should I build compression into API-v1 on a new draft, with context kept in both directions?"
+- Options: build it that way, or not. RW10 had settled only what the server sends; the session recommended keeping a
+  context for what clients send too.
+- Decision: "Build compression". API-v1 sets Bun's `compress` and `decompress` both to `dedicated`. The per-deployment
+  fallback of RW10 sets both to `shared`.
+- Reason, as the recommendation gives it: In the compression trial it took a host's upload from 9.5 to 2.1 KiB/s for
+  about 42 KiB more memory per connection.
+- Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`,
+  `apps/api-v1/test/runtime/web-socket-compression.test.ts`
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW15
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Should I lower the limit to 1 MiB in PR #1374?"
+- Options: lower the largest WebSocket message API-v1 accepts from Bun's default of 16 MiB to 1 MiB, or keep it. The
+  session recommended lowering it.
+- Decision: "Lower it to 1 MiB". API-v1 and both game servers set `maxPayloadLength` to 1,048,576 bytes, counted after
+  decompression, and close a connection past it. A frame from 128 KiB to 1 MiB is still dropped silently (D1030).
+- Reason, as the recommendation gives it: On Bun alone, one connection sending the largest compressed frames took the
+  server to 185 MB at 16 MiB and 58 MB at 1 MiB. The limit does not bound the CPU: at any limit about 1.5 to 2 MB/s of
+  upload can keep one process busy. Closing a connection that keeps sending refused frames is a possible follow-up.
+- Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`,
+  `apps/api-v1/test/runtime/web-socket-compression.test.ts`
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW16
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Do you want to accept the frame-size hints as they are?"
+- Options: accept that a compressed frame's size can hint at repeated content; send link setup (RTC signaling)
+  messages uncompressed, which protects only what the server sends; or use `shared`, which misses the 6 KiB/s target.
+  The session recommended accepting.
+- Decision: "Accept the hints". Compression keeps its context for every message, signaling included.
+- Reason, as the recommendation gives it: An attacker needs to see the encrypted frame sizes, a seat in the room and many
+  guesses. The secrets in reach are worth little: join code and invitation verifiers are part of the group state sent to
+  members, and an ICE password does not decrypt a link. From reading the code; the attack was not tried. It
+  needs another look if an access token or other long-lived secret is ever sent over the WebSocket.
+- Code and tests: `apps/api-v1/src/runtime/to-api-bun-serve-options.ts`
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW17
+
+- Date: 2026-12-25
+- Status: In force
+- Question: "Should I build it with my three picks?", on a client that keeps sending messages the server drops.
+- Options: which messages count (only those over 128 KiB, or every refused one); when to close (the tenth within 10
+  seconds, or the first); whether the client may reconnect at once (yes with a log line, or no for a minute). The
+  session recommended the first of each.
+- Decision: "Build with all three". The tenth message over 128 KiB within 10 seconds closes the connection with code
+  1009 and one warning in the log, and the client may reconnect at once.
+- Reason, as the recommendation gives it: Rallar Web never sends such a message, one mistake of another client does not
+  disconnect it, and blocking a login needs state shared between server processes. Measured with 5,000 small messages
+  that each unpack to 1 MiB: 20 to 22 ms of server CPU with the close, 3,724 and 3,795 ms without. It does not stop a
+  client that reconnects each time or opens many connections.
+- Found after the ruling: the options did not include the cost of messages of 128 KiB or less, which the close does not
+  count. 5,000 of exactly 128 KiB take 2.5 to 3.4 s of server CPU for 0.83 MB of upload, and the connection stays open.
+- Code and tests: `apps/api-v1/src/runtime/oversized-socket-messages.ts`,
+  `apps/api-v1/test/runtime/create-json-web-socket-events.test.ts`
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW18
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends D934, D1024
+- Question: "Should I build this read limit, for accounts and guests?", on messages of 128 KiB or less that the capacity
+  gate refuses only after they are parsed.
+- Options: limit how many bytes of refused messages a connection may have read; only check the size once, faster, which
+  leaves most of the cost; close a connection after many refusals, which can hit a busy honest client; or leave it. The
+  session recommended the first.
+- Decision: "Build the read limit". Besides what the gate admits, the server reads at most 1 MiB a second of refused
+  messages per connection, with a burst of 2 MiB. Past that a refused message is dropped unread, without an
+  `overloaded` reply. The connection stays open. It covers accounts and guests, and dropped messages count under an
+  existing refusal counter.
+- Reason, as the recommendation gives it: 5,000 messages of exactly 128 KiB cost 2.4 s of server CPU as text and 15.8 s
+  as small objects; a prototype took 0.4 s and 0.6 s. A client within the limits sees no difference. One that sends 2,500
+  acknowledgements a second got 19 `overloaded` replies instead of 50. The guest part had no prototype when this was ruled.
+- Past the limit, a refused frame gets no `overloaded` reply even if it would decode, which D934 and D1024 promised.
+- Effect: the limit takes its figures from `connection.frameBytes`, so raising that raises both. The guest part is built
+  and shares the accounts' gate. A client with 2,500 acknowledgements a second of their usual 1,070 bytes gets 24
+  replies in 10 seconds instead of 108.
+- Not covered: many connections at once, each within its limits; clock requests, which are answered before the gate.
+- Code and tests: `WsQueueBoxServerConnectionCapacity`, `WsQueueBoxServerSocketIngress`; pull request 1400
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW19
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Accept up to about 1 second longer to resume after a lost host on slow machines, and merge PR 1401 when
+  green?", on renewing the client session every 20 s instead of with every room renewal.
+- Options: accept the longer wait; keep the change on hold. Lowering Grumpy Town's room lease to 10.5 s and waiting for a
+  faster takeover were offered earlier. The session recommended accepting.
+- Decision: "Accept and merge 1401". It replaces the slice's condition that a lost host is noticed no later than today.
+- Reason, as the recommendation gives it: an idle page in a room renewed each second receives 0.35 KiB/s instead of
+  about 6.2 over its WebSocket before compression, and a moving guest 20% fewer compressed bytes per match frame. The cost
+  shows only after a lost host on a slow machine: play resumed after 13.87 s instead of 12.95 s (+0.92 ± 0.52 s, two
+  standard errors) at 1.7 of 4 cores, and +0.08 ± 0.50 s at full speed.
+- Cause of the wait: the room renewal used to wait for the client renewal, so the 11 s lease reached the server already
+  aged. It now lasts close to its configured time.
+- Code and tests: `packages/shared-web/browser/session/browser-session-heartbeat.ts`,
+  `packages/tests/shared-web/session/browser-session-heartbeat-recovery.test.ts`; pull request 1401
+- Source: the maintainer's answer in the session that ran the compression trial

@@ -5,14 +5,15 @@
 Rallar sends far more bytes than the information it carries. A guest in a two-player Grumpy Town
 round receives about 60 KiB/s from the Rallar server over its WebSocket. Rewriting the captured
 frames shows the same information fits in about 3 KiB/s. A room member who does nothing still
-receives about 10 KiB/s of presence and state bookkeeping.
+receives about 10 KiB/s of presence and state bookkeeping in that room, whose presence policy
+renews every second.
 
 **Rallar Wire** is the platform's promise about that cost: every Rallar product keeps the bytes it
 sends proportional to what changed, and the platform can show what each product costs on the wire.
 It is a contract across existing products, a meter, and two budgets. It is not a new transport and
 it adds no package of its own.
 
-The maintainer decided the following on 2026-12-01:
+The maintainer decided the following on 2026-12-01 (RW1 to RW4 in `docs/decisions/wire.md`):
 
 - **Two budgets.** One for bytes on the wire (player data usage, server egress) and one for bytes
   before compression (parse time, memory and battery on phones). Compression must not hide waste.
@@ -24,6 +25,43 @@ The maintainer decided the following on 2026-12-01:
 - **The ALM envelope changes as planned work.** No migration code is written and no app needs a
   migration. The repository stays consistent: every producer, decoder, test, recipe and document
   moves to the new envelope in the same change.
+
+The maintainer ruled the following on 2026-12-23, accepting four recommendations from a review of
+this plan ("record all four recommendations as rulings in the plan"; RW5 to RW8):
+
+- **The Grumpy Town budget moves; the app stays outside.** The guest budget before compression is
+  what the platform alone reaches with the app unchanged, set from slice 1's "platform levels only"
+  figure. Grumpy Town's own move to value channels is a line in `plans/backlog.md`, not work of
+  this plan.
+- **Compressed bytes are measured by a proxy.** A byte-counting pass-through proxy between agent
+  and API gives the Measured figure per connection. Deflating the recorded frames is kept beside it
+  as a Derived cross-check, and is the only per-topic figure on the wire. On-the-wire budgets are
+  per receiver, so they rest on the proxy.
+- **The envelope version lands after ALM 1.0.** It follows the last 1.0 exit criterion and the
+  hosted row of the upgrade rehearsal. The meter, compression, the duplicate page, silent liveness
+  and room deltas do not wait for it; a payload shape any of them changes follows the upgrade rule.
+- **The `audit.createdBy` check goes with `audit`, with no replacement.** The publication proof
+  classes `audit` as `excluded`, so the comparison with `id.senderId` proves nothing a signer
+  attests. The condition: the envelope change first confirms that no producer relies on the two
+  differing. The topology producers stamp `createdBy: 'rallar-server'`, and their `id.senderId` was
+  not read in the review. If one does rely on it, that intent gets an explicit field and the
+  maintainer is asked again.
+
+The maintainer ruled the following on 2026-12-24, accepting five more recommendations ("Record all
+five"; RW9 to RW13):
+
+- **Two budget rows are confirmed, the traffic rows are provisional.** The envelope (≤ 300 B) and
+  payload (≤ N + envelope) rows stand. Each traffic row is set from slice 1's figures, and none
+  fails a run before then.
+- **One compression context per connection.** API-v1 uses Bun's `dedicated` compressor. Resetting
+  per message is the per-deployment fallback. The medium-scale run confirms CPU and memory before
+  `dedicated` becomes the default.
+- **Director liveness derives from the session lease.** The published copy in group metadata goes.
+  The server keeps the director's last lease end, unpublished, to date a loss.
+- **A recipient copy keeps `targets.groupRef`.** The route's `contextId` holds a bare `groupId`,
+  which can exist in several applications and workspaces.
+- **The second workload is a new two-member room recipe** with no director and no game, on the
+  default 20 s heartbeat: idle first, then sending small room messages.
 
 ## Evidence
 
@@ -68,7 +106,11 @@ Guest frames in one 10 s window:
    nests another JSON string inside, pays for every quote again at each level. One proposal: 8,533 B
    of snapshot became 10,409 B of frame, 13,471 B of `resource` and 20,603 B on the wire. State
    snapshot pages nest three levels: the snapshot inside `chunk`, the page inside `resource`
-   (`packages/shared/api/state-snapshot-page.ts`).
+   (`packages/shared/api/state-snapshot-page.ts`). Two of the proposal's levels are the app's own
+   (Not measured, read from source): Grumpy Town stringifies the snapshot
+   (`apps/grumpy-town/src/match/agreement/match-snapshot.ts`) and then the whole frame before it
+   hands it to the channel (`apps/grumpy-town/src/match/realtime/town-match-transport.ts`). The
+   platform adds the other two: `resource`, and the frame around it.
 3. **A fixed envelope of about 1,010 B per message (Measured).** A 370 B acknowledgement travels
    as a 1,510 B frame. The envelope repeats the sender and creation time in `audit`, repeats the
    expiry in `constraints` and `qos.expiry`, names `contentType` on every message, and gives each
@@ -79,9 +121,12 @@ Guest frames in one 10 s window:
    heartbeat timestamps. The default interval is 20 s
    (`packages/shared-web/browser/session/browser-session-heartbeat.ts`); a room's presence policy
    can shorten it, and Grumpy Town renews every second (`apps/grumpy-town/src/online/town-server.ts`).
-5. **The same page arrives twice (Measured).** Each `client-state.snapshot` reaches one session as
-   a principal broadcast and again as a unicast, 2–12 ms apart, with the same transfer identity.
-   `state-snapshot-page.ts` materializes both audiences.
+   The ~10 KiB/s of platform traffic is therefore this room's figure, not a platform constant. A
+   room on the default interval receives about 0.3 KiB/s (Measured in the second round below).
+5. **The same page arrives twice (Measured; gone in a steady room by the second round).** Each
+   `client-state.snapshot` reached one session as a principal broadcast and again as a unicast,
+   2–12 ms apart, with the same transfer identity. `state-snapshot-page.ts` materialized both
+   audiences.
 6. **A room delta carries the whole room (Measured).** Each `group-state.event` for a session
    heartbeat carried the complete `group` record with its metadata, every active session id, and the
    changed session with its publication key as a JWK. The director's lease expiry lives in group
@@ -89,10 +134,10 @@ Guest frames in one 10 s window:
    metadata and every member receives the event. In the capture only the director's heartbeat
    published it: a renewal that changes nothing else is already silent
    (`compute-heartbeat-group-presence.ts`, `isPureLeaseRenewalHeartbeat`).
-7. **Egress accounting is partial (Not measured).** `wsEgressBytesByTopicId` counts live sends as
-   one serialized length in UTF-16 code units times the recipient count
-   (`ws-queue-box-server-contracts.ts`, `formation-metrics.ts`). Source reading suggests receipts,
-   NACKs, reconnect hydration and guest sockets are not counted.
+7. **Egress accounting was partial (Measured; repaired by the meter, PR 1391).** Against the bytes two browsers received,
+   `wsEgressBytesByTopicId` held 73% in a room of small messages and 60% with NACKs, 100% in a Grumpy Town round. It
+   missed receipts, NACKs and clock replies, and counted UTF-16 units. Guest sockets were counted; the direct send
+   of reconnect hydration was not observed.
 
 ### What the fixes are worth (Derived)
 
@@ -110,14 +155,185 @@ The captured frames were rewritten step by step. Rates are over both 10 s window
 Stopping heartbeat-driven snapshots and events, and sending room deltas that carry only the change,
 are not in this table. They remove most of the remaining host figure.
 
+The idle rows do not say whether they count HTTP. With PR 1401 the 1 s row is met on the WebSocket (0.35 KiB/s before
+compression, 0.03 on the wire, Derived) and missed with HTTP, which adds about 5.5 KiB/s. It counts as open until heartbeat
+responses are smaller.
+
+Two rows need care before a budget rests on them:
+
+- **The nesting row may include the app's own levels.** The platform can remove only the two levels
+  it adds (finding 2). With Grumpy Town unchanged, a proposal would still carry the app's string
+  inside a string: roughly 14 KB a frame where the capture has 20.6 KB and the snapshot is 8.5 KB
+  (estimated from finding 2's sizes, not derived from the capture). Slice 1 derives this row twice:
+  platform levels only, which sets the budget, and all four levels.
+- **Both deflate rows use one shared context for the connection.** A context reset per message
+  compresses small frames far less. The shared context is the ruled choice (RW10) and the reset is
+  the fallback, so slice 1 derives both.
+
+### Compression modes in Bun (Measured, synthetic frames)
+
+Bun 1.4.5 sent 120 mixed frames, averaging 3.3 KB and shaped like the capture's, to a raw socket
+that counted bytes. Memory is resident growth over 1,000 idle connections that each received one
+frame. One run per mode, on 2026-12-24; the probe is not in the repository.
+
+| `compress` mode              | Bytes left | Memory per connection |
+| ---------------------------- | ---------- | --------------------- |
+| off                          | 100%       | ~7 KiB                |
+| `shared` (reset per message) | 25%        | ~7 KiB                |
+| `64KB`                       | 16%        | ~184 KiB              |
+| `dedicated`                  | 8%         | ~236 KiB              |
+
+Setting `perMessageDeflate` is not enough: every mode left the frames uncompressed until each `send`
+call also passed its compress argument.
+
+### Second evidence round, 2026-12-24
+
+Twenty-seven recordings, three of each scenario, on an in-memory API with a repeatable harness
+(`scripts/platform/perf/wire-capture/`, on branch `claude/rallar-wire-evidence`). Each figure is the
+median. Where it differs from the sections above, this round is the newer one: the server changed
+between the two.
+
+What a member carries now, in KiB/s (Measured; the deflate columns are Derived, recomputed on 2026-12-25 with the zlib
+that Bun uses, because the first figures came from Node's and were too low for server traffic):
+
+| Member                     | WS received | reset deflate | shared context | HTTP received |
+| -------------------------- | ----------- | ------------- | -------------- | ------------- |
+| Grumpy Town guest, moving  | 58.2        | 11.4          | 4.8            | 4.5           |
+| Grumpy Town host, moving   | 9.1         | 3.5           | 0.8            | 4.7           |
+| Idle room of 2, 1 s        | 5.9         | 1.8           | 0.3            | 7.7           |
+| Idle room of 8, 1 s        | 5.0         | 1.5           | 0.3            | 13.4          |
+| Idle room of 2, 20 s       | 0.3         | 0.1           | 0.03           | 0.3           |
+| Idle room of 8, 20 s       | 0.3         | 0.1           | 0.03           | 0.7           |
+| Sender of 5 notes a second | 9.5         | 5.1           | 0.9            | 0.2           |
+
+What each fix saves of the received WebSocket bytes on its own (Derived). The proposed bar is 20% of
+the uncompressed bytes or 10% of the bytes left by a shared context:
+
+| Fix                                     | Best case for it  | Uncompressed | Compressed | Clears the bar                    |
+| --------------------------------------- | ----------------- | ------------ | ---------- | --------------------------------- |
+| Compression, shared context             | guest, moving     | 92%          | -          | yes                               |
+| Silent liveness                         | guest, moving     | 10%          | 39%        | yes, at a 1 s heartbeat only      |
+| Silent liveness                         | host, moving      | 69%          | 60%        | yes, at a 1 s heartbeat only      |
+| One receipt per message                 | sender of notes   | 47%          | 30%        | yes; not in the slices yet        |
+| Platform payload as a value             | guest, moving     | 25%          | 15%        | yes; 8% compressed after liveness |
+| Lean envelope                           | receiver of notes | 20%          | 8%         | borderline; 3% and 3% for a guest |
+| Room event without unchanged room facts | guest, moving     | 2%           | 9.5%       | no; nothing left after liveness   |
+| One copy of a snapshot page             | any steady room   | 0%           | 0%         | no: the second copy is gone       |
+
+- **The idle cost is the heartbeat interval.** At the default 20 s an idle member receives 0.3 KiB/s,
+  below the 1 KiB/s at which silent liveness was to be reconsidered. Grumpy Town renews about every
+  2 s in practice. Slowing it would also cut its HTTP traffic, which silent liveness does not; the
+  price is in how soon the room notices a host that is gone. That trade is not measured.
+- **Heartbeat responses grow with the room.** The group heartbeat answers with 5.8 KB in a room of two
+  and 15.4 KB in a room of eight. They, not the WebSocket, are the largest idle cost at 1 s.
+- **Receipts outweigh the messages they confirm.** A sender receives two of about 970 B, `admitted`
+  and `complete`, for each 1,000 B note, and the receiver answers it with an acknowledgement of
+  1,070 B. Whether a caller relies on `admitted` is not checked.
+- **Little of a repeated payload changes** (Measured, by JSON field): 19% of a client snapshot, 11% of
+  a host heartbeat's room event, 52% of a client event, whose payload is mostly new ids and times.
+- The app's own two string levels would take another 27% off the guest's uncompressed bytes after
+  every platform fix (26% compressed). RW5 leaves them to the app.
+
+### Compression trial, 2026-12-24
+
+An unchanged API-v1 with compression switched on by a preload, real Chromium pages, and a proxy that
+counted each connection's bytes. Medians of three rounds. With compression off, the count matches the
+frames to within 1.5%.
+
+| Mode                              | Town guest receives | Town host sends | Note sender receives | Note receiver sends |
+| --------------------------------- | ------------------- | --------------- | -------------------- | ------------------- |
+| off                               | 70.1 KiB/s          | 61.3 KiB/s      | 9.6 KiB/s            | 5.3 KiB/s           |
+| reset per message                 | 12.5 (20% left)     | 10.5 (20%)      | 5.2 (55%)            | 2.7 (51%)           |
+| context for what the server sends | 4.8 (8%)            | 9.5 (20%)       | 0.9 (9%)             | 2.8 (51%)           |
+| context in both directions        | 4.5 (8%)            | 2.1 (4%)        | 0.9 (9%)             | 0.6 (12%)           |
+
+What it costs the server, from one recorded round played to and from 300 sockets on Bun alone:
+
+| Mode                              | CPU to send, per guest second | CPU to receive, per host second | Memory per connection |
+| --------------------------------- | ----------------------------- | ------------------------------- | --------------------- |
+| off                               | 0.05 ms                       | 0.06 ms                         | 21–59 KiB             |
+| reset per message                 | 0.67 ms                       | 0.13 ms                         | ~24 KiB               |
+| context for what the server sends | 1.40 ms                       | 0.13 ms                         | ~311 KiB              |
+| context in both directions        | 1.33 ms                       | 0.09 ms                         | ~353 KiB              |
+
+- **The computed figures hold on a real connection.** With Bun's zlib they put the guest at 4.8 KiB/s and
+  the reset mode at 11.4.
+- **RW10 decides only what the server sends.** Bun's `decompress` option decides what browsers send.
+  Its `dedicated` setting takes a host's upload from 9.5 to 2.1 KiB/s for about 42 KiB more per
+  connection. API-v1 uses it (RW14).
+- **A thousand connections cost about 300 MiB more than today**, and compressing for one guest takes
+  about 0.14% of a core. This is Bun alone on a four-core machine, not a medium-scale API run.
+- **Browsers read every message back unchanged.** Chromium echoed 6,000 recorded and random messages
+  in each mode without a difference, and Bun refused a small frame that unpacked past its size limit.
+- **API CPU did not separate the modes.** One in-memory API used 50–100% of a core for two members in
+  every mode, `off` included. That load is not compression, and its cause is not known.
+
+### Compression in API-v1, 2026-12-25
+
+API-v1 built with compression as its own setting (`RALLAR_WS_COMPRESSION`), no preload. The same proxy
+counted one round of each workload per mode, in KiB/s:
+
+| Member                | Off  | `shared` | `dedicated` |
+| --------------------- | ---- | -------- | ----------- |
+| Town guest, received  | 77.4 | 13.7     | 5.0         |
+| Town host, sent       | 68.2 | 11.3     | 2.2         |
+| Note sender, received | 9.5  | 5.2      | 0.9         |
+| Note receiver, sent   | 5.4  | 2.7      | 0.7         |
+
+The medium-scale gate passed in all four runs, its constants unchanged (2,842 operations, no failure):
+
+| Run         | CPU of the three APIs | Highest resident memory of one API |
+| ----------- | --------------------- | ---------------------------------- |
+| on, first   | 170 s                 | 439 MB                             |
+| off, first  | 170 s                 | 449 MB                             |
+| on, second  | 204 s                 | 425 MB                             |
+| off, second | 217 s                 | 438 MB                             |
+
+- **On and off do not differ beyond the spread between runs**, which meets RW10's condition for
+  `dedicated` as the default. That gate holds at most 14 sockets per API, so it says nothing about
+  memory with hundreds of them. The estimate above, about 350 KiB per connection, stands for that.
+- **Compression passes a TLS Caddy proxy** configured like the hosted one: the client negotiated it and
+  received compressed frames with the context kept.
+- **A small hostile frame costs more than before.** At Bun's default limit a 16 KiB frame unpacked to 16 MiB and took
+  about 8 ms of CPU. API-v1 now closes a connection whose message is over 1 MiB (RW15), which bounds the memory. The
+  tenth message over 128 KiB within 10 seconds closes the connection (RW17). A client that reconnects each time, or
+  opens many connections, is not stopped.
+- **CPU per connection was not bounded.** 5,000 messages that unpack to exactly 128 KiB took 0.83 MB of upload and
+  2.5 to 3.4 s of server CPU, and the connection stayed open (Measured, with this repository's socket code and capacity
+  gate on Bun, no database). The gate refuses nearly all of them, but only after they are parsed and decoded. Without
+  compression the CPU is the same (3.2 s) and the upload 655 MB. The read limit (RW18, PR 1400, merged 2026-12-26) brings the same flood to 0.5 to 0.6 s.
+
+### The wire meter, 2026-12-25
+
+`npm run perf:wire` (PR 1391) runs both workloads and writes the tables. KiB/s for one member; the room is the mean of
+four runs per mode, Town of six runs off and four on. `dedicated` is counted by the proxy (Measured):
+
+| Member                      | Off                 | `dedicated`      |
+| --------------------------- | ------------------- | ---------------- |
+| Idle room, 20 s, received   | 0.33                | 0.03             |
+| Note sender, received       | 9.02                | 0.90             |
+| Note receiver, sent         | 4.90                | 0.62             |
+| Town guest moving, received | 80.6 (68.9 to 88.1) | 7.0 (6.8 to 7.2) |
+| Town host moving, sent      | 70.6 (60.1 to 77.4) | 3.3 (3.2 to 3.3) |
+
+- **A Town rate does not repeat; bytes per match frame do.** The guest's KiB/s differ by up to 36% between runs, because
+  the game sends 7 to 10 match frames a second. Divided by the match frames it received, everything a moving guest
+  receives is 9.5 to 9.9 KB before compression (at most 4.6% apart) and 761 to 777 B on the wire.
+- **The 6 KiB/s target is missed by the number of frames.** Compression leaves about 8%, as in the trial. At 772 B a
+  frame, 6 KiB/s holds 8 frames a second; these runs had 9.2 to 9.4.
+- **Heartbeat responses cost more than the socket in an idle room:** 0.44 KiB/s, about 4.5 KB each.
+- **Platform levels as values** (Derived) would save 24% before compression and 11% on the wire for a Town guest.
+
 ### Not measured
 
 - RTC data-channel frames, including the envelope a realtime room send carries.
-- HTTP requests and responses, including the heartbeat that runs every second in this workload.
-- Receipts (this workload sends with `ack: 'none'`), NACKs, and steady-state topology pushes (two
-  frames of ~4,600 B appeared during setup only).
-- Rooms larger than two, Postgres-backed delivery, more than one API instance, and real networks.
-- CPU and memory cost of compression on the server and on phones.
+- What a heartbeat's HTTP response needs to carry. It returns room snapshots, and it is how a member
+  learns the leases others renewed
+  (`packages/shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts`).
+- NACKs, and steady-state topology pushes (two frames of ~4,600 B appeared during setup only).
+- Postgres-backed delivery, more than one API instance, and real networks.
+- CPU and memory cost of compression on phones, and on a server with hundreds of sockets.
+- Compression through Cloudflare or another load balancer in front of the hosted servers.
 
 ## Wire rules
 
@@ -144,19 +360,19 @@ budget.
 
 ## What each Rallar product does
 
-| Product and owner                                                                           | What it does                                                                                                                                                                                                                                                                                                                     | Rules      |
-| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| **API-v1 shell** (`apps/api-v1`)                                                            | Negotiates `permessage-deflate` on every WebSocket, with the option visible in the serve options and a threshold below which small frames are sent as they are. Reports compression CPU and per-socket memory at medium scale before it becomes the default. Considers the same for large HTTP responses once they are measured. | 7          |
-| **ALM envelope** (`packages/shared/al-contracts`)                                           | Ships one new envelope version. `payload.resource` carries a JSON value, not a string. `audit` and `contentType` go. Expiry is stated once. The publication proof's field classes (`al-publication-proof.ts`) are restated for the new shape, since the proof signs `payload`, `constraints` and `qos`.                          | 3, 6       |
-| **WS delivery** (`packages/shared/services/ws-queue-box-server`)                            | The recipient copy already drops `proof` (`to-ws-queue-box-server-recipient-copy.ts`). It also drops `recipientPeerIds` and other audience-selection fields the recipient does not use. Counts every outbound frame in real bytes: live, outbox, receipts, NACKs, hydration and guest sockets.                                   | 5, 6, 8    |
-| **Client state sync** (`packages/shared-server/rallar-system/client-state`, `state-sync`)   | A heartbeat renewal stops publishing a snapshot and an event. A principal's own sessions get one copy of a page. Snapshot pages carry the snapshot as a value, one level.                                                                                                                                                        | 1, 2, 3, 5 |
-| **Group state and presence** (`packages/shared-server/rallar-system/group-state`)           | `group-state.event` carries the changed members and sessions plus revisions. The `group` record travels only when its own version changes. A session's publication key travels when the session appears. Lease-only renewals stay silent, as pure presence heartbeats already do.                                                | 1, 2, 4    |
-| **Director** (`packages/shared/api/room-directors`, `packages/shared-web/browser/director`) | The director's lease expiry stops changing group metadata on each heartbeat; members derive director liveness from the session lease they already hold. The relay heartbeat is reviewed against rule 2.                                                                                                                          | 2, 4       |
-| **Topology** (`packages/shared-server/rallar-system/topology`)                              | Measured first. If a steady room receives repeated full topology snapshots, a recipient gets its own next hops and the changes, not every session's.                                                                                                                                                                             | 1, 6       |
-| **Receipts and controls** (`packages/shared/al-contracts/al-control.ts`)                    | Measured first with a receipt-bearing workload. Peer-id lists in receipt controls are a candidate for rule 6.                                                                                                                                                                                                                    | 6          |
-| **Browser facade** (`packages/shared-web/browser/messages`, `realtime`)                     | Typed channels send values, so an app never stringifies a payload itself. Exposes per-topic byte counters for both directions so an app developer can see what a room costs.                                                                                                                                                     | 3, 8       |
-| **Realtime over RTC** (`packages/shared/rtc`, `packages/shared/multicast`)                  | Measured first. The envelope rules apply to RTC frames; data channels get no transport compression, so rule 3 and rule 6 matter more there.                                                                                                                                                                                      | 3, 6, 8    |
-| **Rallar black box** (`packages/shared-test`, `apps/rallar-black-box`)                      | Owns the wire meter. Browser agents record received and sent bytes by topic and carrier; the server's egress counters join the run artifact; artifact analysis reports both budgets and fails a recipe that names a budget and exceeds it. The Recipe Console shows the table.                                                   | 8          |
+| Product and owner                                                                           | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Rules      |
+| ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| **API-v1 shell** (`apps/api-v1`)                                                            | Negotiates `permessage-deflate` on every WebSocket with one context per connection (RW10), with the option visible in the serve options and a threshold below which small frames are sent as they are. Every `send` above the threshold passes the compress argument. Reports compression CPU and per-socket memory at medium scale before it becomes the default. Considers the same for large HTTP responses once they are measured.                                                                                                                                                                                                                                                                                                                                                                                                                          | 7          |
+| **ALM envelope** (`packages/shared/al-contracts`)                                           | Ships one new envelope version. `payload.resource` carries a JSON value, not a string. `contentType` goes. `audit` goes once each reader has another source: most read `audit.createdTs` and already fall back to `id.ts`, but `state-snapshot-page.ts` and `is-rtc-topology-current-state-message.ts` compare `audit.createdBy` with `id.senderId` as a check, and that check goes with `audit` once no producer is found to rely on the two differing (ruled 2026-12-23). Expiry is stated once. The publication proof's field classes (`publication-proof/al-publication-proof.ts`) are restated for the new shape, since the proof signs `payload`, `constraints` and `qos`. The proof signs `resource` as a string today; signing a JSON value needs one canonical serialization that every signer and verifier shares, which is a design step of its own. | 3, 6       |
+| **WS delivery** (`packages/shared/services/ws-queue-box-server`)                            | The recipient copy already drops `proof` (`to-ws-queue-box-server-recipient-copy.ts`). It also drops `recipientPeerIds` and other audience-selection fields the recipient does not use, and keeps `targets.groupRef` (RW12). Counts every outbound frame in real bytes: live, outbox, receipts, NACKs, hydration and guest sockets.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | 5, 6, 8    |
+| **Client state sync** (`packages/shared-server/rallar-system/client-state`, `state-sync`)   | A page renews its client session every 20 s, whatever its room lease (PR 1401). A principal's own sessions get one copy of a page. Snapshot pages carry the snapshot as a value, one level.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 1, 2, 3, 5 |
+| **Group state and presence** (`packages/shared-server/rallar-system/group-state`)           | `group-state.event` carries the changed members and sessions plus revisions. The `group` record travels only when its own version changes. A session's publication key travels when the session appears. Lease-only renewals stay silent, as pure presence heartbeats already do.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | 1, 2, 4    |
+| **Director** (`packages/shared/api/room-directors`, `packages/shared-web/browser/director`) | The director's lease expiry stops changing group metadata on each heartbeat; members derive director liveness from the session lease they already hold (RW11). The server keeps the last lease end unpublished, to date a loss. `watchDirector`, which publishes lease changes, and the succession runtime, which reads the lease from the group record, change with it. The relay heartbeat is reviewed against rule 2.                                                                                                                                                                                                                                                                                                                                                                                                                                        | 2, 4       |
+| **Topology** (`packages/shared-server/rallar-system/topology`)                              | Measured first. If a steady room receives repeated full topology snapshots, a recipient gets its own next hops and the changes, not every session's.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | 1, 6       |
+| **Receipts and controls** (`packages/shared/al-contracts/al-control.ts`)                    | Measured first with a receipt-bearing workload. Peer-id lists in receipt controls are a candidate for rule 6.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | 6          |
+| **Browser facade** (`packages/shared-web/browser/messages`, `realtime`)                     | Typed channels send values, so an app never stringifies a payload itself. Exposes per-topic byte counters for both directions so an app developer can see what a room costs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | 3, 8       |
+| **Realtime over RTC** (`packages/shared/rtc`, `packages/shared/multicast`)                  | Measured first. The envelope rules apply to RTC frames; data channels get no transport compression, so rule 3 and rule 6 matter more there.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | 3, 6, 8    |
+| **Rallar black box** (`packages/shared-test`, `apps/rallar-black-box`)                      | Owns the wire meter. Browser agents record received and sent bytes by topic and carrier; the server's egress counters join the run artifact; artifact analysis reports both budgets and fails a recipe that names a budget and exceeds it. The Recipe Console shows the table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | 8          |
 
 Application protocols are outside this plan. An app benefits without changing: compression, the
 envelope, state sync and presence are platform traffic. What Rallar offers an app is the value
@@ -164,47 +380,89 @@ channel, the byte counters and these rules as guidance in `docs/`.
 
 ## Budgets
 
-These are proposed. Slice 1 fixes the workloads and the maintainer confirms the numbers before any
-budget gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
+The envelope and payload rows are confirmed (RW9). The traffic rows are provisional: slice 1 fixes the
+workloads and the maintainer confirms the numbers before any of them gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
 
-| Budget                                                  | Now (Measured) | Proposed before compression | Proposed on the wire |
-| ------------------------------------------------------- | -------------- | --------------------------- | -------------------- |
-| Platform traffic to an idle member of a two-member room | ~10 KiB/s      | ≤ 1 KiB/s                   | ≤ 0.3 KiB/s          |
-| Envelope around a small room message                    | ~1,010 B       | ≤ 300 B                     | reported, no budget  |
-| Wire bytes for a payload of N bytes of JSON             | up to 2.4 × N  | ≤ N + envelope              | reported, no budget  |
-| Grumpy Town guest in a round, app protocol unchanged    | ~60 KiB/s      | ≤ 30 KiB/s                  | ≤ 4 KiB/s            |
-| Platform traffic per member as a room grows from 2 to 8 | Not measured   | grows linearly              | grows linearly       |
+| Budget                                                   | Now (Measured) | Proposed before compression | Proposed on the wire |
+| -------------------------------------------------------- | -------------- | --------------------------- | -------------------- |
+| Platform traffic to an idle member, 1 s presence renewal | ~10 KiB/s      | ≤ 1 KiB/s                   | ≤ 0.3 KiB/s          |
+| Platform traffic to an idle member, default 20 s renewal | Not measured   | set after slice 1           | set after slice 1    |
+| Envelope around a small room message                     | ~1,010 B       | ≤ 300 B                     | reported, no budget  |
+| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N  | ≤ N + envelope              | reported, no budget  |
+| Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s      | set after slice 1           | ≤ 4 KiB/s            |
+| Platform traffic per member as a room grows from 2 to 8  | Not measured   | grows linearly              | grows linearly       |
+
+Both idle rows are for a two-member room. The Grumpy Town row's budget
+before compression is what the platform alone reaches (ruled 2026-12-23): slice 1's "platform levels
+only" figure replaces the 30 KiB/s first proposed, which may have assumed the app's own string levels
+gone.
 
 ## Next two slices
 
-1. **The wire meter.** Make the measurement repeatable and owned by the black box.
-   - Browser agents count WebSocket bytes by topic, type and direction; RTC and HTTP counts follow
-     in the same shape once the first is trusted.
-   - Server egress counts every frame in real bytes, including the paths finding 7 lists.
-   - A recipe or manual suite runs the Grumpy Town two-player round and one platform example with
-     no game in it, and writes the tables of this plan under `tmp/perf/`.
-   - Acceptance: two runs agree within 10%; server egress and browser ingress for the same run
-     agree within 5%; the run reproduces the Measured tables above or replaces them.
-2. **Compression and the duplicate page.**
-   - API-v1 negotiates `permessage-deflate`. A session receives one copy of a client-state page.
-   - Acceptance: the meter shows the guest at or below 6 KiB/s on the wire with the app unchanged;
-     server CPU and resident memory per connection are reported from a medium-scale run with
-     compression on and off; `npm run test:api-v1:black-box:postgres:medium-scale` passes with its
-     constants unchanged.
+1. **The wire meter (built, PR 1391).** Server egress and browser ingress agree within 2.1%, the proxy matches the frames
+   within 1.4%, two runs of the room agree within 5%, and a Town guest's bytes per match frame within 4.6%. Missed: a
+   Town rate within 10%. Not met: RW3. Playwright page hooks count the bytes, not the browser agent, and the run's
+   artifact does not hold them. That increment waits until a budget needs it (RW9).
+2. **A short room lease does not renew the client session each round.** Browser only. The evidence of 2026-12-25 replaced
+   "a renewal publishes no client snapshot or event":
+   - A client renewal already goes only to the member's own sessions (D244), and only the director's room renewal is
+     published. In every window all state sync was one of these two renewals (Measured, in-memory API).
+   - In a room that renews each second, the client renewals are 97% of an idle member's compressed bytes and 18% to 25% of
+     a moving Town guest's (Derived). The page already has each of those snapshots from its own heartbeat's HTTP
+     response (Measured). Pages with a short lease skip the 20 s rule that every other page follows.
+   - Silencing them on the server would leave a sequence gap before the next real event, and save 0.02 KiB/s more.
+   - Accepted (RW19, PR 1401, merged 2026-12-26): on a slow machine play resumes 0.9 s later after a lost host (12.95 to 13.87 s, 12 and 14 matches,
+     Measured); at full speed there is no measurable difference. The room lease used to reach the server aged by the client
+     request before it, and now lasts its configured 11 s.
+   - Acceptance: one client renewal per 20 s while the room renews each round; the idle 1 s room at or below 0.05 KiB/s
+     compressed; a lost member noticed no later than now, and play after a
+     lost host resumed up to about 1 s later on a slow machine (RW19); a dropped RTC peer recovers in such a room.
+     Town is judged by replay and message counts, because its frame rate differs between runs.
 
 ## Later outcomes
 
 Ordered by measured value, not yet sliced. Each becomes concrete when the meter and the previous
 slice's evidence select it.
 
-- **Silent liveness.** Heartbeat renewal publishes no client snapshot or event; the director lease
-  leaves group metadata. Target: the idle-member budget.
-- **Room deltas.** `group-state.event` carries the change; keys and the group record travel when
-  they change.
+- **Compressed heartbeat answers, next: the hosted Caddy `api` role.** A room heartbeat is answered with the whole room,
+  uncompressed: 5.3 KB for 2 members, 14.9 KB for 8, 27.7 KB for 16. At a 1 s renewal a member receives, all traffic and
+  headers counted, 5.4, 14.1 and 25.0 KiB/s. With Caddy's `zstd gzip` on state reads and heartbeats: 1.9, 3.5 and 5.3 KiB/s
+  (Measured, 2026-12-25, Caddy 2.6.2 on one machine, in-memory API).
+  - Caddy and not API-v1: a few lines, no work in the Bun process. Caddy used 0.3 to 0.9 ms more CPU per heartbeat (coarse),
+    where the API used 50 to 105 ms. Compressing in the API costs 0.07 to 0.15 ms per answer at 1,000 a second, but
+    Hono's middleware ignores its size threshold under Bun and sends no `Vary`.
+  - Only named routes: answers that hold a token beside text another person chose stay uncompressed (BREACH): login, tickets,
+    ICE, join codes and every guest route.
+  - Two traps that `caddy validate` accepts: a bare `encode` compresses nothing in 2.6.2, and `*` in a path does not cross `/`.
+    So the test runs the rule in a real Caddy.
+  - First to know: whether Cloudflare stands before the hosted API and already compresses. The repository does not say.
+  - Acceptance: at most 2 KiB/s received by an idle member of a two-member room at 1 s; no route with a secret compressed.
+- **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
+  differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived). A full answer
+  every 20 s must remain, because it repairs what a page missed. It helps only products with a short lease.
+- **Survivors take over when they may: measured, waits for the maintainer.** It is a Grumpy Town change (RW5 leaves that app
+  outside), so it is no slice of this plan and would be its own pull request. The page reads the room when the claim falls
+  due instead of at its next one-second read; the claim and its write are unchanged.
+  - Measured, host cut to play resumed, mean of two build pairs ±2 standard errors: -0.44 ± 0.24 s at full speed,
+    -0.11 ± 0.58 s at 2 of 4 cores and -0.23 ± 0.77 s at 1.7 (neither shown).
+  - It does not make up for the heartbeat change's delay on slow machines: `main` to both changes is +0.59 ± 0.72 s at
+    2 cores and +0.63 ± 1.07 s at 1.7.
+  - One behaviour changes: a host silent for 11.5 to 12.5 s can keep its seat today by luck of the poll, and would lose it.
+  - Seen on the way, cause not sought: on plain `main` at 1.7 cores, play did not resume within 60 s in 2 of the 48 matches.
+- **The director's lease leaves group metadata (RW11).** The other half of the state sync: 25% of a moving guest's compressed
+  WebSocket bytes, 1.4 KiB/s (Derived). A claim must then read the director's expired presence row and fence its
+  revision, which is not proved. It needs rulings first: when a member claims, what `watchDirector` reports, and rooms
+  stored before it.
+- **One receipt per message.** A sender receives `admitted` and `complete` for each message: 30% of its compressed bytes.
+  It helps rooms of small messages; no receipt reached a page in the Town round looked at. Whether a caller relies on
+  `admitted` is read from the code first.
+- **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
+  10% bar, and nothing after silent liveness. The meter decides if they return.
 - **The envelope version.** One change across `packages/shared`, `packages/shared-web`,
   `packages/shared-server`, every app, every test and recipe, the public API snapshots, the ALM
   guide, the limits page and the OpenAPI document where it names the envelope. No decoder for the
-  old version remains.
+  old version remains. About 250 files build or parse `payload.resource` as a string today. It
+  lands after ALM 1.0 and the hosted row of the upgrade rehearsal (ruled 2026-12-23).
 - **Value channels in the browser facade**, landing with the envelope version.
 - **RTC, receipts, topology and HTTP**, each measured before any change.
 - **Budgets in the loop.** Black-box recipes name budgets; the hosted distributed run reports wire
@@ -220,24 +478,38 @@ slice's evidence select it.
 - **The ALM upgrade rule applies to the envelope version.** No wire freeze and no compatibility
   window: a tab on the old build is refused until it reloads, a stored envelope of the old version
   is refused `unsupported`, and no row is migrated. The skew cost is added to the Upgrade skew
-  section of `docs/rallar-alm-limits.md` in the same change. The Cloudflare apps publish on a
-  `main` push while the API deploys by dispatch, so the window between the two is the skew to
-  state.
+  section of `docs/rallar-alm-limits.md` in the same change. A `main` push reaches the API and the
+  apps by different workflows. "Run Hetzner Supported Distributed Manifests" rolls the API out
+  when it classifies the push as distributed risk, minutes after the merge and without waiting for
+  the release gate; a push it does not select leaves the API as it was until the next one or a
+  dispatch. The Cloudflare apps and the games server follow the release gate. For the read limit
+  (`be34cc8e0`) the API had it at 00:10 UTC, the apps and the games server from 00:43 to 00:47.
+  That window is the skew to state.
 - **Signed bytes.** Publication and receipt proofs sign classified envelope fields. Any field the
   envelope version moves or removes is reclassified in the same change, with the proof tests.
 - **Convergence gates are not weakened.** No medium-scale constant, operation matrix or assertion
   changes to make a wire change pass.
 - **Compression has a cost.** It is adopted on measured CPU and memory, with a size threshold, and
   can be turned off per deployment.
-- **Public surfaces.** A change to a `shared-web` export or entry point includes the public API
-  snapshots and the browser bundle-boundary checks.
+- **Compression can leak through size.** A shared context compresses everything on a connection
+  together, so a frame's size can reveal whether content a sender controls repeats a secret in the
+  same stream. Two kinds of secret do share a context with messages other room members choose: the
+  ICE password and DTLS fingerprint inside RTC signaling, and the SHA-256 verifiers of a join code or
+  guest invitation inside group state. Access tokens, socket tickets, TURN credentials, join codes and
+  invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
+  needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
+  between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
+- **Rulings are recorded.** The rulings so far are RW1 to RW19 in `docs/decisions/wire.md`. Each
+  further ruling becomes the next `RW` entry, in the pull request that first
+  acts on it.
 
 ## Decisions still open
 
-1. The budget numbers above, after slice 1 reruns the workloads.
-2. Whether compression keeps a shared context per connection (best ratio, more memory per socket)
-   or resets per message.
-3. Whether director liveness may be derived from the session lease alone, or the director needs
-   its own published lease.
-4. Whether a recipient copy may omit `targets.groupRef` when the route already names the room.
-5. Which platform example with no game in it is the second standing workload.
+1. The traffic budget numbers (RW9). The meter's evidence suggests stating the Grumpy Town rows per match frame the guest
+   received instead of per second. Not yet put to the maintainer.
+2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
+   CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
+   (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the
+   gate, without a limit (cost Not measured). Not yet put to the maintainer.
+3. Whether the idle budget counts HTTP. If it does, 0.3 KiB/s at a 1 s renewal cannot be met: one HTTP request a second costs
+   about 0.45 KiB/s received with an empty answer (Derived). Not yet put to the maintainer.

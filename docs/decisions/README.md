@@ -12,6 +12,7 @@ says why, and where it is carried out.
 | Tournaments                                | [tournaments.md](tournaments.md) | [`tournaments/`](tournaments/) | `TN1` onwards             |
 | Black-box testing                          | [black-box.md](black-box.md)     | [black-box.md](black-box.md)   | `BB1` onwards             |
 | WebRTC                                     | [rtc.md](rtc.md)                 | [rtc.md](rtc.md)               | `RTC1` onwards            |
+| Rallar Wire, what products cost in bytes   | [wire.md](wire.md)               | [wire.md](wire.md)             | `RW1` onwards             |
 | Repository tooling                         | [tooling.md](tooling.md)         | [tooling.md](tooling.md)       | `TOOL1` onwards           |
 
 ## Looking a decision up

@@ -2055,7 +2055,7 @@ Record, verbatim from the source:
 ### D1024
 
 - Date: 2026-11-28
-- Status: In force
+- Status: In force; amended by RW18
 - Question: Caps design (S7): what does a refused sender get?
 - Options: not recorded.
 - Decision: "One `overloaded` NACK to the sender only (Recommended)". One `overloaded` NACK, to the
