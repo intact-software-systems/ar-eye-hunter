@@ -16357,6 +16357,8 @@ Card G, a dead tab's message, asked on its own after the six:
   The smaller step measures today's way only and can name no winner. Steps 3 and 4 still wait for the maintainer.
 - Asked the same day: "Shall I have that session build the trial, for measurement only?" The trial hands a message to the server for the recipients that are missing it, and not for the whole room.
   Decision: "Build the trial". It is not approved to ship, and the rest of steps 3 and 4 still waits.
+- Answer of the second session, 2026-12-26 (`plans/active/alm-edge-reliable-rtc-bench-lateness.md`): messages come late when they are sent before the sender holds the layout that places a new player, or just after a player left. The bench is corrected and may be used
+  for the late share on the good network at 7 and 15 pages, within a factor of 2, and still not for delays on bad networks. Browser runs show leavers who vanish as in a crash.
 - Asked the same day: in a room of 200, who sends messages that everyone must confirm? Options: "A few, now and then"; "Everyone, regularly"; "Both must work"; "Don't know yet".
   Decision: "Both must work". As the option said, every way is judged by the heavier case: all pages send such messages, one a second or more in the whole room.
 - Asked the same day: may the newest `main` come into the research branch, with nothing going into `main`? Decision: "Yes, after the runs". Today's figures are then measured again in part.
