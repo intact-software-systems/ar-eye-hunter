@@ -551,7 +551,11 @@ function adoptOverlay(
             held: repository.read(input.overlayId),
             recorded: readRecordedLayoutTransitions(input.overlayId, input.manager),
             taker: isRoomLayoutOverlay(input.overlay, input.overlay.groupRef)
-                ? { roomRef: input.overlay.groupRef, identity: toOverlayLayoutIdentity(input.overlay) }
+                ? {
+                    roomRef: input.overlay.groupRef,
+                    identity: toOverlayLayoutIdentity(input.overlay),
+                    layout: input.overlay
+                }
                 : null,
             nowEpochMs: readOverlayRepositoryNow(input.manager),
             manager: input.manager
@@ -660,7 +664,7 @@ function removeMismatchedAcceptedOverlayAndRecordTransition(
 
 function resolveSnapshotAcceptedLayoutTaker(input: ReconcileAcceptedOverlayIdentityInput): AcceptedLayoutTaker | null {
     return input.acceptedIdentity?.state === 'active'
-        ? { roomRef: input.roomRef, identity: input.acceptedIdentity }
+        ? { roomRef: input.roomRef, identity: input.acceptedIdentity, layout: undefined }
         : null;
 }
 
