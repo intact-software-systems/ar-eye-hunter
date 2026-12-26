@@ -293,7 +293,7 @@ describe('Rallar message send', () => {
             ['rtc', 'key', '{"dedup":{"algo":"msg-id","opts":{"semanticKey":"door-1"}}}', 'unknown fields']
         ] as const
     )('refuses a %s send that names the removed dedup %s', async (strategy, _removed, qos, named) => {
-        const channel = createRallarTestFacade().messages.channel<{ text: string; }>({
+        const channel = createRallarTestFacade().messages.room<{ text: string; }>({
             topicId: 'room.chat',
             typeId: 'chat.message.v1',
             roomRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' },
