@@ -17500,6 +17500,12 @@ Card G, a dead tab's message, asked on its own after the six:
 - Options: A "State all ten as limits (my recommendation). Nothing here breaks a game, and for number 1 the page advises
   apps to put their own ID in the message." B "Look into one of them first."
 - Decision: "A".
+- Third question to the maintainer, the same day: "Should a missing last value of a live stream on an overloaded page stay
+  a stated limit?" (D1248), put with the figures below.
+- Options: A "State it as a limit (my recommendation). The limits page gets these figures and advises sending final values,
+  such as a final score, as a normal message." B "Repair it before 1.0. We haven't looked at how big a repair would be
+  yet. It would only help on pages where the game barely runs anyway."
+- Decision: "State it as a limit".
 - In 2 the question said that the latest 128 messages are kept. The page keeps the first 128; a later one misses the
   player, except that of a latest-value stream only the newest is kept.
 - Row 4 was put too narrowly. With `receiver`, 89 of 1,928 sends read `failed`; in 10 of them the last player got the
@@ -17532,6 +17538,21 @@ Card G, a dead tab's message, asked on its own after the six:
   sends it took false confirmations from 7 to 2, but 16 sends that every page had then ended `receipt-exhausted`.
 - Not seen on this code: a send confirmed with only the connection of an earlier layout open, 0 of 105 simulated.
   D1359 had seen it for 1 of 14 `subtree` sends in browsers, on an earlier build.
+- Measured for the third question, on `main` 37d523fdb, unchanged: four browser pages in one room, PostgreSQL, 3 API
+  processes, no added delay or loss, 4 runs of 480 s, a live channel set as AR Eye Hunter's (100 ms, the newest value, 1 s
+  to live). A stream is 1 to 2.5 s of values, a last value, then 4 s of silence.
+
+  | Load on the sending page                    | Streams | Last value never sent | Sent, but nobody got it |
+  | ------------------------------------------- | ------- | --------------------- | ----------------------- |
+  | ordinary                                    | 550     | 0                     | 1                       |
+  | processor slowed six times                  | 131     | 0                     | 2                       |
+  | freezes of 100 to 600 ms                    | 132     | 0                     | 0                       |
+  | ordinary, busy from the last value on       | 134     | 0                     | 0                       |
+  | busy, 240 ms of work with 4 ms free between | 121     | 15                    | 3                       |
+
+  All 15 last values came directly behind another (15 of 63 such streams on the busy page, 0 of 58 with at most one value a
+  turn) and ended `expired` without an attempt. Of the 6 that were sent and reached nobody, 4 had waited 979 to 991 ms of
+  their second. Not covered: hidden pages, slow storage, real slow devices. The harness is not kept.
 - Code and tests: none; `docs/rallar-alm-limits.md`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
