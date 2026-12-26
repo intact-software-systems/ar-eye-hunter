@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { hostGameNight } from './guest-lobby.ts';
+import { hostGameNight } from '../guest-lobby.ts';
 import { hostParty, offerParty } from './households.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });

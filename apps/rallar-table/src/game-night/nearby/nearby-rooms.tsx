@@ -15,7 +15,6 @@ export function NearbyRooms({ onRequest }: RoomsProps) {
     const [rooms, setRooms] = useState<readonly NearbyRoom[]>([]);
     const [failed, setFailed] = useState(false);
     const [selected, setSelected] = useState<string>();
-    const [invalidName, setInvalidName] = useState(false);
     useEffect(() =>
         watchNearbyRooms({
             scope,
@@ -26,17 +25,6 @@ export function NearbyRooms({ onRequest }: RoomsProps) {
                 setSelected((handle) => current.find((room) => room.handle === handle && room.available)?.handle);
             }
         }), []);
-
-    function request(event: SubmitEvent<HTMLFormElement>) {
-        event.preventDefault();
-        const displayName = String(new FormData(event.currentTarget).get('name')).trim();
-        if (!isRoomGuestDisplayName(displayName)) {
-            setInvalidName(true);
-        }
-        else if (selected) {
-            onRequest(selected, displayName);
-        }
-    }
 
     return (
         <>
@@ -64,15 +52,31 @@ export function NearbyRooms({ onRequest }: RoomsProps) {
                     </li>
                 ))}
             </ul>
-            {selected && (
-                <form onSubmit={request}>
-                    <label>
-                        Display name<input name="name" autoComplete="nickname" required maxLength={64} />
-                    </label>
-                    {invalidName && <p role="alert">Enter a display name of up to 64 characters.</p>}
-                    <button className="primary">Request to join</button>
-                </form>
-            )}
+            {selected && <RequestForm handle={selected} onRequest={onRequest} />}
         </>
+    );
+}
+
+function RequestForm({ handle, onRequest }: RoomsProps & { readonly handle: string; }) {
+    const [invalidName, setInvalidName] = useState(false);
+    function request(event: SubmitEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const displayName = String(new FormData(event.currentTarget).get('name')).trim();
+        if (!isRoomGuestDisplayName(displayName)) {
+            setInvalidName(true);
+        }
+        else {
+            onRequest(handle, displayName);
+        }
+    }
+
+    return (
+        <form onSubmit={request}>
+            <label>
+                Display name<input name="name" autoComplete="nickname" required maxLength={64} />
+            </label>
+            {invalidName && <p role="alert">Enter a display name of up to 64 characters.</p>}
+            <button className="primary">Request to join</button>
+        </form>
     );
 }

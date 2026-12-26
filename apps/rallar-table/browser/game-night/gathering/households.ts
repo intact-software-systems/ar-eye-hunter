@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 
-import { copyInvitation, expectVisitor, openInvitation } from './guest-lobby.ts';
+import { copyInvitation, expectVisitor, openInvitation } from '../guest-lobby.ts';
 
 const nearby = process.env.TABLE_NEARBY !== 'false';
 

@@ -65,6 +65,7 @@ export type GameNightEntry =
 
 export interface InvitedGameNightVisit extends GameNightInvitation {
     readonly displayName: string;
+    readonly sourceParty?: string;
 }
 
 export type GameNightVisit = InvitedGameNightVisit | {
@@ -138,6 +139,7 @@ export async function hostGameNight(
     retryRequestId?: string
 ): Promise<GameNightEntry> {
     let recovery: Extract<GameNightEntry, { kind: 'pending' | 'invalid' | 'unavailable'; }> | undefined;
+    let sourceParty: string | undefined;
     const creation = new TemporaryRoomCreation(scope, {
         async readOrCreate(key, candidate) {
             const attempt = await readCreationAttempt(key, candidate, retryRequestId);
@@ -146,6 +148,7 @@ export async function hostGameNight(
                 throw new DOMException('Cannot replay this Game Night.', 'AbortError');
             }
             recovery = attempt.entry;
+            sourceParty = recovery.sourceParty;
             if (
                 recovery.choices.game !== choices.game || recovery.choices.displayName !== choices.displayName ||
                 recovery.choices.layout !== choices.layout || recovery.choices.timed !== choices.timed
@@ -173,7 +176,12 @@ export async function hostGameNight(
         }
         return recovery;
     }
-    const visit = { lobby: created.room, invitationSecret: created.invitationSecret, displayName: choices.displayName };
+    const visit = {
+        lobby: created.room,
+        invitationSecret: created.invitationSecret,
+        displayName: choices.displayName,
+        sourceParty
+    };
     await saveAdmission({ visit }, signal);
     await creation.clear();
     return connectGameNight({ visit }, signal);

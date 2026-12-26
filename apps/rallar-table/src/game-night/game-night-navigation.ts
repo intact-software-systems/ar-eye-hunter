@@ -1,9 +1,19 @@
 import { readCourtAlertLaunch } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 
 import { scope } from '../table-participants.ts';
+
+export type GameNightScreen =
+    | { readonly mode: 'gathering'; readonly action: 'host' | 'find' | 'resume' | 'link'; readonly value: string; }
+    | { readonly mode: 'pair'; readonly link: string; }
+    | { readonly mode: 'night'; readonly link: string; };
+
+export function readPartyId(value: ApiJsonValue | undefined): string | undefined {
+    return typeof value === 'string' && validateRallarRouteId(value).ok ? value : undefined;
+}
 
 interface Destination {
     readonly gameNight?: string;
@@ -30,7 +40,20 @@ class GameNightNavigation {
     }
 
     get sourceParty() {
-        return this.current.sourceParty;
+        return readPartyId(this.current.sourceParty);
+    }
+
+    shortcut(query: URLSearchParams, nearbyEnabled: boolean, partiesEnabled: boolean): GameNightScreen | undefined {
+        if (this.active) {
+            return { mode: 'night', link: '' };
+        }
+        if (nearbyEnabled && query.has('find')) {
+            return { mode: 'gathering', action: 'find', value: '' };
+        }
+        const groupId = query.get('party');
+        if (partiesEnabled && groupId) {
+            return { mode: 'gathering', action: 'resume', value: groupId };
+        }
     }
 
     findNearby() {
@@ -89,7 +112,7 @@ class GameNightNavigation {
 
     activate(groupId: string) {
         if (groupId !== this.active) {
-            this.replace({ gameNight: groupId, ...(this.sourceParty && { sourceParty: this.sourceParty }) });
+            this.replace({ gameNight: groupId });
         }
     }
 

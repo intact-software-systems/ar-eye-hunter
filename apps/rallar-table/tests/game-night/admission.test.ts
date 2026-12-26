@@ -9,10 +9,12 @@ import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 import { scope } from '../../src/table-participants.ts';
 
 const replaceState = vi.fn();
-vi.stubGlobal('window', { history: { replaceState }, location: { pathname: '/' } });
+vi.stubGlobal('window', { history: { replaceState }, location: { pathname: '/', reload: vi.fn() } });
 afterAll(() => vi.unstubAllGlobals());
 
-const { readAdmission, readAdmissionAccess, saveApprovedVisit, startAdmission } = await import('../../src/game-night/game-night-admission.ts');
+const { readAdmission, readAdmissionAccess, saveAdmission, saveApprovedVisit, startAdmission } = await import('../../src/game-night/game-night-admission.ts');
+const { gameNightNavigation } = await import('../../src/game-night/game-night-navigation.ts');
+const { readCreationAttempt } = await import('../../src/game-night/pending-creation.ts');
 const signal = new AbortController().signal;
 const issuedAtEpochMs = Date.now();
 const access = {
@@ -22,6 +24,51 @@ const access = {
     issuedAtEpochMs,
     expiresAtEpochMs: issuedAtEpochMs + ROOM_GUEST_LIFETIME_MS
 };
+
+it('resumes the host’s party only from the original Game Night visit after returning to the library', async () => {
+    const lobby = { ...scope, groupId: 'hosted' };
+    gameNightNavigation.hostFromParty('blue-house');
+    const visit = { lobby, displayName: 'Alex', invitationSecret: 'b'.repeat(64), sourceParty: gameNightNavigation.sourceParty };
+    await saveAdmission({ visit }, signal);
+    gameNightNavigation.activate('unrelated');
+    expect(gameNightNavigation.sourceParty).toBeUndefined();
+    gameNightNavigation.activate(lobby.groupId);
+    gameNightNavigation.returnToLibrary(true);
+    gameNightNavigation.activate(lobby.groupId);
+    expect(await readAdmission(lobby)).toEqual({ visit });
+    expect(await readAdmission({ ...lobby, workspaceId: 'elsewhere' })).toBeUndefined();
+    expect(await readAdmission({ ...scope, groupId: 'unrelated' })).toBeUndefined();
+    gameNightNavigation.returnToLibrary(true);
+});
+
+it('restores the active lobby before enabled library shortcuts', () => {
+    const query = new URLSearchParams('find&party=blue-house');
+    expect(gameNightNavigation.shortcut(query, false, false)).toBeUndefined();
+    expect(gameNightNavigation.shortcut(query, false, true)).toEqual({ mode: 'gathering', action: 'resume', value: 'blue-house' });
+    expect(gameNightNavigation.shortcut(query, true, true)).toEqual({ mode: 'gathering', action: 'find', value: '' });
+    gameNightNavigation.activate('resuming');
+    expect(gameNightNavigation.shortcut(query, true, true)).toEqual({ mode: 'night', link: '' });
+    gameNightNavigation.returnToLibrary(true);
+});
+
+it('keeps the party that requested a pending host visit when another party retries it', async () => {
+    const key = 'test-pending-visit';
+    const requestId = crypto.randomUUID();
+    const candidate = JSON.stringify({
+        requestId,
+        displayName: 'Checkers · Alex',
+        capacity: 6,
+        courtCapacities: [2],
+        guestSecret: 'a'.repeat(64),
+        invitationSecret: 'b'.repeat(64)
+    });
+    gameNightNavigation.hostFromParty('blue-house');
+    await readCreationAttempt(key, candidate, undefined);
+    gameNightNavigation.hostFromParty('red-house');
+    const retried = await readCreationAttempt(key, candidate, requestId);
+    expect(retried).toMatchObject({ kind: 'saved', entry: { requestId, sourceParty: 'blue-house' } });
+    gameNightNavigation.returnToLibrary(false);
+});
 
 it('resumes an approved visit with only the SDK grant and no invitation or pending join', async () => {
     const lobby = { ...scope, groupId: 'approved' };

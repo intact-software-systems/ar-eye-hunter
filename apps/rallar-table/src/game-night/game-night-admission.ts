@@ -10,7 +10,7 @@ import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-reques
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
 import type { GameNightVisit, InvitedGameNightVisit } from './event.ts';
-import { gameNightNavigation } from './game-night-navigation.ts';
+import { gameNightNavigation, readPartyId } from './game-night-navigation.ts';
 import { forgetGameNightVisit } from './game-night-visits.ts';
 
 export type GameNightAdmission =
@@ -42,7 +42,7 @@ export async function readAdmission(lobby: GroupRef): Promise<GameNightAdmission
     const visit = { lobby, displayName: saved.displayName, invitationSecret: saved.invitationSecret };
     return isApiMutationRequestId(saved.pendingRequestId)
         ? { visit, pendingRequestId: saved.pendingRequestId }
-        : { visit };
+        : { visit: { ...visit, sourceParty: readPartyId(saved.sourceParty) } };
 }
 
 export async function saveAdmission(admission: GameNightAdmission, signal: AbortSignal) {
@@ -56,7 +56,8 @@ export async function saveAdmission(admission: GameNightAdmission, signal: Abort
 
 function toSavedAdmission({ visit, pendingRequestId }: GameNightAdmission) {
     const { displayName, invitationSecret } = visit;
-    return JSON.stringify({ displayName, invitationSecret, pendingRequestId });
+    const sourceParty = visit.invitationSecret === null || pendingRequestId ? undefined : visit.sourceParty;
+    return JSON.stringify({ displayName, invitationSecret, pendingRequestId, sourceParty });
 }
 
 export async function saveApprovedVisit(lobby: GroupRef, displayName: string, signal: AbortSignal) {

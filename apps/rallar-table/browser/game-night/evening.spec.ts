@@ -7,6 +7,7 @@ import {
 } from '@playwright/test';
 
 import { play, readBoard } from '../players.ts';
+import { hostParty, joinGameNight, members, pairParties, resumeParty, visitParty } from './gathering/households.ts';
 import {
     admit,
     copyInvitation,
@@ -19,7 +20,6 @@ import {
     replayEventRequest,
     takeSeat
 } from './guest-lobby.ts';
-import { hostParty, joinGameNight, members, pairParties, resumeParty, visitParty } from './households.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
@@ -48,6 +48,8 @@ test('two parties gather independently, share an evening and return to their own
         await resumeParty(bea, a.party);
         await hostGameNight(alex);
         const link = await copyInvitation(alex);
+        await alex.getByRole('button', { name: 'Back to library' }).click();
+        await alex.getByRole('button', { name: 'Resume Game Night' }).click();
         await pairParties(alex, dan);
         const participants = alex.getByRole('list', { name: 'Participants' }).getByRole('listitem');
         await finn.getByRole('button', { name: 'Stay in party' }).click();

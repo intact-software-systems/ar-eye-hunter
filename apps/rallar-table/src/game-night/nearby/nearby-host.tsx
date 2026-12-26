@@ -29,7 +29,7 @@ export function NearbyHost({ roomRef }: HostProps) {
     return tableRollout.nearby ? <Sharing key={toScopedRoomKey(roomRef)} roomRef={roomRef} /> : null;
 }
 
-function Sharing({ roomRef }: HostProps) {
+function useSharing(roomRef: HostProps['roomRef']) {
     const stop = useRef<ReturnType<typeof NearbyAdvertisement.start> | undefined>(undefined);
     const [state, setState] = useState<NearbyAdvertisement.State | { status: 'invalid' | 'starting'; }>();
     useEffect(() => () => {
@@ -73,6 +73,11 @@ function Sharing({ roomRef }: HostProps) {
     const withdrawing = state?.status === 'uncertain' && !state.error;
     const sharing = state?.status === 'starting' || state?.status === 'active' || state?.status === 'paused' ||
         withdrawing;
+    return { state, sharing, withdrawing, toggle };
+}
+
+function Sharing({ roomRef }: HostProps) {
+    const { state, sharing, withdrawing, toggle } = useSharing(roomRef);
     return (
         <section className="nearby-panel" aria-label="Nearby sharing">
             <h2>Nearby sharing</h2>

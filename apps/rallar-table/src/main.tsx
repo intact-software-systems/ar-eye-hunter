@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client';
 
 import type { catalogue } from './catalogue.ts';
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
-import { gameNightNavigation } from './game-night/game-night-navigation.ts';
+import { gameNightNavigation, type GameNightScreen } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 import { InstallTable, TableInstallation } from './install/install-table.tsx';
@@ -38,9 +38,7 @@ if (enabled && launch && !gameNightNavigation.active) {
 const incoming = gameNightNavigation.takeInvitation();
 
 type Selection =
-    | { readonly mode: 'gathering'; readonly action: 'host' | 'find' | 'resume' | 'link'; readonly value: string; }
-    | { readonly mode: 'pair'; readonly link: string; }
-    | { readonly mode: 'night'; readonly link: string; }
+    | GameNightScreen
     | { readonly mode: 'scan'; }
     | {
         readonly mode: 'setup';
@@ -65,23 +63,10 @@ function invitationScreen(link: string): Selection {
     return fragment?.startsWith('#rallar-event') ? { mode: 'night', link } : { mode: 'friend', link };
 }
 
-function savedScreen(): Selection | undefined {
-    if (gameNightNavigation.active) {
-        return { mode: 'night', link: '' };
-    }
-    if (nearbyEnabled && query.has('find')) {
-        return { mode: 'gathering', action: 'find', value: '' };
-    }
-    const groupId = query.get('party');
-    if (partiesEnabled && groupId) {
-        return { mode: 'gathering', action: 'resume', value: groupId };
-    }
-}
-
 function RallarTable() {
     const visits = useRoomVisits(enabled, 'game-night');
     const [current, setCurrent] = useState<Selection | undefined>(() =>
-        incoming ? invitationScreen(incoming) : savedScreen()
+        incoming ? invitationScreen(incoming) : gameNightNavigation.shortcut(query, nearbyEnabled, partiesEnabled)
     );
     const open = useCallback(() => setCurrent({ mode: 'night', link: '' }), []);
     useLayoutEffect(() => {
