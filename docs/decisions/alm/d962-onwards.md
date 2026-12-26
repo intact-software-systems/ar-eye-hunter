@@ -15401,8 +15401,8 @@ Card G, a dead tab's message, asked on its own after the six:
   by its id. That a late neighbour causes this is new for `hop` and `subtree`. A copy the server took over holds up no
   later one. A stored message without a receipt that a reload resumed goes to the server too, after about 12 s.
 - What is left:
-  - if the link never opens, a message without a receipt is lost at that neighbour. The page's own handle ends `expired`,
-    and nothing else reports it;
+  - if the link never opens, a message without a receipt is lost at that neighbour, and nothing reports it. Only when no
+    neighbour's link opened does the sender's handle end `expired`; after a first copy left it stays `transport-accepted`;
   - `hop` can still be confirmed without a neighbour whose link was open, whose copy left at once and that never answered,
     as before this change (D1118), also when the page is reloaded meanwhile;
   - while no link at all is open, each retry of a `receiver` message plans one more copy, as before for a stored one; the
