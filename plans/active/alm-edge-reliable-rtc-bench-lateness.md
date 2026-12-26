@@ -87,3 +87,10 @@ Each value was measured in the browser runs, and none was chosen by looking at l
 | A statement of the server | No time                                               | 0.8 ms, one after another             | 33,339 statements in 20 runs, by the server's own log; 0.67 to 0.93 ms by run |
 
 The last one is processor time of this machine and of PGlite, the in-memory database. It is in the bench since the server's log states it, statement by statement. With PostgreSQL it would be another figure. What the server and the pages compute beside the database still takes no time on the bench.
+
+## Under way: my own recording disturbed the browser runs
+
+**The figures above for leaves are not to be trusted yet.** The runner reads a leaver's record out and only then closes it, and until then the page runs on. How long that takes follows the size of the record (correlation 0.97 over 140 leaves), and 82 % of the record is what `--observe` added. The leaves that took long are those with the late pairs: 38 leaves of more than 200 ms gave 62 of the 91.
+So the recording may have raised the browser's share, and its agreement with 0.57 % says less than it seems. The same 20 rounds are run again without it. That set was not planned.
+
+**The value for links is wrong as well.** On the bench with a server that takes time, a link stood 37 ms after both layouts, against 144 in the browser: the pages dial before the layout counts as accepted. The value is to be found from that same time on both sides.
