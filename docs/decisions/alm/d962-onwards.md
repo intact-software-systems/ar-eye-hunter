@@ -16534,7 +16534,9 @@ Card G, a dead tab's message, asked on its own after the six:
   Nothing is checked when a message is sent.
 - Nothing read the other fields through a reference.
 - Pages loaded before and after this change understand each other in AR Eye Hunter and Relic Hunters: both forms carry the
-  three fields, and a receiver compares only those. An older page sends the long form until it is reloaded. Dropworks and
+  three fields, and a receiver compares only those. In AR Eye Hunter six browser tests of shots, positions, the match
+  start and pickups passed with a page built at 374d5b2e3 as the guest, and again with one as the director; Relic Hunters
+  is read from its code. An older page sends the long form until it is reloaded. Dropworks and
   Grumpy Town already build the three fields themselves and send what they sent before.
 - Measured with three pages of the built game on one machine for 60 s, no player moving or shooting, two runs each in
   turn, before at 374d5b2e3 and after at 8fba982bb. UTF-8 bytes, a mean for each kind of message, counted where the page
