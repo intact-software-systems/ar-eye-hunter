@@ -16592,7 +16592,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
   In the three that failed without A the returning player was ahead by 0.2, 0.2 and 1.0 s of play. A2 also ended all
   three, but not the case in which the first player back has ended the round alone and another returns with more of it.
-  In Chromium that case stayed paused for the 60 s watched before (1 of 1), and now shows "Round interrupted" 8 to 9 s
+  In Chromium that case stayed paused for the 60 s watched before (1 of 1), and now shows "Round interrupted" 7 to 9 s
   after the second player's network is back (3 of 3).
 - Measured in the same town, rounds of three players nobody is missing from, with a disturbed network or late timers,
   three runs each, watched for up to 600 s. None was left, restarted or set back, and no host took over a state:
