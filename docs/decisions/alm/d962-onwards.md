@@ -12266,7 +12266,8 @@ Record, the question as it was put and the answer, word for word:
     direct connection came back by itself each time; the last to return was the agreement, which goes through the server.
 - Found after the ruling: a partner who comes back in a new session (another browser, or a new sign-in) cannot confirm
   the round of two any more, so both wait the full time, about 15 s longer than before, for "Round interrupted". A
-  reload keeps the session and is not affected. Reported to the coordinating session on 2026-12-25; in the backlog.
+  reload keeps the session, but its page has no state left to report. When another player had taken over meanwhile, that
+  ended the round after about 29 s as well (corrected on 2026-12-26). Both are repaired by D1386.
 - Code and tests: `apps/grumpy-town/src/match/agreement/town-match-recovery-window.ts`,
   `packages/tests/grumpy-town/town-match-recovery-window.test.ts`, the browser tests in `tests/playwright/grumpy-town/`
   that wait for an interruption.
@@ -17395,16 +17396,58 @@ Card G, a dead tab's message, asked on its own after the six:
   goes on?
 - Decision, by the coordinating session under delegation, open to being overturned by the maintainer: a page without a
   round claims the host role in its turn like any other. It then gets the round from a player who stayed (D1375).
-- Bounds: only in a town that has had a host, and only while another player is there. So opening a town, or coming back
-  to an empty one, still opens no lobby by itself.
-- Measured in Chromium, two players, the host reloads and comes first in the order. On `main` nobody took over and the
-  guest was still paused when the 45 s watched ended (8 of 8). With this the same round went on after 6.5 to 6.8 s in 5
-  of 6.
-- Not repaired: in the sixth the guest had taken over 1.4 s after the reload, before the page was back. The new host then
-  waits for a report that a reloaded page cannot give, and the round ends after about 29 s. The same happens whenever the
-  guest comes first in the order (4 of 4 with this, 2 of 2 without). It is no consequence of this change: in slower runs,
-  with the browser's trace recording on, the guest took over first on `main` as well (4 of 8). In `plans/backlog.md`.
+- This holds for every page without a round, not only a reloaded one: a newcomer who comes first in the order takes over
+  from a lost host too, and watches; and after both pages were loaded again, the first one opens a lobby.
+- Bounds: a page claims by itself only in a town that has had a host, and only while the server lists another player. The
+  server lists a lost player for up to 11 s, so a page can host and then be alone. A host without a match therefore opens
+  a new lobby only once another player was there for 4.5 s and showed it no round. Alone, its player can press "Host
+  match" for a lobby at once.
+- Known effect: a player alone in a lobby who loads the page again within 0.5 s presses "Host match" once more; before,
+  the lobby came back by itself.
 - Database writes outside AppInbox: none.
-- Code and tests: `apps/grumpy-town/src/match/realtime/town-match-connection.ts` (`recoverConnection`),
+- Measured together with D1386, see there.
+- Code and tests: `apps/grumpy-town/src/match/realtime/town-match-connection.ts` (`recoverConnection`,
+  `holdsLobby`), `apps/grumpy-town/src/match/agreement/town-lobby-hold.ts`,
   `packages/tests/grumpy-town/page-without-round-hosts.test.ts`.
 - Source: the coordinating session's messages of 2026-12-26 to the working session.
+
+### D1386
+
+- Date: 2026-12-26
+- Status: In force. The maintainer's answer.
+- Other entries: widens D1375, whose 4.5 s held for a page that does not host. Corrects a sentence of D1360, by which a
+  reload was not affected by the wait of about 29 s.
+- Question, put by the coordinating session: in Grumpy Town the page of a host is loaded again and another player takes
+  over. The new host waits for every player to report the last state it knows. The reloaded page has none, so after about
+  29 s the round ends, although all are back. "Should the new host stop waiting after 4.5 seconds and continue the round:
+  A or B?"
+- Options, as put:
+  - A: "Continue after 4.5 seconds (my recommendation). The round goes on from the last moment the new host knows everyone
+    had confirmed, and the reloaded player gets the round back from the host. The price is that a player who is present
+    but very slow to answer could lose the last moments they saw. That didn't happen in the simulated test of this case,
+    but it can't be ruled out."
+  - B: "Leave it as it is. A reload by the host keeps ending the round after about 29 seconds."
+- Decision: "A: Continue after 4.5 s".
+- What stays: the host still confirms no state without the answer of everyone who is there, and never goes on alone. If
+  nobody comes back, the round ends as before. A page that waited in vain takes the host's word that all have confirmed
+  (D1375); a host never does.
+- A limit the question did not name, found by a review in the simulated town: a player who is absent can lose more. A
+  host who was away itself goes on from its old state once the others there agree. A player with a later state who comes
+  back after that is set back, 9 s of play in one run; by the time limits it can be up to about 14 s. Before, the later
+  state still counted for the rest of the 30 s. This is D1375's rule that a host on which others have agreed takes no
+  later state; the wait of 4.5 s makes it apply sooner.
+- A partner who comes back in a new session no longer ends the round either (simulated, 9 of 9 by a review).
+  - Measured in Chromium with D1385: the host reloads its page during a round, and the same round goes on for all within the
+    45 s watched. The last column was measured before two later repairs of D1385 and is to be repeated on the final code.
+
+  | Players | `main`  | With D1385 and D1386 |
+  | ------- | ------- | -------------------- |
+  | 2       | 0 of 10 | 8 of 8               |
+  | 3       | 1 of 3  | 6 of 6               |
+  | 4       | 1 of 3  | 4 of 4               |
+
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/match/agreement/match-checkpoints.ts` (`waitForReports`),
+  `apps/grumpy-town/src/match/agreement/recovery-policy.ts`, `packages/tests/grumpy-town/host-stops-waiting.test.ts`,
+  `tests/playwright/grumpy-town/host-page-reload.spec.ts`, which joins the required files of the `grumpy-town` game lane.
+- Source: the maintainer's answer of 2026-12-26, relayed word for word by the coordinating session.

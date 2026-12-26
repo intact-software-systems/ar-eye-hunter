@@ -166,8 +166,7 @@ a backup. Losing either member of a two-player match pauses play. It interrupts
 about 29 to 30 seconds after the last confirmed checkpoint, or a little later when the
 page or its connection is slow. So a round can outlive a server restart: it did in every
 local run with an outage of 10 to 20 seconds, but after 20 seconds with little time left,
-so a longer one can end it. A player waits as long when the only partner has left for good,
-or comes back in a new session, which cannot confirm the round. **Back to solo** works
+so a longer one can end it. A player waits as long when the only partner has left for good. **Back to solo** works
 meanwhile. Confirmed points remain visible and every player can
 leave. After agreement returns, the director can open a fresh ready cycle.
 A newcomer during play interrupts the round. In a continuing three-player round,
@@ -203,8 +202,11 @@ the same round, running or ended. It then loses the points it had after that mom
 whole round, so that nobody stays stuck (D1375). The host believes a present
 player: nothing proves that a shown state was confirmed by all, so a changed page could move or stop the round of a host
 on which the others have not agreed yet.
-A page that was loaded again has no round, but it takes the host role in its turn while another player is there, and gets
-the round back that way (D1385).
+A page without a round, such as one that was loaded again, takes the host role in its turn and gets the round back that
+way. It opens a new lobby only once another player was there for 4.5 seconds and showed it no round; alone, its
+player can press **Host match** for one (D1385). A new host waits 4.5 seconds for the
+others to report what they last confirmed, then goes on from the last state it knows all had confirmed (D1386). It still
+confirms nothing without the answer of everyone who is there.
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute

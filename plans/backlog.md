@@ -1787,10 +1787,6 @@ and it has no status list.
   again, where both agreed after 164 s, or 4 s with the mark cleared by any confirmed play.
   `town-match-recovery-window.test.ts` holds the present rule on purpose, so its reason has to be found first. To be
   repaired before a page keeps trying to return (D1375).
-- In Grumpy Town a round ends after about 29 s when the host loads its page again and another player takes over before
-  the page is back, although both are there: the new host waits for a report that the reloaded page cannot give. In
-  Chromium in 7 of 7 such runs (2026-12-26, D1385). Ending that wait changes when a round ends, so the maintainer
-  decides; the question has been put.
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
   says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
@@ -1938,9 +1934,8 @@ and it has no status list.
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
   2026-12-25). The cause was not looked for.
-- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
-  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
-  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
+- Grumpy Town could end a round at once on a page that a second page of the same player replaced, instead of after about
+  29 s: it waits for an agreement in vain. Read in code only.
 - Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
   dropped (D1366, which has the table). Two causes:
   - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its
