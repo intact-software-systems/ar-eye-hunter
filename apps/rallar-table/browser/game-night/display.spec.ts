@@ -1,8 +1,4 @@
-import {
-    expect,
-    test,
-    type Page
-} from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { deployFleet } from '../battleship/deploy-fleet.ts';
 import { play } from '../players.ts';
@@ -14,20 +10,35 @@ import {
     openInvitation,
     takeSeat
 } from './guest-lobby.ts';
+import { pairDisplay } from './pair-display.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
-async function pairDisplay(tv: Page, host: Page) {
-    await tv.goto('/');
-    await tv.getByRole('button', { name: 'Show on TV' }).click();
-    const code = tv.getByRole('region', { name: 'Display code' });
-    await expect(code).toHaveText(/^\d{6}$/);
-    await host.getByRole('button', { name: 'Pair TV' }).click();
-    await host.getByRole('textbox', { name: 'TV code' }).fill(await code.innerText());
-    await host.getByRole('button', { name: 'Connect TV', exact: true }).click();
-    await expect(tv.getByRole('region', { name: 'TV view' })).toBeVisible();
-}
+const tvSizes = [{ width: 1280, height: 720 }, { width: 1920, height: 1080 }];
+
+test('a paired TV keeps the final board and both player scores in view', async ({ browser, page: host }) => {
+    test.setTimeout(60000);
+    await createGameNight(host, 1, 'four-in-a-row');
+    const guest = await browser.newPage();
+    await openInvitation(guest, await copyInvitation(host));
+    await join(guest, 'Bea');
+    const tv = await browser.newPage();
+    await pairDisplay(tv, host);
+    await takeSeat(host);
+    await takeSeat(guest);
+    for (const [index, column] of [1, 5, 2, 5, 3, 5, 4].entries()) {
+        await play(index % 2 ? guest : host, ['Column ' + column]);
+    }
+    const scores = tv.getByRole('table', { name: 'Human games' });
+    await expect(scores.getByRole('rowheader')).toHaveCount(2);
+    for (const size of tvSizes) {
+        await tv.setViewportSize(size);
+        await expect(tv.getByRole('group', { name: 'Four in a Row board' })).toBeInViewport({ ratio: 1 });
+        await expect(scores).toBeInViewport({ ratio: 1 });
+    }
+    await Promise.all([tv.close(), guest.close()]);
+});
 
 test('a paired TV follows two full tables across reconnection and rotation without joining', async ({ browser, page: host }) => {
     test.setTimeout(120000);
@@ -47,14 +58,17 @@ test('a paired TV follows two full tables across reconnection and rotation witho
     await expect(finn.getByRole('button', { name: 'Leave queue' })).toBeVisible();
     const roster = host.getByRole('list', { name: 'Participants' }).getByRole('listitem');
     await expect(roster).toHaveCount(6);
-    const tv = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+    const tv = await browser.newPage();
     await pairDisplay(tv, host);
     const first = tv.getByRole('region', { name: 'Table 1', exact: true });
     const second = tv.getByRole('region', { name: 'Table 2', exact: true });
     await expect(first.getByRole('button', { name: 'c3 red' })).toBeDisabled();
     await expect(second.getByRole('button', { name: 'a3 red' })).toBeDisabled();
-    for (const board of [first, second]) {
-        await expect(board.getByRole('group', { name: 'Checkers board' })).toBeInViewport({ ratio: 1 });
+    for (const size of tvSizes) {
+        await tv.setViewportSize(size);
+        for (const board of [first, second]) {
+            await expect(board.getByRole('group', { name: 'Checkers board' })).toBeInViewport({ ratio: 1 });
+        }
     }
     await expect(tv.getByRole('button', { name: /Play next|Release table|Take seat|Close Game Night|Copy link/ }))
         .toHaveCount(0);

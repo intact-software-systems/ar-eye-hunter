@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { Try } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
@@ -14,8 +15,12 @@ import './display.css';
 const storageKey = 'rallar.table.display';
 
 function displayKey() {
-    const key = sessionStorage.getItem(storageKey) ?? crypto.randomUUID();
-    sessionStorage.setItem(storageKey, key);
+    const existing = Try.compute(() => sessionStorage.getItem(storageKey)).right;
+    if (existing) {
+        return existing;
+    }
+    const key = crypto.randomUUID();
+    Try.compute(() => sessionStorage.setItem(storageKey, key));
     return key;
 }
 
@@ -60,7 +65,7 @@ function useDisplay() {
 }
 
 function leaveDisplay(path: string) {
-    sessionStorage.removeItem(storageKey);
+    Try.compute(() => sessionStorage.removeItem(storageKey));
     location.replace(path);
 }
 

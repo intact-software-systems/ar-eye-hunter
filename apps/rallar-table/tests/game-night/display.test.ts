@@ -1,6 +1,9 @@
+import { randomInt } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 
 import { startTable, type RoundTable } from './round-table.ts';
+
+vi.mock('node:crypto', { spy: true });
 
 function television() {
     return { kind: 'display', key: crypto.randomUUID() };
@@ -30,6 +33,27 @@ it('requires the current event organizer and consumes a display code only once',
     expect(await table.display(screen)).toMatchObject({ status: 'live', game: 'checkers' });
     expect(await table.display({ kind: 'revoke' }, 'organizer')).toEqual({ ok: true });
     expect(await table.display(screen)).toEqual({ status: 'revoked' });
+});
+
+it('keeps a consumed code reserved until its original expiry, even after disconnection', async () => {
+    const table = await startTable();
+    const generator = vi.mocked(randomInt).mockImplementation(() => 123456);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    try {
+        const { pair, expiresAt } = await startPairing(table);
+        clock.mockReturnValue(expiresAt - 1);
+        expect(await table.display(pair, 'organizer')).toEqual({ ok: true });
+        expect(await table.display({ kind: 'revoke' }, 'organizer')).toEqual({ ok: true });
+        const collision = await table.display(television());
+        expect(await table.display(pair, 'organizer')).toEqual({ ok: false });
+        expect(collision).toEqual({ status: 'revoked' });
+        clock.mockReturnValue(expiresAt);
+        expect(await table.display(television())).toMatchObject({ status: 'pending', code: pair.code });
+    }
+    finally {
+        clock.mockRestore();
+        generator.mockRestore();
+    }
 });
 
 it('rejects an expired display code while the lobby is still open', async () => {

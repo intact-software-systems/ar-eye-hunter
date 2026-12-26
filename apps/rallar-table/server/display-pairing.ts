@@ -23,12 +23,15 @@ interface PairingDependencies {
 }
 
 const codeLifetimeMs = 45_000;
+const issuanceBurst = 128;
 const revoked = { status: 'revoked' } as const;
 
 /** A display owns only its random key. Approval attaches the organizer's evidence in referee memory. */
 export class DisplayPairing {
     private readonly dependencies: PairingDependencies;
     private readonly screens = new Map<string, PendingDisplay | PairedScreen>();
+    // One burst plus a full refill covers every code issued during a code's lifetime.
+    private readonly issuedCodes = new LatestRepository<string, true>({ maxEntries: 2 * issuanceBurst });
     private readonly revokedKeys = new LatestRepository<string, true>({ maxEntries: 1024, ttlMs: 300_000 });
     private readonly attempts = new KeyedRateLimiter({ maxKeys: 512, burst: 6, refillWindowMs: 60_000 });
     private readonly reads = new KeyedRateLimiter({ maxKeys: 512, burst: 10, refillWindowMs: 5000 });
@@ -36,7 +39,7 @@ export class DisplayPairing {
 
     constructor(dependencies: PairingDependencies) {
         this.dependencies = dependencies;
-        this.issuance = RateLimiter.initWithTs(codeLifetimeMs, 128, dependencies.timers.nowMs());
+        this.issuance = RateLimiter.initWithTs(codeLifetimeMs, issuanceBurst, dependencies.timers.nowMs());
     }
 
     async respond(request: ApiJsonValue): Promise<DisplayView | { readonly ok: boolean; }> {
@@ -119,18 +122,18 @@ export class DisplayPairing {
             return revoked;
         }
         const code = this.dependencies.code();
-        for (const screen of this.screens.values()) {
-            if (screen.status === 'pending' && screen.code === code) {
-                return revoked;
-            }
+        if (this.issuedCodes.readAt(code, now)) {
+            return revoked;
         }
         const pending: PendingDisplay = { status: 'pending', code, expiresAt: now + codeLifetimeMs };
+        this.issuedCodes.acceptAt({ key: code, value: true, nowEpochMs: now, expireAtEpochMs: pending.expiresAt });
         this.screens.set(key, pending);
         return pending;
     }
 
     expire() {
         const now = this.dependencies.timers.nowMs();
+        this.issuedCodes.deleteExpiredAt(now);
         for (const [key, screen] of this.screens) {
             if (screen.expiresAt <= now) {
                 this.revoke(key, now);

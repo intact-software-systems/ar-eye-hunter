@@ -19,6 +19,27 @@
     margin: 1vh auto;
     max-width: min(100%, 49vh);
 }
+@media (min-width: 75rem) {
+    .wall-display .television {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 28%;
+        column-gap: 1.2rem;
+        align-items: baseline;
+    }
+    .wall-display .television-tables {
+        grid-area: 2 / 1;
+        align-self: start;
+    }
+    .wall-display .score-tables {
+        grid-template-columns: 1fr;
+        align-self: start;
+        margin: 0;
+        font-size: clamp(1rem, 1.2vw, 1.35rem);
+    }
+    .wall-display .score-tables table {
+        font-size: inherit;
+    }
+}
 .pairing-card {
     max-width: 54rem;
     text-align: center;
