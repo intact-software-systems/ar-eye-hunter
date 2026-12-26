@@ -74,6 +74,7 @@ test('ticks the arena on beside a player\'s input of the same id', async () => {
             assert.deepEqual(await sendArenaInput(match, bob, firstTick.requestId), byOtherPlayer);
         }
         finally {
+            time.heldAtEpochMs = null;
             await cancelTournamentTestCup(cup, ARENA_TOURNAMENT_GAME_PROFILE.gameLifecycleTopic);
         }
     }
