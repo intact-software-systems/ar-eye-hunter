@@ -108,6 +108,13 @@ and it has no status list.
   field on control-run event evidence rows instead of free-text `data.reason`;
   and the RTC send results (`black-box-rallar-rtc-send-controller.ts`), which
   still echo `sent` outside the payload-free diagnostics class.
+- Chromium now and then refuses a new peer connection's `setLocalDescription()` ("Fingerprint provided but no
+  identity available"); the product repairs that with a fresh connection (RTC2, D1310). On blank pages under
+  load the form without an argument was refused 49 times in 4,405 offers, and
+  `setLocalDescription(await createOffer())` 0 times in 4,395. Find out whether the
+  second form avoids the refusal in `qrtc-peer-connection.ts`. Open: answers were
+  not measured, and the form without an argument protects against a signalling
+  race, because the browser picks offer or answer as it applies it.
 - All release-gate and games-gate jobs check out with `fetch-depth: 0`, which fetches every branch and
   tag: 409 MiB on 25 December 2026, against 36 MiB for the wanted commit alone. A
   crawling connection costs a job that much more time. Find per lane whether its commands read
