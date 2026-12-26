@@ -1594,8 +1594,10 @@ once when either is another, also when that admission was rejected because the r
 Each refusal NACKs the hop, so a copy that lacks both the snapshot and the layout is NACKed at its arrival and again
 when its own read leaves it without the layout; a copy that waits sends nothing, however often leases are renewed or
 sessions come and go before the layout is there. A sender that re-sends on its receipt schedule meanwhile hands over
-copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. An ordered lane
-delivers its messages in the order of their sequence, those that waited before those that came after the layout.
+further copies. Each is refused and NACKed at its arrival and then dropped, as long as the first from that neighbour
+waits; once the room's copies are being let in, a further one is dropped unanswered. The first is admitted and
+acknowledged once. Another neighbour's copy waits beside it. An ordered lane delivers its messages in the order of their
+sequence, those that waited before those that came after the layout.
 
 A copy that comes straight from its author needs no layout to be admitted, so a page that lacks the layout its room names
 delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
@@ -1606,15 +1608,19 @@ own presence drains still routes over the layout it holds and keeps nothing.
 Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
 only acknowledged again and never passed on.
 
-The copies are let in in the order they were first refused, one in each browser task, so the page draws and takes input
-between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before the last of
-them is let in takes its turn behind them, whichever neighbour it comes from, and takes no share of the bounds below;
-one that states no expiry is judged at once. A copy that queued at its arrival and expires before its turn is judged at
-its expiry and refused as `expired`; one that had waited for its room is given up at its expiry without a judgement.
+The copies are let in in the order they were first refused, at most eight in each browser task, so the page draws and
+takes input between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before
+the last of them is let in takes its turn behind them, whichever neighbour it comes from, and takes no share of the
+bounds below; one that states no expiry is judged at once, and one that its neighbour sent before and that still waits
+is dropped. A task lets in either copies that waited for the room or copies that queued at their arrival, never both:
+the former go on later within the task, so a newer message would pass an older one of its stream. A copy that queued at
+its arrival and expires before its turn is judged at its expiry and refused as `expired`; one that had waited for its
+room is given up at its expiry without a judgement.
 
-Under a steady load above the rate the page judges at, the turns do not run out. Judged all at once, such copies wait in
-the browser's own queue instead; in turns they wait here, and the page keeps drawing. No bound applies to them: their
-number grows by the arrival rate less the judging rate, up to the arrival rate times the copies' time to live.
+Under a steady load above the rate the page judges at, the turns do not run out (D1373 has the measurements). Judged all
+at once, such copies wait in the browser's own queue instead; in turns they wait here, and the page keeps drawing. No
+bound applies to them: their number grows by the arrival rate less the judging rate, up to the arrival rate times the
+copies' time to live.
 
 A copy waits ([`rtc-room-frame-waits.ts`](../../../shared-web/browser/state-read/rtc-room-frame-waits.ts)) until its own
 expiry at most, and one that states none does not wait. The copies of a peer that still wait for their room when its

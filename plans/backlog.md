@@ -1873,7 +1873,7 @@ and it has no status list.
   190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
   its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
   1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
-  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355, D1373). A log line that
   names the bound that was reached belongs with it.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
