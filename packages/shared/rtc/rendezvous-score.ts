@@ -1,3 +1,5 @@
+import { fnv1a32 } from '../encoding/fnv1a32.ts';
+
 /**
  * Deterministic rendezvous scoring shared by RTT-reporting peer selection and
  * bootstrap peer selection. Scores depend only on (groupKey, localSessionId,
@@ -9,14 +11,5 @@ export function rendezvousScore(
     peerSessionId: string,
     groupKey = ''
 ): string {
-    return `${hashString(`${groupKey}:${localSessionId}:${peerSessionId}`)}`.padStart(10, '0');
-}
-
-function hashString(value: string): number {
-    let hash = 2166136261;
-    for (let i = 0; i < value.length; i++) {
-        hash ^= value.charCodeAt(i);
-        hash = Math.imul(hash, 16777619);
-    }
-    return hash >>> 0;
+    return `${fnv1a32(`${groupKey}:${localSessionId}:${peerSessionId}`)}`.padStart(10, '0');
 }
