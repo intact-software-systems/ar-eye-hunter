@@ -18,9 +18,9 @@ const HANDSHAKE_TRIPS = 10;
 const HANDSHAKE_PACKET_BYTES = 400;
 const HANDSHAKE_RESEND_MS = 500;
 const LIVENESS_CHECK_MS = 1_000;
-/** Measured in Chromium: a page hears nothing from a tab that closed, and reports its link after 5 s and 15 s. */
-const DISCONNECTED_AFTER_MS = 5_000;
-const FAILED_AFTER_MS = 15_000;
+/** The closed-link check of the plan measured 6.0 to 7.6 s until a browser reports a silent link, and it fails 10 s later. */
+const DISCONNECTED_AFTER_MS = 6_500;
+const FAILED_AFTER_MS = 16_500;
 /** About what Chromium writes for a connection with one data channel and no media. */
 const DESCRIPTION_FILLER = 'a=simulated-attribute:0123456789abcdef\r\n'.repeat(10);
 const CONNECTION_ID = /a=simulated-connection:(\S+)/;
@@ -142,7 +142,8 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
     remoteDescription: RTCSessionDescriptionInit | null = null;
     currentLocalDescription: RTCSessionDescriptionInit | null = null;
     currentRemoteDescription: RTCSessionDescriptionInit | null = null;
-    readonly sctp = null;
+    /** The platform reads here that the other end closed, since the connection itself goes on to say `connected`. */
+    sctp: { readonly state: 'connected' | 'closed'; } | null = null;
     readonly channels = new Map<number, SimulatedDataChannel>();
     readonly id: string;
     /** The other end's channel of each open channel of this end. */
@@ -267,6 +268,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
         }
         const { peer } = this;
         this.connectionState = 'closed';
+        this.sctp = this.sctp && { state: 'closed' };
         this.signalingState = 'closed';
         this.channels.forEach((channel) => channel.end());
         this.peers.forget(this.id);
@@ -314,6 +316,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
             return;
         }
         this.hasPeerLeft = true;
+        this.sctp = { state: 'closed' };
         this.channels.forEach((channel) => {
             this.tellLocally(channel, new Event('error'));
             channel.end();
@@ -402,6 +405,8 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
         if ([this, peer].some((end) => end.connectionState === 'closed' || end.isAbandoned)) {
             return;
         }
+        this.sctp = { state: 'connected' };
+        peer.sctp = { state: 'connected' };
         this.changeConnection('connected');
         peer.changeConnection('connected');
         for (const [offerer, answerer] of [[this, peer], [peer, this]] as const) {

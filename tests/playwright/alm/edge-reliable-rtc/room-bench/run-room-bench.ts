@@ -192,7 +192,8 @@ class SimulatedRoom {
         const leavers = this.present.slice(1);
         const player = leavers[Math.floor(this.random() * leavers.length)]!;
         this.present = this.present.filter((stayer) => stayer !== player);
-        this.ended.push(this.toEnded(player, 0, this.clock.nowMs()));
+        // As it is now: the page adds to its record until it is gone.
+        this.ended.push(structuredClone(this.toEnded(player, 0, this.clock.nowMs())));
         player.simulated.close(this.input.tabCloseMs);
     }
 

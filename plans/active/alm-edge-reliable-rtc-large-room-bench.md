@@ -73,3 +73,24 @@ second gives 37 messages handed over on round 2020, where the browser had 37, an
 - New rounds, used by nothing before: good at 7 pages 3400 to 3409, at 15 pages 3420 to 3425, at 30 pages 3440 to 3443; mobile-like 3450 to 3455; poor 3460 to 3471.
   Poor gets 12 rounds in place of 6, since its misses come in lumps.
 - The marks stay word for word as they are above. This is a second try, so a family that only just holds has earned less trust than its mark says.
+
+## The second judgement: failed too
+
+76 runs at commit `8fa35a19`. The known facts, loss and truth, the RTC load and the server load held, the last one only just at 15 pages (0.81 against 1.59).
+
+- **Delay on a bad network failed again**, by the same figure: on poor E missed 98 of 5,274 pairs, 1.9 %, where the browser runs missed about 0.7 %. Seen twice, that is no chance.
+- **The tail on the good network stood on the edge**: T had 0.284 % of its pairs later than 5 s at 7 pages, against 0.57 %. By the figure as written, half of it is 0.285 %, so it is counted as failed.
+
+**The cause was one more fault of the bench, a dead link that pages went on to use.** It was found by comparing what the pages recorded of their links on the tuning rounds: 11
+to 20 connections a run went silent in the bench, against 0 to 3 in the browser. Two facts were missing from the simulated browser, both now measured in Chromium with the trial's own page:
+
+1. A closing tab hears `pagehide`, and the real page's code then ends its links, so the others hear of it within about 10 ms. The bench let the page vanish.
+2. After such an end the platform reads `sctp.state`, since the connection itself goes on to say `connected`. The bench had no `sctp`, so a page kept the dead link for up to 16 s.
+
+The threshold for a silent link is now the 6.0 to 7.6 s that the closed-link check measured, in place of 5 s. On the tuning rounds the records then agree far beyond the judged figures. Good network, E, bench against browser: 44
+and 49 refusals for a missing route a run, 85 and 91 resends, 14 and 16 messages told `failed`, no silent connection in either.
+
+## Written before the third judgement
+
+- New rounds: good at 7 pages 3500 to 3509, at 15 pages 3520 to 3525, at 30 pages 3540 to 3543; mobile-like 3550 to 3555; poor 3560 to 3571. The marks stay word for word.
+- It is the last one of this step. Whatever fails now is reported as not to be trusted.

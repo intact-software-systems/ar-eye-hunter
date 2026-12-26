@@ -17,6 +17,8 @@ import type { VirtualClock } from './virtual-clock.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const REQUEST_HEADER_BYTES = 400;
+/** Measured in Chromium: a closing tab hears `pagehide`, in which the page ends its links itself, and is gone 10 to 20 ms later. */
+const PAGE_HIDE_MS = 10;
 
 /** The globals a page of its own; every other name the page uses is the machine's. */
 const PAGE_GLOBAL_NAMES = [
@@ -76,8 +78,8 @@ export interface SimulatedPageInput {
 export interface SimulatedPage {
     readonly page: EdgeTrialPage;
     readonly consoleErrors: readonly string[];
-    /** Closes the tab: its code stops and its links fall silent at once, and the server hears of it after `socketCloseMs`. */
-    close(socketCloseMs: number): void;
+    /** Closes the tab: the page is told and then stops, and the server hears its socket close after `serverHearsAfterMs`. */
+    close(serverHearsAfterMs: number): void;
 }
 
 export async function compileSimulatedPagePrograms(): Promise<SimulatedPagePrograms> {
@@ -142,10 +144,16 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     return {
         page: global[EDGE_TRIAL_GLOBAL] as EdgeTrialPage,
         consoleErrors,
-        close: (socketCloseMs) => {
-            realm.close();
-            input.clock.schedule(socketCloseMs, () => sockets.closeAll());
-            connections.forEach((connection) => connection.abandon());
+        close: (serverHearsAfterMs) => {
+            sockets.delayClosing(serverHearsAfterMs);
+            document.visibilityState = 'hidden';
+            window.tell(Object.assign(new Event('pagehide'), { persisted: false }));
+            document.tell(new Event('visibilitychange'));
+            input.clock.schedule(PAGE_HIDE_MS, () => {
+                realm.close();
+                sockets.closeAll();
+                connections.forEach((connection) => connection.abandon());
+            });
         }
     };
 }
