@@ -54,7 +54,7 @@ function change(pool: MatchmakingPool, command: MatchmakingSearchIntent): Matchm
 }
 
 describe('guest parties in the scoped matchmaking pool', () => {
-    it('reports one anonymous event start when the host consumes a proposal', () => {
+    it('reports hosting separately while the other manager has yet to accept', () => {
         const waiting = change(empty, startEvent('host', 1000));
         const paired = change(waiting.pool, startEvent('guest', 1150));
         const proposal = paired.pool.proposals[0]!;
@@ -79,8 +79,28 @@ describe('guest parties in the scoped matchmaking pool', () => {
         expect(events).toEqual([
             { ...timing, operation: 'wait', durationMs: 150 },
             { ...timing, operation: 'wait', durationMs: 0 },
-            { ...timing, operation: 'started', durationMs: 250 }
+            { ...timing, operation: 'hosted', durationMs: 250 }
         ]);
+    });
+
+    it.each(['event', 'seats'] as const)('counts both expirations when a delayed %s search reuses a leader’s ID', (format) => {
+        const waiting = change(empty, { ...actor('alice', 1000), action: 'start' });
+        const paired = change(waiting.pool, { ...actor('bob', 1100), action: 'start' });
+        const arrival = format === 'event' ? startEvent('carol', 1200) : { ...actor('carol', 1200), action: 'start' as const };
+        const expired = computeMatchmaking({
+            pool: paired.pool,
+            partySearches: [],
+            policy,
+            command: { ...arrival, searchId: 'search-alice' },
+            nowEpochMs: 11200
+        });
+        const events: RallarTimingEvent[] = [];
+        recordMatchmakingOutcomes((event) => events.push(event), paired, expired);
+        expect(events).toHaveLength(2);
+        expect(events).toEqual(expect.arrayContaining([
+            expect.objectContaining({ operation: 'search-timeout', durationMs: 10000, details: { format } }),
+            expect.objectContaining({ operation: 'confirmation-timeout', durationMs: 5000, details: { format: 'seats' } })
+        ]));
     });
 
     it('hosts with the oldest compatible source, preserving incompatible searches and ordinary seat filling', () => {

@@ -11,7 +11,7 @@ import { readGuestAdmissionChange } from '../../group-state/mutation/membership/
 import { writeGroupMutation } from '../../group-state/mutation/write/write-group-mutation.ts';
 import { writeMatchmakingSettlement } from '../../matchmaking/compute-matchmaking-mutation.ts';
 import type { MatchmakingRepository } from '../../matchmaking/matchmaking-repository.ts';
-import { recordMatchmakingOutcomes } from '../../matchmaking/record-matchmaking-outcomes.ts';
+import { recordMatchmakingOutcome, recordMatchmakingOutcomes } from '../../matchmaking/record-matchmaking-outcomes.ts';
 import { timeRallarAsync, type RallarTimingSink } from '../../observability/timing.ts';
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import { decodeJsonWireValue } from '../../protocol/json-wire-identity.ts';
@@ -19,7 +19,12 @@ import { writeGuardedViewPublication } from '../../websocket/outbox/guarded-view
 import { readAccountDelivery, type AccountDelivery } from './account-delivery.ts';
 import { readAccountEventAdmission, type AccountEventAdmission } from './account-event-admission.ts';
 import type { AccountParty } from './account-party.ts';
-import { computeEventInvitation, decideInvitation, type InvitationAttempt } from './compute-event-invitation.ts';
+import {
+    computeEventInvitation,
+    decideInvitation,
+    type InvitationAttempt,
+    type InvitationOutcome
+} from './compute-event-invitation.ts';
 import { readInvitationSlot } from './event-invitation-store.ts';
 import type { InvitationAuthorityDependencies } from './invitation-authority.ts';
 import {
@@ -79,7 +84,7 @@ export class EventInvitationService {
                 }
                 return result;
             },
-            writeQueuedCommand: (command, context) => this.execute(command, context)
+            writeQueuedCommand: (command, context) => this.writeQueuedInvitation(command, context)
         });
     }
 
@@ -195,14 +200,17 @@ export class EventInvitationService {
         return { ...attempt, guest };
     }
 
-    private async execute(command: InvitationCommand, context: AppInboxMessageContext<EventInvitationResult>) {
+    private async writeQueuedInvitation(
+        command: InvitationCommand,
+        context: AppInboxMessageContext<EventInvitationResult>
+    ) {
         const { timing, appInbox } = this.dependencies;
         const event = {
             component: 'event-invitation',
             requestId: command.requestId,
             traceId: context.message.id.traceId
         };
-        const read = await timeRallarAsync(
+        const attempt = await timeRallarAsync(
             timing,
             { ...event, operation: 'read' },
             () => this.read(command, event.traceId)
@@ -210,12 +218,12 @@ export class EventInvitationService {
         const computed = await timeRallarAsync(
             timing,
             { ...event, operation: 'compute' },
-            async () => computeEventInvitation(read)
+            async () => computeEventInvitation(attempt)
         );
         const issues = await timeRallarAsync(
             timing,
             { ...event, operation: 'validate' },
-            async () => validateComputedProjection(computeEventInvitation(read), computed, 'Event invitation')
+            async () => validateComputedProjection(computeEventInvitation(attempt), computed, 'Event invitation')
         );
         if (issues[0]) {
             throw issues[0].cause;
@@ -242,9 +250,25 @@ export class EventInvitationService {
                     }
                 })
         );
-        if (computed.matchmaking && read.matchmaking) {
-            recordMatchmakingOutcomes(timing, read.matchmaking, computed.matchmaking.transition);
-        }
+        recordInvitationOutcomes(timing, attempt, computed);
         return committed;
+    }
+}
+
+function recordInvitationOutcomes(
+    timing: RallarTimingSink | undefined,
+    attempt: InvitationAttempt,
+    { matchmaking, result }: InvitationOutcome
+) {
+    if (matchmaking && attempt.matchmaking) {
+        recordMatchmakingOutcomes(timing, attempt.matchmaking, matchmaking.transition);
+    }
+    const invitation = attempt.read;
+    if (result.status === 'accepted' && invitation?.event.stored.opposingInvitationId === result.invitationId) {
+        recordMatchmakingOutcome(timing, {
+            operation: 'started',
+            format: 'event',
+            durationMs: invitation.now - invitation.event.stored.createdAt
+        });
     }
 }

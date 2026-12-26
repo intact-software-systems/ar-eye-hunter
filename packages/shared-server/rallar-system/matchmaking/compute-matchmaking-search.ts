@@ -58,11 +58,6 @@ export function computeMatchmakingSearch(
     if (additions.some((search) => active.some((current) => current.searchId === search.searchId))) {
         return { ...previous, searchId: command.searchId, rejection: 'search-not-current' };
     }
-    if (additions[0]!.expiresAtEpochMs <= input.nowEpochMs) {
-        const expired = additions.map((search) => finishMatchmakingSearch(search, 'search-timeout', input.nowEpochMs));
-        return { ...previous, searchId: command.searchId, finished: [...previous.finished, ...expired] };
-    }
-
     const partySearches = command.action !== 'start-party' ? previous.partySearches : [...previous.partySearches, {
         ref: command.party.ref,
         rosterRevision: command.party.rosterRevision,
@@ -70,6 +65,15 @@ export function computeMatchmakingSearch(
         searchIds: additions.map((search) => search.searchId),
         ...(command.opponents && { opponents: true as const })
     }];
+    if (additions[0]!.expiresAtEpochMs <= input.nowEpochMs) {
+        const expired = additions.map((search) => finishMatchmakingSearch(search, 'search-timeout', input.nowEpochMs));
+        return {
+            ...previous,
+            searchId: command.searchId,
+            expiredArrival: computeOrderedUnits(additions, partySearches)[0]!,
+            finished: [...previous.finished, ...expired]
+        };
+    }
     const queued = [...pool.searching, ...additions];
     decodeMatchmakingPartySearches(partySearches, { ...pool, searching: queued });
     const { policy, nowEpochMs } = input;

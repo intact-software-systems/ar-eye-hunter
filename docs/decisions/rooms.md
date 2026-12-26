@@ -10,6 +10,7 @@
 | [RM6](#rm6) | Each matched member carries their own side      | In force |
 | [RM7](#rm7) | One guest manager reserves one whole gathering  | In force |
 | [RM8](#rm8) | A live proposal authorizes one pending invite   | In force |
+| [RM9](#rm9) | Opposing players take individual seats          | In force |
 
 ### RM1
 
@@ -179,4 +180,22 @@
   `packages/shared-server/rallar-system/room-events/temporary-event-service.ts`,
   `apps/api-v1/test/matchmaking/event-match-integration.test.ts`,
   `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
+- Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).
+
+### RM9
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can an event rotate opponents without splitting or exposing either gathering?
+- Options: Preassign permanent pairs, run a separate queue per side or constrain the existing court choice.
+- Decision: Keep one event queue. Opposing players request one seat each. Use each private claim's
+  side to fill the oldest compatible human vacancy by offer revision, breaking ties in court order.
+  Then take the first empty court. One-seat computer tables need no opponent. Device transfer moves
+  the claim together with the offer. Ordinary events retain multi-player queue entries.
+- Reason, as the tests show: Capacity alone seats the first two arrivals together even when both
+  came from one gathering. Requiring one claim per queued player also prevents a bundled request
+  from bypassing the order. Expiry, removal and requeue continue through the existing allocator.
+- Code and tests: `packages/shared/api/room-events/room-event-courts.ts`,
+  `packages/shared/api/room-events/opposing-courts.ts`,
+  `packages/tests/shared/api/room-events/opposing-courts.test.ts`
 - Source: [PR #1442](https://github.com/intact-software-systems/ar-eye-hunter/pull/1442).

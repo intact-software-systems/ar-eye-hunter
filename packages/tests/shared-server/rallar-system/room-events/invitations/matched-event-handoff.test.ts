@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { MatchmakingService } from '@shared-server/rallar-system/matchmaking/matchmaking-service.ts';
@@ -45,15 +45,14 @@ function createEventServices({ database, fixture, invitations }: AccountInvitati
     onTestFinished(() => queue.inbox.stop());
     return {
         search,
-        roomAccess,
-        reader: queue.reader,
+        queue,
         host: (command: GuestEventCreation) => drainAppInbox(queue.reader, events.createGuest.submit({ command, traceId: command.requestId }))
     };
 }
 
 async function proposeMatch(input: AccountInvitationFixture) {
     const { database, fixture } = input;
-    const { search, reader, host, roomAccess } = createEventServices(input);
+    const { search, queue, host } = createEventServices(input);
     const managers = [];
     for (const groupId of ['first', 'second']) {
         const source = { ...scope, groupId };
@@ -74,7 +73,7 @@ async function proposeMatch(input: AccountInvitationFixture) {
             serviceId: null,
             policy: null
         } as const;
-        const result = await drainAppInbox(reader, search.mutate.submit({ command, traceId: groupId }));
+        const result = await drainAppInbox(queue.reader, search.mutate.submit({ command, traceId: groupId }));
         expect(result.right?.status).toBe('applied');
         managers.push({ source, principalId, sessionId });
         fixture.clock.now++;
@@ -97,20 +96,17 @@ async function proposeMatch(input: AccountInvitationFixture) {
         guestTransport: { sessionId: creator.sessionId, accessTokenDigest: await hashAuthSecret(creator.accessToken) },
         courts: [{ groupId: court.groupId, capacity: 2 }]
     };
-    return { sender, recipient, command, expiresAtEpochMs, host, roomAccess };
+    return { sender, recipient, command, expiresAtEpochMs, host, queue };
 }
 
 it('rolls back the whole handoff when the proposal expires after reading both managers', async () => {
     const context = await createAccountParties();
     const { fixture, groups, invitations } = context;
-    const { sender, recipient, command, expiresAtEpochMs, host, roomAccess } = await proposeMatch(context);
-    const prepare = roomAccess.prepare.bind(roomAccess);
-    vi.spyOn(roomAccess, 'prepare').mockImplementationOnce(async (request) => {
-        const writes = await prepare(request);
+    const { sender, recipient, command, expiresAtEpochMs, host, queue } = await proposeMatch(context);
+    beforeNextCommit({ queue }, () => {
         fixture.clock.now = expiresAtEpochMs;
-        return writes;
     });
-    expect((await host(command)).left).toBeDefined();
+    expect((await host(command)).left?.status).toBe(403);
     expect(fixture.clock.now).toBe(expiresAtEpochMs);
     expect(await new RoomEventRepository(fixture.runtime).read(lobby)).toBeNull();
     expect(await groups.findGroup(lobby)).toBeUndefined();
@@ -121,6 +117,52 @@ it('rolls back the whole handoff when the proposal expires after reading both ma
         expect(await groups.findGroup(actor.source)).toBeDefined();
     }
     expect((await fixture.matchmaking.read(scope)).pool.proposals).toHaveLength(1);
+});
+
+it.each(['accept', 'decline'] as const)('keeps gathering names private before and after %s', async (action) => {
+    const context = await createAccountParties();
+    const { invitations, submit } = context;
+    const { sender, recipient, command, host } = await proposeMatch(context);
+    expect((await host(command)).right).toEqual({ revision: 1 });
+    const pending = await invitations.view(recipient);
+    expect.soft(pending).toMatchObject({ status: 'pending', counterpart: null });
+    expect.soft(await invitations.view(sender)).toMatchObject({ status: 'pending', counterpart: null });
+    const request = { action, invitationId: pending!.invitationId };
+    const result = await submit({ ...recipient, requestId: 'decide-matched-event-001', request });
+    const status = action === 'accept' ? 'accepted' : 'declined';
+    expect(result?.status).toBe(status);
+    for (const manager of [sender, recipient]) {
+        expect.soft(await invitations.view(manager)).toMatchObject({ status, counterpart: null });
+    }
+});
+
+it('only the winning host request creates a lobby when two requests race on the same proposal', async () => {
+    const context = await createAccountParties();
+    const { fixture, groups, invitations } = context;
+    const { sender, recipient, command, host, queue } = await proposeMatch(context);
+    const competing = createEventServices(context);
+    const destination = { ...scope, groupId: 'winning-lobby' };
+    const creator = await nearbyGuestSession(destination, 'e', fixture.clock.now);
+    const winner = {
+        ...command,
+        requestId: 'create-second-opposing',
+        roomRef: destination,
+        principalId: creator.clientId,
+        guestTransport: { sessionId: creator.sessionId, accessTokenDigest: await hashAuthSecret(creator.accessToken) },
+        courts: [{ groupId: 'winning-court', capacity: 2 }]
+    };
+    beforeNextCommit({ queue }, async () => {
+        expect((await competing.host(winner)).right).toEqual({ revision: 1 });
+    });
+    expect((await host(command)).left?.status).toBe(403);
+    expect(await groups.findGroup(lobby)).toBeUndefined();
+    expect(await groups.findGroup(court)).toBeUndefined();
+    expect(await fixture.auth.findSessionBySessionIdEntry(command.guestTransport.sessionId)).toBeUndefined();
+    expect((await fixture.matchmaking.read(scope)).pool.proposals).toEqual([]);
+    for (const actor of [sender, recipient]) {
+        expect(await invitations.view(actor)).toMatchObject({ status: 'pending', lobby: destination });
+    }
+    expect((await host(winner)).right).toEqual({ revision: 1 });
 });
 
 it.each(['before', 'at'] as const)('enforces the voluntary entry window when acceptance commits %s the proposal deadline', async (when) => {
@@ -134,8 +176,19 @@ it.each(['before', 'at'] as const)('enforces the voluntary entry window when acc
     beforeNextCommit(fixture, () => {
         fixture.clock.now = expiresAtEpochMs - (when === 'before' ? 1 : 0);
     });
-    const accepted = await submit({ ...recipient, requestId: 'accept-matched-event-001', request: { action: 'accept', invitationId } });
+    fixture.clock.now += 250;
+    const accept = { ...recipient, requestId: 'accept-matched-event-001', request: { action: 'accept', invitationId } } as const;
+    const accepted = await submit(accept);
     expect(accepted?.status).toBe(when === 'before' ? 'accepted' : 'unavailable');
+    expect(await submit(accept)).toEqual(accepted);
+    const outcomes = fixture.timing.filter((event) => event.component === 'matchmaking-outcome');
+    expect(outcomes).toMatchObject(
+        when === 'before'
+            ? [
+                { operation: 'started', durationMs: 250, details: { format: 'event' } }
+            ]
+            : []
+    );
     expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
     fixture.clock.now = expiresAtEpochMs + 1000;
     const session = await nearbyGuestSession(lobby, 'd', fixture.clock.now);
@@ -155,8 +208,7 @@ it.each(['before', 'at'] as const)('enforces the voluntary entry window when acc
     expect(result?.status).toBe('admitted');
     expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(2);
     const event = await new RoomEventRepository(fixture.runtime).read(lobby);
-    expect(event?.value.guestClaims).toMatchObject([
-        { principalId: command.principalId, matchSide: 'a' },
-        { principalId: session.clientId, matchSide: 'b' }
-    ]);
+    expect(event?.value.guestClaims).toHaveLength(2);
+    expect(event?.value.guestClaims).toContainEqual(expect.objectContaining({ principalId: command.principalId, matchSide: 'a' }));
+    expect(event?.value.guestClaims).toContainEqual(expect.objectContaining({ principalId: session.clientId, matchSide: 'b' }));
 });

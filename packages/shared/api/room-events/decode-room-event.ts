@@ -18,12 +18,14 @@ import {
     type PlainJsonRecord,
     type PlainJsonValue
 } from '../../repository/compare-plain-json.ts';
+import { assertStoredOpposingCourts } from './opposing-courts.ts';
 import { assertCourtCapacity } from './room-event-courts.ts';
 import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import {
     requireEpoch,
     requireExactKeys,
     requireExactOptionalKeys,
+    requirePositiveInteger,
     requireRecord
 } from '../exact-object-decoding.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
@@ -53,8 +55,7 @@ export function decodeExpiredEventOffer(value: PlainJsonValue | undefined): Room
 }
 
 function positive(value: PlainJsonValue | undefined, label: string): number {
-    requireEpoch(value, label);
-    if (!value) { throw new TypeError(label + ' must be positive.'); }
+    requirePositiveInteger(value, label);
     return value;
 }
 
@@ -81,7 +82,7 @@ export function decodeEventCourts(value: unknown): RoomEvent.CourtSetup[] {
 
 function courtSetup(court: PlainJsonRecord): RoomEvent.CourtSetup {
     requireExactKeys(court, ['groupId','capacity'], 'Court settings');
-    const capacity = positive(court.capacity, 'Court capacity');
+    const capacity = court.capacity;
     assertCourtCapacity(capacity);
     return { groupId: assertValidRallarRouteId(court.groupId), capacity };
 }
@@ -202,6 +203,7 @@ export function decodeRoomEvent(value: unknown): RoomEvent {
         }) }),
         courts: rows(e.courts, decodeEventCourt), queue: rows(e.queue, decodeEventParty), proposals: rows(e.proposals, decodeEventProposal), removed: ids(e.removed) };
     assertStoredGuestTransfers(event);
+    assertStoredOpposingCourts(event);
     assertStoredEventAlerts(event);
     assertStoredHandover(event);
     if (!event.courts.length) { throw new TypeError('Stored event has no courts.'); }

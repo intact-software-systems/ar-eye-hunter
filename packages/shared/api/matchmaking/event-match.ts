@@ -10,6 +10,7 @@ import {
 } from '../exact-object-decoding.ts';
 import type { GroupRef } from '../group-types.ts';
 import { assertValidRallarRouteId } from '../rallar-validation.ts';
+import { requireOpposingCourtLayout } from '../room-events/opposing-courts.ts';
 import { decodeSearchId } from './matchmaking-request.ts';
 
 export interface EventMatchFormat {
@@ -40,12 +41,10 @@ export function decodeEventMatchFormat(value: unknown): EventMatchFormat {
     requireExactKeys(format, ['activity', 'capacity', 'courtCapacities'], 'Event match format');
     const { capacity, courtCapacities } = format;
     requirePositiveInteger(capacity, 'Event capacity');
-    if (
-        capacity < 2 || !Array.isArray(courtCapacities) || courtCapacities.length > 32 ||
-        !courtCapacities.includes(2) || Array.from(courtCapacities).some((seats) => seats !== 1 && seats !== 2)
-    ) {
-        throw new TypeError('Opposing play needs a two-seat court and supports only single and two-seat courts');
+    if (capacity < 2) {
+        throw new TypeError('Opposing play needs room for both parties.');
     }
+    requireOpposingCourtLayout(courtCapacities);
     return { activity: assertValidRallarRouteId(format.activity), capacity, courtCapacities };
 }
 

@@ -486,6 +486,16 @@ people would come from each group and which host can start the event. Nobody joi
 Either host can cancel. A changed roster or a competing private invitation means the hosts need
 to search again. Groups that already know each other can still use a private invitation.
 
+The earlier host chooses whether to create the event. The other host can accept or decline.
+Only the organizer enters automatically. Everyone else can join, stay in their own gathering,
+or join later while the invitation is active. A private gathering name stays with its members.
+A matched lobby admits people through these choices and lets an existing guest move their place
+to another device. A general link or a nearby listing cannot admit extra players.
+
+Choose **Play next** individually. On a two-seat table your opponent comes from the other
+gathering. If both tables need someone from their side, the oldest waiting player gets the next
+opponent. Moving your place to another device keeps your side and your remaining seat time.
+
 ## Friends and invitations
 
 AR Eye and Relic share an account-wide friend list. Enter an exact username to send a request;
