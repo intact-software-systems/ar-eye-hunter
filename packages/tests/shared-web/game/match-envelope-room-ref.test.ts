@@ -49,7 +49,7 @@ it.each([
     });
     setRallarFacadeRoomSnapshots([toDirectedRoom()]);
     await capture.facade.connect();
-    const match = createRallarGameMatch({
+    const match = createRallarGameMatch<never, never, never, { kind: string; }, never, { x: number; }>({
         rallar: capture.facade,
         nowEpochMs: Date.now,
         protocol: 'test.game.v1',
