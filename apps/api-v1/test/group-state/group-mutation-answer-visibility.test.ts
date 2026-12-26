@@ -69,6 +69,9 @@ describe('a group mutation answer shows a caller only what the caller may read',
         await endMembership(room, status);
 
         await assertRefusedAsRead(room, code, requestConnect(room, CONNECT_REQUEST_ID));
+        const connect = await requestConnect(room, 'answer-visibility-connect-again');
+        assert.equal(connect.status, 400);
+        assert.equal((await connect.json()).code, 'group-mutation-rejected');
         await assertRefusedAsRead(
             room,
             code,
@@ -100,6 +103,29 @@ describe('a group mutation answer shows a caller only what the caller may read',
         }
     });
 
+    test('a ban answers the manager who asked for it with the full snapshot of the room', async () => {
+        const room = await createAnswerRoom('open');
+        await joinAndConnect(room);
+
+        const banned = await requireOk(postGroupStateMutation(room.owner, `${PLAYER_PATH}/ban`, { requestId: 'answer-visibility-ban' }));
+
+        assert.deepEqual(banned, await room.readStored());
+        assert.deepEqual(banned.members.map((member) => [member.principalId, member.status]).sort(), [
+            ['owner', 'active'],
+            ['player', 'banned']
+        ]);
+        assert.ok(banned.group.metadata.rallarDirector);
+    });
+
+    test('a repeated accepted request returns its original answer', async () => {
+        const room = await createAnswerRoom('open');
+        const join = () => requireOk(postGroupStateMutation(room.player, `${ROOM_PATH}/join`, { requestId: 'answer-visibility-join' }));
+        const joined = await join();
+        await endMembership(room, 'removed');
+
+        assert.deepEqual(await join(), joined);
+    });
+
     test('an active member keeps the full snapshot of the room', async () => {
         const room = await createAnswerRoom('open');
         await requireOk(postGroupStateMutation(room.player, `${ROOM_PATH}/join`, { requestId: 'answer-visibility-join' }));
@@ -114,7 +140,7 @@ describe('a group mutation answer shows a caller only what the caller may read',
 
 const PRESENCE_BODY = { generationId: 'player-generation', principalId: 'player' } as const;
 
-/** A room with a join code, an owner in presence, and one signed-in player outside it. */
+/** An unlisted room with a join code, an owner in presence who directs it, and one signed-in player outside it. */
 async function createAnswerRoom(admission: 'open' | 'manager-approval'): Promise<AnswerRoom> {
     const harness = await createAuthorityHarness(['owner', 'player']);
     const owner = createPrincipalApp(harness, 'owner');
@@ -123,12 +149,22 @@ async function createAnswerRoom(admission: 'open' | 'manager-approval'): Promise
         displayName: 'Answers',
         kind: 'room',
         joinMode: 'open',
+        metadata: { rallarDirectoryListing: 'unlisted', host: 'owner' },
+        reason: 'owner-reason',
         ...(admission === 'manager-approval'
             ? { lifecyclePolicy: { preset: 'managed', admission: { mode: 'manager-approval' } } }
             : {}),
         requestId: 'answer-visibility-create'
     }));
     await requireOk(postGroupStateMutation(owner, `${ROOM_PATH}/join-code/rotate`, { requestId: 'answer-visibility-rotate' }));
+    await requireOk(putGroupStateMutation(owner, `${ROOM_PATH}/sessions/owner-session`, {
+        generationId: 'owner-generation',
+        principalId: 'owner',
+        connectionGenerationId: 'owner-connection',
+        publicationKey: null,
+        requestId: 'answer-visibility-owner-connect'
+    }));
+    await requireOk(postGroupStateMutation(owner, `${ROOM_PATH}/director/appoint`, { requestId: 'answer-visibility-appoint' }));
     return {
         owner,
         player: createPrincipalApp(harness, 'player'),
@@ -178,7 +214,10 @@ async function endMembership(room: AnswerRoom, status: 'left' | 'removed' | 'ban
     await requireOk(
         status === 'left'
             ? putGroupStateMutation(room.player, PLAYER_PATH, { status, requestId: 'answer-visibility-end' })
-            : postGroupStateMutation(room.owner, `${PLAYER_PATH}/${status === 'banned' ? 'ban' : 'remove'}`, { requestId: 'answer-visibility-end' })
+            : postGroupStateMutation(room.owner, `${PLAYER_PATH}/${status === 'banned' ? 'ban' : 'remove'}`, {
+                reason: 'owner-reason',
+                requestId: 'answer-visibility-end'
+            })
     );
 }
 
@@ -200,15 +239,19 @@ async function assertRefusedAsRead(room: AnswerRoom, code: string, pending: Prom
     assert.equal((await read.json()).code, code);
 }
 
+/** The answer keeps the facts of the room and names nobody but the room's owner and the caller itself. */
 function assertOwnRowAnswer(answer: GroupSnapshot, stored: GroupSnapshot, status: GroupMemberStatus): void {
-    const { rallarJoinCode: _verifier, ...metadata } = stored.group.metadata;
-    assert.ok(_verifier);
-    assert.deepEqual(answer, {
-        ...stored,
-        group: { ...stored.group, metadata, formationElectorate: [] },
-        members: stored.members.filter((member) => member.principalId === 'player'),
-        activeSessions: [],
-        publicationGrants: []
-    });
-    assert.deepEqual(answer.members.map((member) => member.status), [status]);
+    const { metadata, formationElectorate, created, updated, ...facts } = answer.group;
+    const { metadata: _metadata, formationElectorate: _electorate, created: _created, updated: _updated, ...storedFacts } = stored.group;
+    assert.deepEqual(facts, storedFacts);
+    assert.equal(facts.ownerPrincipalId, 'owner');
+    assert.deepEqual(metadata, { rallarDirectoryListing: 'unlisted' });
+    assert.deepEqual([created.atEpochMs, updated.atEpochMs], [_created.atEpochMs, _updated.atEpochMs]);
+    assert.deepEqual([formationElectorate, answer.activeSessions, answer.publicationGrants], [[], [], []]);
+    assert.deepEqual(answer.causalRevision, stored.causalRevision);
+    assert.deepEqual([answer.memberCount, answer.onlineMemberCount], [stored.memberCount, stored.onlineMemberCount]);
+    assert.deepEqual(answer.members.map((member) => [member.principalId, member.status]), [['player', status]]);
+
+    const { ownerPrincipalId: _owner, ...group } = answer.group;
+    assert.doesNotMatch(JSON.stringify({ ...answer, group }), /"owner|owner-reason/u);
 }

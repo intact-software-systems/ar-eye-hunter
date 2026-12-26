@@ -3394,8 +3394,9 @@ paths:
         session in that application and workspace whose close is recorded)
         writes no presence, whatever its `connectedAtEpochMs`, and answers
         `200` with the group's current snapshot.
-        A caller who may not read the group is refused `403` with the code its
-        read of the group answers, also when it repeats an accepted request.
+        A caller without an active membership is refused `400`
+        `group-mutation-rejected`. When it repeats a connect that was accepted
+        before, it is refused `403` with the code its read of the group answers.
         An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found").
       security:
@@ -10133,9 +10134,12 @@ components:
       type: object
       description: >
         A group mutation answers an active member with the whole group. Any other caller gets the
-        aggregate facts with at most its own row in `members`, empty `activeSessions`,
-        `publicationGrants` and `group.formationElectorate`, and neither the join code nor the guest
-        invitation of the group.
+        aggregate facts with at most its own row in `members`. `activeSessions`, `publicationGrants` and
+        `group.formationElectorate` are empty, `group.guestInvitation` is absent, and `group.metadata`
+        holds `rallarDirectoryListing` at most. An audit stamp the caller did not write itself keeps
+        `atEpochMs` only: its actor is the service `rallar-server` and its `reason`, `traceId` and
+        `requestId` are null. `invitedByPrincipalId` is null. `group.ownerPrincipalId` stays, because
+        every group names its owner. A repeated accepted mutation returns its original answer.
       required:
         - causalRevision
         - group

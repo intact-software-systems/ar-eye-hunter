@@ -31,8 +31,3 @@ interface JoinCodeMetadata {
 export function mergeJoinCode(metadata: Group['metadata'], joinCode: JoinCodeMetadata): Group['metadata'] {
     return { ...metadata, [RALLAR_GROUP_JOIN_CODE_METADATA_KEY]: { ...joinCode } };
 }
-
-export function omitJoinCode(metadata: Group['metadata']): Group['metadata'] {
-    const { [RALLAR_GROUP_JOIN_CODE_METADATA_KEY]: _joinCode, ...rest } = metadata;
-    return rest;
-}

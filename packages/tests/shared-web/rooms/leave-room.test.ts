@@ -5,7 +5,9 @@ import {
     it
 } from 'vitest';
 
-import { toCanonicalGroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
+import { toMembershipScopedGroupSnapshot } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
+import { toGroupDirectoryListing } from '@shared/api/group-directory/group-directory-listing.ts';
+import { toCanonicalGroupRef, type GroupMember, type GroupSnapshot } from '@shared/api/group-types.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import {
     createRoomSnapshot,
@@ -67,21 +69,9 @@ describe('room leave operations', () => {
         'departs when the cache holds %s at the revision of the leave answer, and joins again',
         async (held) => {
             const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
-            const joined = createRoomSnapshot('room-1', ['session-1', 'session-2']);
-            const answer: GroupSnapshot = {
-                ...joined,
-                members: joined.members.slice(0, 1).map((member) => ({
-                    ...member,
-                    status: 'left',
-                    left: member.updated,
-                    removed: null,
-                    banned: null
-                })),
-                activeSessions: [],
-                memberCount: 1,
-                onlineMemberCount: 1
-            };
-            seedRoomSnapshots([held === 'the full room' ? joined : { ...answer, onlineMemberCount: 2 }]);
+            const joined = createUnlistedRoom();
+            const answer = toLeaveAnswer(joined);
+            seedRoomSnapshots([held === 'the full room' ? joined : { ...answer, onlineMemberCount: 1 }]);
             mockRoomLeaveSuccess(answer);
             const facade = createRallarFacade();
 
@@ -89,6 +79,7 @@ describe('room leave operations', () => {
 
             expect(facade.rooms.current()).toBeUndefined();
             expect(facade.rooms.list().map((room) => room.snapshot)).toEqual([answer]);
+            expect(toGroupDirectoryListing(facade.rooms.list()[0]!.snapshot.group.metadata)).toBe('unlisted');
             const revision = { ...joined.causalRevision, groupRevision: joined.causalRevision.groupRevision + 1 };
             mockRoomJoinSuccess({
                 ...joined,
@@ -99,6 +90,18 @@ describe('room leave operations', () => {
             expect(facade.rooms.current()?.members).toHaveLength(2);
         }
     );
+
+    it('leaves again when the cache holds the answer of the first leave', async () => {
+        const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+        const joined = createUnlistedRoom();
+        seedRoomSnapshots([toLeaveAnswer(joined)]);
+        mockRoomLeaveSuccess(toLeaveAnswer(joined));
+        const facade = createRallarFacade();
+
+        await expect(facade.rooms.leave({ roomRef: joined.group })).resolves.toEqual(toLeaveAnswer(joined));
+
+        expect(facade.rooms.list().map((room) => room.snapshot)).toEqual([toLeaveAnswer(joined)]);
+    });
 
     it('can preserve current selection for room switching', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
@@ -137,3 +140,21 @@ describe('room leave operations', () => {
         expect(roomWorkflowMocks.operationLog).toEqual([]);
     });
 });
+
+function createUnlistedRoom(): GroupSnapshot {
+    const joined = createRoomSnapshot('room-1', ['session-1', 'session-2']);
+    return {
+        ...joined,
+        group: { ...joined.group, metadata: { rallarDirectoryListing: 'unlisted', host: 'session-2' } }
+    };
+}
+
+/** What the server answers the page's own leave of `joined` with. */
+function toLeaveAnswer(joined: GroupSnapshot): GroupSnapshot {
+    const [own, ...others] = joined.members;
+    if (own === undefined) {
+        throw new Error('The page has a membership of the room it leaves.');
+    }
+    const left: GroupMember = { ...own, status: 'left', left: own.updated, removed: null, banned: null };
+    return toMembershipScopedGroupSnapshot({ ...joined, members: [left, ...others] }, own.principalId);
+}

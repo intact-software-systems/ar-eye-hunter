@@ -376,10 +376,27 @@
         "status": 200,
         "comparison": "compatible-complete",
         "body": {
+          "group": {
+            "ownerPrincipalId": "{founderClientId}",
+            "created": {
+              "actor": {
+                "kind": "service"
+              },
+              "reason": null,
+              "requestId": null
+            }
+          },
           "members": [
             {
               "principalId": "{offenderClientId}",
-              "status": "banned"
+              "status": "banned",
+              "banned": {
+                "actor": {
+                  "kind": "service"
+                },
+                "reason": null,
+                "requestId": null
+              }
             }
           ]
         },
@@ -518,6 +535,16 @@
         "status": 200,
         "comparison": "compatible-complete",
         "body": {
+          "group": {
+            "ownerPrincipalId": "{founderClientId}",
+            "created": {
+              "actor": {
+                "kind": "service"
+              },
+              "reason": null,
+              "requestId": null
+            }
+          },
           "members": [
             {
               "principalId": "{offenderClientId}",
@@ -564,6 +591,16 @@
         "status": 200,
         "comparison": "compatible-complete",
         "body": {
+          "group": {
+            "ownerPrincipalId": "{founderClientId}",
+            "created": {
+              "actor": {
+                "kind": "service"
+              },
+              "reason": null,
+              "requestId": null
+            }
+          },
           "members": [
             {
               "principalId": "{offenderClientId}",

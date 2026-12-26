@@ -1,6 +1,7 @@
 import type { Context, Hono } from 'hono';
 import { requireRoomParticipantSession } from './group-state-route-authorization.ts';
 
+import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type {
     ConnectGroupPresenceSessionRequest,
     DisconnectGroupPresenceSessionRequest,
@@ -18,7 +19,7 @@ import {
 import { toGroupMutationErrorResponse } from './group-state-route-errors.ts';
 import { readGroupStateRouteRequest } from './read-group-state-route-request.ts';
 import { toGroupStateCommand } from './to-group-state-command.ts';
-import { toGroupStateResponse } from './to-group-state-response.ts';
+import { toGroupStateResponse, type GroupPresenceResponseInput } from './to-group-state-response.ts';
 
 const GROUP_PRESENCE_PATH =
     '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/sessions/:sessionId';
@@ -92,7 +93,8 @@ async function writeGroupPresenceConnect(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const { authSession, scope, groupId, sessionId } = await readGroupPresenceRouteTarget(context, dependencies);
+        const target = await readGroupPresenceRouteTarget(context, dependencies);
+        const { authSession, scope, groupId, sessionId } = target;
         dependencies.groupAdmissionQuota.require({
             family: 'presence-connect',
             groupRef: { ...scope, groupId },
@@ -111,15 +113,7 @@ async function writeGroupPresenceConnect(
                 request: await readGroupStateRouteRequest<ConnectGroupPresenceSessionRequest>(context)
             })
         );
-        return context.json(
-            await toGroupStateResponse({
-                kind: 'presence',
-                principalId: authSession.clientId,
-                receipt,
-                ref: { ...scope, groupId },
-                service: dependencies.groupStateService
-            })
-        );
+        return context.json(await readGroupPresenceRouteSnapshot(dependencies, target, { kind: 'presence', receipt }));
     }
     catch (error) {
         return toGroupMutationErrorResponse(context, error);
@@ -132,7 +126,8 @@ async function writeGroupPresenceHeartbeat(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const { authSession, scope, groupId, sessionId } = await readGroupPresenceRouteTarget(context, dependencies);
+        const target = await readGroupPresenceRouteTarget(context, dependencies);
+        const { authSession, scope, groupId, sessionId } = target;
         authorization.assertSelfSession(authSession, sessionId);
         const receipt = await dependencies.writeGroupAppInbox(
             authSession,
@@ -146,15 +141,7 @@ async function writeGroupPresenceHeartbeat(
                 request: await readGroupStateRouteRequest<HeartbeatGroupPresenceSessionRequest>(context)
             })
         );
-        return context.json(
-            await toGroupStateResponse({
-                kind: 'presence',
-                principalId: authSession.clientId,
-                receipt,
-                ref: { ...scope, groupId },
-                service: dependencies.groupStateService
-            })
-        );
+        return context.json(await readGroupPresenceRouteSnapshot(dependencies, target, { kind: 'presence', receipt }));
     }
     catch (error) {
         return toGroupMutationErrorResponse(context, error);
@@ -167,7 +154,8 @@ async function writeGroupPresenceDrain(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const { authSession, scope, groupId, sessionId } = await readGroupPresenceRouteTarget(context, dependencies);
+        const target = await readGroupPresenceRouteTarget(context, dependencies);
+        const { authSession, scope, groupId, sessionId } = target;
         authorization.assertSelfSession(authSession, sessionId);
         const receipt = await dependencies.writeGroupAppInbox(
             authSession,
@@ -181,15 +169,7 @@ async function writeGroupPresenceDrain(
                 request: await readGroupStateRouteRequest<DrainGroupPresenceSessionRequest>(context)
             })
         );
-        return context.json(
-            await toGroupStateResponse({
-                kind: 'presence',
-                principalId: authSession.clientId,
-                receipt,
-                ref: { ...scope, groupId },
-                service: dependencies.groupStateService
-            })
-        );
+        return context.json(await readGroupPresenceRouteSnapshot(dependencies, target, { kind: 'presence', receipt }));
     }
     catch (error) {
         return toGroupMutationErrorResponse(context, error);
@@ -202,7 +182,8 @@ async function writeGroupPresenceDisconnect(
     authorization: GroupStateRouteAuthorization
 ): Promise<Response> {
     try {
-        const { authSession, scope, groupId, sessionId } = await readGroupPresenceRouteTarget(context, dependencies);
+        const target = await readGroupPresenceRouteTarget(context, dependencies);
+        const { authSession, scope, groupId, sessionId } = target;
         authorization.assertSelfSession(authSession, sessionId);
         const receipt = await dependencies.writeGroupAppInbox(
             authSession,
@@ -217,13 +198,7 @@ async function writeGroupPresenceDisconnect(
             })
         );
         return context.json(
-            await toGroupStateResponse({
-                kind: 'presence-disconnect',
-                principalId: authSession.clientId,
-                receipt,
-                ref: { ...scope, groupId },
-                service: dependencies.groupStateService
-            })
+            await readGroupPresenceRouteSnapshot(dependencies, target, { kind: 'presence-disconnect', receipt })
         );
     }
     catch (error) {
@@ -243,4 +218,18 @@ async function readGroupPresenceRouteTarget(
         dependencies
     });
     return { authSession, scope, groupId, sessionId: context.req.param('sessionId') };
+}
+
+/** The room's current snapshot after the presence write, as the caller may read it. */
+async function readGroupPresenceRouteSnapshot(
+    dependencies: GroupStateRouteDependencies,
+    { authSession, scope, groupId }: GroupPresenceRouteTarget,
+    written: Pick<GroupPresenceResponseInput, 'kind' | 'receipt'>
+): Promise<GroupSnapshot> {
+    return await toGroupStateResponse({
+        ...written,
+        principalId: authSession.clientId,
+        ref: { ...scope, groupId },
+        service: dependencies.groupStateService
+    });
 }

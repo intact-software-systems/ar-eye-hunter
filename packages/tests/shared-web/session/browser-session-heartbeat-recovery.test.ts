@@ -672,6 +672,52 @@ describe('heartbeat group recovery', () => {
         }
     );
 
+    it('keeps a room rejoined while the refusal of its earlier renewal was in flight', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        const refused = createJoinedRoomFixture('other-room');
+        const rejoined: GroupSnapshot = {
+            ...refused,
+            group: { ...refused.group, snapshotVersion: 2, presenceVersion: 2 },
+            causalRevision: { groupRevision: 2, presenceRevision: 2 }
+        };
+        server.groups = [refused];
+        server.otherRoomAnswer = { status: 403, code: 'member-removed' };
+        server.install();
+        const respond = globalThis.fetch;
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).includes('/groups/other-room/')) {
+                groupSnapshots.setGroupStateSnapshot(rejoined);
+            }
+            return await respond(input, init);
+        });
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
+        await vi.advanceTimersByTimeAsync(51_000);
+        expect(server.requests.filter((request) => request.path.includes('/groups/other-room/'))).toHaveLength(1);
+        expect(groupSnapshots.findGroupStateSnapshotByRef(refused.group)).toBe(rejoined);
+    });
+
+    it('forgets a refused room although the renewal of the room beside it is to be retried', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        const refused = createJoinedRoomFixture('other-room');
+        const unavailable = createJoinedRoomFixture('private-room');
+        server.groups = [refused, unavailable];
+        server.otherRoomAnswer = { status: 403, code: 'member-removed' };
+        server.install();
+        const respond = globalThis.fetch;
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+            String(input).includes('/groups/private-room/')
+                ? Response.json(createApiMutationDenial('unavailable', 503), { status: 503 })
+                : await respond(input, init));
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
+        await vi.advanceTimersByTimeAsync(51_000);
+        expect(groupSnapshots.findGroupStateSnapshotByRef(refused.group)).toBeUndefined();
+        expect(groupSnapshots.findGroupStateSnapshotByRef(unavailable.group)).toBeDefined();
+    });
+
     it.each([
         ['names a refused room once a round', 403, 'group-archived', false, 1],
         ['reports a round to retry once', 503, 'unavailable', false, 1],

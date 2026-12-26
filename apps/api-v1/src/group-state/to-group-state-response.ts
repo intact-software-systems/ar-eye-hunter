@@ -51,7 +51,7 @@ export type GroupStateResponseInput =
         receipt: GroupStateInboxDurableResult;
     }>;
 
-type GroupPresenceResponseInput = Extract<GroupStateResponseInput, { ref: GroupRef; }>;
+export type GroupPresenceResponseInput = Extract<GroupStateResponseInput, { ref: GroupRef; }>;
 
 /** `principalId` is the authenticated caller: every snapshot answer shows the caller only what it may read. */
 export function toGroupStateResponse(

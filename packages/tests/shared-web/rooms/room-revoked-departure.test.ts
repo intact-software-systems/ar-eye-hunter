@@ -1,10 +1,10 @@
 import type { RoomAccessObservation } from '@shared-web/browser/rallar.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALUntargetedMessage, newALRoute } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
-import { requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import { requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
 import { createApiMutationDenial } from '../api/create-api-mutation-denial.ts';
@@ -78,7 +78,7 @@ describe.each(['member-banned', 'member-removed'])('%s departure', (code) => {
         expect(facade.rooms.selected()).toBeUndefined();
     });
 
-    it.each(['resume', 'same socket'])('recovers revocation after a snapshot outage via %s', async (recovery) => {
+    it.each(['resume', 'same socket'])('recovers revocation after a snapshot outage via %s', async recovery => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const facade = createRallarFacade();
         respondToDeparture(code, 403);
@@ -89,21 +89,15 @@ describe.each(['member-banned', 'member-removed'])('%s departure', (code) => {
         vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
         vi.stubGlobal('navigator', { onLine: true });
         let access = 200;
-        vi.stubGlobal('fetch', async () =>
-            access !== 200
-                ? Response.json({ error: 'unavailable', code }, { status: access })
-                : Response.json(destination, {
-                    headers: {
-                        'cache-control': 'no-store',
-                        'rallar-state-source': 'durable',
-                        'rallar-group-revision': String(destination.causalRevision.groupRevision),
-                        'rallar-presence-revision': String(destination.causalRevision.presenceRevision)
-                    }
-                }));
+        vi.stubGlobal('fetch', async () => access !== 200
+            ? Response.json({ error: 'unavailable', code }, { status: access })
+            : Response.json(destination, { headers: {
+                'cache-control': 'no-store', 'rallar-state-source': 'durable',
+                'rallar-group-revision': String(destination.causalRevision.groupRevision),
+                'rallar-presence-revision': String(destination.causalRevision.presenceRevision)
+            } }));
         let observed: RoomAccessObservation | undefined;
-        const stop = facade.rooms.watchAccess(destination.group, (value) => {
-            observed = value;
-        });
+        const stop = facade.rooms.watchAccess(destination.group, value => { observed = value; });
         try {
             await vi.waitFor(() => expect(observed).toEqual({ status: 'current' }));
             vi.useFakeTimers();
@@ -113,20 +107,13 @@ describe.each(['member-banned', 'member-removed'])('%s departure', (code) => {
             expect(facade.rooms.selected()?.groupId).toBe('destination');
             await vi.advanceTimersByTimeAsync(8_000);
             expect(observed).toEqual({ status: 'stale' });
-            if (recovery === 'resume') {
-                page.dispatchEvent(new Event('pagehide'));
-            }
+            if (recovery === 'resume') page.dispatchEvent(new Event('pagehide'));
             access = 403;
-            if (recovery === 'resume') {
-                page.dispatchEvent(new Event('pageshow'));
-            }
+            if (recovery === 'resume') page.dispatchEvent(new Event('pageshow'));
             await vi.advanceTimersByTimeAsync(8_000);
-            await vi.waitFor(() =>
-                expect(observed).toEqual({
-                    status: 'denied',
-                    reason: code === 'member-banned' ? 'banned' : 'removed'
-                })
-            );
+            await vi.waitFor(() => expect(observed).toEqual({
+                status: 'denied', reason: code === 'member-banned' ? 'banned' : 'removed'
+            }));
             expect(facade.rooms.selected()).toBeUndefined();
             expect(facade.rooms.current()).toBeUndefined();
             access = 200;
@@ -136,10 +123,7 @@ describe.each(['member-banned', 'member-removed'])('%s departure', (code) => {
             const changeId = crypto.randomUUID();
             const topic = AppTopics.viewInvalidated;
             const message = newALUntargetedMessage({
-                createdAtEpochMs: Date.now(),
-                senderId: 'server',
-                route: newALRoute(topic, principalId, changeId),
-                typeId: topic,
+                createdAtEpochMs: Date.now(), senderId: 'server', route: newALRoute(topic, principalId, changeId), typeId: topic,
                 resource: { version: 1, resource: 'room-access', scope, groupId, principalId, changeId }
             });
             const targeted = { ...message, targets: { mode: 'broadcast', scope: 'principal', principalRef: { ...scope, principalId } } } as const;
@@ -174,24 +158,18 @@ it('stops all access notifications when the stale listener disposes during denia
     vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
     vi.stubGlobal('navigator', { onLine: true });
     let denied = false;
-    vi.stubGlobal('fetch', async () =>
-        denied
-            ? Response.json({ error: 'forbidden', code: 'member-banned' }, { status: 403 })
-            : Response.json(previous, {
-                headers: {
-                    'cache-control': 'no-store',
-                    'rallar-state-source': 'durable',
-                    'rallar-group-revision': String(previous.causalRevision.groupRevision),
-                    'rallar-presence-revision': String(previous.causalRevision.presenceRevision)
-                }
-            }));
+    vi.stubGlobal('fetch', async () => denied
+        ? Response.json({ error: 'forbidden', code: 'member-banned' }, { status: 403 })
+        : Response.json(previous, { headers: {
+            'cache-control': 'no-store', 'rallar-state-source': 'durable',
+            'rallar-group-revision': String(previous.causalRevision.groupRevision),
+            'rallar-presence-revision': String(previous.causalRevision.presenceRevision)
+        } }));
     const lifetime = new AbortController();
     const updates: string[] = [];
-    facade.rooms.watchAccess(previous.group, (access) => {
+    facade.rooms.watchAccess(previous.group, access => {
         updates.push(access.status);
-        if (denied && access.status === 'stale') {
-            lifetime.abort();
-        }
+        if (denied && access.status === 'stale') lifetime.abort();
     }, { signal: lifetime.signal });
     try {
         await vi.waitFor(() => expect(updates.at(-1)).toBe('current'));
@@ -199,8 +177,7 @@ it('stops all access notifications when the stale listener disposes during denia
         page.dispatchEvent(new Event('pageshow'));
         await vi.waitFor(() => expect(lifetime.signal.aborted).toBe(true));
         expect(updates.at(-1)).toBe('stale');
-    }
-    finally {
+    } finally {
         lifetime.abort();
         await facade.disconnect();
     }

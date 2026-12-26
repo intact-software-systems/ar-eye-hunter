@@ -469,10 +469,14 @@ snapshot read is denied `group-policy-denied` with `details.visibility: 'invite'
 **Both join surfaces take the same decision.** The join route and self-upsert activation
 (`PUT …/members/{self}` with `status: 'active'`) both resolve through `resolveAdmittedMemberStatus`
 (`compute-group-admission-mutation.ts`), so parking cannot be bypassed by switching endpoints. A
-parked joiner's response is `200` with a redacted snapshot. Every mutation answers a caller who is not an active member
-so (`toMembershipScopedGroupSnapshot`, applied in `to-group-state-response.ts`): at most their own row, no sessions,
-grants or electorate, and neither the join code nor the guest invitation. A presence connect, heartbeat or drain
-answers such a caller with the refusal of `canReadGroupSnapshot` instead; a leave and a disconnect stay `200`.
+parked joiner's response is `200` with a redacted snapshot. A mutation answers every caller who is not an active member
+so (`toMembershipScopedGroupSnapshot`, applied in `to-group-state-response.ts`): the aggregate facts with
+`ownerPrincipalId`, and at most their own row. There are no sessions, grants, electorate or guest invitation;
+`metadata` holds the directory listing setting at most; a stamp the caller did not write keeps its time and names the
+service as its actor; and `invitedByPrincipalId` is null. A repeated accepted request (the same request id) returns its
+original answer. Presence differs: a new connect by such a caller is `400` `group-mutation-rejected`; a repeated
+accepted connect, a heartbeat or a drain answers the `403` of `canReadGroupSnapshot`; a leave and a disconnect stay
+`200`.
 
 **An invite bypasses parking only.** An unexpired invite is the group's consent, so acceptance
 lands `active` under `manager-approval` — but the windows and `closed` still bind on accept:
