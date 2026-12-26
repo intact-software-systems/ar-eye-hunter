@@ -142,7 +142,9 @@ and 17 deliveries, manifest 32 lost 29 and 54, of frames sent in the first 5 s a
 runs, read here and not run): manifest 32 passed 8 of 8 and manifest 33 passed 8 of 8. All 134,400 deliveries arrived, none lost,
 overtaken, twice or later than 1 s; the slowest took 891 ms. The longest time a page was away was 1,471 ms, and the publisher sat on the
 stopped process in 6 of the 16 runs. Sixteen runs without a loss leave room for a rare one: at 95 % confidence the share of runs that lose
-something is below about 17 %. These updates ask for no receipt; four runs with receipts follow.
+something is below about 17 %. These updates ask for no receipt; four runs with receipts follow. The case of D1359, an update sent
+while a link to a new neighbour is still opening, came up once in the sixteen runs: one update, and it reached all 14 pages. So these runs
+are no evidence for D1359; that is its own tests with links held shut (#1399).
 
 Only a hosted run proves: SSH as the deploy user and a cancelled job, Caddy's switch of live sockets, reconnects and
 relayed pairs over the internet, and real players on the stopped replica.
