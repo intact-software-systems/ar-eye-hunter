@@ -26,7 +26,9 @@ Enable `temporaryRooms` only for an application explicitly permitted by `RALLAR_
 
 Enable `nearby` only after configuring [the API network policy](../../apps/api-v1/src/configuration/README.md) for the exact scope. Keep the server secret out of `event.json`. In the gathering or event lobby, the host chooses a public label and selects **Show nearby**. **Stop sharing** withdraws the listing. Leaving the page stops renewal. If withdrawal cannot be confirmed, the listing may remain visible until expiry.
 
-On the start page, **Find nearby** shows matching labels and availability before sign-in. Selecting a listing asks for the private invitation. Anyone sharing an internet exit could see the label, and people on the same Wi-Fi might use different exits. Keep names and secrets out of labels. A match grants no access. The invitation works independently of discovery.
+On the start page, **Find nearby** shows matching labels and availability before sign-in. Anyone sharing an internet exit could see the label, and people on the same Wi-Fi might use different exits. Keep names and secrets out of labels. A match grants no access. The invitation works independently of discovery.
+
+Select a listing, enter a name for the host and choose **Request entry**. Compare the six-character code with the host, especially when two players have the same name. A pending request can be resumed after reload or withdrawn with **Cancel request**. The host can use **Refresh requests** to check for new arrivals, then approve or decline the matching name and code. Approval opens the gathering or event in the requesting browser without a private link. Stopping discovery invalidates outstanding requests and leaves approved seats intact.
 
 ### Browser proof
 
