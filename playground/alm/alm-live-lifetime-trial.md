@@ -198,7 +198,7 @@ interval. "Close" is a difference that five sessions do not show.
 - **The one harm is after a stall.** The values lost were never seen by a receiver. Inferred: at 250 ms the values that waited are
   dropped as expired, at 1,000 ms the server works through them and passes on only the newest. The sessions of section 6 show it
   again, smaller: `ws` -5.8 ±6.9, close; fallback -4.7 ±3.8.
-- **At 350 ms `rtc` is poor with every lifetime.** A longer lifetime does not repair that; section 8 looks at one cause.
+- **At 350 ms `rtc` is poor with every lifetime.** A longer lifetime does not repair that; section 9 looks at one cause.
 
 **What the short lifetime buys an app.** One thing: no value older than 250 ms is ever handed to it. It does not make values fresher. At
 1,000 ms the newest value a player holds was nowhere shown to be older than at 250 ms, since `live` keeps only the newest of a stream. An app that must
@@ -206,16 +206,16 @@ not use an old value can compare the value's own time when it uses it, and still
 
 ## 6. Result: the stretching rule loses
 
-45 sessions with L and S on the same pages. Four miss the limit of section 2 narrowly (98.65 to 98.94%) and are run again: one of "full `ws`" and three of
-the larger room. **Their figures below are provisional.** The verdict does not hang on them, as the stall sessions all count.
+45 sessions with L and S on the same pages. Four of them missed the limit of section 2 narrowly (98.65 to 98.94%): one of "full `ws`" and three of the larger
+room. They were run again and the figures are of the new ones. The first four had shown the same signs, and the larger room's age as +80 ±62 ms.
 
-| Case                    | S against a fixed 1,000 ms                         |
-| ----------------------- | -------------------------------------------------- |
-| after a stall, `ws`     | share -6.3 ±6.9, close; age +21.8 ±13.4 ms, clear  |
-| after a stall, fallback | share +4.0 ±3.4, clear, below the gain of 10       |
-| full, 15 kB/s, `ws`     | share **-10.6 ±7.0**, clear, a harm                |
-| eight players, `ws`     | age **+80 ±62 ms**, clear, a harm; share -6.1 ±9.9 |
-| every other case        | no gain of the smallest size                       |
+| Case                    | S against a fixed 1,000 ms                                            |
+| ----------------------- | --------------------------------------------------------------------- |
+| after a stall, `ws`     | share -6.3 ±6.9, close; age +21.8 ±13.4 ms, clear                     |
+| after a stall, fallback | share +4.0 ±3.4, clear, below the gain of 10                          |
+| full, 15 kB/s, `ws`     | share **-10.2 ±6.5**, clear, a harm                                   |
+| eight players, `ws`     | age +46.2 ±21.1 ms, clear, just below a harm; share -9.3 ±11.2, close |
+| every other case        | no gain of the smallest size                                          |
 
 S had to be 10 points better after a stall and nowhere clearly worse by 5. It is neither, so it is not worth building.
 
@@ -303,12 +303,56 @@ hears nothing. Whether the server's path for a client's NACK writes anything els
 value goes to many: ending it for a far player takes it from the near ones. If an app's limit is ever built, a send may end early
 only when even the limit is too short for every receiver.
 
-## 8. The silence over `rtc`
+## 8. Result: the clock margin
+
+30 sessions, all within the limit. **By the rule of section 3 the other judgement fails, narrowly.** The gain asked for is there many times over, but at 175 ms
+one direction loses clearly more than 5 points.
+
+Share kept over `ws` at a lifetime of 250 ms, by the receiver who kept the least:
+
+| Far players     | Near to far, latest (today) | Near to far, middle | Far to near, middle against latest |
+| --------------- | --------------------------- | ------------------- | ---------------------------------- |
+| 110 ms each way | 0 to 1%                     | 93 to 100%          | -1.5 ±3.0, close                   |
+| 150 ms each way | 0%                          | 93 to 99%           | -3.5 ±4.7, close                   |
+| 175 ms each way | 0%                          | 83 to 95%           | **-5.1 ±4.2, a harm**              |
+| 200 up, 20 down | 0 to 1%                     | 86 to 100%          | -3.9 ±4.9, close                   |
+| 20 up, 200 down | 0 to 2%                     | 98 to 100%          | -2.6 ±1.9, clear, small            |
+| everybody 10 ms | 100%                        | 100%                | none                               |
+
+- **What the margin costs today.** At 110 to 175 ms the far players refuse nearly all values of the near ones, and 95% and more of those that came
+  had come within 250 ms.
+- **Over `rtc`** the gain is clear only at 150 ms (+59.4 ±51.6 points) and points the same way elsewhere; the sessions differ much. No clear loss.
+- **Players far from each other** gain nothing: their values really are too old.
+- **The loss at 175 ms.** In five sessions the near players missed 117 of 2,400 values where today they miss 3. 48 were refused and really older than 250 ms, 6
+  were refused in time, and 63 never reached them, which was not looked into.
+
+**Today's judgement does not keep late values out either.** It favours whoever is less certain of the time when sending. The oldest value kept, past its 250 ms:
+
+| Path          | Latest (today) | Middle |
+| ------------- | -------------- | ------ |
+| even, `ws`    | 129 ms         | 67 ms  |
+| even, `rtc`   | 157 ms         | 3 ms   |
+| uneven, `ws`  | 137 ms         | 155 ms |
+| uneven, `rtc` | 202 ms         | 84 ms  |
+
+With 20 up and 200 down, though, the middle keeps 1,788 of 2,396 near-to-far values that are past their lifetime, by 13 ms in the median and 91 at most;
+today's keeps 2.
+
+**What the decisions say the latest bound is for.** D1166: "A send's deadline is judged by the latest time it can be on the server, the platform's rule for expiry,
+unchanged". D1199: one limit on the uncertainty, "with the lifetime of a message counted from the latest possible server time". The code: "Expiry
+decisions use the latest possible server time; unavailable calibration cannot authorize work." So it protects against work that is done after its deadline on a
+clock that is behind. None of them speaks of the one-sided loss of short lifetimes.
+
+**`command` and `notification` share it.** One reading of the clock serves all purposes and the check does not see the purpose. The margin can be at most 1 s of
+their 30 s. A change of the shared reading would move their deadlines too, and whatever else expires by it; that was not tried. A change for `live` alone would need the purpose
+at the check.
+
+## 9. The silence over `rtc`
 
 The first step is shown. In a cold session at 350 ms every refusal before the silence is `refused`, `congested` ("Carrier backpressure dropped
 the send"), the first at 3.5 s; `circuit-open` follows from 4.8 s on. The comparison of section 4 is still to run.
 
-## 9. A proposal for the app, not built
+## 10. A proposal for the app, not built
 
 Two questions, and they can be answered apart. The sentence proposed for the API reference:
 
@@ -331,7 +375,7 @@ recommendation is to change no default and to say this in the guide, with the fi
 In 3 and 4 an app would read the lifetime in effect from the send's handle, which already holds the message's `expiresAtMs`, and for a channel
 from a diagnostic read beside `rallar.messages.readLinkEstimateDiagnostics()`.
 
-## 10. How far the result reaches
+## 11. How far the result reaches
 
 - **Measured:** five and eight players, up to 350 ms from player to player, layouts of up to three links, ten or five values a second, one
   machine, simulated links, Chromium. The product is `main` at 49f0f466.
