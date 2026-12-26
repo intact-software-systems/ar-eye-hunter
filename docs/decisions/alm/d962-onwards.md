@@ -13492,7 +13492,7 @@ Card G, a dead tab's message, asked on its own after the six:
   pull requests. The maintainer, 2026-12-24: "Keep it, after every such build".
 - Database writes outside AppInbox: none.
 - Code and tests: `.github/workflows/deploy.yml`, `.github/workflows/deploy-hetzner-games.yml`,
-  `packages/tests/hetzner/games-server-changes.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`.
+  `packages/tests/hetzner/server-changes.test.ts`, `packages/tests/hetzner/deploy-release-gate.test.ts`.
 - Source: the coordinating session's messages of 2026-12-24, after the second manual run (51609793856). The id was given
   by it.
 
@@ -13517,8 +13517,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - What was measured: the refusal, compared with that of the control server at nine commits, dates the old build between
   2026-11-27 (#923) and 2026-12-23 (#1233). Today's build started on a snapshot that the build of 2026-11-13 wrote.
 - What it costs: each rollout ends the open connections to this server for some seconds.
+- The automatic update is built and off. The repository variable `CONTROL_SERVER_AUTOMATIC_UPDATE` = `on` starts it. It
+  follows a green deployment of a merge as a run of its own, not as a job of that deployment: it can wait an hour for a
+  distributed run, and later deployments would wait with it. Otherwise it decides as the games server's does (D1319),
+  through the same action. Replayed over the 100 successful deployments of 2026-12-22 to 2026-12-26, it gives 62 updates.
 - Database writes outside AppInbox: none.
 - Code and tests: `.github/workflows/deploy-hetzner-control.yml`, `.github/actions/roll-out-hetzner-server/action.yml`,
+  `.github/actions/detect-hetzner-server-changes/action.yml`, `packages/tests/hetzner/server-changes.test.ts`,
   `apps/rallar-black-box-control-server/src/routes/control-http-router.ts`,
   `packages/tests/hetzner/server-rollout-workflow.test.ts`.
 - Source: the coordinating session's task of 2026-12-26, which asked for the workflow, its two secrets, shared steps and

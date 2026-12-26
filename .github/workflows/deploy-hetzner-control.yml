@@ -7,6 +7,11 @@ on:
         description: Full 40-character commit on main to run on the black-box control server
         required: true
         type: string
+  # Not a job of that workflow: an update can wait an hour for a distributed run, and deployments would wait with it.
+  workflow_run:
+    workflows: [Deploy Web + API]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
@@ -21,10 +26,48 @@ concurrency:
 env:
   GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
   GIT_HTTP_LOW_SPEED_TIME: '60'
+  # What the control server runs or is rolled out with. A test checks it against the files the server loads.
+  CONTROL_SERVER_PATHS: |
+    apps/rallar-black-box-control-server
+    package-lock.json
+    packages/shared
+    packages/shared-server
+    packages/shared-test
+    packages/shared-web
+    scripts/hosted-rallar/controller
+    :(exclude)*.md
+    :(exclude)*.test.ts
+    :(exclude,glob)apps/*/test/**
 
 jobs:
+  # An automatic update follows a green deployment of a merge, only while it is switched on.
+  changes:
+    name: Detect control server changes
+    if: >-
+      ${{ github.event_name == 'workflow_run' && vars.CONTROL_SERVER_AUTOMATIC_UPDATE == 'on' &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_rollout: ${{ steps.detect.outputs.run-rollout }}
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compare with the running build
+        id: detect
+        uses: ./.github/actions/detect-hetzner-server-changes
+        with:
+          build-urls: https://control.rallar.intactss.com/health
+          commit: ${{ github.event.workflow_run.head_sha }}
+          server-paths: ${{ env.CONTROL_SERVER_PATHS }}
+
   deploy:
     name: Roll out the control server
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.run_rollout == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: production
@@ -41,6 +84,6 @@ jobs:
           role: control
           host: control.rallar.intactss.com
           build-urls: https://control.rallar.intactss.com/health
-          commit: ${{ inputs.commit }}
+          commit: ${{ inputs.commit || github.event.workflow_run.head_sha }}
           private-key: ${{ secrets.HETZNER_CONTROL_SSH_PRIVATE_KEY }}
           known-hosts: ${{ secrets.HETZNER_CONTROL_KNOWN_HOSTS }}

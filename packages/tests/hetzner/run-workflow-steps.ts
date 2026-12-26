@@ -68,10 +68,15 @@ export async function runWorkflowSteps(context: TestContext, input: WorkflowStep
     const workflow = await readYaml<Workflow>(path.join('.github/workflows', input.workflow), toWorkflowSchema(input.job));
     const job = workflow.jobs[input.job];
     const jobEnvironment = resolveValues({ ...workflow.env, ...job.env }, input.expressions);
+    const expressions = {
+        ...Object.fromEntries(Object.entries(jobEnvironment).map(([name, value]) => [`env.${name}`, value])),
+        ...input.expressions
+    };
+    const environment = { ...input.environment, ...jobEnvironment };
     const pendingNames = new Set(input.stepNames);
     let output = '';
     for (const step of job.steps) {
-        output += await runStep(context, { ...input, environment: { ...input.environment, ...jobEnvironment }, pendingNames }, job, step);
+        output += await runStep(context, { ...input, expressions, environment, pendingNames }, job, step);
     }
     if (pendingNames.size > 0) {
         throw new Error(`The job has no step named ${[...pendingNames].join(', ')}`);

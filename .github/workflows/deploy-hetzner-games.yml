@@ -31,8 +31,6 @@ env:
   # A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
   GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
   GIT_HTTP_LOW_SPEED_TIME: '60'
-  GAMES_COMMIT: ${{ inputs.commit }}
-  GAMES_PUBLIC_HOSTS: relic.rallar.intactss.com ar-eye.rallar.intactss.com
   # What the game servers run or are rolled out with. A test checks it against the files the two servers load.
   GAMES_SERVER_PATHS: |
     apps/api-v1
@@ -57,41 +55,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      run_rollout: ${{ steps.detect.outputs.run_rollout }}
+      run_rollout: ${{ steps.detect.outputs.run-rollout }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      # Compared with what the servers run, not with the last merge: that one's own deployment may have been replaced.
       - name: Compare with the running build
         id: detect
-        shell: bash
-        run: |
-          set -euo pipefail
-          # The checkout leaves origin/main at this run's commit, so a newer running build would not count as on main.
-          git fetch --quiet origin '+refs/heads/main:refs/remotes/origin/main'
-          mapfile -t server_paths <<< "${GAMES_SERVER_PATHS%$'\n'}"
-          run_rollout=false
-          reason='No code the game servers run changed.'
-          for host in ${GAMES_PUBLIC_HOSTS}; do
-            running="$(curl -fsS --max-time 10 --retry 3 "https://${host}/api/time" | jq -r '.build.id // "not stated"')" || running='no answer'
-            printf -- '- Running on %s: `%s`\n' "${host}" "${running}" >> "${GITHUB_STEP_SUMMARY}"
-            if ! git merge-base --is-ancestor "${running}" origin/main 2>/dev/null; then
-              run_rollout=true
-              reason="${host} does not state a commit on main."
-            elif [[ "${running}" != "${GAMES_COMMIT}" ]] && git merge-base --is-ancestor "${GAMES_COMMIT}" "${running}"; then
-              run_rollout=false
-              reason="${host} runs a newer commit."
-              break
-            elif ! git diff --quiet "${running}" "${GAMES_COMMIT}" -- "${server_paths[@]}"; then
-              run_rollout=true
-              reason='Code the game servers run changed.'
-            fi
-          done
-          printf 'run_rollout=%s\n' "${run_rollout}" >> "${GITHUB_OUTPUT}"
-          printf '\nUpdate to `%s`: %s. %s\n\n' "${GAMES_COMMIT}" "${run_rollout}" "${reason}" | tee -a "${GITHUB_STEP_SUMMARY}"
+        uses: ./.github/actions/detect-hetzner-server-changes
+        with:
+          build-urls: https://relic.rallar.intactss.com/api/time https://ar-eye.rallar.intactss.com/api/time
+          commit: ${{ inputs.commit }}
+          server-paths: ${{ env.GAMES_SERVER_PATHS }}
 
   deploy:
     name: Roll out the games server
