@@ -5782,7 +5782,7 @@ The question and its options, word for word as put to the maintainer:
     "the check without a follow-up": "A: check now, then memory (Recommended)". The check is merged first and the
     follow-up is built directly after it.
   - The follow-up is D1278 ([#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380)).
-    A member that just left would pass for up to that second.
+    A member that just left passes for up to that second.
   - Its reason to exist is a mass reconnect, measured on 2026-12-26: every member of one room lost its connection for 25 s
     and came back at once. One API process and one PostgreSQL 16 shared a 4-core machine with the pages, which a script
     played: ten links for each member, an offer or an answer with three candidates each, unanswered offers sent again as
