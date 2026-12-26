@@ -40,11 +40,10 @@ export interface RoomBenchInput extends
     > {
     readonly senders: 'every-page' | 'first-page';
     readonly peerTimes: SimulatedPeerTimes;
-    /**
-     * From the time a page is noted as gone, when it answers no more, until the server hears its socket close. A browser
-     * run reads the page and closes its tab in that time, and the other players still name it in their messages.
-     */
+    /** From the time a page is noted as gone until its tab is. A browser run reads the page in that time, and it still relays. */
     readonly tabCloseMs: number;
+    /** Of each statement of the server's database, which runs them one after another. */
+    readonly serverStatementMs: number;
     /** Where the bundled server is written. */
     readonly bundleDirectory: string;
 }

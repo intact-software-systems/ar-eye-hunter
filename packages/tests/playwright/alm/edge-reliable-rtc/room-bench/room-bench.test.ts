@@ -11,6 +11,7 @@ import type { EdgeTrialRun } from '../../../../../../tests/playwright/alm/edge-r
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../../..');
 const COMMAND = 'tests/playwright/alm/edge-reliable-rtc/room-bench/main.ts';
+const TODAY_RUN = 'good-4p-1000ms-0-today-fallback.json';
 const ROOM = ['--pages', '4', '--seconds', '9', '--drain', '10', '--churn', '4000'];
 
 /** A process makes one run, since the server is loaded once. Answers the name of the run's file. */
@@ -61,6 +62,17 @@ describe('the room bench', () => {
         expect(dataFramesPerMessage).toBeGreaterThanOrEqual(2);
         expect(dataFramesPerMessage).toBeLessThan(9);
         expect(ackFramesPerMessage).toBeGreaterThanOrEqual(2);
+    });
+
+    it('lets each statement of the server take the time that the browser runs measured', async () => {
+        const lines = (await readFile(join(directory, 'today', TODAY_RUN.replace('.json', '.api.log')), 'utf8')).split('\n');
+        const transactions = lines.filter((line) => line.includes('"component":"app-inbox-phase"'))
+            .map((line) => JSON.parse(line).details as { readonly statements: number; readonly executorWaitMs: number; });
+
+        expect(transactions.length).toBeGreaterThan(20);
+        for (const { statements, executorWaitMs } of transactions) {
+            expect(executorWaitMs / statements).toBeGreaterThanOrEqual(0.79);
+        }
     });
 
     it('records the layouts and the ready links of each page when asked, without a fault and without changing the run', async () => {

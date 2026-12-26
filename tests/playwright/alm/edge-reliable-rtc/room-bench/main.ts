@@ -37,11 +37,12 @@ const { values } = parseArgs({
         'close-after': { type: 'string', default: '15' },
         'close-for': { type: 'string', default: '60' },
         probe: { type: 'string', default: '100' },
-        /** What a browser needs for a connection beside the network; the defaults were tuned on the browser runs. */
+        /** What a browser and its server need beside the network; the defaults were measured in the browser runs. */
         'description-ms': { type: 'string', default: '2' },
-        'handshake-ms': { type: 'string', default: '300' },
+        'handshake-ms': { type: 'string', default: '145' },
         'remote-close-ms': { type: 'string', default: '3' },
-        'tab-close-ms': { type: 'string', default: '300' },
+        'tab-close-ms': { type: 'string', default: '150' },
+        'server-statement-ms': { type: 'string', default: '0.8' },
         out: { type: 'string', default: 'tmp/edge/bench' }
     }
 });
@@ -85,6 +86,7 @@ const { run, cost, serverLog } = await runRoomBench({
         remoteCloseMs: Number(values['remote-close-ms'])
     },
     tabCloseMs: Number(values['tab-close-ms']),
+    serverStatementMs: Number(values['server-statement-ms']),
     bundleDirectory: join(values.out, `server-${process.pid}`)
 });
 const cell = `${values.condition}-${values.pages}p-${values.interval}ms-${values.round}-${arm}`;
