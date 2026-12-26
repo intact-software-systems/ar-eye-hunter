@@ -21,8 +21,7 @@ export function renderGuestSharing(root: HTMLElement, invitation: URL | null, bu
         details = document.createElement('section');
         root.append(details);
     }
-    details.innerHTML =
-        `<label>Guest invitation link<input readonly></label><img alt="Scan to join this town" width="200" height="200"><p>Friends can scan this code or open the link for 15 minutes.</p>`;
+    details.innerHTML = `<label>Guest invitation link<input readonly></label><img alt="Scan to join this town" width="200" height="200"><p>Friends can scan this code or open the link for 15 minutes.</p>`;
     const link = details.querySelector('input')!;
     link.value = invitation.href;
     link.addEventListener('focus', () => link.select());

@@ -33,9 +33,7 @@ export class GuestConnectionDiagnostics {
     }
 
     display(view: TownMatchSession.View): void {
-        if (view.match) {
-            this.lastTick = view.match.tick;
-        }
+        if (view.match) this.lastTick = view.match.tick;
         if (view.interruption || view.match?.phase === 'interrupted') {
             this.show(this.root.querySelector('#round-results > div'));
         }
@@ -45,22 +43,14 @@ export class GuestConnectionDiagnostics {
     }
 
     show(parent: Element | null): void {
-        if (parent && this.status.parentElement !== parent) {
-            parent.append(this.status);
-        }
+        if (parent && this.status.parentElement !== parent) parent.append(this.status);
         this.update();
     }
 
     private update(): void {
-        if (!this.status.isConnected) {
-            return;
-        }
+        if (!this.status.isConnected) return;
         const text = `Last confirmed tick ${this.lastTick}. WebSocket close ${this.lastClose || 'unobserved'}. ` +
-            `Page ${document.visibilityState}. Previously hidden ${this.wasHidden ? 'yes' : 'no'}. Restored ${
-                this.restored ? 'yes' : 'no'
-            }.`;
-        if (this.status.textContent !== text) {
-            this.status.textContent = text;
-        }
+            `Page ${document.visibilityState}. Previously hidden ${this.wasHidden ? 'yes' : 'no'}. Restored ${this.restored ? 'yes' : 'no'}.`;
+        if (this.status.textContent !== text) this.status.textContent = text;
     }
 }

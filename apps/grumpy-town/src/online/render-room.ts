@@ -1,5 +1,5 @@
-import type { OnlineSession } from './online-session.ts';
 import { renderGuestSharing } from './render-guest-sharing.ts';
+import type { OnlineSession } from './online-session.ts';
 
 export function renderRoom(root: HTMLElement, state: OnlineSession.State): void {
     const room = state.rooms.shownRoom?.group;
@@ -22,36 +22,26 @@ export function renderRoom(root: HTMLElement, state: OnlineSession.State): void 
     }
     const sharing = root.querySelector<HTMLElement>('#guest-sharing');
     if (sharing) {
-        if (state.ownsTown) {
-            renderGuestSharing(sharing, state.invitation, state.busy);
-        }
-        else {
-            sharing.replaceChildren();
-        }
+        if (state.ownsTown) renderGuestSharing(sharing, state.invitation, state.busy);
+        else sharing.replaceChildren();
     }
     const roster = root.querySelector('#roster');
     if (roster && state.rooms.currentRoom) {
-        roster.replaceChildren(
-            ...state.rooms.members.filter((member) => member.status === 'active').map((member) => {
-                const guest = state.rooms.currentRoom?.members.find((row) => row.principalId === member.principalId)
-                    ?.guestLease;
-                const displayName = guest?.displayName ??
-                    (state.friends.view?.contacts.find((person) => person.principalId === member.principalId)
-                        ?.displayName ||
-                        member.displayName || member.username);
-                const row = document.createElement('li');
-                row.textContent = `${displayName} · ${member.isOnline ? 'here' : 'away'}${
-                    member.isOwner ? ' · room owner' : ''
-                }`;
-                if (state.ownsTown && guest) {
-                    const remove = document.createElement('button');
-                    remove.dataset.action = 'remove-guest';
-                    remove.dataset.principal = member.principalId;
-                    remove.textContent = 'Remove guest';
-                    row.append(remove);
-                }
-                return row;
-            })
-        );
+        roster.replaceChildren(...state.rooms.members.filter(member => member.status === 'active').map(member => {
+            const guest = state.rooms.currentRoom?.members.find(row => row.principalId === member.principalId)?.guestLease;
+            const displayName = guest?.displayName ??
+                (state.friends.view?.contacts.find(person => person.principalId === member.principalId)?.displayName ||
+                    member.displayName || member.username);
+            const row = document.createElement('li');
+            row.textContent = `${displayName} · ${member.isOnline ? 'here' : 'away'}${member.isOwner ? ' · room owner' : ''}`;
+            if (state.ownsTown && guest) {
+                const remove = document.createElement('button');
+                remove.dataset.action = 'remove-guest';
+                remove.dataset.principal = member.principalId;
+                remove.textContent = 'Remove guest';
+                row.append(remove);
+            }
+            return row;
+        }));
     }
 }
