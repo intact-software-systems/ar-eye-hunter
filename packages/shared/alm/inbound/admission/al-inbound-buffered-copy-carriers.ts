@@ -54,6 +54,18 @@ export function computeALInboundSlotExpiryMs(
 }
 
 /**
+ * The message is still held: the track holds its sequence buffered behind a gap, or the gap closed and the slot that
+ * held it is stored until its release's completion; a copy after the release's commit waits for a retry.
+ */
+export function isALInboundHeldMessage(read: ALInboundMessageReadDto): boolean {
+    const seq = read.msg.ordering?.seq;
+    return seq !== undefined && (
+        read.orderingSnapshot?.bufferedSeqs.includes(seq) === true ||
+        read.bufferedSnapshots.some((slot) => slot.seq === seq && slot.plan.localDelivery.deferred)
+    );
+}
+
+/**
  * A copy of a held message from a carrier and peer pair its slot does not record yet adds that pair, so the release
  * answers it too: the sender handed the message over and holds its receipt on that carrier now, or a reshape gave this
  * peer a new parent that holds its own. A slot already at the bound its decoder reads records no more.
@@ -80,17 +92,21 @@ export function toALInboundCopyCarrierMutations(
 /**
  * The release's `delivered` to every other pair that brought a copy while the message waited, each once: a sender that
  * handed the message over, or a parent a reshape gave this peer, holds its receipt there, and that copy drew no answer
- * while the message was held. The slot's own pair, first, is the one the release's own acknowledgement answers.
+ * while the message was held. The release's own acknowledgement answers one pair, on the slot's own carrier: the relay
+ * row's parent, which a copy may have changed while the message waited, or with no row the slot's own pair, first.
  */
 export function toALInboundCopyCarrierReleaseAcks(
-    snapshot: ALInboundOrderedDeliverySnapshot
+    snapshot: ALInboundOrderedDeliverySnapshot,
+    rowParentPeerId: string | undefined
 ): readonly ALInboundEffectIntent[] {
     const { msg, plan } = snapshot;
     if (plan.ack.algo === 'none') {
         return [];
     }
-    return snapshot.copyCarriers.slice(1).flatMap((copy) => {
-        if (copy.ackToPeerId === null) {
+    const own = snapshot.copyCarriers[0];
+    const answeredPeerId = rowParentPeerId ?? own?.ackToPeerId;
+    return snapshot.copyCarriers.flatMap((copy) => {
+        if (copy.ackToPeerId === null || (copy.ackToPeerId === answeredPeerId && copy.carrier === own?.carrier)) {
             return [];
         }
         const ack = toALInboundAckEffect({

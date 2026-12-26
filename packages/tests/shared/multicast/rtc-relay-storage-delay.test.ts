@@ -13,13 +13,10 @@ import { ALWorkBatchObservations } from '@shared/alm/work/al-work-batch-observat
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
-import { drainUntil } from '../advance-until.ts';
+import { advanceSettlingWebCrypto, drainUntil } from '../advance-until.ts';
 import {
-    advanceSettlingReceiptSignatures,
     createInboundTestRuntime,
-    createInboundTestStores,
-    InboundTestReceiptSignatures,
-    RECEIPT_SIGNATURE_STEP_MS
+    createInboundTestStores
 } from '../alm/inbound-runtime-test-fixture.ts';
 import { SLOW_SIGN_MS, toSlowlySigningPublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
 import { createRtcGrantedTopicsFixture } from './rtc-granted-topic-reader-fixtures.ts';
@@ -37,8 +34,6 @@ interface RelayPath {
     readonly leaf: RtcRelayOverlayFixture;
     readonly registry: BrowserRallarDeliveryRegistry;
     readonly backend: InMemoryAdmissionBackend;
-    /** Every WebCrypto signature the relay's and the leaf's page keys started, receipt or publication proof. */
-    readonly receiptSignatures: InboundTestReceiptSignatures;
 }
 
 const ACK_WAIT_MS = 10_000;
@@ -140,7 +135,7 @@ describe('RTC relay storage latency at the origin', () => {
         { delayMs: 30_001, signing: 'at once' as const },
         { delayMs: 30_001, signing: 'slowly' as const }
     ])('releases message 2 with origin queue reservations paused for $delayMs ms, the leaf signing $signing', async ({ delayMs, signing }) => {
-        const { origin, relay, leaf, registry, backend, receiptSignatures } = await createRelayPath(signing);
+        const { origin, relay, leaf, registry, backend } = await createRelayPath(signing);
         const second = toTrackMessage(2, 'none');
         const handle = registry.open({ message: second, carrier: 'rtc', readDeadlineEpochMs: Date.now });
         const { channel, sent } = origin.channels.r!;
@@ -187,12 +182,12 @@ describe('RTC relay storage latency at the origin', () => {
         try {
             if (outlastsLeafWait) {
                 const heldMs = gapOpenedAtMs + GAP_WAIT_LEAST_MS - 1 - Date.now();
-                await advanceSettlingReceiptSignatures(receiptSignatures, heldMs, RECEIPT_SIGNATURE_STEP_MS);
+                await advanceSettlingWebCrypto(heldMs);
                 expect(leaf.heard).toEqual(['1']);
-                await advanceSettlingReceiptSignatures(receiptSignatures, delayMs - heldMs, RECEIPT_SIGNATURE_STEP_MS);
+                await advanceSettlingWebCrypto(delayMs - heldMs);
             }
             else {
-                await advanceSettlingReceiptSignatures(receiptSignatures, delayMs, RECEIPT_SIGNATURE_STEP_MS);
+                await advanceSettlingWebCrypto(delayMs);
             }
             expect(blocked()).toBe(true);
             expect(sent.map((message) => message.ordering?.seq)).toEqual([1, 3]);
@@ -268,20 +263,19 @@ async function createRelayPath(leafSigning: 'at once' | 'slowly' = 'at once'): P
         stores: createDefaultInMemoryALOutboundRuntimeStores({ nowMs: Date.now, decodePrepared: decodeALOutboundTransportMessage, outboundBackend: backend }),
         onSettlement: (settlement) => registry.record(settlement)
     });
-    const receiptSignatures = new InboundTestReceiptSignatures();
     const relay = createChainHop(chain, {
         selfPeerId: 'r',
         neighbourPeerIds: ['a', 'c'],
-        publicationCrypto: receiptSignatures.toObservedPublicationCrypto(chain.keys.r!)
+        publicationCrypto: chain.keys.r!
     });
     const leafCrypto = leafSigning === 'slowly' ? toSlowlySigningPublicationCrypto(chain.keys.c!, SLOW_SIGN_MS) : chain.keys.c!;
     const leaf = createChainHop(chain, {
         selfPeerId: 'c',
-        publicationCrypto: receiptSignatures.toObservedPublicationCrypto(leafCrypto),
+        publicationCrypto: leafCrypto,
         neighbourPeerIds: ['r'],
         topicSubscriptions: createRtcTopicSubscriptionsFixture([PUBLICATION_TOPIC_ID])
     });
-    return { origin, relay, leaf, registry, backend, receiptSignatures };
+    return { origin, relay, leaf, registry, backend };
 }
 
 function toTrackMessage(seq: number, ack: 'none' | 'all-logical-recipients'): ALMessage {

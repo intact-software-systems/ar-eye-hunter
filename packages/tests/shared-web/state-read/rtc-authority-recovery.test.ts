@@ -73,7 +73,7 @@ import {
 } from '@shared/transport-faults/transport-fault-port.ts';
 
 import { requireMessageSendHandle } from '../../shared-test/rallar-browser-runtime/require-message-send-handle.ts';
-import { drainUntil } from '../../shared/advance-until.ts';
+import { advanceSettlingWebCrypto, drainUntil } from '../../shared/advance-until.ts';
 import { NO_RTC_GRANTED_TOPICS } from '../../shared/multicast/rtc-granted-topic-reader-fixtures.ts';
 import { createRoomPublicationVerifier } from '../../shared/multicast/rtc-publication-proof-verifier-fixtures.ts';
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
@@ -320,7 +320,7 @@ describe('RTC room authority recovery', () => {
         }
         if (['refresh-failed', 'wrong-scope', 'removed-member', 'insufficient-floor'].includes(scenario)) {
             // The read brought no room the frame can be judged by, and none follows before the frame expires.
-            await vi.advanceTimersByTimeAsync(30_000);
+            await advanceSettlingWebCrypto(30_000);
         }
         await Promise.all([receiving, ...duplicateAdmissions]);
         await receiverDisposal;
