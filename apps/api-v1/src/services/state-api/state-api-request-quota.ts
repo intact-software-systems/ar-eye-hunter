@@ -4,7 +4,7 @@ import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protoco
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { RateLimiter, RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 
-import type { ApiV1StateApiRateLimits } from '../configuration/api-v1-configuration.ts';
+import type { ApiV1StateApiRateLimits } from '../../configuration/api-v1-configuration.ts';
 
 export interface StateApiQuotaRequest {
     readonly method: string;
@@ -42,7 +42,7 @@ interface LoginAdmissionInput {
     readonly request: StateApiQuotaRequest;
 }
 
-const MAX_KNOWN_LOGINS = 50_000;
+export const MAX_KNOWN_LOGINS = 50_000;
 /** Counted from the login's last accepted call. */
 const KNOWN_LOGIN_RETENTION_MS = 10 * 60_000;
 const COUNTED_ON_ADMISSION: StateApiAdmission = { settle: () => undefined };

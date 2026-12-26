@@ -35,15 +35,22 @@ export async function toRoomGuestCredential(ref: GroupRef, guestSecret: string):
 
 /** A booking proof identifies one player in its workspace. Only a one-room derived secret enters the bearer. */
 export async function toBookingGuestCredential(ref: GroupRef, guestSecret: string): Promise<RoomGuestCredential> {
-    if (!GUEST_SECRET.test(guestSecret) || guestSecret.length !== 64) throw new TypeError('Invalid guest booking proof.');
+    if (!GUEST_SECRET.test(guestSecret) || guestSecret.length !== 64) {
+        throw new TypeError('Invalid guest booking proof.');
+    }
     const room = decodeExactGroupRef(ref, 'Booked room');
-    const clientId = 'guest-' + await guestDigest('booking-principal', JSON.stringify([room.applicationId, room.workspaceId, guestSecret]));
+    const clientId = 'guest-' +
+        await guestDigest('booking-principal', JSON.stringify([room.applicationId, room.workspaceId, guestSecret]));
     const seatSecret = await guestDigest('booking-seat', JSON.stringify([room, guestSecret]));
     return boundSeatCredential({ room, clientId, secret: seatSecret, binding: 'booking' });
 }
 
 /** Separate seat secret: knowledge of a court token cannot reconstruct the event lobby token. */
-export async function toEventCourtGuestCredential(room: GroupRef, clientId: string, secret: string): Promise<RoomGuestCredential> {
+export async function toEventCourtGuestCredential(
+    room: GroupRef,
+    clientId: string,
+    secret: string
+): Promise<RoomGuestCredential> {
     return boundSeatCredential({ room, clientId, secret, binding: 'court' });
 }
 
@@ -59,7 +66,9 @@ async function boundSeatCredential({ room, clientId, secret, binding }: BoundSea
         throw new TypeError('Seat admission requires a guest and a distinct 32-byte seat secret.');
     }
     const fields = [decodeExactGroupRef(room, 'Guest seat'), secret, clientId];
-    if (binding === 'booking') fields.push(binding);
+    if (binding === 'booking') {
+        fields.push(binding);
+    }
     const payload = JSON.stringify(fields);
     return {
         clientId,
@@ -68,7 +77,7 @@ async function boundSeatCredential({ room, clientId, secret, binding }: BoundSea
     };
 }
 
-/** Identifies a candidate guest. Authorization still requires a current matching seat in the scoped room. */
+/** Identifies a candidate guest by the exact text that was issued. Authorization still requires a current matching seat in the scoped room. */
 export async function readRoomGuestCredential(token: string): Promise<ScopedRoomGuestIdentity | undefined> {
     if (!token.startsWith(ROOM_GUEST_TOKEN_PREFIX)) {
         return undefined;
@@ -79,17 +88,32 @@ export async function readRoomGuestCredential(token: string): Promise<ScopedRoom
     }
     try {
         const fields: ApiJsonValue = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-        if (!Array.isArray(fields) || (fields.length < 2 || fields.length > 4) || typeof fields[1] !== 'string' || fields[1].length !== 64 || !GUEST_SECRET.test(fields[1])) {
+        if (
+            !Array.isArray(fields) || (fields.length < 2 || fields.length > 4) || typeof fields[1] !== 'string' ||
+            fields[1].length !== 64 || !GUEST_SECRET.test(fields[1])
+        ) {
             return undefined;
         }
         const roomRef = decodeExactGroupRef(fields[0], 'Guest');
         if (fields.length > 2) {
-            if (typeof fields[2] !== 'string' || (fields.length === 4 && fields[3] !== 'booking')) return undefined;
+            if (typeof fields[2] !== 'string' || (fields.length === 4 && fields[3] !== 'booking')) {
+                return undefined;
+            }
             const seatBinding = fields.length === 4 ? 'booking' : 'court';
-            const { clientId, sessionId } = await boundSeatCredential({ room: roomRef, clientId: fields[2], secret: fields[1], binding: seatBinding });
-            return { roomRef, clientId, sessionId, seatBinding };
+            const issued = await boundSeatCredential({
+                room: roomRef,
+                clientId: fields[2],
+                secret: fields[1],
+                binding: seatBinding
+            });
+            return issued.accessToken === token
+                ? { roomRef, clientId: issued.clientId, sessionId: issued.sessionId, seatBinding }
+                : undefined;
         }
-        return { ...await deriveRoomGuestIdentity(JSON.stringify([roomRef, fields[1]])), roomRef };
+        const issued = await toRoomGuestCredential(roomRef, fields[1]);
+        return issued.accessToken === token
+            ? { roomRef, clientId: issued.clientId, sessionId: issued.sessionId }
+            : undefined;
     }
     catch (error) {
         if (error instanceof TypeError || error instanceof SyntaxError) {
@@ -109,7 +133,13 @@ export async function roomGuestTransportSessionId(principalId: string): Promise<
     return 'guest-session-' + await guestDigest('session', principalId);
 }
 
-async function guestDigest(purpose: 'principal' | 'session' | 'court' | 'booking-principal' | 'booking-seat' | 'booking', payload: string): Promise<string> {
-    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('rallar:guest:v1:' + purpose + ':' + payload));
-    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+async function guestDigest(
+    purpose: 'principal' | 'session' | 'court' | 'booking-principal' | 'booking-seat' | 'booking',
+    payload: string
+): Promise<string> {
+    const digest = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode('rallar:guest:v1:' + purpose + ':' + payload)
+    );
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }

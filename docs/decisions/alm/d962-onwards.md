@@ -17666,12 +17666,14 @@ Card G, a dead tab's message, asked on its own after the six:
 - Options: by the login a check accepted, or by the client that login was accepted for.
 - Decision: by the client. The form:
   - A server process remembers for which client a check accepted a login, by a hash of the token, until ten minutes after
-    the last accepted call. All logins of a client share its quota. A guest's client is that of its checked credential.
+    the last accepted call. All logins of a client share its quota. A guest's client is that of its checked credential,
+    which is read only in the exact text that was issued. A process remembers at most 50,000 logins; a further one is
+    served as a login not known yet.
   - A call without a login is counted by the address the proxy sets, as the open room calls are.
   - A call whose login is not known yet takes from an allowance of its address first
     (`stateApi.rateLimits.refusedLogin`) and gives it back when a check accepts the login and the client's quota pays.
     Past the allowance such a call reads 429 without a session read.
-  - A known login that is refused as ended is forgotten, so its next calls are its address's and not the client's.
+  - A known login that reads 401 under its own client's id is forgotten, so its next calls are its address's and not the client's.
   - The login check itself records the client it accepted. The response status cannot say so: a guest without a seat
     reads 403, and some routes answer before any check.
   - The allowance is 6,000 a minute, 2,000 for each of three replicas. It also bounds the first calls in flight, and a
@@ -17681,13 +17683,16 @@ Card G, a dead tab's message, asked on its own after the six:
     which answer as new ones do. If none has, new keys share one counter.
 - What stays: 300 calls a minute for a client and 60 for event lists, the open room calls, and the 429 answers, those of
   mutations included. No quota reads the database.
-- What it costs: a new login behind an address that is over its allowance reads 429 until the allowance refills. Calls
-  that a client has in flight while a login of its is not known yet can pass its quota; the address then pays for them.
+- What it costs: a new login behind an address that is over its allowance reads 429 until the allowance refills. The
+  first calls of a client's new login can pass its quota, those in flight included; the address then pays for them. A
+  page whose login has ended signs out on 401, so behind such an address it does so only once a call gets through.
+  Where the configuration leaves state reads unchecked, as the default and dev profiles do, a login used only for such
+  reads stays on the address allowance.
 - Reason, as the coordinating session gives it: a quota is counted by something the server has checked, players behind
-  one address do not share a quota for signed-in calls, and a client gains nothing from more logins.
+  one address do not share a quota for signed-in calls, and a client's logins share one quota.
 - Database writes outside AppInbox: none.
-- Code and tests: `apps/api-v1/src/services/state-api-request-quota.ts`,
+- Code and tests: `apps/api-v1/src/services/state-api/state-api-request-quota.ts`,
   `packages/shared-server/http/rate-limit-service.ts`, `packages/shared-server/http/request-auth-service.ts`,
-  `packages/shared-server/http/room-guest-request.ts`, `apps/api-v1/test/services/state-api-login-quota.test.ts`,
+  `packages/shared-server/http/room-guest-request.ts`, `apps/api-v1/test/services/state-api/state-api-login-quota.test.ts`,
   `packages/shared-test/black-box-runner/tests/api-v1/api-v1-state-quota.json`
 - Source: the coordinating session's messages of 2026-12-26 to the working session.

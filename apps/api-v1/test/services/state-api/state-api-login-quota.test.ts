@@ -7,17 +7,17 @@ import { test } from 'bun:test';
 import { Hono, type MiddlewareHandler } from 'hono';
 import assert from 'node:assert/strict';
 
-import { FakeRuntimeStateRepository } from '../../../../packages/tests/shared-server/runtime-state/test-support/fake-runtime-state-repository.ts';
-import defaultsSource from '../../resources/configuration/defaults-config.json' with { type: 'json' };
-import type { ApiV1StateApiRateLimits } from '../../src/configuration/api-v1-configuration.ts';
-import { computeApiReplicaLimitShare } from '../../src/configuration/compute-api-replica-limit-share.ts';
-import { toAuthErrorResponse } from '../../src/services/request-auth-service.ts';
-import { createStateApiResilienceMiddleware } from '../../src/services/state-api-resilience-middleware.ts';
+import { FakeRuntimeStateRepository } from '../../../../../packages/tests/shared-server/runtime-state/test-support/fake-runtime-state-repository.ts';
+import defaultsSource from '../../../resources/configuration/defaults-config.json' with { type: 'json' };
+import type { ApiV1StateApiRateLimits } from '../../../src/configuration/api-v1-configuration.ts';
+import { computeApiReplicaLimitShare } from '../../../src/configuration/compute-api-replica-limit-share.ts';
+import { toAuthErrorResponse } from '../../../src/services/request-auth-service.ts';
+import { createStateApiResilienceMiddleware } from '../../../src/services/state-api/state-api-resilience-middleware.ts';
 import {
     createGroupStateRouteSnapshotWithMember,
     createGroupStateRouteTestRuntime,
     TEST_GROUP_SCOPE
-} from '../group-state/group-state-route-test-runtime.ts';
+} from '../../group-state/group-state-route-test-runtime.ts';
 
 const SCOPE = '/api/state/apps/app/workspaces/workspace';
 const SHARED_ADDRESS = '203.0.113.10';
@@ -322,13 +322,13 @@ test('a seated guest is served from its own quota, and a guest without a seat is
     assert.deepEqual(await countStatuses(2, () => read(seated)), { 200: 1, 429: 1 });
 });
 
-test('one guest has one quota, however its credential is written', async () => {
+test('a guest is served only for its credential as issued', async () => {
     const { roomRef, seated, read } = await createSeatedGuestApi({ request: 4, refusedLogin: 2 });
     const spell = (index: number): string =>
         `${ROOM_GUEST_TOKEN_PREFIX}${toBase64Url(new TextEncoder().encode(JSON.stringify([roomRef, 'ab'.repeat(32)]) + ' '.repeat(index)))}`;
 
     assert.deepEqual(
         await countStatuses(50, (index) => read({ accessToken: spell(index), clientId: seated.clientId })),
-        { 200: 6, 429: 44 }
+        { 200: 1, 401: 2, 429: 47 }
     );
 });

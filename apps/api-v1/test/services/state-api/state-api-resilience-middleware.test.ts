@@ -1,8 +1,8 @@
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
-import type { ApiV1StateApiConfiguration } from '../../src/configuration/api-v1-configuration.ts';
-import { createStateApiResilienceMiddleware } from '../../src/services/state-api-resilience-middleware.ts';
+import type { ApiV1StateApiConfiguration } from '../../../src/configuration/api-v1-configuration.ts';
+import { createStateApiResilienceMiddleware } from '../../../src/services/state-api/state-api-resilience-middleware.ts';
 
 test('state API event-list middleware uses event-list rate limits', async () => {
     const app = new Hono();

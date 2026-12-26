@@ -1,12 +1,12 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { CircuitBreaker, CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
 import type { Context, Next } from 'hono';
-import type { ApiV1StateApiConfiguration } from '../configuration/api-v1-configuration.ts';
+import type { ApiV1StateApiConfiguration } from '../../configuration/api-v1-configuration.ts';
 import {
     toApiMutationRateLimitResponse,
     toApiMutationUnavailableResponse
-} from '../routes/api-mutation-route-failure.ts';
-import { isClientStateMutationRoute } from '../routes/is-client-state-mutation-route.ts';
+} from '../../routes/api-mutation-route-failure.ts';
+import { isClientStateMutationRoute } from '../../routes/is-client-state-mutation-route.ts';
 import { createStateApiRequestQuota } from './state-api-request-quota.ts';
 
 export type StateApiResilienceMiddlewareOptions = Readonly<{
