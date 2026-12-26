@@ -24,10 +24,10 @@ function matched(capacities = [2, 2]): RoomEvent {
     return decodeRoomEvent({
         ...event,
         opposingInvitationId: 'c'.repeat(64),
-        guestClaims: ['A1', 'A2', 'A3', 'B1', 'B2', 'B3'].map((principalId, index) => ({
+        guestClaims: ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3'].map((principalId, index) => ({
             principalId,
             claim: String(index).repeat(64),
-            matchSide: index < 3 ? 'a' : 'b'
+            matchSide: principalId.startsWith('A') ? 'a' : 'b'
         }))
     });
 }
@@ -43,6 +43,15 @@ function queue(event: RoomEvent, principalId: string, nowEpochMs = 2) {
 
 function seated(event: RoomEvent) {
     return event.courts.map((court) => court.seats.map((seat) => seat.principalId));
+}
+
+function claimFirstPair(event: RoomEvent) {
+    let current = event;
+    for (const principalId of ['A1', 'B1']) {
+        const offer = projectRoomEvent(current, principalId).offer!;
+        current = changeRoomEvent({ event: current, principalId, nowEpochMs: 3, command: { ...offer, action: 'claim' } });
+    }
+    return current;
 }
 
 it('pairs A1 with B1 and A2 with B2 after A2 moves their offer to another device', () => {
@@ -64,17 +73,61 @@ it('fills the oldest opposing vacancy before an empty court or a newer reservati
     expect(seated(queue(event, 'B1', 22))).toEqual([['A3'], ['A2', 'B1']]);
 });
 
+it('pairs the first waiting player first when an offer expires during a release', () => {
+    let event = matched();
+    for (const player of ['A1', 'B1', 'A2', 'A3', 'A4']) {
+        event = queue(event, player);
+    }
+    event = changeRoomEvent({
+        event: claimFirstPair(event),
+        principalId: 'A1',
+        nowEpochMs: 22,
+        command: { action: 'release', groupId: 'court-0', occurrence: 1, requeue: false }
+    });
+    const resumed = decodeRoomEvent(JSON.parse(JSON.stringify(event)));
+    expect(seated(queue(resumed, 'B2', 23))).toContainEqual(['A3', 'B2']);
+});
+
+it('keeps the order of two offers even if the older opponent was on the second court', () => {
+    let event = queue(queue(matched(), 'A2'), 'A1');
+    const offer = projectRoomEvent(event, 'A2').offer!;
+    event = changeRoomEvent({ event, principalId: 'A2', nowEpochMs: 2, command: { ...offer, action: 'decline-offer' } });
+    event = queue(event, 'A2');
+    for (const player of ['B1', 'B2', 'A3', 'A4']) {
+        event = queue(event, player, 4);
+    }
+    event = changeRoomEvent({ event, principalId: 'worker', nowEpochMs: 22, command: { action: 'settle' } });
+    expect(seated(event)).toEqual([['B2', 'A4'], ['B1', 'A3']]);
+    const resumed = decodeRoomEvent(JSON.parse(JSON.stringify(event)));
+    expect(seated(queue(resumed, 'B3', 24))).toContainEqual(['A3', 'B3']);
+});
+
+it('records alert consent on a command that also settles a waiting player’s offer', () => {
+    const event = queue(queue(matched([2]), 'A1'), 'A2');
+    const subscription = { endpoint: 'https://example.org/device', p256dh: 'B' + 'A'.repeat(86), auth: 'A'.repeat(22) };
+    const updated = changeRoomEvent({
+        event,
+        principalId: 'A2',
+        nowEpochMs: 22,
+        command: { action: 'enable-court-alerts', subscription }
+    });
+    const resumed = decodeRoomEvent(updated);
+    expect(resumed.alerts).toMatchObject([{ principalId: 'A2', subscription }]);
+    expect(seated(resumed)).toEqual([['A2']]);
+});
+
 it('skips same-side waiters without consuming them and requeues claimed players behind their side', () => {
     let event = matched([2]);
     for (const player of ['A1', 'A2', 'A3', 'B1', 'B2']) {
         event = queue(event, player);
     }
     expect(seated(event)).toEqual([['A1', 'B1']]);
-    for (const principalId of ['A1', 'B1']) {
-        const offer = projectRoomEvent(event, principalId).offer!;
-        event = changeRoomEvent({ event, principalId, nowEpochMs: 3, command: { ...offer, action: 'claim' } });
-    }
-    event = changeRoomEvent({ event, principalId: 'A1', nowEpochMs: 4, command: { action: 'release', groupId: 'court-0', occurrence: 1, requeue: true } });
+    event = changeRoomEvent({
+        event: claimFirstPair(event),
+        principalId: 'A1',
+        nowEpochMs: 4,
+        command: { action: 'release', groupId: 'court-0', occurrence: 1, requeue: true }
+    });
     expect(seated(event)).toEqual([['A2', 'B2']]);
     expect(event.queue.map((party) => party.players)).toEqual([['A3'], ['A1'], ['B1']]);
 });

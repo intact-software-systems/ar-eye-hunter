@@ -51,6 +51,7 @@ export function offerCourts(event: RoomEvent, now: number): RoomEvent {
     const queue: RoomEvent.Party[] = [];
     const courts = [...event.courts];
     const sides = opposingSides(event);
+    let revision = event.revision;
     for (const party of event.queue) {
         const court = sides
             ? resolveOpposingCourt(courts, party, sides)
@@ -60,15 +61,20 @@ export function offerCourts(event: RoomEvent, now: number): RoomEvent {
             continue;
         }
         const deadline = now + Math.min(event.claimWindowMs, event.closesAt - now);
+        // Opponents use offer order across courts, even when a single command fills several vacancies.
+        const offerRevision = revision + 1;
+        if (sides) {
+            revision = offerRevision;
+        }
         const places = party.players.map((principalId) => ({
             principalId,
             partyId: party.id,
-            offerRevision: event.revision + 1,
+            offerRevision,
             deadline
         }));
         courts[courts.indexOf(court)] = { ...court, seats: [...court.seats, ...places] };
     }
-    return queue.length === event.queue.length ? event : { ...event, courts, queue };
+    return queue.length === event.queue.length ? event : { ...event, courts, queue, revision };
 }
 
 export function forgetExpiredOffers(event: RoomEvent, principals: readonly string[]): RoomEvent {
@@ -148,7 +154,7 @@ export function changeCourt(
     if (!court || court.occurrence !== command.occurrence) {
         throw new TypeError('Court occurrence has changed.');
     }
-    let next = court;
+    let next: RoomEvent.Court;
     let queue = event.queue;
     if (command.action === 'release') {
         next = { ...court, occurrence: court.occurrence + 1, seats: [] };
@@ -157,21 +163,29 @@ export function changeCourt(
         }
     }
     else {
-        const seat = court.seats.find((candidate) =>
-            candidate.principalId === player && candidate.partyId === command.partyId &&
-            candidate.offerRevision === command.offerRevision
-        );
-        if (!seat || seat.deadline === null) {
-            throw new TypeError('No matching court offer.');
-        }
-        next = command.action === 'claim'
-            ? {
-                ...court,
-                seats: court.seats.map((current) => current === seat ? { ...seat, deadline: null } : current)
-            }
-            : removeCourtPlayer(court, player);
+        next = decideCourtOffer(court, command, player);
     }
     return { ...event, queue, courts: event.courts.map((current) => current === court ? next : current) };
+}
+
+function decideCourtOffer(
+    court: RoomEvent.Court,
+    command: Extract<RoomEvent.Command, { offerRevision: number; }>,
+    player: string
+): RoomEvent.Court {
+    const seat = court.seats.find((candidate) =>
+        candidate.principalId === player && candidate.partyId === command.partyId &&
+        candidate.offerRevision === command.offerRevision
+    );
+    if (!seat || seat.deadline === null) {
+        throw new TypeError('No matching court offer.');
+    }
+    return command.action === 'claim'
+        ? {
+            ...court,
+            seats: court.seats.map((current) => current === seat ? { ...seat, deadline: null } : current)
+        }
+        : removeCourtPlayer(court, player);
 }
 
 function returningParties(court: RoomEvent.Court): RoomEvent.Party[] {
