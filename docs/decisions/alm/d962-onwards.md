@@ -13516,6 +13516,10 @@ Card G, a dead tab's message, asked on its own after the six:
   - The two rollouts differ in role, host and address only.
   - Run 51919478965 used this server while it held that queue, and a rollout ends every connection of such a run.
   - A failed rollout can leave the checkout on a commit that the server does not run, so the checkout proves nothing.
+- The old unit: an API host that ran the control server before that server had a host of its own can still have its unit.
+  Asked "May the old control service be removed from the API server with the next update?", the maintainer answered on
+  2026-12-26: "Remove the old service". An API rollout now removes that one unit. Its settings file and its data folder
+  stay, because the api role reads them.
 - What was measured: the refusal, compared with that of the control server at nine commits, dates the old build between
   2026-11-27 (#923) and 2026-12-23 (#1233). Today's build started on a snapshot that the build of 2026-11-13 wrote.
   A build of 2026-12-19 (01033788b) did not start any more once today's build had stored a run of manifest 25, and
@@ -15736,8 +15740,9 @@ Card G, a dead tab's message, asked on its own after the six:
   reverse. 55 of the 60 are newest-value messages, each with a newer one received. The other 5, in 3 histories, are of an
   ordered stream and were overtaken by a newer one. No app got a message twice.
   - Confirmed while a page lacked the message: `subtree` 3 of 277 confirmed, on `main` 139 of 285; one of the 3 `main` had
-    refused to send, and one was overtaken in an ordered stream. `receiver` 2 of 287 and 2 of 239, the same two messages,
-    each overtaken in an ordered stream. `hop` without a neighbour its receipt counted: 3 of 302 and 5 of 314; here two
+    refused to send, and one was overtaken in an ordered stream. `receiver` 2 of 287 and 2 of 239, the same two messages.
+    This entry first called them overtaken in an ordered stream; that was wrong. The page held each behind a missing
+    earlier one, confirmed it too early and got it 3.6 to 10.3 s later: repaired by D1372. `hop` without a neighbour its receipt counted: 3 of 302 and 5 of 314; here two
     were overtaken at that neighbour and one came later, on `main` all came later. `hop` without a neighbour of the layout
     it was sent in that never got it, those overtaken left out: 1 here, taken away by the new layout, and 151 on `main`.
   - Pairs that reached a page in the wrong order in a stream that promises none: 193, on `main` 234. Of the 193, `main`
@@ -17385,6 +17390,45 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
   `packages/tests/shared/alm/inbound/al-inbound-dedup-retention.test.ts`.
 - Database writes outside AppInbox: none.
+
+### D1372
+
+- Date: 2026-12-26
+- Status: In force
+- Question, from the orchestrating session's order: a `receiver` receipt over RTC was `acknowledged` although a page did
+  not have the message. What is the cause, and where is it repaired?
+- Options: at the page that answers, or as a stated limit.
+- Decision, taken by the orchestrating session under delegation: at the page that answers, in the function that decides
+  the answer to a second copy.
+- The maintainer, 2026-12-26, to "May I merge #1421, the repair for messages confirmed too early, once it is green?"
+  (options: merge when green, or leave it out for now), as the orchestrating session reports it: "Merge #1421 when green".
+- The defect: a page that passes messages on held number 2 of an ordered stream because number 1 was missing. When
+  another neighbour sent number 2 again, the page confirmed it for itself. The sender read `acknowledged`; the
+  application got the message seconds later, or never when its lifetime ended first. The same answer went to a former
+  parent when the sender itself became the page's parent. The answer to the recorded parent already waited.
+- What a page does now: while it holds the message it confirms it to nobody. It notes who sent the copy and answers when
+  it releases the message for delivery. As before, no receipt says that the application's own code ran. The page that is
+  the recorded parent by then is answered from the relay row, as before. When the page will not deliver the message,
+  because a newer one of its supersedence key replaced it or because it no longer subscribes, another neighbour and a
+  former parent get the ACK that confirms nobody; `hop` and `subtree` count only that the hop ended.
+- Since when: the answer to another neighbour came with #595; #869 made the recorded parent's answer wait and left these
+  two.
+- Measured in simulation, against `main` at 49f0f4669. 300 random histories with members and layouts that change:
+  confirmed too early 3 of 1,176 `receiver` sends, now 0 of 1,177; 16 ended `receipt-exhausted` before and now. 400
+  histories with ordered `receiver` sends alone and links that open late, close and open again: none confirmed too early
+  on either side; of 2,085 sends 938 and 942 ended `receipt-exhausted` before (two runs), 941 to 948 now (three runs).
+- A page that closes while it holds the message: before, the sender read `acknowledged` and the message was not sent
+  again; now it is not acknowledged and is sent again.
+- Repaired with it: a page whose subscription ended while it held a message under `hop` or `subtree` had its answer to
+  another copy refused by its own store when it kept no relay row. It now ends the hop, which these receipts count.
+- Not changed: with `semantic-key` deduplication, a second message with the key of one still held is confirmed at once
+  (D1382 keeps the answer to a repeated key). No app and nothing in the browser package asks for that mode.
+- Code and tests: `packages/shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts`,
+  `compute-al-inbound-admission.ts` beside it;
+  `packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts`,
+  `packages/tests/shared/multicast/rtc-held-copy-receipt.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-26.
 
 ### D1384
 
