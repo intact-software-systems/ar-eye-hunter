@@ -17851,6 +17851,50 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
 
+### D1392
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should the larger run with 50 players in five rooms be built and run twice before 1.0?"
+- Options: "Build it and run twice (my recommendation)": first a trial on one machine with three small rooms, then two
+  runs on the real servers over direct connections; `ws` and `rtc-with-ws-fallback` are not tested at this size and that
+  is said openly (all three carriers would be six runs). "1.0 without this run": dropped from criterion 5 and stated
+  openly as not tested.
+- Told before the answer: about 100 to 165 lines plus tests, in the test tools only; 11 to 13 minutes a run with almost
+  all parallel jobs taken; 0 to 61 MB of relay allowance a run, up to twice that; about 27,000 database rows a run.
+- Decision: "Build it and run twice".
+- Reason: D643 rules the stretch rung as 50 agents in five rooms of ten, and the materialiser refused every room but the
+  manifest's own.
+- Consequence: a manifest of several rooms names the others in `metadata.furtherRooms`. Each recipe lies in exactly one
+  declared room; a stray room is refused as before. Manifest 34 is the stretch rung over `rtc`. The two hosted runs wait
+  until enough relay allowance is left after the campaign's 16 runs, and are reported whatever they show. One-room
+  manifests materialise byte for byte as before.
+- Code and tests: `scripts/hosted-rallar/actions/hetzner-run-manifest-rooms.mjs`,
+  `scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs`,
+  `apps/rallar-black-box/src/hetzner/resolve-publication-workload-manifest-point.ts`,
+  `packages/tests/hetzner/several-room-manifest-materialization.test.ts`,
+  `packages/tests/rallar-black-box/hetzner-publication-workload-stretch-rung-manifest.test.ts`,
+  `packages/tests/rallar-black-box/write-publication-workload-verdict.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
+### D1398
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should there be one extra run with Firefox after the 16 runs?"
+- Options: "One run with Firefox (my recommendation)": the steady `rtc` point (manifest 26), 15 pages all in Firefox,
+  about 11 minutes after the 16, reported only, cannot fail criterion 5; a fault comes to the maintainer with figures
+  before anything changes. "1.0 without a Firefox run": dropped from the plan and stated openly.
+- Decision: "One run with Firefox".
+- Consequence: one hosted run with `browser_engine` set to `firefox` and no code change. It shows neither Firefox with
+  Chrome nor Safari. Not tried locally before: the machine at hand has Chromium only. Where a browser does not name the
+  path in use, the reader takes the first pair marked selected, nominated or succeeded, so the run's relay figures may
+  be wrong; its delivery verdict does not read them.
+- Code and tests: none.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
 ### D1385
 
 - Date: 2026-12-26
