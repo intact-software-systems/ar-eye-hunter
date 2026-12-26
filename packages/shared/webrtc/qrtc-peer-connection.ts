@@ -232,8 +232,9 @@ export namespace QRtcPeerConnection {
         makingOffer: boolean;
         ignoreOffer: boolean;
         /**
-         * What `pc` answered after its last applied description, the only thing that changes it: each read of the native
-         * attribute waits for another browser thread. Undefined without a native connection.
+         * What `pc` answered after its last applied description. It is kept because each read of the native attribute waits
+         * for another browser thread, and in Chromium only a description was seen to change it (D1389). Undefined without
+         * a native connection.
          */
         canTrickleIceCandidates: boolean | null | undefined;
         /** Remote candidates held until the native connection holds the remote description of their generation. */

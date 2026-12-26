@@ -64,6 +64,36 @@ it('forgets it for a connection that starts again', async () => {
     expect(readCanTrickle()).toBeNull();
 });
 
+it('names nothing for a connection that was reset while its peer was still being described', async () => {
+    connection.service.ensurePeerConnectionStarted(PEER);
+    const native = connection.nativePeer(PEER);
+    const described = Promise.withResolvers<void>();
+    const describe = native.setRemoteDescription.bind(native);
+    vi.spyOn(native, 'setRemoteDescription').mockImplementation(async (description) => {
+        await describe(description);
+        await described.promise;
+    });
+    const received = connection.receive(offerOfPeer());
+    await vi.waitFor(() => expect(native.remoteDescription).not.toBeNull());
+
+    connection.service.readPeer(PEER)?.connection.reset();
+    described.resolve();
+    await received;
+
+    expect(readCanTrickle()).toBeUndefined();
+});
+
+it('asks again after a description of its own, because the answer can change with that one too', async () => {
+    connection.service.ensurePeerConnectionStarted(PEER);
+    const native = connection.nativePeer(PEER);
+    vi.spyOn(native, 'canTrickleIceCandidates', 'get').mockReturnValue(true);
+
+    await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+
+    expect(native.localDescription).not.toBeNull();
+    expect(readCanTrickle()).toBe(true);
+});
+
 it('does not ask the browser again at each status read, because each such question waits for another thread', async () => {
     await connection.receive(offerOfPeer());
     const asked = vi.spyOn(connection.nativePeer(PEER), 'canTrickleIceCandidates', 'get');
