@@ -1,4 +1,5 @@
 import {
+    clearCourtAlertClick,
     COURT_ALERT_OPENED,
     readCourtAlertClick
 } from '@shared-web/browser/rooms/events/court-alert-click.ts';
@@ -58,6 +59,18 @@ export function watchAlerts({ visits, signal, report, receive, pendingClick }: W
         }
     }, { signal });
     void recover();
+}
+
+export async function clearAlertClicks(message: CourtAlertMessage) {
+    if (!('caches' in window)) {
+        return;
+    }
+    // A failed write can leave an older offer in cache. Capture its tag before clearing either entry.
+    const previous = await readClick(message.lobby.groupId);
+    await clearCourtAlertClick(caches, location.origin + '/', message);
+    if (previous && previous.offerRevision < message.offerRevision) {
+        await clearCourtAlertClick(caches, location.origin + '/', previous);
+    }
 }
 
 async function readClick(groupId: string) {

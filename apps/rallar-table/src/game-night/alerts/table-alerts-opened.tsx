@@ -7,14 +7,13 @@ import {
     type ReactNode
 } from 'react';
 
-import { clearCourtAlertClick } from '@shared-web/browser/rooms/events/court-alert-click.ts';
 import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
 import { fnv1a64 } from '@shared/queuebox/AppQueueIdentity.ts';
 
 import { gameNightNavigation } from '../game-night-navigation.ts';
-import { watchAlerts } from './watch-alerts.ts';
+import { clearAlertClicks, watchAlerts } from './watch-alerts.ts';
 
 interface OpenedAlerts {
     readonly messages: readonly CourtAlertMessage[];
@@ -66,7 +65,11 @@ export function TableAlertsOpened({ enabled, children, visits, launch, library, 
             pendingClick,
             receive(next, clicked) {
                 setMessages((previous) => mergeMessages(previous, next, clicked));
-                if (library && next.length === 1 && (clicked || !gameNightNavigation.library)) {
+                const active = next.find((message) => message.lobby.groupId === gameNightNavigation.active);
+                if (clicked && active) {
+                    gameNightNavigation.openAlert(active);
+                }
+                else if (library && next.length === 1 && (clicked || !gameNightNavigation.library)) {
                     gameNightNavigation.openAlert(next[0]);
                     open();
                 }
@@ -77,15 +80,13 @@ export function TableAlertsOpened({ enabled, children, visits, launch, library, 
 
     async function dismiss(message: CourtAlertMessage) {
         try {
-            if ('caches' in window) {
-                await clearCourtAlertClick(caches, location.origin + '/', message);
-            }
-            gameNightNavigation.dismissAlert(message);
-            setMessages((current) => current.filter((other) => !sameAlert(other, message)));
+            await clearAlertClicks(message);
         }
         catch {
             report(true);
         }
+        gameNightNavigation.dismissAlert(message);
+        setMessages((current) => current.filter((other) => !sameAlert(other, message)));
     }
 
     if (!enabled) {
@@ -142,12 +143,13 @@ function sameAlert(a: CourtAlertMessage, b: CourtAlertMessage) {
 
 function mergeMessages(previous: readonly CourtAlertMessage[], next: readonly CourtAlertMessage[], clicked: boolean) {
     const messages = [...previous];
+    // A URL launch may be the only record of a tap when the worker could not update the cache.
     for (const message of next) {
         const index = messages.findIndex((old) => isSameGroupRef(old.lobby, message.lobby));
         if (index < 0) {
             messages.push(message);
         }
-        else if (clicked || !sameAlert(messages[index], message)) {
+        else if (clicked) {
             messages[index] = message;
         }
     }

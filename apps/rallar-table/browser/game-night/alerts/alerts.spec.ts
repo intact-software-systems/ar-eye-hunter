@@ -77,21 +77,41 @@ test('a queued guest returns to the offered table without disturbing the other g
     await Promise.all([...players, host].map((player) => player.close()));
 });
 
-test('an older table alert cannot accept a newer offer', async ({ browser, page }) => {
+async function requestTwoOffers(page: Page) {
+    const playNext = page.getByRole('button', { name: 'Play next' });
+    const first = readNextOffer(page);
+    await playNext.click();
+    const declined = await first;
+    await page.getByRole('button', { name: 'Decline' }).click();
+    await expect(playNext).toBeEnabled();
+    const next = readNextOffer(page);
+    await playNext.click();
+    const current = await next;
+    expect(current.offerRevision).toBeGreaterThan(declined.offerRevision);
+    return { declined, current };
+}
+
+test('tapping a declined alert shows expiry even with a newer offer cached, until the newer alert is tapped', async ({ browser, page }) => {
     const host = await browser.newPage();
     await createGameNight(host);
     await admit(page, await copyInvitation(host), 'Bea');
-    const first = readNextOffer(page);
-    await page.getByRole('button', { name: 'Play next' }).click();
-    const message = await first;
-    await page.getByRole('button', { name: 'Decline' }).click();
-    const next = readNextOffer(page);
-    await page.getByRole('button', { name: 'Play next' }).click();
-    expect((await next).offerRevision).not.toBe(message.offerRevision);
-    const returning = await launchAlert(page, message);
+    const { declined, current } = await requestTwoOffers(page);
+    await clickNotification(page, current);
+    const returning = await launchAlert(page, declined);
     await expect(returning.getByText(/This table alert has expired/i)).toBeVisible();
     await expect(returning.getByRole('button', { name: 'Take seat' })).toBeEnabled();
     await expect(returning.getByRole('button', { name: 'Resume seat' })).toHaveCount(0);
+    await clickNotification(returning, current);
+    await expect(returning.getByText('Table alert opened.')).toBeVisible();
+    await returning.reload();
+    await expect(returning.getByText('Table alert opened.')).toBeVisible();
+    const reopened = await launchAlert(returning, declined);
+    const expired = reopened.getByText('This table alert has expired.');
+    await expect(expired).toBeVisible();
+    await reopened.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await expect(expired).toHaveCount(0);
+    await reopened.reload();
+    await expect(reopened.getByText('Table alert opened.')).toBeVisible();
     await host.close();
 });
 
@@ -151,12 +171,12 @@ async function clickNotification(page: Page, message: CourtAlertMessage) {
 
 test('a worker denied cache access opens the offered table once through its scoped URL', async ({ page }) => {
     await createGameNight(page);
-    const next = readNextOffer(page);
-    await page.getByRole('button', { name: 'Play next' }).click();
-    const message = await next;
+    const { declined, current } = await requestTwoOffers(page);
     await page.evaluate(async () => {
         await navigator.serviceWorker.ready;
     });
+    await clickNotification(page, declined);
+    await expect(page.getByText('This table alert has expired.')).toBeVisible();
     const [worker] = page.context().serviceWorkers();
     const opened = await worker.evaluateHandle(() => {
         Object.defineProperty(globalThis, 'caches', {
@@ -177,15 +197,40 @@ test('a worker denied cache access opens the offered table once through its scop
         }
         return urls;
     });
-    await clickNotification(page, message);
+    await clickNotification(page, current);
     const launches = await opened.jsonValue();
     expect(launches).toHaveLength(1);
     const returning = await page.context().newPage();
     await page.close();
     await openInvitation(returning, launches[0]);
     await expect(returning.getByText('Table alert opened.')).toBeVisible();
+    const dismiss = returning.getByRole('button', { name: 'Dismiss', exact: true });
+    await dismiss.click();
+    await expect(dismiss).toHaveCount(0);
+    await returning.reload();
     await expect(returning.getByRole('button', { name: 'Take seat' })).toBeEnabled();
-    expect(new URL(returning.url()).hash).toBe('');
+    await expect(dismiss).toHaveCount(0);
+});
+
+test('an alert can be dismissed locally when the browser blocks cache access', async ({ page }) => {
+    await createGameNight(page);
+    const next = readNextOffer(page);
+    await page.getByRole('button', { name: 'Play next' }).click();
+    await page.context().addInitScript(() => {
+        Object.defineProperty(window, 'caches', {
+            get() {
+                throw new DOMException('Storage is blocked', 'SecurityError');
+            }
+        });
+    });
+    const returning = await launchAlert(page, await next);
+    const notice = returning.getByText('Table alert opened.');
+    await expect(notice).toBeVisible();
+    await returning.getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await expect(notice).toHaveCount(0);
+    await returning.reload();
+    await expect(returning.getByRole('button', { name: 'Take seat' })).toBeEnabled();
+    await expect(notice).toHaveCount(0);
 });
 
 test('a warm click reopens the lobby and a fresh launch recovers the hint until a seat is taken', async ({ browser, page }) => {
