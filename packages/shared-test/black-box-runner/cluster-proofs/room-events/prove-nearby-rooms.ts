@@ -175,6 +175,33 @@ async function proveNearbyAdmission({ origins, path, headers, handle }: Advertis
     assert.deepEqual(await submit(origins.withdrawal, stranger, noNetwork), { status: 'unavailable' });
     const granted = await status(guestSecret);
     assert.ok(granted.status === 'admitted');
+    const late = await proveWithdrawal({ origins, headers, guest, guestSecret, stranger, submit });
+    return async () => {
+        const recovered = await status(guestSecret);
+        assert.ok(recovered.status === 'admitted' && recovered.access.accessToken === granted.access.accessToken);
+        const invalidated = {
+            body: { action: 'approve', application: late.application },
+            requestId: crypto.randomUUID()
+        };
+        assert.deepEqual(await submit(origins.host, invalidated, headers), { status: 'unavailable' });
+    };
+}
+
+interface Withdrawal {
+    readonly origins: NearbyProofOrigins;
+    readonly headers: Record<string, string>;
+    readonly guest: Record<string, string>;
+    readonly guestSecret: string;
+    readonly stranger: AdmissionAttempt & { readonly body: { readonly guestSecret: string; }; };
+    submit(
+        origin: string,
+        attempt: AdmissionAttempt,
+        auth: Record<string, string>
+    ): Promise<ReturnType<typeof decodeNearbyAdmissionResult>>;
+}
+
+async function proveWithdrawal({ origins, headers, guest, guestSecret, stranger, submit }: Withdrawal) {
+    const noNetwork = { 'content-type': 'application/json' };
     const waiting = await submit(origins.visitor, stranger, guest);
     assert.ok(waiting.status === 'pending');
     const cancel = {
@@ -192,13 +219,5 @@ async function proveNearbyAdmission({ origins, path, headers, handle }: Advertis
     assert.deepEqual(await submit(origins.host, decision, headers), { status: 'unavailable' });
     const late = await submit(origins.visitor, { ...stranger, requestId: crypto.randomUUID() }, guest);
     assert.ok(late.status === 'pending');
-    return async () => {
-        const recovered = await status(guestSecret);
-        assert.ok(recovered.status === 'admitted' && recovered.access.accessToken === granted.access.accessToken);
-        const invalidated = {
-            body: { action: 'approve', application: late.application },
-            requestId: crypto.randomUUID()
-        };
-        assert.deepEqual(await submit(origins.host, invalidated, headers), { status: 'unavailable' });
-    };
+    return late;
 }

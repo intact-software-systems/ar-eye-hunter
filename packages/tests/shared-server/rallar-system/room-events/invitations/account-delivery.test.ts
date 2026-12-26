@@ -48,13 +48,13 @@ async function delivery(fixture: RetentionDatabaseFixture) {
     }
     await consent('owner', 'friend', 'friend');
     await consent('friend', 'owner', 'friend');
-    async function prepare(requestId: string) {
+    async function prepare(invitationId: string) {
         const read = await readAccountDelivery({ authSessions, friends }, {
             principalId: 'owner',
             sessionId: fixture.owner.sessionId,
             recipientId: 'friend',
             lobby: RETENTION_REF,
-            requestId,
+            invitationId,
             traceId: 'invite',
             nowEpochMs: nowEpochMs(),
             capturedAtEpochMs: nowEpochMs()

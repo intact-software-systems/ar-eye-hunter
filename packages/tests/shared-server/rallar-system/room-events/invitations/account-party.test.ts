@@ -5,13 +5,13 @@ import { readAccountParty, readFriendConsent, readFriendParty } from '@shared-se
 import { createResourceInboxTestStorage } from '../../../queuebox/resource-inbox-test-storage.ts';
 import { createRuntime, ref } from '../../parties/party-service-fixture.ts';
 
-it('resolves leaders privately, fences both friends and binds changes to roster revision only', async () => {
+it('resolves leaders privately, requires mutual consent and binds changes to roster revision only', async () => {
     const storage = await createResourceInboxTestStorage('account_party_consent');
     try {
         const fixture = await createRuntime(storage, 3);
         const scope = { applicationId: ref.applicationId, workspaceId: ref.workspaceId };
         expect(await readFriendConsent(fixture, 'alice', 'carol')).toBeNull();
-        expect(await readFriendConsent(fixture, 'alice', 'bob')).toHaveLength(2);
+        expect(await readFriendConsent(fixture, 'alice', 'bob')).not.toBeNull();
         expect(await readFriendParty(fixture, scope, 'bob')).toBeNull();
         await fixture.run(fixture.command('alice', 'create', { ref, expectedRosterRevision: null, intent: { action: 'create' } }));
         expect(await readFriendParty(fixture, scope, 'alice')).toEqual(ref);

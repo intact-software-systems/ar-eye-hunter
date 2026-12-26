@@ -1,0 +1,78 @@
+import { expect, it } from 'vitest';
+import { createNearbyRoom, joinNearbyRoom } from '../../nearby/create-nearby-room.ts';
+import { accept, claim, createAccountParties, invitationId, invite, lobby, recipient, revoke, scope, sender } from './account-invitation-fixture.ts';
+
+it('requires fresh consent after friendship is restored and the sender shares the same room again', async () => {
+    const { submit, invitations, groups, block, fixture, changeFriendship } = await createAccountParties();
+    expect((await submit(invite))?.status).toBe('pending');
+    expect((await submit(accept))?.status).toBe('accepted');
+    await block();
+    await changeFriendship(fixture.sessions[1]!, { action: 'unblock', principalId: 'alice' });
+    await changeFriendship(fixture.sessions[1]!, { action: 'request', username: 'alice' });
+    await changeFriendship(fixture.sessions[0]!, { action: 'accept', principalId: 'bob' });
+    await changeFriendship(fixture.sessions[0]!, { action: 'invite', kind: 'room', principalId: 'bob', roomRef: lobby });
+    expect(await submit(claim)).toEqual({ status: 'unavailable', invitationId });
+    expect(await invitations.view(recipient)).toBeNull();
+    expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
+    const replacement = 'b'.repeat(64);
+    expect(await submit({ ...invite, requestId: 'fresh-invitation-after-block', request: { ...invite.request, invitationId: replacement } }))
+        .toEqual({ status: 'pending', invitationId: replacement });
+});
+
+it.each(['revoke', 'decline'] as const)('removes only the matching delivery on %s', async (action) => {
+    const { submit, profiles, fixture, changeFriendship } = await createAccountParties();
+    const court = { ...scope, groupId: 'court' };
+    await changeFriendship(fixture.sessions[0]!, { action: 'invite', kind: 'room', principalId: 'bob', roomRef: court });
+    const unrelated = (await profiles.readProfile('bob')).profile.invitations;
+    expect(unrelated).toHaveLength(1);
+    expect((await submit(invite))?.status).toBe('pending');
+    expect((await profiles.readProfile('bob')).profile.invitations).toHaveLength(2);
+    const actor = action === 'revoke' ? sender : recipient;
+    expect((await submit({ ...actor, requestId: 'withdraw-invitation-001', request: { action, invitationId } }))?.status).toBe(
+        action === 'revoke' ? 'revoked' : 'declined'
+    );
+    expect((await profiles.readProfile('bob')).profile.invitations).toEqual(unrelated);
+});
+
+it('counts accounts already admitted to this event after revocation and a fresh invitation', async () => {
+    const { submit, invitations } = await createAccountParties();
+    expect((await submit(invite))?.status).toBe('pending');
+    expect((await submit(accept))?.status).toBe('accepted');
+    expect((await submit(claim))?.status).toBe('admitted');
+    expect((await submit(revoke))?.status).toBe('revoked');
+    const replacement = 'b'.repeat(64);
+    expect((await submit({ ...invite, requestId: 'account-renewed-invite', request: { ...invite.request, invitationId: replacement } }))?.status).toBe(
+        'pending'
+    );
+    expect(await invitations.view(recipient)).toMatchObject({ admitted: true, placesNeeded: 0, available: 0 });
+    expect((await submit({ ...accept, requestId: 'account-renewed-accept', request: { ...accept.request, invitationId: replacement } }))?.status).toBe(
+        'accepted'
+    );
+    expect(await invitations.view(recipient)).toMatchObject({ admitted: true, placesNeeded: 0, available: 0 });
+});
+
+it('lets only the receiving leader withdraw an offered guest pairing before confirmation', async () => {
+    const { database, submit, invitations } = await createAccountParties();
+    const first = (await createNearbyRoom(database, { ...scope, groupId: 'first' })).issuer;
+    const second = (await createNearbyRoom(database, { ...scope, groupId: 'second' })).issuer;
+    const other = await joinNearbyRoom(database, second.roomRef);
+    const event = (await createNearbyRoom(database, { ...scope, groupId: 'event' }, 'event')).issuer;
+    const actor = ({ roomRef: source, principalId, sessionId }: typeof first) => ({ source, principalId, sessionId });
+    expect(
+        (await submit({
+            ...actor(first),
+            requestId: crypto.randomUUID(),
+            request: { action: 'open', invitationId, lobby: event.roomRef, organizerSessionId: event.sessionId }
+        }))?.status
+    ).toBe('pairing');
+    expect((await submit({ ...actor(second), requestId: crypto.randomUUID(), request: { action: 'offer', invitationId } }))?.status).toBe('offered');
+    const offered = await invitations.view(actor(first));
+    const withdraw = (player: typeof first) => submit({ ...actor(player), requestId: crypto.randomUUID(), request: { action: 'decline', invitationId } });
+    expect((await withdraw(other))?.status).toBe('unavailable');
+    expect((await withdraw(first))?.status).toBe('unavailable');
+    expect((await withdraw(second))?.status).toBe('declined');
+    expect(
+        (await submit({ ...actor(first), requestId: crypto.randomUUID(), request: { action: 'confirm', invitationId, matchingCode: offered!.matchingCode! } }))
+            ?.status
+    ).toBe('unavailable');
+});

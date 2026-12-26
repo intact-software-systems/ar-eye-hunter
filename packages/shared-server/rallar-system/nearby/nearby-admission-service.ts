@@ -229,10 +229,9 @@ export class NearbyAdmissionService {
             timing,
             { ...event, operation: 'commit' },
             () =>
-                appInbox.commit(
-                    context,
-                    result,
-                    (transaction) =>
+                appInbox.commit(context, result, {
+                    validBeforeEpochMs: write?.validBeforeEpochMs ?? null,
+                    write: (transaction) =>
                         timeRallarAsync(timing, { ...event, operation: 'write' }, async () => {
                             if (!write) {
                                 return;
@@ -243,7 +242,7 @@ export class NearbyAdmissionService {
                             }
                             await writeRuntimeStateConditionalBatch(transaction, write.binding);
                         })
-                )
+                })
         );
     }
 }

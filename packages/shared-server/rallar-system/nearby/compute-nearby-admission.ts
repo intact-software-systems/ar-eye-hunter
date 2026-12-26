@@ -35,6 +35,7 @@ export interface AdmissionRead extends AdmissionTarget {
 }
 
 interface AdmissionWrite {
+    readonly validBeforeEpochMs: number;
     readonly group: GroupMutationComputedWrite;
     readonly binding: RuntimeStateConditionalBatch;
     readonly observations: RuntimeStateObservations;
@@ -127,5 +128,10 @@ export function computeNearbyAdmission(read: AdmissionRead | null): AdmissionDec
     const result: NearbyAdmissionResult = action === 'request'
         ? { status: 'pending', application }
         : { status: action === 'approve' ? 'approved' : action === 'cancel' ? 'cancelled' : 'declined' };
-    return { result, write: { group, binding, observations } };
+    const validBeforeEpochMs = Math.min(
+        command.expiresAtEpochMs,
+        proof.expiresAtEpochMs,
+        read.lease.entry.expireAtTimestamp
+    );
+    return { result, write: { group, binding, observations, validBeforeEpochMs } };
 }

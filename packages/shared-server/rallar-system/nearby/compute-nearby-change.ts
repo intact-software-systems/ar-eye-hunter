@@ -56,13 +56,7 @@ export function computeNearbyChange(read: NearbyRead): NearbyChange {
             return { result: { status: 'unavailable' }, storage: null };
         }
         if (request.action === 'stop') {
-            // Keep absence distinct from withdrawal until every earlier publish has expired.
-            const lease = {
-                roomRef,
-                stopped: true as const,
-                handle: current.handle,
-                expiresAtEpochMs: nowEpochMs + NEARBY_LEASE_MS
-            };
+            const lease = withdrawnLease(read, current);
             return { result: { status: 'stopped' }, storage: computeNearbyStorage(read, authority, { lease, slots }) };
         }
         if (current.expiresAtEpochMs > captured.expiresAtEpochMs) {
@@ -87,5 +81,15 @@ export function computeNearbyChange(read: NearbyRead): NearbyChange {
     return {
         result: { status: 'active', ...captured },
         storage: computeNearbyStorage(read, authority, { lease, slots })
+    };
+}
+
+// Keep absence distinct from withdrawal until every earlier publish has expired.
+function withdrawnLease(read: NearbyRead, current: NearbyLease) {
+    return {
+        roomRef: current.roomRef,
+        stopped: true as const,
+        handle: current.handle,
+        expiresAtEpochMs: read.nowEpochMs + NEARBY_LEASE_MS
     };
 }

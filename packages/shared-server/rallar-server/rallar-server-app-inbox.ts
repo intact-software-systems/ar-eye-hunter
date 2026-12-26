@@ -73,6 +73,12 @@ export namespace RallarServerAppInbox {
         readonly resourceId: string;
     }
 
+    /** A deadline lost during a write rolls the entire attempt back for a fresh delivery. */
+    export interface ConditionalWrite {
+        readonly validBeforeEpochMs: number | null;
+        readonly write: PSqlTransactionWrite<void>;
+    }
+
     /** Existing canonical application envelope; optional fields follow the persisted AppInbox wire contract. */
     export interface Envelope {
         readonly data: JsonWireValue;
@@ -200,13 +206,17 @@ export class RallarServerAppInbox {
     async commit<Result>(
         context: AppInboxMessageContext<Result>,
         result: Result,
-        write: PSqlTransactionWrite<void>
+        mutation: PSqlTransactionWrite<void> | RallarServerAppInbox.ConditionalWrite
     ): Promise<Result> {
         if (!this.activeContexts.has(context)) {
             throw new TypeError('Application AppInbox commit requires its active registered attempt');
         }
+        const { write, validBeforeEpochMs } = typeof mutation === 'function'
+            ? { write: mutation, validBeforeEpochMs: null }
+            : mutation;
         const completionInput = {
             ...this.handlers.transactionWriter.readCompletionFacts(context),
+            validBeforeEpochMs,
             status: EntityStatus.COMPLETED,
             durableResult: encodeJsonWireValue(context.encodeResult(result), 'Application AppInbox result')
         } as const;

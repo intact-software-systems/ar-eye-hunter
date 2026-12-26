@@ -8,8 +8,8 @@ import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { bind } from './bind.ts';
 import { followPickupAlert } from './follow-pickup-alert.ts';
-import { bind } from './pickup-action.ts';
 import { preparePickupAlerts, showInstalledAlertSupport } from './pickup-alerts.ts';
 import { controls, renderPickupEvent } from './pickup-event-view.ts';
 import { offerGatheringCreation, offerGatheringReturn, openGathering } from './pickup-gathering.ts';

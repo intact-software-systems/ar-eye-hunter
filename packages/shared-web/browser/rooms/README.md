@@ -130,7 +130,7 @@ network exit is only a hint. Never present a result as a verified household or W
   Await the returned stop function on withdrawal. Show its uncertain state if a response was lost.
 - Start `watchNearbyRooms` from `rooms/nearby/watch-nearby-rooms.ts` on explicit search and unsubscribe
   on exit. Its labels and handles expire independently of room membership.
-- On selection call `NearbyAdmission.request(scope, handle, displayName, signal)` from
+- On selection call `NearbyAdmission.request({ scope, handle, displayName, signal })` from
   `rooms/nearby/nearby-admission.ts`. Use `resume(scope, signal)` on reload. Construct
   `new NearbyAdmission(visit)` and call `watch` until a decision. The applicant has no socket yet.
   An admitted result saves the scoped guest access before delivery. Call `clear()` after saving
@@ -138,6 +138,23 @@ network exit is only a hint. Never present a result as a verified household or W
 - Use `new NearbyApplicants(rallar, roomRef)` from `rooms/nearby/nearby-applicants.ts` to read pending
   names as the advertising host. Match the short prefix on both screens and pass the full application
   to `act({ action, application })` for approval or decline. Stop the private view on exit.
+
+To invite another party to an event, use `new EventInvitations(rallar, source)` from
+`rooms/events/event-invitations.ts`. Call `start()`, subscribe with `onChange` and call `stop()`
+on exit. Private notices and reconnects refresh the view. Use `retry()` when `retryPending` is true.
+
+- For a guest party, pass its temporary room reference. Keep both the source room and organizer
+  lobby admissions in the browser credential store. Call `open(lobby)` and share the returned
+  secret only in a private URL fragment. The sender can recover it from `pairingSecret` while
+  pairing. The other host calls `act({ action: 'offer', pairingSecret })`. Compare the party
+  name and code before the sender calls `act({ action: 'confirm', invitationId, matchingCode })`.
+- For an account party, pass its `PartyRef`. The organizer calls
+  `act({ action: 'invite', lobby, recipientId })` for a mutual friend leading the other party.
+- The recipient leader can `accept` or `decline` and the sender can `revoke` using
+  `act({ action, invitationId })`. Acceptance reserves no places. Each joining player calls
+  `act({ action: 'claim', invitationId, lobby, displayName })` with a guest name or null for an
+  account. A successful guest claim saves the destination access for `GuestEventTransfer.savedAccess()`.
+  If the response was lost before reload, repeat the claim with the same invitation and lobby.
 
 `RallarRoomEvent` from `rooms/events/rallar-room-event.ts` follows a specific
 event lobby. Construct it with the browser facade and lobby reference. Call

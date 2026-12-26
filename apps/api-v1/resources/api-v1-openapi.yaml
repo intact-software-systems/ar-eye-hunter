@@ -1536,7 +1536,7 @@ paths:
                   - type: 'null'
                   - type: object
                     additionalProperties: false
-                    required: [invitationId, status, side, leader, counterpart, matchingCode, lobby, title, available, placesNeeded, expiresAtEpochMs, admitted]
+                    required: [invitationId, status, side, leader, counterpart, matchingCode, lobby, title, available, placesNeeded, observedAtEpochMs, expiresAtEpochMs, admitted]
                     properties:
                       invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
                       status: { enum: [pairing, offered, pending, accepted, declined, revoked] }
@@ -1548,6 +1548,7 @@ paths:
                       title: { type: string, minLength: 1 }
                       available: { type: [integer, 'null'], minimum: 0 }
                       placesNeeded: { type: integer, minimum: 0 }
+                      observedAtEpochMs: { type: integer, minimum: 0 }
                       expiresAtEpochMs: { type: integer, minimum: 0 }
                       admitted: { type: boolean }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }

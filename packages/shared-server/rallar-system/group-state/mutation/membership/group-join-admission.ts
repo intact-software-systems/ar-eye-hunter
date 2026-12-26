@@ -31,7 +31,7 @@ interface JoinInput {
     readonly verifiedEventInvitation?: true;
 }
 
-export function computeJoin(input: JoinInput): GroupMutationComputed {
+export function computeGroupJoinAdmission(input: JoinInput): GroupMutationComputed {
     const { command, read, facts } = input;
     const { existing, guestAdmission } = resolveGroupJoinAdmission(input);
     if (guestAdmission && existing) {
@@ -76,7 +76,12 @@ export function computeJoin(input: JoinInput): GroupMutationComputed {
     });
 }
 
-function resolveGroupJoinAdmission({ command, read, facts, verifiedEventInvitation }: JoinInput) {
+interface GroupJoinAdmission {
+    readonly guestAdmission: boolean;
+    readonly existing: GroupMember | undefined;
+}
+
+function resolveGroupJoinAdmission({ command, read, facts, verifiedEventInvitation }: JoinInput): GroupJoinAdmission {
     const guestAdmission = facts.internalAuthority === 'guest-redemption';
     if (!guestAdmission) {
         assertPrincipalAuthority(command, command.targetPrincipalId);

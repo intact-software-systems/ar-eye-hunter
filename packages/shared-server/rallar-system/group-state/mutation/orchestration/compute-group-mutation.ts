@@ -32,7 +32,7 @@ import {
     computeTransfer,
     computeUpsertMember
 } from '../membership/compute-group-membership-mutation.ts';
-import { computeJoin } from '../membership/group-join-admission.ts';
+import { computeGroupJoinAdmission } from '../membership/group-join-admission.ts';
 import { computeConnectGroupPresence } from '../presence/compute-connect-group-presence.ts';
 import { computeDisconnectGroupPresence } from '../presence/compute-disconnect-group-presence.ts';
 import { computeDrainGroupPresence } from '../presence/compute-drain-group-presence.ts';
@@ -118,7 +118,12 @@ function computeFreshGroupMutation(input: GroupMutationInput): GroupMutationComp
             return computeGroupTransportMutation(command, read, facts);
         case 'joinGroup':
         case 'acceptGroupInvite':
-            return computeJoin({ command, read, facts, verifiedEventInvitation: input.verifiedEventInvitation });
+            return computeGroupJoinAdmission({
+                command,
+                read,
+                facts,
+                verifiedEventInvitation: input.verifiedEventInvitation
+            });
         case 'createGroupInvite':
             return computeInvite(command, read, facts);
         case 'revokeGroupInvite':
@@ -141,6 +146,23 @@ function computeFreshGroupMutation(input: GroupMutationInput): GroupMutationComp
             return computeTransfer(command, read, facts);
         case 'upsertMember':
             return computeUpsertMember(command, read, facts);
+        case 'subscribeGroupTopic':
+        case 'unsubscribeGroupTopic':
+            return computeGroupTopicSubscriptionMutation(command, read, facts);
+        default:
+            return computePresenceMutation(command, read, facts);
+    }
+}
+
+function computePresenceMutation(
+    command: Extract<
+        GroupMutationCommand,
+        { operation: 'connectPresence' | 'heartbeatPresence' | 'drainPresence' | 'disconnectPresence'; }
+    >,
+    read: GroupMutationRead,
+    facts: GroupMutationFacts
+): GroupMutationComputed {
+    switch (command.operation) {
         case 'connectPresence':
             return computeConnectGroupPresence(command, read, facts);
         case 'heartbeatPresence':
@@ -149,8 +171,5 @@ function computeFreshGroupMutation(input: GroupMutationInput): GroupMutationComp
             return computeDrainGroupPresence(command, read, facts);
         case 'disconnectPresence':
             return computeDisconnectGroupPresence(command, read, facts);
-        case 'subscribeGroupTopic':
-        case 'unsubscribeGroupTopic':
-            return computeGroupTopicSubscriptionMutation(command, read, facts);
     }
 }

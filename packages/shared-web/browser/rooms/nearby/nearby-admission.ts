@@ -48,6 +48,13 @@ function path(roomRef: GroupRef) {
 }
 
 export namespace NearbyAdmission {
+    export interface Request {
+        readonly scope: StateScope;
+        readonly handle: string;
+        readonly displayName: string;
+        readonly signal: AbortSignal;
+    }
+
     export interface Visit extends Selection {
         readonly displayName: string;
         readonly application: string;
@@ -66,10 +73,7 @@ export class NearbyAdmission {
     }
 
     static async request(
-        scope: StateScope,
-        handle: string,
-        displayName: string,
-        signal: AbortSignal
+        { scope, handle, displayName, signal }: NearbyAdmission.Request
     ): Promise<NearbyAdmission.Visit> {
         const body = { handle: decodeNearbyHandle(handle) };
         const name = decodeApplicantName(displayName);

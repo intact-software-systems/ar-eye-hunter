@@ -8,7 +8,7 @@ import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-
 import type { RuntimeStateGuardedBatchEffect } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../auth/persistence/auth-storage-keys.ts';
 import { isExactlyAdmitted } from '../group-state/mutation/aggregate/group-aggregate-mutation-policy.ts';
-import { isGuestAdmissionRoom } from '../group-state/mutation/membership/group-guest-admission.ts';
+import { isGuestAdmissionGroup } from '../group-state/mutation/membership/group-guest-admission.ts';
 import { assembleGroupStateSnapshot } from '../group-state/persistence/assemble-group-state-snapshot.ts';
 import { GroupStateRepositoryInvariantCorruptionError } from '../group-state/persistence/group-state-persistence-contracts.ts';
 import type { GroupPresenceSummaryStoredRead } from '../group-state/persistence/group-state-repository-reads.ts';
@@ -99,7 +99,7 @@ async function canAdvertiseRoom(
     room: Group,
     nowEpochMs: number
 ): Promise<boolean> {
-    if (!isGuestAdmissionRoom(room)) {
+    if (!isGuestAdmissionGroup(room)) {
         return false;
     }
     if (!room.eventRoom) {

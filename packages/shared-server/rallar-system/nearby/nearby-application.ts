@@ -15,7 +15,7 @@ import {
 } from '@shared/api/nearby/nearby-admission.ts';
 import { decodeNearbyHandle } from '@shared/api/nearby/nearby-room.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
-import type { RuntimeStateRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
+import type { RuntimeStateEntry, RuntimeStateRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
 import {
     assertGuestTransport,
     type GroupGuestAdmission
@@ -118,12 +118,17 @@ export function proofSlot(roomRef: GroupRef, application: string) {
     return { namespace: 'nearby:application', key: groupStateChildStorageKey(roomRef, 'application', application) };
 }
 
+interface StoredNearbyProof {
+    readonly entry: RuntimeStateEntry;
+    readonly proof: NearbyProof;
+}
+
 /** This is only the private material needed to finish a pending member. The member owns the decision. */
 export async function readNearbyProof(
     runtime: Pick<RuntimeStateRepositoryLike, 'findEntry'>,
     roomRef: GroupRef,
     application: string
-) {
+): Promise<StoredNearbyProof | null> {
     const slot = proofSlot(roomRef, application);
     const entry = await runtime.findEntry(slot.namespace, slot.key);
     if (!entry) {

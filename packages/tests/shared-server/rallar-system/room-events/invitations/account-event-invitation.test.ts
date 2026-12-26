@@ -1,113 +1,37 @@
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
-import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
-import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
-import { FriendsAccountDirectory } from '@shared-server/rallar-system/friends/friends-account-directory.ts';
-import { FriendsService } from '@shared-server/rallar-system/friends/friends-service.ts';
-import { EventInvitationService } from '@shared-server/rallar-system/room-events/invitations/event-invitation-service.ts';
-import type { InvitationSubmission } from '@shared-server/rallar-system/room-events/invitations/invitation-command.ts';
-import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
+import { writeAppOutboxInsert } from '@shared-server/rallar-system/app-outbox/app-outbox-insert.ts';
+import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
+import { computeViewInvalidationPublication } from '@shared-server/rallar-system/websocket/outbox/compute-view-invalidation-publication.ts';
+import type { PartyServiceFixture } from '../../parties/party-service-fixture.ts';
+import {
+    accept,
+    claim,
+    createAccountParties,
+    finishedRetentionMs,
+    friendLifetimeMs,
+    invitationId,
+    invite,
+    lobby,
+    recipient,
+    revoke,
+    scope,
+    sender,
+    serviceId
+} from './account-invitation-fixture.ts';
 
-import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../../rallar-server/create-test-server-app-inbox.ts';
-import { drainAppInbox } from '../../../rallar-server/drain-app-inbox.ts';
-import { createRetentionDatabaseFixture, type RetentionDatabaseFixture } from '../../group-state/retention/group-retention-database-fixture.ts';
-import { PartyServiceFixture, ref } from '../../parties/party-service-fixture.ts';
-import { openAccountEvent } from './open-account-event.ts';
-
-const scope = { applicationId: ref.applicationId, workspaceId: ref.workspaceId };
-const lobby = { ...scope, groupId: 'game-night' };
-const invitationId = 'a'.repeat(64);
-const sender = { principalId: 'alice', sessionId: 'session-alice', source: ref };
-const recipient = { principalId: 'bob', sessionId: 'session-bob', source: { ...scope, partyId: 'party-two' } };
-const invite = {
-    ...sender,
-    requestId: 'account-party-invite-001',
-    request: { action: 'invite', invitationId, lobby, recipientId: recipient.principalId }
-} as const;
-const accept = { ...recipient, requestId: 'account-party-accept-001', request: { action: 'accept', invitationId } } as const;
-const claim = { ...recipient, requestId: 'account-party-claim-001', request: { action: 'claim', invitationId, lobby, guest: null } } as const;
-
-function registerInvitations(database: RetentionDatabaseFixture, fixture: PartyServiceFixture) {
-    const { queue, profiles, auth, runtime, groups, sessions, clock } = fixture;
-    const nowEpochMs = () => clock.now;
-    const serviceId = 'test-invitations';
-    const finishedRetentionMs = 60_000;
-    const friendLifetimeMs = 15_000;
-    const accounts = new FriendsAccountDirectory(
-        new AuthUserRepository(runtime),
-        sessions.map(({ clientId, username }) => ({
-            principalId: clientId,
-            username,
-            displayName: username
-        }))
-    );
-    const common = { profiles, authSessions: auth, groups, nowEpochMs, timing: undefined };
-    const friendsConfig = { serviceId, finishedRetentionMs, invitationLifetimeMs: friendLifetimeMs, maxContacts: 10, maxInvitations: 1 };
-    const friends = new FriendsService({ ...common, appInbox: queue.inbox, accounts }, friendsConfig);
-    const invitations = new EventInvitationService({
-        ...common,
-        appInbox: queue.inbox,
-        serviceId,
-        finishedRetentionMs,
-        friendLifetimeMs,
-        friends,
-        runtime,
-        parties: fixture.parties,
-        mutations: database.mutations,
-        scopes: [scope],
-        events: new RoomEventRepository(runtime),
-        timing: (event) => fixture.timing.push(event)
+function beforeNextCommit(fixture: PartyServiceFixture, intervene: () => Promise<void> | void) {
+    const { inbox } = fixture.queue;
+    const commit = inbox.commit.bind(inbox);
+    vi.spyOn(inbox, 'commit').mockImplementationOnce(async (context, result, write) => {
+        await intervene();
+        return commit(context, result, write);
     });
-    const worker = createSqlServerAppInbox({ database: database.storage.sql, nowEpochMs });
-    const competing = new FriendsService({ ...common, appInbox: worker.inbox, accounts }, friendsConfig);
-    worker.inbox.start();
-    onTestFinished(() => worker.inbox.stop());
-    return { invitations, friends, block: () => blockSender(competing, worker, sessions[1]!) };
 }
 
-async function blockSender(friends: FriendsService, worker: SqlServerAppInboxTestRuntime, session: IssuedAuthSession) {
-    const blocked = await drainAppInbox(
-        worker.reader,
-        friends.mutate.submit({
-            traceId: 'block',
-            command: {
-                principalId: session.clientId,
-                sessionId: session.sessionId,
-                sessionIssuedAtEpochMs: session.issuedAtEpochMs,
-                sessionExpiresAtEpochMs: session.expiresAtEpochMs,
-                requestId: 'block',
-                capturedAtEpochMs: null,
-                request: { action: 'block', principalId: sender.principalId }
-            }
-        })
-    );
-    expect(blocked.right?.status).toBe('applied');
-}
-
-async function createAccountParties() {
-    const database = await createRetentionDatabaseFixture();
-    onTestFinished(() => database.storage.close());
-    const fixture = new PartyServiceFixture(database.storage, 2);
-    await fixture.seedAccounts();
-    const { queue, profiles, groups, sessions, clock, parties, timing } = fixture;
-    const { invitations, friends, block } = registerInvitations(database, fixture);
-    onTestFinished(() => queue.inbox.stop());
-    queue.inbox.start();
-    for (const actor of [sender, recipient]) {
-        const created = await fixture.run(fixture.command(actor.principalId, 'create', {
-            ref: actor.source,
-            expectedRosterRevision: null,
-            intent: { action: 'create' }
-        }));
-        expect(created?.status).toBe('applied');
-    }
-    await openAccountEvent({ ...database, owner: sessions[0]!, nowEpochMs: clock.now }, lobby);
-    async function submit(input: InvitationSubmission) {
-        const result = await drainAppInbox(queue.reader, invitations.submit(input, input.requestId));
-        expect(result.left).toBeUndefined();
-        return result.right;
-    }
-    return { parties, timing, profiles, invitations, friends, groups, submit, block };
+function expectWriteRetry(fixture: PartyServiceFixture, requestId: string) {
+    const writes = fixture.timing.filter((event) => event.requestId === requestId && event.operation === 'write');
+    expect(writes.map((event) => event.status)).toEqual(['error', 'ok']);
 }
 
 it('delivers a single friend invitation and admits only after recipient consent and a separate claim', async () => {
@@ -132,6 +56,17 @@ it('delivers a single friend invitation and admits only after recipient consent 
     }
 });
 
+it('resolves retained invitation receipts and conflicts before sampling a new invitation clock', async () => {
+    const { invitationClock, submit, compete } = await createAccountParties();
+    const receipt = await submit(invite);
+    expect(receipt).toEqual({ status: 'pending', invitationId });
+    invitationClock.mockClear();
+    expect((await compete(invite)).right).toEqual(receipt);
+    const conflict = await compete({ ...invite, request: { ...invite.request, recipientId: 'other' } });
+    expect(conflict.left?.code).toBe('app-inbox-idempotency-conflict');
+    expect(invitationClock).not.toHaveBeenCalled();
+});
+
 it('withdraws unused access when the recipient blocks the sender after acceptance', async () => {
     const { invitations, groups, submit, block } = await createAccountParties();
     expect((await submit(invite))?.status).toBe('pending');
@@ -143,7 +78,7 @@ it('withdraws unused access when the recipient blocks the sender after acceptanc
 });
 
 it('rechecks friendship when another worker commits a block between the delivery read and write', async () => {
-    const { timing, friends, profiles, invitations, submit, block } = await createAccountParties();
+    const { fixture, friends, profiles, invitations, submit, block } = await createAccountParties();
     const observe = friends.readMutation.bind(friends);
     vi.spyOn(friends, 'readMutation').mockImplementationOnce(async (...args) => {
         const stale = await observe(...args);
@@ -153,6 +88,109 @@ it('rechecks friendship when another worker commits a block between the delivery
     expect(await submit(invite)).toEqual({ status: 'unavailable', invitationId });
     expect(await invitations.view(sender)).toBeNull();
     expect((await profiles.readProfile(recipient.principalId)).profile.invitations).toEqual([]);
-    const writes = timing.filter((event) => event.requestId === invite.requestId && event.operation === 'write');
-    expect(writes.map((event) => event.status)).toEqual(['error', 'ok']);
+    expectWriteRetry(fixture, invite.requestId);
+});
+
+it('keeps a concurrent revocation authoritative when a stale acceptance retries and replays', async () => {
+    const { fixture, invitations, submit, compete } = await createAccountParties();
+    expect((await submit(invite))?.status).toBe('pending');
+    beforeNextCommit(fixture, async () => {
+        expect((await compete(revoke)).right).toEqual({ status: 'revoked', invitationId });
+    });
+    expect(await submit(accept)).toEqual({ status: 'unavailable', invitationId });
+    expectWriteRetry(fixture, accept.requestId);
+    expect(await submit(accept)).toEqual({ status: 'unavailable', invitationId });
+    expect((await compete({ ...accept, request: { action: 'decline', invitationId } })).left?.code).toBe('app-inbox-idempotency-conflict');
+    expect(await submit(claim)).toEqual({ status: 'unavailable', invitationId });
+    for (const actor of [sender, recipient]) {
+        expect(await invitations.view(actor)).toMatchObject({ status: 'revoked', invitationId });
+    }
+});
+
+it('expires a claim between submission and delivery without forgetting the accepted receipt', async () => {
+    const { fixture, profiles, invitations, groups, submit } = await createAccountParties();
+    expect((await submit(invite))?.status).toBe('pending');
+    expect((await submit(accept))?.status).toBe('accepted');
+    const read = profiles.readProfiles.bind(profiles);
+    vi.spyOn(profiles, 'readProfiles').mockImplementationOnce(async (...args) => {
+        const observed = await read(...args);
+        fixture.clock.now += friendLifetimeMs;
+        return observed;
+    });
+    expect(await submit(claim)).toEqual({ status: 'unavailable', invitationId });
+    expect(await invitations.view(recipient)).toBeNull();
+    expect(await submit(accept)).toEqual({ status: 'accepted', invitationId });
+    expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
+});
+
+it('rejects a claim when the consent deadline passes after the worker read and before commit', async () => {
+    const { fixture, invitations, groups, submit } = await createAccountParties();
+    expect((await submit(invite))?.status).toBe('pending');
+    expect((await submit(accept))?.status).toBe('accepted');
+    beforeNextCommit(fixture, () => {
+        fixture.clock.now += friendLifetimeMs;
+    });
+    const result = await submit(claim);
+    expect(await invitations.view(recipient)).toBeNull();
+    expect(result).toEqual({ status: 'unavailable', invitationId });
+    expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(1);
+});
+
+it('admits only the first member to commit when two members read the last place', async () => {
+    const { fixture, changeFriendship, invitations, submit, compete, groups } = await createAccountParties();
+    const carol = fixture.sessions[2]!;
+    await changeFriendship(carol, { action: 'request', username: recipient.principalId });
+    await changeFriendship(fixture.sessions[1]!, { action: 'accept', principalId: carol.clientId });
+    await fixture.run(fixture.command(recipient.principalId, 'invite-member', {
+        ref: recipient.source,
+        expectedRosterRevision: 0,
+        intent: { action: 'invite', principalId: carol.clientId, invitationId: 'join' }
+    }));
+    await fixture.run(fixture.command(carol.clientId, 'join-party', {
+        ref: recipient.source,
+        expectedRosterRevision: null,
+        intent: { action: 'accept', invitationId: 'join' }
+    }));
+    expect((await submit(invite))?.status).toBe('pending');
+    expect((await submit(accept))?.status).toBe('accepted');
+    const other = { ...claim, principalId: carol.clientId, sessionId: carol.sessionId, requestId: 'account-party-claim-carol' };
+    expect(await invitations.view(other)).toMatchObject({ available: 1, placesNeeded: 2, leader: false });
+    beforeNextCommit(fixture, async () => {
+        expect((await compete(other)).right).toEqual({ status: 'admitted', invitationId });
+    });
+    expect(await submit(claim)).toEqual({ status: 'full', invitationId });
+    expectWriteRetry(fixture, claim.requestId);
+    expect(await submit(other)).toEqual({ status: 'admitted', invitationId });
+    expect(await submit(claim)).toEqual({ status: 'full', invitationId });
+    expect(await invitations.view(recipient)).toMatchObject({ available: 0, placesNeeded: 1, admitted: false });
+    expect(await invitations.view(other)).toMatchObject({ admitted: true });
+    expect((await groups.readSnapshot(lobby))?.group.activeMemberCount).toBe(2);
+});
+
+it('rolls back the claim, lobby membership, events and all notices if the final recipient notice collides', async () => {
+    const { fixture, database, invitations, groups, submit, compete } = await createAccountParties();
+    expect((await submit(invite))?.status).toBe('pending');
+    expect((await submit(accept))?.status).toBe('accepted');
+    const notice = computeViewInvalidationPublication({
+        scope,
+        serviceId,
+        resource: 'party',
+        principalIds: [recipient.principalId],
+        traceId: claim.requestId,
+        retentionMs: finishedRetentionMs,
+        createdAtEpochMs: fixture.clock.now,
+        changeId: computeSha256CanonicalJson({ invitationId, actor: recipient.principalId, requestId: claim.requestId })
+    });
+    const { sql } = database.storage;
+    await sql.begin((transaction) => writeAppOutboxInsert(transaction, notice.outbox[0]!));
+    const outbox = () => sql`select ri_resource_id from resource_inbox where ri_type_id in ('APP_OUTBOX','WS_OUTBOX') order by ri_resource_id`;
+    const notices = await outbox();
+    const before = await groups.readSnapshot(lobby);
+    const events = await groups.listEvents(lobby);
+    expect((await compete(claim)).left?.code).toBe('resource-inbox-invariant-corruption');
+    expect(await groups.readSnapshot(lobby)).toEqual(before);
+    expect(await groups.listEvents(lobby)).toEqual(events);
+    expect(await outbox()).toEqual(notices);
+    expect(await invitations.view(recipient)).toMatchObject({ available: 1, placesNeeded: 1, admitted: false });
+    expect((await submit({ ...claim, requestId: 'account-party-retry-claim' }))?.status).toBe('admitted');
 });

@@ -16,6 +16,17 @@ export interface FriendsProfile {
 
 export const FRIENDS_PROFILE_NAMESPACE = 'friends:profiles';
 
+export function friendInvitationId(senderId: string, requestId: string): string {
+    return `${encodeURIComponent(senderId)}:${encodeURIComponent(requestId)}`;
+}
+
+export function withoutFriendInvitation(profile: FriendsProfile, invitationId: string): FriendsProfile {
+    return {
+        ...profile,
+        invitations: profile.invitations.filter((invitation) => invitation.invitationId !== invitationId)
+    };
+}
+
 export function friendsProfileKey(principalId: string): string {
     requireString(principalId, 'Friends principal');
     return `principal=${encodeURIComponent(principalId)}`;

@@ -14,8 +14,9 @@ import type {
     InvitationActor,
     InvitationSubmission
 } from '@shared-server/rallar-system/room-events/invitations/invitation-command.ts';
+import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { isSameGroupRef, isSameGroupScope } from '@shared/api/api-type-utils.ts';
-import { requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
+import { requireExactKeys, requireString } from '@shared/api/exact-object-decoding.ts';
 import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import {
     decodeEventDecision,
@@ -60,7 +61,10 @@ export function registerEventInvitationRoutes(app: Hono, routes: EventInvitation
 async function serve(context: Context, routes: EventInvitationRoutes, operation: 'view' | 'mutate') {
     context.header('Cache-Control', 'private, no-store');
     try {
-        const body = requireRecord(await context.req.json(), 'Invitation');
+        const body = await context.req.json<ApiJsonValue>();
+        if (!isApiJsonObject(body)) {
+            throw new TypeError('Invalid invitation body.');
+        }
         requireExactKeys(body, operation === 'view' ? ['source'] : ['source', 'request'], 'Invitation');
         const actor = await invitationActor(context, routes, decodeEventSource(body.source));
         const limit = operation === 'view' ? viewLimit : mutationLimit;
@@ -70,26 +74,39 @@ async function serve(context: Context, routes: EventInvitationRoutes, operation:
         if (operation === 'view') {
             return context.json(await routes.service.view(actor));
         }
-        const requestId = assertApiMutationRequestId(context.req.param('requestId'));
-        const { request, credential } = await invitationRequest(
-            actor,
-            requestId,
-            requireRecord(body.request, 'Invitation request')
-        );
-        const result = await routes.service.submit({ ...actor, requestId, request }, readApiRequestTraceId(context));
-        if (result.left) {
-            return toApiMutationFailureResponse(context, toApiMutationRouteFailure(result.left));
+        if (!isApiJsonObject(body.request)) {
+            throw new TypeError('Invalid invitation request.');
         }
-        const outcome = result.right!;
-        if (outcome.status === 'admitted' && request.action === 'claim' && credential) {
-            const access = await readAdmittedGuestAccess(routes.access, request.lobby, credential);
-            return context.json({ ...outcome, access });
-        }
-        return context.json(outcome);
+        return await submitInvitation({ context, routes, actor, body: body.request });
     }
     catch (error) {
         return toApiMutationFailureResponse(context, toError(error));
     }
+}
+
+interface InvitationHttpInput {
+    readonly context: Context;
+    readonly routes: EventInvitationRoutes;
+    readonly actor: InvitationActor;
+    readonly body: ApiJsonObject;
+}
+async function submitInvitation({ context, routes, actor, body }: InvitationHttpInput) {
+    const requestId = assertApiMutationRequestId(context.req.param('requestId'));
+    const { request, credential } = await invitationRequest(
+        actor,
+        requestId,
+        body
+    );
+    const result = await routes.service.submit({ ...actor, requestId, request }, readApiRequestTraceId(context));
+    if (result.left) {
+        return toApiMutationFailureResponse(context, toApiMutationRouteFailure(result.left));
+    }
+    const outcome = result.right!;
+    if (outcome.status === 'admitted' && request.action === 'claim' && credential) {
+        const access = await readAdmittedGuestAccess(routes.access, request.lobby, credential);
+        return context.json({ ...outcome, access });
+    }
+    return context.json(outcome);
 }
 
 async function invitationActor(
@@ -123,7 +140,7 @@ interface PreparedRequest {
 async function invitationRequest(
     { source, principalId }: InvitationActor,
     requestId: string,
-    body: Record<string, unknown>
+    body: ApiJsonObject
 ): Promise<PreparedRequest> {
     const { action } = body;
     const account = 'partyId' in source;
@@ -162,7 +179,7 @@ async function invitationRequest(
     return { request };
 }
 
-function destination(source: InvitationActor['source'], value: unknown) {
+function destination(source: InvitationActor['source'], value: ApiJsonValue | undefined) {
     const lobby = decodeExactGroupRef(value, 'Destination lobby');
     if (!isSameGroupScope(source, lobby)) {
         throw new TypeError('Destination lobby belongs to another workspace.');
@@ -170,7 +187,7 @@ function destination(source: InvitationActor['source'], value: unknown) {
     return lobby;
 }
 
-async function claim(source: InvitationActor['source'], body: Record<string, unknown>): Promise<PreparedRequest> {
+async function claim(source: InvitationActor['source'], body: ApiJsonObject): Promise<PreparedRequest> {
     requireExactKeys(body, ['action', 'lobby', 'invitationId', 'guestSecret', 'displayName'], 'Event claim');
     const lobby = destination(source, body.lobby);
     const invitationId = decodeEventInvitationId(body.invitationId);

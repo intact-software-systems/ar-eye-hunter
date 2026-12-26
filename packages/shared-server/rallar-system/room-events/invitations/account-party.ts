@@ -3,7 +3,8 @@ import type { StateScope } from '@shared/api/state-types.ts';
 
 import { fenceRuntimeStateEntry } from '../../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
-import { areMutualFriends, FRIENDS_PROFILE_NAMESPACE } from '../../friends/friends-profile.ts';
+import type { RuntimeStateEntry } from '../../../runtime-state/runtime-state-repository.ts';
+import { areMutualFriends, type FriendsProfile } from '../../friends/friends-profile.ts';
 import type { FriendsRepository } from '../../friends/friends-repository.ts';
 import { PARTY_RECORDS_NAMESPACE } from '../../parties/persistence/party-account.ts';
 import type { PartyRepository } from '../../parties/persistence/party-repository.ts';
@@ -47,17 +48,20 @@ export async function readFriendParty(
     return party?.leaderPrincipalId === principalId ? party.ref : null;
 }
 
+export interface FriendConsent {
+    readonly sender: RuntimeStateEntry;
+    readonly recipient: RuntimeStateEntry;
+    readonly recipientProfile: FriendsProfile;
+}
+
 export async function readFriendConsent(
     { profiles }: AccountParty.Dependencies,
     senderId: string,
     recipientId: string
-): Promise<readonly RuntimeStateGuardedBatchEffect[] | null> {
+): Promise<FriendConsent | null> {
     const [sender, recipient] = await profiles.readProfiles([senderId, recipientId]);
     if (!sender?.entry || !recipient?.entry || !areMutualFriends(sender.profile, recipient.profile)) {
         return null;
     }
-    return [
-        fenceRuntimeStateEntry(FRIENDS_PROFILE_NAMESPACE, sender.entry),
-        fenceRuntimeStateEntry(FRIENDS_PROFILE_NAMESPACE, recipient.entry)
-    ];
+    return { sender: sender.entry, recipient: recipient.entry, recipientProfile: recipient.profile };
 }
