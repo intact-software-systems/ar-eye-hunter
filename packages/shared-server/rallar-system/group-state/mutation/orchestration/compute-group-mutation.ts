@@ -25,6 +25,7 @@ import {
     computeDeclineGroupAdmission,
     computeGrantGroupAdmission
 } from '../membership/compute-group-admission-mutation.ts';
+import { computeGroupJoinAdmission } from '../membership/compute-group-join-admission.ts';
 import {
     computeGovernedMember,
     computeInvite,
@@ -32,7 +33,6 @@ import {
     computeTransfer,
     computeUpsertMember
 } from '../membership/compute-group-membership-mutation.ts';
-import { computeGroupJoinAdmission } from '../membership/compute-group-join-admission.ts';
 import { computeConnectGroupPresence } from '../presence/compute-connect-group-presence.ts';
 import { computeDisconnectGroupPresence } from '../presence/compute-disconnect-group-presence.ts';
 import { computeDrainGroupPresence } from '../presence/compute-drain-group-presence.ts';
@@ -118,12 +118,7 @@ function computeFreshGroupMutation(input: GroupMutationInput): GroupMutationComp
             return computeGroupTransportMutation(command, read, facts);
         case 'joinGroup':
         case 'acceptGroupInvite':
-            return computeGroupJoinAdmission({
-                command,
-                read,
-                facts,
-                verifiedEventInvitation: input.verifiedEventInvitation
-            });
+            return computeGroupJoinAdmission({ ...input, command });
         case 'createGroupInvite':
             return computeInvite(command, read, facts);
         case 'revokeGroupInvite':

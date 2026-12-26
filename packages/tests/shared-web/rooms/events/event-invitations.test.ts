@@ -193,14 +193,17 @@ it('pairs as the source host while connected to the destination and confirms onl
     await vi.waitFor(() => expect(owner.getState().view?.status).toBe('accepted'));
 });
 
-it('recovers a consumed guest claim after reload with its original request and destination proof', async () => {
+it.each([
+    { scenario: 'reload', currentId: invitationId },
+    { scenario: 're-invitation', currentId: 'b'.repeat(64) }
+])('recovers a consumed guest claim after $scenario with its original request and destination proof', async ({ currentId }) => {
     const { source, lobby, view } = fixture();
     await saveEventGuestAccess(new GuestRoomRequests(source, 'room').key, access('visitor'));
     const { owner } = resource(source);
     const claims: { url: string; body: string; actor: string | null; }[] = [];
     vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
         if (url.endsWith('/view')) {
-            return Response.json({ ...view, admitted: claims.length > 0 });
+            return Response.json(claims.length ? { ...view, invitationId: currentId, admitted: true } : view);
         }
         claims.push({ url, body: String(options.body), actor: new Headers(options.headers).get('x-client-id') });
         if (claims.length === 1) {
@@ -212,10 +215,19 @@ it('recovers a consumed guest claim after reload with its original request and d
     await owner.act({ action: 'claim', invitationId, lobby, displayName: 'Ada' });
     expect(owner.getState().retryPending).toBe(true);
     owner.stop();
+    const other = { ...source, groupId: 'another-home' };
+    await saveEventGuestAccess(new GuestRoomRequests(other, 'room').key, access('visitor'));
+    const unrelated = resource(other).owner;
+    await unrelated.start();
+    await unrelated.act({ action: 'claim', invitationId: currentId, lobby, displayName: null });
+    expect(claims).toHaveLength(1);
+    unrelated.stop();
     const next = resource(source).owner;
     await next.start();
-    expect(next.getState().view?.admitted).toBe(true);
-    await next.act({ action: 'claim', invitationId, lobby, displayName: null });
+    expect(next.getState().view).toMatchObject({ invitationId: currentId, admitted: true });
+    await next.act({ action: 'claim', invitationId: currentId, lobby, displayName: null });
+    expect(next.getState().error).toBeNull();
+    expect(claims).toHaveLength(2);
     expect(claims[1]).toEqual(claims[0]);
     expect(claims[1].actor).toBe('visitor');
     const proof = await new GuestRoomRequests(lobby, 'room').proof();

@@ -1,11 +1,15 @@
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
+import type { NearbyRoomIssuer } from '@shared-server/rallar-system/nearby/read-nearby-room.ts';
+import type { InvitationActor } from '@shared-server/rallar-system/room-events/invitations/invitation-command.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import { projectRoomEventOrganizerView } from '@shared/api/room-events/room-event-organizer-view.ts';
 import { changeRoomEvent, projectRoomEvent } from '@shared/api/room-events/room-event.ts';
 import { expect, it } from 'vitest';
-import { createNearbyRoom, joinNearbyRoom, nearbyGuestSession } from '../../nearby/create-nearby-room.ts';
+import { createNearbyRoom, disconnectNearbyHost, joinNearbyRoom, nearbyGuestSession } from '../../nearby/create-nearby-room.ts';
 import { commitEventChange } from '../commit-event-change.ts';
+import type { AccountInvitationFixture } from './account-invitation-fixture.ts';
 import { accept, claim, createAccountParties, invitationId, invite, lobby, recipient, revoke, scope, sender } from './account-invitation-fixture.ts';
+import { beforeNextCommit } from './before-next-invitation-commit.ts';
 
 it('requires fresh consent after friendship is restored and the sender shares the same room again', async () => {
     const { submit, invitations, groups, block, fixture, changeFriendship } = await createAccountParties();
@@ -56,8 +60,16 @@ it('counts accounts already admitted to this event after revocation and a fresh 
     expect(await invitations.view(recipient)).toMatchObject({ admitted: true, placesNeeded: 0, available: 0 });
 });
 
-async function createGuestPairing() {
-    const { database, groups, submit, invitations, compete } = await createAccountParties();
+interface GuestPairing extends Pick<AccountInvitationFixture, 'database' | 'groups' | 'invitations' | 'submit' | 'compete' | 'fixture'> {
+    readonly first: NearbyRoomIssuer;
+    readonly second: NearbyRoomIssuer;
+    readonly event: NearbyRoomIssuer;
+    actor(issuer: NearbyRoomIssuer): InvitationActor;
+    offer(id: string): Promise<() => ReturnType<AccountInvitationFixture['submit']>>;
+}
+
+async function createGuestPairing(): Promise<GuestPairing> {
+    const { database, groups, submit, invitations, compete, fixture } = await createAccountParties();
     const first = (await createNearbyRoom(database, { ...scope, groupId: 'first' })).issuer;
     const second = (await createNearbyRoom(database, { ...scope, groupId: 'second' })).issuer;
     const event = (await createNearbyRoom(database, { ...scope, groupId: 'event' }, 'event')).issuer;
@@ -70,8 +82,24 @@ async function createGuestPairing() {
         const confirm = { action: 'confirm', invitationId: id, matchingCode: offered!.matchingCode! } as const;
         return () => submit({ ...actor(first), requestId: crypto.randomUUID(), request: confirm });
     }
-    return { database, groups, invitations, submit, compete, first, second, event, actor, offer };
+    return { database, groups, invitations, submit, compete, fixture, first, second, event, actor, offer };
 }
+
+it.each(['sender', 'recipient'])('rejects acceptance if the empty %s party expires at commit', async (side) => {
+    const { database, fixture, groups, first, second, event, actor, offer, submit } = await createGuestPairing();
+    const source = side === 'sender' ? first.roomRef : second.roomRef;
+    await disconnectNearbyHost(database, source);
+    const confirm = await offer(invitationId);
+    expect((await confirm())?.status).toBe('pending');
+    beforeNextCommit(fixture, () => {
+        fixture.clock.now = database.nowEpochMs + 30_000;
+    });
+    const request = { action: 'accept', invitationId } as const;
+    const result = await submit({ ...actor(second), requestId: crypto.randomUUID(), request });
+    expect(await groups.isTemporaryGroupAvailable((await groups.readSnapshot(source))!.group, fixture.clock.now)).toBe(false);
+    expect(await groups.isTemporaryGroupAvailable((await groups.readSnapshot(event.roomRef))!.group, fixture.clock.now)).toBe(true);
+    expect(result?.status).toBe('unavailable');
+});
 
 it('lets only the receiving leader withdraw an offered guest pairing before confirmation', async () => {
     const { database, submit, first, second, actor, offer } = await createGuestPairing();

@@ -33,6 +33,7 @@ export interface NearbyRoomIssuer {
 
 export interface NearbyRoomAuthority {
     readonly kind: 'room' | 'event';
+    readonly validBeforeEpochMs: number;
     readonly available: boolean;
     readonly hostGeneration: string;
     readonly pending: readonly { readonly principalId: string; readonly stamp: string | null; }[];
@@ -65,15 +66,20 @@ export async function readNearbyRoom(
         roomGuestAccessMode(room.value, host.value, nowEpochMs) !== 'room' ||
         !presence || presence.value.disconnectedAtEpochMs !== null || presence.value.drainingAtEpochMs !== null ||
         !isLiveRoomSession(presence.value, nowEpochMs) ||
-        !admission || !isExactlyAdmitted(admission.value, presence.value) ||
-        !await canAdvertiseRoom(dependencies.events, room.value, nowEpochMs)
+        !admission || !isExactlyAdmitted(admission.value, presence.value)
     ) {
         return null;
     }
+    const deadline = await readAdvertisingDeadline(dependencies.events, room.value, nowEpochMs);
+    if (deadline === null) {
+        return null;
+    }
+    const hostLeases = [session.value, host.value.guestLease, presence.value];
     // Neither another player's join nor a heartbeat changes the host's consent.
     // A transfer away and back or a fresh connection must end it.
     return {
         kind: room.value.eventRoom ? 'event' : 'room',
+        validBeforeEpochMs: Math.min(deadline, ...hostLeases.map((lease) => lease.expiresAtEpochMs)),
         pending: read.members.flatMap(({ value }) =>
             value.status === 'pending'
                 ? [{ principalId: value.principalId, stamp: value.updated.requestId }]
@@ -94,20 +100,22 @@ export async function readNearbyRoom(
     };
 }
 
-async function canAdvertiseRoom(
+async function readAdvertisingDeadline(
     events: NearbyRoomDependencies['events'],
     room: Group,
     nowEpochMs: number
-): Promise<boolean> {
+): Promise<number | null> {
     if (!isGuestAdmissionGroup(room)) {
-        return false;
+        return null;
     }
     if (!room.eventRoom) {
-        return true;
+        return room.expiresAtEpochMs;
     }
     const event = (await events.read(room))?.value;
     return event?.guestHosted === true && !event.closed && event.closesAt > nowEpochMs &&
-        event.organizerId === room.ownerPrincipalId && !event.removed.includes(room.ownerPrincipalId);
+            event.organizerId === room.ownerPrincipalId && !event.removed.includes(room.ownerPrincipalId)
+        ? Math.min(event.closesAt, room.expiresAtEpochMs ?? event.closesAt)
+        : null;
 }
 
 function hasPlayerSeat(group: Group, read: GroupPresenceSummaryStoredRead, nowEpochMs: number): boolean {

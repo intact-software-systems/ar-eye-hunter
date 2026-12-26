@@ -88,12 +88,12 @@ async function guestRequest(roomRef: GroupRef, player: string) {
     };
 }
 
-export async function disconnectNearbyHost(fixture: RetentionDatabaseFixture) {
-    const guest = await nearbyGuestSession(RETENTION_REF, 'a', fixture.nowEpochMs);
+export async function disconnectNearbyHost(fixture: RetentionDatabaseFixture, room: GroupRef = RETENTION_REF) {
+    const guest = await nearbyGuestSession(room, 'a', fixture.nowEpochMs);
     const ingress = await fixture.mutations.captureMutationIngress(
         mutationDescriptor({
-            scope: RETENTION_REF,
-            groupId: RETENTION_REF.groupId,
+            scope: room,
+            groupId: room.groupId,
             operation: 'disconnectPresence',
             sessionId: guest.sessionId,
             request: {

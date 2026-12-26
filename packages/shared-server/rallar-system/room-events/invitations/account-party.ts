@@ -10,6 +10,7 @@ import { PARTY_RECORDS_NAMESPACE } from '../../parties/persistence/party-account
 import type { PartyRepository } from '../../parties/persistence/party-repository.ts';
 
 export interface AccountParty {
+    readonly validBeforeEpochMs: number;
     readonly leader: string;
     readonly revision: string;
     readonly members: readonly string[];
@@ -32,6 +33,7 @@ export async function readAccountParty(
         return null;
     }
     return {
+        validBeforeEpochMs: entry.expireAtTimestamp,
         leader: record.leaderPrincipalId,
         revision: String(record.rosterRevision),
         members: record.members.map((member) => member.principalId),

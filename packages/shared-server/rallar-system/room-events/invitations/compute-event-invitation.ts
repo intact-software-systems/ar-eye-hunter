@@ -36,7 +36,14 @@ export interface InvitationOutcome {
 }
 
 function invitationDeadline(read: InvitationRead, command: InvitationCommand) {
-    return Math.min(read.record.expiresAtEpochMs, command.capturedAtEpochMs + 120_000, read.sessionExpiryEpochMs);
+    return Math.min(
+        read.record.expiresAtEpochMs,
+        command.capturedAtEpochMs + 120_000,
+        read.sessionExpiryEpochMs,
+        read.event.validBeforeEpochMs,
+        read.sender.validBeforeEpochMs,
+        read.recipient?.validBeforeEpochMs ?? read.record.expiresAtEpochMs
+    );
 }
 
 export function decideInvitation(read: InvitationRead, command: InvitationCommand): EventInvitationRecord | null {

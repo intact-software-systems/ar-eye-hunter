@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
+import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
 import { writeAppOutboxInsert } from '@shared-server/rallar-system/app-outbox/app-outbox-insert.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { computeGuestAdmissionChange, readGuestAdmissionChange } from '@shared-server/rallar-system/group-state/mutation/membership/guest-admission-change.ts';
@@ -7,8 +8,10 @@ import { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/near
 import type { NearbyApplication } from '@shared-server/rallar-system/nearby/nearby-application.ts';
 import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
 import { NEARBY_LEASE_MS } from '@shared-server/rallar-system/nearby/nearby-storage.ts';
+import type { NearbyRoomDependencies, NearbyRoomIssuer } from '@shared-server/rallar-system/nearby/read-nearby-room.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import type { NearbyRoomRequest } from '@shared/api/nearby/nearby-room.ts';
+import type { NearbyAdmissionResult } from '@shared/api/nearby/nearby-admission.ts';
+import type { NearbyRoomRequest, NearbyRoomResult } from '@shared/api/nearby/nearby-room.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import { createSqlServerAppInbox } from '../../rallar-server/create-test-server-app-inbox.ts';
@@ -22,7 +25,18 @@ const traceId = 'admission-test';
 const serviceId = 'nearby';
 const finishedRetentionMs = 3600000;
 
-async function createAdmissionRace(fixture: RetentionDatabaseFixture) {
+interface AdmissionRace {
+    readonly issuer: NearbyRoomIssuer;
+    readonly dependencies: NearbyRoomDependencies;
+    readonly admissions: NearbyAdmissionService;
+    readonly timing: readonly RallarTimingEvent[];
+    submit(input: NearbyApplication): Promise<RallarServerAppInbox.Admission<NearbyAdmissionResult>>;
+    drain(): Promise<number>;
+    advertise(request: NearbyRoomRequest, observedNetwork?: string): Promise<NearbyRoomResult | undefined>;
+    stop(): void;
+}
+
+async function createAdmissionRace(fixture: RetentionDatabaseFixture): Promise<AdmissionRace> {
     const { issuer, dependencies } = await createNearbyRoom(fixture);
     const nowEpochMs = () => fixture.nowEpochMs;
     const timing: RallarTimingEvent[] = [];
@@ -50,7 +64,15 @@ async function createAdmissionRace(fixture: RetentionDatabaseFixture) {
     return { issuer, dependencies, admissions, submit, drain, advertise, timing, stop: () => queue.inbox.stop() };
 }
 
-async function applyForSeat(race: Awaited<ReturnType<typeof createAdmissionRace>>, fixture: RetentionDatabaseFixture, player: string) {
+interface SeatApplication {
+    readonly visitor: NearbyRoomIssuer;
+    readonly application: string;
+    readonly approval: NearbyApplication;
+    readonly accessTokenDigest: string;
+    readonly input: NearbyApplication & { readonly request: Extract<NearbyApplication['request'], { action: 'request'; }>; };
+}
+
+async function applyForSeat(race: AdmissionRace, fixture: RetentionDatabaseFixture, player: string): Promise<SeatApplication> {
     const guest = await nearbyGuestSession(RETENTION_REF, player, fixture.nowEpochMs);
     const visitor = { roomRef: RETENTION_REF, principalId: guest.clientId, sessionId: guest.sessionId };
     const accessTokenDigest = await hashAuthSecret(guest.accessToken);
@@ -67,10 +89,17 @@ async function applyForSeat(race: Awaited<ReturnType<typeof createAdmissionRace>
     return { visitor, application, approval, accessTokenDigest, input };
 }
 
-it.each(['withdrawal', 'last seat', 'cancellation', 'expiry'] as const)('rechecks the pending seat after losing a commit race to %s', async (winner) => {
+const commitRaces = ['withdrawal', 'last seat', 'cancellation', 'expiry', 'host presence expiry'] as const;
+
+it.each(commitRaces)('rechecks the pending seat after losing a commit race to %s', async (winner) => {
     const fixture = await createRetentionDatabaseFixture();
     try {
         const race = await createAdmissionRace(fixture);
+        const start = fixture.nowEpochMs;
+        if (winner === 'host presence expiry') {
+            fixture.nowEpochMs += 10_000;
+            expect(await race.advertise({ action: 'renew', handle })).toMatchObject({ status: 'active', expiresAtEpochMs: start + 70_000 });
+        }
         const first = await applyForSeat(race, fixture, 'b');
         const second = winner === 'last seat' ? await applyForSeat(race, fixture, 'c') : undefined;
         const stale = await race.submit(first.approval);
@@ -81,8 +110,8 @@ it.each(['withdrawal', 'last seat', 'cancellation', 'expiry'] as const)('recheck
             if (winner === 'withdrawal') {
                 await race.advertise({ action: 'stop', handle });
             }
-            else if (winner === 'expiry') {
-                fixture.nowEpochMs += NEARBY_LEASE_MS;
+            else if (winner === 'expiry' || winner === 'host presence expiry') {
+                fixture.nowEpochMs = start + NEARBY_LEASE_MS;
             }
             else {
                 const winning = await race.submit(
@@ -105,7 +134,9 @@ it.each(['withdrawal', 'last seat', 'cancellation', 'expiry'] as const)('recheck
         const status = await race.admissions.status(RETENTION_REF, first.visitor.principalId, first.application);
         expect(status).toBe(second ? 'pending' : winner === 'cancellation' ? 'cancelled' : 'unavailable');
         const active = (await fixture.repository.listMembers(RETENTION_REF)).filter((member) => member.status === 'active');
-        expect(active.map((member) => member.principalId).sort()).toEqual([race.issuer.principalId, ...(second ? [second.visitor.principalId] : [])].sort());
+        expect(active.map((member) => member.principalId).sort()).toEqual(
+            [race.issuer.principalId, ...(second ? [second.visitor.principalId] : [])].sort()
+        );
         race.stop();
     }
     finally {

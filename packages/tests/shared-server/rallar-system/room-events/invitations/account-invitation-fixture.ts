@@ -1,4 +1,4 @@
-import { expect, onTestFinished, vi } from 'vitest';
+import { expect, onTestFinished, vi, type Mock } from 'vitest';
 
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistence/auth-user-repository.ts';
@@ -8,6 +8,7 @@ import { EventInvitationService } from '@shared-server/rallar-system/room-events
 import type { InvitationSubmission } from '@shared-server/rallar-system/room-events/invitations/invitation-command.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import type { FriendsRequest } from '@shared/api/friends/friends-request.ts';
+import type { EventInvitationResult } from '@shared/api/room-events/event-invitation.ts';
 
 import { createSqlServerAppInbox, type SqlServerAppInboxTestRuntime } from '../../../rallar-server/create-test-server-app-inbox.ts';
 import { drainAppInbox } from '../../../rallar-server/drain-app-inbox.ts';
@@ -32,7 +33,22 @@ export const serviceId = 'test-invitations';
 export const finishedRetentionMs = 60_000;
 export const friendLifetimeMs = 15_000;
 
-function registerInvitations(database: RetentionDatabaseFixture, fixture: PartyServiceFixture) {
+interface InvitationServices {
+    readonly invitationClock: Mock<() => number>;
+    readonly invitations: EventInvitationService;
+    readonly friends: FriendsService;
+    compete(input: InvitationSubmission): ReturnType<EventInvitationService['submit']>;
+    changeFriendship(session: IssuedAuthSession, request: FriendsRequest): Promise<void>;
+}
+
+export interface AccountInvitationFixture extends InvitationServices, Pick<PartyServiceFixture, 'parties' | 'profiles' | 'groups'> {
+    readonly database: RetentionDatabaseFixture;
+    readonly fixture: PartyServiceFixture;
+    submit(input: InvitationSubmission): Promise<EventInvitationResult | undefined>;
+    block(): Promise<void>;
+}
+
+function registerInvitations(database: RetentionDatabaseFixture, fixture: PartyServiceFixture): InvitationServices {
     const { queue, profiles, auth, runtime, groups, sessions, clock } = fixture;
     const nowEpochMs = () => clock.now;
     const invitationClock = vi.fn(nowEpochMs);
@@ -100,7 +116,7 @@ async function changeFriendship(
     expect(result.right?.status).toBe('applied');
 }
 
-export async function createAccountParties() {
+export async function createAccountParties(): Promise<AccountInvitationFixture> {
     const database = await createRetentionDatabaseFixture();
     onTestFinished(() => database.storage.close());
     const fixture = new PartyServiceFixture(database.storage, 3);

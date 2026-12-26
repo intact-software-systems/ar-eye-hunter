@@ -6,6 +6,7 @@ import { assertApiMutationRequestId, toApiMutationRequestPath } from '@shared/ap
 import type { PartyRef } from '@shared/api/parties/party.ts';
 import {
     decodeEventClaim,
+    decodeEventInvitationId,
     decodeEventInvitationResult,
     decodeEventInvitationView,
     type EventInvitationRequest,
@@ -155,7 +156,7 @@ export class EventInvitationApi
         const submission = { session, signal, requestId };
         if (request.action === 'claim') {
             if ('groupId' in this.source) {
-                return this.claimGuestSeat(submission, request);
+                return this.claimGuestSeat(this.source, submission, request);
             }
             const response = await this.submit(submission, { ...request, guestSecret: null, displayName: null });
             return refusal(decodeEventInvitationResult(response), request.action, request.invitationId);
@@ -194,33 +195,40 @@ export class EventInvitationApi
         return error;
     }
 
-    /** A lost response can consume the invitation. Replay the original intent after reload, even without a new name. */
+    /** A seat belongs to a source member and lobby. A re-invitation must replay the unresolved claim unchanged. */
     private async claimGuestSeat(
+        source: GroupRef,
         submission: Submission,
         request: Extract<EventInvitations.Action, { action: 'claim'; }>
     ) {
         const guest = new GuestRoomRequests(request.lobby, 'room');
-        const key = guest.key + '.invitation.' + JSON.stringify([submission.session.clientId, request.invitationId]);
-        const candidate = JSON.stringify({ requestId: submission.requestId, displayName: request.displayName });
+        const key = guest.key + '.invitation.' + JSON.stringify([source.groupId, submission.session.clientId]);
+        const candidate = JSON.stringify({
+            requestId: submission.requestId,
+            invitationId: request.invitationId,
+            displayName: request.displayName
+        });
         const saved = isRoomGuestDisplayName(request.displayName)
             ? await browserCredentialStore.readOrCreate(key, candidate)
             : await browserCredentialStore.read(key);
         if (!saved) {
             return 'Enter your guest name.';
         }
-        const { displayName, requestId } = requireRecord(JSON.parse(saved), 'Guest claim');
+        const intent = requireRecord(JSON.parse(saved), 'Guest claim');
+        const { displayName, requestId } = intent;
+        const invitationId = decodeEventInvitationId(intent.invitationId);
         requireString(requestId, 'Guest claim request ID');
         if (!isRoomGuestDisplayName(displayName)) {
             throw new TypeError('Invalid saved guest name.');
         }
-        const claim = { ...request, guestSecret: await guest.proof(), displayName };
+        const claim = { ...request, invitationId, guestSecret: await guest.proof(), displayName };
         try {
             const response = await this.submit(
                 { ...submission, requestId: assertApiMutationRequestId(requestId) },
                 claim
             );
             const { result, access } = decodeEventClaim(response);
-            const error = refusal(result, request.action, request.invitationId);
+            const error = refusal(result, request.action, invitationId);
             submission.signal.throwIfAborted();
             if (!error) {
                 if (!access) {
