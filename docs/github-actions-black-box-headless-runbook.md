@@ -105,7 +105,8 @@ comparison; success cannot establish CPU-only causality or replace hosted scale 
   `github-agents` job names each agent's user after its global agent ID and the
   `room_id` input (`<prefix>-NN-<room digest>`).
 - Public endpoint inputs point at production or the intended staging target:
-  `spa_url`, `api_base_url`, `control_url`, and `control_http_url`.
+  `spa_url`, `api_base_url`, `control_url`, and `control_http_url`. The page at `spa_url` must be
+  built with the API and control addresses: it uses only its own addresses from a link.
 - The workflow always runs the immutable `${{ github.sha }}` associated with
   the workflow dispatch; it does not accept a caller-selected Git ref. The
   `production` environment must restrict deployment branches to the trusted

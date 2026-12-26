@@ -883,7 +883,8 @@ browser. The worker opens the public SPA with `provider=browser-rallar`,
 `workspaceId`, `roomId`, `runId`, and `agentId` in the bootstrap query string.
 The SPA pre-fills the login form from those values, the worker clicks `Sign in`,
 and only after a real browser auth session exists does the SPA connect to the
-control WebSocket as a remote agent. If login or CORS fails, the agent never
+control WebSocket as a remote agent. The page must be built with the API, control
+and report addresses it is given. If login or CORS fails, the agent never
 appears as connected and the start script times out while printing recent
 service logs.
 
@@ -1593,7 +1594,8 @@ Use `control_url` and `control_http_url` to point the workflow at a staging
 control server or another public Hetzner control plane. The reusable runner
 forwards them to the remote `RALLAR_BLACK_BOX_CONTROL_URL` and
 `RALLAR_CONTROL_HTTP_URL` values used by the headless workers and
-distributed-run admin calls.
+distributed-run admin calls. The page of the workers must be built with that
+control server: it uses only its own addresses from a link.
 
 The reusable recipe runner also accepts `preserve_public_settings`, default
 `false`. GitHub Free uses its existing `rollout_control_plane` choice to stay

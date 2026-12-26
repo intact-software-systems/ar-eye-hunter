@@ -18005,3 +18005,29 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/bun-server-units-script.test.ts`
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
+
+### D1398
+
+- Date: 2026-12-26
+- Status: In force
+- Question: which addresses may a link to the black-box pages name?
+- Options: not recorded
+- Decision, agreed with the coordinating session: `controlUrl`, `apiBaseUrl` and `reportUploadUrl` of a link are used
+  only when the address has an origin the page was built with, or when the page and the address are both loopback.
+  Otherwise the page keeps its own address, says so, and starts no agent.
+- As built:
+  - One rule, `dropForeignLaunchAddresses`, in the reader that the operator page and the headless page share. Origins
+    are compared after parsing: scheme, host and port, with WebSocket and HTTP addresses of one server alike. A relative
+    address and one with a user name are not used.
+  - An address the operator types on the page is the operator's own choice, and the rule does not touch it. An agent page
+    opened from there has its address in its link, so it starts only when the typed address is one the page was built with
+    or both are loopback.
+  - The two stored drafts that hold an address have a new version.
+  - A page that serves other addresses than its own has to be built with them (`VITE_RALLAR_*`). The hosted build takes
+    the API and the control server; a report address of its workers is on one of these two.
+  - The control server decides who may join a run.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-test/rallar-bb-test/browser-control-agent/drop-foreign-launch-addresses.ts`,
+  `packages/tests/shared-test/drop-foreign-launch-addresses.test.ts`,
+  `tests/playwright/rallar-black-box/link-address.spec.ts`
+- Source: the coordinating session, 2026-12-26.
