@@ -17429,3 +17429,56 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared/multicast/rtc-held-copy-receipt.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-26.
+
+### D1384
+
+- Date: 2026-12-26
+- Status: In force
+- Question, put by the orchestrating session: "Should Rallar refuse all eight settings that can never work: A, B or C?"
+- Options, as put:
+  - "A: Refuse all eight (my recommendation). Developers find the mistake immediately. The downside is that an app outside
+    this repository using one of these would start getting an error."
+  - "B: Refuse all but 6 and 7. Those two would only be explained in the documentation, so an app could still lose nearly
+    all its updates without noticing."
+  - "C: Refuse none. Everything stays as it is."
+- Decision: "A: Refuse all eight". Each is refused where it is stated, with a validation issue that names the setting.
+- The eight, and what an app saw before. Simulated over RTC with no delay and no loss, except that 4 and 8 end in
+  the page before any carrier:
+  1. `ttlMs: 0`: every send `expired`.
+  2. `ttlHops: 0`, or the same in `qos.expiry`: `expired`.
+  3. `qos.expiry` `fresh-until` with `maxStalenessMs: 0`: `expired`.
+  4. `fanoutLimit: 0` on a strategy that can use RTC: `rejected`, `malformed`, without naming the setting.
+  5. `recipientPeerIds` that `exceptPeerIds` skips whole: nobody was sent anything, and with a receipt it read
+     `acknowledged` (D553).
+  6. `semantic-key` dedup without a `semanticKey` or a `windowMs` on a `live` channel: recipients got 1 of 10 values.
+  7. The same beside `latest-wins` without a `supersedenceKey`, on a named resource: 1 of 4 values.
+  8. A `live` `drain.bytes` below 512, less than the smallest envelope: every send `rejected`, `oversized`.
+- 6 and 7 can work when values come more than 60 s apart, the default dedup window: with one each 61 s, 5 of 5 arrived.
+  They are refused all the same, as ruled, because values that replace each other normally come faster.
+- 6 and 7 are refused only with the default window of 60 s. Review showed that a stated `windowMs` shorter than the gap
+  between values drops none: 50 ms with a value each 100 ms delivered 10 of 10. What makes the
+  setting valid is a `semanticKey` per value or a stated `windowMs`. A stated window longer than the gap between values
+  still drops values: 60 s with a value each 20 ms delivered 1 of 10. That is the application's own choice. This refuses less than was approved, never more.
+- `semantic-key` without a key stays allowed on every other send, as the maintainer was told; D1382 says what its receipt
+  means.
+- Left alone, because each can work or already has a meaning: a receipt timeout of 0 (D64), no retry, no repair, a dedup
+  window of 0, `ttlHops: 1`, `ttlMs: 1`, a cadence longer than the lifetime. A deadline in the past and a lifetime too long
+  for a date are already told at the send.
+- Known and left alone, because the answer covered eight: one key given as both `semanticKey` and `supersedenceKey` loses
+  values as in 7 (1 of 10 delivered), and a list that names only the sender itself reaches nobody and reads
+  `acknowledged`, which belongs to the D553 question.
+- Settings a channel cannot carry are refused by name on the handle, as before (D42, D166), and stay there.
+- Not part of this change, each answered separately by the maintainer and built on its own: a receipted send whose list
+  leaves nobody who is there will read `rejected` (amends D553), and `fanoutLimit` will pick other neighbours for each
+  message.
+- No application, example or recipe in this repository used any of the eight.
+- Beyond the eight: `sendRoomRealtimeWithWsTopUp` refuses `wsTtlMs: 0` before its RTC copy, also when RTC would have
+  reached everyone, where the call used to succeed. Without that, refusal 1 would come after the RTC copy had gone out.
+  The orchestrating session agreed. A recipe states a `ttlMs` of 1 or more.
+- Code: `packages/shared-web/browser/messages/send-validation/validate-deliverable-settings.ts`,
+  `packages/shared-web/browser/messages/browser-message-input-validator.ts`,
+  `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`,
+  `packages/shared/al-contracts/publication/al-publication-policy.ts`, `packages/shared-test/rallar-bb-test/schema.ts`.
+- Tests: `packages/tests/shared-web/messages/browser-message-impossible-settings.test.ts`,
+  `packages/tests/shared/al-contracts/publication/al-publication-policy.test.ts`.
+- Database writes outside AppInbox: none.

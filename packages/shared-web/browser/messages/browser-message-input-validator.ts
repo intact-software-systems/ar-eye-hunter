@@ -7,6 +7,11 @@ import type {
     RallarTypedMessageChannelDefinition,
     RallarWsSendInput
 } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import {
+    validateDeliverableSettings,
+    validateFanoutLimit,
+    validateListKeepsRecipient
+} from '@shared-web/browser/messages/send-validation/validate-deliverable-settings.ts';
 import { validateRallarTypedChannelPolicy } from '@shared-web/browser/messages/validate-rallar-typed-channel-policy.ts';
 import type { ALAckMode } from '@shared/al-contracts/al-contract.ts';
 import { assertPersistedALQos } from '@shared/al-contracts/al-message-persistence/assert-persisted-al-qos.ts';
@@ -234,7 +239,7 @@ export class BrowserMessageInputValidator {
     ): void {
         this.pushOptionalNonNegativeInteger(input.minSnapshotVersion, '$.minSnapshotVersion', issues);
         this.pushTrackedRoomSeqIssue(input.seq, issues);
-        this.pushOptionalNonNegativeInteger(input.fanoutLimit, '$.fanoutLimit', issues);
+        issues.push(...validateFanoutLimit(input.fanoutLimit));
     }
 
     /** A room send's track starts at 1, so a sequence it states is a safe integer from 1, as its outbound mints. */
@@ -266,6 +271,7 @@ export class BrowserMessageInputValidator {
         this.pushOptionalNonNegativeInteger(input.ttlHops, '$.ttlHops', issues);
         this.pushOptionalNonNegativeInteger(input.ttlMs, '$.ttlMs', issues);
         issues.push(...validateQosRequest(input.qos));
+        issues.push(...validateDeliverableSettings(input));
         issues.push(...validateCorrId(input.corrId));
         if (input.traceId !== undefined) {
             issues.push(...validateALTraceId(input.traceId));
@@ -347,6 +353,7 @@ export class BrowserMessageInputValidator {
         );
         if (audience.recipientPeerIds !== undefined) {
             this.pushFixedAudienceIssues(audience.recipientPeerIds, scope, issues);
+            issues.push(...validateListKeepsRecipient(audience.recipientPeerIds, audience.exceptPeerIds));
         }
     }
 

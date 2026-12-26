@@ -1219,6 +1219,22 @@ calibration allows. So a receiving page loses its uncertainty, at most 1 s, from
 the lifetime, and a sending page does not (D1199). Without a calibrated server time, an RTC send that has a deadline is
 refused, not called expired (D1166).
 
+A send whose settings can never do what they ask throws at the call, before a
+handle opens, with an issue that names the setting (D1384):
+
+| Setting                                                                                                                                                          | Issue                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `ttlMs: 0`, on a reply too                                                                                                                                       | `$.ttlMs` `expires-at-once`                                   |
+| `ttlHops: 0`, or `qos.expiry.opts.ttlHops: 0`                                                                                                                    | `$.ttlHops` or `$.qos.expiry.opts.ttlHops`, `expires-at-once` |
+| `qos.expiry` `fresh-until` with `maxStalenessMs: 0`                                                                                                              | `$.qos.expiry.opts.maxStalenessMs` `expires-at-once`          |
+| `fanoutLimit: 0` on `rtc`, `rtc-with-ws-fallback` or `ws-then-rtc`                                                                                               | `$.fanoutLimit` `invalid-fanout-limit`                        |
+| every session of `recipientPeerIds` also in `exceptPeerIds`                                                                                                      | `$.recipientPeerIds` `empty-audience`                         |
+| `qos.dedup` `semantic-key` without a `semanticKey` or a `windowMs`, on a `live` channel, or on a named resource beside `latest-wins` without a `supersedenceKey` | `$.qos.dedup` `drops-newer-values`                            |
+
+A `semanticKey` per value lifts the last one. So does a `windowMs`, which must be
+shorter than the gap between two values or it drops them. `semantic-key` alone
+stays allowed on any other send.
+
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
 on every strategy and on both lanes: `send()` throws one `$.contextId` issue,
@@ -1772,7 +1788,7 @@ A `live` channel declares a required `publication` policy,
 `{ cadenceMs, retainNewest, drain: { messages, bytes } }`: every field is a
 positive safe integer within `AL_PUBLICATION_POLICY_LIMITS` (a cadence of at
 most 60 000 ms, `retainNewest` and `drain.messages` at most 64, `drain.bytes`
-at most 4 MiB), and no field has a default. `publication` on a `command` or
+from 512, below which no live message fits, to 4 MiB), and no field has a default. `publication` on a `command` or
 `notification` channel is refused `$.publication` `unsupported`, a live channel
 without it `missing-publication`, and a live channel with a durability other
 than `volatile` `$.durability` `invalid-durability`. A live send is
@@ -3849,7 +3865,7 @@ admission (because no neighbour's link is open, or as `circuit-open`,
 resumed it; otherwise a recipient RTC misses gets nothing, except that a neighbour whose link opens
 before the send expires gets it then. The RTC copy waits for no readiness and no
 lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and
-`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`. Each recipient is listed once, no
+`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`, from 1. Each recipient is listed once, no
 recipient means no send, a failed RTC send leaves every recipient to WS, a
 `signal` that aborts starts no further copy, and a WS send that throws rejects
 the call. The result names `rtcPeerIds`, the recipients whose lane accepted the

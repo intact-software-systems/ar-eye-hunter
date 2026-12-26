@@ -453,10 +453,10 @@ describe('typed message fallback identity', () => {
         expect(fixture.attempts[0].message.constraints?.expiresAtMs).toBe(Date.parse('2026-01-01T00:00:00Z') + 60_000);
     });
 
-    it('does not submit a message whose explicit deadline has already elapsed', async () => {
+    it('refuses a message whose lifetime is 0 at the call', async () => {
         const fixture = createChannel({ firstVerdict: ADMITTED_VERDICT });
-        const result = await fixture.channel.send({ action: 'ready' }, { ttlMs: 0 });
-        expect((await result.wait({ until: AL_DELIVERY_ADMITTED_STATES })).lifecycle.state).toBe('expired');
+        await expect(fixture.channel.send({ action: 'ready' }, { ttlMs: 0 }))
+            .rejects.toMatchObject({ issues: [{ path: '$.ttlMs', code: 'expires-at-once' }] });
         expect(fixture.attempts).toEqual([]);
     });
 

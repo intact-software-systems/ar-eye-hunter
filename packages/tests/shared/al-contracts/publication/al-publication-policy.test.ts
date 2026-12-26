@@ -29,11 +29,19 @@ describe('validateALPublicationPolicy (D466)', () => {
             .toEqual([]);
     });
 
+    it('refuses a drain budget one byte below the smallest it takes', () => {
+        expect(toDecodedPaths({ ...VALID, drain: { messages: 8, bytes: AL_PUBLICATION_POLICY_LIMITS.minDrainBytes - 1 } }))
+            .toEqual(['$.publication.drain.bytes']);
+        expect(toDecodedPaths({ ...VALID, drain: { messages: 8, bytes: AL_PUBLICATION_POLICY_LIMITS.minDrainBytes } }))
+            .toBeUndefined();
+    });
+
     it('names the limits the contract fixes', () => {
         expect(AL_PUBLICATION_POLICY_LIMITS).toEqual({
             maxCadenceMs: 60_000,
             maxRetainNewest: 64,
             maxDrainMessages: 64,
+            minDrainBytes: 512,
             maxDrainBytes: 4 * 1024 * 1024
         });
     });
@@ -93,7 +101,7 @@ describe('decodeALPublicationPolicy (D466)', () => {
         ['retainNewest: NaN', { ...VALID, retainNewest: Number.NaN }, '$.publication.retainNewest'],
         [
             'drain.messages above the limit',
-            { ...VALID, drain: { messages: 65, bytes: 1 } },
+            { ...VALID, drain: { messages: 65, bytes: 65_536 } },
             '$.publication.drain.messages'
         ],
         [
