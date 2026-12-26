@@ -51,6 +51,7 @@ import {
     registerMatchmakingRoutes,
     type MatchmakingRouteDependencies
 } from '../matchmaking/register-matchmaking-routes.ts';
+import { registerNearbyRoutes, type NearbyRoutes } from '../nearby/register-nearby-routes.ts';
 import { registerPartyRoutes, type PartyRouteDependencies } from '../parties/register-party-routes.ts';
 import * as adminSupportRoutes from '../routes/admin-support-routes.ts';
 import * as configRoutes from '../routes/config-route.ts';
@@ -148,6 +149,7 @@ export interface CreateApiV1RouteInstallersInput<
         >
         & { readonly createGuest: GroupStateRouteDependencies['createGuestEvent']; };
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
+    readonly nearby: NearbyRoutes | null;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
     readonly authUserRepository: AuthUserRepository;
     readonly authentication: configRoutes.ConfigRouteDependencies['authentication'];
@@ -235,6 +237,9 @@ export function constructApiV1RouteInstallers<
         registerMatchmakingRoutes(app, { ...input.matchmaking, requireSession: construction.requireSession });
         registerApiV1RoomEventRoutes(app, construction);
         registerTournamentRoutes(app, { ...input.tournaments, requireSession: construction.requireSession });
+        if (input.nearby) {
+            registerNearbyRoutes(app, input.nearby);
+        }
         registerPartyRoutes(app, { ...input.parties, requireSession: construction.requireSession });
         registerApiV1AdministrationRoutes(app, construction);
     }

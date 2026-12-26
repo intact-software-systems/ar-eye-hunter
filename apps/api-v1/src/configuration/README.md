@@ -202,6 +202,21 @@ These secrets are read separately and never belong in committed JSON:
 - `RALLAR_AUTH_CREDENTIAL_SECRET`
 - `METERED_API_KEY`
 - `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`
+- `RALLAR_WEB_PUSH_VAPID_JSON`
+- `RALLAR_NEARBY_JSON` (optional)
+
+Nearby discovery defaults to disabled. Set the same `RALLAR_NEARBY_JSON` deployment secret
+on every participating replica so they agree on network matches. Its JSON object has two fields.
+`scopes` is a nonempty array of exact `applicationId` and `workspaceId` pairs. `policy`
+requires a dedicated randomly generated `secret` of at least 32 characters and a `mode`.
+The network lookup rotates on the UTC hour. A host may disappear until its next renewal.
+
+- Use `direct` only when the API accepts connections directly from visitors. Forwarding
+  headers disable matching for that request.
+- Use `trusted-proxy` behind a proxy. Include `trustedProxyAddresses` in `policy`, a
+  nonempty list of exact immediate peer IP addresses. Verify that each proxy overwrites
+  `X-Forwarded-For` with a single observed client IP. Other peers and forwarded chains
+  cannot participate. Leave discovery off if the source of that address is uncertain.
 
 Errors and startup summaries report only safe source names, paths, modes, URLs, origins, and applied
 override names. They never contain secret values, credential-bearing database URLs, secret lengths,

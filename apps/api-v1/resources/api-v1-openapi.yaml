@@ -1498,6 +1498,98 @@ paths:
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/nearby:
+    get:
+      tags: [Group State]
+      summary: Find opt-in advertisements sharing a network exit
+      description: Anonymous, approximate discovery. Disabled or unverifiable networks return an empty list. A handle grants no access.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Current advertisements in this application and workspace
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [handle, label, available, expiresAtEpochMs]
+                  properties:
+                    handle: { type: string, pattern: '^[0-9a-f]{64}$' }
+                    label: { type: string, minLength: 1, maxLength: 32 }
+                    available: { type: boolean }
+                    expiresAtEpochMs: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Advertise, renew or withdraw a temporary room or guest event lobby
+      description: Requires the present manager's scoped guest credential. Advertisements expire after 60 seconds. Use a fresh request ID for each change and reuse it only for retries.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, label]
+                  properties:
+                    action: { const: advertise }
+                    label: { type: string, minLength: 1, maxLength: 32 }
+                - type: object
+                  additionalProperties: false
+                  required: [action, handle]
+                  properties:
+                    action: { enum: [renew, stop] }
+                    handle: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200':
+          description: Lease or decision for this request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [status, handle, expiresAtEpochMs]
+                    properties:
+                      status: { const: active }
+                      handle: { type: string, pattern: '^[0-9a-f]{64}$' }
+                      expiresAtEpochMs: { type: integer, minimum: 0 }
+                  - type: object
+                    additionalProperties: false
+                    required: [status]
+                    properties:
+                      status: { enum: [stopped, limit, unavailable] }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/temporary-rooms/requests/{requestId}:
     post:
       tags: [Group State]

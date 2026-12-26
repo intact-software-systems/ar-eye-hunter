@@ -1,0 +1,143 @@
+import type { NearbyRoom, NearbyRoomResult } from '@shared/api/nearby/nearby-room.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
+
+import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
+import { writeRuntimeStateConditionalBatch } from '../../runtime-state/postgres/write-runtime-state-conditional-batch.ts';
+import type { RuntimeStateRepositoryLike } from '../../runtime-state/runtime-state-repository.ts';
+import type { AppInboxMessageContext } from '../app-inbox/app-inbox-contracts.ts';
+import { validateComputedProjection } from '../computed-data-validation.ts';
+import { timeRallarAsync, type RallarTimingSink } from '../observability/timing.ts';
+import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
+import { decodeJsonWireValue } from '../protocol/json-wire-identity.ts';
+import { computeNearbyChange, type NearbyRead } from './compute-nearby-change.ts';
+import { decodeNearbyCommand, decodeNearbyResult, type NearbyCommand } from './nearby-command.ts';
+import { readNearbyIndex, readNearbyLease } from './nearby-storage.ts';
+import { readNearbyRoom, type NearbyRoomDependencies } from './read-nearby-room.ts';
+
+export namespace NearbyService {
+    export interface Dependencies extends NearbyRoomDependencies {
+        readonly appInbox: RallarServerAppInbox;
+        readonly runtime: Pick<RuntimeStateRepositoryLike, 'findEntry'>;
+        readonly nowEpochMs: () => number;
+        readonly createHandle: () => string;
+        readonly timing: RallarTimingSink | undefined;
+    }
+}
+
+const LEASE_MS = 60_000;
+
+export class NearbyService {
+    readonly mutate: RallarServerAppInbox.Operation<NearbyCommand, NearbyRoomResult>;
+    private readonly dependencies: NearbyService.Dependencies;
+
+    constructor(dependencies: NearbyService.Dependencies) {
+        this.dependencies = dependencies;
+        this.mutate = dependencies.appInbox.register({
+            type: 'app:rallar-nearby:mutate',
+            decodeEnvelope: ({ data }) => decodeNearbyCommand(data),
+            encodeEnvelope: (command) => ({ data: decodeJsonWireValue(command, 'Nearby command') }),
+            toBinding: ({ roomRef, principalId, requestId }) => ({
+                contextId: computeSha256CanonicalJson({
+                    applicationId: roomRef.applicationId,
+                    workspaceId: roomRef.workspaceId,
+                    principalId
+                }),
+                resourceId: requestId
+            }),
+            toLogicalCommand: (command) =>
+                decodeJsonWireValue({ ...command, captured: null }, 'Logical nearby command'),
+            materialize: (command) => ({
+                ...command,
+                captured: {
+                    expiresAtEpochMs: dependencies.nowEpochMs() + LEASE_MS,
+                    handle: command.request.action === 'advertise'
+                        ? dependencies.createHandle()
+                        : command.request.handle
+                }
+            }),
+            encodeResult: (result) => decodeJsonWireValue(result, 'Nearby result'),
+            decodeResult: decodeNearbyResult,
+            writeQueuedCommand: (command, context) => this.writeQueuedCommand(command, context)
+        });
+    }
+
+    async list(scope: StateScope, network: string): Promise<readonly NearbyRoom[]> {
+        const { runtime, nowEpochMs } = this.dependencies;
+        const index = await readNearbyIndex(runtime, scope, network);
+        const now = nowEpochMs();
+        const rooms = await Promise.all(
+            index.value.filter((slot) => slot.expiresAtEpochMs > now).map(async (slot) => {
+                const roomRef = {
+                    applicationId: scope.applicationId,
+                    workspaceId: scope.workspaceId,
+                    groupId: slot.groupId
+                };
+                const { value: lease } = await readNearbyLease(runtime, roomRef);
+                // Moving networks immediately invalidates the old index slot, which ages out within the original lease.
+                if (!lease || lease.network !== network || lease.expiresAtEpochMs <= now) {
+                    return null;
+                }
+                const authority = await readNearbyRoom(this.dependencies, lease, now);
+                if (!authority || authority.hostRevision !== lease.hostRevision) {
+                    return null;
+                }
+                return {
+                    handle: lease.handle,
+                    label: lease.label,
+                    available: authority.available,
+                    expiresAtEpochMs: lease.expiresAtEpochMs
+                };
+            })
+        );
+        return rooms.filter((room): room is NearbyRoom => room !== null);
+    }
+
+    private async read(command: NearbyCommand): Promise<NearbyRead> {
+        const { runtime, nowEpochMs } = this.dependencies;
+        const now = nowEpochMs();
+        const lease = await readNearbyLease(runtime, command.roomRef);
+        const network = command.request.action === 'stop' && lease.value ? lease.value.network : command.network;
+        const [index, authority] = await Promise.all([
+            readNearbyIndex(runtime, command.roomRef, network),
+            readNearbyRoom(this.dependencies, command, now)
+        ]);
+        return { command, nowEpochMs: now, lease, index, authority };
+    }
+
+    private async writeQueuedCommand(
+        command: NearbyCommand,
+        context: AppInboxMessageContext<NearbyRoomResult>
+    ): Promise<NearbyRoomResult> {
+        const { timing, appInbox } = this.dependencies;
+        const event = { component: 'nearby', traceId: context.message.id.traceId, requestId: command.requestId };
+        const read = await timeRallarAsync(timing, { ...event, operation: 'read' }, () => this.read(command));
+        const computed = await timeRallarAsync(
+            timing,
+            { ...event, operation: 'compute' },
+            async () => computeNearbyChange(read)
+        );
+        const issues = await timeRallarAsync(
+            timing,
+            { ...event, operation: 'validate' },
+            async () => validateComputedProjection(computeNearbyChange(read), computed, 'Nearby change')
+        );
+        if (issues[0]) {
+            throw issues[0].cause;
+        }
+        return await timeRallarAsync(
+            timing,
+            { ...event, operation: 'commit' },
+            () =>
+                appInbox.commit(
+                    context,
+                    computed.result,
+                    (transaction) =>
+                        timeRallarAsync(timing, { ...event, operation: 'write' }, async () => {
+                            if (computed.storage) {
+                                await writeRuntimeStateConditionalBatch(transaction, computed.storage);
+                            }
+                        })
+                )
+        );
+    }
+}

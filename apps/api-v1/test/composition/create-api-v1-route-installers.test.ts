@@ -314,6 +314,7 @@ function createInput(): CreateApiV1RouteInstallersInput<ApiV1RouteInstallerRunti
         topology: createTopology(),
         admin: createAdmin(),
         ...createFeatureInputs(),
+        nearby: null,
         crdtLogRepository: new InMemoryRallarCrdtLogRepository({ now: () => 1_000 }),
         crdtMutations: {
             writeCrdtAdminMutation: () => Promise.reject(new Error('mutation not used'))

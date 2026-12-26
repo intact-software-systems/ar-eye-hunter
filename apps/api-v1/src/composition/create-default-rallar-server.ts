@@ -1,4 +1,7 @@
+import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
+import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import type { Hono } from 'hono';
+import { randomBytes } from 'node:crypto';
 
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
@@ -422,6 +425,16 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     return createDefaultApiV1RouteInstallers({
         configuration,
         runtime,
+        nearby: new NearbyService({
+            appInbox: runtime.appInbox,
+            runtime: runtimeStateRepository,
+            groups: runtime.topologyServices.groupStateRepository,
+            events: new RoomEventRepository(runtimeStateRepository),
+            authSessions: runtime.authSessionRepository,
+            nowEpochMs,
+            timing: rest.timing,
+            createHandle: () => randomBytes(32).toString('hex')
+        }),
         admin,
         crdtLogRepository,
         crdtAdminMutations,
@@ -573,6 +586,7 @@ interface DefaultApiV1RouteInstallersInput {
     readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
     readonly series: GroupSessionSeriesService;
+    readonly nearby: NearbyService;
     readonly roomEvents: TemporaryEventService;
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
@@ -588,6 +602,7 @@ function createDefaultApiV1RouteInstallers({
     friends,
     matchmaking,
     series,
+    nearby,
     roomEvents,
     tournaments,
     parties,
@@ -601,6 +616,7 @@ function createDefaultApiV1RouteInstallers({
         admin,
         crdtLogRepository,
         crdtMutations: crdtAdminMutations,
+        nearby: { configuration: configuration.nearby, service: nearby, nowEpochMs },
         friends,
         matchmaking,
         series,

@@ -1,0 +1,111 @@
+import type { Context, Hono } from 'hono';
+import { getConnInfo } from 'hono/bun';
+
+import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
+import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
+import { readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
+import type { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
+import { assertApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
+import { decodeNearbyRoomRequest } from '@shared/api/nearby/nearby-room.ts';
+import { decodeStateScope, type StateScope } from '@shared/api/state-types.ts';
+import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
+import { RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import type { ApiV1Configuration } from '../configuration/api-v1-configuration.ts';
+import {
+    toApiMutationFailureResponse,
+    toApiMutationRateLimitResponse,
+    toApiMutationRouteFailure
+} from '../routes/api-mutation-route-failure.ts';
+import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
+import { readNearbyNetwork } from './read-nearby-network.ts';
+
+export interface NearbyRoutes {
+    readonly configuration: ApiV1Configuration['nearby'];
+    readonly service: Pick<NearbyService, 'list' | 'mutate'>;
+    readonly nowEpochMs: () => number;
+}
+
+interface NearbySearch {
+    readonly scope: StateScope;
+    readonly network: string;
+}
+
+const searchLimit = new RateLimiterPolicy(60_000, 240);
+const hostLimit = new RateLimiterPolicy(60_000, 15);
+
+export function registerNearbyRoutes(app: Hono, routes: NearbyRoutes): void {
+    const path = '/api/state/apps/:applicationId/workspaces/:workspaceId';
+    app.get(path + '/nearby', (context) => serveNearby(context, routes, 'search'));
+    app.post(path + '/groups/:groupId/nearby/requests/:requestId', (context) => serveNearby(context, routes, 'change'));
+}
+
+async function serveNearby(context: Context, routes: NearbyRoutes, action: 'search' | 'change'): Promise<Response> {
+    context.header('Cache-Control', 'private, no-store');
+    try {
+        const search = await readNearbySearch(context, routes);
+        if (!search) {
+            return context.json(action === 'search' ? [] : { status: 'unavailable' });
+        }
+        if (!readRateLimiter('nearby', search.network, searchLimit).allow()) {
+            return toApiMutationRateLimitResponse(context, 'Nearby limit reached', searchLimit.timebasedFilterMs);
+        }
+        if (action === 'search') {
+            return context.json(await routes.service.list(search.scope, search.network));
+        }
+        return await changeAdvertisement(context, routes, search);
+    }
+    catch (error) {
+        return toApiMutationFailureResponse(context, toError(error));
+    }
+}
+
+async function readNearbySearch(context: Context, routes: NearbyRoutes): Promise<NearbySearch | undefined> {
+    const scope = decodeStateScope({
+        applicationId: context.req.param('applicationId'),
+        workspaceId: context.req.param('workspaceId')
+    });
+    const configuration = routes.configuration;
+    if (
+        !configuration?.scopes.some((candidate) =>
+            candidate.applicationId === scope.applicationId && candidate.workspaceId === scope.workspaceId
+        )
+    ) {
+        return undefined;
+    }
+    const network = await readNearbyNetwork({
+        scope,
+        peerAddress: context.env ? getConnInfo(context).remote.address : undefined,
+        headers: context.req.raw.headers,
+        policy: configuration.policy,
+        nowEpochMs: routes.nowEpochMs()
+    });
+    return network ? { scope, network } : undefined;
+}
+
+async function changeAdvertisement(context: Context, routes: NearbyRoutes, search: NearbySearch): Promise<Response> {
+    const roomRef = decodeExactGroupRef({ ...search.scope, groupId: context.req.param('groupId') }, 'Nearby room');
+    const guest = await readRoomGuestRequest(context.req, roomRef);
+    if (!guest || guest.seatBinding) {
+        throw authorizationDenied('A room host credential is required.');
+    }
+    if (!readRateLimiter('nearby-host', guest.clientId, hostLimit).allow()) {
+        return toApiMutationRateLimitResponse(context, 'Host limit reached', hostLimit.timebasedFilterMs);
+    }
+    const result = await routes.service.mutate.submit({
+        command: {
+            roomRef,
+            principalId: guest.clientId,
+            sessionId: guest.sessionId,
+            network: search.network,
+            requestId: assertApiMutationRequestId(context.req.param('requestId')),
+            request: decodeNearbyRoomRequest(await context.req.json()),
+            captured: null
+        },
+        traceId: readApiRequestTraceId(context)
+    });
+    return result.left === undefined
+        ? context.json(result.right!)
+        : toApiMutationFailureResponse(context, toApiMutationRouteFailure(result.left));
+}
