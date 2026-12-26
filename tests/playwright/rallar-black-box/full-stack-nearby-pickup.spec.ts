@@ -11,10 +11,10 @@ test.beforeEach(() => {
     test.skip(process.env.RALLAR_BLACK_BOX_PICKUP_DISCOVERY !== '1', 'Requires the isolated pickup discovery profile.');
 });
 
-async function openPickup(page: Page): Promise<void> {
+async function openPickup(page: Page, { temporaryRooms } = { temporaryRooms: true }): Promise<void> {
     await page.route('**/event.json', (route) =>
         route.fulfill({
-            json: { scope, apiBaseUrl: config.apiBaseUrl, nearby: true, temporaryRooms: true }
+            json: { scope, apiBaseUrl: config.apiBaseUrl, nearby: true, temporaryRooms }
         }));
     await page.goto(example);
 }
@@ -129,7 +129,10 @@ test('nearby pickup namesakes match the correct host decision and can resume a p
     const first = await browser.newPage({ baseURL });
     const second = await browser.newPage({ baseURL });
     try {
-        await Promise.all([openPickup(page), openPickup(first), openPickup(second)]);
+        const visitor = { temporaryRooms: false };
+        await Promise.all([openPickup(page), openPickup(first, visitor), openPickup(second, visitor)]);
+        await expect(second.getByRole('button', { name: 'Find nearby' })).toBeVisible();
+        await expect(second.getByRole('button', { name: 'Host a gathering' })).toBeHidden();
         await page.getByRole('button', { name: 'Host a gathering' }).click();
         await showNearby(page, 'Woodland');
         const a = await requestPickup(first, 'Woodland');
@@ -145,8 +148,14 @@ test('nearby pickup namesakes match the correct host decision and can resume a p
         await approve.click();
         await expect(second.getByRole('status')).toHaveText('Gathering · 2 players');
         await expect(second.getByRole('button', { name: 'Show nearby' })).toBeHidden();
+        await first.goto(second.url());
+        await expect(first.getByText('Ask the gathering host for a private link.')).toBeVisible();
         await page.getByRole('button', { name: 'Stop sharing' }).click();
         await second.reload();
+        await expect(second.getByRole('status')).toHaveText('Gathering · 2 players');
+        await second.getByRole('link', { name: 'Host a pickup event' }).click();
+        await expect(second.getByRole('button', { name: 'Host a gathering' })).toBeHidden();
+        await second.getByRole('link', { name: 'Return to gathering' }).click();
         await expect(second.getByRole('status')).toHaveText('Gathering · 2 players');
     }
     finally {
