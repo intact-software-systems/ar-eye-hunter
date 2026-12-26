@@ -18,6 +18,8 @@ export const AL_PUBLICATION_POLICY_LIMITS = {
     maxCadenceMs: 60_000,
     maxRetainNewest: 64,
     maxDrainMessages: 64,
+    /** Below every live envelope, so a smaller budget could never send one. */
+    minDrainBytes: 512,
     maxDrainBytes: 4 * 1024 * 1024
 } as const;
 
@@ -26,21 +28,25 @@ export function validateALPublicationPolicy(policy: ALPublicationPolicy): readon
         validateField(policy.cadenceMs, {
             path: '$.publication.cadenceMs',
             code: 'invalid-cadence-ms',
+            minimum: 1,
             limit: AL_PUBLICATION_POLICY_LIMITS.maxCadenceMs
         }),
         validateField(policy.retainNewest, {
             path: '$.publication.retainNewest',
             code: 'invalid-retain-newest',
+            minimum: 1,
             limit: AL_PUBLICATION_POLICY_LIMITS.maxRetainNewest
         }),
         validateField(policy.drain.messages, {
             path: '$.publication.drain.messages',
             code: 'invalid-drain-messages',
+            minimum: 1,
             limit: AL_PUBLICATION_POLICY_LIMITS.maxDrainMessages
         }),
         validateField(policy.drain.bytes, {
             path: '$.publication.drain.bytes',
             code: 'invalid-drain-bytes',
+            minimum: AL_PUBLICATION_POLICY_LIMITS.minDrainBytes,
             limit: AL_PUBLICATION_POLICY_LIMITS.maxDrainBytes
         })
     ].filter((issue) => issue !== undefined);
@@ -72,22 +78,19 @@ export function decodeALPublicationPolicy(
 interface ALPublicationFieldRule {
     readonly path: string;
     readonly code: string;
+    readonly minimum: number;
     readonly limit: number;
 }
 
 function validateField(value: number, rule: ALPublicationFieldRule): RallarValidationIssue | undefined {
-    if (isWithinLimit(value, rule.limit)) {
+    if (Number.isSafeInteger(value) && value >= rule.minimum && value <= rule.limit) {
         return undefined;
     }
     return {
         path: rule.path,
         code: rule.code,
-        message: `Expected a positive safe integer of at most ${rule.limit}.`
+        message: `Expected a safe integer from ${rule.minimum} to ${rule.limit}.`
     };
-}
-
-function isWithinLimit(value: number, limit: number): boolean {
-    return Number.isSafeInteger(value) && value >= 1 && value <= limit;
 }
 
 function isObject(value: unknown): value is object {

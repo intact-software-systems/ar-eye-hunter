@@ -234,7 +234,13 @@ export class BrowserMessageInputValidator {
     ): void {
         this.pushOptionalNonNegativeInteger(input.minSnapshotVersion, '$.minSnapshotVersion', issues);
         this.pushTrackedRoomSeqIssue(input.seq, issues);
-        this.pushOptionalNonNegativeInteger(input.fanoutLimit, '$.fanoutLimit', issues);
+        if (input.fanoutLimit !== undefined && !(Number.isSafeInteger(input.fanoutLimit) && input.fanoutLimit >= 1)) {
+            issues.push({
+                path: '$.fanoutLimit',
+                code: 'invalid-fanout-limit',
+                message: 'A fanout limit names how many neighbours a copy goes to, from 1.'
+            });
+        }
     }
 
     /** A room send's track starts at 1, so a sequence it states is a safe integer from 1, as its outbound mints. */
@@ -266,6 +272,10 @@ export class BrowserMessageInputValidator {
         this.pushOptionalNonNegativeInteger(input.ttlHops, '$.ttlHops', issues);
         this.pushOptionalNonNegativeInteger(input.ttlMs, '$.ttlMs', issues);
         issues.push(...validateQosRequest(input.qos));
+        issues.push(...validateLifetime(input));
+        if (input.resourceId !== undefined && isLatestWinsOnResource(input.qos)) {
+            issues.push(...validateReplaceableDedup(input.qos));
+        }
         issues.push(...validateCorrId(input.corrId));
         if (input.traceId !== undefined) {
             issues.push(...validateALTraceId(input.traceId));
@@ -347,6 +357,7 @@ export class BrowserMessageInputValidator {
         );
         if (audience.recipientPeerIds !== undefined) {
             this.pushFixedAudienceIssues(audience.recipientPeerIds, scope, issues);
+            issues.push(...validateListKeepsRecipient(audience.recipientPeerIds, audience.exceptPeerIds ?? []));
         }
     }
 
@@ -445,6 +456,57 @@ function validateQosRequest(qos: ALQosPolicyRequest | undefined): readonly Ralla
     catch (error) {
         return [{ path: '$.qos', code: 'invalid-qos', message: toError(error).message }];
     }
+}
+
+/** A lifetime, a hop budget or a freshness of 0 is over before the first copy is sent, on any carrier. */
+function validateLifetime(
+    send: Pick<RallarMessageSendBase<never>, 'ttlMs' | 'ttlHops' | 'qos'>
+): readonly RallarValidationIssue[] {
+    const expiry = send.qos?.expiry;
+    return [
+        { path: '$.ttlMs', value: send.ttlMs },
+        { path: '$.ttlHops', value: send.ttlHops },
+        { path: '$.qos.expiry.opts.ttlHops', value: expiry?.opts?.ttlHops },
+        {
+            path: '$.qos.expiry.opts.maxStalenessMs',
+            value: expiry?.algo === 'fresh-until' ? expiry.opts?.maxStalenessMs : undefined
+        }
+    ].filter(({ value }) => value === 0).map(({ path }) => ({
+        path,
+        code: 'expires-at-once',
+        message: 'With 0 every message expires before it is sent: state 1 or more.'
+    }));
+}
+
+/** Latest-wins without a `supersedenceKey` replaces by resource, the key `semantic-key` dedup drops repeats by. */
+function isLatestWinsOnResource(qos: ALQosPolicyRequest | undefined): boolean {
+    return qos?.supersedence?.algo === 'latest-wins' && qos.supersedence.opts?.supersedenceKey === undefined;
+}
+
+/** Dedup by the resource drops every value after the first for its window, so a newer one can never replace it. */
+export function validateReplaceableDedup(qos: ALQosPolicyRequest | undefined): readonly RallarValidationIssue[] {
+    const dedup = qos?.dedup;
+    return dedup?.algo === 'semantic-key' && dedup.opts?.semanticKey === undefined && dedup.opts?.windowMs !== 0
+        ? [{
+            path: '$.qos.dedup',
+            code: 'drops-newer-values',
+            message:
+                'semantic-key without a semanticKey drops every later value of the resource, so a newer value never replaces an older one: name a semanticKey per value, or leave dedup out.'
+        }]
+        : [];
+}
+
+function validateListKeepsRecipient(
+    recipientPeerIds: readonly string[],
+    exceptPeerIds: readonly string[]
+): readonly RallarValidationIssue[] {
+    return recipientPeerIds.length > 0 && recipientPeerIds.every((peerId) => exceptPeerIds.includes(peerId))
+        ? [{
+            path: '$.recipientPeerIds',
+            code: 'empty-audience',
+            message: 'Every session the send lists is one it skips in exceptPeerIds, so it reaches nobody.'
+        }]
+        : [];
 }
 
 function validateCorrId(corrId: string | undefined): readonly RallarValidationIssue[] {

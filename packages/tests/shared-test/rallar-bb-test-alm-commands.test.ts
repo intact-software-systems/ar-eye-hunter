@@ -786,11 +786,11 @@ describe('ALM recipe commands', () => {
                 [{ purpose: 'stream' }, 'messages.send.purpose must be one of command, notification, live.'],
                 [
                     { purpose: 'live', publication: { ...publication, cadenceMs: 0 } },
-                    'messages.send.publication.cadenceMs: Expected a positive safe integer of at most 60000.'
+                    'messages.send.publication.cadenceMs: Expected a safe integer from 1 to 60000.'
                 ],
                 [
-                    { purpose: 'live', publication: { ...publication, drain: { messages: 65, bytes: 1 } } },
-                    'messages.send.publication.drain.messages: Expected a positive safe integer of at most 64.'
+                    { purpose: 'live', publication: { ...publication, drain: { messages: 65, bytes: 65_536 } } },
+                    'messages.send.publication.drain.messages: Expected a safe integer from 1 to 64.'
                 ],
                 [{ purpose: 'live', publication: 'fast' }, 'messages.send.publication: Expected a publication policy object.']
             ] as const

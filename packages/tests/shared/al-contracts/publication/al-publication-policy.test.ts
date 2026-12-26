@@ -1,3 +1,5 @@
+import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
+import { computeALMessageEnvelopeBytes } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -29,11 +31,30 @@ describe('validateALPublicationPolicy (D466)', () => {
             .toEqual([]);
     });
 
+    it('refuses a drain budget below the smallest envelope a live channel can send', () => {
+        const smallest = computeALMessageEnvelopeBytes(newALMulticastMessage({
+            createdAtEpochMs: 1_760_000_000_000,
+            senderId: 's',
+            route: { topicId: 't', resourceId: 'r', contextId: 'c' },
+            groupRef: { applicationId: 'a', workspaceId: 'w', groupId: 'g' },
+            typeId: 't',
+            resource: 0,
+            options: { ttlMs: 1_000 }
+        })).right;
+
+        expect(smallest).toBeGreaterThan(AL_PUBLICATION_POLICY_LIMITS.minDrainBytes);
+        expect(toDecodedPaths({ ...VALID, drain: { messages: 8, bytes: AL_PUBLICATION_POLICY_LIMITS.minDrainBytes - 1 } }))
+            .toEqual(['$.publication.drain.bytes']);
+        expect(toDecodedPaths({ ...VALID, drain: { messages: 8, bytes: AL_PUBLICATION_POLICY_LIMITS.minDrainBytes } }))
+            .toBeUndefined();
+    });
+
     it('names the limits the contract fixes', () => {
         expect(AL_PUBLICATION_POLICY_LIMITS).toEqual({
             maxCadenceMs: 60_000,
             maxRetainNewest: 64,
             maxDrainMessages: 64,
+            minDrainBytes: 512,
             maxDrainBytes: 4 * 1024 * 1024
         });
     });
@@ -93,7 +114,7 @@ describe('decodeALPublicationPolicy (D466)', () => {
         ['retainNewest: NaN', { ...VALID, retainNewest: Number.NaN }, '$.publication.retainNewest'],
         [
             'drain.messages above the limit',
-            { ...VALID, drain: { messages: 65, bytes: 1 } },
+            { ...VALID, drain: { messages: 65, bytes: 65_536 } },
             '$.publication.drain.messages'
         ],
         [

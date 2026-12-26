@@ -498,13 +498,17 @@ const messagesQosSchema = strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIE
         algo: { type: 'string', enum: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.messagesQosAckAlgo }
     })
 });
-/** Every field a positive integer within its limit; the page decodes the policy the product validates. */
+/** Every field an integer within its limits; the page decodes the policy the product validates. */
 const messagesPublicationSchema = strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.messagesPublication, {
     cadenceMs: toPositiveIntegerSchema(AL_PUBLICATION_POLICY_LIMITS.maxCadenceMs),
     retainNewest: toPositiveIntegerSchema(AL_PUBLICATION_POLICY_LIMITS.maxRetainNewest),
     drain: strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.messagesPublicationDrain, {
         messages: toPositiveIntegerSchema(AL_PUBLICATION_POLICY_LIMITS.maxDrainMessages),
-        bytes: toPositiveIntegerSchema(AL_PUBLICATION_POLICY_LIMITS.maxDrainBytes)
+        bytes: {
+            type: 'integer',
+            minimum: AL_PUBLICATION_POLICY_LIMITS.minDrainBytes,
+            maximum: AL_PUBLICATION_POLICY_LIMITS.maxDrainBytes
+        }
     })
 });
 const faultMatchSchema = strictObjectSchema(RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.faultMatch, {

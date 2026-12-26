@@ -1,4 +1,7 @@
-import { isExclusiveSendInput } from '@shared-web/browser/messages/browser-message-input-validator.ts';
+import {
+    isExclusiveSendInput,
+    validateReplaceableDedup
+} from '@shared-web/browser/messages/browser-message-input-validator.ts';
 import type { RallarRtcSendInput } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 
@@ -22,6 +25,7 @@ export function validateBrowserLiveSend(send: BrowserLiveSendOptions): readonly 
     const issues: RallarValidationIssue[] = toBrowserLiveSendRefusals(send)
         .filter((refusal) => refusal.refused)
         .map(({ path, message }) => ({ path, code: 'unsupported', message }));
+    issues.push(...validateReplaceableDedup(send.qos));
     if (send.resourceId === undefined) {
         issues.push({
             path: '$.resourceId',
