@@ -235,6 +235,8 @@ remove_leftover_rallar_control_server_unit() {
 }
 
 # Writes the role's Caddyfile: each server only serves the hosts its role owns.
+# The api host compresses only the answers it names. An answer that holds a credential must stay uncompressed, because
+# its compressed size can reveal the credential (BREACH), so a new route is compressed only once it is added here.
 write_rallar_role_caddyfile() {
 	local caddyfile caddy_dir tmp_file spa_origin
 	caddyfile="${RALLAR_CADDYFILE:-/etc/caddy/Caddyfile}"
@@ -253,6 +255,13 @@ write_rallar_role_caddyfile() {
 		api)
 			cat <<EOF
 ${RALLAR_API_HOST:-${RALLAR_API_HOST_DEFAULT}} {
+	@state_snapshots {
+		method GET
+		path_regexp ^/api/state/apps/[^/]+/workspaces/[^/]+/(group-directory|(groups|clients)(/[^/]+)?)$
+	}
+	@heartbeats path_regexp ^/api/state/.+/heartbeat/requests/[^/]+$
+	encode @state_snapshots zstd gzip
+	encode @heartbeats zstd gzip
 	reverse_proxy ${RALLAR_API_REPLICA_PORTS_UPSTREAMS} {
 		lb_policy round_robin
 		lb_try_duration 5s
