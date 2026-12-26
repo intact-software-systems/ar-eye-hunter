@@ -13,7 +13,7 @@ import {
     type SimulatedPagePrograms
 } from './simulated-page.ts';
 import { SimulatedPeerNetwork, type SimulatedPeerTimes } from './simulated-peer-connection.ts';
-import { SimulatedRealm } from './simulated-realm.ts';
+import { SimulatedRealm, type SimulatedGlobal } from './simulated-realm.ts';
 import { SIMULATED_API_ORIGIN, SimulatedServer, type SimulatedApi } from './simulated-server.ts';
 import { VirtualClock } from './virtual-clock.ts';
 
@@ -57,9 +57,14 @@ export interface RoomBenchCost {
     readonly taskCount: number;
 }
 
-export interface RoomBenchRun {
+export interface SimulatedRoomRun {
     readonly run: EdgeTrialRun;
     readonly cost: RoomBenchCost;
+}
+
+export interface RoomBenchRun extends SimulatedRoomRun {
+    /** What the server printed, its timing lines among them, as a browser run keeps it in its `.api.log`. */
+    readonly serverLog: readonly string[];
 }
 
 interface OpenedPage {
@@ -80,15 +85,16 @@ interface PresentPlayer extends OpenedPage {
  */
 export async function runRoomBench(input: RoomBenchInput): Promise<RoomBenchRun> {
     const clock = new VirtualClock(STARTED_AT_MS);
+    const serverLog: string[] = [];
     const [server, programs] = await Promise.all([
         SimulatedServer.start({
             ...input,
             realm: new SimulatedRealm('server', clock, input.seed),
-            log: createServerLog()
+            log: createServerLog(serverLog)
         }),
         compileSimulatedPagePrograms()
     ]);
-    return await new SimulatedRoom(input, { clock, server, programs }).run();
+    return { ...await new SimulatedRoom(input, { clock, server, programs }).run(), serverLog };
 }
 
 export class SimulatedRoom {
@@ -124,7 +130,7 @@ export class SimulatedRoom {
         this.random = createSeededRandom(input.seed);
     }
 
-    async run(): Promise<RoomBenchRun> {
+    async run(): Promise<SimulatedRoomRun> {
         const { condition, seed, durationMs, drainMs } = this.input;
         const formingFromMs = performance.now();
         await this.formRoom();
@@ -338,8 +344,10 @@ export class SimulatedRoom {
     }
 }
 
-/** The server's timing lines are many; only what it calls a fault is told. */
-function createServerLog(): Console {
-    const silent = () => undefined;
-    return Object.assign(Object.create(console) as Console, { log: silent, info: silent, debug: silent, warn: silent });
+/** Keeps the server's many lines, and also shows at once what it calls a fault. */
+function createServerLog(lines: string[]): Console {
+    const keep = (...values: SimulatedGlobal[]) => {
+        lines.push(values.map(String).join(' '));
+    };
+    return Object.assign(Object.create(console) as Console, { log: keep, info: keep, debug: keep, warn: keep });
 }

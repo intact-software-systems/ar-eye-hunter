@@ -52,7 +52,7 @@ if (senders !== 'every-page' && senders !== 'first-page') {
 }
 const arm = resolveEdgeTrialArm('--arm', values.arm);
 await mkdir(values.out, { recursive: true });
-const { run, cost } = await runRoomBench({
+const { run, cost, serverLog } = await runRoomBench({
     arm,
     closedLink: values.fault === undefined ? undefined : toClosedLinkPlan({
         fault: values.fault,
@@ -95,6 +95,7 @@ const name = [
 ]
     .join('-');
 await writeFile(join(values.out, `${name}.json`), JSON.stringify(run));
+await writeFile(join(values.out, `${name}.api.log`), `${serverLog.join('\n')}\n`);
 console.log(name, JSON.stringify(computeEdgeTrialFigures(run)), JSON.stringify(cost));
 // The server's workers would run on for ever.
 process.exit(0);
