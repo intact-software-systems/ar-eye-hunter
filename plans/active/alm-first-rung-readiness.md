@@ -10,19 +10,19 @@ code or the plan) or **estimate**.
 
 ## 1. The parts of a run
 
-| Part                                                          | State          | Evidence                                                                                                                                                                      |
-| ------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Manifests 27 to 30 at the full payload                        | proven locally | ran: section 2. Manifests 26 and 31 ran earlier (section 11.2 of the plan)                                                                                                    |
-| Fallback, steady, on three API processes with PostgreSQL      | proven locally | ran: 15 of 15 agents, 8,400 of 8,400 frames                                                                                                                                   |
-| Judge: pass and fail                                          | proven locally | ran: passed five full runs, failed the run with the stopped replica                                                                                                           |
-| Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                                                                                                                |
-| Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s                                                                                   |
-| Deliveries survive a clean stop of a replica                  | open           | ran with #1289: 7 of 8 full runs lost none, one lost 2; with D1326 too: 7 of 8 lost none, one lost 5 before the repair of D1352; without either 4 of 4 lost 17 to 54 of 8,400 |
-| Fault 1 on `rtc` and on fallback                              | open           | ran: manifests 32 and 33, four times each, through the hosted run's own scripts and judge, and the same again with D1326: 33 passed all four, 32 three of four                |
-| `ws` at full length on three processes                        | open           | ran on one process only                                                                                                                                                       |
-| Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                                                                                                             |
-| Connect times, direct or relayed pairs, periodic ALM counters | proven locally | ran: three whole runs with them, all passed; cost in section 2.1                                                                                                              |
-| 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                                                                                                    |
+| Part                                                          | State          | Evidence                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Manifests 27 to 30 at the full payload                        | proven locally | ran: section 2. Manifests 26 and 31 ran earlier (section 11.2 of the plan)                                                                                                                                                                  |
+| Fallback, steady, on three API processes with PostgreSQL      | proven locally | ran: 15 of 15 agents, 8,400 of 8,400 frames                                                                                                                                                                                                 |
+| Judge: pass and fail                                          | proven locally | ran: passed five full runs, failed the run with the stopped replica                                                                                                                                                                         |
+| Stopping and starting one replica on systemd                  | proven locally | ran: section 3                                                                                                                                                                                                                              |
+| Memory of each API replica, store rows                        | proven hosted  | hosted: manifests 01 to 05a. The first count was cut off once in ten; its limit is now 15 s                                                                                                                                                 |
+| Deliveries survive a clean stop of a replica                  | proven locally | ran with #1289: 7 of 8 full runs lost none, one lost 2; with D1326 too: 7 of 8 lost none, one lost 5 before the repair of D1352; without either 4 of 4 lost 17 to 54 of 8,400. With all repairs, 2026-12-26: 16 of 16 lost none (section 4) |
+| Fault 1 on `rtc` and on fallback                              | proven locally | ran: manifests 32 and 33, four times each, through the hosted run's own scripts and judge, and the same again with D1326: 33 passed all four, 32 three of four. With all repairs each passed 8 of 8 (section 4)                             |
+| `ws` at full length on three processes                        | open           | ran on one process only                                                                                                                                                                                                                     |
+| Fault 1 inside a hosted run                                   | open           | built (section 4); only a hosted run proves the parts named there                                                                                                                                                                           |
+| Connect times, direct or relayed pairs, periodic ALM counters | proven locally | ran: three whole runs with them, all passed; cost in section 2.1                                                                                                                                                                            |
+| 15 browsers on five runners against the hosted API            | open           | only a hosted run proves it: no hosted 15-agent delivery pass is on record                                                                                                                                                                  |
 
 ## 2. Local runs
 
@@ -142,9 +142,16 @@ and 17 deliveries, manifest 32 lost 29 and 54, of frames sent in the first 5 s a
 runs, read here and not run): manifest 32 passed 8 of 8 and manifest 33 passed 8 of 8. All 134,400 deliveries arrived, none lost,
 overtaken, twice or later than 1 s; the slowest took 891 ms. The longest time a page was away was 1,471 ms, and the publisher sat on the
 stopped process in 6 of the 16 runs. Sixteen runs without a loss leave room for a rare one: at 95 % confidence the share of runs that lose
-something is below about 17 %. These updates ask for no receipt; four runs with receipts follow. The case of D1359, an update sent
+something is below about 17 %. These updates ask for no receipt. The case of D1359, an update sent
 while a link to a new neighbour is still opening, came up once in the sixteen runs: one update, and it reached all 14 pages. So these runs
 are no evidence for D1359; that is its own tests with links held shut (#1399).
+
+**With receipts, the same day and the same `main`** (the coordinating session's runs, read here): four runs with manifest 33's room and
+fault and a changed recipe that is kept outside the repository. All 1,200 `hop` and all 1,200 `subtree` messages were confirmed, 262 of each
+around the stop. None was confirmed falsely, and none failed though every page had it. All 33,600 deliveries arrived, the slowest after
+699 ms. The publisher's own connection fell in 3 of the 4. What they do not show: nothing was lost, so no receipt could be false; every
+receipt went over RTC and none over the WebSocket fallback; and four runs bound the share of runs with a false receipt only at 53 % (95 %
+confidence).
 
 Only a hosted run proves: SSH as the deploy user and a cancelled job, Caddy's switch of live sockets, reconnects and
 relayed pairs over the internet, and real players on the stopped replica.

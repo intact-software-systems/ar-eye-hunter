@@ -587,7 +587,7 @@ removes it (section 9).
 Not ready, in the order the chain needs them:
 
 1. The rung's manifests in the catalogue, with their tests: built (11.2). Not run hosted.
-2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them.
+2. Manifest 25 (3.1). The principal step and the topic declaration are built; only a hosted run proves them. A first run on 2026-12-26 (51919478965, `main` 49f0f4669) is void: the control server had an old build. No workflow rolls that server out yet (section 1); one is being built (D1371), and then the runs start again (the coordinating session's message).
 3. The clock offset (3.2). The local work is done (11.6); the hosted reading is not.
 4. The hosted fault step (4.3): built (#1360), not run hosted. The four runs with a stopped server wait for the go-ahead like the other 12, and for the repairs D1326, D1352, D1353, D1354 and D1359 to be live, all on `main` since 2026-12-26. With them the repeat of the local fault runs passed on 2026-12-26, 16 of 16 (`alm-first-rung-readiness.md`, section 4).
 5. The recorders: on `main` with #1342 (section 6), not yet run hosted. Those of the API replicas' memory and the store's row counts are
