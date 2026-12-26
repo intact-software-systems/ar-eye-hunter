@@ -16344,6 +16344,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Added the same day: "Algorithmic complexity matter also when it is tight, simple algorithms are easier to reason about and maintain." So the simpler way wins
   when the measured difference is within chance.
 - Added the same day: "Also, we should be on the lookout for adjustments in both existing ALM algorithms and the new designs we are testing. Always. We are researching. We can start step 1."
+- The marks, asked one by one on the same day before any run: extra traffic for faster delivery, "Up to a quarter more"; too late on a good network, "After 3 seconds";
+  must a winner be better at every room size, "Better somewhere is fine"; the poor network, "Not worse is enough". The plan states them in full.
 - What follows: the recommendation is withdrawn. A search over several ways, with today's as the baseline, is in
   `plans/active/alm-edge-reliable-rtc.md`. Its step 1, a test bench for large rooms, is approved; nothing is approved to ship.
 - Database writes outside AppInbox: none.

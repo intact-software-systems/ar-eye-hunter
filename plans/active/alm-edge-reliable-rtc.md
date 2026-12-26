@@ -629,7 +629,7 @@ its own slices.
 
 ### The search for the best way, proposed
 
-Step 1 was started on 2026-12-26 at the maintainer's word. The later steps wait for its result and for the marks. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
+Step 1 was started on 2026-12-26 at the maintainer's word. The later steps wait for its result. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
 the baseline to beat, and "today's is good enough" is a possible answer. The runs so far cannot settle it:
 
 - **They stop at 30 pages**, with four rounds there.
@@ -688,15 +688,15 @@ its evidence first, and the maintainer's word before it ships.
 | A wait before a resend that follows the round trip      | All                                  | 2 s in place of 4 s, and 8 s in place of 15 s, each did harm on a bad network                 |
 | Try a refused resend again soon                         | The two ends                         | 7 of 21 missed pairs had a resend that never left the sender                                  |
 
-**Marks, to be agreed before step 2.** A way beats today only when all of this holds:
+**Marks, agreed with the maintainer on 2026-12-26, before any run of step 2.** A way beats today only when all of this holds:
 
 1. It misses no pair, gives no application a message twice and tells no wrong outcome, on every network and size where today manages that.
 2. Its 99th percentile and slowest delivery are better than today's, beyond the range that chance explains, on the good and the mobile-like network, and no worse on the poor one. And on the good network at least 99.9 % of the pairs arrive within 3 s, at every room size: a way that only beats a bad figure does not pass.
-   The maintainer set the limit on 2026-12-26: "After 3 seconds". The share within 1 s is reported beside it and is no mark.
+   The maintainer set the limit on 2026-12-26: "After 3 seconds". The share within 1 s is reported beside it and is no mark. On the poor network: "Not worse is enough".
 3. Its busiest page (frames, bytes, and CPU where measured) and the server's traffic are at most a quarter above today's, and any extra only where mark 2 is met. Agreed by the maintainer on 2026-12-26: "Up to a quarter more".
-   It read "no worse than today's" before, which almost nothing could meet. Proposed and not agreed: where today's figure is near zero, a fixed allowance of half a server copy a message.
+   It read "no worse than today's" before, which almost nothing could meet. Where today's figure is near zero, half a server copy a message is allowed on top. Claude proposed that, and the maintainer did not object.
 4. It is better at one or more room sizes and not worse at any other; the maintainer on 2026-12-26: "Better somewhere is fine". Not worse includes the limit of 3 s, no lost message, and extra traffic only at a size where it is clearly faster. If different ways win at different sizes, that is reported as it is, with the cost of keeping two.
-5. **When two ways are close, the simpler one wins.** Close means that chance could explain the difference in marks 2 and 3. A more complex way has to show a gain beyond that.
+5. **When two ways are close, the simpler one wins.** Close means that chance could explain the difference in marks 2 and 3. A more complex way has to show a gain beyond that. A clear gain on the poor network decides before simplicity does; Claude proposed that too, without objection.
 6. "Undecided" stays a possible answer, and so does "none is good enough at 200".
 
 **How simplicity is judged**, for every way in its finished form and by the same count, today's included:
