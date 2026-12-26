@@ -19,10 +19,8 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type {
-    ALOutboundCongestionDiagnostic,
-    ALOutboundRuntimeDiagnosticsEvent
-} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundCongestionDiagnostic } from '@shared/alm/outbound/congestion/al-outbound-congestion-diagnostic.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {

@@ -2367,7 +2367,7 @@ message is planned with at the deadline has a send row of that attempt still pen
 read stops at the first copy that has none. A held attempt charges nothing and waits a whole timeout more, committing
 only the next window, so a carrier that takes nothing does not spend a send's retries. Copies planned while no RTC channel was open are not
 those the message is planned with later, so the receipt compares them with the plan of such a dispatch
-(`planWaitingMessage`, [`readALOutboundWaitingAttempt`](./attempt-deadline/read-al-outbound-waiting-attempt.ts)): it
+(`planWaitingMessage`, [`readALOutboundReceiptDeadline`](./attempt-deadline/read-al-outbound-receipt-deadline.ts)): it
 waits while all of them are queued, and its first window starts when the first of them leaves. All of them are the copies
 that dispatch stored, a replaced layout's children among them, also once that layout's time is over; the plan only tells
 whether each child it names has its copy there. If one has none, as over a new layout, the deadline charges. The first-hop wait reads the

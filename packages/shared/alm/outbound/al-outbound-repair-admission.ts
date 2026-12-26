@@ -20,12 +20,7 @@ import type {
     ALOutboundSettlementEmitter,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
-import {
-    computeALOutboundAttemptDeadline,
-    type ALOutboundAttemptDeadline
-} from './attempt-deadline/compute-al-outbound-attempt-deadline.ts';
-import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbound-send-attempt-held.ts';
-import { readALOutboundWaitingAttempt } from './attempt-deadline/read-al-outbound-waiting-attempt.ts';
+import { readALOutboundReceiptDeadline } from './attempt-deadline/read-al-outbound-receipt-deadline.ts';
 import { toALOutboundAckTimeoutRepairHintEffectId } from './attempt-identity/al-outbound-attempt-identity.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts';
@@ -303,7 +298,13 @@ export class ALOutboundRepairAdmission<TPrepared> {
             await this.commitRefusedReceipt(msg, read, refusal);
             return;
         }
-        const deadline = await this.readAttemptDeadline(msg, read, pending);
+        const deadline = await readALOutboundReceiptDeadline(this.admissionStore, {
+            msg,
+            read,
+            pending,
+            nowMs: this.readNowMs(),
+            planWaitingMessage: this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage
+        });
         if (deadline.kind === 'exhausted') {
             await this.commitReceiptExhausted(msg, read, pending);
             return;
@@ -312,41 +313,6 @@ export class ALOutboundRepairAdmission<TPrepared> {
             read,
             retriedPeerIds: deadline.kind === 'retry' ? this.toRetriedPeerIds(msg, read, pending) : undefined
         });
-    }
-
-    /**
-     * What the receipt's deadline does. One that has charged nothing waits while every copy of the dispatch that opened
-     * it is still queued: the copies the message is planned with now, or those of a dispatch that waited for its
-     * carrier. Copies that waited so start the receipt's first window when the first of them leaves.
-     */
-    private async readAttemptDeadline(
-        msg: ALMessage,
-        read: ALOutboundRepairReadDto<TPrepared>,
-        pending: ALOutboundPendingAckSnapshot
-    ): Promise<ALOutboundAttemptDeadline> {
-        const nowMs = this.readNowMs();
-        const toDeadline = (held: boolean) => computeALOutboundAttemptDeadline({ budget: pending, held, nowMs });
-        if (pending.attempts !== 0 || pending.firstAttempt === null || read.plan === undefined) {
-            return toDeadline(false);
-        }
-        const attempt = { ...pending.firstAttempt, msgId: pending.msgId };
-        const { preparedMessages } = read.plan;
-        if (await readALOutboundSendAttemptHeld(this.admissionStore, { ...attempt, preparedMessages })) {
-            return toDeadline(true);
-        }
-        const plan = this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage?.(msg);
-        const waiting = plan === undefined ? undefined : await readALOutboundWaitingAttempt(this.admissionStore, {
-            attempt,
-            sendEffectIds: read.storedMessage?.sendEffectIds ?? [],
-            preparedMessages: plan.preparedMessages
-        });
-        const firstDeadlineAtMs = waiting?.kind === 'left' ? waiting.firstLeftAtMs + pending.timeoutMs : nowMs;
-        return waiting?.kind !== 'held' && firstDeadlineAtMs > nowMs
-            ? {
-                kind: 'wait',
-                next: { attempts: 0, deadlineAtMs: Math.min(firstDeadlineAtMs, nowMs + pending.timeoutMs) }
-            }
-            : toDeadline(waiting?.kind === 'held');
     }
 
     /** Commits the receipt's next window, `receipt.pending` as the window writes it. */

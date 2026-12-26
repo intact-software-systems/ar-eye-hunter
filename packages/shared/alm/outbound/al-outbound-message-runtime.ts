@@ -3,7 +3,6 @@ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-code
 import { decodeALControlMessage, type ALNackPayload, type ALReceiptPayload } from '../../al-contracts/al-control.ts';
 import {
     type ALAckAlgo,
-    type ALCongestionCause,
     type ALReceiptMode,
     type ALRepairAlgo,
     type ALStoreDurability,
@@ -49,6 +48,7 @@ import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/se
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
+import type { ALOutboundCongestionDiagnostic } from './congestion/al-outbound-congestion-diagnostic.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
 import type { ALOutboundLateChildLeftOutDiagnostic } from './congestion/write-al-outbound-late-child-left-out-diagnostics.ts';
 import type {
@@ -309,21 +309,6 @@ export interface ALVolatileOutboundRuntimeStores<TPrepared> extends ALOutboundRu
 export interface ALCheckpointOutboundRuntimeStores<TPrepared> extends ALOutboundRuntimeStores<TPrepared> {
     evictExpired(): void;
     readonly checkpoint: ALCheckpointPort;
-}
-
-/**
- * One congestion decision: `drop` at the admission of this session's own send, `defer` at a submission its
- * channel or socket could not take, of any message the page holds there, relay forwards and controls included, and
- * `hand-over` by a fallback strategy that moved a congested leg of its own send to the other carrier.
- */
-export interface ALOutboundCongestionDiagnostic extends ALMessageTrace {
-    readonly kind: 'congestion';
-    readonly carrier: ALDeliveryCarrier;
-    readonly cause: ALCongestionCause;
-    readonly action: 'drop' | 'defer' | 'hand-over';
-    readonly priority: number;
-    readonly msgId: string;
-    readonly atMs: number;
 }
 
 /**

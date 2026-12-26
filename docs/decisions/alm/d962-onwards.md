@@ -15578,7 +15578,7 @@ Card G, a dead tab's message, asked on its own after the six:
   had the sender as parent; 13 updates fell into their opening and 3 missed the neighbour, in 3 runs.
 - Database writes outside AppInbox: none.
 - Code: `rtc-origin-dispatch-planner.ts`, `rtc-late-child-copies.ts`, `rtc-child-copy-order.ts`,
-  `rtc-own-late-children.ts`, `rtc-repair-planner.ts`; `al-outbound-repair-admission.ts` and
+  `rtc-own-late-children.ts`, `rtc-repair-planner.ts`; `read-al-outbound-receipt-deadline.ts` and
   `read-al-outbound-waiting-attempt.ts` for the receipt that has not begun.
 - Tests: `rtc-origin-no-open-neighbour.test.ts`, `rtc-origin-late-neighbour-delivery.test.ts`,
   `rtc-origin-late-neighbour-next-page.test.ts`, `rtc-late-neighbour-device-clock.test.ts`,
