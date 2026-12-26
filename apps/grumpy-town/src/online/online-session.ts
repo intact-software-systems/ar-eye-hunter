@@ -341,7 +341,7 @@ export class OnlineSession {
     /** An earlier failure would stand before the reason the session ended. An operation that ended it tells that itself. */
     private tellSessionEnd(ended: AuthSession | undefined, state: RallarAuthState): void {
         this.error = this.busy ? '' : toSessionEndNotice(ended, state) ?? '';
-        this.recovery.connection.settle();
+        this.recovery.connection.endSession();
     }
 
     private stopAccountViews(): void {

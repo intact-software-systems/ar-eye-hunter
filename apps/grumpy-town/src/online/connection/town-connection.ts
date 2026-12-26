@@ -109,6 +109,11 @@ export class TownConnection {
         }
     }
 
+    /** The session has ended; whoever signs in next reads nothing about its connection. */
+    endSession(): void {
+        this.change({ kind: 'steady' });
+    }
+
     /** What the player already reads goes on; a player who only looked at another tab is told nothing. */
     private startReturn(): void {
         this.isLongReturn = this.getState().kind !== 'steady';

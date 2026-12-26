@@ -172,9 +172,11 @@ describe('a server that no longer accepts the session of an online page', () => 
         expect(online.getState().connection.kind, 'at the next sign-in').toBe('steady');
     });
 
-    it('leaves no word about the way back when the session ends during it', async () => {
+    it.each(['signs out', 'signs out in another tab'])('leaves no word about the way back when the player %s during it', async (end) => {
         const lifecycle = vi.spyOn(rallar.ws, 'onLifecycle');
         const online = openOnlinePage();
+        const shown: string[] = [];
+        online.onChange(() => shown.push(online.getState().connection.kind));
         vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });
         await online.start();
         vi.spyOn(rallar, 'start').mockRejectedValue(new TypeError('Failed to fetch'));
@@ -186,9 +188,24 @@ describe('a server that no longer accepts the session of an online page', () => 
             listener({ kind: 'disconnected', atEpochMs: 100, reason: 'reconnect-exhausted', status: rallar.ws.status() });
         }
         await vi.advanceTimersByTimeAsync(7_000);
-        expect(online.getState().connection.kind).toBe('returning');
-        await rallar.auth.endLocalSession();
-        expect(online.getState().connection.kind).toBe('steady');
+        expect(shown.at(-1)).toBe('returning');
+
+        const signedIn = rallar.session();
+        if (end === 'signs out') {
+            await rallar.auth.endLocalSession();
+        }
+        else {
+            // The page hears of it before its own connection ends.
+            localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+            window.dispatchEvent(new StorageEvent('storage', { key: AUTH_SESSION_STORAGE_KEY, newValue: null, storageArea: localStorage }));
+            expect(online.getState().username).toBeUndefined();
+            for (const [listener] of lifecycle.mock.calls) {
+                listener({ kind: 'disconnected', atEpochMs: 200, reason: 'rallar-disconnect', status: rallar.ws.status() });
+            }
+        }
+        expect(shown.at(-1)).toBe('steady');
+        vi.spyOn(rallar, 'session').mockReturnValue(signedIn);
+        expect(online.getState().connection.kind, 'at the next sign-in').toBe('steady');
     });
 
     it.each(
