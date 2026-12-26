@@ -1087,6 +1087,11 @@ export class WebRtcOverlayMulticastManager {
         if (this.faultPort.decideBackpressure('rtc', msg)) {
             return true;
         }
+        const trialDoomed = plan.transportMessages.map((copy) => {
+            const id = copy.forwarding?.nextHopPeerIds?.[0]; const channel = id === undefined ? undefined : this.connectionService.readPeer(id)?.channel;
+            const trial = (channel as any)?.readTrial?.(); return trial && (globalThis as any).__trial?.('admit', id, trial, msg.payload.typeId);
+        }).some(Boolean);
+        if (trialDoomed) return true;
         return computeRtcBackpressure(
             plan.transportMessages.flatMap((copy) => {
                 const peerId = copy.forwarding?.nextHopPeerIds?.[0];

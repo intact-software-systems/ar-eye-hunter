@@ -90,6 +90,10 @@ export class RtcOutboundSubmission {
             return this.deferBackpressuredSend(msg, peerId);
         }
 
+        const trial = (peer.channel as any).readTrial?.();
+        if (trial && (globalThis as any).__trial?.('hop', peerId, trial, msg.payload.typeId)) {
+            return { status: 'expired', submissionAttempted: false } as any;
+        }
         return this.submitPreparedMessage(
             { peerId, channel: peer.channel, flowControl: health.flowControl },
             msg,
