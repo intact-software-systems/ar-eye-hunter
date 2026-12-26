@@ -17142,11 +17142,23 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-26
 - Status: In force
 - Other entries: D1356 (slice 3 waits for a decision), D1347 to D1349 (the method), D1380 (the same wish for fair comparisons, for reliable delivery)
-- Question, as the orchestrator put it to the maintainer after the pilots of slice 2: whether to build the switch that moves
-  what has a fallback to the server while a peer link is full, and holds it there. Its wording and options are not in this record.
-- Decision: "We can build the switch and gather evidence and then have a fair comparison."
+- Question, as the orchestrator put it on 2026-12-26, word for word: "Should I start slice 3 with A, building the switch to
+  the server while a player's upload is full?"
+- Options, word for word:
+  - "**A (recommended): build this switch.** Test first, and it only becomes the default if a before/after comparison shows a
+    clear gain and no harm on a good network."
+  - "**B: always use the server for these messages.** On a slow upload this did best, with 100% on time. But every room then uses
+    server traffic all the time (about 13 kB/s out for three players), and the game gets slower when the server is far away."
+    The 13 kB/s was an earlier figure; the reviewed one is 11.
+  - "**C: leave it as it is.** On a slow upload, only 17–52% of positions arrive within a second."
+- Decision: ""When a player's upload is full" When can this happen? We can build the switch and gather evidence and then have
+  a fair comparison."
+- It is a trial until the maintainer has also decided about its time: ruling 4 of the plan (2026-12-01) puts adaptive
+  behaviour after ALM 1.0, with only measurement before it. The orchestrator brings that up with the comparison.
 - What follows: it is built and compared by the rules of [the comparison](../../../plans/active/alm-server-path-hold.md),
   which were committed before any code or run. It does not merge as a default before the maintainer has seen the comparison.
-- Code and tests: none yet.
+- Code and tests: `packages/shared-web/browser/messages/browser-server-path-hold.ts`,
+  `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`,
+  `packages/tests/shared-web/messages/browser-server-path-hold.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answer, 2026-12-26, as the orchestrator relayed it word for word.
