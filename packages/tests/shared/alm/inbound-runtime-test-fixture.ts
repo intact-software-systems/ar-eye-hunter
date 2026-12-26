@@ -61,9 +61,9 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
+import { settlePendingWebCrypto } from '../pending-web-crypto.ts';
 import {
     SLOW_SIGN_MS,
-    toPublicationCryptoSigningWith,
     toSlowlySigningPublicationCrypto,
     type AvailablePublicationCrypto
 } from '../signature/publication-crypto-fixtures.ts';
@@ -220,8 +220,6 @@ export interface InboundTestRuntime {
     readonly sequence: readonly InboundTestEffectCall[];
     /** The control messages of each control-send call, so the sends one call carried stay together. */
     readonly controlSends: readonly (readonly ALMessage[])[];
-    /** The receipt signatures the runtime started, which settle on no turn of the event loop. */
-    readonly receiptSignatures: InboundTestReceiptSignatures;
 }
 
 export interface CreateInboundTestRuntimeInput {
@@ -293,7 +291,6 @@ export interface CreateInboundTestRuntimeInput {
 /** The runtime never owns its engine here: a test drives every round it runs beyond a commit's own. */
 export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): InboundTestRuntime {
     const queueEngine = new InboxOutboxEngine();
-    const receiptSignatures = new InboundTestReceiptSignatures();
     const diagnostics: ALInboundRuntimeDiagnosticsEvent[] = [];
     const delivered: string[] = [];
     const deliveredMessages: ALMessage[] = [];
@@ -354,7 +351,7 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip ?? (() => {}),
         appHandOvers,
-        receiptProofs: receiptSignatures.toObservedReceiptProofs(input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS),
+        receiptProofs: input.receiptProofs ?? CARRIER_AUTHENTICATED_RECEIPT_PROOFS,
         diagnostics: input.observesDiagnostics === false ? undefined : Object.assign((event: ALInboundRuntimeDiagnosticsEvent) => {
             diagnostics.push(event);
         }, {
@@ -375,62 +372,9 @@ export function createInboundTestRuntime(input: CreateInboundTestRuntimeInput): 
         delivered,
         deliveredMessages,
         sequence,
-        controlSends,
-        receiptSignatures
+        controlSends
     };
 }
-
-/**
- * Holds each signature it observes until it settles: every receipt proof a runtime's signer started, and, through
- * `toObservedPublicationCrypto`, every WebCrypto signature of a page's key, receipt and publication proofs alike.
- * WebCrypto signs outside the event loop, so a signature may outlast any number of the store's turns: on a loaded
- * machine, a run that counted turns alone ended before the control it signed was written.
- */
-export class InboundTestReceiptSignatures {
-    /** Each pending signature's settlement, whichever way it settles. */
-    private readonly pending = new Set<Promise<void>>();
-
-    toObservedReceiptProofs(receiptProofs: ALInboundReceiptProofs): ALInboundReceiptProofs {
-        if (receiptProofs.kind !== 'signed') {
-            return receiptProofs;
-        }
-        const { signer } = receiptProofs;
-        return { kind: 'signed', signer: { signReceiptProof: (control) => this.hold(signer.signReceiptProof(control)) } };
-    }
-
-    /**
-     * `crypto` whose every WebCrypto signature this holds, whatever it signs: an RTC session signs its receipts, and its
-     * own publications, with its page key.
-     */
-    toObservedPublicationCrypto(crypto: AvailablePublicationCrypto): AvailablePublicationCrypto {
-        return toPublicationCryptoSigningWith(crypto, (algorithm, key, data) => this.hold(crypto.subtle.sign(algorithm, key, data)));
-    }
-
-    /** Waits for every signature started so far, with no bound; false when none was pending. */
-    async settle(): Promise<boolean> {
-        if (this.pending.size === 0) {
-            return false;
-        }
-        await Promise.all([...this.pending]);
-        return true;
-    }
-
-    private hold<T>(signature: Promise<T>): Promise<T> {
-        const settled = signature.then(() => {}, () => {});
-        this.pending.add(settled);
-        void settled.then(() => this.pending.delete(settled));
-        return signature;
-    }
-}
-
-/**
- * A clock step `advanceSettlingReceiptSignatures` waits for signatures after: far shorter than any wait a receipt or a
- * gap arms, so a signature started inside a long advance arms its timers before they are passed.
- */
-export const RECEIPT_SIGNATURE_STEP_MS = 250;
-
-/** The most settlements one step waits for before the signatures it started count as never ending. */
-const SETTLE_MAX_ROUNDS = 100;
 
 /** Receipt proofs signed with `crypto`'s key, each signature settling `SLOW_SIGN_MS` of real time late. */
 export function toSlowlySignedReceiptProofs(crypto: AvailablePublicationCrypto): ALInboundReceiptProofs {
@@ -438,65 +382,29 @@ export function toSlowlySignedReceiptProofs(crypto: AvailablePublicationCrypto):
 }
 
 /**
- * Moves the fake clock on by `milliseconds` in steps of at most `stepMs`, and after each step waits for every signature
- * `signatures` holds, running the timers each settlement left due. WebCrypto signs on no turn of the event loop: one long
- * advance passes the times a control signed late would have armed, before it is written. An advance of 0 is one step:
- * it runs the timers due now and waits for the signatures they start.
- */
-export async function advanceSettlingReceiptSignatures(
-    signatures: InboundTestReceiptSignatures,
-    milliseconds: number,
-    stepMs: number
-): Promise<void> {
-    if (milliseconds < 0) {
-        throw new Error(`An advance cannot go back: milliseconds ${milliseconds}`);
-    }
-    if (stepMs <= 0) {
-        throw new Error(`An advance needs a positive step: stepMs ${stepMs}`);
-    }
-    let advanced = 0;
-    do {
-        const step = Math.min(stepMs, milliseconds - advanced);
-        await vi.advanceTimersByTimeAsync(step);
-        await settleReceiptSignaturesAndDueTimers(signatures);
-        advanced += step;
-    }
-    while (advanced < milliseconds);
-}
-
-async function settleReceiptSignaturesAndDueTimers(signatures: InboundTestReceiptSignatures): Promise<void> {
-    for (let round = 0; await signatures.settle(); round += 1) {
-        if (round === SETTLE_MAX_ROUNDS) {
-            throw new Error(`The receipt signatures were still pending after ${SETTLE_MAX_ROUNDS} settlements at ${new Date().toISOString()}`);
-        }
-        await vi.advanceTimersByTimeAsync(0);
-    }
-}
-
-/**
  * Runs the runtime's engine rounds until, two rounds in a row, the engine claimed nothing or its work queue held no row
  * due now, and its store no session record due a look but as the round before left it: what the engine's own wakes
  * would leave once the lane advertises nothing it can claim. A row due now that the engine does not claim does not keep
- * the run going; a receipt signature the round left pending does, once it settled, since the control it signs is
- * written after it. A batch a commit woke, such as the one a look's release rows wake, is not awaited by the run that
+ * the run going; a WebCrypto operation the round left pending does, once it settled, since what awaited it,
+ * such as the control a signature is for, is written after it. A batch a commit woke, such as the one a look's release rows wake, is not awaited by the run that
  * woke it, so each round gives the store its turns before it reads. A session's look is no row: a record due a look
  * that a round left as it was is blocked, and waits for its own next time.
  */
 export async function runInboundWorkDueNow(
-    fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver' | 'receiptSignatures'>
+    fixture: Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver'>
 ): Promise<void> {
     let settledRounds = 0;
     let dueLooks: string | undefined;
     for (let round = 0; round < 100 && settledRounds < 2; round += 1) {
         const claimed = await fixture.queueEngine.runOnce();
         await yieldToStorage();
-        const signed = await fixture.receiptSignatures.settle();
+        const settledCrypto = await settlePendingWebCrypto();
         const dueAtMs = await readInboundTestWorkDueAtMs(fixture.stores.workQueue);
         const looks = fixture.orderingObserver === 'addressed'
             ? await readInboundTestDueLooks(fixture.stores.admissionStore, [fixture.carrier])
             : undefined;
         const waiting = !claimed || dueAtMs === undefined || dueAtMs > Date.now();
-        const quiet = !signed && waiting && (looks === undefined || looks === dueLooks);
+        const quiet = !settledCrypto && waiting && (looks === undefined || looks === dueLooks);
         dueLooks = looks;
         settledRounds = quiet ? settledRounds + 1 : 0;
     }

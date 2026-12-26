@@ -59,11 +59,8 @@ import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-w
 
 import { AL_GAP_NACK_RELAY_HOP_LIMIT } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { AL_SESSION_NO_APP_HAND_OVERS } from '@shared/alm/inbound/session-conversation/al-session-app-hand-overs.ts';
-import { advanceUntil } from '../../shared/advance-until.ts';
+import { advanceSettlingWebCrypto, advanceUntil } from '../../shared/advance-until.ts';
 import {
-    advanceSettlingReceiptSignatures,
-    InboundTestReceiptSignatures,
-    RECEIPT_SIGNATURE_STEP_MS,
     toSlowlySignedReceiptProofs
 } from '../../shared/alm/inbound-runtime-test-fixture.ts';
 import {
@@ -166,20 +163,13 @@ class ReceiptLoopClock {
     private advance: Promise<void> | undefined;
     private closed = false;
 
-    /** The receivers' receipt signatures, held so an advance waits for what each one signs. */
-    private readonly receiptSignatures: InboundTestReceiptSignatures;
-
-    constructor(receiptSignatures: InboundTestReceiptSignatures) {
-        this.receiptSignatures = receiptSignatures;
-    }
-
     /**
-     * Moves the clock on by `milliseconds` in bounded steps, and after each waits for every receipt signature the receivers
-     * started: the control it signs, with the release a buffered message's answer commits, is written after it.
+     * Moves the clock on by `milliseconds` in bounded steps, and after each waits for every WebCrypto operation then pending:
+     * the control a receiver's signature is for, with the release a buffered message's answer commits, is written after it.
      */
     async advanceBy(milliseconds: number): Promise<void> {
         await this.advanceWith(async () => {
-            await advanceSettlingReceiptSignatures(this.receiptSignatures, milliseconds, RECEIPT_SIGNATURE_STEP_MS);
+            await advanceSettlingWebCrypto(milliseconds);
         });
     }
 
@@ -526,9 +516,7 @@ async function createReceiptLoop(
     receiptProofs: ALInboundReceiptProofs = RECEIVER_RECEIPT_PROOFS
 ): Promise<ReceiptLoop> {
     vi.useFakeTimers();
-    const receiptSignatures = new InboundTestReceiptSignatures();
-    const observedReceiptProofs = receiptSignatures.toObservedReceiptProofs(receiptProofs);
-    const clock = new ReceiptLoopClock(receiptSignatures);
+    const clock = new ReceiptLoopClock();
     registerReceiptLoopCleanup([() => clock.close()]);
     vi.stubGlobal('WebSocket', SimulatedWebSocket);
     vi.spyOn(Temporal.Now, 'instant').mockImplementation(() => Temporal.Instant.fromEpochMilliseconds(Date.now()));
@@ -554,14 +542,14 @@ async function createReceiptLoop(
         peerId: 'b',
         snapshot,
         gapDraw,
-        receiptProofs: observedReceiptProofs,
+        receiptProofs,
         readSubmissionIneligibility: () => undefined
     });
     const c = await createReceiptLoopReceiver({
         peerId: 'c',
         snapshot,
         gapDraw,
-        receiptProofs: observedReceiptProofs,
+        receiptProofs,
         readSubmissionIneligibility: (message) => {
             if (!submission.holdFinalAck || message.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
                 return undefined;

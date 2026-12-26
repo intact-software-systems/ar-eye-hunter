@@ -9,8 +9,7 @@ import type { OverlayInfo } from '@shared/api/api-config.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
 import { importEcdsaP256PublicKey } from '@shared/signature/ecdsa-p256-signature.ts';
 
-import { drainUntil } from '../advance-until.ts';
-import { InboundTestReceiptSignatures } from '../alm/inbound-runtime-test-fixture.ts';
+import { drainUntil, runEventLoopTurn } from '../advance-until.ts';
 import { SLOW_SIGN_MS, toSlowlySigningPublicationCrypto, type AvailablePublicationCrypto } from '../signature/publication-crypto-fixtures.ts';
 import type { SessionNextHops } from './rtc-layout-mesh-fixture.ts';
 import {
@@ -47,11 +46,6 @@ export interface GapChain {
     /** The relay session's inbound rows. */
     readonly relayRows: ALAdmissionMemoryState;
     readonly frames: readonly ALMessage[];
-    /**
-     * Every WebCrypto signature the relays' and the leaf's page keys started, receipt or publication proof, which a drain
-     * waits for before it calls the chain quiet.
-     */
-    readonly receiptSignatures: InboundTestReceiptSignatures;
 }
 
 /** Every track of the chain is `at-least-once`, so the origin repairs it whatever receipt it asks for. */
@@ -146,11 +140,10 @@ export async function createGapChain(input: GapChainInput): Promise<GapChain> {
             input.originLayout
         );
     const pair = createObservedVolatileInboundPair(RELAY_NAMESPACE);
-    const receiptSignatures = new InboundTestReceiptSignatures();
     const createHop = (hop: ChainHopInput & { readonly publicationCrypto?: AvailablePublicationCrypto; }) =>
         createChainHop(chain, {
             ...hop,
-            publicationCrypto: receiptSignatures.toObservedPublicationCrypto(hop.publicationCrypto ?? chain.keys[hop.selfPeerId]!)
+            publicationCrypto: hop.publicationCrypto ?? chain.keys[hop.selfPeerId]!
         });
     const relay = createHop({
         selfPeerId: 'r',
@@ -197,7 +190,7 @@ export async function createGapChain(input: GapChainInput): Promise<GapChain> {
     thirdRelay?.acceptSnapshot(snapshot);
     fourthRelay?.acceptSnapshot(snapshot);
     leaf.acceptSnapshot(snapshot);
-    return { chain, relay, secondRelay, thirdRelay, fourthRelay, leaf, relayRows: pair.state, frames, receiptSignatures };
+    return { chain, relay, secondRelay, thirdRelay, fourthRelay, leaf, relayRows: pair.state, frames };
 }
 
 async function toLeafCrypto(crypto: AvailablePublicationCrypto, signing: GapChainInput['leafSigning']): Promise<AvailablePublicationCrypto> {
@@ -306,10 +299,9 @@ export async function drainChainUntilQuiet(gap: GapChain): Promise<void> {
         if (turn === QUIET_MAX_TURNS) {
             throw new Error(`The chain was still busy after ${QUIET_MAX_TURNS} turns at ${new Date().toISOString()}`);
         }
-        await drainUntil(() => false, 1);
-        const signed = await gap.receiptSignatures.settle();
+        const settledCrypto = await runEventLoopTurn();
         const next = readChainActivity(gap);
-        quietTurns = !signed && next === activity ? quietTurns + 1 : 0;
+        quietTurns = !settledCrypto && next === activity ? quietTurns + 1 : 0;
         activity = next;
     }
 }

@@ -9,7 +9,7 @@ import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology
 import { findGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 import { findAcceptedOverlayById } from '@shared/repository/overlays-repository.ts';
 
-import { advanceUntil } from '../../shared/advance-until.ts';
+import { advanceSettlingWebCrypto, advanceUntil } from '../../shared/advance-until.ts';
 import {
     createOriginLatestWinsFrame,
     createOriginOverlay,
@@ -322,6 +322,6 @@ export async function exchangeWithRelay({ page, relay, carried }: RelayExchange,
             carried.toRelay += 1;
             await relay.receive(control, 'y');
         }
-        await vi.advanceTimersByTimeAsync(STEP_MS);
+        await advanceSettlingWebCrypto(STEP_MS);
     }
 }
