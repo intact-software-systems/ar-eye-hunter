@@ -99,3 +99,21 @@ was expiry. The measures, the smallest gain, the harms and what ends the trial a
 - Sessions run one at a time.
 - A session counts only if 99% of the gaps between a page's sends are at most 1.2 times the interval; otherwise it is run again.
 - The larger room has eight players and not ten, with five values a second each, since this machine cannot carry ten pages.
+
+### S is run, and exactly what it does
+
+Written on 2026-12-26, after the 45 sessions of T, M and L and before any session of S that counts. L was clearly worse than T by
+more than a harm in one place: after a stall of 1.5 s over `ws`, 8.0 ±6.6 points of share in the 3 s that follow (M against L: 5.7 ±4.8;
+with the fallback 6.2 ±4.7). So the rule above calls for S, in every case, and S runs. It is known beforehand that T itself is only 8.0
+points better there, while the smallest gain is 10. The bar stays where it was.
+
+What the text of S left open, and how the trial settles it (`tools/live-lifetime/stretch-rule.ts`):
+
+- Ages are measured as the product judges a lifetime: from the sender's latest possible server time to the receiver's.
+- "The last second's values" are those whose lifetime ended in the last second before the report.
+- A report goes to the room over `ws`, whatever carries the values, lives 2 s, and tells each outcome twice. It is sent only
+  while S sends, so that no other lifetime pays for it.
+- A queue is told from a delay by the spread of the refused copies' ages. When a queue begins there are one or two refused
+  copies and no spread to see, so S does stretch at the start of one. This is a weakness of the rule as written; it is left in.
+
+The sessions of S hold L and S on the same pages, in alternating order; those with a stall hold T as well.
