@@ -61,6 +61,8 @@ export interface ClosedLinkPage {
 
 /** Drops every packet between two pages, whom nobody tells. */
 export interface SilentLinkCut {
+    start(): void | Promise<void>;
+    /** Also frees what a start that failed had cut already. */
     stop(): void | Promise<void>;
 }
 
@@ -71,8 +73,8 @@ export interface RunClosedLinkInput {
     readonly waitUntil: (atMs: number) => Promise<void>;
     readonly getPage: (sessionId: string) => ClosedLinkPage;
     readonly readLayout: () => Promise<EdgeTrialLayout>;
-    /** Prepares the cut while the link is still open, and answers what starts it. */
-    readonly prepareCut: (link: EdgeTrialPair) => Promise<() => Promise<SilentLinkCut>>;
+    /** While the link is still open. */
+    readonly prepareCut: (link: EdgeTrialPair) => Promise<SilentLinkCut>;
     /** The sessions that must stay in the room for the record to mean anything. */
     readonly keepPresent: (sessionIds: readonly string[]) => void;
 }
@@ -83,14 +85,11 @@ export async function runClosedLink(input: RunClosedLinkInput): Promise<ClosedLi
     await waitUntil(input.startedAtMs + plan.closeAfterMs - PROBE_LEAD_MS);
     const { effect, probePair } = await startProbeOverSettledLink(input);
     const [left, right] = effect.link;
-    const startCut = plan.fault === 'silent' ? await input.prepareCut({ from: left, to: right }) : undefined;
+    const cut = plan.fault === 'silent' ? await input.prepareCut({ from: left, to: right }) : undefined;
     await Promise.all([getPage(left).holdLink(right), getPage(right).holdLink(left)]);
     const closedAtMs = nowMs();
-    const cut = await startCut?.();
     try {
-        if (cut === undefined) {
-            await getPage(left).disconnectLink(right);
-        }
+        await (cut === undefined ? getPage(left).disconnectLink(right) : cut.start());
         await waitUntil(closedAtMs + plan.holdMs);
     }
     finally {

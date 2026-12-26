@@ -24,8 +24,8 @@ const ROOM_READY_TIMEOUT_MS = 120_000;
 const LINKS_OPEN_MS = 5_000;
 const CONDITION_MARGIN_MS = 60_000;
 const JOIN_WAVE = 5;
-/** A closing that ends with the sending may still have a last step to take. */
-const CLOSED_LINK_MARGIN_MS = 1_000;
+/** Joins and leaves can hold a closing up past the end of the sending; without them it goes on at once. */
+const CLOSED_LINK_MARGIN_MS = 60_000;
 const ROOM_ID = 'trial';
 
 export interface RoomBenchInput extends
@@ -136,7 +136,10 @@ export class SimulatedRoom {
         // Beside the churn, which moves the clock for both.
         const closing = this.closeLink(startedAtMs);
         await this.churnUntil(startedAtMs + durationMs);
-        const closedLink = await this.clock.runUntilSettled(closing, CLOSED_LINK_MARGIN_MS);
+        const closedLink = await this.clock.runUntilSettled(
+            closing,
+            CLOSED_LINK_MARGIN_MS + (this.input.closedLink?.holdMs ?? 0)
+        );
         this.present.forEach(({ simulated }) => simulated.page.stopSending());
         if (closedLink !== undefined) {
             this.getPage(closedLink.probePair.from).stopProbe();
@@ -222,8 +225,8 @@ export class SimulatedRoom {
             },
             getPage: (sessionId) => this.getPage(sessionId),
             readLayout: async () => this.present[0]!.simulated.page.readLayout(),
-            prepareCut: async ({ from, to }) => async () =>
-                this.network.cutPages(this.getPlayer(from).name, this.getPlayer(to).name),
+            prepareCut: async ({ from, to }) =>
+                this.network.createPageCut(this.getPlayer(from).name, this.getPlayer(to).name),
             keepPresent: (sessionIds) => {
                 this.keptSessionIds = sessionIds;
             }

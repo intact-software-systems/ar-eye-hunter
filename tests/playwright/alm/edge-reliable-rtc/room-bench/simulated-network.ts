@@ -111,11 +111,13 @@ export class SimulatedNetwork {
         this.streams.forEach((held) => held.resume());
     }
 
-    /** Every datagram between two pages is lost until the cut stops, those of a new connection too. */
-    cutPages(left: string, right: string): { readonly stop: () => void; } {
+    /** Between its start and its stop every datagram between two pages is lost, those of a new connection too. */
+    createPageCut(left: string, right: string): { readonly start: () => void; readonly stop: () => void; } {
         const ways = [`${left}>${right}`, `${right}>${left}`];
-        ways.forEach((way) => this.cutWays.add(way));
-        return { stop: () => ways.forEach((way) => this.cutWays.delete(way)) };
+        return {
+            start: () => ways.forEach((way) => this.cutWays.add(way)),
+            stop: () => ways.forEach((way) => this.cutWays.delete(way))
+        };
     }
 
     sendDatagram({ linkName, sizeBytes, arrive }: SimulatedDatagram): void {

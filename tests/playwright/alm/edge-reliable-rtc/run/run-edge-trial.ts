@@ -248,13 +248,8 @@ class EdgeTrialRoom {
             waitUntil: async (atMs) => await delay(atMs - Date.now()),
             getPage: (sessionId) => toClosedLinkPage(this.readPage(sessionId)),
             readLayout: async () => await evaluateTrialPage(this.present[0]!.page, 'readLayout'),
-            prepareCut: async ({ from, to }) => {
-                const cut = new UdpLinkCut(await evaluateTrialPage(this.readPage(from), 'readLinkPorts', to));
-                return async () => {
-                    await cut.start();
-                    return cut;
-                };
-            },
+            prepareCut: async ({ from, to }) =>
+                new UdpLinkCut(await evaluateTrialPage(this.readPage(from), 'readLinkPorts', to)),
             keepPresent: (sessionIds) => this.keptSessionIds = sessionIds
         });
     }
