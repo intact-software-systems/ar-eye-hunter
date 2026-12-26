@@ -8,7 +8,8 @@ This is a design with a trial in front of it. The trial is built and its [pilot]
 did the job alone and the cache added little on one machine without network delay or loss. The pass marks are set, and an unreceipted send to a small part of a mesh
 room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
 lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
-lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic. The maintainer's go or stop is next.
+lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic, on a good network. On a poor one the default is better
+([third check](#2-contract-and-cutover-design)). A comparison with a cheaper fix is running; the maintainer's go or stop follows it.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -240,6 +241,7 @@ Means of the three runs. "Busiest" is the one page with the highest figure.
   path and a request to a neighbour with one hop only, so the gain should grow with room and latency. Against that, a room's
   RTC channel resends lost packets itself on each hop, so packet loss arrives as delay, and the cache helps only with frames that were
   refused or lost with a link. None of this is measured. The cache stays in the plan until B and C are compared on a delayed, lossy network.
+- The check on impaired networks has since measured it: see [slice 2](#2-contract-and-cutover-design).
 - **In the pilot the cache paid little.** It saved 28 to 43 % of the resends, but at 7 and 15 pages the median repair stayed
   at 2 s, the sender's first resend. 43 to 72 % of its requests found nothing to lend.
 - **The trial's cache does not carry the sender's proof.** A lent frame is wrapped in the lender's own message, which
@@ -398,6 +400,7 @@ of a 30 % faster median repair at 15 pages.
   independent: an exact sign-flip test on A's rate minus B's, over all 7-page rounds.
 - Repair time is the 95th percentile of the pairs later than 500 ms, pooled over a setting's runs.
 - Load at 30 is the busiest page's upload and the busiest page's CPU share, each the mean over the runs.
+- Every upload rate in this plan is up to an eighth too high, in all arms alike: it counted the bytes of the drain but not its time. The judge is repaired, so it prints lower rates for the same runs.
 
 For B against A:
 
@@ -571,8 +574,23 @@ resend in today's path.
   does not: the watched pair lost 0 of 3,973 messages in five runs of the final code, where each run before lost all of the 50 s. False `failed` fell from 46 to 5 of 400. All 5 are of the one room with a dead end left, and of the one sender that the calculation names.
 - A link that dies in silence is noticed after 6.0 to 7.6 s, later than the ledger's last resend at 6 s. That resend has to move to about 8 s.
 
-A third check ([D1373](../../docs/decisions/alm/d962-onwards.md#d1373)) compares Rallar's default, B and C on a good, a mobile-like and
-a poor network, to find out whether the cache pays there and whether the other results hold with network delay.
+**Third check, done: on a bad network Rallar's default is better than the ends alone, and the cache does not change that** ([result](alm-edge-reliable-rtc-cache-network-check.md),
+[D1373](../../docs/decisions/alm/d962-onwards.md#d1373)).
+
+| Network, 7 pages | Missed, default / ends alone | 99th percentile | Slowest         |
+| ---------------- | ---------------------------: | --------------- | --------------- |
+| Good             |                        0 / 0 | 2.1 / 1.0 s     | 8.6 / 2.1 s     |
+| Mobile-like      |                        0 / 0 | 5.2 / 5.1 s     | 9.0 / 9.9 s     |
+| Poor             |              0 / 27 of 3,279 | 12.3 / 27.8 s   | 14.0 s / missed |
+
+- **So the faster delivery of the follow-up runs holds on a good network only.** The ends alone were worse than the default in all six rounds on the poor one. They still
+  send 13 to 26 % fewer RTC bytes.
+- **The default goes round a clogged link over the server, and the trial's ledger has no such way.** With a ledger that may use the server for the missing recipients, slice 2 item 3, this was not
+  measured. That item is therefore no refinement: without it the design must not replace the default. The trial's server path loses no packet, which favours the default.
+- **A fixed resend time does harm.** 2 s in place of 4 s gave 34 missed pairs in place of none on the mobile-like network, and 8 s in place of 15 s gave 136 against 23 on the poor one. The time has to follow the
+  measured round trip. That was not tried.
+- **The cache is not shown to pay in any of eight settings.** On the poor network it did not, by the criteria set beforehand. In deep rooms it repaired more the deeper the recipient, as expected, and the outcome was not better;
+  with 3 to 6 rounds a gain of a fifth or a quarter could hide. It is not built unless new evidence speaks for it.
 
 The rest only after a go. Settle, with the trial's figures and in this order, as the first can still end the plan:
 

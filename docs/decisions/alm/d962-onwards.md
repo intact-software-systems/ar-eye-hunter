@@ -15749,7 +15749,9 @@ Card G, a dead tab's message, asked on its own after the six:
 - Options: "Start the cache check"; "Not now".
 - Decision: "Start the cache check". Claude had called the cache "not needed". The maintainer asked for the evidence, and named what
   the pilot lacked: real latency, real loss, and the longer paths of larger groups. The claim was withdrawn.
-- What follows: whether the cache pays is open until this check is in, and the arm C returns to the comparison for it. No production code changes.
+- What follows: the arm C returns to the comparison for this check. No production code changes.
+- Result, 2026-12-26: the cache was not shown to pay in any of eight settings. On the poor network Rallar's default was better than edge-owned delivery
+  without the server as a second way. `plans/active/alm-edge-reliable-rtc-cache-network-check.md` has the figures.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
 
