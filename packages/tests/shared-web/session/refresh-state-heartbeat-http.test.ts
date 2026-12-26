@@ -62,6 +62,7 @@ describe('state heartbeat HTTP workflow', () => {
                 expiresAtEpochMs: 999
             },
             heartbeatAtEpochMs: 100,
+            isClientRenewalDue: true,
             publicationKey: null,
             generationId: 'generation-1',
             clientSnapshot: client,
@@ -83,6 +84,7 @@ describe('state heartbeat HTTP workflow', () => {
             [groupSnapshotWithActiveSession('group-1', 'accepted-group-generation'), groupSnapshot('group-2')],
             {
                 heartbeatAtEpochMs: 1_000,
+                isClientRenewalDue: true,
                 publicationKey: null,
                 generationId: 'generation-1',
                 wsConnectionGenerationId: undefined,
@@ -90,7 +92,7 @@ describe('state heartbeat HTTP workflow', () => {
             }
         );
 
-        expect(result.client.principal.principalId).toBe('principal-1');
+        expect(result.client?.principal.principalId).toBe('principal-1');
         expect(result.groups.map((group) => group.group.groupId)).toEqual(['group-1', 'group-2']);
         expect(result.heartbeatAtEpochMs).toBe(1_000);
         expect(result.expiresAtEpochMs).toBe(121_000);
@@ -118,6 +120,7 @@ describe('state heartbeat HTTP workflow', () => {
 
         const refreshed = await refreshStateHeartbeat(clientData, [groupSnapshot('group-2'), groupSnapshot('group-1')], {
             heartbeatAtEpochMs: 1_000,
+            isClientRenewalDue: true,
             publicationKey: null,
             generationId: 'generation-1',
             wsConnectionGenerationId: undefined,
@@ -142,6 +145,7 @@ describe('state heartbeat HTTP workflow', () => {
 
         await refreshStateHeartbeat(clientData, [groupSnapshot('group-1'), groupSnapshot('group-2')], {
             heartbeatAtEpochMs: Date.now(),
+            isClientRenewalDue: true,
             generationId: 'generation-1',
             wsConnectionGenerationId: undefined,
             clientSnapshot: undefined,
@@ -165,6 +169,7 @@ describe('state heartbeat HTTP workflow', () => {
 
         await expect(refreshStateHeartbeat(clientData, [groupSnapshot('group-1')], {
             heartbeatAtEpochMs: 1_000,
+            isClientRenewalDue: true,
             publicationKey: null,
             generationId: 'generation-1',
             wsConnectionGenerationId: 'ws-generation-open',
@@ -198,6 +203,7 @@ describe('state heartbeat HTTP workflow', () => {
 
         await refreshStateHeartbeat(clientData, [groupSnapshot('group-1')], {
             heartbeatAtEpochMs: Date.now(),
+            isClientRenewalDue: true,
             publicationKey: null,
             generationId: 'generation-1',
             wsConnectionGenerationId: undefined,
@@ -227,6 +233,7 @@ describe('state heartbeat HTTP workflow', () => {
 
         await expect(refreshStateHeartbeat(clientData, [groupSnapshot('group-1')], {
             heartbeatAtEpochMs: 1_000,
+            isClientRenewalDue: true,
             publicationKey: null,
             generationId: 'generation-1',
             wsConnectionGenerationId: undefined,
@@ -241,6 +248,7 @@ describe('state heartbeat HTTP workflow', () => {
 
         await refreshStateHeartbeat(clientData, [], {
             heartbeatAtEpochMs: Date.now(),
+            isClientRenewalDue: true,
             publicationKey: null,
             generationId: 'generation-1',
             wsConnectionGenerationId: undefined,
