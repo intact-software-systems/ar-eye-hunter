@@ -16680,7 +16680,7 @@ Card G, a dead tab's message, asked on its own after the six:
   | Match event                                   | 4,436 to 4,439   | 2,779 to 2,792   |
   | All that the director's page offers, a second | 116.8, 119.6 kB  | 82.9, 88.8 kB    |
 
-- Relic Hunters' motion message carried a record of about 2.2 kB in every frame, and carries none now.
+- Relic Hunters' motion message was 2,469 bytes on average in its continuity browser tests, and is 370 now.
 - Not claimed: that this alone lets more through on a full uplink. The runs behind #1396 showed no consistent gain.
 - Left as they are, because they stay in the page's memory: the bootstrap layout's `groupRef` and the room a peer
   connection group is made with. The server's graph diagnostic answers with the whole record as `groupRef`; that is
