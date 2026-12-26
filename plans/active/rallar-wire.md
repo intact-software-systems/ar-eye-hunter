@@ -439,8 +439,15 @@ slice's evidence select it.
 - **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
   differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived). A full answer
   every 20 s must remain, because it repairs what a page missed. It helps only products with a short lease.
-- **Survivors take over when they may.** After a lost host they read the room once a second and claim at the next read. Reading
-  when the claim falls due would resume play about 0.5 s sooner (Derived). Needs its own evidence.
+- **Survivors take over when they may: measured, waits for the maintainer.** It is a Grumpy Town change (RW5 leaves that app
+  outside), so it is no slice of this plan and would be its own pull request. The page reads the room when the claim falls
+  due instead of at its next one-second read; the claim and its write are unchanged.
+  - Measured, host cut to play resumed, mean of two build pairs ±2 standard errors: -0.44 ± 0.24 s at full speed,
+    -0.11 ± 0.58 s at 2 of 4 cores and -0.23 ± 0.77 s at 1.7 (neither shown).
+  - It does not make up for the heartbeat change's delay on slow machines: `main` to both changes is +0.59 ± 0.72 s at
+    2 cores and +0.63 ± 1.07 s at 1.7.
+  - One behaviour changes: a host silent for 11.5 to 12.5 s can keep its seat today by luck of the poll, and would lose it.
+  - Seen on the way, cause not sought: on plain `main` at 1.7 cores, play did not resume within 60 s in 2 of the 48 matches.
 - **The director's lease leaves group metadata (RW11).** The other half of the state sync: 25% of a moving guest's compressed
   WebSocket bytes, 1.4 KiB/s (Derived). A claim must then read the director's expired presence row and fence its
   revision, which is not proved. It needs rulings first: when a member claims, what `watchDirector` reports, and rooms
