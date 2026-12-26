@@ -343,7 +343,7 @@ export class SimulatedRoom {
     }
 }
 
-/** Keeps the server's many lines, and also shows at once what it calls a fault. */
+/** Keeps the server's many lines; what it calls an error is only shown. */
 function createServerLog(lines: string[]): Console {
     const keep = (...values: SimulatedGlobal[]) => {
         lines.push(values.map(String).join(' '));

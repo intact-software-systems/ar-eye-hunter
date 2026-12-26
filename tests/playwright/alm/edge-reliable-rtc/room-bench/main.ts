@@ -37,7 +37,7 @@ const { values } = parseArgs({
         'close-after': { type: 'string', default: '15' },
         'close-for': { type: 'string', default: '60' },
         probe: { type: 'string', default: '100' },
-        /** What a browser and its server need beside the network; the defaults were measured in the browser runs. */
+        /** What a browser and its server need beside the network, as measured; the handshake is set to come near a measured time. */
         'description-ms': { type: 'string', default: '2' },
         'handshake-ms': { type: 'string', default: '255' },
         'remote-close-ms': { type: 'string', default: '3' },
