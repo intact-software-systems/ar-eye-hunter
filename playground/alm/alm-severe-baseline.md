@@ -145,8 +145,7 @@ two runs each. The rules are switches in a throwaway copy (500d753ce6, taken bac
 page only, and leave the circuit breaker out.
 
 **The rule:** once any peer link holds 64 KiB unsent in ALM's channel, today's own limit, every message with fallback goes to the server.
-After 15 s in which every link held less than 8 KiB, the peer links are tried again. A try that fails within 10 s doubles
-the wait, up to 120 s.
+After 15 s in which every link held less than 8 KiB, the peer links are tried again. A try that fails within 10 s doubles the wait, up to 120 s. The first table and the cases below use this wait of 15 s; the one recommended, 60 s, follows after it.
 
 | Uplink, weak 1 to 2 s before the minute | Rule       | Positions within 1 s | Events within 1 s | Seconds of the minute in which most positions were late |
 | --------------------------------------- | ---------- | -------------------- | ----------------- | ------------------------------------------------------- |
@@ -159,15 +158,16 @@ the wait, up to 120 s.
 
 - **The late seconds are its price for finding out.** The link has to fill before the switch comes, 3 to 7 s into the measured minute at 1.0 and 12
   to 14 s at 1.25, and again at each try to go back. In the second minute of a weak uplink 0 or 1 second was late.
-- **A first wait of 60 s is better than one of 15 s.** Counted over the two minutes that begin with the cap, two runs each, for each of
+- **While the uplink stays weak, a first wait of 60 s costs fewer late seconds than one of 15 s,** by about two in two minutes. The way back
+  after the uplink is free was not run with it, and comes later by design. Counted over the two minutes that begin with the cap, two runs each, for each of
   the two other players:
 
 | Uplink      | First wait | Positions within 1 s | Until the switch | Late seconds before it | Late seconds from tries | Others |
 | ----------- | ---------- | -------------------- | ---------------- | ---------------------- | ----------------------- | ------ |
 | 1.0 Mbit/s  | 15 s       | 94 to 95%            | 7 to 8 s         | 2 to 3                 | 3 to 4                  | 0      |
 |             | **60 s**   | 95 to 97%            | 4 to 7 s         | 3                      | **1 to 2**              | 0      |
-| 1.25 Mbit/s | 15 s       | 93 to 95%            | 11 to 13 s       | 3 to 4                 | 3 to 4                  | 0      |
-|             | **60 s**   | 94 to 97%            | 11 s             | 3 to 5                 | **0 to 2**              | 0      |
+| 1.25 Mbit/s | 15 s       | 94 to 95%            | 11 to 13 s       | 3 to 4                 | 3 to 4                  | 0      |
+|             | **60 s**   | 95 to 97%            | 11 s             | 3 to 5                 | **0 to 2**              | 0      |
 
 - **None of the three ways back that were tried comes soon and stays calm.** While only small messages use ALM's channel on a peer link,
   a freed link and a weak one look the same there, so every return is a trial. The uplink was weak for 120 s and then free, two
@@ -204,7 +204,7 @@ the wait, up to 120 s.
   peer links down. What stays on them, the realtime lanes, arrives after 5 s. The profile's server path cannot lose packets, so
   this does not show that the server is the right place on a phone, whose one radio link loses them for both.
 - **A guest with a weak uplink is not helped,** as tried at 240 kbit/s, where 7 to 26% of a guest's shots and 2 to 8% of its positions reached the director within 1 s,
-  with and without the switch. Its realtime lanes fill the uplink, and ALM's channel never reaches the limit. That weakness is not one of the fallback; it is in `plans/backlog.md`.
+  with and without the switch. Its realtime lanes fill the uplink, and in the two runs with the switch ALM's channel never reached the limit. That weakness is not one of the fallback; it is in `plans/backlog.md`.
 - **Not measured:** more than three players (six were tried and this machine cannot carry their pages), a real phone, a distant server.
 
 **What came before on 8a7124d1bf,** with (a) not yet repaired and "empty for 5 s" as the way back: 98 to 99% and 95 to 100% against 54 to 61% and

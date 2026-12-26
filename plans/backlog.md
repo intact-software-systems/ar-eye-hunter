@@ -1996,5 +1996,5 @@ and it has no status list.
   positions and 7 to 26% of its shots reached the director within 1 s (four
   runs on `ae5320929f`, three players, `playground/alm/alm-severe-baseline.md`).
   Its realtime lanes fill the uplink: it sends its position to each player and
-  once more to the director. ALM's channel stays small, so no rule for the
-  fallback helps. No step ruled; for the maintainer.
+  once more to the director. ALM's channel stays small, so the switch to the server path that was
+  tried there never fired. No step ruled; for the maintainer.
