@@ -16349,7 +16349,9 @@ Card G, a dead tab's message, asked on its own after the six:
 - What follows: the recommendation is withdrawn. A search over several ways, with today's as the baseline, is in
   `plans/active/alm-edge-reliable-rtc.md`. Its step 1, a test bench for large rooms, is approved; nothing is approved to ship.
 - Added the same day: step 2, today's way at 50, 100 and 200 pages, was approved with a condition: "Start step 2 when the bench can be trusted". Step 1 ended with a bench that
-  can be trusted in part only. It reproduces the traffic between pages, and not how often messages are late (`plans/active/alm-edge-reliable-rtc-large-room-bench.md`). So the condition is not met and step 2 was not started.
+  can be trusted in part only. It reproduces the traffic between pages, and not how often messages are late (`plans/active/alm-edge-reliable-rtc-large-room-bench.md`). So the condition was not met.
+- Asked then: "Shall I start the smaller step 2, for traffic and lost messages only?", beside finding out first why the bench shows too few late messages. Decision, 2026-12-26: "start both in separate sub-sessions".
+  The smaller step measures today's way only and can name no winner. Steps 3 and 4 still wait for the maintainer.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-26, in the session that ran the trial.
 
