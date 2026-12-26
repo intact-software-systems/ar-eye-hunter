@@ -76,7 +76,6 @@ export type GameNightVisit = InvitedGameNightVisit | {
     readonly displayName: string;
     readonly invitationSecret: null;
     readonly sourceParty?: string;
-    readonly opposing?: true;
 };
 
 export async function setupTableGuest(signal: AbortSignal) {
@@ -261,7 +260,7 @@ async function joinLobby(visit: GameNightVisit, principalId: string, signal: Abo
     signal.throwIfAborted();
     await rallar.connect({ signal });
     signal.throwIfAborted();
-    const { group, members } = await rallar.rooms.join(lobby, {
+    const { members } = await rallar.rooms.join(lobby, {
         signal,
         presenceOnly: true,
         preserveCurrentMembership: true
@@ -294,9 +293,7 @@ async function joinLobby(visit: GameNightVisit, principalId: string, signal: Abo
         game: selection.game,
         turnSeconds: selection.turnSeconds === turnSeconds ? turnSeconds : undefined,
         event,
-        visit: group.eventRoom?.opposing
-            ? { ...visit, displayName, invitationSecret: null, opposing: true }
-            : { ...visit, displayName }
+        visit: { ...visit, displayName }
     };
 }
 

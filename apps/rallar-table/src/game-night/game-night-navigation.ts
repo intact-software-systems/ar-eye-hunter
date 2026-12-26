@@ -55,10 +55,7 @@ class GameNightNavigation {
     }
 
     get sourceParty() {
-        if (this.match) {
-            return this.match.source.groupId;
-        }
-        return readPartyId(this.current.sourceParty);
+        return this.match?.source.groupId ?? readPartyId(this.current.sourceParty);
     }
 
     shortcut(query: URLSearchParams, nearbyEnabled: boolean, partiesEnabled: boolean): GameNightScreen | undefined {
