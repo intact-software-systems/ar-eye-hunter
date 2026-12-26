@@ -95,7 +95,8 @@ key another run left fails them at the owner's first assert until a rollout
 clears it): each room's owner reads the room's effective topology config and its
 accepted layout, and its run fails unless they are the API's defaults and a
 tree. `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`
-describes the family, and manifest 25 with it.
+describes the family, and manifest 25 with it. Its section
+"Whether two runs agree" gives the command that compares the two runs of a point.
 
 Manifest 34 is the campaign's stretch rung (decision D643): 50 agents as five
 rooms of ten over `rtc`, one publisher in each room, no loss and no fault. It

@@ -43,6 +43,7 @@ function toComparedRun(
         distributedRunId: 'run-1',
         pointName: 'first-rung-rtc',
         apiBuilds: ['build-1'],
+        isEveryApiBuildStated: true,
         ...identity,
         figures: Either.ofRight({
             deliveries: 8_400,
@@ -92,7 +93,7 @@ describe('the agreement of two runs of one point', () => {
     it('refuses one run given twice, and two runs of the same mix of builds', () => {
         expect(computePublicationWorkloadRunAgreement({ first: toComparedRun({}), second: toComparedRun({}) })).toEqual({
             outcome: 'not-comparable',
-            reasons: ['both are the run run-1']
+            reasons: ['both sides are one run: run-1']
         });
         const mixed = { apiBuilds: ['build-1', 'build-2'] };
         const pair = { first: toComparedRun({}, mixed), second: toComparedRun({}, { ...mixed, distributedRunId: 'run-2' }) };
@@ -104,7 +105,10 @@ describe('the agreement of two runs of one point', () => {
 
     it('compares a run whose build is not recorded', () => {
         expect(
-            computePublicationWorkloadRunAgreement({ first: toComparedRun({}), second: toComparedRun({}, { distributedRunId: 'run-2', apiBuilds: [] }) })
+            computePublicationWorkloadRunAgreement({
+                first: toComparedRun({}),
+                second: toComparedRun({}, { distributedRunId: 'run-2', apiBuilds: [], isEveryApiBuildStated: false })
+            })
                 .outcome
         )
             .toBe('agree');

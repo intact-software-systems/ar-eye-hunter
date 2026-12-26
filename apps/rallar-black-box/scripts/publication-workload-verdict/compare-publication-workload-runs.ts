@@ -72,7 +72,7 @@ async function readComparedRun(files: PublicationWorkloadRunFiles): Promise<Publ
     return {
         distributedRunId,
         pointName,
-        apiBuilds: await readPublicationWorkloadApiBuilds(files.artifactDir),
+        ...await readPublicationWorkloadApiBuilds(files.artifactDir),
         figures: computePublicationWorkloadDeliveryFigures({ verdict, eventRows })
     };
 }
@@ -109,12 +109,14 @@ function toMarkdown(agreement: PublicationWorkloadRunAgreement, { first, second 
 }
 
 /** What the evidence does not show of a run, which its outcome therefore cannot rest on. */
-function toUnknownLines({ distributedRunId, apiBuilds, figures }: PublicationWorkloadComparedRun): readonly string[] {
+function toUnknownLines(
+    { distributedRunId, isEveryApiBuildStated, figures }: PublicationWorkloadComparedRun
+): readonly string[] {
     const unrecordedRoutes = figures.right?.unrecordedRoutes ?? 0;
     return [
-        ...(apiBuilds.length > 0
+        ...(isEveryApiBuildStated
             ? []
-            : [`- The build of ${distributedRunId} is not recorded, so nothing shows that both runs had one build.`]),
+            : [`- Not every API replica of ${distributedRunId} stated its build, so nothing shows that both runs had one build.`]),
         ...(unrecordedRoutes === 0 ? [] : [
             `- ${unrecordedRoutes} routes of ${distributedRunId} are not recorded: a relay may have carried some of its ` +
             'frames.'
@@ -122,7 +124,10 @@ function toUnknownLines({ distributedRunId, apiBuilds, figures }: PublicationWor
     ];
 }
 
-function toRunRow({ distributedRunId, pointName, apiBuilds, figures }: PublicationWorkloadComparedRun): string {
+function toRunRow(
+    { distributedRunId, pointName, apiBuilds, isEveryApiBuildStated, figures }: PublicationWorkloadComparedRun
+): string {
+    const builds = [...apiBuilds, ...(isEveryApiBuildStated ? [] : ['not every replica\'s'])].join(', ');
     const cells = figures.fold(
         () => ['-', '-', '-', '-', '-', '-'],
         ({ deliveries, medianMs, percentile95Ms, relayedPairs, relayedBytes, unrecordedRoutes }) => [
@@ -134,7 +139,7 @@ function toRunRow({ distributedRunId, pointName, apiBuilds, figures }: Publicati
             `${unrecordedRoutes}`
         ]
     );
-    return `| ${[distributedRunId, pointName, apiBuilds.join(', ') || 'not recorded', ...cells].join(' | ')} |`;
+    return `| ${[distributedRunId, pointName, builds, ...cells].join(' | ')} |`;
 }
 
 function readRequiredArgument(args: readonly string[], name: string): string {

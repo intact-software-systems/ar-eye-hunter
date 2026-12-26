@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 
+import type { PublicationWorkloadComparedRun } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/agreement/compute-publication-workload-run-agreement.ts';
 import type { PublicationWorkloadEvidence } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-agent-runs.ts';
 import type { ControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import { decodeControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/decode-control-distributed-run-snapshot.ts';
@@ -20,6 +21,8 @@ export interface PublicationWorkloadUnreadableEvidence {
     readonly distributedRun: ControlDistributedRunSnapshot | undefined;
     readonly issues: readonly string[];
 }
+
+export type PublicationWorkloadApiBuilds = Pick<PublicationWorkloadComparedRun, 'apiBuilds' | 'isEveryApiBuildStated'>;
 
 const REPLICA_FAULT_FILE = 'api-replica-fault.json';
 const API_HOST_FIGURES_FILE = 'api-host-figures.json';
@@ -59,10 +62,7 @@ export async function readPublicationWorkloadReplicaFaultRecord(
     }
 }
 
-/**
- * The builds the run's API replicas stated, each once. None where the artifacts do not state it of every replica.
- */
-export async function readPublicationWorkloadApiBuilds(artifactDir: string): Promise<readonly string[]> {
+export async function readPublicationWorkloadApiBuilds(artifactDir: string): Promise<PublicationWorkloadApiBuilds> {
     try {
         const figures: ApiJsonValue = JSON.parse(
             await readFile(path.join(artifactDir, API_HOST_FIGURES_FILE), 'utf8')
@@ -70,16 +70,19 @@ export async function readPublicationWorkloadApiBuilds(artifactDir: string): Pro
         return decodeApiBuilds(decodeRecord(figures).replicaBuilds);
     }
     catch {
-        return [];
+        return { apiBuilds: [], isEveryApiBuildStated: false };
     }
 }
 
 /** The recorder writes `notRecorded` in place of one replica's build, or of all. */
-function decodeApiBuilds(replicaBuilds: unknown): readonly string[] {
+function decodeApiBuilds(replicaBuilds: unknown): PublicationWorkloadApiBuilds {
     const { notRecorded, ...byUnit } = decodeRecord(replicaBuilds);
     const stated = Object.values(byUnit).map(decodeNonBlankText);
     const builds = stated.filter((build) => build !== undefined);
-    return notRecorded !== undefined || builds.length < stated.length ? [] : [...new Set(builds)];
+    return {
+        apiBuilds: [...new Set(builds)],
+        isEveryApiBuildStated: notRecorded === undefined && stated.length > 0 && builds.length === stated.length
+    };
 }
 
 async function readDistributedRun(filePath: string): Promise<Either<string, ControlDistributedRunSnapshot>> {

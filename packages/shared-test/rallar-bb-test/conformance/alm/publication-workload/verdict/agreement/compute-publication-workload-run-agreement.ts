@@ -12,8 +12,9 @@ export const PUBLICATION_WORKLOAD_AGREEMENT_LIMITS = {
 export interface PublicationWorkloadComparedRun {
     readonly distributedRunId: string;
     readonly pointName: string;
-    /** Each build an API replica of the run stated once; none where the artifacts do not state it of every replica. */
+    /** The builds the run's API replicas stated, each once. */
     readonly apiBuilds: readonly string[];
+    readonly isEveryApiBuildStated: boolean;
     /** The left says why the run cannot be compared. */
     readonly figures: Either<readonly string[], PublicationWorkloadDeliveryFigures>;
 }
@@ -65,7 +66,7 @@ function validatePublicationWorkloadRunPair({ first, second }: PublicationWorklo
     const builds = [...new Set([...first.apiBuilds, ...second.apiBuilds])].toSorted();
     return [
         ...(first.distributedRunId === second.distributedRunId
-            ? [`both are the run ${first.distributedRunId}`]
+            ? [`both sides are one run: ${first.distributedRunId}`]
             : []),
         ...(first.pointName === second.pointName
             ? []

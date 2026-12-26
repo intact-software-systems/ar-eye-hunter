@@ -39,18 +39,20 @@ describe('publication workload run comparison command', () => {
                 distributedRunId: 'run-1',
                 pointName: 'first-rung-rtc',
                 apiBuilds: ['build-1'],
+                isEveryApiBuildStated: true,
                 figures: { deliveries: 8_400, medianMs: 20, percentile95Ms: 20, relayedPairs: 0, relayedBytes: 0, unrecordedRoutes: 15 }
             },
             second: {
                 distributedRunId: 'run-2',
                 pointName: 'first-rung-rtc',
-                apiBuilds: [],
+                apiBuilds: ['build-1'],
+                isEveryApiBuildStated: false,
                 figures: { deliveries: 8_400, medianMs: 121, percentile95Ms: 121, relayedPairs: 0, relayedBytes: 0, unrecordedRoutes: 15 }
             }
         });
         expect(outside.markdown).toContain('**OUTSIDE**');
-        expect(outside.markdown).toContain('| run-2 | first-rung-rtc | not recorded | 8400 | 121 ms | 121 ms | 0 | 0 | 15 |');
-        expect(outside.markdown).toContain('- The build of run-2 is not recorded, so nothing shows that both runs had one build.');
+        expect(outside.markdown).toContain('| run-2 | first-rung-rtc | build-1, not every replica\'s | 8400 | 121 ms | 121 ms | 0 | 0 | 15 |');
+        expect(outside.markdown).toContain('- Not every API replica of run-2 stated its build, so nothing shows that both runs had one build.');
         expect(outside.markdown).toContain('- 15 routes of run-1 are not recorded: a relay may have carried some of its frames.');
 
         const relay = { connectionState: 'connected', candidatePairId: 'CP1', localCandidateType: 'relay', remoteCandidateType: 'host' };
@@ -64,7 +66,7 @@ describe('publication workload run comparison command', () => {
         expect((await comparePublicationWorkloadRuns({ first, second: relayed, outDir })).outcome).toBe('different-routes');
         expect((await readRecords(outDir)).markdown).toContain('**DIFFERENT ROUTES, NOT COMPARABLE**');
 
-        const rebuilt = await writeRun('run-4', {}, { 'api-1': 'build-2' });
+        const rebuilt = await writeRun('run-4', {}, { 'api-1': 'build-2', 'api-2': null });
         expect(await comparePublicationWorkloadRuns({ first, second: rebuilt, outDir })).toEqual({
             outcome: 'not-comparable',
             reasons: ['the API replicas of the runs state several builds: build-1, build-2']

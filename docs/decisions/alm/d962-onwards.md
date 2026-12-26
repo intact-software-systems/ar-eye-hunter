@@ -17973,10 +17973,12 @@ Card G, a dead tab's message, asked on its own after the six:
 - Applied: a `ws` run's frames take no browser route, so its relayed browser pairs do not count. A route or a build the
   artifacts do not record is reported beside the outcome and does not change it. What follows a pair that is not
   comparable is not ruled: both runs are reported.
-- Corrected after the freeze: the script was frozen on 2026-12-26 at 21:17 UTC, before any of the 16 runs. It counted
-  only the copies that arrived over `rtc`, so it found no age on a `ws` point and would have left out the copies the
-  fallback brings. The version of this pull request counts both. The correction was made the same evening, before any of
-  the 16 runs, and changed no limit; on 20 of 20 real runs over `rtc` both versions give the same figures.
+- Changed after the freeze: the script was frozen on 2026-12-26 at 21:17 UTC, before any of the 16 runs. It counted only
+  the copies that arrived over `rtc`, so it found no age on a `ws` point and would have left out the copies the fallback
+  brings. The version of this pull request counts both. It also leaves relayed browser pairs out for a `ws` point, and
+  refuses one run given twice, two points, several builds, a run that did not pass its judge and a missing clock
+  reading. All of this was done the same evening, before any of the 16 runs, and changed no limit; on 20 of 20 real runs
+  over `rtc` both versions give the same figures.
 - Reason: a band taken from the two runs it judges can always be drawn wide enough.
 - Told before the answer: 28 local pairs of one build differed by at most 13 ms in the median and 27 ms in the 95th
   percentile; no hosted pair existed; clocks were uncertain by up to about 119 ms a run. A repeated pair comes on top of
