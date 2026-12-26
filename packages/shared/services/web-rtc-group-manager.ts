@@ -20,8 +20,7 @@ import {
 } from './webrtc-group-manager-contracts.ts';
 import {
     computeOverlayRttReportingDegreeLimit,
-    computeServerDesiredPeerIds,
-    readOverlayForGroup
+    computeServerDesiredPeerIds
 } from './webrtc-group-overlay-reading.ts';
 import { computeOutboundDialPlan } from './webrtc-outbound-dial-plan.ts';
 import {
@@ -192,8 +191,7 @@ export class WebRtcGroupManager {
         const degreeLimit = normalizeRttReportingDegreeLimit(
             options.degreeLimit,
             computeOverlayRttReportingDegreeLimit(
-                this.ledger.plannedOverlayCache,
-                this.ledger.groups().map((group) => group.groupRef)
+                this.ledger.groups().map((group) => this.ledger.readLayoutToMeasure(group.groupRef))
             )
         );
         return this.rttReportingCandidatePeerIds(degreeLimit)
@@ -411,10 +409,7 @@ export class WebRtcGroupManager {
             .sort((left, right) => left.groupKey.localeCompare(right.groupKey));
 
         for (const group of groups) {
-            const overlay = readOverlayForGroup(
-                this.ledger.plannedOverlayCache,
-                group.groupRef
-            );
+            const overlay = this.ledger.readLayoutToMeasure(group.groupRef);
             const activePeerSessionIds = group.targetPeerIds();
             const selection = selectRttReportingPeers({
                 localSessionId: this.rtcQBox.input.sessionId,
@@ -485,10 +480,7 @@ export class WebRtcGroupManager {
     private isRttReportingPairEligibleForGroup(
         pair: RttReportingGroupPair
     ): boolean {
-        const overlay = readOverlayForGroup(
-            this.ledger.plannedOverlayCache,
-            pair.group.groupRef
-        );
+        const overlay = this.ledger.readLayoutToMeasure(pair.group.groupRef);
         const localSelection = selectRttReportingPeers({
             localSessionId: this.rtcQBox.input.sessionId,
             degreeLimit: pair.degreeLimit,

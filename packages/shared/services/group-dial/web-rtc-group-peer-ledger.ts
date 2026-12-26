@@ -87,7 +87,7 @@ export class WebRtcGroupPeerLedger {
     public readonly localSessionId: PeerId;
     private readonly connectionScope: StateScope;
     public readonly groupCache: ReadableKeyedValues<string, AnyGroupPresence>;
-    public readonly plannedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
+    private readonly plannedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
     public readonly acceptedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
     public readonly maxPeerConnections: number;
     public readonly nowEpochMs: () => number;
@@ -311,6 +311,12 @@ export class WebRtcGroupPeerLedger {
     readAcceptedLayoutPeerIds(group: WebRtcGroupService): readonly PeerId[] {
         const snapshot = group.readGroup();
         return snapshot ? selectGroupAcceptedLayoutPeerIds(this.toDialSelectionInput(snapshot, group.groupRef)) : [];
+    }
+
+    /** The layout whose links the page measures: the planned one, or the accepted one it became, which empties the planned slot. */
+    readLayoutToMeasure(groupRef: GroupRef): OverlayInfo | undefined {
+        return readOverlayForGroup(this.plannedOverlayCache, groupRef) ??
+            readOverlayForGroup(this.acceptedOverlayCache, groupRef);
     }
 
     private toDialSelectionInput(snapshot: AnyGroupPresence, groupRef: GroupRef): SelectGroupDialPeerIdsInput {

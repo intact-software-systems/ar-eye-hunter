@@ -43,9 +43,38 @@ describe('WebRtcGroupManager overlay roles', () => {
         expect(rtc.inFlightPeerIds().slice().sort()).toEqual(['peer-accepted', 'peer-planned']);
         expect(manager.readDiagnostics()).toMatchObject({ connectAttemptCount: 2, connectFailureCount: 0 });
     });
+
+    it('goes on measuring its layout links once the planned layout became the accepted one', async () => {
+        const plannedOverlayCache = new LatestRepository<string, OverlayInfo>();
+        const acceptedOverlayCache = new LatestRepository<string, OverlayInfo>();
+        const rtc = createSimulatedRtcConnections('local').service;
+        const otherPeerIds = Array.from({ length: 29 }, (_, index) => `peer-${String(index).padStart(2, '0')}`);
+        const group = createGroupSnapshot(otherPeerIds);
+        const overlayId = toScopedOverlayId(group.group);
+        const manager = new WebRtcGroupManager(
+            rtc,
+            createTestGroupPeerLedger(rtc.input.sessionId, {
+                groupCache: new LatestRepository<string, GroupSnapshot>(),
+                plannedOverlayCache,
+                acceptedOverlayCache
+            }, { maxPeerConnections: 10, overlayTransitionGraceMs: 0 }),
+            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        );
+        const layout = createOverlayInfo(group, ['peer-03', 'peer-11', 'peer-27'], 1, 3);
+
+        plannedOverlayCache.set(overlayId, layout);
+        await manager.acceptGroupUpdate(group);
+        expect(manager.rttReportingPeerIds()).toEqual(layout.nextHopSessionIds);
+
+        acceptedOverlayCache.set(overlayId, layout);
+        plannedOverlayCache.delete(overlayId);
+        expect(manager.rttReportingPeerIds()).toEqual(layout.nextHopSessionIds);
+    });
 });
 
-function createGroupSnapshot(): GroupSnapshot {
+function createGroupSnapshot(
+    otherPeerIds: readonly string[] = ['peer-accepted', 'peer-planned']
+): GroupSnapshot {
     const group = createTestGroup({
         groupId: 'group-1',
         snapshotVersion: 1,
@@ -58,11 +87,10 @@ function createGroupSnapshot(): GroupSnapshot {
         members: [],
         activeSessions: [
             createActiveSession('local'),
-            createActiveSession('peer-accepted'),
-            createActiveSession('peer-planned')
+            ...otherPeerIds.map(createActiveSession)
         ],
-        memberCount: 3,
-        onlineMemberCount: 3,
+        memberCount: otherPeerIds.length + 1,
+        onlineMemberCount: otherPeerIds.length + 1,
         publicationGrants: []
     };
 }
@@ -91,7 +119,8 @@ function createActiveSession(sessionId: string): GroupSnapshot['activeSessions']
 function createOverlayInfo(
     group: GroupSnapshot,
     nextHopSessionIds: readonly string[],
-    overlayVersion: number
+    overlayVersion: number,
+    degreeLimit = 1
 ): OverlayInfo {
     return {
         sourceGroupStateCausalRevision: {
@@ -108,7 +137,7 @@ function createOverlayInfo(
         createdAtEpochMs: 1,
         nextHopSessionIds: [...nextHopSessionIds],
         nextHopsBySessionId: undefined,
-        degreeLimit: 1,
+        degreeLimit,
         overlayVersion,
         updatedAtEpochMs: overlayVersion
     };

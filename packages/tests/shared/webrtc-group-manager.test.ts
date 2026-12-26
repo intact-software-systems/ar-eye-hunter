@@ -36,7 +36,7 @@ describe('WebRtcGroupManager', () => {
                 acceptedOverlayCache
             }),
             {
-                rttReportingDegreeLimit: 1,
+                rttReportingDegreeLimit: 2,
                 onDesiredPeerIdsChanged: (selection) =>
                     notifications.push({
                         ...selection,
@@ -58,7 +58,7 @@ describe('WebRtcGroupManager', () => {
         );
         expect(notifications).toEqual([{
             desiredPeerIds: ['session-a', 'session-c', 'session-d'],
-            rttReportingPeerIds: ['session-d'],
+            rttReportingPeerIds: ['session-c'],
             knownPeerIds: ['session-a', 'session-c', 'session-d']
         }]);
     });

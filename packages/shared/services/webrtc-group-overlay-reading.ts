@@ -4,11 +4,10 @@ import type { GroupRef } from '../api/group-types.ts';
 import type { ReadableKeyedValues } from '../cache/RepositoryInterfaces.ts';
 
 export function computeOverlayRttReportingDegreeLimit(
-    plannedOverlayCache: ReadableKeyedValues<string, OverlayInfo> | undefined,
-    groupRefs: readonly GroupRef[]
+    overlays: readonly (OverlayInfo | undefined)[]
 ): number | undefined {
-    const limits = groupRefs
-        .map((groupRef) => readOverlayForGroup(plannedOverlayCache, groupRef)?.degreeLimit)
+    const limits = overlays
+        .map((overlay) => overlay?.degreeLimit)
         .filter((value): value is number => value !== undefined);
     return limits.length > 0 ? Math.min(...limits) : undefined;
 }
