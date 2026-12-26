@@ -250,7 +250,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLiv
             waitForReadyLanes: (options) => this.egress.waitForReadyLanes(options),
             sendPresence: (presence, options) => this.write(() => this.presenceEgress.send(presence, options)),
             sendInput: (input) => this.write(() => this.egress.sendInput(input)),
-            sendIntent: (intent, claim) => this.write(() => this.directorRelay.sendIntent(intent, claim)),
+            sendIntent: (intent, lifetime) => this.write(() => this.directorRelay.sendIntent(intent, lifetime)),
             publishSnapshot: (snapshot, options) => this.write(() => this.egress.publishSnapshot(snapshot, options)),
             publishEvent: (event, options) => this.write(() => this.directorRelay.publishEvent(event, options)),
             publishLive: (value) => this.write(() => this.liveChannel.publish(value)),

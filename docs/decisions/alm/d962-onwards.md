@@ -17666,6 +17666,47 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-26.
 
+### D1391
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: D167 (an intent asks the director alone for a receipt) and D176 (a claim has a lifetime) are unchanged;
+  D892 (adaptive retry timing changes only after 1.0) is kept: no retry timing changes; D1353 (a relay keeps copies)
+- Question: "Should shots and hits in AR Eye expire after 1.5 seconds, built for 1.0?" When the host's device is too slow,
+  a match of four stops for everybody: shots and hits are repeated every 2 s, up to three times, although the director
+  refuses a hit older than 1.5 s.
+- Options:
+  - "Build it for 1.0": about 25 lines plus tests and a review; Rallar gets a small addition so that a game can set this
+    time itself, other games stay unchanged; touches no earlier decision.
+  - "State it as a limit": no more code before 1.0; a host that is too slow keeps stopping the match, the repair comes later.
+- Decision: the maintainer, 2026-12-26: "Build it for 1.0". Told before the answer: the figures at half and full speed
+  below, the shots that are no longer drawn, that a slow host stays slow, and what is not measured.
+- What it means: `sendIntent(intent, { ttlMs })` gives an intent a lifetime without a claim. AR Eye Hunter's shots and hits
+  use it with `HIT_MAX_AGE_MS`, the director's own limit. All other intents keep 30 s, or their claim.
+- Why 1.5 s: a repeat leaves after 2 s at the earliest, so it always came too late for a hit. With 1.9 s, also below the
+  first repeat, the slow director spent its time on hits it had to refuse.
+- Measured, four players, 60 s, no drawing, all pages on one four-core machine, two matches a row; the director's page
+  slowed by the browser's processor throttle:
+
+  | Director's page | Lifetime | Longest silence | Updates a second | Repeats among the messages that reached it |
+  | --------------- | -------- | --------------- | ---------------- | ------------------------------------------ |
+  | half speed      | 30 s     | 45 / 56 s       | 0.4 / 0.3        | 72 / 73 %                                  |
+  | half speed      | 1.5 s    | 1.4 / 1.4 s     | 4.0 / 5.6        | none                                       |
+  | half speed      | 1.9 s    | 1.9 / 1.8 s     | 3.8 / 3.2        | none                                       |
+  | full speed      | 30 s     | 0.3 / 0.3 s     | 9.3 / 9.3        | none                                       |
+  | full speed      | 1.5 s    | 0.3 / 0.3 s     | 9.2 / 9.2        | none                                       |
+
+- What it costs: a shot whose message is lost is not drawn on the other pages. No hit that counts is lost, because a hit
+  that arrives after 1.5 s is refused as too old.
+  - With 5 % of the frames lost on purpose, about 5 % of the shots are not drawn; before, about 2 s late. The maintainer
+    had accepted before that a lost shot stays not drawn.
+  - While a direct link is dead but still reads as open, a shot or hit no longer goes to the server, because that starts
+    only after about 8 s without a receipt. One guest's link silent for 15 s, four matches each way: all 300 shots of that
+    time were not drawn; before, all 312 arrived, 2 to 17 s late. All 124 hits of that time were too old before as well.
+  - A link that is closed still hands over to the server at once: 12 of 12 hits.
+- Not measured: six players, a real phone, a real network, matches with drawing.
+- Database writes outside AppInbox: none.
+
 ### D1373
 
 - Date: 2026-12-26

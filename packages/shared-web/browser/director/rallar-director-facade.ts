@@ -81,6 +81,12 @@ export interface RallarDirectorRelaySendResult {
     readonly reason?: string;
 }
 
+/** How long an intent lives: past `ttlMs` it is neither repeated nor delivered. An intent without one lives 30 s. */
+export interface RallarDirectorIntentLifetime {
+    readonly resourceId?: undefined;
+    readonly ttlMs: number;
+}
+
 /**
  * The resource an intent claims in its room (D176) and the intent's lifetime, which is the claim's: until `ttlMs`
  * has passed, another session's intent claiming it reads `held-by-other`, whatever the director decides about the
@@ -127,7 +133,10 @@ export interface RallarDirectorRelayConfig<TIntent, TOutput, TSnapshot = TOutput
 
 export interface RallarDirectorRelayHandle<TIntent, TOutput, TSnapshot = TOutput> {
     status(): RallarDirectorStatus;
-    sendIntent(intent: TIntent, claim?: RallarDirectorRelayClaim): Promise<RallarDirectorRelaySendResult>;
+    sendIntent(
+        intent: TIntent,
+        lifetime?: RallarDirectorIntentLifetime | RallarDirectorRelayClaim
+    ): Promise<RallarDirectorRelaySendResult>;
     sendOutput(output: TOutput, options?: RallarDirectorOutputOptions): Promise<RallarDirectorRelaySendResult>;
     sendHeartbeat(): Promise<RallarDirectorRelaySendResult>;
     sendSnapshot(snapshot?: TSnapshot): Promise<RallarDirectorRelaySendResult>;

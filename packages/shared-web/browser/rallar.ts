@@ -105,6 +105,7 @@ export type {
     RallarDiagnosticsPorts,
     RallarDiagnosticsPortsInput,
     RallarDirectorAppointOptions,
+    RallarDirectorIntentLifetime,
     RallarDirectorOutputOptions,
     RallarDirectorRelayClaim,
     RallarDirectorRelayConfig,
