@@ -77,15 +77,19 @@ const DISPOSED_VERDICT: ALDeliveryAdmissionVerdict = {
     detail: 'The publication stage is disposed.'
 };
 
+/** How many streams that hold nothing keep their turn in one lane; past it, the one that waited longest loses its turn. */
+const MAX_KEPT_TURNS = 1_024;
+
 /**
- * One live channel's staged values: `streams` keeps first-staged order, and each stream holds its values oldest
- * first. `cursor` is the index in `streams` of the stream the next opportunity serves first (D478).
+ * One live channel's staged values, each stream's oldest first. `streams` is the order of their turns (D478, D1381): a
+ * stream joins at the end when it is first staged, and goes back to the end once an opportunity used its turn. One whose
+ * values expired or were cancelled before that, or that a limit of the session refused, keeps its place and holds
+ * nothing there until it is staged again.
  */
 interface ALOutboundPublicationLane<TContext> {
     readonly laneKey: string;
     policy: ALPublicationPolicy;
     readonly streams: Map<string, readonly ALOutboundStagedPublication<TContext>[]>;
-    cursor: number;
     lastOpportunityAtMs: number | undefined;
     nextOpportunityAtMs: number | undefined;
 }
@@ -103,10 +107,14 @@ export namespace ALOutboundPublicationStage {
         /** The epoch-millisecond integer clock `queueEngine` schedules by: lanes are due and handed to `wakeAt` on it. */
         readonly clock: ALOutboundMessageRuntime.Clock;
         /**
-         * Admits the values one opportunity selected. It rejects only when it admitted none of them, and the stage then
-         * settles each `failed`; once a value enters admission, its carrier settles that value's outcome.
+         * Admits the values one opportunity selected, and answers those a limit of the session refused
+         * (`isALDeliverySessionLimitRefusal`), whose streams keep their turn. It rejects only when it admitted none of
+         * them, and the stage then settles each `failed`; once a value enters admission, its carrier settles that
+         * value's outcome.
          */
-        readonly submit: (selected: readonly ALOutboundStagedPublication<TContext>[]) => Promise<void>;
+        readonly submit: (
+            selected: readonly ALOutboundStagedPublication<TContext>[]
+        ) => Promise<readonly ALOutboundStagedPublication<TContext>[]>;
         readonly settle: ALDeliverySettlementSink;
         readonly diagnostics: ALOutboundRuntimeDiagnosticsSink;
         /** What the stage holds at once across its lanes (D477). */
@@ -205,7 +213,7 @@ export class ALOutboundPublicationStage<TContext> {
         if (lane === undefined) {
             return undefined;
         }
-        const streams = [...lane.streams.values()];
+        const streams = [...lane.streams.values()].filter((stream) => stream.length > 0);
         return {
             laneKey,
             policy: lane.policy,
@@ -255,25 +263,27 @@ export class ALOutboundPublicationStage<TContext> {
         staged.forEach((publication) => this.settleAdmission(publication, atMs, DISPOSED_VERDICT));
     }
 
-    /**
-     * The one write of a stream's values, so the ledger's totals are always the streams' contents. Removing a stream
-     * before the cursor moves the cursor with it, so it still names the stream it named.
-     */
+    /** The one write of a stream's values, so the ledger's totals are always the streams' contents; it moves no turn. */
     private writeStream(
         lane: ALOutboundPublicationLane<TContext>,
         streamKey: string,
         values: readonly ALOutboundStagedPublication<TContext>[]
     ): void {
         this.ledger.recordStreamChange({ previous: lane.streams.get(streamKey) ?? [], next: values });
-        if (values.length > 0) {
-            lane.streams.set(streamKey, values);
-            return;
+        lane.streams.set(streamKey, values);
+    }
+
+    /** Each stream goes to the end with what it still holds, in the order served; one that holds nothing leaves the lane. */
+    private endTurns(lane: ALOutboundPublicationLane<TContext>, streamKeys: ReadonlySet<string>): void {
+        for (const streamKey of streamKeys) {
+            const values = lane.streams.get(streamKey) ?? [];
+            lane.streams.delete(streamKey);
+            if (values.length > 0) {
+                lane.streams.set(streamKey, values);
+            }
         }
-        const index = [...lane.streams.keys()].indexOf(streamKey);
-        if (index !== -1 && index < lane.cursor) {
-            lane.cursor -= 1;
-        }
-        lane.streams.delete(streamKey);
+        const waitingEmpty = [...lane.streams].filter(([, values]) => values.length === 0);
+        waitingEmpty.slice(0, -MAX_KEPT_TURNS).forEach(([streamKey]) => lane.streams.delete(streamKey));
     }
 
     /** A send whose policy differs from its lane's reconfigures the lane before its value is staged (D479). */
@@ -405,7 +415,7 @@ export class ALOutboundPublicationStage<TContext> {
 
     /** A lane its last opportunity emptied stays scheduled for one more boundary, so a value staged meanwhile waits. */
     private async runOpportunity(lane: ALOutboundPublicationLane<TContext>): Promise<void> {
-        if (lane.streams.size === 0) {
+        if ([...lane.streams.values()].every((stream) => stream.length === 0)) {
             lane.nextOpportunityAtMs = undefined;
             return;
         }
@@ -415,10 +425,8 @@ export class ALOutboundPublicationStage<TContext> {
         const selection = computeALPublicationSelection({
             streams: [...lane.streams.values()],
             drain: lane.policy.drain,
-            nowMs: atMs,
-            startIndex: lane.cursor
+            nowMs: atMs
         });
-        lane.cursor = selection.nextStartIndex;
         streamKeys.forEach((streamKey, index) => this.writeStream(lane, streamKey, selection.remaining[index] ?? []));
         selection.expired.forEach((publication) => this.settleExpired(publication, atMs));
         const deferred = selection.remaining.reduce((count, stream) => count + stream.length, 0);
@@ -426,10 +434,16 @@ export class ALOutboundPublicationStage<TContext> {
         this.recordSelection(lane, { dueAtMs, atMs, selection });
         lane.lastOpportunityAtMs = atMs;
         this.scheduleLane(lane, atMs);
-        await this.submitSelected(selection.selected, atMs, lane.policy.drain);
+        const refusedAtLimit = await this.submitSelected(selection.selected, atMs, lane.policy.drain);
         if (this.disposed) {
             return;
         }
+        this.endTurns(
+            lane,
+            new Set(
+                selection.selected.filter((value) => !refusedAtLimit.includes(value)).map(({ streamKey }) => streamKey)
+            )
+        );
         writeALOutboundRuntimeDiagnostic(this.input.diagnostics, {
             kind: 'publication-opportunity',
             laneKey: lane.laneKey,
@@ -457,19 +471,23 @@ export class ALOutboundPublicationStage<TContext> {
         });
     }
 
-    /** The submission figures time the selection to its admission settling: a submit settles at carrier admission. */
+    /**
+     * Answers the values a limit of the session refused. The submission figures time the selection to its admission
+     * settling: a submit settles at carrier admission.
+     */
     private async submitSelected(
         selected: readonly ALOutboundStagedPublication<TContext>[],
         atMs: number,
         drain: ALPublicationDrainBudget
-    ): Promise<void> {
+    ): Promise<readonly ALOutboundStagedPublication<TContext>[]> {
         if (selected.length === 0) {
-            return;
+            return [];
         }
         this.ledger.count('admitted', selected.length);
         let failure: Error | undefined;
+        let refusedAtLimit: readonly ALOutboundStagedPublication<TContext>[] = [];
         try {
-            await this.input.submit(selected);
+            refusedAtLimit = await this.input.submit(selected);
         }
         catch (error) {
             failure = toError(error);
@@ -479,16 +497,16 @@ export class ALOutboundPublicationStage<TContext> {
             const verdict: ALDeliveryAdmissionVerdict = { kind: 'failed', detail: failure.message };
             selected.forEach((publication) => this.settleAdmission(publication, settledAtMs, verdict));
         }
-        if (this.disposed) {
-            return;
+        if (!this.disposed) {
+            this.ledger.recordSubmission({
+                atMs,
+                settledAtMs,
+                selected: selected.length,
+                selectedBytes: computeBytes(selected),
+                drain
+            });
         }
-        this.ledger.recordSubmission({
-            atMs,
-            settledAtMs,
-            selected: selected.length,
-            selectedBytes: computeBytes(selected),
-            drain
-        });
+        return refusedAtLimit;
     }
 
     private scheduleLane(lane: ALOutboundPublicationLane<TContext>, nowMs: number): void {
@@ -551,7 +569,6 @@ function createIdleLane<TContext>(laneKey: string, policy: ALPublicationPolicy):
         laneKey,
         policy,
         streams: new Map(),
-        cursor: 0,
         lastOpportunityAtMs: undefined,
         nextOpportunityAtMs: undefined
     };

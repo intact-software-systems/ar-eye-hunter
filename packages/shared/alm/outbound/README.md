@@ -1989,7 +1989,7 @@ sends; a control hand-off answers an inbound message its admission already bound
 [`ALOutboundPublicationStage`](./publication/al-outbound-publication-stage.ts) paces the replaceable values of
 `live` channels before admission (D469, D470). It owns one lane per channel route (`toALPublicationLaneKey`,
 `topicId/typeId`), each with the channel's `ALPublicationPolicy`, its streams (`toALPublicationStreamKey`, in
-first-staged order, each holding at most `retainNewest` values oldest first) and its next opportunity. A staged
+the order of their turns, each holding at most `retainNewest` values oldest first) and its next opportunity. A staged
 value ([`ALOutboundStagedPublication`](./publication/al-outbound-staged-publication.ts)) keeps the `msgId`,
 `traceId` and deadline of the message the sender built. A stream key is `live-stream-` and the 64-bit FNV-1a digest
 of the stream's identity (sender, audience, room, route and type), at most 25 characters however many sessions a
@@ -2023,9 +2023,15 @@ and the due lanes submit concurrently, so one lane's slow or failing `submit` ho
 (P12); the pass ends once every lane has settled, so a submit held past a sibling's cadence still delays that
 sibling's next pass:
 [`computeALPublicationSelection`](./publication/compute-al-publication-selection.ts) settles the values whose
-deadline passed `expired`, then takes the streams from the lane's cursor (`startIndex`), each oldest first, until the
-next value would pass `drain.messages` or `drain.bytes`; the rest wait, and the lane's cursor moves to the returned
-`nextStartIndex`, the stream after the last one served (D478). The selection goes to the caller's `submit` port; a `submit`
+deadline passed `expired`, then takes the streams in turn, each oldest first, until the
+next value would pass `drain.messages` or `drain.bytes`; the rest wait (D478). A stream joins the turns at the end when it
+is first staged and goes back to the end once its turn is used (D1381). Its turn is not used when its values expire or are
+cancelled first, nor when a limit of the session refuses them
+([`isALDeliverySessionLimitRefusal`](../delivery/is-al-delivery-session-limit-refusal.ts): the carrier's send rate, its
+open circuit, or the number of messages the session holds): the stream keeps its place, holding nothing there, and is
+served first when it is staged again. A refusal for the value's own sake uses the turn, so it holds up no other stream. A
+lane keeps the places of at most 1,024 such streams. The selection goes to the caller's `submit` port, which answers the
+values a limit refused; a `submit`
 that throws settles each selected value `admission` `failed` with its message, and the opportunity writes one
 payload-free `publication-opportunity` diagnostic (`laneKey`, `atMs`, `selected`, `deferred`, `expired`,
 `bytes`). The next boundary is one cadence after the opportunity

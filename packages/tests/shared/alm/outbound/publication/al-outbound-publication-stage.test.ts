@@ -75,9 +75,13 @@ function createStageFixture(options?: StageFixtureOptions): StageFixture {
         queueEngine: engine,
         clock: { nowMs: () => clock.atMs },
         limits: { ...AL_PUBLICATION_STAGE_LIMITS, ...options?.limits },
-        submit: options?.submit ?? (async (selected) => {
-            submitted.push(selected.map((publication) => publication.context));
-        }),
+        submit: async (selected) => {
+            if (options?.submit === undefined) {
+                submitted.push(selected.map((publication) => publication.context));
+            }
+            await options?.submit?.(selected);
+            return [];
+        },
         settle: (settlement) => {
             settlements.push(settlement);
             settlementListeners.forEach((listener) => listener(settlement));

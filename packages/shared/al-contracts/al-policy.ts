@@ -817,6 +817,7 @@ function isExpired(
     return expiresAtMs !== undefined && nowMs >= expiresAtMs;
 }
 
+/** The same rank for one message and peer on every plan, and no lasting preference among a message's peers. */
 function stableRank(input: string): number {
     let value = 0;
 
@@ -824,5 +825,15 @@ function stableRank(input: string): number {
         value = (value * 31 + input.charCodeAt(i)) >>> 0;
     }
 
-    return value;
+    return toMixedBits(value);
+}
+
+/**
+ * MurmurHash3's 32-bit finalizer. The sum above moves two ids that differ in one character by one fixed amount in every
+ * message, so without it one of them outranks the other nearly always.
+ */
+function toMixedBits(value: number): number {
+    const high = Math.imul(value ^ (value >>> 16), 0x85ebca6b);
+    const low = Math.imul(high ^ (high >>> 13), 0xc2b2ae35);
+    return (low ^ (low >>> 16)) >>> 0;
 }

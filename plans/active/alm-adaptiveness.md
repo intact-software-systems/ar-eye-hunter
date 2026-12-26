@@ -676,6 +676,10 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
 - Part 2, defects, each reproduced by a failing test first: the receipts under `semantic-key`, the
   skew of `random-k`, and the `live` streams served first every time. What a receipt means for a copy
   dropped as a semantic duplicate is the maintainer's to rule if no decision settles it.
+- Result of part 2, 2026-12-26 (D1381): `random-k` and the `live` streams are repaired, each by a test that failed first.
+  The `live` fault was wider than the table: over `ws`, 40 streams at 1 Hz met it too, and there the page is not told what
+  the server refused, so no order of handing over makes it certain; it is a limit of the limits page. What a receipt means
+  under `semantic-key` is asked of the maintainer; no decision settles it.
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
   recipient of `live` gets nothing. They follow the lifetime trial.

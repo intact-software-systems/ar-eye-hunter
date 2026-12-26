@@ -17136,3 +17136,39 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/game/match-envelope-room-ref.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-25; the finding is #1396's, the figures above are this change's own.
+
+### D1381
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: amends D478.
+- Question, from slice 2b of `plans/active/alm-adaptiveness.md`, which the maintainer started with "Add and start the
+  slice": two valid settings give some recipients or streams nothing for good. How are they repaired?
+- Decision, taken by the session that carried the slice out:
+  - `live` streams of one channel take turns by when the carrier last took a value from them. A stream joins at the end
+    when it is first staged and goes back to the end once its turn is used. Expiry, a cancel, and a refusal by a limit of
+    the session (send rate, open circuit, number of messages held) do not use the turn. A refusal for the value's own
+    sake does, so a stream whose values are never admitted holds up no other.
+  - `random-k` ranks the neighbours of a message by a well-mixed hash of the message id and the peer id.
+- What was wrong, each shown by a test that fails on 49f0f466:
+  - The stage kept its place as an index into the streams it held at that moment, and forgot it when every stream was
+    served or a stream emptied by expiry. 60 streams, a value each 2 s that lives 1 s, one sent each 100 ms: ten streams
+    were sent 30 times a minute and 50 never. 40 streams at 10 Hz on a carrier that takes 20 a second: two streams got 600
+    values a minute and the rest at most 1. Now each stream is sent 4 to 6 times, and gets 29 to 32 values.
+  - `random-k` summed the characters times 31, so two ids that differ in one character differed by one fixed amount in
+    every message. With a limit of 1 and the neighbours `b`, `c`, `d`, `g`, one was chosen for all of 2,000 messages; of
+    four UUIDs one was chosen for 1,020 and one for 124. Now every neighbour is within 30 % of an even share.
+- Options compared for the streams, in a simulation of 385 combinations of 2 to 200 streams, cadence, drain and carrier
+  rate: turns that keep their place and learn what the carrier refused left no stream below a quarter of its share, with a
+  longest wait at most 3.3 times the ideal. A place kept by stream key left 9 or 10 combinations with such a stream. A random or an evenly
+  spread order without the carrier's answer left tens of them.
+- Not solved: the WS server's own rate limit, which the page is not told of in time; a limit of the limits page. Two live
+  channels of one page still share the RTC allowance unevenly, which item 38 slice B is ruled to repair.
+- `fanoutLimit` and `qos.fanout: 'limit'` are unchanged: they keep the first neighbours of the layout in every message.
+- Code: `packages/shared/alm/outbound/publication/al-outbound-publication-stage.ts`,
+  `compute-al-publication-selection.ts` beside it, `packages/shared/alm/delivery/is-al-delivery-session-limit-refusal.ts`,
+  `stableRank` in `packages/shared/al-contracts/al-policy.ts`.
+- Tests: `packages/tests/shared/alm/outbound/publication/al-outbound-publication-fairness.test.ts`,
+  `packages/tests/shared-web/messages/publication/browser-live-channel-send.test.ts`,
+  `packages/tests/shared/al-policy.test.ts`.
+- Database writes outside AppInbox: none.

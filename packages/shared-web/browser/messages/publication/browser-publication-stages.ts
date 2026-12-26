@@ -8,6 +8,7 @@ import {
 } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { isALDeliverySessionLimitRefusal } from '@shared/alm/delivery/is-al-delivery-session-limit-refusal.ts';
 import {
     ALOutboundPublicationStage,
     toIdleALOutboundPublicationStageReport,
@@ -52,8 +53,11 @@ export namespace BrowserPublicationStages {
     export interface StagedDelivery {
         readonly delivery: LiveDelivery;
         readonly epoch: BrowserDeliverySettlements.Epoch;
-        /** Writes the delivery's carrier leg once an opportunity selects it; it states its own failure as a settlement. */
-        readonly writeLeg: () => Promise<void>;
+        /**
+         * Writes the delivery's carrier leg once an opportunity selects it; it states its own failure as a settlement.
+         * Answers the verdict of the last carrier it was offered to, undefined when its epoch closed before one.
+         */
+        readonly writeLeg: () => Promise<ALDeliveryAdmissionVerdict | undefined>;
     }
 }
 
@@ -152,10 +156,11 @@ export class BrowserPublicationStages {
     /**
      * Every leg starts at once, in selection order, as a send's leg does; each settles its own admission. A leg that
      * rejects settles `failed` alone, and the opportunity rejects only when every leg did, so the stage settles them.
+     * Answers the values a limit of the session refused.
      */
     private async submit(
         selected: readonly ALOutboundStagedPublication<BrowserPublicationStages.StagedDelivery>[]
-    ): Promise<void> {
+    ): Promise<readonly ALOutboundStagedPublication<BrowserPublicationStages.StagedDelivery>[]> {
         const outcomes = await Promise.allSettled(selected.map(({ context }) => context.writeLeg()));
         const failures = selected.flatMap(({ context }, index) => {
             const outcome = outcomes[index];
@@ -168,6 +173,11 @@ export class BrowserPublicationStages {
         failures.forEach(({ context, error }) =>
             this.settleAdmission(context.delivery, context.epoch, { kind: 'failed', detail: error.message })
         );
+        return selected.filter((_, index) => {
+            const outcome = outcomes[index];
+            return outcome?.status === 'fulfilled' && outcome.value !== undefined &&
+                isALDeliverySessionLimitRefusal(outcome.value);
+        });
     }
 
     private settleAdmission(

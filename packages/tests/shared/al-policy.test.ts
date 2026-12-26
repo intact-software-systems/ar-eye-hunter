@@ -24,6 +24,7 @@ import {
     type ALQosNormalizationInput
 } from '@shared/al-contracts/al-policy.ts';
 import type { ALOrderingObservation } from '@shared/al-contracts/al-runtime.ts';
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 describe('AL QoS policy', () => {
     it('requires resynchronization without delivery, forwarding, ACKs or sequence repair', () => {
@@ -1183,5 +1184,56 @@ describe('the plan at a message deadline', () => {
         expect(plan.dropReason).toBe('Message expired or is too stale');
         expect(plan.localDelivery.enabled).toBe(false);
         expect(plan.ack.enabled).toBe(false);
+    });
+});
+
+describe('random-k fanout', () => {
+    const MESSAGE_COUNT = 2_000;
+
+    /** How many of `MESSAGE_COUNT` messages each neighbour is chosen for under a limit of one, in neighbour order. */
+    function countChosen(neighbourPeerIds: readonly string[]): readonly number[] {
+        const chosenPeerIds = Array.from({ length: MESSAGE_COUNT }, (_, index) => {
+            const msg = newALMulticastMessage({
+                createdAtEpochMs: 1_000,
+                senderId: 'self',
+                route: { topicId: 'position', contextId: 'room', resourceId: 'frame' },
+                groupRef: groupRef('room'),
+                typeId: 'position.v1',
+                resource: {},
+                options: { qos: { fanout: { algo: 'random-k', opts: { limit: 1 } } } }
+            });
+            return planALMessageHandling({ ...msg, id: { ...msg.id, msgId: toUuid(index) } }, {
+                nowMs: 1_000,
+                selfPeerId: 'self',
+                connectedPeerIds: neighbourPeerIds,
+                overlayNeighborPeerIds: neighbourPeerIds
+            }).forwarding.nextHopPeerIds[0];
+        });
+        return neighbourPeerIds.map((peerId) => chosenPeerIds.filter((chosen) => chosen === peerId).length);
+    }
+
+    /** A fixed UUID per index, its digits drawn from a seeded generator, so the shares are the same on every run. */
+    function toUuid(index: number): string {
+        const random = createSeededRandom(index);
+        const digits = Array.from({ length: 32 }, () => Math.floor(random() * 16).toString(16)).join('');
+        return [digits.slice(0, 8), digits.slice(8, 12), digits.slice(12, 16), digits.slice(16, 20), digits.slice(20)].join('-');
+    }
+
+    it.each([
+        { shape: 'differ only in their last character', peerIds: ['b', 'c', 'd', 'g'] },
+        { shape: 'count up', peerIds: Array.from({ length: 10 }, (_, index) => `peer-${index}`) },
+        { shape: 'are UUIDs', peerIds: Array.from({ length: 4 }, (_, index) => toUuid(10_000 + index)) },
+        { shape: 'are sixteen UUIDs', peerIds: Array.from({ length: 16 }, (_, index) => toUuid(20_000 + index)) }
+    ])('chooses every neighbour about as often as any other when their ids $shape', ({ peerIds }) => {
+        const counts = countChosen(peerIds);
+        const evenShare = MESSAGE_COUNT / peerIds.length;
+
+        expect(Math.min(...counts), counts.join(' ')).toBeGreaterThan(evenShare * 0.7);
+        expect(Math.max(...counts), counts.join(' ')).toBeLessThan(evenShare * 1.3);
+    });
+
+    it('chooses the same neighbours each time it plans one message', () => {
+        const peerIds = ['b', 'c', 'd', 'g'];
+        expect(countChosen(peerIds)).toEqual(countChosen(peerIds));
     });
 });

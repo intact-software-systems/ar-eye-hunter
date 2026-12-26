@@ -1791,8 +1791,12 @@ staged after the boundary, unless that value displaces it; on a page whose
 main thread is busy that pass can take seconds, so the last value of a stream
 can end `expired` there (D1248). Each boundary admits at most `drain.messages`
 values and `drain.bytes` bytes, each stream oldest first, and the rest wait for
-the next boundary. Each boundary starts at the stream after the last one the previous
-boundary served, so one busy stream never starves its siblings; two live
+the next boundary. Each boundary starts with the stream that has waited longest since the
+carrier last took a value from it, so one busy stream never starves its
+siblings. A stream whose value expired before its turn, or was refused
+`rate-limited`, keeps its turn. Over `ws` the server refuses what is over its
+send rate without telling the page, and the same streams can then get nothing
+(see the [limits page](./rallar-alm-limits.md#capacity)). Two live
 channels never share a budget. A late pass admits once, never a catch-up
 burst. An admitted value continues as any send on its
 channel's carrier and fallback. Values of one stream share the latest-wins key,

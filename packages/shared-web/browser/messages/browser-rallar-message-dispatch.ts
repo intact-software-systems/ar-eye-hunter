@@ -179,7 +179,9 @@ export class BrowserRallarMessageDispatch {
             const handle = this.input.deliveries.watchResumed({
                 message,
                 context,
-                readmit: (turn) => this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg))
+                readmit: async (turn) => {
+                    await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
+                }
             }, () => context.serverTime.readWindow().right?.latestEpochMs);
             void writeResumedSendOutcome(context, message, handle);
         }
@@ -188,21 +190,20 @@ export class BrowserRallarMessageDispatch {
     /**
      * A staged value's leg, once its opportunity selected it. A value refused here, expired on the stage for one,
      * settles as it stands. Any other edge-ordered value is stamped now, and the stamped envelope is judged again:
-     * the payload limit counts the wrapper.
+     * the payload limit counts the wrapper. Answers the verdict of the last carrier it was offered to.
      */
     private async writeOpportunityLeg(
         delivery: BrowserPublicationStages.LiveDelivery,
         epoch: BrowserDeliverySettlements.Epoch
-    ): Promise<void> {
+    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
         const refusal = this.readAdmissionRefusal(delivery);
         const { stampAtOpportunity } = delivery.publication;
         if (refusal !== undefined || stampAtOpportunity === undefined) {
-            await this.admitOfferedLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
-            return;
+            return await this.admitOfferedLeg(toRefusedLeg(delivery, refusal), epoch, refusal);
         }
         const stamped = { ...delivery, ...stampAtOpportunity(delivery.message) };
         const stampedRefusal = this.readAdmissionRefusal(stamped);
-        await this.admitOfferedLeg(toRefusedLeg(stamped, stampedRefusal), epoch, stampedRefusal);
+        return await this.admitOfferedLeg(toRefusedLeg(stamped, stampedRefusal), epoch, stampedRefusal);
     }
 
     private verifyCapture(delivery: BrowserRallarMessageDispatch.Delivery): void {
@@ -229,19 +230,21 @@ export class BrowserRallarMessageDispatch {
                 resolveRequiredRtcCaptureFailure(delivery.requestedConfiguration, delivery.rtcCapture);
     }
 
-    /** Charge before any track wait. First admission, storage downgrade and fallback share this offer. */
+    /**
+     * Charge before any track wait. First admission, storage downgrade and fallback share this offer. Answers the last
+     * leg's verdict, or undefined when the connect's epoch closed before it had one.
+     */
     private async admitOfferedLeg(
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch,
         refusal: CapturedMessageAdmission | undefined
-    ): Promise<void> {
+    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
         const { message, context } = delivery;
         const canAdmit = refusal === undefined ||
             (delivery.canFallback && isALDeliveryAdmissionFallbackVerdict(refusal.verdict));
         const trackKey = canAdmit ? toALOrderedTrackRateTrackId(message) : undefined;
         if (trackKey === undefined) {
-            await this.writeOrderedLeg(delivery, lifetime, refusal);
-            return;
+            return await this.writeOrderedLeg(delivery, lifetime, refusal);
         }
 
         const ledger = context.middleware.orderedTrackRate;
@@ -251,8 +254,7 @@ export class BrowserRallarMessageDispatch {
         const mixed = this.trackStorage.readRefusal(message, resolveStorageDowngrade(delivery));
         if (mixed !== undefined) {
             const rejected = toUnadmittedAdmission(message, { kind: 'refused', reason: 'unsupported', detail: mixed });
-            await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
-            return;
+            return await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
         }
         const denied = ledger.beginOffer({ msgId, trackKey, nowMs });
         if (denied !== undefined) {
@@ -262,11 +264,10 @@ export class BrowserRallarMessageDispatch {
                 limit: denied.limit,
                 detail: describeOrderedTrackRateRefusal(denied)
             });
-            await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
-            return;
+            return await this.writeOrderedLeg({ ...delivery, canFallback: false }, lifetime, rejected);
         }
         try {
-            await this.writeOrderedLeg(delivery, lifetime, refusal);
+            return await this.writeOrderedLeg(delivery, lifetime, refusal);
         }
         finally {
             ledger.endOffer(msgId);
@@ -283,8 +284,8 @@ export class BrowserRallarMessageDispatch {
         delivery: BrowserRallarMessageDispatch.Delivery,
         lifetime: BrowserDeliverySettlements.Epoch,
         refusal: CapturedMessageAdmission | undefined
-    ): Promise<void> {
-        await this.input.deliveries.runInTrackOrder(
+    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
+        return await this.input.deliveries.runInTrackOrder(
             refusal === undefined && isTrackOrderedLeg(delivery) ? toALSequenceTrackKey(delivery.message) : undefined,
             async (turn) => await this.writeTurnLeg(delivery, { lifetime, turn }, refusal)
         );
@@ -295,9 +296,10 @@ export class BrowserRallarMessageDispatch {
         delivery: BrowserRallarMessageDispatch.Delivery,
         scope: LegScope,
         refusal: CapturedMessageAdmission | undefined
-    ): Promise<void> {
+    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
         const { lifetime } = scope;
-        await this.writeCapturedMessage(delivery, scope, refusal).catch((caught) => {
+        return await this.writeCapturedMessage(delivery, scope, refusal).catch((caught) => {
+            const verdict: ALDeliveryAdmissionVerdict = { kind: 'failed', detail: toError(caught).message };
             if (lifetime.isOpen()) {
                 lifetime.settlements[delivery.carrier]({
                     kind: 'admission',
@@ -305,10 +307,11 @@ export class BrowserRallarMessageDispatch {
                     traceId: delivery.message.id.traceId,
                     carrier: delivery.carrier,
                     atMs: delivery.context.serverTime.readWorkEpochMs(),
-                    verdict: { kind: 'failed', detail: toError(caught).message },
+                    verdict,
                     trackedReceiptAlgo: 'none'
                 });
             }
+            return verdict;
         });
     }
 
@@ -320,10 +323,10 @@ export class BrowserRallarMessageDispatch {
         delivery: BrowserRallarMessageDispatch.Delivery,
         scope: LegScope,
         refusal: CapturedMessageAdmission | undefined
-    ): Promise<void> {
+    ): Promise<ALDeliveryAdmissionVerdict | undefined> {
         const { lifetime, turn } = scope;
         if (!lifetime.isOpen()) {
-            return;
+            return undefined;
         }
         const mintTrackKey = toWsMintTrackKey(delivery, refusal);
         if (mintTrackKey !== undefined && turn.holdsKey()) {
@@ -333,7 +336,7 @@ export class BrowserRallarMessageDispatch {
             ? toUnadmittedAdmission(delivery.message, TRACK_TURN_LOST)
             : await this.writeChannelAdmission(delivery, lifetime));
         if (result === undefined || !lifetime.isOpen()) {
-            return;
+            return undefined;
         }
         this.input.deliveries.updateDeadline(result.message);
         const sink = lifetime.settlements[delivery.carrier];
@@ -358,13 +361,13 @@ export class BrowserRallarMessageDispatch {
                 message: result.message,
                 canFallback: false
             };
-            await this.writeCapturedMessage(fallback, scope, this.readAdmissionRefusal(fallback));
-            return;
+            return await this.writeCapturedMessage(fallback, scope, this.readAdmissionRefusal(fallback));
         }
         const end = toCarrierAdmissionEndSettlement(admission, delivery.context.serverTime.readWorkEpochMs());
         if (end) {
             sink(end);
         }
+        return result.verdict;
     }
 
     /**
@@ -501,7 +504,9 @@ export class BrowserRallarMessageDispatch {
         this.input.deliveries.watchFallback({
             message: result.message,
             context: delivery.context,
-            readmit: (turn) => this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg))
+            readmit: async (turn) => {
+                await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
+            }
         });
     }
 
