@@ -206,6 +206,15 @@ export class TownMatchRound {
         return true;
     }
 
+    /** The host's moment can be earlier than this player's: what was shown and pressed since does not count any more. */
+    followBack(before: TownMatchState | undefined): void {
+        const now = this.checkpoints?.getState().committed?.state;
+        if (before && now && now.matchId === before.matchId && now.tick < before.tick) {
+            this.generation += 1;
+            this.livePoses.clear();
+        }
+    }
+
     private computeWorkingState(source: TownMatchState): TownMatchState | undefined {
         return source.phase === 'playing' || source.phase === 'countdown'
             ? computeTownMatchRecovery({

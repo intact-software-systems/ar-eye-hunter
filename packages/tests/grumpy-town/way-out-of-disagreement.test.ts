@@ -120,6 +120,17 @@ describe('a host whose page is loaded again', () => {
         await expectRoundGoesOn(town, ['alice', 'bob'], matchId);
     });
 
+    it('hears a guest whose page was loaded again as well', async () => {
+        const town = await openLobby(['alice', 'bob']);
+        await town.act('bob', { kind: 'ready', ready: true });
+        const isReady = () => town.view('alice').match?.members.find((member) => member.id === 'bob')?.ready;
+        await town.until('alice sees bob ready', () => isReady() === true, WAY_OUT_LIMIT_MS);
+        await town.reload('bob', 0);
+        await town.until('bob is back', () => town.view('bob').match?.phase === 'lobby', WAY_OUT_LIMIT_MS);
+        await town.act('bob', { kind: 'ready', ready: false });
+        await town.until('alice sees bob not ready', () => isReady() === false, WAY_OUT_LIMIT_MS);
+    });
+
     it('gets the lobby back from the player who stayed', async () => {
         const town = await openLobby(['alice', 'bob']);
         await town.pass(20_000);
@@ -163,7 +174,7 @@ describe('a player who returns with more of the round than the host has', () => 
 
 describe('a round nobody is missing from', () => {
     it.each([{ delaysMs: [30] }, { delaysMs: [200, 1_500, 400, 900, 60] }, { delaysMs: [2_000] }])(
-        'never takes the way out when messages take $delaysMs ms in turn',
+        'needs no player to show the host a state when messages take $delaysMs ms in turn',
         async ({ delaysMs }) => {
             const { town } = await openRound(['alice', 'bob', 'carol', 'dave']);
             town.delayDeliveries(delaysMs);

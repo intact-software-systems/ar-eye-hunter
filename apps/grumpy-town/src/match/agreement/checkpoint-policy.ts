@@ -112,7 +112,7 @@ interface CheckpointSuccession {
 }
 
 /** Whether one player may go on from the previous checkpoint to the next. */
-export function validateCheckpointSuccession({ previous, next, wasAway }: CheckpointSuccession): readonly string[] {
+function validateCheckpointSuccession({ previous, next, wasAway }: CheckpointSuccession): readonly string[] {
     return previous && wasAway && hasMovedOnFrom(previous, next)
         ? []
         : validateCheckpointTransition(previous?.state, next.state);

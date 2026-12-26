@@ -1,5 +1,5 @@
 import { Either } from '@shared/resilience/Either.ts';
-import type { TimeSeededCounter } from '@shared/resilience/time-seeded-counter.ts';
+import type { TimeSeededCounter } from '@shared/resilience/timing/time-seeded-counter.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import { mayDraw } from '../challenges/one-line.ts';

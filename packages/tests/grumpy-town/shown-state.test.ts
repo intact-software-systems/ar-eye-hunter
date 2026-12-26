@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { TownMatchCheckpoints, type TownCheckpoint } from '../../../apps/grumpy-town/src/match/agreement/match-checkpoints.ts';
+import { TOWN_MATCH_BUILD, TOWN_MATCH_PROTOCOL, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
+import { resolveTownFrameMatchId } from '../../../apps/grumpy-town/src/match/realtime/resolve-town-frame-match-id.ts';
 import { createTownMatch } from '../../../apps/grumpy-town/src/match/town-match.ts';
 
 const alice = { id: 'alice', sessionId: 'alice-session', displayName: 'Alice' };
@@ -133,6 +135,37 @@ describe('a player without an agreement', () => {
         }
     );
 
+    it('keeps the earlier moment it went back to when the next host has it confirmed', () => {
+        const guest = openWaitingGuest();
+        const earlier: TownCheckpoint = { ...toPlayingAt(2, 9), state: toPlayingAt(2, 1).state };
+        guest.observeWait(10_000);
+        guest.observeWait(14_500);
+        guest.propose(earlier, 'carol-session');
+        guest.changeAuthority({ epoch: 3, sessionId: 'alice-session', members: [alice, bob] });
+        guest.recover('bob-session', confirmed, true);
+        expect(guest.recover('alice-session', earlier, true).left).toBeUndefined();
+        expect(guest.recoveryReport(false)?.checkpoint).toBe(earlier);
+    });
+
+    it('leaves a proposal of a match nobody confirmed for the one the host goes on with', () => {
+        const reloaded = new TownMatchCheckpoints({ epoch: 1, sessionId: 'alice-session', members }, 'bob-session');
+        reloaded.propose(toPlayingAt(1, 5, 'abandoned'), 'alice-session');
+        const proposal: TownMatchFrame = {
+            protocol: TOWN_MATCH_PROTOCOL,
+            build: TOWN_MATCH_BUILD,
+            roomRef: { applicationId: 'grumpy-town', workspaceId: 'default', groupId: 'town' },
+            epoch: 1,
+            matchId: 'round',
+            sequence: 9,
+            action: { kind: 'proposal', digest: 'a'.repeat(64), snapshot: '{}' }
+        };
+        reloaded.observeWait(10_000);
+        expect(resolveTownFrameMatchId(proposal, reloaded.getState())).toBe('abandoned');
+        reloaded.observeWait(14_500);
+        expect(resolveTownFrameMatchId(proposal, reloaded.getState())).toBeUndefined();
+        expect(reloaded.propose(toPlayingAt(1, 9), 'alice-session').right).toBe(true);
+    });
+
     it('gives another host its own 4.5 s', () => {
         const guest = openWaitingGuest();
         guest.observeWait(10_000);
@@ -172,6 +205,26 @@ describe('a player without an agreement', () => {
         expect(guest.readStateToShowHost(false)).toBe(confirmed);
         guest.recover('carol-session', confirmed, true);
         expect(guest.readStateToShowHost(false)).toBe(confirmed);
+    });
+
+    it('shows a state whose confirmation it missed once a player names it as confirmed', () => {
+        const guest = openWaitingGuest();
+        const missed = { ...toPlayingAt(2, 9), state: { ...toPlayingAt(2, 9).state, tick: confirmed.state.tick + 10 } };
+        for (const member of members) {
+            guest.recover(member.sessionId, confirmed, true);
+        }
+        guest.propose(missed, 'carol-session');
+        guest.changeAuthority({ epoch: 3, sessionId: 'alice-session', members: [alice, bob] });
+        expect(guest.readStateToShowHost(false)).toBe(confirmed);
+        guest.recover('alice-session', missed, true);
+        expect(guest.readStateToShowHost(false)).toBe(missed);
+    });
+
+    it('shows its state to a host that confirms nothing any more', () => {
+        const guest = new TownMatchCheckpoints({ epoch: 1, sessionId: 'alice-session', members }, 'bob-session');
+        confirm(guest, confirmed);
+        expect(guest.readStateToShowHost(false)).toBeUndefined();
+        expect(guest.readStateToShowHost(true)).toBe(confirmed);
     });
 
     it('shows a finished round to a host that numbers a new match below it', () => {

@@ -1,12 +1,23 @@
 import { expect, it } from 'vitest';
 
 import type { TownCheckpoint } from '../../../apps/grumpy-town/src/match/agreement/match-checkpoints.ts';
+import { TOWN_MATCH_BUILD, TOWN_MATCH_PROTOCOL, type TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-protocol.ts';
 import { TownMatchRound } from '../../../apps/grumpy-town/src/match/town-match-round.ts';
 import { createTownMatch } from '../../../apps/grumpy-town/src/match/town-match.ts';
 import { toHostedRoomView } from './hosted-room-view.ts';
 
 const alice = { id: 'alice', sessionId: 'alice-session', displayName: 'Alice' };
 const bob = { id: 'bob', sessionId: 'bob-session', displayName: 'Bob' };
+
+const staleProposal: TownMatchFrame = {
+    protocol: TOWN_MATCH_PROTOCOL,
+    build: TOWN_MATCH_BUILD,
+    roomRef: { applicationId: 'grumpy-town', workspaceId: 'default', groupId: 'town' },
+    epoch: 2,
+    matchId: 'empty',
+    sequence: 3,
+    action: { kind: 'proposal', digest: 'b'.repeat(64), snapshot: '{}' }
+};
 
 it('takes over a shown round only once the clock can tell whether its own seat has expired', () => {
     let deadline: 'overlaps' | 'at-or-after' = 'overlaps';
@@ -43,6 +54,11 @@ it('takes over a shown round only once the clock can tell whether its own seat h
     expect(round.checkpoints?.getState().committed).toBeUndefined();
 
     deadline = 'at-or-after';
+    const generation = round.generation;
+    round.lastProposal = staleProposal;
+    round.committedProposal = staleProposal;
     expect(round.adoptShownState(shown, alice.sessionId)).toBe(true);
     expect(round.simulation?.getState()).toMatchObject({ matchId: 'round', tick: 300 });
+    expect(round).toMatchObject({ lastProposal: undefined, committedProposal: undefined });
+    expect(round.generation).toBeGreaterThan(generation);
 });

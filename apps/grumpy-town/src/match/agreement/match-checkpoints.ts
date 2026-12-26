@@ -6,9 +6,10 @@ import {
     isLaterCheckpoint,
     sameCheckpoint,
     sameRoster,
-    validateCheckpointProposal,
-    validateCheckpointSuccession
+    validateCheckpointProposal
 } from './checkpoint-policy.ts';
+import { computeRetainedProposals, isFromParticipant, isReportedByEveryone } from './recovery-policy.ts';
+import { isShownStateAhead } from './shown-state-policy.ts';
 import { TownAgreementWait } from './town-agreement-wait.ts';
 
 export interface TownMatchAuthority {
@@ -69,8 +70,6 @@ export class TownMatchCheckpoints {
     private resynchronizing = false;
     private wasAway = false;
     private readonly wait = new TownAgreementWait();
-    private hostInOtherMatch = false;
-    private waitsForForgetfulHost = false;
     private agreedUnderHost = false;
 
     constructor(authority: TownMatchAuthority, localSessionId: string) {
@@ -79,11 +78,6 @@ export class TownMatchCheckpoints {
     }
 
     getState(): TownMatchCheckpoints.State {
-        const recoveryMembers = this.authority.members.filter((member) =>
-            this.recoveryCheckpoint?.state.members.some((previous) =>
-                previous.sessionId === member.sessionId && previous.id === member.id
-            )
-        );
         return {
             authority: this.authority,
             pending: this.pending,
@@ -92,11 +86,13 @@ export class TownMatchCheckpoints {
             recoveryCheckpoint: this.recoveryCheckpoint,
             retainedProposals: this.retainedProposals,
             catchingUp: (this.resynchronizing || this.lostTouch) && this.localSessionId !== this.authority.sessionId,
-            waitedInVain: this.wait.inVain && this.localSessionId !== this.authority.sessionId,
+            waitedInVain: this.wait.inVain,
             returning: this.lostTouch && this.localSessionId !== this.authority.sessionId,
-            recovered: this.recoveryCommitWitness && recoveryMembers.length >= 2 &&
-                recoveryMembers.some((member) => member.sessionId === this.authority.sessionId) &&
-                recoveryMembers.every((member) => this.recoverySessions.has(member.sessionId))
+            recovered: this.recoveryCommitWitness && isReportedByEveryone({
+                authority: this.authority,
+                checkpoint: this.recoveryCheckpoint,
+                reportedBy: this.recoverySessions
+            })
         };
     }
 
@@ -166,7 +162,6 @@ export class TownMatchCheckpoints {
             authority.sessionId !== this.localSessionId;
         if (authority.epoch !== this.authority.epoch) {
             this.wait.restart();
-            this.waitsForForgetfulHost = false;
             this.agreedUnderHost = false;
         }
         this.authority = authority;
@@ -199,20 +194,13 @@ export class TownMatchCheckpoints {
         const candidate = [this.recoveryCheckpoint, ...this.retainedProposals].find((retained) =>
             sameCheckpoint(retained, checkpoint)
         );
-        if (
-            this.authority.members.length < 2 ||
-            !this.authority.members.some((member) => member.sessionId === senderId) ||
-            !candidate?.state.members.some((member) => member.sessionId === senderId)
-        ) {
+        if (!isFromParticipant(candidate, this.authority, senderId)) {
             return Either.ofLeft('Recovery reports must come from current sessions that held the named checkpoint.');
         }
         if (!sameCheckpoint(this.recoveryCheckpoint, checkpoint)) {
             const previous = this.recoveryCheckpoint;
-            if (
-                !committed ||
-                (previous && !isLaterCheckpoint(candidate, previous)) ||
-                validateCheckpointSuccession({ previous, next: candidate, wasAway: this.lostTouch }).length > 0
-            ) {
+            // This player already accepted the proposal, so only its place in time is left to judge.
+            if (!committed || (previous && !isLaterCheckpoint(candidate, previous))) {
                 return Either.ofLeft(
                     'Recovery must name committed state or a locally verified proposal with a commit witness.'
                 );
@@ -235,23 +223,11 @@ export class TownMatchCheckpoints {
 
     /** The page cannot hear the host, so this time does not count. */
     interruptWait(): void {
-        this.wait.restart();
+        this.wait.interrupt();
     }
 
-    /**
-     * Under one appointment, only a host whose page was loaded again leaves a match that has not ended, or numbers the
-     * next one below it: its device's clock was set back.
-     */
-    observeHostMatch({ epoch, matchId, sequence }: Pick<TownMatchFrame, 'epoch' | 'matchId' | 'sequence'>): void {
-        const known = this.committed;
-        const forgotten = known !== undefined && known.epoch === epoch && known.state.matchId !== matchId &&
-            (sequence < known.sequence || (known.state.phase !== 'finished' && known.state.phase !== 'interrupted'));
-        if (forgotten && !this.waitsForForgetfulHost) {
-            this.waitsForForgetfulHost = true;
-            // The host gets the whole wait to see this page's state, whatever the page waited for before.
-            this.wait.restart();
-        }
-        this.hostInOtherMatch = forgotten;
+    observeHostMatch(proposal: Pick<TownMatchFrame, 'epoch' | 'matchId' | 'sequence'>): void {
+        this.wait.observeHostMatch(this.committed, proposal);
     }
 
     /**
@@ -271,12 +247,10 @@ export class TownMatchCheckpoints {
      */
     adoptShownState(checkpoint: TownCheckpoint, senderId: string): boolean {
         const known = this.recoveryCheckpoint ?? this.committed;
-        const { members, epoch, sessionId } = this.authority;
+        const { authority } = this;
         if (
-            sessionId !== this.localSessionId || this.agreedUnderHost || checkpoint.epoch > epoch ||
-            !members.some((member) => member.sessionId === senderId) ||
-            !checkpoint.state.members.some((member) => member.sessionId === senderId) ||
-            (known && !isLaterCheckpoint(checkpoint, known))
+            authority.sessionId !== this.localSessionId || this.agreedUnderHost ||
+            !isShownStateAhead({ checkpoint, senderId, authority, known })
         ) {
             return false;
         }
@@ -285,7 +259,7 @@ export class TownMatchCheckpoints {
     }
 
     private get differsFromHost(): boolean {
-        return this.recoveryRequired || this.hostInOtherMatch;
+        return this.recoveryRequired || this.wait.hostInOtherMatch;
     }
 
     private get lostTouch(): boolean {
@@ -293,15 +267,7 @@ export class TownMatchCheckpoints {
     }
 
     private retainPendingProposal(): void {
-        const pending = this.pending?.checkpoint;
-        const latest = this.retainedProposals[0];
-        if (
-            pending &&
-            (!latest || isLaterCheckpoint(pending, latest)) &&
-            validateCheckpointSuccession({ previous: latest, next: pending, wasAway: this.lostTouch }).length === 0
-        ) {
-            this.retainedProposals = [pending, ...this.retainedProposals].slice(0, 2);
-        }
+        this.retainedProposals = computeRetainedProposals(this.retainedProposals, this.pending?.checkpoint);
         this.pending = undefined;
     }
 
@@ -331,8 +297,6 @@ export class TownMatchCheckpoints {
         this.recoveryRequired = false;
         this.resynchronizing = false;
         this.wasAway = false;
-        this.hostInOtherMatch = false;
-        this.waitsForForgetfulHost = false;
         this.wait.restart();
     }
 }

@@ -12,9 +12,9 @@ import { Either } from '@shared/resilience/Either.ts';
 import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-clock.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
-import { TimeSeededCounter } from '@shared/resilience/time-seeded-counter.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
+import { TimeSeededCounter } from '@shared/resilience/timing/time-seeded-counter.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { WorldMotion } from '../challenges/challenge-world.ts';

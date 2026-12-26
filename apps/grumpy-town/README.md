@@ -189,7 +189,8 @@ Silent host connection loss and suspended host JavaScript now produce a shared
 interrupted outcome after the recovery deadline, including when the host resumes.
 If that host had confirmed a moment the other player never heard confirmed, it accepts
 the round as the other player ended it and gives up that last moment, at most 4.5 seconds
-of play with its points. A player who does not have to catch up keeps what it confirmed.
+of play with its points. A player who does not have to catch up keeps what it confirmed,
+unless it has agreed with nobody for 4.5 seconds (below).
 This also holds for a round that had already finished on that host's screen: both screens end
 on "Round interrupted" and the winner shown there no longer counts (D1201, a stated limit).
 If the others have meanwhile opened another match, the returning player drops its old round and follows them: it joins

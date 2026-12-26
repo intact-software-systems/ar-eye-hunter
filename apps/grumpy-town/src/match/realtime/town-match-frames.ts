@@ -1,7 +1,7 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
-import { TimeSeededCounter } from '@shared/resilience/time-seeded-counter.ts';
+import { TimeSeededCounter } from '@shared/resilience/timing/time-seeded-counter.ts';
 import { decodeTownCheckpoint } from '../agreement/match-snapshot.ts';
 import {
     TOWN_MATCH_BUILD,
@@ -162,10 +162,12 @@ export class TownMatchFrames {
         }
         if (action.kind === 'ack' || action.kind === 'commit') {
             const identity = { epoch: frame.epoch, sequence: action.proposalSequence, digest: action.digest };
+            const before = this.round.checkpoints.getState().committed?.state;
             const result = action.kind === 'ack'
                 ? this.round.checkpoints.acknowledge(identity, senderId)
                 : this.round.checkpoints.commit(identity, senderId);
             if (result.right) {
+                this.round.followBack(before);
                 this.publishCommit();
             }
             return;
