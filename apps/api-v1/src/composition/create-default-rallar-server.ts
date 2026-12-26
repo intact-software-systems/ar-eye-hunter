@@ -1,3 +1,4 @@
+import { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/nearby-admission-service.ts';
 import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
 import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import type { Hono } from 'hono';
@@ -422,17 +423,25 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     const { series, roomEvents } = createDefaultApiV1EventServices(rest, runtimeStateRepository);
     const { tournaments, parties } = createDefaultApiV1CompetitionServices(rest, runtimeStateRepository);
     const { admin, crdtAdminMutations } = createDefaultApiV1AdminServices(rest);
+    const discovery = {
+        appInbox: runtime.appInbox,
+        runtime: runtimeStateRepository,
+        groups: runtime.topologyServices.groupStateRepository,
+        events: new RoomEventRepository(runtimeStateRepository),
+        authSessions: runtime.authSessionRepository,
+        nowEpochMs,
+        timing: rest.timing
+    };
     return createDefaultApiV1RouteInstallers({
         configuration,
         runtime,
+        nearbyAdmissions: new NearbyAdmissionService({
+            ...discovery,
+            serviceId: myServerId,
+            finishedRetentionMs: configuration.appInbox.finishedRetentionMs
+        }),
         nearby: new NearbyService({
-            appInbox: runtime.appInbox,
-            runtime: runtimeStateRepository,
-            groups: runtime.topologyServices.groupStateRepository,
-            events: new RoomEventRepository(runtimeStateRepository),
-            authSessions: runtime.authSessionRepository,
-            nowEpochMs,
-            timing: rest.timing,
+            ...discovery,
             createHandle: () => randomBytes(32).toString('hex')
         }),
         admin,
@@ -587,6 +596,7 @@ interface DefaultApiV1RouteInstallersInput {
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
     readonly series: GroupSessionSeriesService;
     readonly nearby: NearbyService;
+    readonly nearbyAdmissions: NearbyAdmissionService;
     readonly roomEvents: TemporaryEventService;
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
@@ -603,6 +613,7 @@ function createDefaultApiV1RouteInstallers({
     matchmaking,
     series,
     nearby,
+    nearbyAdmissions,
     roomEvents,
     tournaments,
     parties,
@@ -616,7 +627,19 @@ function createDefaultApiV1RouteInstallers({
         admin,
         crdtLogRepository,
         crdtMutations: crdtAdminMutations,
-        nearby: { configuration: configuration.nearby, service: nearby, nowEpochMs },
+        nearby: {
+            configuration: configuration.nearby,
+            service: nearby,
+            nowEpochMs,
+            admissions: nearbyAdmissions,
+            access: {
+                groupStateService: runtime.groupStateService,
+                nowEpochMs,
+                isTemporaryGroupAvailable: topology.groupStateRepository.isTemporaryGroupAvailable.bind(
+                    topology.groupStateRepository
+                )
+            }
+        },
         friends,
         matchmaking,
         series,

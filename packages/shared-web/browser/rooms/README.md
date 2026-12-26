@@ -122,6 +122,23 @@ the returned room, room-scoped guest access and invitation secret before awaitin
 availability without admitting the visitor. An uncapped room returns null for
 both seat counts. The visitor explicitly redeems the invitation to join.
 
+Nearby discovery is optional. The [pickup example](../../../../examples/pickup-event/README.md)
+shows both a temporary room and a guest-hosted event. Keep a private link available. A shared
+network exit is only a hint. Never present a result as a verified household or Wi-Fi connection.
+
+- Start `NearbyAdvertisement` from `rooms/nearby/nearby-advertisement.ts` on explicit host consent.
+  Await the returned stop function on withdrawal. Show its uncertain state if a response was lost.
+- Start `watchNearbyRooms` from `rooms/nearby/watch-nearby-rooms.ts` on explicit search and unsubscribe
+  on exit. Its labels and handles expire independently of room membership.
+- On selection call `NearbyAdmission.request(scope, handle, displayName, signal)` from
+  `rooms/nearby/nearby-admission.ts`. Use `resume(scope, signal)` on reload. Construct
+  `new NearbyAdmission(visit)` and call `watch` until a decision. The applicant has no socket yet.
+  An admitted result saves the scoped guest access before delivery. Call `clear()` after saving
+  the room reference or acknowledging a refusal. A disappearing listing never withdraws a granted seat.
+- Use `new NearbyApplicants(rallar, roomRef)` from `rooms/nearby/nearby-applicants.ts` to read pending
+  names as the advertising host. Match the short prefix on both screens and pass the full application
+  to `act({ action, application })` for approval or decline. Stop the private view on exit.
+
 `RallarRoomEvent` from `rooms/events/rallar-room-event.ts` follows a specific
 event lobby. Construct it with the browser facade and lobby reference. Call
 `start()` on mount, subscribe with `onChange`, and call `stop()` on unmount.

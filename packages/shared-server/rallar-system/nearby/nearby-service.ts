@@ -87,6 +87,16 @@ export class NearbyService {
     }
 
     async list(scope: StateScope, network: string): Promise<readonly NearbyRoom[]> {
+        return (await this.findRooms(scope, network, null)).map(({ room }) => room);
+    }
+
+    async resolve(scope: StateScope, network: string, handle: string) {
+        const selected = await this.findRooms(scope, network, handle);
+        const match = selected.length === 1 ? selected[0] : null;
+        return match ? { roomRef: match.roomRef, kind: match.kind } : { roomRef: null, kind: null };
+    }
+
+    private async findRooms(scope: StateScope, network: string, handle: string | null) {
         const { runtime, nowEpochMs } = this.dependencies;
         const index = await readNearbyIndex(runtime, scope, network);
         const now = nowEpochMs();
@@ -99,7 +109,10 @@ export class NearbyService {
                 };
                 const { value: lease } = await readNearbyLease(runtime, roomRef);
                 // Moving networks immediately invalidates the old index slot, which ages out within the original lease.
-                if (!lease || lease.network !== network || lease.expiresAtEpochMs <= now) {
+                if (
+                    !lease || (handle !== null && lease.handle !== handle) || lease.network !== network ||
+                    lease.expiresAtEpochMs <= now
+                ) {
                     return null;
                 }
                 const authority = await readNearbyRoom(this.dependencies, lease, now);
@@ -107,14 +120,18 @@ export class NearbyService {
                     return null;
                 }
                 return {
-                    handle: lease.handle,
-                    label: lease.label,
-                    available: authority.available,
-                    expiresAtEpochMs: lease.expiresAtEpochMs
+                    roomRef,
+                    kind: authority.kind,
+                    room: {
+                        handle: lease.handle,
+                        label: lease.label,
+                        available: authority.available,
+                        expiresAtEpochMs: lease.expiresAtEpochMs
+                    }
                 };
             })
         );
-        return rooms.filter((room): room is NearbyRoom => room !== null);
+        return rooms.filter((room) => room !== null);
     }
 
     private async read(command: NearbyCommand): Promise<NearbyRead> {

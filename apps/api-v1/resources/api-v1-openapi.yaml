@@ -1498,6 +1498,195 @@ paths:
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/nearby/resolve:
+    post:
+      tags: [Group State]
+      summary: Resolve a selected network advertisement without admission
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["handle"]
+              properties: { handle: {"type":"string","pattern":"^[0-9a-f]{64}$"} }
+      responses:
+        '200':
+          description: Private result scoped to the current request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                required: ["roomRef", "kind"]
+                properties:
+                  roomRef: { oneOf: [{"$ref":"#/components/schemas/GroupRef"},{"type":"null"}] }
+                  kind: { enum: ["room","event",null] }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/applicants:
+    get:
+      tags: [Group State]
+      summary: Read pending applications as the present room host
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Private result scoped to the current request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  type: "object"
+                  additionalProperties: false
+                  required: ["application", "displayName"]
+                  properties:
+                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                    displayName: { type: "string", minLength: 1, maxLength: 64 }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/status:
+    post:
+      tags: [Group State]
+      summary: Recover your own application or approved seat with the original guest proof
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["guestSecret", "application"]
+              properties:
+                guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
+                application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+      responses:
+        '200':
+          description: Private result scoped to the current request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: "object"
+                    additionalProperties: false
+                    required: ["status"]
+                    properties: { status: {"enum":["pending","unavailable","declined","cancelled"]} }
+                  - type: "object"
+                    additionalProperties: false
+                    required: ["status", "access"]
+                    properties:
+                      status: { const: "admitted" }
+                      access: { $ref: "#/components/schemas/RoomGuestAccess" }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/admissions/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Request a seat, withdraw or decide a pending guest admission
+      security:
+        - {}
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: "object"
+                  additionalProperties: false
+                  required: ["action", "guestSecret", "displayName", "handle"]
+                  properties:
+                    action: { const: "request" }
+                    guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
+                    displayName: { type: "string", minLength: 1, maxLength: 64 }
+                    handle: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                - type: "object"
+                  additionalProperties: false
+                  required: ["action", "application", "guestSecret"]
+                  properties:
+                    action: { const: "cancel" }
+                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                    guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
+                - type: "object"
+                  additionalProperties: false
+                  required: ["action", "application"]
+                  properties:
+                    action: { enum: ["approve","decline"] }
+                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+      responses:
+        '200':
+          description: Private result scoped to the current request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: "object"
+                    additionalProperties: false
+                    required: ["status", "application"]
+                    properties:
+                      status: { const: "pending" }
+                      application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                  - type: "object"
+                    additionalProperties: false
+                    required: ["status"]
+                    properties:
+                      status: { enum: ["approved","cancelled","declined","full","unavailable"] }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/nearby:
     get:
       tags: [Group State]

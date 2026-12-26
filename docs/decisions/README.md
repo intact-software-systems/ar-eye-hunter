@@ -13,6 +13,7 @@ says why, and where it is carried out.
 | Black-box testing                          | [black-box.md](black-box.md)     | [black-box.md](black-box.md)   | `BB1` onwards             |
 | WebRTC                                     | [rtc.md](rtc.md)                 | [rtc.md](rtc.md)               | `RTC1` onwards            |
 | Repository tooling                         | [tooling.md](tooling.md)         | [tooling.md](tooling.md)       | `TOOL1` onwards           |
+| Rooms                                      | [rooms.md](rooms.md)             | [rooms.md](rooms.md)           | `RM1` onwards             |
 
 ## Looking a decision up
 

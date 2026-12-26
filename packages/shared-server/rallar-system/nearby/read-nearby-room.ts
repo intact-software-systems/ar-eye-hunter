@@ -8,6 +8,7 @@ import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-
 import type { RuntimeStateGuardedBatchEffect } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import { AUTH_SESSIONS_BY_SESSION_NAMESPACE } from '../auth/persistence/auth-storage-keys.ts';
 import { isExactlyAdmitted } from '../group-state/mutation/aggregate/group-aggregate-mutation-policy.ts';
+import { isGuestAdmissionRoom } from '../group-state/mutation/membership/group-guest-admission.ts';
 import { assembleGroupStateSnapshot } from '../group-state/persistence/assemble-group-state-snapshot.ts';
 import { GroupStateRepositoryInvariantCorruptionError } from '../group-state/persistence/group-state-persistence-contracts.ts';
 import type { GroupPresenceSummaryStoredRead } from '../group-state/persistence/group-state-repository-reads.ts';
@@ -31,8 +32,10 @@ export interface NearbyRoomIssuer {
 }
 
 export interface NearbyRoomAuthority {
+    readonly kind: 'room' | 'event';
     readonly available: boolean;
     readonly hostGeneration: string;
+    readonly pending: readonly { readonly principalId: string; readonly stamp: string | null; }[];
     readonly fences: readonly RuntimeStateGuardedBatchEffect[];
 }
 
@@ -70,6 +73,12 @@ export async function readNearbyRoom(
     // Neither another player's join nor a heartbeat changes the host's consent.
     // A transfer away and back or a fresh connection must end it.
     return {
+        kind: room.value.eventRoom ? 'event' : 'room',
+        pending: read.members.flatMap(({ value }) =>
+            value.status === 'pending'
+                ? [{ principalId: value.principalId, stamp: value.updated.requestId }]
+                : []
+        ),
         available: hasPlayerSeat(room.value, read, nowEpochMs),
         hostGeneration: computeSha256CanonicalJson({
             membershipRevision: host.entry.revision,
@@ -90,11 +99,11 @@ async function canAdvertiseRoom(
     room: Group,
     nowEpochMs: number
 ): Promise<boolean> {
-    if (!room.eventRoom) {
-        return room.temporaryPlayerRoom === true;
-    }
-    if (!room.eventRoom.guestHosted || room.eventRoom.lobbyGroupId !== room.groupId) {
+    if (!isGuestAdmissionRoom(room)) {
         return false;
+    }
+    if (!room.eventRoom) {
+        return true;
     }
     const event = (await events.read(room))?.value;
     return event?.guestHosted === true && !event.closed && event.closesAt > nowEpochMs &&
