@@ -108,7 +108,7 @@ damage does not take it back (D1362).
 
 The host judges a guest's shot at the position the guest's page checked it against, at most 150 ms back and only at
 positions the host held itself, or between two of them for one that did not reach it (`match/arena-held-places.ts`,
-D1368). So a player can be hit just after leaving that place on the host's screen. Limit: a page draws other players about 75 ms behind the position it checks shots against.
+D1368). So a player can be hit just after leaving that place on the host's screen. Limit: a page draws other players about 75 ms behind the position it checks shots against, so a shot exactly at a running figure can miss (ruled to stay, D1370).
 
 An eliminated player comes back after 1.65 s at a spawn point. The player's own page and the director's page
 apply the same rule, `toRespawnedPlayer` in `packages/ar-eye-hunter/simulation.ts`, and its result depends only on the

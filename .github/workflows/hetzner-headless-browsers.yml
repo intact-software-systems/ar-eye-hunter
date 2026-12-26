@@ -132,8 +132,12 @@ jobs:
     environment: production
 
     steps:
+      # A rollout runs the scripts of the commit it rolls out, which can be older than this workflow. Without one the
+      # scripts are this workflow's own.
       - name: Checkout repo
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.rollout_before_start && (inputs.action == 'start' || inputs.action == 'restart') && inputs.ref || '' }}
 
       - name: Resolve headless credentials
         shell: bash

@@ -9,6 +9,7 @@
 RALLAR_GAMES_PROD_PROFILE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${RALLAR_GAMES_PROD_PROFILE_DIR}/rallar-api-prod-profile.sh"
 source "${RALLAR_GAMES_PROD_PROFILE_DIR}/rallar-controller-role.sh"
+source "${RALLAR_GAMES_PROD_PROFILE_DIR}/rallar-replica-link.sh"
 
 # Selects one game server's store then resolves (or generates) its loopback DATABASE_URL.
 resolve_rallar_game_database_url() {
@@ -64,13 +65,15 @@ EOF
 
 # Writes a game server's systemd unit, mirroring the api-v1 unit shape (Bun entry point in the
 # app dir, env-file from /etc/rallar, rallar user, restart policy, the Bun sandbox, and a store-failure fence).
-# It states the checkout's build on every clock answer, as an api-v1 replica does.
+# It states the checkout's build on every clock answer, as an api-v1 replica does. It has no peer, so its replica link
+# settings serve no link: they keep it on the one start contract every server on PostgreSQL pub/sub has.
 write_rallar_game_server_unit() {
 	local service="$1"
 	local app_dir="$2"
 	local env_file="$3"
 	local failure_file="$4"
 	local checkout_dir="$5"
+	local port="$6"
 	local RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 
 	read_rallar_checkout_build "${checkout_dir}" || return 1
@@ -90,6 +93,7 @@ WorkingDirectory=${checkout_dir}/${app_dir}
 EnvironmentFile=${env_file}
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
+$(print_rallar_replica_link_environment "${port}")
 ExecStart=/usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5
@@ -139,7 +143,7 @@ write_rallar_game_server_surface() {
 	if [[ -n "${ws_compression_assignment}" ]]; then
 		printf '%s\n' "${ws_compression_assignment}" >>"${env_file}"
 	fi
-	write_rallar_game_server_unit "${service}" "${app_dir}" "${env_file}" "${failure_file}" "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}"
+	write_rallar_game_server_unit "${service}" "${app_dir}" "${env_file}" "${failure_file}" "${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}" "${port}"
 }
 
 rallar_games_prod_profile_self_test() {

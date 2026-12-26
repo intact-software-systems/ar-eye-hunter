@@ -99,7 +99,7 @@ async function createGamesHost(context: TestContext): Promise<GamesHost> {
         const scripts = at('source/scripts/hosted-rallar/controller');
         await mkdir(scripts, { recursive: true });
         await writeFile(path.join(scripts, 'source-marker'), marker);
-        for (const name of ['07-status-controller.sh', 'rallar-controller-role.sh', 'rallar-controller-lock.sh']) {
+        for (const name of ['07-status-controller.sh', 'rallar-controller-role.sh', 'rallar-controller-lock.sh', 'rallar-replica-link.sh']) {
             await copyFile(path.join(repoRoot, 'scripts/hosted-rallar/controller', name), path.join(scripts, name));
         }
         await writeFile(path.join(scripts, '08-rollout-controller.sh'), rolloutScript);

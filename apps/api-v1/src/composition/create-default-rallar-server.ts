@@ -1,5 +1,3 @@
-import { readFileSync } from 'node:fs';
-
 import type { Hono } from 'hono';
 
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
@@ -31,6 +29,7 @@ import type { FriendsRouteDependencies } from '../friends/register-friends-route
 import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
 import { createApiV1MiddlewareResilience } from '../middleware-resilience.ts';
 import type { PartyRouteDependencies } from '../parties/register-party-routes.ts';
+import { readApiReplicaLinkSettings } from '../runtime/read-api-replica-link-settings.ts';
 import {
     myPublisherId,
     myRtcTopologyStreamId,
@@ -307,7 +306,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
         groupFormationRecomputeMaxWaitMs: configuration.topology.recompute.formationMaxWaitMs,
         topologyReplay: configuration.topology.replay,
         topologyDelivery: configuration.topology.delivery,
-        replicaLink: readApiReplicaLinkRuntimeSettings(configuration.replicaLink),
+        replicaLink: readApiReplicaLinkSettings(configuration.replicaLink),
         adminClientIds: configuration.authentication.adminClientIds,
         rtcTopologyOptions: configuration.topology.planning,
         rttRefinementGateConfig: configuration.topology.rttRefinement,
@@ -656,24 +655,5 @@ function toApiV1RouteConfiguration(configuration: ApiV1Configuration, runtime: A
         groupAdmission: configuration.group.admission,
         groupDefaultMaxMembers: configuration.group.defaultMaxMembers,
         strictReadAuthorization: configuration.stateApi.strictReadAuthorization
-    };
-}
-
-/** Reads the link's certificate, key and authority once, at composition: a missing file stops the start. */
-function readApiReplicaLinkRuntimeSettings(
-    configuration: ApiV1Configuration['replicaLink']
-): CreateApiV1RuntimeInput['replicaLink'] {
-    if (configuration.mode === 'disabled') {
-        return undefined;
-    }
-    return {
-        listenHostname: configuration.listenHostname,
-        listenPort: configuration.listenPort,
-        advertisedAddress: configuration.advertisedAddress,
-        tls: {
-            certificate: readFileSync(configuration.certificatePath, 'utf8'),
-            privateKey: readFileSync(configuration.privateKeyPath, 'utf8'),
-            certificateAuthority: readFileSync(configuration.certificateAuthorityPath, 'utf8')
-        }
     };
 }

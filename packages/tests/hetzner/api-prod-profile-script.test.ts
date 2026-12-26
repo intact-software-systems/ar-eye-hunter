@@ -427,8 +427,23 @@ describe('Hetzner controller API prod profile on the VM Postgres', () => {
         });
 
         expect(stdout).toContain(`RALLAR_API_CONFIGURATION_PROFILE=${profile}`);
-        expect(stdout.includes('WARNING:')).toBe(warns);
+        expect(stdout.includes('WARNING: RALLAR_API_CONFIGURATION_PROFILE=')).toBe(warns);
         expect(await readStubLog(stubDirectory)).toContain('systemctl status postgresql.service --no-pager');
+    });
+
+    it('reports the memory and the logs also when the status script is streamed without the files beside it', async (context) => {
+        const stubDirectory = await createStubDirectory(context, { systemctl: recordingStub, journalctl: recordingStub, free: recordingStub });
+
+        await runOwnedTestProcess(context, {
+            executable: 'bash',
+            args: ['-c', 'bash -s <"$1"', 'stream', statusScriptPath],
+            options: {
+                cwd: stubDirectory,
+                env: { PATH: `${path.join(stubDirectory, 'bin')}:${process.env.PATH}`, STUB_LOG: path.join(stubDirectory, 'stub.log') }
+            }
+        });
+
+        expect(await readStubLog(stubDirectory)).toContain('free -h\njournalctl -u rallar-api-v1.service');
     });
 
     it.for([
