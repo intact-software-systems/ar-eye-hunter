@@ -47,7 +47,7 @@ it('recovers a lost request, then recovers the granted seat after a competing ca
     if (!visit) {
         throw new Error('Missing saved request');
     }
-    expect(visit).toMatchObject({ roomRef, application, kind: 'room' });
+    expect(visit).toMatchObject({ roomRef, application, displayName: 'Finn', kind: 'room' });
     expect(await NearbyAdmission.resume(scope, signal)).toEqual(visit);
     expect(await NearbyAdmission.resume({ ...scope, workspaceId: 'another' }, signal)).toBeNull();
     expect(submissions).toHaveLength(2);
