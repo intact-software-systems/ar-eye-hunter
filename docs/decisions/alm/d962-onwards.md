@@ -17418,8 +17418,10 @@ Card G, a dead tab's message, asked on its own after the six:
   page reload, one API process, no two layout changes within a second while messages were sent. 12 runs of 120 s over RTC,
   15 pages, 431 layouts, with joins, leaves, rejoins on the same page and closed tabs. In 4 of the runs two pages left 0.3 s
   apart to bring two changes close together, and the server put each of the 15 pairs into one new layout.
-- Not run: a layout that stays away longer than the receipt, an author who leaves meanwhile, a page reload with many
-  messages arriving.
+- With page reloads, same setup, 4 runs of 120 s: 0 of 25,832 forwards. 78 reloads; the page had its layout about 2 s after
+  each, 3.6 s at most. Three messages reached a page's listener before its layout, all in one run, and none of that run's
+  forwards lacked a layout.
+- Not run: a layout that stays away longer than the receipt, an author who leaves meanwhile, two API processes.
 - No caller in `apps` or `packages` asks for `hop` or `subtree`, tests aside.
 - Code and tests: no code changed; the measuring tests are not kept.
 - Database writes outside AppInbox: none.
