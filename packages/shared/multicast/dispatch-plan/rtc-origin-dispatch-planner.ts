@@ -146,6 +146,28 @@ export class RtcOriginDispatchPlanner {
         });
     }
 
+    /** The children the accepted layout gives this session's own send whose channel is closed now. */
+    readClosedChildPeerIds(msg: ALMessage): readonly string[] {
+        const { connectionService, lateChildCopies, readCarrierAvailability } = this.#dependencies;
+        const availability = readCarrierAvailability(msg);
+        const acceptance = this.readHopAcceptance(msg, availability);
+        if (acceptance === undefined || availability.kind !== 'available' || availability.context === undefined) {
+            return [];
+        }
+        const { context } = availability;
+        const { awaitedPeerIds, leftOutPeerIds } = lateChildCopies.readLateChildren({
+            msg,
+            fromPeerId: undefined,
+            neighborPeerIds: acceptance.refusedPeerIds.filter((peerId) =>
+                context.overlay.nextHopSessionIds.includes(peerId)
+            ),
+            readyPeerIds: connectionService.readyPeerIdsForLane(),
+            qos: this.readQosInput(msg, context),
+            plan: 'receipt'
+        });
+        return [...awaitedPeerIds, ...leftOutPeerIds];
+    }
+
     private readQosInput(msg: ALMessage, context: OverlayMulticasterContext): ALQosNormalizationInput {
         const { connectionService, qosProvider, selfPeerId } = this.#dependencies;
         return resolveALQosNormalizationInput(

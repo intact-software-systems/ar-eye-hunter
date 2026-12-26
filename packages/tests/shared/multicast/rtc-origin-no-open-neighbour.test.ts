@@ -84,7 +84,7 @@ function createPage(tree: SessionNextHops, openPeerIds: readonly string[], quota
     const clocks = { nowMs: Date.now, workNowMs: Date.now };
     const options = { canonicalScope: 'browser-session:a', decodePrepared: decodeALOutboundTransportMessage } as const;
     const page = createRtcOriginOverlayFixture({
-        snapshot: createOriginSnapshot(SESSION_IDS, 4),
+        snapshot: createOriginSnapshot([...new Set([...SESSION_IDS, ...Object.keys(tree)])], 4),
         nextHopPeerIds: tree.a!,
         nextHopsBySessionId: tree,
         quotaNow,
@@ -575,4 +575,58 @@ describe('a send just after a layout change, with no link open', () => {
         expect(new Set(readSentNames(page, 'b'))).toEqual(new Set(['message']));
         expect(readEnds(page, message)).toEqual(['confirmed']);
     });
+});
+
+const HOP_RECEIPT_CASES = [[], ['g']].flatMap((openPeerIds) =>
+    DURABILITIES.flatMap((durability) => (['hop', 'subtree'] as const).map((kind) => ({ openPeerIds, durability, kind })))
+);
+
+describe('a send whose only neighbour a new layout replaces by an open and a closed one while it waits', () => {
+    useFakeClock();
+
+    async function sendAndReplaceNeighbour({ openPeerIds, durability, kind }: typeof HOP_RECEIPT_CASES[number]) {
+        const page = createPage({ a: ['b'], b: ['a', 'd'], d: ['b', 'g'], g: ['d', 'u'], u: ['g'] }, openPeerIds);
+        const message = createFrame({ kind, durability, name: 'message', ttlMs: LONG_LIFETIME_MS });
+        await page.manager.enqueueLegIfAbsent(message, 'hold');
+        await vi.advanceTimersByTimeAsync(3_000);
+        const tree: SessionNextHops = { a: ['d', 'u'], b: ['d'], d: ['a', 'b', 'g'], g: ['d'], u: ['a'] };
+        const layout = toAcceptedLayout(page.groups.read('room')!, toPromotedLayout(tree), 'a');
+        page.groups.accept('room', layout.snapshot);
+        page.acceptOverlay(layout.overlay);
+        page.ready.peerIds = [...openPeerIds, 'd'];
+        await vi.advanceTimersByTimeAsync(1_500);
+        return { page, message };
+    }
+
+    it.each(HOP_RECEIPT_CASES)('is not confirmed without the closed one: $openPeerIds $durability $kind', async (sent) => {
+        const { page, message } = await sendAndReplaceNeighbour(sent);
+        await acceptAnswers({ page, message, kind: sent.kind, peerIds: ['d'] });
+        await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
+
+        expect(new Set(readSentNames(page, 'd'))).toEqual(new Set(['message']));
+        expect(readSentNames(page, 'u')).toEqual([]);
+        expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+    });
+
+    it.each(HOP_RECEIPT_CASES)('reaches the closed one if it opens before the next retry: $openPeerIds $durability $kind', async (sent) => {
+        const { page, message } = await sendAndReplaceNeighbour(sent);
+        page.ready.peerIds = [...sent.openPeerIds, 'd', 'u'];
+        await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
+
+        expect(new Set(readSentNames(page, 'u'))).toEqual(new Set(['message']));
+        expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+    });
+
+    it.each(HOP_RECEIPT_CASES.filter(({ kind }) => kind === 'hop'))(
+        'sends nothing again to the open one that confirmed: $openPeerIds $durability',
+        async (sent) => {
+            const { page, message } = await sendAndReplaceNeighbour(sent);
+            await acceptAnswers({ page, message, kind: 'hop', peerIds: ['d'] });
+            page.ready.peerIds = [...sent.openPeerIds, 'd', 'u'];
+            await vi.advanceTimersByTimeAsync(LONG_LIFETIME_MS);
+
+            expect(readSentNames(page, 'd')).toEqual(['message']);
+            expect(readEnds(page, message)).toEqual(['receipt-exhausted']);
+        }
+    );
 });

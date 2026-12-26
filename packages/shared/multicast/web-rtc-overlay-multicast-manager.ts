@@ -359,7 +359,8 @@ export class WebRtcOverlayMulticastManager {
             readOutboundObservation: (msg) => this.readOutboundObservation(msg),
             readOutgoingEffectivePolicy: (msg) =>
                 this.readOutgoingQosPolicy(msg, this.readRoutedOverlayContext(msg)).effective,
-            replanOutgoingMessage: (msg) => this.planOutgoingMessage(msg, 'replan')
+            replanOutgoingMessage: (msg) => this.planOutgoingMessage(msg, 'replan'),
+            readClosedChildPeerIds: (msg) => this.#originDispatches.readClosedChildPeerIds(msg)
         });
         this.outboundRuntime = this.createOutboundRuntime(dependencies);
     }
@@ -428,11 +429,20 @@ export class WebRtcOverlayMulticastManager {
                 ),
             planRepairMessage: async (msg, request) => {
                 const lateChildPeerIds = await this.readOwnLateChildPeerIds(msg);
+                const unsentChildPeerIds = this.isHopReceiptMessage(msg)
+                    ? await this.#ownLateChildren.readUnsentPeerIds(msg, request.failedPeerIds)
+                    : [];
                 return this.#publications.planRepair(
                     msg,
                     request,
                     (isRepairTargetAdmitted) =>
-                        this.#repairs.planRepairMessage({ msg, request, lateChildPeerIds, isRepairTargetAdmitted })
+                        this.#repairs.planRepairMessage({
+                            msg,
+                            request,
+                            lateChildPeerIds: lateChildPeerIds.filter((peerId) => !unsentChildPeerIds.includes(peerId)),
+                            unsentChildPeerIds,
+                            isRepairTargetAdmitted
+                        })
                 );
             }
         };

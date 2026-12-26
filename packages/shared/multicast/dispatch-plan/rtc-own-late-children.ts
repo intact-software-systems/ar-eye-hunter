@@ -113,6 +113,23 @@ export class RtcOwnLateChildren {
             : [...new Set([...known.peerIds, ...await this.#readStoredPeerIds(msg)])];
     }
 
+    /**
+     * Those of `peerIds`, which a receipt expects, that no send of the message was ever planned to: a newer layout gave
+     * them to this session while their channel was closed. One left out at the bound is none of them, as long as this
+     * page knows it; with the row of a send gone, nobody can tell.
+     */
+    async readUnsentPeerIds(msg: ALMessage, peerIds: readonly string[]): Promise<readonly string[]> {
+        const known = this.#getKnown(msg);
+        const candidatePeerIds = peerIds.filter((peerId) => !known.peerIds.has(peerId));
+        if (candidatePeerIds.length === 0 || msg.id.senderId !== this.#dependencies.selfPeerId) {
+            return [];
+        }
+        const sends = await this.#readSends(msg);
+        return sends.includes(undefined)
+            ? []
+            : candidatePeerIds.filter((peerId) => !sends.some((send) => send?.childPeerId === peerId));
+    }
+
     /** Sends one copy of a message whose receipt counts hops, and keeps the layout it left over. */
     async submit(
         message: ALMessage,

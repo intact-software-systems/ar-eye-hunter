@@ -1,5 +1,6 @@
 import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contract.ts';
 import type { ALQosEffectivePolicy } from '../al-contracts/al-policy.ts';
+import { isALHopReceiptMode } from '../al-contracts/validate-al-ack-support.ts';
 import type { ALOutboundDispatchPlan, ALOutboundRepairRequest } from '../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayInfo, PeerId } from '../api/api-config.ts';
@@ -34,6 +35,8 @@ export namespace RtcRepairPlanner {
         readonly readOutgoingEffectivePolicy: (msg: ALMessage) => ALQosEffectivePolicy;
         /** The origin's re-plan of a retained message, as its receipt retry plans it. */
         readonly replanOutgoingMessage: (msg: ALMessage) => ALOutboundDispatchPlan<ALOutboundTransportMessage>;
+        /** The children the accepted layout gives this session's own message whose channel is closed now. */
+        readonly readClosedChildPeerIds: (msg: ALMessage) => readonly string[];
     }
 
     export interface Repair {
@@ -41,6 +44,8 @@ export namespace RtcRepairPlanner {
         readonly request: ALOutboundRepairRequest;
         /** The late children a `hop` or `subtree` receipt of this session's own message goes on expecting; else none. */
         readonly lateChildPeerIds: readonly string[];
+        /** The children that receipt expects since a retry over a newer layout found their channel closed: none has a copy. */
+        readonly unsentChildPeerIds: readonly string[];
         readonly isRepairTargetAdmitted: RtcSignedPublicationCarrier.RepairTargetAdmission;
     }
 }
@@ -64,8 +69,35 @@ export class RtcRepairPlanner {
 
     planRepairMessage(repair: RtcRepairPlanner.Repair): ALOutboundDispatchPlan<ALOutboundTransportMessage> | undefined {
         const plan = this.planRepairDispatch(repair);
+        if (plan === undefined) {
+            return undefined;
+        }
         // A `hop` repair replaces the expected hops; an open child that never answered is no late one (D1118).
-        return plan && toRtcLateHopsExpectedPlan(plan, repair.lateChildPeerIds);
+        return toRtcLateHopsExpectedPlan(plan, [
+            ...repair.lateChildPeerIds,
+            ...this.readClosedUnsentChildPeerIds(repair, plan)
+        ]);
+    }
+
+    /**
+     * The closed children of the accepted layout that have no copy, as one that a newer layout gave this session: a
+     * `hop` or `subtree` retry sends them nothing, and the message is not confirmed without them.
+     */
+    private readClosedUnsentChildPeerIds(
+        { msg, request, unsentChildPeerIds }: RtcRepairPlanner.Repair,
+        plan: ALOutboundDispatchPlan<ALOutboundTransportMessage>
+    ): readonly string[] {
+        const { ackTracking } = plan;
+        if (ackTracking === undefined || !isALHopReceiptMode(ackTracking.mode) || request.requestedByPeerId) {
+            return [];
+        }
+        const knownPeerIds = new Set([
+            ...ackTracking.expectedPeerIds,
+            ...request.confirmedPeerIds,
+            ...request.failedPeerIds.filter((peerId) => !unsentChildPeerIds.includes(peerId)),
+            ...request.refusedPeerIds
+        ]);
+        return this.#dependencies.readClosedChildPeerIds(msg).filter((peerId) => !knownPeerIds.has(peerId));
     }
 
     private planRepairDispatch(
@@ -82,9 +114,11 @@ export class RtcRepairPlanner {
         if (request.failedPeerIds.length === 0 || this.isOwedByLateChildrenAlone(repair)) {
             return undefined;
         }
+        // A retry goes round the hops that failed; a child without a copy is none, and gets one once its channel is open.
+        const failedPeerIds = request.failedPeerIds.filter((peerId) => !repair.unsentChildPeerIds.includes(peerId));
         return planRtcFailedPeerRepair({
             msg,
-            request,
+            request: { ...request, failedPeerIds },
             selfPeerId,
             readRepairRouting: () => this.readRepairRouting(msg),
             planOutgoingMessage: (repairMsg) => this.#dependencies.replanOutgoingMessage(repairMsg),
@@ -96,7 +130,9 @@ export class RtcRepairPlanner {
      * A `hop` or `subtree` receipt that only late children still owe is repaired by none once every other hop of the
      * accepted layout confirmed: they get nothing again. A hop that a newer layout added still gets its copy.
      */
-    private isOwedByLateChildrenAlone({ msg, request, lateChildPeerIds }: RtcRepairPlanner.Repair): boolean {
+    private isOwedByLateChildrenAlone(repair: RtcRepairPlanner.Repair): boolean {
+        const { msg, request } = repair;
+        const lateChildPeerIds = [...repair.lateChildPeerIds, ...repair.unsentChildPeerIds];
         if (!request.failedPeerIds.every((peerId) => lateChildPeerIds.includes(peerId))) {
             return false;
         }
