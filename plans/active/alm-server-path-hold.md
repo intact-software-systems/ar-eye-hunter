@@ -223,3 +223,28 @@ server path is silent from 30 s to 60 s of the bad time, and copies of its `comm
 
 In C5, where no path is enough, both ways lose most of what the weak player sends: `command` copies missed are 378 of 900 under A and 398
 under H, with the difference going both ways between seeds. In the other finished rows with three players, neither way missed a `command` copy.
+
+**H also trips on a good network, so it fails rule 2.** The author's reading, before the independent review. In AR Eye Hunter
+without a cap (E0), 1 of 5 runs held; with the stalls, 2 of 5.
+
+- In all three the hold began 1.5 to 1.9 s after the first message over the new peer links, counted back 60 s from its end. The review of the
+  code had named this risk: a short burst fills a link for a moment, and one full link is enough to start a minute on the server.
+- Nothing was lost: `live` stayed at 99.9 to 100 % in time. The price is a server that carries the room without need, and
+  a median age that is 10 ±14 ms higher in E0 and 18 ±23 ms with the stalls. The limit is 20 ms, so it is not shown to hold.
+- In the bench's own rows on a good network, with and without stalls (G1 at 3 players, G2), H never tripped.
+
+**With 7 players H gives the weak publisher no clear gain** (C1, five seeds, `live` within 1 s):
+
+| Measure                              | A    | H    | H - A   | W     | W - A   |
+| ------------------------------------ | ---- | ---- | ------- | ----- | ------- |
+| The weak publisher's                 | 37 % | 45 % | +7 ±34  | 100 % | +63 ±17 |
+| The other publisher's                | 42 % | 81 % | +40 ±12 | 100 % | +58 ±23 |
+| Its copies behind the weak player    | 17 % | 77 % | +59 ±33 | 100 % | +83 ±30 |
+| Told `failed` though everyone had it | 88   | 112  | +25 ±36 | 0     | -88 ±21 |
+
+- The interval of the first row reaches below the harm limit of rule 3, so the second, reversed runs are due.
+- Under H nearly all of the weak player's `live` was handed to the server, yet about half never arrived. No copy of any way arrived later than
+  1.1 s, so an older one is dropped. The WebSocket carried almost the bytes it carried under W (6.2 against 6.4 kB/s), only too late.
+- **Concluded, not proven:** the uplink stays full of what a hold does not move (forwarded copies, `rtc`-only messages, repeats, and
+  the 65 kB each of its peer links had queued), and the one WebSocket waits behind them. The peer links still sent 42 kB/s under H.
+  Under W they sent 28 kB/s, because the other publisher's messages do not pass the weak player either.
