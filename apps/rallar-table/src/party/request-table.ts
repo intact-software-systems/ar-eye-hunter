@@ -1,6 +1,6 @@
 import { credentials } from './credentials.ts';
 
-type TablePath = '/table-offers' | '/table-round' | '/table-display' | '/table-tournament';
+type TablePath = '/table-offers' | '/table-round' | '/table-display' | '/table-tournament' | '/table-station';
 
 export class TableRequestClosed extends Error {
     readonly code: number;

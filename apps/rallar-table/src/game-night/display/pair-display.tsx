@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react';
 
 import { requestTable } from '../../party/request-table.ts';
 
-export function PairDisplay({ lobbyId }: { readonly lobbyId: string; }) {
+interface PairDisplayProps {
+    readonly lobbyId: string;
+    readonly station?: boolean;
+}
+export function PairDisplay({ lobbyId, station = false }: PairDisplayProps) {
+    const [number, select] = useState(1);
+    const device = station ? 'station' : 'TV';
     const [open, setOpen] = useState(false);
     const [busy, setBusy] = useState(false);
     const [message, report] = useState('');
@@ -15,17 +21,25 @@ export function PairDisplay({ lobbyId }: { readonly lobbyId: string; }) {
         report('');
         try {
             const command = kind === 'pair' ? { kind, lobbyId, code } : { kind, lobbyId };
-            const result = await requestTable<{ ok: boolean; }>('/table-display', command, lifetime.signal);
+            const result = await requestTable<{ ok: boolean; }>(
+                station ? '/table-station' : '/table-display',
+                station ? { ...command, station: number } : command,
+                lifetime.signal
+            );
             if (result.ok) {
                 setCode('');
-                report(kind === 'pair' ? 'TV connected' : 'TV disconnected');
+                report(device + (kind === 'pair' ? ' connected' : ' disconnected'));
             }
             else {
-                report(kind === 'pair' ? 'Check the code on the TV or request a new one.' : 'Could not disconnect TV.');
+                report(
+                    kind === 'pair'
+                        ? 'Check the code on the ' + device + ' or request a new one.'
+                        : 'Could not disconnect ' + device + '.'
+                );
             }
         }
         catch {
-            report('Check the TV and your connection before trying again.');
+            report('Check the ' + device + ' and your connection before trying again.');
         }
         finally {
             setBusy(false);
@@ -34,7 +48,7 @@ export function PairDisplay({ lobbyId }: { readonly lobbyId: string; }) {
 
     return (
         <div>
-            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Pair TV</button>
+            <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Pair {device}</button>
             {open && (
                 <form
                     onSubmit={(event) => {
@@ -42,9 +56,21 @@ export function PairDisplay({ lobbyId }: { readonly lobbyId: string; }) {
                         void submit('pair');
                     }}
                 >
-                    <p>Choose Show on TV on the other screen. Only connect a display you can see.</p>
+                    <p>
+                        Choose {station ? 'Shared station' : 'Show on TV'}{' '}
+                        on the other screen. Only connect a display you can see.
+                    </p>
+                    {station && (
+                        <label>
+                            Station number
+                            <select value={number} onChange={(event) => select(Number(event.target.value))}>
+                                <option value="1">Station 1</option>
+                                <option value="2">Station 2</option>
+                            </select>
+                        </label>
+                    )}
                     <label>
-                        TV code
+                        {station ? 'Station' : 'TV'} code
                         <input
                             inputMode="numeric"
                             autoComplete="off"
@@ -55,8 +81,11 @@ export function PairDisplay({ lobbyId }: { readonly lobbyId: string; }) {
                             onChange={(event) => setCode(event.target.value)}
                         />
                     </label>
-                    <button disabled={busy}>Connect TV</button>
-                    <button disabled={busy} type="button" onClick={() => submit('revoke')}>Disconnect TV</button>
+                    <button disabled={busy}>Connect {device}</button>
+                    <button disabled={busy} type="button" onClick={() => submit('revoke')}>
+                        Disconnect {device}
+                        {station ? ' ' + number : ''}
+                    </button>
                     {message && <p role="status">{message}</p>}
                 </form>
             )}

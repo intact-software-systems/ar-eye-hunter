@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { PairDisplay } from '../game-night/display/pair-display.tsx';
 import { Registration } from './registration.tsx';
 import { entrantLimit, tournamentTitleLength } from './roster.ts';
 import { useTournament, type TournamentActions } from './use-tournament.ts';
@@ -25,6 +26,7 @@ export function TournamentNight({ lobbyId, organizer, name, back }: TournamentNi
                 {view === null && (organizer
                     ? <CreateTournament submit={submit} />
                     : <p>Waiting for the host to open registration.</p>)}
+                {view && organizer && <PairDisplay lobbyId={lobbyId} station />}
                 {view && <Registration view={view} organizer={organizer} name={name} submit={submit} />}
             </fieldset>
         </section>

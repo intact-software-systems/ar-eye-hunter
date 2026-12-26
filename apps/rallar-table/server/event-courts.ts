@@ -43,6 +43,11 @@ export class EventCourts {
         return lobby && lobby.closesAt === event.closesAt && now < lobby.closesAt ? lobby : undefined;
     }
 
+    activeTournament(event: RoomEvent.View) {
+        const tournament = this.getActiveLobby(event, this.dependencies.timers.nowMs())?.tournament;
+        return tournament?.open ? tournament : undefined;
+    }
+
     async tournament(ticket: ApiJsonValue): Promise<TournamentReply> {
         const event = await readTableEvent(this.dependencies.target, ticket);
         const lobby = event && this.getActiveLobby(event, this.dependencies.timers.nowMs());

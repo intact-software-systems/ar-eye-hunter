@@ -45,6 +45,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT38](#rt38) | Hand off a shared screen after a complete local turn        | In force                  |
 | [RT39](#rt39) | Pair a read-only screen without joining the event           | In force                  |
 | [RT40](#rt40) | Register tournament entrants separately from lobby devices  | In force                  |
+| [RT41](#rt41) | Separate station permissions from TV viewing                | In force                  |
 
 ### RT1
 
@@ -671,4 +672,19 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   eight-person evening. The guest lobby remains the authority for membership and hosting.
 - Code and tests: `apps/rallar-table/server/tournament/`, `apps/rallar-table/src/tournament/`,
   `apps/rallar-table/tests/tournament/roster.test.ts`, `apps/rallar-table/browser/tournament/registration.spec.ts`
+- Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)
+
+### RT41
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How does a shared tablet pair without using a player's account?
+- Options: Share the host session or approve a limited grant for one named station.
+- Decision: A single code issuer serves both screen roles. The role binds the pending code and
+  approved key. A tournament can reserve two numbered stations. The organiser can revoke either
+  station independently. A tablet may release only its own grant.
+- Reason: Parallel approval must never allocate the same station twice. Exiting without release
+  stranded the slot in the first browser trial. TV viewers must never acquire a playing seat.
+- Code and tests: `apps/rallar-table/server/screen-pairing.ts` (supersedes the file name in RT39),
+  `apps/rallar-table/tests/tournament/station-pairing.test.ts`, `apps/rallar-table/browser/tournament/station.spec.ts`
 - Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)

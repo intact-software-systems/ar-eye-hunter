@@ -6,11 +6,11 @@ import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api
 import { createDefaultBackgroundTimers } from '../../../packages/shared/resilience/timers.ts';
 import { startRepeating } from '../../../packages/shared/resilience/timing/start-repeating.ts';
 
-import { DisplayPairing } from './display-pairing.ts';
 import { EventCourts } from './event-courts.ts';
 import { GameNight } from './game-night.ts';
 import { Offers } from './offers.ts';
 import { Room } from './room.ts';
+import { ScreenPairing } from './screen-pairing.ts';
 import { verifyPlayer } from './verify-player.ts';
 
 interface RoomConnection {
@@ -25,7 +25,15 @@ interface TableServices {
     readonly rooms: Map<string, Room>;
     readonly offers: Offers;
     readonly courts: EventCourts;
-    readonly displays: DisplayPairing;
+    readonly screens: ScreenPairing;
+}
+
+interface TableRequest {
+    readonly ws: WebSocket;
+    readonly path: string;
+    readonly services: TableServices;
+    readonly timeout: NodeJS.Timeout;
+    readonly frame: string;
 }
 
 export function attachTables(server: HttpServer | null, target: string) {
@@ -42,14 +50,14 @@ export function attachTables(server: HttpServer | null, target: string) {
         random: Math.random,
         newMatchId: () => crypto.randomUUID()
     });
-    const displays = new DisplayPairing({ target, timers, courts, code: () => String(randomInt(100000, 1000000)) });
+    const screens = new ScreenPairing({ target, timers, courts, code: () => String(randomInt(100000, 1000000)) });
     const stopExpiry = startRepeating({
         timers,
         firstRun: 'after-interval',
         intervalMs: 15000,
-        run: () => displays.expire()
+        run: () => screens.expire()
     });
-    const services = { target, rooms, offers, courts, displays };
+    const services = { target, rooms, offers, courts, screens };
     server.on('close', () => {
         stopExpiry();
         for (const room of rooms.values()) {
@@ -62,7 +70,7 @@ export function attachTables(server: HttpServer | null, target: string) {
         const path = request.url;
         if (
             path !== '/table-play' && path !== '/table-offers' && path !== '/table-round' &&
-            path !== '/table-display' &&
+            path !== '/table-display' && path !== '/table-station' &&
             path !== '/table-tournament'
         ) {
             return;
@@ -77,25 +85,18 @@ export function attachTables(server: HttpServer | null, target: string) {
     });
 }
 
-function openTableSocket(ws: WebSocket, path: string, { target, rooms, offers, courts, displays }: TableServices) {
+function openTableSocket(ws: WebSocket, path: string, services: TableServices) {
     ws.on('error', () => ws.terminate());
     const timeout = setTimeout(() => ws.terminate(), 10000);
     ws.once('close', () => clearTimeout(timeout));
-    ws.once('message', async (frame) => {
-        try {
-            if (path !== '/table-play' && path !== '/table-round') {
-                const response = path === '/table-offers'
-                    ? await offers.respond(target, frame.toString())
-                    : path === '/table-display'
-                    ? await displays.respond(JSON.parse(frame.toString()))
-                    : await courts.tournament(JSON.parse(frame.toString()));
-                if (ws.readyState === WebSocket.OPEN) {
-                    ws.send(JSON.stringify(response));
-                    ws.close();
-                }
-                return;
-            }
-            const credentials: ApiJsonValue = JSON.parse(frame.toString());
+    ws.once('message', (frame) => receiveTableRequest({ ws, path, services, timeout, frame: frame.toString() }));
+}
+
+async function receiveTableRequest({ ws, path, services, timeout, frame }: TableRequest) {
+    const { target, rooms, offers, courts, screens } = services;
+    try {
+        if (path === '/table-play' || path === '/table-round') {
+            const credentials: ApiJsonValue = JSON.parse(frame);
             if (path === '/table-round') {
                 startHeartbeat(ws);
                 await courts.connect(ws, credentials);
@@ -104,11 +105,22 @@ function openTableSocket(ws: WebSocket, path: string, { target, rooms, offers, c
                 await connectRoom({ target, ws, rooms, credentials });
             }
             clearTimeout(timeout);
+            return;
         }
-        catch (error) {
-            ws.close(error instanceof RangeError ? 4003 : 4002);
+
+        const response = path === '/table-offers'
+            ? await offers.respond(target, frame)
+            : path === '/table-tournament'
+            ? await courts.tournament(JSON.parse(frame))
+            : await screens.respond(path === '/table-display' ? 'display' : 'station', JSON.parse(frame));
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify(response));
+            ws.close();
         }
-    });
+    }
+    catch (error) {
+        ws.close(error instanceof RangeError ? 4003 : 4002);
+    }
 }
 
 async function connectRoom({ target, ws, rooms, credentials }: RoomConnection) {

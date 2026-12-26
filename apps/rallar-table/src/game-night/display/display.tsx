@@ -5,6 +5,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import { exchangeTableMessage } from '../../party/request-table.ts';
+import type { StationView } from '../../tournament/station-view.ts';
 import { RoundBoard, turnLabel } from '../round-table.tsx';
 import { nightGames } from '../round.ts';
 import { ScoreTables } from '../standings/scoreboard.tsx';
@@ -12,9 +13,7 @@ import type { DisplayView, LiveDisplay } from './display-view.ts';
 import '../lobby.css';
 import './display.css';
 
-const storageKey = 'rallar.table.display';
-
-function displayKey() {
+function displayKey(storageKey: string) {
     const existing = Try.compute(() => sessionStorage.getItem(storageKey)).right;
     if (existing) {
         return existing;
@@ -24,21 +23,20 @@ function displayKey() {
     return key;
 }
 
-function useDisplay() {
-    const [view, update] = useState<DisplayView>();
+function useDisplay(station: boolean, key: string) {
+    const [view, update] = useState<DisplayView | StationView>();
     const [offline, setOffline] = useState(false);
     useEffect(() => {
         const lifetime = new AbortController();
-        const key = displayKey();
         const stop = startRepeating({
             firstRun: 'now',
             intervalMs: 1000,
             timers: createDefaultTimers(),
             async run() {
                 try {
-                    const next = await exchangeTableMessage<DisplayView>(
-                        '/table-display',
-                        { kind: 'display', key },
+                    const next = await exchangeTableMessage<DisplayView | StationView>(
+                        station ? '/table-station' : '/table-display',
+                        { kind: station ? 'station' : 'display', key },
                         lifetime.signal
                     );
                     if (!lifetime.signal.aborted) {
@@ -60,17 +58,51 @@ function useDisplay() {
             lifetime.abort();
             stop();
         };
-    }, []);
+    }, [station, key]);
     return { view, offline };
 }
 
-function leaveDisplay(path: string) {
+function leaveDisplay(storageKey: string, path: string) {
     Try.compute(() => sessionStorage.removeItem(storageKey));
     location.replace(path);
 }
 
-export function Display() {
-    const { view, offline } = useDisplay();
+function ExitStation({ stationKey, storageKey }: { readonly stationKey: string; readonly storageKey: string; }) {
+    const [busy, setBusy] = useState(false);
+    const [failed, report] = useState(false);
+    async function exit() {
+        if (!window.confirm('Disconnect this station? Players will need to replay any unfinished match.')) {
+            return;
+        }
+        setBusy(true);
+        try {
+            const result = await exchangeTableMessage<{ ok: boolean; }>('/table-station', {
+                kind: 'exit',
+                key: stationKey
+            });
+            if (result.ok) {
+                leaveDisplay(storageKey, '/');
+                return;
+            }
+        }
+        catch {
+            // Keep the key until the referee confirms release or the host revokes it.
+        }
+        report(true);
+        setBusy(false);
+    }
+    return (
+        <>
+            <button disabled={busy} onClick={exit}>Exit station</button>
+            {failed && <p role="alert">Could not confirm exit. Retry or ask the host to disconnect this station.</p>}
+        </>
+    );
+}
+
+export function Display({ station }: { readonly station: boolean; }) {
+    const storageKey = station ? 'rallar.table.station' : 'rallar.table.display';
+    const [key] = useState(() => displayKey(storageKey));
+    const { view, offline } = useDisplay(station, key);
     const [fullscreen, setFullscreen] = useState(false);
     const [error, report] = useState(false);
     useEffect(() => {
@@ -99,19 +131,42 @@ export function Display() {
                 {document.fullscreenEnabled && (
                     <button onClick={toggleFullscreen}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>
                 )}
-                <button onClick={() => leaveDisplay('/')}>Exit display</button>
+                {station && view?.status !== 'revoked'
+                    ? <ExitStation stationKey={key} storageKey={storageKey} />
+                    : (
+                        <button onClick={() => leaveDisplay(storageKey, '/')}>
+                            Exit {station ? 'station' : 'display'}
+                        </button>
+                    )}
             </div>
             {error && <p role="alert">Use your browser controls to change fullscreen mode.</p>}
-            {offline ? <h1 role="status">Connection lost · reconnecting</h1> : <DisplayContent view={view} />}
+            {offline
+                ? <h1 role="status">Connection lost · reconnecting</h1>
+                : <DisplayContent view={view} station={station} storageKey={storageKey} />}
         </main>
     );
 }
 
-function DisplayContent({ view }: { readonly view: DisplayView | undefined; }) {
+interface DisplayProps {
+    readonly view: DisplayView | StationView | undefined;
+    readonly station: boolean;
+    readonly storageKey: string;
+}
+
+function DisplayContent({ view, station, storageKey }: DisplayProps) {
     if (!view) {
         return <p role="status">Connecting…</p>;
     }
     if (view.status === 'live') {
+        if ('station' in view) {
+            return (
+                <section className="pairing-card">
+                    <h1>{view.title}</h1>
+                    <h2>Station {view.station}</h2>
+                    <p>Waiting for a pairing</p>
+                </section>
+            );
+        }
         return <LiveTables view={view} />;
     }
     return (
@@ -119,17 +174,24 @@ function DisplayContent({ view }: { readonly view: DisplayView | undefined; }) {
             {view.status === 'pending'
                 ? (
                     <>
-                        <h1>Connect this TV</h1>
-                        <p>In the Game Night lobby, choose Pair TV and enter this code.</p>
-                        <section aria-label="Display code">{view.code}</section>
+                        <h1>Connect this {station ? 'station' : 'TV'}</h1>
+                        <p>
+                            In{' '}
+                            {station ? 'Tournament Night, choose Pair station' : 'the Game Night lobby, choose Pair TV'}
+                            {' '}
+                            and enter this code.
+                        </p>
+                        <section aria-label={station ? 'Station code' : 'Display code'}>{view.code}</section>
                         <p>Only the organiser can connect this screen. The code expires in 45 seconds.</p>
                     </>
                 )
                 : (
                     <>
-                        <h1>Display disconnected</h1>
+                        <h1>{station ? 'Station' : 'Display'} disconnected</h1>
                         <p>The code expired or this screen no longer has access.</p>
-                        <button onClick={() => leaveDisplay('/?display')}>Get a new code</button>
+                        <button onClick={() => leaveDisplay(storageKey, station ? '/?station' : '/?display')}>
+                            Get a new code
+                        </button>
                     </>
                 )}
         </div>

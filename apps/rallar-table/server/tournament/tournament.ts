@@ -3,11 +3,36 @@ import type { RoomEvent } from '../../../../packages/shared/api/room-events/room
 
 import { toParticipantCode } from '../../src/game-night/to-participant-code.ts';
 import type { TournamentReply, TournamentView } from '../../src/tournament/roster.ts';
+import type { LiveStation } from '../../src/tournament/station-view.ts';
 import { computeRoster, type Roster } from './compute-roster.ts';
 import { isTournamentCommand } from './is-tournament-command.ts';
 
 export class Tournament {
     private roster: Roster | undefined;
+
+    private readonly stations = new Set<1 | 2>();
+
+    get open() {
+        return !!this.roster;
+    }
+
+    pairStation(station: 1 | 2) {
+        if (!this.open || this.stations.has(station)) {
+            return false;
+        }
+        this.stations.add(station);
+        return true;
+    }
+
+    revokeStation(station: 1 | 2) {
+        this.stations.delete(station);
+    }
+
+    stationView(station: 1 | 2): LiveStation | undefined {
+        if (this.roster && this.stations.has(station)) {
+            return { status: 'live', station, title: this.roster.title };
+        }
+    }
 
     respond(event: RoomEvent.View, ticket: ApiJsonObject): TournamentReply {
         const { command, revision } = ticket;

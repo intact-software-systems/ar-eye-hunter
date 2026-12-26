@@ -147,17 +147,20 @@ function Library({ setCurrent, visits }: Pick<ScreenProps, 'setCurrent' | 'visit
                 Play with friends
             </button>
             {showDisplay && <button onClick={() => location.assign('/?display')}>Show on TV</button>}
+            {enabled && <button onClick={() => location.assign('/?station')}>Shared station</button>}
             <InstallTable />
         </GameLibrary>
     );
 }
 void startTableWorker();
 const root = createRoot(document.getElementById('root')!);
+const query = new URLSearchParams(location.search);
+const station = enabled && query.has('station');
 root.render(
-    showDisplay && new URLSearchParams(location.search).has('display')
+    station || (showDisplay && query.has('display'))
         ? (
             <Suspense fallback={<p role="status">Opening display…</p>}>
-                <Display />
+                <Display station={station} />
             </Suspense>
         )
         : (
