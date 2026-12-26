@@ -1956,3 +1956,8 @@ and it has no status list.
   revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. The version alone is not enough to go by: with no
   earlier layout stored the server starts again at 1 (read in the code). With D1354
   the runs lost no update to it.
+- Relic Hunters' room list can show "1 player" for a room its owner has just left. It was still so 14 s after the leave in
+  13 of 20 leaves, and in 7 more it corrected itself after at most 35 s (Chromium, in-memory server, 2026-12-26). AR Eye
+  Hunter reads the room list after a leave: 0 of 20. The page already reads the right answer when it leaves:
+  `readObservedRoom` in `packages/shared-web/browser/state-read/observed-room.ts` gets the room without sessions and
+  returns only its settings. Offering that snapshot to the page's room copy would correct the row and may cost no request.

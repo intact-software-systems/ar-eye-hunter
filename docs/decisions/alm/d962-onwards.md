@@ -4504,6 +4504,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   room, and a page that entered the room again before the refusal arrived stays in it.
 - Unchanged: `rooms.leave` still rejects with the refusal, and a leave that succeeds tells the app the same as before.
 - A page hidden while the leave runs does not enter the arena again when it is shown, also when the server then refuses.
+- The same holds for a leave the page tells the server later, because its player pressed Leave without a connection
+  (D1205). Both ways ask one function, `isRoomLeftByLastOwner`: a 403 after which the platform neither has the room
+  selected nor names it as current is a leave that is done. A page that is still to return to the room can name none for a
+  while; the room then stays selected, and the leave has failed.
 - AR Eye Hunter and Relic Hunters show no message when the page is out. If the leave itself fails otherwise, they say "The
   server did not confirm that you left the arena. Try again." ("the room" in Relic Hunters), not the text of the API.
 - An owner who enters another arena without pressing Leave first is told that leaving the previous arena failed, because
@@ -4514,16 +4518,26 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   0.19 to 0.23 s and 0.23 to 0.25 s: drawing without a graphics card keeps the page from sending and hearing. There is no
   wait for a check-in any more. PostgreSQL and a player's device were not measured. These runs were made before the
   answer to question 2.
+- Result for a last owner who leaves without a connection, 3 s and 45 s into an outage, one browser run of each in each
+  game, in-memory server: the page stayed out in all runs. Before, it showed "The server did not confirm that you left the
+  room. Try again." after the return until the end of the run, 20 s later, 4 of 4; now nothing, 4 of 4. The room stays in
+  the list with no players, and its owner stays its member.
 - Limits:
   - If the answer to the disconnect is lost, the page still waits for its next read of the room, as before.
-  - If the server answers the disconnect with 404, the page keeps naming the room and says "Try again".
+  - If the server refuses the disconnect or answers it with 404, the page keeps naming the room and says "Try again". The
+    server refuses with 400 (`group-mutation-rejected`) when it no longer has the presence. A page that comes back after
+    its presence expired does not meet this, because it restores its presence before it tells the leave: an owner and
+    another member, about 200 s after they pressed Leave in an outage of 230 s, were both out without a message in both
+    games (one browser run each).
   - The page is out when the refusal arrives, not when its presence ends.
 - Database writes outside AppInbox: none.
-- Code: `leave-room.ts`, `room-group-state-workflows.ts`, `room-state-store.ts` and `entry/room-absences.ts` in
+- Code: `leave-room.ts`, `room-group-state-workflows.ts`, `room-state-store.ts`, `entry/room-absences.ts` and
+  `entry/is-room-left-by-last-owner.ts` in
   `packages/shared-web/browser/rooms/`; `use-arena-session-actions.ts` and `arena-room-entry.ts` in AR Eye
-  Hunter.
+  Hunter; `relic-hunters-browser.ts` in Relic Hunters.
 - Tests: `packages/tests/shared-web/rooms/leave-owned-room.test.ts`, `arena-quick-join.test.ts` and
-  `arena-disconnection.test.ts` in `packages/tests/ar-eye-hunter-v1/`, and browser cases in `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`
+  `arena-disconnection.test.ts` in `packages/tests/ar-eye-hunter-v1/`,
+  `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`, and browser cases in `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`
   and `tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts`.
 - Source: the orchestrating session's answers of 2026-12-24 and 2026-12-25.
 
@@ -9250,8 +9264,8 @@ Record, the question as it was put and the answer, word for word:
 - Unchanged: a page whose connection another tab took never returns by itself.
 - Leaving: a player who leaves the room while the page has no connection is out of it at once, and stays out. The page
   connects again without the room and tells the server of the leave before it enters anything. A server that gives no
-  answer, or cannot serve the request just now, is told again with the next attempt. Only a refusal, as for the last owner
-  or a tournament match, shows the room again, with the reason. A leave that was running when the connection was lost is
+  answer, or cannot serve the request just now, is told again with the next attempt. Only a refusal, as for a
+  tournament match, shows the room again, with the reason; a last owner stays out (D1327). A leave that was running when the connection was lost is
   kept in the same way as soon as its request fails; before this entry it was dropped. So is one
   whose request failed on the network while the socket still counted as open. It also stands when the connection is lost
   again before the server was told.
