@@ -14,6 +14,7 @@ import {
     type GroupLayoutIdentity
 } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import { resolveDialLayoutRoles } from '@shared/api/group-lifecycle/resolve-dial-layout-roles.ts';
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import {
     isAcceptedRoomLayoutOverlay,
     isRoomLayoutOverlay
@@ -75,7 +76,7 @@ export function toRallarRoomFormationStatus(
     const planned = toRallarRoomLayout('planned', input.planned, group);
     const activation = resolveCurrentActivationStatus(group, planned?.identity);
     return {
-        roomRef: group,
+        roomRef: toCanonicalGroupRef(group),
         stage: group.lifecycleState,
         formationEpoch: group.formationEpoch,
         formationAttemptCount: group.formationAttemptCount,

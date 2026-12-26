@@ -14,8 +14,11 @@ import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
+import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
+import { toRallarRoomState } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
-import { arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
+import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 
 const REPLACED = { kind: 'disconnected', reason: 'connection-replaced' } as const;
 const SUSPENDED = {
@@ -121,6 +124,23 @@ describe('an arena tab the platform disconnected', () => {
         await waitForState(() => arena.current?.connectionState === 'connected');
         expect(arena.current?.roomId).toBe('arena-1');
         expect(entered).toEqual(['arena-1', 'arena-1']);
+    });
+
+    it('enters its arena again when its cached room had expired before the connection ended', async () => {
+        observeRooms();
+        arenaRoomEntry.stop();
+        const entered = await renderInArena();
+        const expired = toExpiredRoomState(mockRallar.rooms.state());
+        await act(async () => mockRallar.rooms.onChange.mock.calls.forEach(([listener]) => listener(expired)));
+        await hidePage();
+        // The next connection has not read the room yet.
+        mockRallar.start.mockResolvedValue({ ...await mockRallar.start(), roomState: expired });
+
+        await setVisibility('visible');
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(entered).toEqual(['arena-1', 'arena-1']);
+        expect(arena.current?.roomId).toBe('arena-1');
     });
 
     it('rejoins once shown when the page was hidden again during an attempt', async () => {
@@ -522,11 +542,13 @@ describe('an arena tab the platform disconnected', () => {
     });
 
     it.each([
-        { control: 'a refresh', press: () => arena.current?.refreshRooms() },
-        { control: 'an entry into another arena that failed', press: () => arena.current?.joinRoom('arena-2') }
-    ])('does not show the arena again after $control before the server took such a leave', async ({ press }) => {
+        { control: 'a refresh', room: 'current', press: () => arena.current?.refreshRooms() },
+        { control: 'a refresh', room: 'expired', press: () => arena.current?.refreshRooms() },
+        { control: 'an entry into another arena that failed', room: 'current', press: () => arena.current?.joinRoom('arena-2') },
+        { control: 'an entry into another arena that failed', room: 'expired', press: () => arena.current?.joinRoom('arena-2') }
+    ])('does not show the arena again, $room, after $control before the server took such a leave', async ({ room, press }) => {
         await leaveWhileNoServerAnswers();
-        mockRallar.rooms.refresh.mockResolvedValue({ ...mockRallar.rooms.state(), currentRoomId: 'arena-1' });
+        mockRallar.rooms.refresh.mockResolvedValue(createRoomStateIn('arena-1', room));
         mockRallar.rooms.enter.mockRejectedValue(new TypeError('Failed to fetch'));
         await act(async () => press());
 
@@ -535,13 +557,14 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.roomId).toBeUndefined();
     });
 
-    it('shows another arena its player entered before the server took such a leave', async () => {
+    it.each(['current', 'expired'])('shows another arena, %s, its player entered before the server took such a leave', async (room) => {
         await leaveWhileNoServerAnswers();
-        mockRallar.rooms.refresh.mockResolvedValue({ ...mockRallar.rooms.state(), currentRoomId: 'arena-2' });
+        mockRallar.rooms.refresh.mockResolvedValue(createRoomStateIn('arena-2', room));
         await act(async () => arena.current?.refreshRooms());
 
         expect(leaves).toEqual([]);
         expect(arena.current?.roomId).toBe('arena-2');
+        expect(arena.current?.rooms.map(({ roomId }) => roomId)).toEqual(['arena-2']);
     });
 
     it('keeps the arena its player chose again from the list after such a leave', async () => {
@@ -655,6 +678,58 @@ describe('an arena tab the platform disconnected', () => {
         expect(leaves).toEqual(['arena-1']);
         expect(arena.current?.error).toBeUndefined();
     });
+
+    it('says nothing when the server keeps the membership of a last owner after such a leave', async () => {
+        await leaveWhileNoServerAnswers();
+        answerLeaves(async () => {
+            // The platform forgets the arena whose presence has ended.
+            mockRallar.rooms.state.mockReturnValue({ ...mockRallar.rooms.state(), currentRoomId: undefined });
+            throw lastOwnerRefusal();
+        });
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(leaves).toEqual(['arena-1']);
+        expect(arena.current).toMatchObject({ roomId: undefined, error: undefined });
+    });
+
+    it('says nothing after such a leave of an arena it only still showed, whose last owner the server keeps', async () => {
+        await renderInArena();
+        const connects = mockRallar.start.getMockImplementation();
+        mockRallar.start.mockRejectedValue(new Error('Server unreachable'));
+        await emitSocketLifecycle(SUSPENDED);
+        const expired = createRoomStateIn('arena-1', 'expired');
+        mockRallar.rooms.state.mockReturnValue(expired);
+        await act(async () => mockRallar.rooms.onChange.mock.calls.forEach(([listener]) => listener(expired)));
+        expect(arena.current?.roomId).toBe('arena-1');
+
+        await act(async () => arena.current?.leaveRoom());
+        expect(arena.current?.roomId).toBeUndefined();
+        mockRallar.start.mockImplementation(connects!);
+        answerLeaves(async () => {
+            mockRallar.rooms.state.mockReturnValue({ ...expired, shownRoom: undefined });
+            throw lastOwnerRefusal();
+        });
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(leaves).toEqual(['arena-1']);
+        expect(arena.current).toMatchObject({ roomId: undefined, error: undefined });
+    });
+
+    it('says that such a leave failed when the platform is to return to the arena, although it names none', async () => {
+        await leaveWhileNoServerAnswers();
+        answerLeaves(async () => {
+            mockRallar.rooms.state.mockReturnValue({ ...mockRallar.rooms.state(), currentRoomId: undefined });
+            mockRallar.rooms.selected.mockReturnValue({ ...ARENA_ROOM_SCOPE, groupId: 'arena-1' });
+            throw lastOwnerRefusal();
+        });
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        expect(arena.current?.error).toBe('The server did not confirm that you left the arena. Try again.');
+    });
+
+    function lastOwnerRefusal(): ApiHttpError {
+        return new ApiHttpError('PUT', '/members/hunter', 403, 'Cannot remove or demote the last active owner.');
+    }
 
     it('forgets such a leave when its player signs out', async () => {
         await leaveWhileNoServerAnswers();
@@ -1030,3 +1105,17 @@ describe('an arena tab the platform disconnected', () => {
         expect(arena.current?.roomId).toBe('arena-1');
     });
 });
+
+/** What the page reports of the arena it is in: with its snapshot, or once that expired. */
+function createRoomStateIn(groupId: string, room: string): RallarRoomState {
+    const snapshot = arenaMembershipSnapshot();
+    const currentRoom = { ...snapshot, group: { ...snapshot.group, groupId } };
+    const entered = toRallarRoomState({
+        groupSnapshots: [currentRoom],
+        clientViews: [],
+        sessionId: session.sessionId,
+        currentRoomRef: { ...arenaRoomRef, groupId },
+        currentRoom
+    });
+    return room === 'expired' ? toExpiredRoomState(entered) : entered;
+}

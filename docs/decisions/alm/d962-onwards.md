@@ -4280,10 +4280,11 @@ The question and its options, word for word as put to the maintainer on 2026-12-
 ### D1200
 
 - Date: 2026-12-23
-- Status: In force. Not the maintainer's own answer: decided under delegation, and open to being
-  overturned by the maintainer.
+- Status: In force; its limit of 60 s is amended by D1363. Not the maintainer's own answer: decided under
+  delegation, and open to being overturned by the maintainer.
 - Other entries: D1177 (the page restores every room it entered), whose room store this uses. D1202
-  covers a page that stays connected and loses its room; this entry does not.
+  covers a page that stays connected and loses its room; this entry does not. D1363 (what the page
+  shows of the room after 60 s without news).
 - Question, as the working session put it to the coordinating session: after a reconnect
   `rooms.onChange` reported no current room, and the same room again 1.6 to 3.4 s after the reconnect.
   AR Eye Hunter clears its match on that: the guest's match started over in 17 of 25 runs.
@@ -4317,8 +4318,9 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   the server has ended the presence and refused to end the membership, the page forgets the room (D1327). Without this rule
   Relic Hunters entered the room again from its link in 0 of 3 runs of `full-stack-continuity.spec.ts`; with it 3 of 3, as
   on `main`.
-- Limit: a page that hears nothing of the room for 60 s drops its snapshot, and then names no room
-  (`BROWSER_STATE_CACHE_TTL_MS`). `rooms.onChange` reports that only with the next change.
+- Limit until D1363: a page that heard nothing of the room for 60 s dropped its snapshot and then named no
+  room (`BROWSER_STATE_CACHE_TTL_MS`). `currentRoom` still ends then; `shownRoom` holds the last snapshot
+  until the server answers.
 - Result in AR Eye Hunter: the match started over in none of 7 runs where the socket came back into the
   running match, against 5 of 5 without this change.
 - What it costs: while the server keeps failing, a page names a room it has no presence in.
@@ -4343,6 +4345,121 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   `ar-eye-hunter-v1/arena-tournament-client.test.ts`.
 - Source: the coordinating session's message of 2026-12-23 04:04 UTC. The browser figures are in the
   pull request.
+
+### D1363
+
+- Date: 2026-12-25
+- Status: In force. The maintainer's own answer.
+- Other entries: amends the limit of D1200 (what a page names while it returns to its room). D1177 (the page restores
+  every room it entered) and D1202 (a page that stays connected and loses its room) stay as they are.
+- Fault: the page's cached snapshot of a room expires after 60 s without news. When the page then heard of anything else
+  before it had read the room again, such as another person, the room state named no room for 0.3 to 1.2 s, although the
+  page was on its way back. AR Eye Hunter put the player back at the start, and Relic Hunters lost the chosen plan.
+- Shown with the question: AR Eye Hunter, 65 to 75 s without the server (HTTP and WebSocket cut; the direct connection
+  went on for about 17 s): 6 of 10 players were back at the spawn point with health 100 and no overdrive, and the match
+  was off the screen for 2 to 5 s. Relic Hunters, plan chosen and not sent: 6 of 13
+  lost it. AR Eye Hunter, away for 10 s: 0 of 4. With the room state kept longer as a test, 12 of 12 runs lost nothing.
+- Question, word for word: "Should this repair be built: A or B?"
+- Options, word for word, in the order shown:
+  - "A, build it in (my recommendation): the page keeps the last known room state until the server answers. One repair
+    for all games, in its own PR after #1378, with no server change. Leaving, removal and logging out still end the room
+    right away."
+  - "B, keep it as a limit: nothing gets built, and the losses above remain."
+  - Shown against A: "Against A: during that time, the games see the old list of players until the server answers. Today
+    that ends after 60 s. It also changes a limit you've already accepted (D1200)."
+- Answer, word for word: "A".
+- Reason: one repair in the platform serves every game, and the game keeps what it shows until the server has said
+  whether the player still has the room.
+- The rule: `currentRoom`, the room list, the members, `rooms.current()` and `summary()` of a room session stay as
+  they were, and end when the cached snapshot expires. The room state has one more field, `shownRoom`: the current
+  room, or, while its snapshot is expired, the last one the page knew. It is for display only. Sending, accepting,
+  appointing and changing go by `currentRoom`, so the page's rights end after 60 s, as the question said they do
+  today. The exceptions are requests that name the room and that the server judges; they are under Limits.
+- How long it is shown: as long as the page has entered the room and not left it, neither a refusal nor a leave the
+  page asked for is recorded, and the snapshot lists the player as an active member of an active room. A leave, also
+  one that fails or whose answer is lost, a removal, a refusal, an archive, a deletion, a logout, another user and
+  another room end it at once. A refresh of the room that finds none also removes an expired snapshot.
+- Where the last snapshot comes from: the cache itself, which keeps an expired snapshot until it is removed. A new
+  connection starts with an empty cache; until that has held the room, the page shows the room as it last reported it.
+- Who reads `shownRoom`: only places that show the room, or that reset what is shown when it is gone.
+  - AR Eye Hunter: the page's arena, its list of arenas, and whether the players and the scene are cleared.
+  - Relic Hunters: the page's room, its list of rooms, the player's role, and whether the expedition and plan are
+    cleared.
+  - Grumpy Town: the town panel. Its roster stays as it was until the room is back.
+  - The platform's room entry, which drops the tab's saved room only when none is shown.
+- Two games needed more, so that acting still ends with `currentRoom` while the room stays on the screen. AR Eye
+  Hunter takes no arena from others meanwhile, since it would drop every player from it. When the
+  room is back it asks once for the arena it refused. Relic Hunters sends no command of its expedition and neither reads
+  nor creates one from when the page has reported the room as only shown, and reads the expedition again when the room
+  is back.
+- Change of form: the first form, never published, turned it round. `currentRoom` itself kept the last snapshot, with
+  a mark `isCurrentRoomExpired`, and every place that acts had to check the mark. Three reviews each found places that
+  did not, "Play again" among them. A place nobody thought of now acts as it did before this decision.
+- Rejected:
+  - Mark the room and let every acting place check it. Three reviews each missed places, and every new game would have
+    to know the mark.
+  - Name the room without a snapshot. The games judge their players by the snapshot, so AR Eye Hunter would still drop
+    the other players.
+  - Hold back the report until the room is read again. Every other change of the page's state would wait for it too.
+  - Raise the 60 s. The rights over the direct connection would last longer as well, and 17 tests that hold them to
+    the present time failed.
+  - Let each game ignore a short time without a room. Each game would need its own copy and its own waiting time, and
+    could not tell the gap from a removal.
+- Limits:
+  - What is shown is old until the server answers, however long that takes. Other players in AR Eye Hunter stop
+    moving, and those the page has not heard from for 10 s leave the scene.
+  - A match that ended while the player was away is shown as running until its result arrives. In two runs with the
+    guest of AR Eye Hunter away for 70 s, that was 7.7 s after the return in both. Before the change, also two runs, the
+    match left the screen 1.0 and 3.5 s after the return, and the result came at 6.5 and 6.8 s. Two runs are too few to
+    say whether the result comes later now.
+  - Controls that act by `currentRoom` do nothing or are missing meanwhile, such as inviting a friend or removing a
+    guest in Grumpy Town.
+  - Relic Hunters asks for "Leave expedition" before another room while the shown expedition is unfinished.
+  - Two kinds of request can still be sent for a shown room: the controls of a tournament match in AR Eye Hunter, whose
+    client stays with the shown arena, and "Leave" in Relic Hunters. Both name the room, and the server decides.
+  - Only the selected room is kept. Another room the page is in is not listed while its snapshot is expired.
+  - The expiry itself reports nothing, as before; the next change of the page's state does.
+    An arena that AR Eye Hunter refuses in that time, before anything reported the expiry, is not asked for again; the
+    director's next one brings it up to date. Read in the code, not seen in a run.
+  - Not measured when the question was put: private rooms, spectators, three or more players, and real phones.
+- Proof in the browser, 2026-12-25, two players in Chromium unless stated, on a local server. "Met" counts the runs in
+  which the page heard of a person before it had read the room again. Before is `main` 54dd1416f or earlier, for the
+  restart 3c7b9913e; after is this change on `main` 3c7b9913e, and for the last two rows with D1205 merged in as well.
+
+  | Case                                                         | Lost before  | Lost after | Met after     |
+  | ------------------------------------------------------------ | ------------ | ---------- | ------------- |
+  | AR Eye Hunter, 65 to 75 s without the server                 | 6 of 10      | 0 of 11    | 5             |
+  | AR Eye Hunter, 70 s, the direct connection cut as well       | 2 of 4       | 0 of 4     | 2             |
+  | AR Eye Hunter, three players, 70 s                           | 4 of 6       | 0 of 6     | 6             |
+  | Relic Hunters, plan chosen and not sent, 65 to 73 s          | 6 of 13      | 0 of 15    | 9             |
+  | Relic Hunters, 100 s, a chosen Move became Search            | 2 of 4       | 0 of 4     | 3             |
+  | Relic Hunters, 100 s, "No expedition" shown for 0.3 to 0.7 s | 3 of 4       | 0 of 4     | 2             |
+  | AR Eye Hunter, the server restarts, 60 s: pages cleared      | 4 of 6 pages | 0 of 12    | 7 of 12 pages |
+  | AR Eye Hunter, 220 s without an answer                       | 3 of 4       | 0 of 4     | 3             |
+
+- The restart: before, all four pages that met the order cleared their arena, and in 1 of 3 runs, the one in which the
+  director's page met it, the timed match was gone for good on both pages. After, the match ran on with its score on
+  both pages in 6 of 6 runs, 2 of them with the order met on the director's page. That is clear for the pages and thin
+  for the match. D1205 is not the reason: the page still had no current room for a moment, and `shownRoom` was set.
+- The 220 s: D1205 has a part in the two runs in which the server refused every connection.
+- A removal while away: the room ends 0.6 to 3.3 s after the return.
+- Dropworks and Grumpy Town lost nothing in two runs each, before and after.
+- Code: `rooms/entry/kept-room.ts`, `rooms/room-state-store.ts`, `rooms/room-group-state-translation.ts` (`toShownRooms`),
+  `rooms/browser-rallar-rooms.ts`, `rooms/leave-room.ts`, `rooms/entry/rallar-room-entry.ts` and
+  `state-cache/rallar-state-store.ts` in `packages/shared-web/browser`;
+  `packages/shared/repository/group-state-snapshots-repository.ts`; `transport/start-arena-session-subscriptions.ts`,
+  `actions/use-arena-directory-actions.ts` and `match/create-arena-match-runtime.ts` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime`; `runtime/to-relic-room-connection.ts` and `relic-hunters-runtime.ts`
+  in `apps/relic-hunters-v1/src/game`; `apps/grumpy-town/src/online/render-room.ts`.
+- Tests: `rooms/room-state-store-expired-room.test.ts` and `rooms/entry/entered-rooms-restore.test.ts` in
+  `packages/tests/shared-web`; `ar-eye-hunter-v1/arena-expired-room.test.ts`,
+  `ar-eye-hunter-v1/arena-disconnection.test.ts`, `ar-eye-hunter-v1/arena-director-retry.test.ts` and
+  `grumpy-town/render-room.test.ts` in `packages/tests`;
+  `relic-hunters-runtime.test.ts` in `apps/relic-hunters-v1/tests`. The tests named "by an expired room" hold the
+  acting places to `currentRoom`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-25, about 12:05 UTC, in the orchestrating session, and that session's
+  order.
 
 ### D1327
 
@@ -4387,6 +4504,10 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   room, and a page that entered the room again before the refusal arrived stays in it.
 - Unchanged: `rooms.leave` still rejects with the refusal, and a leave that succeeds tells the app the same as before.
 - A page hidden while the leave runs does not enter the arena again when it is shown, also when the server then refuses.
+- The same holds for a leave the page tells the server later, because its player pressed Leave without a connection
+  (D1205). Both ways ask one function, `isRoomLeftByLastOwner`: a 403 after which the platform neither has the room
+  selected nor names it as current is a leave that is done. A page that is still to return to the room can name none for a
+  while; the room then stays selected, and the leave has failed.
 - AR Eye Hunter and Relic Hunters show no message when the page is out. If the leave itself fails otherwise, they say "The
   server did not confirm that you left the arena. Try again." ("the room" in Relic Hunters), not the text of the API.
 - An owner who enters another arena without pressing Leave first is told that leaving the previous arena failed, because
@@ -4397,16 +4518,26 @@ The question and its options, word for word as put to the maintainer on 2026-12-
   0.19 to 0.23 s and 0.23 to 0.25 s: drawing without a graphics card keeps the page from sending and hearing. There is no
   wait for a check-in any more. PostgreSQL and a player's device were not measured. These runs were made before the
   answer to question 2.
+- Result for a last owner who leaves without a connection, 3 s and 45 s into an outage, one browser run of each in each
+  game, in-memory server: the page stayed out in all runs. Before, it showed "The server did not confirm that you left the
+  room. Try again." after the return until the end of the run, 20 s later, 4 of 4; now nothing, 4 of 4. The room stays in
+  the list with no players, and its owner stays its member.
 - Limits:
   - If the answer to the disconnect is lost, the page still waits for its next read of the room, as before.
-  - If the server answers the disconnect with 404, the page keeps naming the room and says "Try again".
+  - If the server refuses the disconnect or answers it with 404, the page keeps naming the room and says "Try again". The
+    server refuses with 400 (`group-mutation-rejected`) when it no longer has the presence. A page that comes back after
+    its presence expired does not meet this, because it restores its presence before it tells the leave: an owner and
+    another member, about 200 s after they pressed Leave in an outage of 230 s, were both out without a message in both
+    games (one browser run each).
   - The page is out when the refusal arrives, not when its presence ends.
 - Database writes outside AppInbox: none.
-- Code: `leave-room.ts`, `room-group-state-workflows.ts`, `room-state-store.ts` and `entry/room-absences.ts` in
+- Code: `leave-room.ts`, `room-group-state-workflows.ts`, `room-state-store.ts`, `entry/room-absences.ts` and
+  `entry/is-room-left-by-last-owner.ts` in
   `packages/shared-web/browser/rooms/`; `use-arena-session-actions.ts` and `arena-room-entry.ts` in AR Eye
-  Hunter.
+  Hunter; `relic-hunters-browser.ts` in Relic Hunters.
 - Tests: `packages/tests/shared-web/rooms/leave-owned-room.test.ts`, `arena-quick-join.test.ts` and
-  `arena-disconnection.test.ts` in `packages/tests/ar-eye-hunter-v1/`, and browser cases in `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`
+  `arena-disconnection.test.ts` in `packages/tests/ar-eye-hunter-v1/`,
+  `packages/tests/relic-hunters/use-relic-hunters-auth-lifecycle.test.ts`, and browser cases in `tests/playwright/ar-eye-hunter/room-entry-recovery.spec.ts`
   and `tests/playwright/relic-hunters/full-stack-room-entry-recovery.spec.ts`.
 - Source: the orchestrating session's answers of 2026-12-24 and 2026-12-25.
 
@@ -9133,8 +9264,8 @@ Record, the question as it was put and the answer, word for word:
 - Unchanged: a page whose connection another tab took never returns by itself.
 - Leaving: a player who leaves the room while the page has no connection is out of it at once, and stays out. The page
   connects again without the room and tells the server of the leave before it enters anything. A server that gives no
-  answer, or cannot serve the request just now, is told again with the next attempt. Only a refusal, as for the last owner
-  or a tournament match, shows the room again, with the reason. A leave that was running when the connection was lost is
+  answer, or cannot serve the request just now, is told again with the next attempt. Only a refusal, as for a
+  tournament match, shows the room again, with the reason; a last owner stays out (D1327). A leave that was running when the connection was lost is
   kept in the same way as soon as its request fails; before this entry it was dropped. So is one
   whose request failed on the network while the socket still counted as open. It also stands when the connection is lost
   again before the server was told.
@@ -16647,3 +16778,50 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
 - Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
 - Database writes outside AppInbox: none.
+
+### D1377
+
+- Date: 2026-12-26
+- Status: In force
+- Question, from the orchestrating session's order: every match message of AR Eye Hunter carries the room's whole record
+  where its type asks for a `GroupRef`. Where is that repaired?
+- Options: at each place that sends, or where the browser makes the reference.
+- Decision, taken by the session that carried the order out: where the reference is made. Every room reference the
+  browser facade hands to an application is the room's identity alone, `applicationId`, `workspaceId` and `groupId`, made
+  with `toCanonicalGroupRef`. A reference an application passes in and that then travels is narrowed once where it comes
+  in: a room by reference or record, a game match's configuration, a CRDT document and a call invitation.
+- Reason: an application puts the reference it is handed into its own messages, so a repair per sender leaves the next
+  sender open. Relic Hunters' motion message had the same defect and needed no change of its own.
+- Why it went unseen: a room record has every field of a `GroupRef`, so the type checker accepts it, and AR Eye Hunter's
+  size test passes a reference written by hand.
+- The guard is one test over the room references the facade hands out, and one over the match messages a director sends.
+  Nothing is checked when a message is sent.
+- Nothing read the other fields through a reference.
+- Pages loaded before and after this change understand each other in AR Eye Hunter and Relic Hunters: both forms carry the
+  three fields, and a receiver compares only those. In AR Eye Hunter six browser tests of shots, positions, the match
+  start and pickups passed with a page built at 374d5b2e3 as the guest, and again with one as the director; Relic Hunters
+  is read from its code. An older page sends the long form until it is reloaded. Dropworks and
+  Grumpy Town already build the three fields themselves and send what they sent before.
+- Measured with three pages of the built game on one machine for 60 s, no player moving or shooting, two runs each in
+  turn, before at 374d5b2e3 and after at 8fba982bb. UTF-8 bytes, a mean for each kind of message, counted where the page
+  hands them to its sockets and data channels, before WebSocket compression:
+
+  | What a page sends                             | Before, bytes    | After, bytes     |
+  | --------------------------------------------- | ---------------- | ---------------- |
+  | Position, on the realtime lane                | 3,034 to 3,037   | 1,347 to 1,354   |
+  | Position to the director                      | 3,130 to 3,136   | 1,349 to 1,360   |
+  | Director's frame of positions, `live`         | 6,906 to 6,917   | 5,265 to 5,272   |
+  | Arena snapshot                                | 15,021 to 15,026 | 13,271 to 13,590 |
+  | Match event                                   | 4,436 to 4,439   | 2,779 to 2,792   |
+  | All that the director's page offers, a second | 116.8, 119.6 kB  | 82.9, 88.8 kB    |
+
+- Relic Hunters' motion message was 2,469 bytes on average in its continuity browser tests, and is 370 now.
+- Not claimed: that this alone lets more through on a full uplink. The runs behind #1396 showed no consistent gain.
+- Left as they are, because they stay in the page's memory: the bootstrap layout's `groupRef` and the room a peer
+  connection group is made with. The server's graph diagnostic answers with the whole record as `groupRef`; that is
+  another surface and not part of this change.
+- Code and tests: `packages/shared-web/browser/rooms/room-state-store.ts`, `room-group-state-translation.ts` beside it;
+  `packages/tests/shared-web/rooms/facade-room-ref.test.ts`,
+  `packages/tests/shared-web/game/match-envelope-room-ref.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-25; the finding is #1396's, the figures above are this change's own.

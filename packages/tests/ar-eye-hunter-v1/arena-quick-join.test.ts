@@ -182,7 +182,7 @@ describe('AR Eye Quick Join action and controls', () => {
         await act(async () => button('Quick Join').click());
 
         expect(arena.current?.roomId).toBe('selected');
-        await act(async () => refresh.resolve({ rooms: [], currentRoomId: 'selected', currentRoomRef: snapshot.group, members: [] }));
+        await act(async () => refresh.resolve({ rooms: [], currentRoomId: 'selected', currentRoomRef: snapshot.group, shownRoom: snapshot, members: [] }));
     });
 
     it('clears the old snapshot as soon as the selected room is published, while cleanup is pending', async () => {
@@ -209,7 +209,7 @@ describe('AR Eye Quick Join action and controls', () => {
             groupId: 'selected',
             sessionIds: ['session-1']
         });
-        const selectedState = { rooms: [], members: [], currentRoomId: 'selected', currentRoomRef: snapshot.group };
+        const selectedState = { rooms: [], members: [], currentRoomId: 'selected', currentRoomRef: snapshot.group, shownRoom: snapshot };
         mockRallar.rooms.state.mockReturnValue(selectedState);
         mockRallar.rooms.refresh.mockResolvedValue(selectedState);
 
