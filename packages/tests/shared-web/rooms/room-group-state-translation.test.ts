@@ -5,7 +5,7 @@ import { resolveBrowserRoomTransportTarget, toRallarRoomState, toRallarRoomSumma
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { toClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 
 import {
     createActiveGroupMemberFixture,
@@ -32,14 +32,16 @@ describe('room state projection translation', () => {
         const alice = createClient('alice', 'Zulu Display', 'alice');
         const bob = createClient('bob', null, 'Alpha Username');
 
+        const selectedRef = toCanonicalGroupRef(selected.group);
+
         const summary = toRallarRoomSummary({
             snapshot: selected,
             sessionId: 'session-1',
-            currentRoomRef: selected.group
+            currentRoomRef: selectedRef
         });
         const selectedSummary = {
             roomId: 'selected',
-            roomRef: selected.group,
+            roomRef: selectedRef,
             name: 'Beta Room',
             status: 'active',
             kind: 'room',
@@ -57,13 +59,13 @@ describe('room state projection translation', () => {
             groupSnapshots: [selected, archived, alpha],
             clientViews: [bob, alice].map(toClientCoMemberView),
             sessionId: 'session-1',
-            currentRoomRef: selected.group,
+            currentRoomRef: selectedRef,
             currentRoom: selected
         });
         expect(state.rooms).toEqual([
             {
                 roomId: 'alpha',
-                roomRef: alpha.group,
+                roomRef: toCanonicalGroupRef(alpha.group),
                 name: 'Alpha Room',
                 status: 'active',
                 kind: 'room',
@@ -79,7 +81,7 @@ describe('room state projection translation', () => {
         expect(state.rooms[0]?.snapshot).toBe(alpha);
         expect(state.rooms[1]?.snapshot).toBe(selected);
         expect(state.currentRoomId).toBe('selected');
-        expect(state.currentRoomRef).toBe(selected.group);
+        expect(state.currentRoomRef).toBe(selectedRef);
         expect(state.currentRoom).toBe(selected);
         expect(state.members).toEqual([
             {
