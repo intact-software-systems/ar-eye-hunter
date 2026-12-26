@@ -17431,11 +17431,12 @@ Card G, a dead tab's message, asked on its own after the six:
 - What stays: the host still confirms no state without the answer of everyone who is there, and never goes on alone. If
   nobody comes back, the round ends as before. A page that waited in vain takes the host's word that all have confirmed
   (D1375); a host never does.
-- A limit the question did not name, found by a review in the simulated town: a player who is absent can lose more. A
-  host who was away itself goes on from its old state once the others there agree. A player with a later state who comes
-  back after that is set back, 9 s of play in one run; by the time limits it can be up to about 14 s. Before, the later
-  state still counted for the rest of the 30 s. This is D1375's rule that a host on which others have agreed takes no
-  later state; the wait of 4.5 s makes it apply sooner.
+- One case keeps the longer wait: the host was away itself since the state it goes on from, and a player who shared that
+  state is missing. Only then can somebody absent know a later state. Without this exception such a player was set back
+  when it came back, by up to 8.3 s of play in 12 simulated runs of that case; with it by nothing, as on `main`.
+- Simulated, 600 random sequences of outages, returns and reloads, two to four players: the round went on in 404 on
+  `main`, in 574 without the exception and in 572 with it. None that went on on `main` was lost, and in none was a player
+  set back.
 - A partner who comes back in a new session no longer ends the round either (simulated, 9 of 9 by a review).
   - Measured in Chromium with D1385: the host reloads its page during a round, and the same round goes on for all within the
     45 s watched. The last column was measured before two later repairs of D1385 and is to be repeated on the final code.

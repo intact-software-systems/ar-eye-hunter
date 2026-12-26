@@ -113,9 +113,18 @@ export class SimulatedTown {
         page.match.stop();
         page.stopRenewal();
         page.outage = 'closed';
+        if (awayMs > 0) {
+            this.hearLeave(player);
+        }
+        await this.pass(awayMs);
+        this.open(player);
+    }
+
+    /** The server hears that the player's connection closed, instead of waiting for its lease to end. */
+    hearLeave(player: string): void {
         const now = this.timers.nowMs();
         const left = this.room.activeSessions.find((session) => session.sessionId === player);
-        if (left && awayMs > 0) {
+        if (left) {
             const metadata = observeRoomDirectorPresence(this.room.group.metadata, { ...left, expiresAtEpochMs: now }, now);
             this.publishRoom({
                 ...this.room,
@@ -123,8 +132,6 @@ export class SimulatedTown {
                 group: { ...this.room.group, metadata }
             });
         }
-        await this.pass(awayMs);
-        this.open(player);
     }
 
     cutOff(player: string, outage: TownOutage): void {

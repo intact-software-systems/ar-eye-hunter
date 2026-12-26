@@ -55,6 +55,27 @@ describe('a host that took over', () => {
         expect(town.view('bob').match?.tick).toBe(reached);
     });
 
+    it('waits for a missing player who may know more, after it was away itself', async () => {
+        const { town, matchId } = await openRound(['zoe', 'bob', 'carol']);
+        town.cutOff('bob', 'closed');
+        await town.pass(18_000);
+        const reached = town.view('zoe').match?.tick ?? 0;
+        expect(reached).toBeGreaterThan(town.view('bob').match?.tick ?? 0);
+        town.cutOff('zoe', 'closed');
+        town.hearLeave('zoe');
+        await town.reload('carol', 500);
+        town.bringBack('bob');
+        await town.until('bob hosts', () => town.view('bob').isDirector, 20_000);
+        await town.pass(6_000);
+        town.bringBack('zoe');
+
+        await town.until('the round goes on for all', () =>
+            ['zoe', 'bob', 'carol'].every((player) => {
+                const { match, recovering } = town.view(player);
+                return match?.matchId === matchId && match.phase === 'playing' && match.tick > reached && !recovering;
+            }), 10_000);
+    });
+
     it('loses nothing of a player who is there and answers too late', async () => {
         const { town, matchId } = await openRound(['zoe', 'bob', 'carol']);
         town.cutOff('bob', 'closed');
