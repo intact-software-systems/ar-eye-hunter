@@ -259,11 +259,7 @@ describe('director command', () => {
 
     it('sends an intent whose lifetime names no resource as a shared command that claims nothing', async () => {
         const command = createMessageDelivery('ws', { kind: 'admitted', durable: false, queuedAttempts: 1 }, 'group-leader');
-        const sentOptions: unknown[] = [];
-        const room = createRoomChannel(async (_envelope, options) => {
-            sentOptions.push(options);
-            return command.handle;
-        });
+        const room = createRoomChannel(async () => command.handle);
         const transport = createTransport(
             createMessageDelivery('rtc', undefined),
             rejectCarrierSend,
@@ -271,11 +267,11 @@ describe('director command', () => {
         );
 
         const sending = transport.sendCommand({ ...commandInput, lifetime: { resourceId: undefined, ttlMs: 1_500 } });
-        await vi.waitFor(() => expect(sentOptions).toHaveLength(1));
+        await vi.waitFor(() => expect(room.sends).toHaveLength(1));
         recordDirectorReceipt(command);
         await sending;
 
-        expect(sentOptions).toEqual([{ ack: 'group-leader', strategy: 'rtc-with-ws-fallback', ttlMs: 1_500 }]);
+        expect(room.sends.map(([, options]) => options)).toEqual([{ ack: 'group-leader', strategy: 'rtc-with-ws-fallback', ttlMs: 1_500 }]);
     });
 
     it('reports an intent whose resource another session holds as held-by-other, with its receipt and reason', async () => {
