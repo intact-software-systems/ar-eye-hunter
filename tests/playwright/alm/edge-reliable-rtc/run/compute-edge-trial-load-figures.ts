@@ -6,7 +6,7 @@ import {
     type EdgeTrialCacheCounts,
     type EdgeTrialWebSocketDirection
 } from '../edge-trial-contract.ts';
-import type { EdgeTrialParticipant } from './run-edge-trial.ts';
+import type { EdgeTrialParticipant, EdgeTrialRun } from './run-edge-trial.ts';
 
 /** A page measured for less than this says little about a rate. */
 const LEAST_MEASURED_MS = 10_000;
@@ -45,14 +45,16 @@ export interface EdgeTrialLoadFigures {
 }
 
 export function computeEdgeTrialLoadFigures(
-    participants: readonly EdgeTrialParticipant[],
+    { participants, input: { drainMs } }: EdgeTrialRun,
     messages: number
 ): EdgeTrialLoadFigures {
     const measured = participants.filter(({ measuredMs }) => measuredMs > LEAST_MEASURED_MS);
     const cpuShares = measured.map(({ taskMs, measuredMs }) => taskMs / measuredMs);
-    const bytesPerSecond = measured.map((participant) =>
-        sumFrames([participant], () => true, 'bytes') / participant.measuredMs * 1_000
-    );
+    // A page that stayed was read after the drain, and its frames were counted until then.
+    const bytesPerSecond = measured.map((participant) => {
+        const countedMs = participant.measuredMs + (participant.leftAtMs === undefined ? drainMs : 0);
+        return sumFrames([participant], () => true, 'bytes') / countedMs * 1_000;
+    });
     const sum = (field: 'signatures' | 'verifications' | 'lostFrames') =>
         participants.reduce((total, participant) => total + participant[field], 0);
     return {

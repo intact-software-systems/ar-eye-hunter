@@ -12,6 +12,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     EDGE_TRIAL_GLOBAL,
+    EDGE_TRIAL_PAGE_PORT,
     type EdgeTrialArm,
     type EdgeTrialPage,
     type EdgeTrialPageRecord
@@ -21,8 +22,7 @@ import { EdgeTrialNetwork } from './edge-trial-network.ts';
 import type { EdgeTrialNetworkEvidence } from './to-edge-trial-network-evidence.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
-const PAGE_PORT = 5_199;
-const PAGE_ORIGIN = `http://localhost:${PAGE_PORT}`;
+const PAGE_ORIGIN = `http://localhost:${EDGE_TRIAL_PAGE_PORT}`;
 const ROOM_READY_TIMEOUT_MS = 60_000;
 /** Longer than a room takes to end its sends, leave and be read after the drain, so the network stays bad to the end. */
 const CONDITION_MARGIN_MS = 60_000;
@@ -169,7 +169,7 @@ async function startPageServer(script: string): Promise<Server> {
         response.setHeader('content-type', isScript ? 'text/javascript' : 'text/html');
         response.end(isScript ? script : '<!doctype html><script type="module" src="/page.js"></script>');
     });
-    server.listen(PAGE_PORT, 'localhost');
+    server.listen(EDGE_TRIAL_PAGE_PORT, 'localhost');
     await once(server, 'listening');
     return server;
 }

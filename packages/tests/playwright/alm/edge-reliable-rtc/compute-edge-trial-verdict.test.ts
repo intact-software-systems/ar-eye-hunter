@@ -7,7 +7,7 @@ import {
     computeSignFlipPValue,
     toJudgedEdgeTrialRun
 } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/compute-edge-trial-verdict.ts';
-import type { EdgeTrialRun } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
+import type { EdgeTrialParticipant, EdgeTrialRun } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
 import { createTrialParticipant, createTrialRun, createTrialSend } from './edge-trial-run-fixture.ts';
 
 const RATE_REFUSAL = '{"kind":"unroutable","reason":"rate-limited"}';
@@ -18,7 +18,7 @@ const GOOD_NETWORK = createTrialRun([]).network;
 
 interface RoundCase {
     readonly name: string;
-    readonly today: Partial<Omit<EdgeTrialRun, 'participants'>> & { readonly refusals?: Readonly<Record<string, number>>; };
+    readonly today: Partial<Omit<EdgeTrialRun, 'participants'>> & Partial<Pick<EdgeTrialParticipant, 'refusals' | 'contactedHosts'>>;
     readonly verdict: 'counted' | 'void';
 }
 
@@ -37,13 +37,28 @@ const ROUND_CASES: readonly RoundCase[] = [
         name: 'voids a round in which some traffic went beside the relays',
         today: { network: { ...GOOD_NETWORK, bypassIssues: ['no peer connection sent through it'] } },
         verdict: 'void'
+    },
+    {
+        name: 'counts a round whose pages contacted their own server and the relay before the API',
+        today: { contactedHosts: ['localhost:5199', 'localhost:18091'] },
+        verdict: 'counted'
+    },
+    {
+        name: 'voids a round in which a page contacted the API past its relay',
+        today: { contactedHosts: ['localhost:5199', 'localhost:18091', 'localhost:18092'] },
+        verdict: 'void'
     }
 ];
 
 describe('the rounds of an edge trial', () => {
     it.each(ROUND_CASES)('$name, for both arms though one alone had it', ({ today, verdict }) => {
-        const { refusals = {}, ...observed } = today;
-        const runs = [createRun('today', 1_020, observed, refusals), createRun('ends-only', 1_020), createRun('today', 1_021), createRun('ends-only', 1_021)];
+        const { refusals = {}, contactedHosts = [], ...observed } = today;
+        const runs = [
+            createRun('today', 1_020, observed, { refusals, contactedHosts }),
+            createRun('ends-only', 1_020),
+            createRun('today', 1_021),
+            createRun('ends-only', 1_021)
+        ];
 
         const rounds = computeEdgeTrialRounds(runs.map((run) => toJudgedEdgeTrialRun('7-slow', run)), ['today', 'ends-only']);
 
@@ -101,8 +116,8 @@ function createRun(
     arm: EdgeTrialArm,
     seed: number,
     observed: Partial<Omit<EdgeTrialRun, 'participants'>> = {},
-    refusals: Readonly<Record<string, number>> = {}
+    page: Partial<EdgeTrialParticipant> = {}
 ): EdgeTrialRun {
-    const run = createTrialRun([createTrialParticipant('a', { sends: [createTrialSend()], refusals })], observed);
+    const run = createTrialRun([createTrialParticipant('a', { sends: [createTrialSend()], ...page })], observed);
     return { ...run, input: { ...run.input, arm, seed } };
 }

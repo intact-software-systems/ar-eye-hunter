@@ -1,4 +1,4 @@
-import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { EDGE_TRIAL_PAGE_PORT, type EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures, type EdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from './compute-edge-trial-message-outcomes.ts';
 import { computeEdgeTrialRepairs, type EdgeTrialRepairs } from './compute-edge-trial-repairs.ts';
@@ -50,14 +50,18 @@ export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): Judg
     };
 }
 
-function computeVoidReasons({ participants, hostBusyShare, network }: EdgeTrialRun): readonly string[] {
+function computeVoidReasons({ input, participants, hostBusyShare, network }: EdgeTrialRun): readonly string[] {
     const refusals = new Set(participants.flatMap((participant) => Object.keys(participant.refusals)));
+    const relayedHosts = [EDGE_TRIAL_PAGE_PORT, input.port].map((port) => `localhost:${port}`);
+    const otherHosts = new Set(participants.flatMap(({ contactedHosts }) => contactedHosts))
+        .difference(new Set(relayedHosts));
     return [
         ...[...refusals].filter((reason) =>
             RATE_REFUSAL.test(reason) || (network.condition === 'good' && CONGESTION_REFUSAL.test(reason))
         ),
         ...(hostBusyShare > MOST_HOST_BUSY_SHARE ? [`host ${(hostBusyShare * 100).toFixed(1)} % busy`] : []),
-        ...network.bypassIssues
+        ...network.bypassIssues,
+        ...[...otherHosts].map((host) => `a page contacted ${host} past the relay`)
     ];
 }
 

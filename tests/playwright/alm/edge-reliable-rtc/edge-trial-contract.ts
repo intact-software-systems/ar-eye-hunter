@@ -11,6 +11,8 @@ export const EDGE_TRIAL_CONFIRMATION_TYPE_ID = 'edge.trial.confirmation.v1';
 export const EDGE_TRIAL_CACHE_REQUEST_TYPE_ID = 'edge.trial.cache-request.v1';
 export const EDGE_TRIAL_CACHED_TYPE_ID = 'edge.trial.cached.v1';
 export const EDGE_TRIAL_GLOBAL = 'edgeTrialPage';
+/** Where the trial's own server serves the page. */
+export const EDGE_TRIAL_PAGE_PORT = 5_199;
 export const EDGE_TRIAL_TTL_MS = 30_000;
 
 export interface EdgeTrialPageInput {

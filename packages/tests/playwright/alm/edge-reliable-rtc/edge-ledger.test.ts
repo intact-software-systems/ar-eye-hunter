@@ -212,9 +212,24 @@ describe('the relay cache', () => {
     )('names $reason as the reason it lends nothing', ({ reason, held, ranges }) => {
         const cache = new EdgeRelayCache<string>(POLICY);
         held.forEach((frame) => cache.keep(frame, 100, 0));
-        const statements = [{ senderId: 'a', stream: 's', ranges, lowestOpenPosition: 1 }];
+        const request = {
+            statements: [{ senderId: 'a', stream: 's', ranges, lowestOpenPosition: 1 }],
+            wants: 'everything'
+        } as const;
 
-        expect(cache.readFramesFor('b', { statements, wants: 'everything' }, 0)).toEqual([]);
-        expect(cache.resolveMissReason(statements)).toBe(reason);
+        expect(cache.readFramesFor('b', request, 0)).toEqual([]);
+        expect(cache.resolveMissReason(request)).toBe(reason);
+    });
+
+    it('does not take a frame that may still be under way for one held for others', () => {
+        const cache = new EdgeRelayCache<string>(POLICY);
+        [1, 2, 4, 5].forEach((position) => cache.keep(toFrame(position), 100, 0));
+        const request = {
+            statements: [{ senderId: 'a', stream: 's', ranges: [[1, 2], [4, 4]], lowestOpenPosition: 1 }],
+            wants: 'gaps'
+        } as const;
+
+        expect(cache.readFramesFor('b', request, 0)).toEqual([]);
+        expect(cache.resolveMissReason(request)).toBe('not-held');
     });
 });
