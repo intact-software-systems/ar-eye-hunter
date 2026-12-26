@@ -9,6 +9,7 @@ import {
     validateAppInboxCommandIdentity
 } from '../rallar-system/app-inbox/app-inbox-command-identity.ts';
 import {
+    AppInboxCommandTooLargeError,
     AppInboxIdempotencyConflictError,
     isAppInboxType,
     type AppInboxEnqueue,
@@ -291,7 +292,7 @@ export class RallarServerAppInbox {
             return Either.ofRight(this.createAdmission(registration, reservation));
         }
         catch (error) {
-            if (error instanceof AppInboxIdempotencyConflictError) {
+            if (error instanceof AppInboxIdempotencyConflictError || error instanceof AppInboxCommandTooLargeError) {
                 return Either.ofLeft(toTerminalAppInboxFailure(error));
             }
             throw error;
