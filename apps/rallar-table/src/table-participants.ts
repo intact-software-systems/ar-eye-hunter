@@ -1,4 +1,5 @@
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { readActiveGroupSessionRole } from '../../../packages/shared/api/group-spectating.ts';
 
 export const scope = { applicationId: 'rallar-table', workspaceId: 'default' };
 
@@ -9,14 +10,11 @@ export interface TableParticipant {
 }
 
 export function readTableParticipants(snapshot: GroupSnapshot | undefined, now: number): TableParticipant[] {
-    if (!snapshot || snapshot.group.status !== 'active') {
+    if (!snapshot) {
         return [];
     }
-    return snapshot.activeSessions.filter((session) =>
-        session.status === 'active' && session.expiresAtEpochMs > now &&
-        snapshot.members.some((member) =>
-            member.principalId === session.principalId && member.status === 'active' && member.role !== 'spectator'
-        )
-    )
-        .map(({ principalId, sessionId, generationId }) => ({ principalId, sessionId, generationId }));
+    return snapshot.activeSessions.flatMap(({ principalId, sessionId, generationId }) => {
+        const role = readActiveGroupSessionRole(snapshot, sessionId, now);
+        return role && role !== 'spectator' ? [{ principalId, sessionId, generationId }] : [];
+    });
 }

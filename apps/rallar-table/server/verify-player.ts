@@ -134,12 +134,10 @@ export async function readActivePlayer(path: string, groupId: string, credential
     ) {
         return;
     }
-    const { group } = snapshot;
-    const now = Date.now();
-    if (group.groupId !== groupId || group.expiresAtEpochMs !== null && group.expiresAtEpochMs <= now) {
+    if (snapshot.group.groupId !== groupId) {
         return;
     }
-    const participants = readTableParticipants(snapshot, now);
+    const participants = readTableParticipants(snapshot, Date.now());
     if (!participants.some((player) => player.principalId === principalId && player.sessionId === sessionId)) {
         return;
     }

@@ -1,8 +1,4 @@
-import {
-    rallar,
-    type RallarDirectorStatus,
-    type RallarRoomSession
-} from '@shared-web/browser/rallar.ts';
+import { rallar, type RallarRoomSession } from '@shared-web/browser/rallar.ts';
 import {
     createRallarGameMatch,
     createRallarGameMatchClock,
@@ -10,7 +6,6 @@ import {
     type RallarGameMatchConfig,
     type RallarGameMatchHandle
 } from '@shared-web/game/mod.ts';
-import type { AuthSession } from '@shared/api/api-config.ts';
 
 import type { FriendDiagnostics } from '../diagnostics/friend.ts';
 import type { TableRules, TurnState } from '../table-match.ts';
@@ -55,18 +50,13 @@ export namespace OnlineTable {
         readonly isPosition: PositionDecoder<P>;
         readonly changed: (view: OnlineView<P>) => void;
     }
-    export interface Dependencies<P extends TurnState, A> {
-        session(): AuthSession | undefined;
-        connected(): boolean;
-        director(): RallarDirectorStatus;
-        appoint(signal: AbortSignal): Promise<RallarDirectorStatus>;
+    export interface Dependencies<P extends TurnState, A> extends TablePresence.Connection {
         createGameMatch(
             config: Omit<RallarGameMatchConfig<never, TableIntent<A>, TableSnapshot<P>, never>, 'rallar' | 'nowEpochMs'>
         ): Pick<
             RallarGameMatchHandle<never, TableIntent<A>, TableSnapshot<P>, never>,
             'start' | 'stop' | 'sendIntent' | 'publishSnapshot' | 'requestSync'
         >;
-        now(): number;
         newId(): string;
     }
 }
@@ -114,7 +104,7 @@ export class OnlineTable<P extends TurnState, A> {
             signal: this.controller.signal,
             timeoutMs: retryMs,
             newId: dependencies.newId,
-            now: dependencies.now,
+            now: dependencies.nowMonotonicMs,
             sendIntent: (intent) => {
                 const send = this.match.sendIntent(intent);
                 config.diagnostics?.observeSend(send, true);
@@ -233,7 +223,7 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     private reconcile(): void {
-        const now = this.dependencies.now();
+        const now = this.dependencies.nowMonotonicMs();
         const interval = this.needsSync ? retryMs : idleSyncMs;
         if ((this.needsSync || !this.authority) && now - this.syncAt >= interval) {
             this.requestSnapshot();
@@ -252,7 +242,7 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     private requestSnapshot(): void {
-        this.syncAt = this.dependencies.now();
+        this.syncAt = this.dependencies.nowMonotonicMs();
         if (this.authority) {
             this.acceptSnapshot(this.authority.snapshot());
         }
@@ -283,15 +273,15 @@ export class OnlineTable<P extends TurnState, A> {
     }
 
     private receiveIntent(envelope: RallarGameEnvelope<TableIntent<A>>): void {
-        const sender = this.presence.authenticatedSender(envelope);
+        const authenticated = this.presence.authenticatedSender(envelope);
         const authority = this.authority;
         if (
-            !authority || !sender || envelope.kind !== 'intent' || !this.readSnapshot() ||
+            !authority || !authenticated || envelope.kind !== 'intent' || !this.readSnapshot() ||
             !isTableIntent(envelope.payload, this.config.isAction)
         ) {
             return;
         }
-        const snapshot = authority.decide(sender, envelope.payload, this.presence.participants());
+        const snapshot = authority.decide(authenticated.sender, envelope.payload, authenticated.participants);
         this.acceptSnapshot(snapshot);
         const send = this.match.publishSnapshot(snapshot, { reliable: true });
         this.config.diagnostics?.observeSend(send);
@@ -304,9 +294,9 @@ export class OnlineTable<P extends TurnState, A> {
         if (!this.isActive()) {
             return;
         }
-        const sender = this.presence.authenticatedSender(envelope);
+        const authenticated = this.presence.authenticatedSender(envelope);
         if (
-            !sameParticipant(sender, this.presence.currentDirector()) || envelope.kind !== 'snapshot' ||
+            !sameParticipant(authenticated?.sender, this.presence.currentDirector()) || envelope.kind !== 'snapshot' ||
             !isTableSnapshot(envelope.payload, this.config.rules, this.config.isPosition) ||
             envelope.payload.epoch !== envelope.directorEpoch
         ) {
@@ -336,7 +326,7 @@ export class OnlineTable<P extends TurnState, A> {
         }
         this.snapshot = snapshot;
         this.needsSync = false;
-        this.syncAt = this.dependencies.now();
+        this.syncAt = this.dependencies.nowMonotonicMs();
         const seatRefusal = this.commands.confirm(snapshot, recovering);
         if (seatRefusal !== undefined) {
             this.end(`${seatRefusal} Ask the host for a new game.`);
@@ -389,7 +379,8 @@ function createDefaultDependencies<P extends TurnState, A>(
         director: () => rallar.director.status(room.roomRef),
         appoint: (signal) => rallar.director.appoint(room.roomRef, { signal, heartbeatTtlMs: 10_000 }),
         createGameMatch: (config) => createRallarGameMatch({ ...config, rallar, nowEpochMs: matchClock.nowEpochMs }),
-        now: Date.now,
+        serverClock: rallar,
+        nowMonotonicMs: () => performance.now(),
         newId: () => crypto.randomUUID()
     };
 }

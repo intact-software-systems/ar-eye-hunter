@@ -54,6 +54,7 @@ class TestRoom {
     private dropSnapshot = false;
     failure: 'before-delivery' | 'after-delivery' | undefined;
     fresh = true;
+    serverEpochMs: number | undefined = 1_000;
     stops = 0;
     syncs = 0;
 
@@ -122,7 +123,8 @@ class TestRoom {
                 return this.director(sessionId);
             },
             createGameMatch: (config) => this.bind(sessionId, config),
-            now: Date.now,
+            serverClock: { deadlineAfter: (durationMs: number) => this.serverEpochMs === undefined ? undefined : this.serverEpochMs + durationMs },
+            nowMonotonicMs: () => performance.now(),
             newId: () => `${sessionId}-${++this.seq}`
         };
     }
@@ -199,6 +201,35 @@ function beginTest(): TestRoom {
 
 afterEach(() => {
     vi.useRealTimers();
+});
+
+it.each(['room', 'session'])('waits for server time without losing the host, then rejects an expired %s lease even with a slow device', async (lease) => {
+    const room = beginTest();
+    if (lease === 'room') {
+        room.snapshot = { ...room.snapshot, group: { ...room.snapshot.group, expiresAtEpochMs: 15_000 } };
+    }
+    const owner = room.table(host);
+    const friend = room.table(guest);
+    await owner.start();
+    await friend.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(room.view(host).canPlay).toBe(true);
+
+    room.serverEpochMs = undefined;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(room.view(host)).toMatchObject({ canPlay: false, ended: false });
+    expect(room.view(guest).ended).toBe(false);
+
+    room.serverEpochMs = 12_000;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(room.view(host).canPlay).toBe(true);
+    room.serverEpochMs = lease === 'room' ? 15_000 : 60_000;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(room.view(host).canPlay).toBe(false);
+    await vi.advanceTimersByTimeAsync(9000);
+    expect(room.view(guest).ended).toBe(true);
+    owner.stop();
+    friend.stop();
 });
 
 it('uses the same placement decision on both clients, repairs a failed send and recovers a reconnect', async () => {

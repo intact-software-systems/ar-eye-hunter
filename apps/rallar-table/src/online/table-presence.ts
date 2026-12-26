@@ -1,4 +1,5 @@
 import type { RallarDirectorStatus, RallarRoomSession } from '@shared-web/browser/rallar.ts';
+import type { RallarGameServerClock } from '@shared-web/game/match/rallar-game-participation.ts';
 import type { RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
@@ -12,14 +13,23 @@ import {
 } from './table-protocol.ts';
 
 export namespace TablePresence {
-    export interface Dependencies {
-        readonly room: Pick<RallarRoomSession, 'roomRef' | 'snapshot'>;
-        readonly protocol: string;
+    export interface Connection {
+        readonly serverClock: RallarGameServerClock;
         session(): AuthSession | undefined;
         connected(): boolean;
         director(): RallarDirectorStatus;
         appoint(signal: AbortSignal): Promise<RallarDirectorStatus>;
-        now(): number;
+        nowMonotonicMs(): number;
+    }
+
+    export interface Dependencies extends Connection {
+        readonly room: Pick<RallarRoomSession, 'roomRef' | 'snapshot'>;
+        readonly protocol: string;
+    }
+
+    export interface AuthenticatedSender {
+        readonly sender: TableParticipant;
+        readonly participants: readonly TableParticipant[];
     }
 }
 
@@ -53,19 +63,22 @@ export class TablePresence {
         return status.appointment.epoch;
     }
 
-    participants(): TableParticipant[] {
-        return readTableParticipants(this.dependencies.room.snapshot(), this.dependencies.now());
+    private participants(): readonly TableParticipant[] | undefined {
+        const serverEpochMs = this.dependencies.serverClock.deadlineAfter(0);
+        return serverEpochMs === undefined
+            ? undefined
+            : readTableParticipants(this.dependencies.room.snapshot(), serverEpochMs);
     }
 
-    localParticipant(): TableParticipant | undefined {
+    localParticipant(participants = this.participants()): TableParticipant | undefined {
         const session = this.dependencies.session();
-        return this.participants().find((participant) =>
+        return participants?.find((participant) =>
             participant.principalId === this.principal && participant.sessionId === session?.sessionId &&
             session.clientId === this.principal
         );
     }
 
-    currentDirector(): TableParticipant | undefined {
+    currentDirector(participants = this.participants()): TableParticipant | undefined {
         const status = this.dependencies.director();
         const director = status.appointment;
         if (
@@ -75,13 +88,14 @@ export class TablePresence {
         ) {
             return undefined;
         }
-        return this.participants().find((participant) =>
+        return participants?.find((participant) =>
             participant.principalId === this.owner && participant.sessionId === director.sessionId
         );
     }
 
-    connectedToDirector(): boolean {
-        return this.dependencies.connected() && !!this.localParticipant() && !!this.currentDirector();
+    connectedToDirector(participants = this.participants()): boolean {
+        return !!participants && this.dependencies.connected() && !!this.localParticipant(participants) &&
+            !!this.currentDirector(participants);
     }
 
     observe(epoch: number | undefined, graceMs: number): 'closed' | 'lost' | 'waiting' | 'changed' | 'connected' {
@@ -89,29 +103,42 @@ export class TablePresence {
         if (room && room.group.status !== 'active') {
             return 'closed';
         }
-        const director = this.currentDirector();
-        if (!this.connectedToDirector() || !director) {
-            return this.waitForDirector(epoch, graceMs);
+        const participants = this.participants();
+        // D1206: the host-loss grace period only counts continuous, calibrated observations.
+        if (!participants || !this.dependencies.connected()) {
+            this.directorMissingAt = undefined;
+            return 'waiting';
+        }
+        const director = this.currentDirector(participants);
+        if (!director) {
+            return this.waitForDirector(epoch, graceMs, participants);
+        }
+        this.directorMissingAt = undefined;
+        if (!this.localParticipant(participants)) {
+            return 'waiting';
         }
         if (epoch !== undefined && this.dependencies.director().appointment?.epoch !== epoch) {
             return 'lost';
         }
         const changed = !!this.lastDirector && !sameParticipant(this.lastDirector, director);
         this.lastDirector = director;
-        this.directorMissingAt = undefined;
         return changed ? 'changed' : 'connected';
     }
 
-    private waitForDirector(epoch: number | undefined, graceMs: number): 'waiting' | 'lost' {
-        const ownerAbsent = !this.participants().some((participant) => participant.principalId === this.owner);
+    private waitForDirector(
+        epoch: number | undefined,
+        graceMs: number,
+        participants: readonly TableParticipant[]
+    ): 'waiting' | 'lost' {
+        const ownerAbsent = !participants.some((participant) => participant.principalId === this.owner);
         const previouslyHosted = epoch !== undefined || !!this.dependencies.director().appointment;
-        if (this.dependencies.connected() && !this.currentDirector() && (previouslyHosted || ownerAbsent)) {
-            this.directorMissingAt ??= this.dependencies.now();
-            if (this.dependencies.now() - this.directorMissingAt > graceMs) {
-                return 'lost';
-            }
+        if (!previouslyHosted && !ownerAbsent) {
+            this.directorMissingAt = undefined;
+            return 'waiting';
         }
-        return 'waiting';
+        const now = this.dependencies.nowMonotonicMs();
+        this.directorMissingAt ??= now;
+        return now - this.directorMissingAt > graceMs ? 'lost' : 'waiting';
     }
 
     seatsReady(snapshot: TableSnapshot<TurnState> | undefined): boolean {
@@ -120,7 +147,8 @@ export class TablePresence {
         }
         const seat = seatOf(snapshot, this.principal);
         const participants = this.participants();
-        return seat !== undefined && sameParticipant(snapshot.seats[seat], this.localParticipant()) &&
+        return !!participants && seat !== undefined &&
+            sameParticipant(snapshot.seats[seat], this.localParticipant(participants)) &&
             snapshot.seats.every((seated) => participants.some((participant) => sameParticipant(participant, seated)));
     }
 
@@ -129,16 +157,19 @@ export class TablePresence {
             RallarGameEnvelope<never>,
             'protocol' | 'roomRef' | 'directorEpoch' | 'senderId' | 'senderGenerationId'
         >
-    ): TableParticipant | undefined {
+    ): TablePresence.AuthenticatedSender | undefined {
+        const participants = this.participants();
         if (
-            !this.connectedToDirector() || envelope.protocol !== this.dependencies.protocol ||
+            !participants || !this.connectedToDirector(participants) ||
+            envelope.protocol !== this.dependencies.protocol ||
             !isSameGroupRef(envelope.roomRef, this.dependencies.room.roomRef) ||
             envelope.directorEpoch !== this.dependencies.director().appointment?.epoch
         ) {
             return undefined;
         }
-        return this.participants().find((participant) =>
+        const sender = participants.find((participant) =>
             participant.sessionId === envelope.senderId && participant.generationId === envelope.senderGenerationId
         );
+        return sender && { sender, participants };
     }
 }

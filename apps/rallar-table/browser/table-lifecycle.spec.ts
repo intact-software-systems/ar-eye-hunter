@@ -1,6 +1,24 @@
 import { expect, test } from '@playwright/test';
 
-import { createInvitation, register } from './players.ts';
+import {
+    createInvitation,
+    play,
+    register,
+    startTable
+} from './players.ts';
+
+test('a host two minutes ahead of the server can start Checkers and exchange turns', async ({ browser, page: host }) => {
+    await host.addInitScript(() => {
+        const now = Date.now;
+        Date.now = () => now() + 120_000;
+    });
+    const guest = await browser.newPage();
+    await startTable(host, guest);
+    await play(host, ['a3', 'b4']);
+    await play(guest, ['b6', 'a5']);
+    await expect(host.getByRole('listitem')).toHaveText(['a3–b4', 'b6–a5']);
+    await guest.close();
+});
 
 test('A ready guest learns when the host closes a table before taking a seat', async ({ browser }) => {
     const host = await browser.newPage();
