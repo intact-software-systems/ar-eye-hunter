@@ -10,7 +10,7 @@ import { computeEdgeTrialHandOvers } from './compute-edge-trial-hand-overs.ts';
 import { computeEdgeTrialMessageOutcomes } from './compute-edge-trial-message-outcomes.ts';
 import { computeEdgeTrialStatedReceipts } from './compute-edge-trial-stated-receipts.ts';
 import { computeEdgeTrialRounds, computeSignFlipPValue, toJudgedEdgeTrialRun } from './compute-edge-trial-verdict.ts';
-import type { EdgeTrialRun } from './run-edge-trial.ts';
+import type { EdgeTrialParticipant, EdgeTrialRun } from './run-edge-trial.ts';
 
 /**
  * Compares the arms of one directory of stored runs by what D1374 asks: `compare-edge-trial-hand-overs.ts --arms
@@ -79,6 +79,17 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
             'handed over, all had it': handOvers.allHadIt,
             'handed over, only a leaver missing': handOvers.onlyLeaverMissing,
             'given to the application twice': figures.duplicates,
+            unconfirmedAtHandOver: handOvers.unconfirmed,
+            'not confirmed at a hand-over, but had it': handOvers.unconfirmedHadIt,
+            'not confirmed at a hand-over, had left': handOvers.unconfirmedLeft,
+            'told undelivered, nobody left missing': stated.undeliveredWithNobodyMissing,
+            busiestWsData: toBusiestPageRate(run, ({ webSocket }) => webSocket?.received.data.frames ?? 0),
+            busiestWsBytes: toBusiestPageRate(
+                run,
+                ({ webSocket }) =>
+                    (webSocket?.received.data.bytes ?? 0) + (webSocket?.received.confirmations.bytes ?? 0)
+            ),
+            busiestRtcData: toBusiestPageRate(run, ({ framesArrived }) => framesArrived.length),
             'told confirmed, never had it': stated.confirmedWithoutIt,
             'told acknowledged, not naming all': stated.acknowledgedNotNamingAll,
             serverCpu: run.server === undefined ? Number.NaN : run.server.cpuMs / run.server.measuredMs * 100,
@@ -95,6 +106,14 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
             hostBusy: run.hostBusyShare * 100
         }
     };
+}
+
+/** A page there for less than this says little about a rate. */
+const LEAST_MEASURED_MS = 10_000;
+
+function toBusiestPageRate(run: EdgeTrialRun, toCount: (page: EdgeTrialParticipant) => number): number {
+    const measured = run.participants.filter(({ measuredMs }) => measuredMs > LEAST_MEASURED_MS);
+    return Math.max(...measured.map((page) => toCount(page) / page.measuredMs * 60_000));
 }
 
 /** How often each round is in a draw, by its place in the records; once each for the figure itself. */
@@ -177,8 +196,19 @@ const FIGURE_ROWS: readonly FigureRow[] = [
         'handed over, only a leaver missing',
         'given to the application twice',
         'told confirmed, never had it',
-        'told acknowledged, not naming all'
+        'told acknowledged, not naming all',
+        'told undelivered, nobody left missing',
+        'not confirmed at a hand-over, but had it',
+        'not confirmed at a hand-over, had left'
     ].map(toSumRow),
+    toRatioRow(
+        'recipients not confirmed, a hand-over after RTC',
+        ['unconfirmedAtHandOver', 'handed over after RTC'],
+        1
+    ),
+    toRatioRow('busiest page, WS data received a minute', ['busiestWsData', 'one'], 1),
+    toRatioRow('busiest page, WS bytes received a minute', ['busiestWsBytes', 'one']),
+    toRatioRow('busiest page, RTC data received a minute', ['busiestRtcData', 'one'], 1),
     toRatioRow('WS data a page sent, a message', ['wsSentData', 'messages'], 3),
     toRatioRow('WS data the server sent on, a message', ['wsReceivedData', 'messages'], 3),
     toRatioRow('WS bytes sent a message', ['wsSentBytes', 'messages']),

@@ -68,12 +68,16 @@ export interface EdgeTrialSendRecord {
 export interface EdgeTrialStatedReceipt {
     readonly confirmed: readonly string[];
     readonly unconfirmed: readonly string[];
+    /** Whom a carrier recorded outside the audience. */
+    readonly outside: readonly string[];
 }
 
 export interface EdgeTrialHandOver {
     readonly atMs: number;
     /** `receipt-exhausted` or another end of an RTC leg, or why RTC did not take the message at all, as `no-route`. */
     readonly reason: string;
+    /** Who had not confirmed to the sender at that moment; undefined in a run recorded before the trial kept it. */
+    readonly unconfirmed: readonly string[] | undefined;
 }
 
 /**

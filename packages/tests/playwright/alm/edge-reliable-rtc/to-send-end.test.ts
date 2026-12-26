@@ -94,10 +94,11 @@ describe('the hand-over of a message to the server', () => {
             detail: 'The receipt ran out.'
         };
 
-        expect(toHandOver(computeALDeliveryLifecycle(createLifecycle(), fallback))).toEqual({ atMs: 4_000, reason: 'receipt-exhausted' });
+        expect(toHandOver(createTrialSend(), computeALDeliveryLifecycle(createLifecycle(), fallback)))
+            .toEqual({ atMs: 4_000, reason: 'receipt-exhausted', unconfirmed: ['b', 'c'] });
     });
 
     it('is none for a message RTC still carries', () => {
-        expect(toHandOver(createLifecycle())).toBeUndefined();
+        expect(toHandOver(createTrialSend(), createLifecycle())).toBeUndefined();
     });
 });

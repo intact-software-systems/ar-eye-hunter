@@ -25,6 +25,7 @@ const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_PORT = 5_199;
 const PAGE_ORIGIN = `http://localhost:${PAGE_PORT}`;
 const ROOM_READY_TIMEOUT_MS = 60_000;
+const SERVER_SAMPLE_MS = 1_000;
 /** Longer than a room takes to end its sends, leave and be read after the drain, so the network stays bad to the end. */
 const CONDITION_MARGIN_MS = 60_000;
 
@@ -70,8 +71,8 @@ export interface EdgeTrialRunInput {
 }
 
 /**
- * The page the most others rely on runs this many times slower for a while. The browser holds the page's thread back,
- * so the slow page costs the machine less, not more. It never leaves.
+ * The page the most others rely on, chosen as the stretch begins, runs this many times slower for a while: the browser
+ * holds its thread back. Only for a room that nobody joins or leaves.
  */
 export interface EdgeTrialSlowStretch {
     readonly timesSlower: number;
@@ -80,8 +81,19 @@ export interface EdgeTrialSlowStretch {
     readonly forMs: number;
 }
 
+export interface EdgeTrialServerCpu {
+    readonly cpuMs: number;
+    readonly measuredMs: number;
+    /** The processor time used since the server started, about once a second to the end of the drain. */
+    readonly samples: readonly { readonly atMs: number; readonly cpuMs: number; }[];
+}
+
 export interface EdgeTrialSlowPage extends EdgeTrialReliedPage {
-    readonly links: EdgeTrialLinks;
+    /** Of the whole room, just before the stretch and just after it. */
+    readonly linksBefore: EdgeTrialLinks;
+    readonly linksAfter: EdgeTrialLinks;
+    readonly slowedAtMs: number;
+    readonly freedAtMs: number;
 }
 
 export interface EdgeTrialParticipant extends EdgeTrialPageRecord {
@@ -108,8 +120,8 @@ export interface EdgeTrialRun {
     /** The share of the machine's CPU in use while the room was sending; near 1, the run measures the machine. */
     readonly hostBusyShare: number;
     /** What the server process used while the room was sending; undefined in a run recorded before the trial read it. */
-    readonly server: { readonly cpuMs: number; readonly measuredMs: number; } | undefined;
-    /** The page that was slowed, and the room's links just before; undefined when none was. */
+    readonly server: EdgeTrialServerCpu | undefined;
+    /** Undefined when no page was slowed. */
     readonly slowPage: EdgeTrialSlowPage | undefined;
 }
 
@@ -239,11 +251,14 @@ class EdgeTrialRoom {
         }
         await this.waitUntilRoomFormed();
         const { durationMs, drainMs } = this.input;
-        this.slowPage = await this.readSlowPage();
         const condition = this.network.startCondition(durationMs + drainMs + CONDITION_MARGIN_MS);
         const startedAtMs = Date.now();
         const hostAtStart = readHostCpuTimes();
         const serverAtStartMs = await this.api.readCpuMs();
+        const serverSamples: EdgeTrialServerCpu['samples'][number][] = [];
+        const sampling = setInterval(() => {
+            void this.api.readCpuMs().then((cpuMs) => serverSamples.push({ atMs: Date.now(), cpuMs }));
+        }, SERVER_SAMPLE_MS);
         this.present = await Promise.all(this.present.map(async (participant) => ({
             ...participant,
             measuredFromMs: startedAtMs,
@@ -263,6 +278,7 @@ class EdgeTrialRoom {
         const taskMs = await Promise.all(this.present.map(({ cdp }) => readTaskMs(cdp)));
         await this.writeProfiles();
         await delay(drainMs);
+        clearInterval(sampling);
         const network = await this.network.endCondition(condition);
         await Promise.all(this.present.map(async (participant, index) => {
             this.ended.push(
@@ -277,37 +293,38 @@ class EdgeTrialRoom {
             failedJoins: this.failedJoins,
             network,
             hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total),
-            server: { cpuMs: serverCpuMs, measuredMs: stoppedAtMs - startedAtMs },
+            server: { cpuMs: serverCpuMs, measuredMs: stoppedAtMs - startedAtMs, samples: serverSamples },
             slowPage: this.slowPage
         };
     }
 
-    private async readSlowPage(): Promise<EdgeTrialSlowPage | undefined> {
-        if (this.input.slowStretch === undefined) {
-            return undefined;
-        }
+    private async readLinks(): Promise<EdgeTrialLinks> {
         const read = await Promise.all(this.present.map(async ({ name, page }) => ({
             name,
             sessionId: await evaluateTrialPage(page, 'readSessionId'),
             neighbourIds: await evaluateTrialPage(page, 'readNeighbourIds')
         })));
         const nameById = new Map(read.map(({ sessionId, name }) => [sessionId, name]));
-        const links = Object.fromEntries(
+        return Object.fromEntries(
             read.map(({ name, neighbourIds }) => [name, neighbourIds.flatMap((id) => nameById.get(id) ?? [])])
         );
-        return { ...resolveMostReliedPage(links), links };
     }
 
     private async slowDown(startedAtMs: number): Promise<void> {
         const { slowStretch } = this.input;
-        const slowed = this.present.find(({ name }) => name === this.slowPage?.name);
-        if (slowStretch === undefined || slowed === undefined) {
+        if (slowStretch === undefined) {
             return;
         }
         await delay(startedAtMs + slowStretch.fromMs - Date.now());
-        await slowed.cdp.send('Emulation.setCPUThrottlingRate', { rate: slowStretch.timesSlower });
+        const linksBefore = await this.readLinks();
+        const relied = resolveMostReliedPage(linksBefore);
+        const { cdp } = this.present.find(({ name }) => name === relied.name)!;
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: slowStretch.timesSlower });
+        const slowedAtMs = Date.now();
         await delay(slowStretch.forMs);
-        await slowed.cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+        const freedAtMs = Date.now();
+        this.slowPage = { ...relied, linksBefore, linksAfter: await this.readLinks(), slowedAtMs, freedAtMs };
     }
 
     private async writeProfiles(): Promise<void> {
@@ -332,11 +349,9 @@ class EdgeTrialRoom {
         await delay(endAtMs - Date.now());
     }
 
-    /** Closes a random tab but the first, whose player owns the room, and the slow one. */
+    /** Closes a random tab but the first, whose player owns the room. */
     private async leave(): Promise<void> {
-        const leavers = this.present.slice(1).filter(({ name }) => name !== this.slowPage?.name);
-        const participant = leavers[Math.floor(this.random() * leavers.length)];
-        this.present = this.present.filter((each) => each !== participant);
+        const [participant] = this.present.splice(1 + Math.floor(this.random() * (this.present.length - 1)), 1);
         const leftAtMs = Date.now();
         this.ended.push(
             await toEnded(participant!, { leftAtMs, endedAtMs: leftAtMs, taskMs: await readTaskMs(participant!.cdp) })

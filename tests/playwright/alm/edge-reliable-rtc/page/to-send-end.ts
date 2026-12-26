@@ -20,13 +20,21 @@ export function toSendEnd(
 }
 
 /** An RTC leg that was admitted states its end; one refused at admission leaves an attempt that names the refusal. */
-export function toHandOver({ evidence }: ALDeliveryLifecycle): EdgeTrialHandOver | undefined {
+export function toHandOver(
+    { audience }: EdgeTrialSendRecord,
+    { evidence }: ALDeliveryLifecycle
+): EdgeTrialHandOver | undefined {
     const { carrierFallback, attempts } = evidence;
     if (carrierFallback !== undefined) {
-        return { atMs: carrierFallback.atMs, reason: carrierFallback.reason };
+        const unconfirmed = audience.filter((sessionId) => !evidence.confirmedRecipientPeerIds.includes(sessionId));
+        return { atMs: carrierFallback.atMs, reason: carrierFallback.reason, unconfirmed };
     }
     const refused = attempts.find(({ carrier, unroutableReason, refusalReason }) =>
         carrier === 'rtc' && (unroutableReason ?? refusalReason) !== undefined
     );
-    return refused && { atMs: refused.startedAtMs, reason: refused.unroutableReason ?? refused.refusalReason! };
+    return refused && {
+        atMs: refused.startedAtMs,
+        reason: refused.unroutableReason ?? refused.refusalReason!,
+        unconfirmed: audience
+    };
 }

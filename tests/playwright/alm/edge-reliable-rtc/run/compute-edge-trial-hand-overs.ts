@@ -10,6 +10,10 @@ export interface EdgeTrialHandOvers {
     readonly allHadIt: number;
     /** Of those after RTC: every recipient still there had it, and one had left, whom the server cannot reach either. */
     readonly onlyLeaverMissing: number;
+    /** Of those after RTC, recipients that had not confirmed to the sender; of them, those that had the message, and that had left. */
+    readonly unconfirmed: number;
+    readonly unconfirmedHadIt: number;
+    readonly unconfirmedLeft: number;
 }
 
 /** What the messages handed to the server were handed over for. */
@@ -18,11 +22,15 @@ export function computeEdgeTrialHandOvers(run: EdgeTrialRun): EdgeTrialHandOvers
         resolveHandOverKind(send, run) ?? []
     );
     const count = (kind: HandOverKind) => kinds.filter((each) => each === kind).length;
+    const unconfirmed = run.participants.flatMap(({ sends }) => sends).flatMap((send) => toUnconfirmed(send, run));
     return {
         refusedByRtc: count('refused-by-rtc'),
         afterRtc: count('one-missing') + count('all-had-it') + count('only-leaver-missing'),
         allHadIt: count('all-had-it'),
-        onlyLeaverMissing: count('only-leaver-missing')
+        onlyLeaverMissing: count('only-leaver-missing'),
+        unconfirmed: unconfirmed.length,
+        unconfirmedHadIt: unconfirmed.filter(({ hadIt }) => hadIt).length,
+        unconfirmedLeft: unconfirmed.filter(({ left }) => left).length
     };
 }
 
@@ -50,4 +58,19 @@ function resolveHandOverKind(
         return 'one-missing';
     }
     return present.length === audience.length ? 'all-had-it' : 'only-leaver-missing';
+}
+
+function toUnconfirmed(
+    { key, handedOver }: EdgeTrialSendRecord,
+    run: EdgeTrialRun
+): readonly { readonly hadIt: boolean; readonly left: boolean; }[] {
+    if (handedOver?.unconfirmed === undefined || !RTC_LEG_ENDS.includes(handedOver.reason)) {
+        return [];
+    }
+    const { atMs, unconfirmed } = handedOver;
+    return run.participants.filter(({ sessionId }) => unconfirmed.includes(sessionId))
+        .map(({ receipts, leftAtMs }) => ({
+            hadIt: receipts.some((receipt) => receipt.key === key && receipt.atMs <= atMs),
+            left: leftAtMs !== undefined && leftAtMs <= atMs
+        }));
 }

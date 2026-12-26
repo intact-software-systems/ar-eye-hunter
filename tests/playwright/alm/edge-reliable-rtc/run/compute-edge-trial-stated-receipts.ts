@@ -3,8 +3,10 @@ import type { EdgeTrialRun } from './run-edge-trial.ts';
 export interface EdgeTrialStatedReceipts {
     /** Recipients a sender was told had confirmed, whose page never got the message. */
     readonly confirmedWithoutIt: number;
-    /** Messages told acknowledged whose receipt leaves out one of the recipients they were sent to. */
+    /** Messages told acknowledged whose receipt leaves out a recipient still in the audience. */
     readonly acknowledgedNotNamingAll: number;
+    /** Messages told undelivered although nobody was left unconfirmed: each missing one was recorded outside the audience. */
+    readonly undeliveredWithNobodyMissing: number;
 }
 
 /** Whether today's receipts, joined over both carriers, name whom they should. */
@@ -21,9 +23,14 @@ export function computeEdgeTrialStatedReceipts({ participants }: EdgeTrialRun): 
                 sum + receipt.confirmed.filter((sessionId) => keysBySession.get(sessionId)?.has(key) === false).length,
             0
         ),
-        acknowledgedNotNamingAll:
-            told.filter(({ state, audience, receipt }) =>
-                state === 'acknowledged' && !audience.every((sessionId) => receipt.confirmed.includes(sessionId))
+        acknowledgedNotNamingAll: told.filter(({ state, audience, receipt }) =>
+            state === 'acknowledged' &&
+            !audience.every((sessionId) => receipt.confirmed.includes(sessionId) || receipt.outside.includes(sessionId))
+        ).length,
+        undeliveredWithNobodyMissing:
+            told.filter(({ state, receipt }) =>
+                (state === 'expired' || state === 'failed') && receipt.outside.length > 0 &&
+                receipt.unconfirmed.length === 0
             ).length
     };
 }

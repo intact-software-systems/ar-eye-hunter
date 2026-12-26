@@ -1,4 +1,5 @@
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 
 import type { EdgeTrialSendRecord } from '../edge-trial-contract.ts';
 import { toHandOver, toSendEnd } from './to-send-end.ts';
@@ -10,12 +11,7 @@ export class TodaySendEnds {
     follow(record: EdgeTrialSendRecord, handle: RallarMessageHandle): void {
         this.handleByRecord.set(record, handle);
         handle.onEvent((lifecycle) => {
-            const { confirmedRecipientPeerIds: confirmed, unconfirmedRecipientPeerIds: unconfirmed } =
-                lifecycle.evidence;
-            Object.assign(record, toSendEnd(record, lifecycle, Date.now()), {
-                handedOver: toHandOver(lifecycle),
-                receipt: { confirmed, unconfirmed }
-            });
+            writeStated(record, lifecycle);
         });
     }
 
@@ -23,8 +19,21 @@ export class TodaySendEnds {
     readOpenHandles(): void {
         for (const [record, handle] of this.handleByRecord) {
             if (record.endedAtMs === undefined) {
-                Object.assign(record, toSendEnd(record, handle.lifecycle(), Date.now()));
+                writeStated(record, handle.lifecycle());
             }
         }
     }
+}
+
+/** The hand-over is kept as first stated, since the server's receipts move who is unconfirmed after it. */
+function writeStated(record: EdgeTrialSendRecord, lifecycle: ALDeliveryLifecycle): void {
+    const { evidence } = lifecycle;
+    Object.assign(record, toSendEnd(record, lifecycle, Date.now()), {
+        handedOver: record.handedOver ?? toHandOver(record, lifecycle),
+        receipt: {
+            confirmed: evidence.confirmedRecipientPeerIds,
+            unconfirmed: evidence.unconfirmedRecipientPeerIds,
+            outside: evidence.outsideAudienceRecipientPeerIds
+        }
+    });
 }
