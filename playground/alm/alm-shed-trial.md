@@ -156,3 +156,25 @@ a lone held copy would wait ten times as long, and so would its hand-over to the
 - P joins the single runs beside B and D. The room of 8 over `rtc` under A is run at least five times, with a control in which no
   player is weak. That is a weakness of `main` and is reported apart from the two steps.
 - That test ran on the same machine during block 2 of the other conditions and used up to 88 % of it together with a run. Those runs are kept and marked.
+
+**The room's layout, 2026-12-26, after five sessions of the room of 8 over `rtc` under A with their control, and before the runs named here.**
+With a weak player 22 to 68 % of the healthy players' `live` came in time, without one 100 % in all five. Two faults of these runs
+were found while reading them:
+
+- The trial's server was started with a re-plan age of 120 s, the value of the ALM lane's scripts. The product's default is 15 s. All runs
+  of the room of 8 over `rtc` and with fallback up to here have it. A room of 3 connects every pair, so the judged runs are not touched.
+- The runs did not record who is connected to whom. A room of 8 is one tree, so a healthy player whose path leads through the
+  weak one loses its `live` whatever the sender's lane does.
+
+The case is run again at 15 s: five sessions with the weak player and five without, in turns, one at a time. Each page now also
+records its neighbours, the unsent bytes for each and who handed on whose message. Read from that, for each `live` message
+between two healthy players in the bad time:
+
+- **through weak**: the weak player lies on the path. No change of the lane can help it; that is a question of the layout.
+- **beside weak**: the weak player is not on the path, but the sender or a relay on it also serves the weak player. This is where the lane can do harm.
+- **clear**: neither. A loss here has a cause not yet named.
+
+Every session gets a row of its own. Only the share "beside weak" that comes late speaks for a repair of the lane, and a repair form is
+run in the browser only if that share is large at 15 s. A fourth plain form joins the lane test: held copies are woken when the
+channel drains (`bufferedamountlow`) instead of being tried again on a clock. D is left out of the browser runs: it ends messages
+instead of delivering them. A form that makes fewer of the weak player's `command`s arrive is a trade to be ruled on, not a repair.
