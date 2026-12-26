@@ -5671,7 +5671,8 @@ The question and its options, word for word as put to the maintainer:
   - The lane relays one signal after another, so the read's one to two milliseconds come on top of the lane's own time for
     each signal. From about 100 members the signals wait for each other so long that the setup takes about twice as long, and
     more offers are sent again meanwhile. At 150 members some waited past their 30 s and expired; the copies of their
-    offers completed every pair. No signal between members was refused, and the reads wrote nothing. Other machines have
+    offers completed every pair. With four links for each of 150 members (300 pairs, two runs) none expired, and all
+    pairs were answered after 25.0 to 27.6 s, against 16.0 s. No signal between members was refused, and the reads wrote nothing. Other machines have
     other figures.
 - Not answered here: a rule that asks for membership without live presence. The room read holds presence rows of live
   sessions only, so the relay would need another source for the member a session belongs to.
