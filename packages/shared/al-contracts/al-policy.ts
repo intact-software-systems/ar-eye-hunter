@@ -238,7 +238,7 @@ export interface ALMessagePlanningContext extends ALMessagePlanningObservations 
     readonly fromPeerId?: string;
     readonly connectedPeerIds?: readonly string[];
     /**
-     * The accepted layout's children a relayed RTC copy is planned to while their channel is still closed; the relay
+     * The layout's children an RTC copy, relayed or own, is planned to while their channel is still closed; the session
      * sends it once the channel opens. Absent for every other plan, and always on the WS carrier.
      */
     readonly awaitedChildPeerIds?: readonly string[];
@@ -743,9 +743,10 @@ function resolveNextHopPeerIds(
     context: ALMessagePlanningContext
 ): readonly string[] {
     const connectedPeerIds = new Set(context.connectedPeerIds ?? []);
+    const awaitedPeerIds = context.awaitedChildPeerIds ?? [];
     const reachablePeerIds = resolveALOwnedChildPeerIds(msg, context).filter((peerId) =>
-        connectedPeerIds.size === 0 || connectedPeerIds.has(peerId) ||
-        context.awaitedChildPeerIds?.includes(peerId) === true
+        connectedPeerIds.has(peerId) || awaitedPeerIds.includes(peerId) ||
+        connectedPeerIds.size === 0 && awaitedPeerIds.length === 0
     );
     return msg.targets?.mode === 'unicast'
         ? reachablePeerIds

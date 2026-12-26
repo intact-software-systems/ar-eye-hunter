@@ -21,9 +21,11 @@ import {
 import type {
     ArenaRecentTotals,
     ArenaSimulationState,
+    EyeAttackCue,
     PlayerArenaState,
     PlayerHitAccepted,
-    PlayerHitIntent
+    PlayerHitIntent,
+    Vec3Tuple
 } from '@ar-eye-hunter/arena-contracts.ts';
 import { FALLBACK_ARENA_LAYOUT } from '@ar-eye-hunter/arena-layout.ts';
 import { finishArenaMatchIfDue } from '@ar-eye-hunter/arena-match.ts';
@@ -32,6 +34,8 @@ import {
     applyPlayerHitAccepted,
     createInitialArenaState,
     hydrateArenaSnapshot,
+    resolveEyeAttackCue,
+    resolvePlayerHitIntent,
     toArenaSnapshot,
     upsertPlayerPose
 } from '@ar-eye-hunter/simulation.ts';
@@ -40,7 +44,7 @@ import { createDefaultTabSessionStorage } from '@shared-web/browser/page-reload/
 import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { createDefaultArenaAudioSettings, type ArenaAudioEvent } from '../../../apps/ar-eye-hunter-v1/src/game/arena-audio.ts';
-import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import type { ArenaCombatTickMessage, GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createDefaultMobileControlSettings } from '../../../apps/ar-eye-hunter-v1/src/game/mobile-input.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import type { BabylonArenaProps } from '../../../apps/ar-eye-hunter-v1/src/game/scene/arena-scene-contracts.ts';
@@ -222,6 +226,69 @@ it('starts a player who comes back from the count its page kept, and holds that 
         );
         expect(getLivePlayer(GUEST)?.vitals.kills).toBe(3);
     }
+});
+
+it('tells the pages of an enemy\'s hit with the tick of the frame that decides it, once and only when it hits', async () => {
+    const initial = createArenaWithPlayers([ATTACKER, GUEST]);
+    const { runtime } = await mountDirectorScene({ ...initial, attacks: [createEyeAttack(initial, GUEST), createEyeAttack(initial, 'gone')] });
+    mockMatch.publishEvent.mockClear();
+    for (const elapsedMs of [0, 16, 16]) {
+        now += elapsedMs;
+        await act(async () => runFrame({ ...frameProps(), runtime }));
+    }
+    await waitForState(() => mockMatch.publishEvent.mock.calls.length > 0);
+    expect(mockMatch.publishEvent.mock.calls).toMatchObject([[{
+        kind: 'director-combat-tick',
+        eyeHits: [{ hit: true, damage: 4, target: { sessionId: GUEST, vitals: { health: 96 } } }]
+    }]]);
+    expect(getLiveHealth(GUEST)).toBe(96);
+});
+
+it('shows a guest an enemy\'s hit without a snapshot, and takes the hit once when the snapshot follows', async () => {
+    const { config, runtime, decided } = await mountGuestUnderEyeAttack();
+    const news = toCombatTick({ eyeHits: [decided.acceptedAttack] });
+    const snapshot = toArenaSnapshot(decided.state, 'arena-1', now);
+    const [x, y, z] = runtime.localPlayer.position;
+    const walkedTo: Vec3Tuple = [x + 1, y, z];
+    runtime.localPlayer = { ...runtime.localPlayer, position: walkedTo };
+    for (
+        const arrive of [
+            () => config.onEvent?.(toArenaEnvelope('event', 'director-session', news)),
+            () => config.onSnapshot?.(toArenaEnvelope('snapshot', 'director-session', snapshot)),
+            () => config.onEvent?.(toArenaEnvelope('event', 'director-session', news))
+        ]
+    ) {
+        now += 16;
+        await act(async () => arrive());
+        await act(async () => runFrame({ ...frameProps(), runtime }));
+        expect(runtime.localPlayer.vitals.health).toBe(96);
+        expect(runtime.localPlayer.position[0]).toBeCloseTo(walkedTo[0], 1);
+    }
+});
+
+it.each([
+    { first: 'enemy', apartMs: 0 },
+    { first: 'enemy', apartMs: 16 },
+    { first: 'player', apartMs: 0 },
+    { first: 'player', apartMs: 16 }
+])('shows a guest both hits of one tick when the $first\'s came first, $apartMs ms apart', async ({ first, apartMs }) => {
+    const { config, runtime, initial, cue } = await mountGuestUnderEyeAttack();
+    const start = { ...initial, attacks: [cue] };
+    const intent = createHitIntent({ attackerSessionId: ATTACKER, target: initial.players.find(({ sessionId }) => sessionId === session.sessionId)!, seq: 1 });
+    const [enemyAt, playerAt] = first === 'enemy' ? [now, now + apartMs] : [now + apartMs, now];
+    const judgeEnemy = (state: ArenaSimulationState) => resolveEyeAttackCue(state, cue, enemyAt);
+    const judgePlayer = (state: ArenaSimulationState) => resolvePlayerHitIntent({ state, intent, nowEpochMs: playerAt });
+    const eye = judgeEnemy(first === 'enemy' ? start : judgePlayer(start).state);
+    const hit = judgePlayer(first === 'enemy' ? eye.state : start);
+    if (!eye.accepted || !hit.accepted) {
+        throw new Error('The fixture did not resolve.');
+    }
+    const news = toCombatTick({ hits: [hit.acceptedHit], eyeHits: [eye.acceptedAttack] });
+    now += 125;
+    await act(async () => config.onEvent?.(toArenaEnvelope('event', 'director-session', news)));
+    await act(async () => runFrame({ ...frameProps(), runtime }));
+    expect(runtime.localPlayer.vitals.health).toBe(92.4);
+    expect(runtime.arenaState.attacks).toEqual([]);
 });
 
 it('shows a hit guest the vitals and weapon its director accepted, and leaves the guest where it is', async () => {
@@ -977,6 +1044,42 @@ function createHitIntent(
         targetSessionId: target.sessionId,
         predictedImpact: target.position,
         sentAtEpochMs: now
+    };
+}
+
+/** A guest's page that still holds the enemy's attack, and what the director decides of it. */
+async function mountGuestUnderEyeAttack() {
+    const initial = createArenaWithPlayers([ATTACKER, session.sessionId]);
+    const cue = createEyeAttack(initial, session.sessionId);
+    const fixture = await mountGuestScene({ ...initial, attacks: [cue] });
+    await act(async () => runFrame({ ...frameProps(), runtime: fixture.runtime }));
+    const decided = resolveEyeAttackCue({ ...initial, attacks: [cue] }, cue, now);
+    if (!decided.accepted) {
+        throw new Error('The attack fixture did not resolve.');
+    }
+    return { ...fixture, initial, cue, decided };
+}
+
+function toCombatTick({ hits = [], eyeHits = [] }: Partial<Pick<ArenaCombatTickMessage, 'hits' | 'eyeHits'>>): ArenaCombatTickMessage {
+    return { protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [], hits, eyeHits };
+}
+
+/** An enemy's attack that is due now, from two metres in front of where the arena holds the player. */
+function createEyeAttack(state: ArenaSimulationState, targetSessionId: string): EyeAttackCue {
+    const [x, y, z] = state.players.find((player) => player.sessionId === targetSessionId)?.position ?? [0, 1.72, 0];
+    return {
+        id: `cue-${targetSessionId}`,
+        targetId: 'eye',
+        targetSessionId,
+        origin: [x, y, z - 2],
+        aimPoint: [x, y, z],
+        damage: 4,
+        range: 50,
+        coneRadians: 0.1,
+        startsAtEpochMs: now - 500,
+        firesAtEpochMs: now,
+        expiresAtEpochMs: now + 420,
+        revision: state.revision
     };
 }
 

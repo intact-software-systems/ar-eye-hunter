@@ -211,8 +211,8 @@ export async function connect(
 }
 
 /** The production entry the Bun bridge calls for a frame; it resolves once every registered callback settled. */
-export function dispatchFrame(fixture: CapacityServiceFixture, message: ALMessage): Promise<void> {
-    return fixture.server.dispatchConnectionMessage(fixture.connection, JSON.stringify(message));
+export async function dispatchFrame(fixture: CapacityServiceFixture, message: ALMessage): Promise<void> {
+    await fixture.server.dispatchConnectionMessage(fixture.connection, JSON.stringify(message));
 }
 
 /** The NACKs the server wrote to a socket, in order. */

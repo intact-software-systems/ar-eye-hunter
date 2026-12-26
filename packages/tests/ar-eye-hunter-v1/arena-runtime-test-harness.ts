@@ -12,7 +12,7 @@ import type {
     RallarFacade,
     RallarTypedMessageChannel
 } from '@shared-web/browser/rallar.ts';
-import type { RallarLeaveRoomOptions } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
+import type { RallarLeaveRoomOptions, RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGameEnvelope, RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
@@ -46,6 +46,8 @@ export const session: AuthSession = {
 };
 
 export const arenaRoomRef: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' };
+
+type ArenaRoomStateFixture = Partial<Pick<RallarRoomState, 'currentRoomId' | 'currentRoom' | 'shownRoom'>>;
 
 let authListeners = new AsyncNotifications<RallarAuthState>();
 let socketListeners = new AsyncNotifications<RallarWsLifecycleEvent>();
@@ -148,6 +150,7 @@ const mockRallar = vi.hoisted(() => ({
     },
     rooms: {
         state: vi.fn(),
+        selected: vi.fn<RallarFacade['rooms']['selected']>(),
         onChange: vi.fn(),
         onPresenceRestore: () => () => undefined,
         refresh: vi.fn(),
@@ -191,7 +194,13 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
     const { createRallarDataFacade } = await import('@shared-web/browser/rallar-data.ts');
     const { RepositoryManager } = await import('@shared/cache/RepositoryManager.ts');
     const data = createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: (scope) => scope });
-    return { rallar: { ...mockRallar, data } };
+    const rooms: typeof mockRallar.rooms = {
+        ...mockRallar.rooms,
+        state: vi.fn(() => withShownRoom(mockRallar.rooms.state())),
+        onChange: vi.fn((listener) => mockRallar.rooms.onChange((state: ArenaRoomStateFixture) => listener(withShownRoom(state)))),
+        refresh: vi.fn(async () => withShownRoom(await mockRallar.rooms.refresh()))
+    };
+    return { rallar: { ...mockRallar, rooms, data } };
 });
 
 vi.mock('@shared-web/browser/connection/connection-http-api.ts', () => ({
@@ -603,6 +612,15 @@ function emptyArenaMatchStatus(): RallarGameMatchStatus {
         started: true,
         stopped: false,
         updatedAtEpochMs: 1
+    };
+}
+
+/** As the platform has it: the shown room is the current one while there is one, of which a test may state the id alone. */
+function withShownRoom(state: ArenaRoomStateFixture): ArenaRoomStateFixture {
+    const { currentRoomId, currentRoom = arenaMembershipSnapshot(), shownRoom } = state;
+    return {
+        ...state,
+        shownRoom: currentRoomId === undefined ? shownRoom : { ...currentRoom, group: { ...currentRoom.group, groupId: currentRoomId } }
     };
 }
 

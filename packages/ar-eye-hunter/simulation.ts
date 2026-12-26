@@ -113,24 +113,30 @@ export function stepArenaDirectorState(
     state: ArenaSimulationState,
     nowEpochMs: number
 ): ArenaSimulationState {
-    return finishArenaMatchIfDue(stepArenaWorld(state, nowEpochMs), nowEpochMs);
+    return finishArenaMatchIfDue(stepArenaWorld(state, nowEpochMs).state, nowEpochMs);
+}
+
+export interface ArenaWorldStep {
+    readonly state: ArenaSimulationState;
+    /** The enemies' attacks that hit a player in this step. */
+    readonly eyeHits: readonly EyeAttackAccepted[];
 }
 
 /** Moves on all that the director decides but the end of the match. */
-export function stepArenaWorld(state: ArenaSimulationState, nowEpochMs: number): ArenaSimulationState {
-    let next = advanceWaveState(
+export function stepArenaWorld(state: ArenaSimulationState, nowEpochMs: number): ArenaWorldStep {
+    const advanced = advanceWaveState(
         respawnArenaPlayers(expirePickups(state, nowEpochMs), nowEpochMs),
         nowEpochMs
     );
-    next = resolveDueEyeAttacks(next, nowEpochMs);
-    next = scheduleHostileEyeAttacks(next, nowEpochMs);
+    const resolved = resolveDueEyeAttacks(advanced, nowEpochMs);
+    let next = scheduleHostileEyeAttacks(resolved.state, nowEpochMs);
     if (
         nowEpochMs >= next.nextPickupAtEpochMs &&
         next.pickups.filter((pickup) => !pickup.pickedBySessionId).length < 5
     ) {
         next = spawnWeaponPickup(next, nowEpochMs);
     }
-    return next;
+    return { state: next, eyeHits: resolved.eyeHits };
 }
 
 export type EyeAttackResolution =
@@ -209,7 +215,11 @@ export function applyEyeAttackAccepted(
         }
     }
 
-    const acceptedTarget = accepted.target;
+    // The news can come after that of a later hit, which already counts this one in.
+    const heldTarget = state.players.find((player) => player.sessionId === accepted.target?.sessionId);
+    const holdsDamage = accepted.revision <= state.revision &&
+        (heldTarget?.vitals.lastDamagedAtEpochMs ?? 0) >= accepted.acceptedAtEpochMs;
+    const acceptedTarget = holdsDamage ? heldTarget : accepted.target;
     const players = acceptedTarget
         ? state.players.some((player) => player.sessionId === acceptedTarget.sessionId)
             ? state.players.map((player) => player.sessionId === acceptedTarget.sessionId ? acceptedTarget : player)
@@ -386,10 +396,16 @@ export type PlayerHitResolution =
     | Readonly<{ accepted: false; state: ArenaSimulationState; reason: PlayerHitRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedHit: PlayerHitAccepted; }>;
 
+export interface ResolvePlayerHitIntentInput {
+    readonly state: ArenaSimulationState;
+    readonly intent: PlayerHitIntent;
+    readonly nowEpochMs: number;
+    /** Where the target was for the page that fired. Without it the shot is judged where the target is now. */
+    readonly shownTargetPosition?: Vec3Tuple;
+}
+
 export function resolvePlayerHitIntent(
-    state: ArenaSimulationState,
-    intent: PlayerHitIntent,
-    nowEpochMs: number
+    { state, intent, nowEpochMs, shownTargetPosition }: ResolvePlayerHitIntentInput
 ): PlayerHitResolution {
     const attacker = state.players.find((player) => player.sessionId === intent.shot.sessionId);
     const target = state.players.find((player) => player.sessionId === intent.targetSessionId);
@@ -407,7 +423,12 @@ export function resolvePlayerHitIntent(
     }
 
     const weapon = getWeaponStats(attacker.loadout.weaponKind);
-    const hit = findPlayerHit({ target, origin: intent.shot.origin, direction: intent.shot.direction, weapon });
+    const hit = findPlayerHit({
+        targetPosition: shownTargetPosition ?? target.position,
+        origin: intent.shot.origin,
+        direction: intent.shot.direction,
+        weapon
+    });
     if (!hit || blocksShot(state.layout, intent.shot.origin, hit.point)) {
         return { accepted: false, state, reason: 'missed-player' };
     }
@@ -757,10 +778,8 @@ function scheduleHostileEyeAttacks(
     return next;
 }
 
-function resolveDueEyeAttacks(
-    state: ArenaSimulationState,
-    nowEpochMs: number
-): ArenaSimulationState {
+function resolveDueEyeAttacks(state: ArenaSimulationState, nowEpochMs: number): ArenaWorldStep {
+    const eyeHits: EyeAttackAccepted[] = [];
     let next = state;
     for (const cue of state.attacks) {
         if (cue.firesAtEpochMs > nowEpochMs) {
@@ -769,9 +788,12 @@ function resolveDueEyeAttacks(
         const resolution = resolveEyeAttackCue(next, cue, nowEpochMs);
         if (resolution.accepted) {
             next = resolution.state;
+            if (resolution.acceptedAttack.hit) {
+                eyeHits.push(resolution.acceptedAttack);
+            }
         }
     }
-    return next;
+    return { state: next, eyeHits };
 }
 
 interface PickEyeAttackTargetInput {
@@ -859,24 +881,24 @@ function ensureTargetBudget({ targets, seed, wave, nowEpochMs }: EnsureTargetBud
 }
 
 interface FindPlayerHitInput {
-    readonly target: PlayerArenaState;
+    readonly targetPosition: Vec3Tuple;
     readonly origin: Vec3Tuple;
     readonly direction: Vec3Tuple;
     readonly weapon: WeaponStats;
 }
 
 function findPlayerHit(
-    { target, origin, direction, weapon }: FindPlayerHitInput
+    { targetPosition, origin, direction, weapon }: FindPlayerHitInput
 ): Readonly<{ distance: number; point: Vec3Tuple; }> | undefined {
     const ray = normalize3(direction);
-    const toTarget = sub3(target.position, origin);
+    const toTarget = sub3(targetPosition, origin);
     const along = dot3(toTarget, ray);
     if (along < 0 || along > weapon.range) {
         return undefined;
     }
     const closestPoint = add3(origin, scale3(ray, along));
     const targetRadius = 0.78 + weapon.spreadRadians * 4;
-    const miss = distance3(closestPoint, target.position);
+    const miss = distance3(closestPoint, targetPosition);
     if (miss > targetRadius) {
         return undefined;
     }

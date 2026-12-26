@@ -8,6 +8,7 @@ import { runOwnedTestProcess } from './owned-test-process.ts';
 
 const repoRoot = path.resolve(__dirname, '../../..');
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
+const replicaLink = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-replica-link.sh');
 const bunRuntime = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-bun-runtime.sh');
 
 describe('Hetzner api replica units', () => {
@@ -21,10 +22,11 @@ describe('Hetzner api replica units', () => {
             executable: 'bash',
             args: [
                 '-c',
-                'set -euo pipefail; source "$1"; source "$2"; apply_rallar_controller_role; write_rallar_api_replica_units; rallar_api_replica_services',
+                'set -euo pipefail; source "$1"; source "$2"; source "$3"; apply_rallar_controller_role; write_rallar_api_replica_units; rallar_api_replica_services',
                 'api-replica-units',
                 roleHelper,
-                bunRuntime
+                bunRuntime,
+                replicaLink
             ],
             options: {
                 env: {
@@ -45,7 +47,17 @@ describe('Hetzner api replica units', () => {
             'rallar-api-v1-2',
             'rallar-api-v1-3'
         ]);
-        expect(units.map((unit) => unit.match(/PORT=(\d+)/)?.[1])).toEqual(['8080', '8081', '8082']);
+        expect(units.map((unit) => unit.match(/ PORT=(\d+)/)?.[1])).toEqual(['8080', '8081', '8082']);
+        // The replicas share one certificate and each listens on a port of its own, which its address names.
+        const readLinkSettings = (unit: string) => unit.match(/(?<=^Environment=RALLAR_REPLICA_LINK_).*$/gm);
+        expect(units.map(readLinkSettings)).toEqual(['8180', '8181', '8182'].map((port) => [
+            'LISTEN_HOSTNAME=127.0.0.1',
+            `LISTEN_PORT=${port}`,
+            `ADVERTISED_ADDRESS=wss://127.0.0.1:${port}`,
+            'CERTIFICATE_PATH=/etc/rallar-replica-link/link.crt',
+            'PRIVATE_KEY_PATH=/etc/rallar-replica-link/link.key',
+            'CA_PATH=/etc/rallar-replica-link/ca.crt'
+        ]));
     });
 
     // A replica that stated no build would tell no page of the rollout, so the unit is never written without one.
@@ -57,10 +69,11 @@ describe('Hetzner api replica units', () => {
             executable: 'bash',
             args: [
                 '-c',
-                'set -euo pipefail; source "$1"; source "$2"; apply_rallar_controller_role; write_rallar_api_replica_units',
+                'set -euo pipefail; source "$1"; source "$2"; source "$3"; apply_rallar_controller_role; write_rallar_api_replica_units',
                 'api-replica-no-build',
                 roleHelper,
-                bunRuntime
+                bunRuntime,
+                replicaLink
             ],
             options: {
                 env: {
@@ -83,11 +96,12 @@ describe('Hetzner api replica units', () => {
             executable: 'bash',
             args: [
                 '-c',
-                'set -euo pipefail; source "$1"; source "$2"; RALLAR_API_REPLICA_SERVICES=(rallar-api-v1.service rallar-api-v1-4.service); ' +
+                'set -euo pipefail; source "$1"; source "$2"; source "$3"; RALLAR_API_REPLICA_SERVICES=(rallar-api-v1.service rallar-api-v1-4.service); ' +
                 'for service in $(rallar_api_replica_services); do printf "%s=%s\\n" "${service}" "$(rallar_role_service_failure_file "${service}")"; done',
                 'api-replica-failure-file',
                 roleHelper,
-                bunRuntime
+                bunRuntime,
+                replicaLink
             ],
             options: { env: { PATH: process.env.PATH, RALLAR_API_STORE_FAILURE_FILE: '/etc/rallar/api-v1.store-failure' } }
         });
@@ -119,11 +133,12 @@ describe('Hetzner api replica units', () => {
                 executable: 'bash',
                 args: [
                     '-c',
-                    'set -euo pipefail; source "$1"; source "$2"; RALLAR_API_REPLICA_SERVICES=(rallar-api-v1.service rallar-api-v1-2.service); ' +
+                    'set -euo pipefail; source "$1"; source "$2"; source "$3"; RALLAR_API_REPLICA_SERVICES=(rallar-api-v1.service rallar-api-v1-2.service); ' +
                     'RALLAR_API_REPLICA_PORTS=(8080 8081); apply_rallar_controller_role; write_rallar_api_replica_units',
                     'api-replica-stale-units',
                     roleHelper,
-                    bunRuntime
+                    bunRuntime,
+                    replicaLink
                 ],
                 options: {
                     env: {

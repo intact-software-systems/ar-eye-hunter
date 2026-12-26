@@ -373,7 +373,7 @@ function toAcceptedShot(): Extract<GameRealtimeMessage, { kind: 'director-shot-a
 }
 
 function toAcceptedHit(): Extract<ReturnType<typeof resolvePlayerHitIntent>, { accepted: true; }> {
-    const resolution = resolvePlayerHitIntent(toDuelState(), HIT_INTENT, NOW);
+    const resolution = resolvePlayerHitIntent({ state: toDuelState(), nowEpochMs: NOW, intent: HIT_INTENT });
     if (!resolution.accepted) {
         throw new Error(`The duel's hit was refused: ${resolution.reason}`);
     }

@@ -806,9 +806,10 @@ check is defensive. A layout
 without an adjacency keeps every child. A peer that is the only recipient keeps no
 child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
 frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
-`visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
-left out, and the receipt does not expect it
-([the outbound README](../outbound/README.md#a-relays-copies-for-a-late-child)) (D1353).
+`visitedPeerIds`, and does not confirm the subtree before the child has. Past the bound on kept copies (128) the child is
+left out, and the relay's receipt does not expect it
+([the outbound README](../outbound/README.md#copies-for-a-late-child)) (D1353). The origin keeps its own send for such a
+child in the same way, and its `hop` or `subtree` receipt expects also a child left out (D1359).
 A relay that is no recipient, whose adjacency places a recipient and leads
 none of its children to one, reads its layout as disagreeing with its sender's (the
 recipient is behind its sender, or outside its tree), so it keeps every neighbour,
@@ -848,6 +849,9 @@ record stays, from the same instant, when a newer layout of the room arrives in
 the named one's place; an older or incomparable layout, another room's, a removal
 and a tombstone clear it
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A layout that arrives with the number and the adjacency of the one it takes over
+from is that layout stated again, not a replacement: the layout replaced before
+it stays the newest one, from its own instant (D1369).
 A newer layout can also arrive before the snapshot that names the one before it.
 Beside the planned layout, the session therefore keeps up to four that newer ones
 overtook, whichever arrived first, and accepts one of them when a snapshot names it

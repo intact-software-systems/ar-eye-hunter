@@ -55,11 +55,6 @@ export function createJsonWebSocketEvents(
             if (!connection || socketServer.connections.get(connection.id) !== connection) {
                 return;
             }
-            if (oversizedMessages.recordAt(event.data, clock.nowEpochMs())) {
-                console.warn(`WebSocket ${connection.id} closed: too many oversized messages`);
-                connection.socket.close(OVERSIZED_MESSAGES_CLOSE.code, OVERSIZED_MESSAGES_CLOSE.reason);
-                return;
-            }
             const reply = typeof event.data === 'string'
                 ? replyToSocketClockRequest(event.data, clock, clock.nowEpochMs)
                 : undefined;
@@ -72,11 +67,11 @@ export function createJsonWebSocketEvents(
                 }
                 return;
             }
-            if (guest && (typeof event.data !== 'string' || !await guest.allowsInbound(event.data))) {
-                return;
-            }
-            if (socketServer.connections.get(connection.id) === connection) {
-                await socketServer.dispatchConnectionMessage(connection, event.data);
+            const receivedAtEpochMs = clock.nowEpochMs();
+            const rejection = await socketServer.dispatchConnectionMessage(connection, event.data);
+            if (oversizedMessages.recordAt(rejection, receivedAtEpochMs)) {
+                console.warn(`WebSocket ${connection.id} closed: too many oversized messages`);
+                connection.socket.close(OVERSIZED_MESSAGES_CLOSE.code, OVERSIZED_MESSAGES_CLOSE.reason);
             }
         },
         onClose: (event, ws) => {

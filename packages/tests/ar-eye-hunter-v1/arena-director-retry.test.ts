@@ -38,6 +38,7 @@ import { ArenaDirectorStateRecovery } from '../../../apps/ar-eye-hunter-v1/src/g
 import type { ArenaDirectorRelease } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts';
 import { useArenaDirectorAppointment } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/use-arena-director-appointment.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 
 /** AR Eye's director heartbeat TTL: `DEFAULT_RALLAR_GAME_HEARTBEAT_TTL_MS` in `packages/shared-web/game/match.ts`. */
 const HEARTBEAT_TTL_MS = 10_000;
@@ -130,6 +131,18 @@ function setDirectedRoom(input: DirectedRoomInput): GroupSnapshot {
         }]
     });
     return snapshot;
+}
+
+/** The page's cached snapshot of its room expired: it still shows the room, and reads no director for it (D1363). */
+function expireCurrentRoom(): void {
+    mockRallar.rooms.state.mockReturnValue(toExpiredRoomState(mockRallar.rooms.state()));
+    mockRallar.director.status.mockImplementation(() => ({
+        ...directorInactive(),
+        role: 'none',
+        state: 'none',
+        appointment: undefined,
+        freshness: 'none'
+    }));
 }
 
 /** The page's director attempt, as its diagnostics show it, before it made any. */
@@ -473,6 +486,19 @@ describe('an AR Eye owner page that loads into a room another session directs', 
 
         expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
     });
+
+    it('does not attempt the appointment by an expired room, though that room names the director absent', async () => {
+        mockRallar.director.status.mockImplementation(otherMemberDirecting);
+        setDirectedRoom({ directorPresent: true, role: 'owner' });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+
+        setDirectedRoom({ directorPresent: false, role: 'owner' });
+        expireCurrentRoom();
+        await advance(HEARTBEAT_TTL_MS + 3 * DIRECTOR_POLL_MS);
+
+        expect(arena.current?.directorAttempt).toEqual(NO_ATTEMPT);
+    });
 });
 
 /** The room took director succession at a hand-over, and the server recorded its director's loss. */
@@ -507,6 +533,20 @@ function setLostSuccessionRoom(succession: RoomDirectorSuccession): void {
         appointment: { ...appointment, sessionId: session.sessionId, principalId: session.clientId, epoch: appointment.epoch + 1 },
         succession: { ...succession, loss: null }
     });
+}
+
+/** The director seat as the server holds it: a page's claim or appointment gives it to that page. */
+function holdDirectorSeat(succession: RoomDirectorSuccession): { sessionId: string; } {
+    const seat: { sessionId: string; } = { sessionId: appointment.sessionId };
+    mockRallar.rooms.changeDirector.mockImplementation(async () => {
+        seat.sessionId = session.sessionId;
+        return {
+            revision: 8,
+            appointment: { ...appointment, sessionId: session.sessionId, principalId: session.clientId, epoch: appointment.epoch + 1 },
+            succession: { ...succession, loss: null }
+        };
+    });
+    return seat;
 }
 
 const claimPlayer = { operation: 'claim-player', expectedDirectorEpoch: appointment.epoch };
@@ -561,6 +601,47 @@ describe('an AR Eye room on director succession whose director tab closes', () =
             expect.any(String),
             expect.anything()
         );
+    });
+
+    it('claims no lost seat when its room expires while it reads the seat', async () => {
+        const succession = createLostDirectorSuccession(Date.now());
+        setLostSuccessionRoom(succession);
+        const read = Promise.withResolvers<RoomDirectorOperations.View>();
+        mockRallar.rooms.readDirector.mockReturnValue(read.promise);
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        await deliverDirectorSnapshot(arenaSnapshot(4));
+        const seat = holdDirectorSeat(succession);
+        await advance(2 * DIRECTOR_POLL_MS);
+        expect(arena.current?.directorAttempt).toMatchObject({ source: 'auto', status: 'pending' });
+
+        expireCurrentRoom();
+        read.resolve({ revision: 7, appointment, succession });
+        await advance(2 * DIRECTOR_POLL_MS);
+
+        expect(seat.sessionId).toBe(appointment.sessionId);
+        expect(arena.current?.directorAttempt.resultStatus).not.toBe('appointed');
+    });
+
+    it('sends no owner\'s appointment by an expired room', async () => {
+        const succession = { ...createLostDirectorSuccession(Date.now() + 60_000), loss: null };
+        setDirectedRoom({
+            directorPresent: true,
+            role: 'owner',
+            metadata: storeRoomDirectorSuccession({ rallarDirector: appointment }, succession)
+        });
+        mockRallar.director.status.mockImplementation(otherMemberDirecting);
+        mockRallar.rooms.readDirector.mockResolvedValue({ revision: 7, appointment, succession });
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'connected');
+        const seat = holdDirectorSeat(succession);
+        expireCurrentRoom();
+
+        await act(async () => arena.current?.appointSelfAsDirector());
+
+        expect(seat.sessionId).toBe(appointment.sessionId);
+        // The match judges the room itself, and appoints nobody by an expired one.
+        expect(arena.current?.directorAttempt).toMatchObject({ ...ELECTION_ANSWERED, source: 'manual' });
     });
 
     it('has an owner\'s Appoint this SPA appoint its own session in a room on succession', async () => {

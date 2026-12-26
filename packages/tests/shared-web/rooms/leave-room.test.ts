@@ -5,6 +5,7 @@ import {
     it
 } from 'vitest';
 
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import {
     createRoomSnapshot,
@@ -85,7 +86,7 @@ describe('room leave operations', () => {
 
         expect(roomWorkflowMocks.operationLog).toEqual(['leave:old-room', 'hydrate:old-room']);
         expect(facade.rooms.current()).toBe(newRoom);
-        expect(facade.rooms.state().currentRoomRef).toEqual(newRoom.group);
+        expect(facade.rooms.state().currentRoomRef).toEqual(toCanonicalGroupRef(newRoom.group));
     });
 
     it('returns undefined without a workflow when no room can be resolved', async () => {
