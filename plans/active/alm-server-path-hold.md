@@ -86,6 +86,17 @@ C2 of the first version is now part of C1 at 7 players, because in a tree a play
   30, if the machine carries them. Nothing is claimed for 200; what the code says about larger rooms is stated as reading.
 - PostgreSQL in its own process, a fresh server for each run, and one run at a time on the machine.
 
+**Fixed before the counted runs, 2026-12-26,** from one calibration of A and one of W on the good network with 3 players:
+
+- One copy is 32.1 kB/s on the link. Over the server the whole stream of a publisher is 12.0 kB/s of its uplink, because a
+  WebSocket compresses it. So the cap is 48 kB/s in C1, C4 and C7, 8.4 kB/s in C5, and 32 kB/s down in C6.
+- Rooms of 15 and 30 have no network of their own for each player, since the machine cannot carry that many browsers. They run
+  without delay and measure the server's cost.
+- The game rows use the pilots' instrument, not the one above: simulated relays that share the director's uplink between its peer
+  links and its WebSocket, 50 ms each way, a server that keeps its data in memory, and a queue of 1 s. The cap starts at least 1 s
+  before the measured minute. The stall is 3 s every 20 s. W is applied to what the director sends.
+- Four trials were run to prove the instruments, C1 at 3 players and E1 at 1.0 Mbit/s, once each for A and H. They are not counted.
+
 ## The runs and their order
 
 Five seeds for each row, room size and way (D1347). All ways of one seed run in a row. The orders, seed 1 to 5:
