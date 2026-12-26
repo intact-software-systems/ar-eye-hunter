@@ -268,6 +268,9 @@ What the sender reads, on the handle's `lifecycle()`
   (`expectedRecipientPeerIds`, [`ALReceiptPayload`](../packages/shared/al-contracts/al-control.ts)).
   It ends the page's wait for its first hop; the handle is not done.
 - **`complete`.** Every expected recipient confirmed, or answered that it is outside the audience.
+  A member outside the audience said that it does not take the message: it does not subscribe, or it
+  joined after the ordered stream's start. `lifecycle().evidence.outsideAudienceRecipientPeerIds` lists these members, so
+  read it before you tell a user that everybody has the message.
   The handle reads `acknowledged`
   ([`compute-al-delivery-lifecycle.ts`](../packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts),
   `isAcknowledged`).
