@@ -15,6 +15,11 @@ export interface NearbyRoom {
     readonly expiresAtEpochMs: number;
 }
 
+export interface NearbyRoomObservation {
+    readonly observedAtEpochMs: number;
+    readonly rooms: readonly NearbyRoom[];
+}
+
 export type NearbyRoomRequest =
     | { readonly action: 'advertise'; readonly label: string; }
     | { readonly action: 'renew' | 'stop'; readonly handle: string; };
@@ -46,12 +51,15 @@ export function decodeNearbyRoomResult(value: unknown): NearbyRoomResult {
     return { status, handle: decodeNearbyHandle(result.handle), expiresAtEpochMs: result.expiresAtEpochMs };
 }
 
-export function decodeNearbyRooms(value: unknown): readonly NearbyRoom[] {
-    if (!Array.isArray(value) || value.length > NEARBY_ROOM_LIMIT) {
+export function decodeNearbyRooms(value: unknown): NearbyRoomObservation {
+    const observation = requireRecord(value, 'Nearby observation');
+    requireExactKeys(observation, ['observedAtEpochMs', 'rooms'], 'Nearby observation');
+    requireEpoch(observation.observedAtEpochMs, 'Nearby observation time');
+    if (!Array.isArray(observation.rooms) || observation.rooms.length > NEARBY_ROOM_LIMIT) {
         throw new TypeError('Invalid nearby room list');
     }
     const handles = new Set<string>();
-    return value.map((item) => {
+    const rooms = observation.rooms.map((item) => {
         const room = requireRecord(item, 'Nearby room');
         requireExactKeys(room, ['handle', 'label', 'available', 'expiresAtEpochMs'], 'Nearby room');
         requireEpoch(room.expiresAtEpochMs, 'Advertisement expiry');
@@ -67,6 +75,7 @@ export function decodeNearbyRooms(value: unknown): readonly NearbyRoom[] {
             expiresAtEpochMs: room.expiresAtEpochMs
         };
     });
+    return { observedAtEpochMs: observation.observedAtEpochMs, rooms };
 }
 
 export function decodeNearbyLabel(value: unknown): string {

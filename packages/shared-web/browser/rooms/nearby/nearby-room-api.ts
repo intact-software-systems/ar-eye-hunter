@@ -5,7 +5,7 @@ import {
     decodeNearbyRoomRequest,
     decodeNearbyRoomResult,
     decodeNearbyRooms,
-    type NearbyRoom,
+    type NearbyRoomObservation,
     type NearbyRoomRequest,
     type NearbyRoomResult
 } from '@shared/api/nearby/nearby-room.ts';
@@ -35,7 +35,7 @@ export async function changeNearbyRoom(change: NearbyRoomChange): Promise<Nearby
     return decodeNearbyRoomResult(response);
 }
 
-export async function readNearbyRooms(scope: StateScope, signal: AbortSignal): Promise<readonly NearbyRoom[]> {
+export async function readNearbyRooms(scope: StateScope, signal: AbortSignal): Promise<NearbyRoomObservation> {
     const response = await sendApiHttpRequest({
         baseUrl: readApiBaseUrl(),
         path: toStateScopeHttpPath(scope) + '/nearby',

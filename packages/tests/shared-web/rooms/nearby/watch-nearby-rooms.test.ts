@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 
 import { watchNearbyRooms } from '@shared-web/browser/rooms/nearby/watch-nearby-rooms.ts';
 import type { RallarAuthChangeListener } from '@shared-web/browser/session/rallar-auth-facade.ts';
-import type { NearbyRoom } from '@shared/api/nearby/nearby-room.ts';
+import type { NearbyRoom, NearbyRoomObservation } from '@shared/api/nearby/nearby-room.ts';
 
 import { createManualTimers } from '../../../shared/resilience/manual-timers.ts';
 
@@ -31,7 +31,7 @@ class SearchPage {
     rooms: readonly NearbyRoom[] = [];
     error: Error | undefined;
     onClear: (() => void) | undefined;
-    read = async (): Promise<readonly NearbyRoom[]> => [room];
+    read = async (): Promise<NearbyRoomObservation> => ({ observedAtEpochMs: this.timers.nowMs(), rooms: [room] });
 
     readonly onChange = (rooms: readonly NearbyRoom[], error: Error | undefined): void => {
         this.rooms = rooms;
@@ -55,6 +55,37 @@ class SearchPage {
     }
 }
 
+it.each([120_000, -30_000])('shows the lease for its remaining lifetime with %i ms device clock skew', async (skew) => {
+    const page = new SearchPage();
+    const serverTime = 50_000;
+    await page.timers.advanceTo(serverTime + skew);
+    const live = { ...room, expiresAtEpochMs: serverTime + 2_500 };
+    page.read = async () => ({ observedAtEpochMs: serverTime, rooms: [live] });
+    const stop = watchNearbyRooms(page, page);
+    await page.timers.advance(0);
+    expect(page.rooms).toEqual([live]);
+    await page.timers.advance(2_499);
+    expect(page.rooms).toEqual([live]);
+    await page.timers.advance(1);
+    expect(page.rooms).toEqual([]);
+    stop();
+});
+
+it('deducts time in flight from the server lifetime before publishing and scheduling expiry', async () => {
+    const page = new SearchPage();
+    const pending = Promise.withResolvers<NearbyRoomObservation>();
+    page.read = () => pending.promise;
+    const stop = watchNearbyRooms(page, page);
+    await page.timers.advance(700);
+    const expired = { ...room, handle: 'e'.repeat(64), expiresAtEpochMs: 11_500 };
+    pending.resolve({ observedAtEpochMs: 11_000, rooms: [expired, room] });
+    await page.timers.advance(0);
+    expect(page.rooms).toEqual([room]);
+    await page.timers.advance(300);
+    expect(page.rooms).toEqual([]);
+    stop();
+});
+
 it('drops expired handles independently between polls and clears stale results on failure before refreshing', async () => {
     const page = new SearchPage();
     const older = { ...room, handle: '2'.repeat(64), expiresAtEpochMs: 2_000 };
@@ -64,7 +95,7 @@ it('drops expired handles independently between polls and clears stale results o
         if (offline) {
             throw error;
         }
-        return [older, room];
+        return { observedAtEpochMs: page.timers.nowMs(), rooms: [older, room] };
     };
     const stop = watchNearbyRooms(page, page);
     await page.timers.advance(0);
@@ -86,15 +117,15 @@ it('drops expired handles independently between polls and clears stale results o
 
 it('fences late replies after identity replacement and suppresses hidden-page polling', async () => {
     const page = new SearchPage();
-    const pending = Promise.withResolvers<readonly NearbyRoom[]>();
+    const pending = Promise.withResolvers<NearbyRoomObservation>();
     let next = pending.promise;
     page.read = () => next;
     const stop = watchNearbyRooms(page, page);
-    next = Promise.resolve([room]);
+    next = Promise.resolve({ observedAtEpochMs: 0, rooms: [room] });
     page.logout();
     await page.timers.advance(0);
     expect(page.rooms).toEqual([room]);
-    pending.resolve([{ ...room, label: 'Previous identity' }]);
+    pending.resolve({ observedAtEpochMs: 0, rooms: [{ ...room, label: 'Previous identity' }] });
     await page.timers.advance(0);
     expect(page.rooms).toEqual([room]);
     page.setActive(false);

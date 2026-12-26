@@ -1517,17 +1517,23 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                maxItems: 20
-                items:
-                  type: object
-                  additionalProperties: false
-                  required: [handle, label, available, expiresAtEpochMs]
-                  properties:
-                    handle: { type: string, pattern: '^[0-9a-f]{64}$' }
-                    label: { type: string, minLength: 1, maxLength: 32 }
-                    available: { type: boolean }
-                    expiresAtEpochMs: { type: integer, minimum: 0 }
+                type: object
+                additionalProperties: false
+                required: [observedAtEpochMs, rooms]
+                properties:
+                  observedAtEpochMs: { type: integer, minimum: 0, description: Server time for estimating remaining lease lifetime. }
+                  rooms:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [handle, label, available, expiresAtEpochMs]
+                      properties:
+                        handle: { type: string, pattern: '^[0-9a-f]{64}$' }
+                        label: { type: string, minLength: 1, maxLength: 32 }
+                        available: { type: boolean }
+                        expiresAtEpochMs: { type: integer, minimum: 0 }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/requests/{requestId}:

@@ -32,7 +32,7 @@ interface NearbySearch {
     readonly network: string;
 }
 
-const searchLimit = new RateLimiterPolicy(60_000, 240);
+const networkLimit = new RateLimiterPolicy(60_000, 240);
 const hostLimit = new RateLimiterPolicy(60_000, 15);
 
 export function registerNearbyRoutes(app: Hono, routes: NearbyRoutes): void {
@@ -45,16 +45,14 @@ async function serveNearby(context: Context, routes: NearbyRoutes, action: 'sear
     context.header('Cache-Control', 'private, no-store');
     try {
         const search = await readNearbySearch(context, routes);
-        if (!search) {
-            return context.json(action === 'search' ? [] : { status: 'unavailable' });
-        }
-        if (!readRateLimiter('nearby', search.network, searchLimit).allow()) {
-            return toApiMutationRateLimitResponse(context, 'Nearby limit reached', searchLimit.timebasedFilterMs);
-        }
         if (action === 'search') {
-            return context.json(await routes.service.list(search.scope, search.network));
+            if (search && !readRateLimiter('nearby-search', search.network, networkLimit).allow()) {
+                return toApiMutationRateLimitResponse(context, 'Nearby limit reached', networkLimit.timebasedFilterMs);
+            }
+            const rooms = search ? await routes.service.list(search.scope, search.network) : [];
+            return context.json({ observedAtEpochMs: routes.nowEpochMs(), rooms });
         }
-        return await changeAdvertisement(context, routes, search);
+        return search ? await changeAdvertisement(context, routes, search) : context.json({ status: 'unavailable' });
     }
     catch (error) {
         return toApiMutationFailureResponse(context, toError(error));
@@ -89,6 +87,9 @@ async function changeAdvertisement(context: Context, routes: NearbyRoutes, searc
     const guest = await readRoomGuestRequest(context.req, roomRef);
     if (!guest || guest.seatBinding) {
         throw authorizationDenied('A room host credential is required.');
+    }
+    if (!readRateLimiter('nearby-change', search.network, networkLimit).allow()) {
+        return toApiMutationRateLimitResponse(context, 'Nearby limit reached', networkLimit.timebasedFilterMs);
     }
     if (!readRateLimiter('nearby-host', guest.clientId, hostLimit).allow()) {
         return toApiMutationRateLimitResponse(context, 'Host limit reached', hostLimit.timebasedFilterMs);

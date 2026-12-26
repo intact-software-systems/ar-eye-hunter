@@ -1,6 +1,6 @@
-import type { NearbyRoom } from '@shared/api/nearby/nearby-room.ts';
+import type { NearbyRoom, NearbyRoomObservation } from '@shared/api/nearby/nearby-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
-import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers, type Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -21,7 +21,7 @@ export interface NearbyRoomWatchDependencies {
 }
 
 export function watchNearbyRooms(watch: NearbyRoomWatch, dependencies: NearbyRoomWatchDependencies = {
-    timers: createDefaultTimers(),
+    timers: createDefaultElapsedTimers(),
     activity: new BrowserActivity(),
     read: readNearbyRooms
 }): () => void {
@@ -64,18 +64,19 @@ function startSearch(watch: NearbyRoomWatch, dependencies: NearbyRoomWatchDepend
     const { timers, read } = dependencies;
     const controller = new AbortController();
     let cancelExpiry: (() => void) | undefined;
-    const publish = (rooms: readonly NearbyRoom[], error: Error | undefined) => {
+    const publish = (observation: NearbyRoomObservation, startedMs: number) => {
         if (controller.signal.aborted) {
             return;
         }
         cancelExpiry?.();
-        const now = timers.nowMs();
-        const current = rooms.filter((room) => room.expiresAtEpochMs > now);
+        // Count the full round trip against the lease so a slow response cannot extend its lifetime.
+        const now = observation.observedAtEpochMs + (timers.nowMs() - startedMs);
+        const current = observation.rooms.filter((room) => room.expiresAtEpochMs > now);
         if (current.length) {
             const earliest = Math.min(...current.map((room) => room.expiresAtEpochMs));
-            cancelExpiry = timers.schedule(() => publish(current, undefined), earliest - now);
+            cancelExpiry = timers.schedule(() => publish(observation, startedMs), earliest - now);
         }
-        watch.onChange(current, error);
+        watch.onChange(current, undefined);
     };
     const stop = startRepeating({
         timers,
@@ -83,14 +84,20 @@ function startSearch(watch: NearbyRoomWatch, dependencies: NearbyRoomWatchDepend
         firstRun: 'now',
         run: async () => {
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]);
+            const startedMs = timers.nowMs();
+            let observation: NearbyRoomObservation;
             try {
-                const rooms = await read(watch.scope, signal);
+                observation = await read(watch.scope, signal);
                 signal.throwIfAborted();
-                publish(rooms, undefined);
             }
             catch (error) {
-                publish([], toError(error));
+                if (!controller.signal.aborted) {
+                    cancelExpiry?.();
+                    watch.onChange([], toError(error));
+                }
+                return;
             }
+            publish(observation, startedMs);
         }
     });
     return () => {

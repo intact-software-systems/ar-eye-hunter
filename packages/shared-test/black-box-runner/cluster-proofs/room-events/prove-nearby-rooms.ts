@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
+import { decodeNearbyRoomResult, type NearbyRoomRequest } from '@shared/api/nearby/nearby-room.ts';
 import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 
 export interface NearbyProofOrigins {
@@ -62,33 +63,32 @@ export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<voi
     );
     await presence.body?.cancel();
     assert.equal(presence.status, 200);
-    const publish = async (origin: string, body: object, requestId: string) => {
+    await proveAdvertisement(origins, path, headers);
+}
+
+async function proveAdvertisement(origins: NearbyProofOrigins, path: string, headers: Record<string, string>) {
+    const publish = async (origin: string, body: NearbyRoomRequest, requestId: string) => {
         const result = await fetch(origin + toApiMutationRequestPath(path + '/nearby', requestId), {
             method: 'POST',
             headers,
             body: JSON.stringify(body)
         });
         assert.equal(result.status, 200);
-        return result.json();
+        return decodeNearbyRoomResult(await result.json());
     };
-    await proveAdvertisement(origins, publish);
-}
-
-async function proveAdvertisement(
-    origins: NearbyProofOrigins,
-    publish: (origin: string, body: object, requestId: string) => Promise<unknown>
-) {
     const requestId = crypto.randomUUID();
-    const request = { action: 'advertise', label: 'Blue table' };
+    const request = { action: 'advertise', label: 'Blue table' } as const;
     const active = await publish(origins.host, request, requestId);
-    assert.ok(active && typeof active === 'object' && 'status' in active && active.status === 'active');
-    assert.ok('handle' in active && typeof active.handle === 'string' && 'expiresAtEpochMs' in active);
+    assert.ok(active.status === 'active');
     assert.deepEqual(await publish(origins.visitor, request, requestId), active);
     const search = async (headers: Record<string, string>) => {
         const response = await fetch(origins.visitor + base + '/nearby', { headers });
         assert.equal(response.status, 200);
         assert.match(response.headers.get('cache-control') ?? '', /no-store/);
-        return response.json();
+        const directory = await response.json();
+        assert.deepEqual(Object.keys(directory).sort(), ['observedAtEpochMs', 'rooms']);
+        assert.ok(Number.isSafeInteger(directory.observedAtEpochMs));
+        return directory.rooms;
     };
     assert.deepEqual(await search(firstHouse), [{
         handle: active.handle,

@@ -19,6 +19,7 @@ const session = {
 };
 const handle = 'a'.repeat(64);
 const listing = { handle, label: 'Friday', available: true, expiresAtEpochMs: 30_000 };
+const observation = { observedAtEpochMs: 25_000, rooms: [listing] };
 const signal = new AbortController().signal;
 
 afterEach(() => {
@@ -36,7 +37,7 @@ it('browses before joining without transmitting an existing account and advertis
         if (options.method === 'GET') {
             expect(path).toBe('/api/state/apps/table/workspaces/evening/nearby');
             expect(headers.has('authorization') || headers.has('x-client-id')).toBe(false);
-            return Response.json([listing]);
+            return Response.json(observation);
         }
         expect(path).toBe('/api/state/apps/table/workspaces/evening/groups/host/nearby/requests/' + requestId);
         expect(options.method).toBe('POST');
@@ -46,14 +47,14 @@ it('browses before joining without transmitting an existing account and advertis
         return Response.json(active);
     });
 
-    await expect(readNearbyRooms(scope, signal)).resolves.toEqual([listing]);
+    await expect(readNearbyRooms(scope, signal)).resolves.toEqual(observation);
     await expect(changeNearbyRoom({ roomRef, session, requestId, request, signal })).resolves.toEqual(active);
 });
 
 it('rejects a whole listing on leaked private state, ambiguous identity, invalid display data or unbounded results', async () => {
     const overLimit = Array.from({ length: 21 }, (_, i) => ({ ...listing, handle: i.toString(16).padStart(64, '0') }));
     for (
-        const response of [
+        const rooms of [
             [{ ...listing, roomRef }],
             [listing, { ...listing, available: false }],
             [{ ...listing, expiresAtEpochMs: -1 }],
@@ -62,6 +63,13 @@ it('rejects a whole listing on leaked private state, ambiguous identity, invalid
             overLimit
         ]
     ) {
+        vi.stubGlobal('fetch', async () => Response.json({ ...observation, rooms }));
+        await expect(readNearbyRooms(scope, signal)).rejects.toThrow(TypeError);
+    }
+});
+
+it('requires an exact server observation with a valid timestamp', async () => {
+    for (const response of [[listing], { rooms: [listing] }, { ...observation, observedAtEpochMs: -1 }, { ...observation, roomRef }]) {
         vi.stubGlobal('fetch', async () => Response.json(response));
         await expect(readNearbyRooms(scope, signal)).rejects.toThrow(TypeError);
     }
