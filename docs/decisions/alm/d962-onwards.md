@@ -15516,7 +15516,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - `hop`, `subtree` and `receiver` go on expecting that neighbour. If another neighbour got its copy and this link opens
     too late or never, the message ends `receipt-exhausted` after about 8 s instead of confirming falsely, naming the
     neighbours that did confirm, and `rtc-with-ws-fallback` then hands it to the server. If a newer layout gives the
-    neighbour to another page before any copy left, `hop` and `subtree` no longer expect it here. After a reload, or when it takes the work over from another tab,
+    neighbour to another page before any copy left, `hop` and `subtree` no longer expect it here. What `hop` means, also
+    after a layout change, is defined in the outbound README under "Every receipt row". After a reload, or when it takes the work over from another tab,
     a page reads whom a `local-checkpoint` or `local-outbox` message still waits for from its stored receipt and sends.
     For `hop` a copy that left 50 ms or more after its planning counts as one that waited, so this also holds for a link
     that closed just after the planning. A copy that a busy page sent that late over an open link is judged the same way,
@@ -15527,10 +15528,14 @@ Card G, a dead tab's message, asked on its own after the six:
   - at most 128 copies wait for one neighbour; the page's own sends can exceed that by up to 20, because each is counted
     only when its copies first run. A later one leaves the neighbour out: `hop` and `subtree` end `receipt-exhausted`,
     `receiver` sends it again and can still reach it. With no link open at all, a stored or receipted message past the
-    128 copies is kept too, as on `main`, and sent when the link opens.
+    128 copies is kept too, as on `main`, and sent when the link opens. With only a link of an earlier layout open it is
+    answered `unroutable` (simulated: 17 of 145; `main` refuses all 145).
+- A `local-checkpoint` message waits for the neighbours the page has, also when the layout has no place for one member
+  yet. A `local-outbox` one is planned again when a layout places that member.
 - The app gets each message once; a second copy can cross the link and is dropped there.
 - With no neighbour's link open, `rtc-with-ws-fallback` hands the message to the server at once, as before. Over `rtc` the
-  page keeps it for every neighbour of its layout, also while a link of an earlier layout is open. With no link open at
+  page keeps it for every neighbour of its layout, also while a link of an earlier layout is open; past the 128 copies
+  see above. With no link open at
   all, a stored or receipted message sent in the first 7.5 s after a layout change is kept for the neighbours of the
   replaced layout too, as on `main`; one sent later, or a volatile one without a receipt, is not. Before, a volatile
   message without a receipt failed at once, and with a link of an earlier layout open every message did; with no link at
@@ -15552,7 +15557,15 @@ Card G, a dead tab's message, asked on its own after the six:
     as before this change (D1118), also when the page is reloaded meanwhile;
   - around a layout change a `hop`, `subtree` or `receiver` message can still be confirmed although a page lacks it
     (figures below), as on `main`: the page changed its place in the tree and no hop had a copy for it, or it got the
-    copy and dropped it because a newer message of an ordered stream was there first;
+    copy and dropped it because a newer message of an ordered stream was there first. New here: with only a link of an
+    earlier layout open `main` refused the message; now it is kept and can be confirmed while pages of the new branch
+    lack it (browser: 1 of 14 `subtree` messages, links held shut for 11 s);
+  - a waiting receipted message whose neighbours a new layout replaces by others whose links are closed too can reach
+    nobody. It ends `receipt-exhausted` after about 8 to 10 s: in the browser 8 of 11 (020ad786f, links held shut for
+    28 s; a ninth failed for a reason not found), simulated 60 of 60, and on `main` the same 60;
+  - a `receiver` message in a stream that promises no order can reach fewer pages than on `main` when the layout changes
+    while it waits: 3 messages, 4 deliveries, in 500 simulated histories with very slow links. The opposite happens too,
+    and the sender is told;
   - what `main` delivered by accident: a `hop` or `subtree` message could reach a page behind one that had left or moved,
     because a retry forced by another gap went over the new layout; it no longer does (simulated).
 - Why `hop` needed its own rule: its retry replaces the neighbours it expects by those it sends to. It would have
@@ -15563,22 +15576,22 @@ Card G, a dead tab's message, asked on its own after the six:
   a reported gap no hop that had confirmed got a second copy, except for `subtree` where the link closed just after the
   planning: 400, on `main` 588. With only a link outside the layout open, `main` refused all 612 sends over `rtc`; now the
   522 that could be counted are kept, and none of these is confirmed falsely.
-- Simulated, 250 random histories of up to two layout changes with links that open late, close and open again, fde15e116
-  against `main` (19f660b28). A page of the room got a message 2,233 times that it missed on `main`, and 61 times the
-  reverse. 55 of the 61 are newest-value messages, each with a newer one received. The other 6, in 4 histories, are of an
-  ordered stream and were overtaken by a newer one; in one of the 4 only in some repeats. No app got a message twice.
-  - Confirmed while a page lacked the message: `subtree` 8 of 281 confirmed, on `main` 139 of 285; two of the 8 `main` had
-    refused to send. `receiver` 2 of 285 and 2 of 239, the same two messages, each overtaken in an ordered stream. `hop`
-    without a neighbour its receipt counted: 4 of 304 and 5 of 314; here three were overtaken at that neighbour and one
-    came later, on `main` all came later. `hop` without a neighbour of the layout it was sent in that never got it,
-    those overtaken left out: 3 here, each taken away by the new layout, and 151 on `main`.
-  - Pairs that reached a page in the wrong order in a stream that promises none: 168, on `main` 234. Of the 168, `main`
-    had lost one of the two in 108, had the same order in 57 and the right one in 3 (2 histories).
+- Simulated, 250 random histories of up to two layout changes with links that open late, close and open again, da44e04b6
+  against `main` (19f660b28). A page of the room got a message 2,244 times that it missed on `main`, and 60 times the
+  reverse. 55 of the 60 are newest-value messages, each with a newer one received. The other 5, in 3 histories, are of an
+  ordered stream and were overtaken by a newer one. No app got a message twice.
+  - Confirmed while a page lacked the message: `subtree` 3 of 277 confirmed, on `main` 139 of 285; one of the 3 `main` had
+    refused to send, and one was overtaken in an ordered stream. `receiver` 2 of 287 and 2 of 239, the same two messages,
+    each overtaken in an ordered stream. `hop` without a neighbour its receipt counted: 3 of 302 and 5 of 314; here two
+    were overtaken at that neighbour and one came later, on `main` all came later. `hop` without a neighbour of the layout
+    it was sent in that never got it, those overtaken left out: 1 here, taken away by the new layout, and 151 on `main`.
+  - Pairs that reached a page in the wrong order in a stream that promises none: 193, on `main` 234. Of the 193, `main`
+    had lost one of the two in 133, had the same order in 57 and the right one in 3.
 - Evidence before the change: in 28 stored runs of the 15-player recipe with one stopped API process, 16 of 91 late links
   had the sender as parent; 13 updates fell into their opening and 3 missed the neighbour, in 3 runs.
 - Database writes outside AppInbox: none.
 - Code: `rtc-origin-dispatch-planner.ts`, `rtc-late-child-copies.ts`, `rtc-child-copy-order.ts`,
-  `rtc-own-late-children.ts`, `rtc-repair-planner.ts`; `read-al-outbound-receipt-deadline.ts` and
+  `rtc-own-late-children.ts`, `rtc-repair-planner.ts`, `resolve-rtc-unplaced-audience-hold.ts`; `read-al-outbound-receipt-deadline.ts` and
   `read-al-outbound-waiting-attempt.ts` for the receipt that has not begun.
 - Tests: `rtc-origin-no-open-neighbour.test.ts`, `rtc-origin-late-neighbour-delivery.test.ts`,
   `rtc-origin-late-neighbour-next-page.test.ts`, `rtc-late-neighbour-device-clock.test.ts`,

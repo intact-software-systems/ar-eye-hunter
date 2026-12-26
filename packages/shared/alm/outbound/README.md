@@ -1555,7 +1555,14 @@ its `corrId`, so on a receipt they follow `phase`.
 
 Every receipt row states its `acknowledgement` settlement through `toALOutboundAcknowledgementFact`.
 Under `hop` and `subtree` the row counts next hops, so its peers are both the hop lists and the
-expected, confirmed, unconfirmed, refused and outside recipient lists. Under `receiver` and `leader` the row counts the frozen
+expected, confirmed, unconfirmed, refused and outside recipient lists. Over RTC a confirmed `hop` means: the neighbours
+the page had when it sent the message have it, those of the layout its copies were planned over. A layout that comes
+later changes that only through a retry. A retry after the change expects the neighbours of the new layout, with an open
+channel or not, and no longer one that layout took away; one that confirmed stays confirmed and gets nothing again. If
+the kept copy leaves over the old plan and is answered before any retry, the message is confirmed, also when the new
+layout gave the page another neighbour meanwhile. A closed neighbour that only the new layout has gets no copy that
+waits: it gets one from a later retry if its channel is open by then, else the receipt ends `receipt-exhausted`. Under
+`subtree` a retry adds the new neighbours to those it expects already. Under `receiver` and `leader` the row counts the frozen
 logical audience, the handle reads `acknowledged` only once every expected recipient is confirmed, and the hop
 lists are the local hop view (`OverlayTree`): the next hops the captured ack plan names
 (`nextHopPeerIds`), of which those whose own completion ACK is in the ACK history are confirmed. A relay
@@ -1624,9 +1631,12 @@ For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-
   layout too, in the first half of the overlap. Only a leg with a fallback carrier then hands it over at once, also when the last channel
   closes between the leg's check and the admission's plan. It has no route without an accepted layout or in one that
   gives the page no child. With every child past the bound a volatile send without a receipt has none; a stored or
-  receipted one is planned to every child while no channel is open at all, and its rows are tried again.
+  receipted one is planned to every child while no channel is open at all, and its rows are tried again. With only a
+  channel of an earlier layout open it has none either.
 - A stored send that no open child was planned for keeps the place of its admission among the copies to each child,
-  also when a member without a place in the layout held it back and its copies are planned later.
+  also when a member without a place in the layout held it back and its copies are planned later. Only a `local-outbox`
+  send is held back so while the page has a neighbour: no dequeue plans a held `local-checkpoint` send again, so its
+  copies wait for the neighbours it has.
 - `hopAcceptance` still names a child it waits for among the refused ones: it states the channels at the admission.
 - Any other own copy does not wait for a closed channel: a receipt's retry planned while no channel
   at all was open, or one to a child whose channel closed since. It answers `not-ready` at once, which a leg with a fallback carrier counts (D56), and keeps its
