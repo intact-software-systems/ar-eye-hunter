@@ -13516,7 +13516,13 @@ Card G, a dead tab's message, asked on its own after the six:
   - A failed rollout can leave the checkout on a commit that the server does not run, so the checkout proves nothing.
 - What was measured: the refusal, compared with that of the control server at nine commits, dates the old build between
   2026-11-27 (#923) and 2026-12-23 (#1233). Today's build started on a snapshot that the build of 2026-11-13 wrote.
-- What it costs: each rollout ends the open connections to this server for some seconds.
+  A build of 2026-12-19 (01033788b) did not start any more once today's build had stored a run of manifest 25, and
+  started again with the file from before. So the rollout copies `control-snapshot.json` before the stop and keeps the
+  last five copies.
+- What it costs: each rollout ends the open connections to this server for some seconds, deletes the result files in
+  `/tmp/rallar-distributed-runs` on it, and sets its allowed origins back to the black-box page. The new build's
+  configuration is not checked before the stop, unlike on the other hosts (#1402): such a check refuses every build that lacks it,
+  and so the way back.
 - The automatic update is built and off. The repository variable `CONTROL_SERVER_AUTOMATIC_UPDATE` = `on` starts it. It
   follows a green deployment of a merge as a run of its own, not as a job of that deployment: it can wait an hour for a
   distributed run, and later deployments would wait with it. Otherwise it decides as the games server's does (D1319),
@@ -13527,7 +13533,9 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/rallar-black-box-control-server/src/routes/control-http-router.ts`,
   `packages/tests/hetzner/server-rollout-workflow.test.ts`.
 - Source: the coordinating session's task of 2026-12-26, which asked for the workflow, its two secrets, shared steps and
-  a stated build. The id was given by it. The rest was decided by the implementing session.
+  a stated build. The id was given by it. The maintainer answered "Build the GitHub action" the same day, to "Should the
+  control server get its own GitHub action (A), do you want to update it by hand today (B), or both?". The rest was
+  decided by the implementing session. The maintainer has not been asked about the automatic update.
 
 ### D1172
 

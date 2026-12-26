@@ -28,6 +28,7 @@ interface ControllerHost {
     readonly linkDir: string;
     readonly apiEnvironmentFile: string;
     readonly controlEnvironmentFile: string;
+    readonly controlStateDir: string;
     /** A copy of the environment file the last check was given. */
     readonly checkedEnvironmentFile: string;
     readonly temporaryDir: string;
@@ -143,6 +144,7 @@ esac
         linkDir: at('link'),
         apiEnvironmentFile: at('env/api.env'),
         controlEnvironmentFile: at('env/control.env'),
+        controlStateDir: at('control'),
         checkedEnvironmentFile: at('checked.env'),
         temporaryDir: at('tmp'),
         rollOut,
@@ -265,6 +267,36 @@ describe('the rollout of the control server', () => {
             CONTROL_ENVIRONMENT.replace('https://old.example.test', 'https://blackbox.rallar.intactss.com')
         );
         expect(stdout).toContain('Rollout complete');
+    });
+
+    it('copies the stored runs before it stops the server, names the copy and keeps the last five', async (context) => {
+        const host = await createControllerHost(context, { role: 'control', hasCheck: false });
+        const snapshotFile = path.join(host.controlStateDir, 'control-snapshot.json');
+        await writeFile(snapshotFile, 'what the old build stored');
+        for (const day of ['01', '02', '03', '04', '05']) {
+            await writeFile(path.join(host.controlStateDir, `control-snapshot.json.before-202601${day}T000000Z`), day);
+        }
+
+        const { stdout } = await host.rollOut('accepts');
+
+        const copies = (await readdir(host.controlStateDir)).filter((name) => name !== 'control-snapshot.json').sort();
+        expect(copies).toHaveLength(5);
+        expect(copies[0]).toBe('control-snapshot.json.before-20260102T000000Z');
+        const copy = path.join(host.controlStateDir, copies[4]!);
+        expect(await readFile(copy, 'utf8')).toBe('what the old build stored');
+        expect(await readFile(snapshotFile, 'utf8')).toBe('what the old build stored');
+        expect(stdout).toContain(`::notice::The stored runs from before this rollout are in ${copy}`);
+    });
+
+    it('stops nothing when the stored runs cannot be copied', async (context) => {
+        const host = await createControllerHost(context, { role: 'control', hasCheck: false });
+        // A folder is no file to copy, for root as well.
+        await mkdir(path.join(host.controlStateDir, 'control-snapshot.json'));
+
+        await expect(host.rollOut('accepts')).rejects.toThrow();
+
+        expect((await host.readCommands()).filter((command) => /^systemctl (?!status)/.test(command))).toEqual([]);
+        expect(await readdir(host.controlStateDir)).toEqual(['control-snapshot.json']);
     });
 });
 

@@ -510,6 +510,8 @@ It performs:
    and ask the new build whether it accepts the configuration it will start with
    (see below). A refusal ends the rollout here, with the old build running.
    Then put the certificates in place, rewrite the role's systemd units and stop the role's services.
+   On control, no build is asked: the stored runs are copied instead, and a failed
+   copy ends the rollout here.
 7. On api: publish static SPA files to /var/www/rallar-black-box.
 8. On api: write `/etc/rallar/black-box-spa.env` as a non-secret audit file.
 9. On api: install the environment file that was checked in step 6, with the
@@ -1338,6 +1340,13 @@ What differs from the games server:
 - The server is stopped for some seconds, and at most 70. Its runs are written to
   disk when it stops and read back when it starts. When it cannot read them, it
   does not start; its README says how to recover.
+- Before the stop, the stored runs (`control-snapshot.json`) are copied beside
+  themselves as `control-snapshot.json.before-<UTC time>`. A notice on the run's page
+  names the copy; the last five are kept.
+- The result files in `/tmp/rallar-distributed-runs` on the server are deleted.
+- No configuration check runs before the stop, unlike on the other servers: a build
+  from before such a check would be refused, and with it the way back. A build that
+  does not start ends the run red, with the server down.
 - `RALLAR_BLACK_BOX_ALLOWED_ORIGINS` is set back to the black-box page alone, so an
   origin added by hand on the server is lost.
 - A headless worker on this server is not stopped, but the rollout deletes the
@@ -1347,6 +1356,18 @@ What differs from the games server:
 from before D1371 does not state its build: a run to such a commit ends red in the
 last step although the rollout succeeded, and the first run shows `not stated`, so
 note its "Checked out" commit instead.
+
+An older build does not start on runs that only the newer one can read
+(`Could not restore control snapshot`). Then put the copy back on the server, and run
+the workflow with the older commit once more. Runs stored since the copy are lost
+from the server's list; the moved-away file still holds them:
+
+```sh
+cd /var/lib/rallar-black-box-control
+systemctl stop rallar-black-box-control.service
+mv control-snapshot.json control-snapshot.json.newer
+cp -p control-snapshot.json.before-<UTC time> control-snapshot.json
+```
 
 ### Its automatic update, off for now
 

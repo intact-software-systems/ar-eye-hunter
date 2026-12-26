@@ -78,6 +78,16 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: State what the rollout does to this server
+        run: |
+          cat >> "${GITHUB_STEP_SUMMARY}" <<'SUMMARY'
+          - The server stops for some seconds, and every connection to it ends.
+          - The result files in `/tmp/rallar-distributed-runs` on the server are deleted.
+          - The allowed origins are set back to the black-box page alone.
+          - The stored runs are copied first. A notice of this run names the copy, which an older build may need to start.
+
+          SUMMARY
+
       - name: Roll out the control server
         uses: ./.github/actions/roll-out-hetzner-server
         with:

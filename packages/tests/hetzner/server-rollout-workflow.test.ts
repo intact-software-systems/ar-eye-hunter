@@ -351,6 +351,7 @@ describe('the control server rollout workflow', () => {
         const summary = await readFile(host.summaryFile, 'utf8');
         expect(summary).toContain(`Checked out on the server before this run: \`${host.previousCommit}\``);
         expect(summary).toContain('Running on control.rallar.intactss.com before this run: `not stated`');
+        expect(summary).toContain('`/tmp/rallar-distributed-runs` on the server are deleted');
         expect(summary).toContain(`Running on control.rallar.intactss.com after this run: \`${host.mainCommit}\``);
         const calls = await readFile(path.join(host.hostHome, 'ssh-calls'), 'utf8');
         expect(calls).toContain('root@control.rallar.intactss.com');

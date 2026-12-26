@@ -243,6 +243,21 @@ write_rollout_role_units() {
 	esac
 }
 
+# An older build refuses to start on runs that only a newer one can read, so the way back needs the file from before.
+# The server replaces that file by a rename, so a copy of the live one is whole, and a failed copy stops nothing.
+copy_control_snapshot() {
+	local snapshot="${RALLAR_ROLLOUT_CONTROL_STATE_DIR}/control-snapshot.json" incomplete copy
+	[[ -e "${snapshot}" ]] || return 0
+	copy="${snapshot}.before-$(date -u +%Y%m%dT%H%M%SZ)"
+	incomplete="$(mktemp "${snapshot}.tmp-XXXXXX")" || return 1
+	if ! cp -p -- "${snapshot}" "${incomplete}" || ! mv -- "${incomplete}" "${copy}"; then
+		rm -f -- "${incomplete}"
+		return 1
+	fi
+	find "${RALLAR_ROLLOUT_CONTROL_STATE_DIR}" -maxdepth 1 -name 'control-snapshot.json.before-*' | sort | head -n -5 | xargs -r -d '\n' rm -f --
+	echo "::notice::The stored runs from before this rollout are in ${copy} on the server."
+}
+
 stopped_services=0
 
 restart_stopped_services_on_error() {
@@ -612,6 +627,11 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" != control ]]; then
 
 	echo "==> Installing the replica link certificates"
 	install_rallar_replica_link_certificates "${staging_dir}"
+fi
+
+if [[ "${RALLAR_CONTROLLER_ROLE}" == control ]]; then
+	echo "==> Copying the stored runs"
+	copy_control_snapshot
 fi
 
 echo "==> Writing systemd units"
