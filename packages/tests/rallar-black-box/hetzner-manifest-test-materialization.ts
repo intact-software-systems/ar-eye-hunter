@@ -18,6 +18,14 @@ export interface HetznerManifestTestMaterializationInput {
     readonly principalsText: string | undefined;
 }
 
+/** The same, of a manifest given as text. */
+export interface HetznerManifestTextMaterializationInput extends Omit<HetznerManifestTestMaterializationInput, 'filePath'> {
+    readonly sourceText: string;
+    /** Empty, as the workspace below, for a run in the manifest's own. */
+    readonly applicationId: string;
+    readonly workspaceId: string;
+}
+
 export interface HetznerManifestTestMaterialization {
     readonly outcome: Awaited<ReturnType<typeof materializeHetznerRunManifest>>;
     /** The text written to each path, the manifest's and the record's, once each write is renamed into place. */
@@ -33,11 +41,22 @@ const PRINCIPALS_PATH = 'principals.json';
 export async function materializeCommittedHetznerManifest(
     input: HetznerManifestTestMaterializationInput
 ): Promise<HetznerManifestTestMaterialization> {
-    const sourceText = await readFile(path.join(repoRoot, input.filePath), 'utf8');
+    const { filePath, ...run } = input;
+    return materializeHetznerManifestText({
+        ...run,
+        sourceText: await readFile(path.join(repoRoot, filePath), 'utf8'),
+        applicationId: '',
+        workspaceId: ''
+    });
+}
+
+export async function materializeHetznerManifestText(
+    input: HetznerManifestTextMaterializationInput
+): Promise<HetznerManifestTestMaterialization> {
     const temporaryText = new Map<string, string>();
     const writtenTextByPath = new Map<string, string>();
     const outcome = await materializeHetznerRunManifest({
-        sourcePath: input.filePath,
+        sourcePath: 'source.json',
         outputPath: MATERIALIZED_MANIFEST_PATH,
         recordOutputPath: 'out/record.json',
         agentSource: input.agentSource,
@@ -47,12 +66,12 @@ export async function materializeCommittedHetznerManifest(
         repository: 'intact-software-systems/ar-eye-hunter',
         workflowRunId: 'materialization-test-workflow',
         workflowRunAttempt: '1',
-        applicationId: '',
-        workspaceId: '',
+        applicationId: input.applicationId,
+        workspaceId: input.workspaceId,
         roomId: input.roomId,
         principalsPath: input.principalsText === undefined ? undefined : PRINCIPALS_PATH
     }, {
-        readSourceText: async (filePath) => filePath === PRINCIPALS_PATH ? input.principalsText! : sourceText,
+        readSourceText: async (filePath) => filePath === PRINCIPALS_PATH ? input.principalsText! : input.sourceText,
         output: {
             mkdir: async () => {},
             writeFile: async (filePath, contents) => {

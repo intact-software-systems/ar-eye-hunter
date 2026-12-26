@@ -16,12 +16,19 @@ import {
     toDiagnosticRow,
     toExactRun,
     toSentAtApiEpochMs,
-    toVerdictInput,
+    toSeveralRoomVerdictInput,
     type RunEvidenceInput
 } from '../shared-test/alm-publication-workload/publication-workload-run-evidence.ts';
+import {
+    materializeCommittedHetznerManifest,
+    MATERIALIZED_MANIFEST_PATH,
+    toDecodedHetznerManifest
+} from './hetzner-manifest-test-materialization.ts';
 
 /** The first rung's steady state on `rtc`, whose gates pass a subscriber that got 570 of the 600 frames. */
 const MANIFEST_NAME = '26-publication-workload-rtc-15-agent-5m-2hz.json';
+
+const FIVE_ROOMS_MANIFEST_NAME = '34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json';
 
 const ROLLUP = {
     state: 'passed',
@@ -56,17 +63,37 @@ function toMaterialized(manifest: RallarBlackBoxDistributedRunManifest): RallarB
     return { ...JSON.parse(text), distributedRunId: 'run-7' };
 }
 
-/** The files of a run of the manifest, as the operator script exports them. */
+/** Manifest 34 as the runner's own materializer gives it to a run in a group of its own. */
+async function materializeFiveRooms(): Promise<RallarBlackBoxDistributedRunManifest> {
+    const { outcome, writtenTextByPath } = await materializeCommittedHetznerManifest({
+        filePath: `apps/rallar-black-box/manifests/hetzner/${FIVE_ROOMS_MANIFEST_NAME}`,
+        agentSource: 'hetzner',
+        operatorPhase: 'full',
+        roomId: '',
+        principalsText: undefined
+    });
+    expect(outcome.left).toBeUndefined();
+    return toDecodedHetznerManifest(writtenTextByPath.get(MATERIALIZED_MANIFEST_PATH)!);
+}
+
+/** A room's group and the four after it, as the materializer names them. */
+function toFiveRooms(group: RallarBlackBoxDistributedRunManifest['group']): readonly RallarBlackBoxDistributedRunManifest['group'][] {
+    return ['', '-2', '-3', '-4', '-5'].map((suffix) => ({ ...group, groupId: `${group.groupId}${suffix}` }));
+}
+
+/** The files of a run of the manifest, one changed run a room, as the operator script exports them. */
 async function writeArtifacts(
     manifest: RallarBlackBoxDistributedRunManifest,
-    change: (run: RunEvidenceInput) => RunEvidenceInput
+    change: (run: RunEvidenceInput, roomIndex: number) => RunEvidenceInput
 ) {
     const directory = await mkdtemp(path.join(tmpdir(), 'rallar-publication-verdict-'));
     onTestFinished(() => rm(directory, { recursive: true, force: true }));
     const { parameters } = resolvePublicationWorkloadManifestPoint(manifest).fold((issue) => {
         throw new Error(issue);
     }, (point) => point);
-    const { evidence } = toVerdictInput(change(toExactRun(parameters)));
+    const { evidence } = toSeveralRoomVerdictInput(
+        parameters.groups.map((_group, roomIndex) => change(toExactRun(parameters), roomIndex))
+    );
     const artifactDir = path.join(directory, 'artifacts');
     const manifestPath = path.join(directory, 'manifest.json');
     await mkdir(artifactDir);
@@ -136,6 +163,21 @@ describe('publication workload verdict command', () => {
         expect(verdict).toMatchObject({
             outcome: 'failed',
             failures: ['agent-9 lost 1 of the 600 frames of agent-1 it was owed: 312']
+        });
+    });
+
+    it('fails a run of the five rooms of manifest 34 for the one frame one subscriber of the third room missed, and for nothing else', async () => {
+        const manifest = await materializeFiveRooms();
+        const input = await writeArtifacts(manifest, (run, roomIndex) =>
+            roomIndex !== 2 ? run : {
+                ...run,
+                arrivedSeqs: { ...run.arrivedSeqs, 'agent-9': run.arrivedSeqs['agent-9'].filter((seq) => seq !== 312) }
+            });
+        await writePublicationWorkloadVerdict(input);
+        expect(await readRecord(input.outDir, 'publication-workload-verdict.json')).toMatchObject({
+            outcome: 'failed',
+            failures: ['agent-of-third-9 lost 1 of the 600 frames of agent-of-third-1 it was owed: 312'],
+            rooms: toFiveRooms(manifest.group).map((group) => ({ group }))
         });
     });
 
@@ -268,6 +310,26 @@ describe('publication workload manifest point', () => {
         for (const { filePath, point } of PUBLICATION_WORKLOAD_HOSTED_POINTS) {
             expect(resolvePublicationWorkloadManifestPoint(findManifest(path.basename(filePath))).right, filePath).toEqual(point);
         }
+    });
+
+    it('gives the judge the five effective rooms of a materialized manifest 34', async () => {
+        const manifest = await materializeFiveRooms();
+        expect(manifest.group.groupId).toMatch(/^hetzner-run-[a-f0-9]{64}$/);
+        expect(resolvePublicationWorkloadManifestPoint(manifest).right?.parameters.groups).toEqual(toFiveRooms(manifest.group));
+    });
+
+    it.each([
+        ['one room fewer than its point', FIVE_ROOMS_MANIFEST_NAME, ['b', 'c', 'd'], 'names 4 rooms, and stretch-rung-rtc has 5'],
+        ['one room more than its point', MANIFEST_NAME, ['b'], 'names 2 rooms, and first-rung-rtc has 1'],
+        ['no list of the point\'s rooms', FIVE_ROOMS_MANIFEST_NAME, undefined, 'names 1 rooms, and stretch-rung-rtc has 5'],
+        ['its rooms as one string', FIVE_ROOMS_MANIFEST_NAME, 'b,c,d,e', 'holds metadata.furtherRooms that is no list of room ids'],
+        ['a room id that is no string', FIVE_ROOMS_MANIFEST_NAME, ['b', 'c', 'd', 5], 'holds metadata.furtherRooms that is no list of room ids'],
+        ['a blank room id', FIVE_ROOMS_MANIFEST_NAME, ['b', 'c', 'd', ' '], 'holds metadata.furtherRooms that is no list of room ids'],
+        ['an empty list', MANIFEST_NAME, [], 'holds metadata.furtherRooms that is no list of room ids']
+    ])('refuses a manifest that names %s', (_case, name, furtherRooms, issue) => {
+        const manifest = findManifest(name);
+        expect(resolvePublicationWorkloadManifestPoint({ ...manifest, metadata: { ...manifest.metadata, furtherRooms } }).left)
+            .toBe(`${manifest.distributedRunId} ${issue}`);
     });
 
     it('refuses a manifest of another family', () => {

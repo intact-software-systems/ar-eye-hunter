@@ -148,6 +148,37 @@ export function toVerdictInput(input: RunEvidenceInput): PublicationWorkloadVerd
     };
 }
 
+const ROOM_ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth'] as const;
+
+/**
+ * The rows of a run of several rooms, one `RunEvidenceInput` a room. Every room after the first has agents, sessions and
+ * messages of its own: the second agent of the third room is `agent-of-third-2`.
+ */
+export function toSeveralRoomVerdictInput(runs: readonly RunEvidenceInput[]): PublicationWorkloadVerdictInput {
+    const [first, ...further] = runs.map(toVerdictInput);
+    const evidence = [
+        first.evidence,
+        ...further.map((room, index): typeof room.evidence =>
+            JSON.parse(
+                JSON.stringify(room.evidence)
+                    .replaceAll(/\b(agent|session|msg)-/g, `$1-of-${ROOM_ORDINALS[index + 1]}-`)
+                    .replaceAll('-room-1-', `-room-${index + 2}-`)
+            )
+        )
+    ];
+    return {
+        ...first,
+        evidence: {
+            distributedRun: {
+                ...first.evidence.distributedRun,
+                commandLinks: evidence.flatMap(({ distributedRun }) => distributedRun.commandLinks)
+            },
+            resultRows: evidence.flatMap(({ resultRows }) => resultRows),
+            eventRows: evidence.flatMap(({ eventRows }) => eventRows)
+        }
+    };
+}
+
 function toPublisherResults(input: RunEvidenceInput): readonly ApiJsonObject[] {
     const prefix = 'publication-workload-publisher';
     const seqs = toSeqs(input.parameters);

@@ -21,6 +21,7 @@ import {
     toDiagnosticRow,
     toExactRun,
     toSentAtApiEpochMs,
+    toSeveralRoomVerdictInput,
     toVerdictInput,
     VERDICT_POINT,
     without,
@@ -347,23 +348,7 @@ describe('publication workload room verdict', () => {
     describe('of a point with two rooms', () => {
         const toTwoRooms = (first: Partial<RunEvidenceInput>, second: Partial<RunEvidenceInput>): PublicationWorkloadVerdictInput => {
             const parameters = { ...VERDICT_POINT, groups: [GROUP, { ...GROUP, groupId: 'second-room' }] };
-            const inFirst = toVerdictInput({ ...EXACT_RUN, parameters, ...first });
-            const { evidence } = toVerdictInput({ ...EXACT_RUN, parameters, ...second });
-            // The second room's agents, sessions, messages and recipes under names of their own.
-            const inSecond: typeof evidence = JSON.parse(
-                JSON.stringify(evidence).replaceAll(/\b(agent|session|msg)-/g, '$1-of-second-').replaceAll('-room-1-', '-room-2-')
-            );
-            return {
-                ...inFirst,
-                evidence: {
-                    distributedRun: {
-                        ...inSecond.distributedRun,
-                        commandLinks: [...inFirst.evidence.distributedRun.commandLinks, ...inSecond.distributedRun.commandLinks]
-                    },
-                    resultRows: [...inFirst.evidence.resultRows, ...inSecond.resultRows],
-                    eventRows: [...inFirst.evidence.eventRows, ...inSecond.eventRows]
-                }
-            };
+            return toSeveralRoomVerdictInput([first, second].map((change) => ({ ...EXACT_RUN, parameters, ...change })));
         };
 
         it('judges each room by its own publisher and subscribers', () => {
