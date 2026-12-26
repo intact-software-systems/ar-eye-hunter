@@ -8,14 +8,14 @@ export interface WsQueueBoxServerCapacityRate {
 }
 
 /**
- * What one socket may send, judged on each frame's raw size once the socket has parsed it and the callback has decoded
- * it (README, "The sizes a frame meets"). Two limits come first: Bun closes the connection past 1 MiB, and the socket
+ * What one socket may send, judged on each frame's raw size before anything parses it (README, "The sizes a frame
+ * meets"). Two limits come first: Bun closes the connection past 1 MiB, and the socket
  * server silently drops a frame over `AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes`, of which the tenth within 10 seconds
- * makes API-v1 close the connection. The gate judges every other frame, including one the decoder refused, whose
- * refusal the ingress acts on only after the gate.
+ * makes API-v1 close the connection. The gate judges every other frame, including one the decoder would refuse.
  */
 export interface WsQueueBoxServerConnectionCapacityLimits {
     readonly frameRate: WsQueueBoxServerCapacityRate;
+    /** Also bounds, in a bucket of its own, the refused frames the server still reads; past it they are dropped unread. */
     readonly frameBytes: WsQueueBoxServerCapacityRate;
     readonly framesInFlight: number;
     readonly bytesInFlight: number;
