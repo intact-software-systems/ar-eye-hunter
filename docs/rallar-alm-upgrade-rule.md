@@ -15,7 +15,9 @@ compatibility window"; "no legacy is retained").
 ## The rule
 
 1. **No wire freeze, no compatibility window.** A change to the wire or to a stored shape may land
-   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. A
+   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. Two
+   exceptions stand: the `admittedConnections` field (below), and a stored plan may still name the
+   dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed. A
    decoder refuses what it does not know: a stored envelope of another version is refused
    `unsupported`
    ([`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts),

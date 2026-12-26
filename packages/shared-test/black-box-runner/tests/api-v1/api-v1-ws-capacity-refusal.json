@@ -509,11 +509,10 @@
             "ack": "none"
           },
           "qos": {
-            "dedup": {
-              "algo": "semantic-key",
+            "supersedence": {
+              "algo": "latest-wins",
               "opts": {
-                "windowMs": 60000,
-                "semanticKey": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+                "supersedenceKey": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
               }
             }
           },

@@ -1148,7 +1148,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 WS server capacity refusal: a room member's send whose semanticKey is one character over the id rule is answered with one overloaded NACK naming it, and no recipient reads it."
+      "description": "No-browser API-v1 WS server capacity refusal: a room member's send whose supersedenceKey is one character over the id rule is answered with one overloaded NACK naming it, and no recipient reads it."
     },
     {
       "id": "api-v1-state-read-convergence",

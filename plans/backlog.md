@@ -6,7 +6,7 @@ and it has no status list.
 
 Each entry that describes a fault ends with its evidence. `[run: ...]` names where a run that shows it is recorded (`this entry` when its own text is the record),
 `[run not recorded]` a run whose record was not found, and `[read in code, not run]` a fault with no run
-behind it. On 2026-12-26 the 212 marked points were 115 with a recorded run, 9 with a run not recorded and 88 read only. A point
+behind it. On 2026-12-26 the 213 marked points were 115 with a recorded run, 9 with a run not recorded and 89 read only. A point
 inside a longer entry counts by itself. An entry with no mark is an idea or housekeeping and claims no fault. Test a
 fault that was only read before building its repair.
 
@@ -1899,3 +1899,8 @@ fault that was only read before building its repair.
   the scene once instead of walking a kept list at each frame, which removes
   the checks in `arena-peer-view.ts` and `arena-scene-step.ts`. About 75 lines
   without the last step, an estimate. [read in code, not run]
+- After the release with D1388, once no older build runs and the rows it wrote
+  are gone (a day at the default lifetimes): remove the read of the old dedup
+  field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
+  parameter of `assertPersistedALQos`, its test, and the exception in
+  `docs/rallar-alm-upgrade-rule.md`. [read in code, not run]
