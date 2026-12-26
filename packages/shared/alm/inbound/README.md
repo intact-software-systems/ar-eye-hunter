@@ -1015,9 +1015,10 @@ Until the sweep runs, every admission on that ordered track, which reads every b
 a restart, so they hold no such row. Nothing is migrated.
 
 **The dedup-key window.** The effective policy's `semanticKey` option is gone (D1388). An older build wrote it into
-the plan of every buffered slot, as the default key, so each such row fails strict decoding, with the same stall on its
-one track until the sweep as in the copy-carriers window. An envelope that asks the removed mode or names the option is
-refused `malformed`. Nothing is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
+the plan of every buffered slot, as the default key, asked or not. `decodeALInboundPlan` therefore still reads the
+option in a stored plan and ignores it, so an update stalls no track. Remove `FORMER_DEDUP_OPTIONS` once no such build
+runs and an hour has passed. An envelope that asks the removed mode or names the option is refused `malformed`.
+Nothing is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
 
 **The envelope-version window.** PostgreSQL rows carry no schema identity, so the roster-fence bump
 (D147) made older browser schemas incompatible, which current opening refuses without resetting them.
