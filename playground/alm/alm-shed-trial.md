@@ -271,8 +271,12 @@ With one, each session, and where the loss lies in points of all healthy `live`:
 | second            | 1                   | 84 %                   | 0               | 15             | 0             |
 | second            | 3 for 115 s, then 1 | 24 %                   | 64              | 8              | 4             |
 
-- **Beside** costs healthy players `live` only: their `command`s came in time to 99 to 100 % there.
-- **Through** costs them `command`s too: 15 and 19 % in time, in the two sessions split so far.
+- **Beside** costs healthy players mostly `live`: 98 to 100 % of their `command`s came in time there in eight sessions, 90 % in the ninth.
+- **Through** costs them `command`s too: 15, 15, 19 and 28 % in time in the four sessions with such a path.
+- **A relay's place hurts the weak player itself.** Of the `command`s to and from it 82 to 87 % came in time in the five sessions in which it had one neighbour,
+  33 to 68 % in the four in which it was a relay for some or all of the time.
+- **With fallback the server carries what a weak relay loses.** Three sessions; in one the weak player was on a healthy path: all 177 `command`s and 178 `notification`s
+  whose path went through it came in time, all over `ws`, and 50 % of the `live`. All healthy `live` in the three: 96, 62 and 90 %.
 - `live` is timed from when it was due. In one session with fallback a healthy page beside the weak player was so busy that it offered its messages up to
   38 s late. The machine was 88 % busy, so that is not yet put down to the product.
 
