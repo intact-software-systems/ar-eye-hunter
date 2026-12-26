@@ -1222,18 +1222,20 @@ refused, not called expired (D1166).
 A send whose settings can never do what they ask throws at the call, before a
 handle opens, with an issue that names the setting (D1384):
 
-| Setting                                                                                                                                                          | Issue                                                         |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `ttlMs: 0`, on a reply too                                                                                                                                       | `$.ttlMs` `expires-at-once`                                   |
-| `ttlHops: 0`, or `qos.expiry.opts.ttlHops: 0`                                                                                                                    | `$.ttlHops` or `$.qos.expiry.opts.ttlHops`, `expires-at-once` |
-| `qos.expiry` `fresh-until` with `maxStalenessMs: 0`                                                                                                              | `$.qos.expiry.opts.maxStalenessMs` `expires-at-once`          |
-| `fanoutLimit: 0` on `rtc`, `rtc-with-ws-fallback` or `ws-then-rtc`                                                                                               | `$.fanoutLimit` `invalid-fanout-limit`                        |
-| every session of `recipientPeerIds` also in `exceptPeerIds`                                                                                                      | `$.recipientPeerIds` `empty-audience`                         |
-| `qos.dedup` `semantic-key` without a `semanticKey` or a `windowMs`, on a `live` channel, or on a named resource beside `latest-wins` without a `supersedenceKey` | `$.qos.dedup` `drops-newer-values`                            |
+| Setting                                                            | Issue                                                         |
+| ------------------------------------------------------------------ | ------------------------------------------------------------- |
+| `ttlMs: 0`, on a reply too                                         | `$.ttlMs` `expires-at-once`                                   |
+| `ttlHops: 0`, or `qos.expiry.opts.ttlHops: 0`                      | `$.ttlHops` or `$.qos.expiry.opts.ttlHops`, `expires-at-once` |
+| `qos.expiry` `fresh-until` with `maxStalenessMs: 0`                | `$.qos.expiry.opts.maxStalenessMs` `expires-at-once`          |
+| `fanoutLimit: 0` on `rtc`, `rtc-with-ws-fallback` or `ws-then-rtc` | `$.fanoutLimit` `invalid-fanout-limit`                        |
+| every session of `recipientPeerIds` also in `exceptPeerIds`        | `$.recipientPeerIds` `empty-audience`                         |
 
-A `semanticKey` per value lifts the last one. So does a `windowMs`, which must be
-shorter than the gap between two values or it drops them. `semantic-key` alone
-stays allowed on any other send.
+Not refused, but easily wrong: `semantic-key` dedup without a `semanticKey`, on a
+`live` channel or beside `latest-wins`. Repeats are dropped by the resource for
+60 s, so when the resource stays the same, a newer value never replaces the older
+one and is lost. State a `semanticKey` per value, or a `windowMs` shorter than the
+gap between two values. It works when each message names a resource of its own,
+such as an order id.
 
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,

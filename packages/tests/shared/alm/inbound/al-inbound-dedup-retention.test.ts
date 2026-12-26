@@ -189,7 +189,7 @@ describe('inbound dedup retention', () => {
         }
     );
 
-    // A send of replaceable values is refused when it leaves the window to its default of 60 s; a stated one is the app's choice.
+    // Documented, not refused (D1384): the page cannot tell a resource that stays the same from a new one for each message.
     it.each([
         { window: 'the default window', opts: {}, delivered: 1 },
         { window: 'a stated window of 50 ms', opts: { windowMs: 50 }, delivered: 10 },

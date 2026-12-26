@@ -17612,17 +17612,12 @@ Card G, a dead tab's message, asked on its own after the six:
   6. `semantic-key` dedup without a `semanticKey` or a `windowMs` on a `live` channel: recipients got 1 of 10 values.
   7. The same beside `latest-wins` without a `supersedenceKey`, on a named resource: 1 of 4 values.
   8. A `live` `drain.bytes` below 512, less than the smallest envelope: every send `rejected`, `oversized`.
-- 6 and 7 can work when values come more than 60 s apart, the default dedup window: with one each 61 s, 5 of 5 arrived.
-  They are refused all the same, as ruled, because values that replace each other normally come faster.
-- 6 and 7 are refused only with the default window of 60 s. Review showed that a stated `windowMs` shorter than the gap
-  between values drops none: 50 ms with a value each 100 ms delivered 10 of 10. What makes the
-  setting valid is a `semanticKey` per value or a stated `windowMs`. A stated window longer than the gap between values
-  still drops values: 60 s with a value each 20 ms delivered 1 of 10. That is the application's own choice. This refuses less than was approved, never more.
-- What 6 and 7 cost, found after the answer above: an application that names a new resource for every message, such as an
-  order id, works without a `windowMs` today and is refused. It has to state one. Run over `ws` in memory, each message
-  sent twice, on a normal and on a `live` send: before, every value reached the application exactly once. With
-  `windowMs: 60000` stated, the default, it is the same as before, for 26 more bytes a message. The page sees one send at
-  a time and cannot tell such an application from one that keeps its resource and loses values.
+- 6 and 7 are not refused after all. After the answer above it was found that an application that names a new resource
+  for every message, such as an order id, works today and would have been refused. Run over `ws` in memory, each message
+  sent twice, on a normal and on a `live` send: every value reached the application exactly once. The page sees one send
+  at a time and cannot tell such an application from one that keeps its resource and loses values. ANSWER-TO-QUOTE
+- What helps such an application that loses values: a `semanticKey` per value, or a stated `windowMs` shorter than the gap
+  between values (50 ms with a value each 100 ms delivered 10 of 10).
 - `semantic-key` without a key stays allowed on every other send, as the maintainer was told; D1382 says what its receipt
   means.
 - Left alone, because each can work or already has a meaning: a receipt timeout of 0 (D64), no retry, no repair, a dedup

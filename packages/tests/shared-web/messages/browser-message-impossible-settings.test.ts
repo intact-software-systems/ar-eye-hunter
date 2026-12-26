@@ -1,4 +1,3 @@
-import { validateBrowserLiveSend } from '@shared-web/browser/messages/publication/validate-browser-live-send.ts';
 import type {
     RallarRtcSendInput,
     RallarTypedMessageSendStrategy,
@@ -57,11 +56,6 @@ describe('a send whose settings can never deliver is refused at the call', () =>
             shape: 'a fixed list the send skips whole',
             options: { recipientPeerIds: ['b', 'c'], exceptPeerIds: ['c', 'b', 'd'] },
             refusal: '$.recipientPeerIds empty-audience'
-        },
-        {
-            shape: 'latest-wins on a resource whose repeats semantic-key drops',
-            options: { resourceId: 'door-1', qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key' } } },
-            refusal: '$.qos.dedup drops-newer-values'
         }
     ])('$shape, whichever carrier it takes', async ({ options, refusal }) => {
         for (const strategy of ['ws', 'rtc', 'rtc-with-ws-fallback'] as const) {
@@ -91,16 +85,10 @@ describe('a send whose settings can never deliver is refused at the call', () =>
         { shape: 'a freshness of 0 that ttl-only never reads', options: { qos: { expiry: { algo: 'ttl-only', opts: { maxStalenessMs: 0 } } } } },
         { shape: 'an ACK timeout of 0, which D64 gives a meaning', options: { qos: { ack: { algo: 'receiver', opts: { timeoutMs: 0 } } } } },
         { shape: 'a fixed list that keeps one session', options: { recipientPeerIds: ['b', 'c'], exceptPeerIds: ['b'] } },
-        { shape: 'semantic-key alone', options: { resourceId: 'order-1', qos: { dedup: { algo: 'semantic-key' } } } },
         {
-            shape: 'latest-wins beside a semantic key of its own',
-            options: { resourceId: 'door-1', qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key', opts: { semanticKey: 'open-1' } } } }
-        },
-        ...[0, 50, 5_000].map((windowMs) => ({
-            shape: `latest-wins beside a stated dedup window of ${windowMs} ms`,
-            options: { resourceId: 'door-1', qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key', opts: { windowMs } } } }
-        } as const)),
-        { shape: 'latest-wins and semantic-key on a new resource each time', options: { qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key' } } } }
+            shape: 'latest-wins beside semantic-key by the resource, which works when each message names a new one',
+            options: { resourceId: 'order-1', qos: { ...LATEST_WINS, dedup: { algo: 'semantic-key' } } }
+        }
     ])('but takes $shape', async ({ options }) => {
         expect(await readRefusals(options, 'rtc-with-ws-fallback')).toEqual([]);
     });
@@ -118,21 +106,5 @@ describe('a send whose settings can never deliver is refused at the call', () =>
 
         await expect(sender.sendReply(request, {}, { ttlMs: 0 }))
             .rejects.toMatchObject({ issues: [{ path: '$.ttlMs', code: 'expires-at-once' }] });
-    });
-
-    it('says which settings lift the refusal of dropped newer values, and what a long window still does', () => {
-        const [issue] = validateBrowserLiveSend({ resourceId: 'entity-1', qos: { dedup: { algo: 'semantic-key' } } });
-
-        expect(issue.message).toContain('state a semanticKey per value or a windowMs');
-        expect(issue.message).toContain('A windowMs longer than the gap between values still drops values.');
-    });
-
-    it('a live value whose repeats semantic-key drops, since a live value replaces the one before it', () => {
-        const send = { resourceId: 'entity-1', qos: { dedup: { algo: 'semantic-key' } } } as const;
-
-        expect(validateBrowserLiveSend(send).map(({ path, code }) => `${path} ${code}`)).toEqual(['$.qos.dedup drops-newer-values']);
-        for (const opts of [{ semanticKey: 'value-1' }, { windowMs: 50 }, { windowMs: 5_000 }]) {
-            expect(validateBrowserLiveSend({ ...send, qos: { dedup: { algo: 'semantic-key', opts } } }), JSON.stringify(opts)).toEqual([]);
-        }
     });
 });
