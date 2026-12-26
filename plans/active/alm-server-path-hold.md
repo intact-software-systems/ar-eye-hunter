@@ -206,7 +206,7 @@ room of 8 over `rtc` alone: 27 % of the healthy players' `live` to each other in
 figure of the rows at 7 players by healthy and weak receiver and gives the sends that ended `superseded`. The retries of a waiting copy are
 not recorded in the series; the runner's copy for the extra rows records them.
 
-**H fails rule 4 in C7 as it is built.** This is the author's reading, before the independent review of the figures. The weak player's
+**H fails rule 4 in C7 as it is built.** The weak player's
 server path is silent from 30 s to 60 s of the bad time, and copies of its `command` that never arrived were:
 
 | Way | Seeds 1 to 5       | Of 900 |
@@ -217,21 +217,23 @@ server path is silent from 30 s to 60 s of the bad time, and copies of its `comm
 - All missing copies were sent in the silent half minute, and every one was told `failed` or `expired`. So the sender knows, but the promise is kept less often.
 - Under H a hold sends every attempt of a message to the server. The lost ones record 5 attempts and no change of path; under A
   they record 6 attempts over both paths. The page notices the silent socket after 12 s in three runs and after 26 s in two, and those two lost most.
-- `live` in time is still higher over the whole bad time (61 to 67 %, against 22 to 35 %), but lower in the first 10 s of the silence (0 %, against 16 to 26 %).
+- `live` in time is still higher over the whole bad time (61 to 67 %, against 22 to 35 %), but lower during the silence (about 14 %, against 20 %; 0 % in its first 10 s, and for 25 s in two runs).
 - No change follows yet. Two candidates to weigh when the series is complete, neither built nor measured: hold only `live`, or let
   a held `command` whose attempt over the server got no receipt use the peer link for the next one.
 
 In C5, where no path is enough, both ways lose most of what the weak player sends: `command` copies missed are 378 of 900 under A and 398
 under H, with the difference going both ways between seeds. In the other finished rows with three players, neither way missed a `command` copy.
 
-**H also trips on a good network, so it fails rule 2.** The author's reading, before the independent review. In AR Eye Hunter
+**H also trips on a good network, so it fails rule 2.** In AR Eye Hunter
 without a cap (E0), 1 of 5 runs held; with the stalls, 2 of 5.
 
 - In all three the hold began 1.5 to 1.9 s after the first message over the new peer links, counted back 60 s from its end. The review of the
   code had named this risk: a short burst fills a link for a moment, and one full link is enough to start a minute on the server.
 - Nothing was lost: `live` stayed at 99.9 to 100 % in time. The price is a server that carries the room without need, and
-  a median age that is 10 ±14 ms higher in E0 and 18 ±23 ms with the stalls. The limit is 20 ms, so it is not shown to hold.
+  a median age that is 10 ±14 ms higher in E0 and 18 ±23 ms with the stalls. The limit is 20 ms and is asked of E0 without stalls, where it is not shown to hold.
 - In the bench's own rows on a good network, with and without stalls (G1 at 3 players, G2), H never tripped.
+- The rows of E1 start with about 20 s of good network before the cap. There H tripped in 2 of 10 runs and S in 3 of 10. Those runs enter
+  the measured minute already held, which flatters H and S a little in its first seconds.
 
 **With 7 players H gives the weak publisher no clear gain** (C1, five seeds, `live` within 1 s):
 
@@ -245,9 +247,12 @@ without a cap (E0), 1 of 5 runs held; with the stalls, 2 of 5.
 - The interval of the first row reaches below the harm limit of rule 3, so the second, reversed runs are due.
 - Under H nearly all of the weak player's `live` was handed to the server, yet about half never arrived. No copy of any way arrived later than
   1.1 s, so an older one is dropped. The WebSocket carried almost the bytes it carried under W (6.2 against 6.4 kB/s), only too late.
-- **Concluded, not proven:** the uplink stays full of what a hold does not move (forwarded copies, `rtc`-only messages, repeats, and
-  the 65 kB each of its peer links had queued), and the one WebSocket waits behind them. The peer links still sent 42 kB/s under H.
-  Under W they sent 28 kB/s, because the other publisher's messages do not pass the weak player either.
+- **Today's way is on the server path there already.** Every `live` copy of the weak publisher that arrived under A came over the server, in
+  stretches of up to 78 to 88 s. Its WebSocket carried 5.4 kB/s under A. So a hold has little left to move.
+- **The uplink stays full of something else.** The peer links still sent 42 kB/s under H, and 28 kB/s under W, where the other
+  publisher's messages do not pass the weak player either. What fills it is not proven. Forwarded `live` does not explain it: in two runs
+  that went over the server throughout, and the uplink stayed full. Repeats of `rtc`-only messages fit better (10 to 17 tries a second under
+  H, 4 to 5 under W), but explain only a part.
 
 **The server re-plans a layout with the product's own setting.** The minimum layout age for a re-plan is the default, 15 s, in every
 row; the ALM lane's 120 s is not used. The server's start-up report shows 15000, no run sets the variable, and the runner has not
@@ -266,11 +271,53 @@ at the start and at the end of a run, not between. The number of its neighbours,
 
 So C1 at 7 shows a weak relay, which is the worst place, and says nothing about a weak leaf.
 
-**Three more rows, the author's reading before the independent review** (`live` within 1 s, five seeds):
+**Three more rows** (`live` within 1 s, five seeds):
 
 - **C4**, the network becomes free: in the bad time A 33 %, H 96 %, S 96 %. In the free time all reach 100 %, and 25 % of the weak player's `live`
   still went over the server under H and 64 % under S. Nothing was lost or doubled.
 - **C1 at 2 players**: all 100 %, and H never held, as expected.
-- **C6 at 7 players**: to the weak receiver A 3 %, H 96, 96, 95, 54 and 29 %, W 99 to 100 %. In the run with 54 % it was a relay; the
-  run with 29 % is not explained. That run also has 64 messages told `failed` though everyone had them; the other four have 1 together.
+- **C6 at 7 players**: to the weak receiver A 3 %, H 96, 96, 95, 54 and 29 %, W 99 to 100 %. That is the publisher that is the
+  weak receiver's own neighbour. **For the other publisher, whose copies pass a relay, H does nothing: 2 % in time under H, 3 % under A, 100 % under W.** H looks
+  at the sender's own links, and there the full link is the relay's.
+- The two low runs of C6 are the two in which the layout changed. In the one with 54 % the hold ended when the publisher was no longer the receiver's
+  neighbour, so it never held again. In the one with 29 % the receiver went from 1 peer link to 4 and got nothing from then on; that several peers' queues
+  filled its downlink is likely and not proven. That run also has 64 messages told `failed` though everyone had them; the other four have 1 together.
 - **S is not taken over H**: in C1, C4 and E1 it is nowhere clearly better by 5 points.
+
+## The independent review of the series
+
+On 2026-12-26 a reviewer who had not made them computed every figure again from the raw records with code of their own. The figures agree. All 265 runs
+are there, none failed, and the orders are as written. The review corrected conclusions above, and found what follows.
+
+- **At 30 players nothing is shown.** All ten runs kept the machine 99 to 100 % busy, so they are void and the size is dropped. The largest room
+  measured is 15. The rows of the game do not record how busy the machine was, so the void rule cannot be checked there.
+- **R is within 10 points of the best way, at both rates of E1.** By the rule above this is said first in the comparison. `live` in time:
+
+  | Uplink     | A    | H    | S    | W     | R     |
+  | ---------- | ---- | ---- | ---- | ----- | ----- |
+  | 1.0 Mbit/s | 31 % | 96 % | 94 % | 100 % | 96 %  |
+  | 1.25       | 53 % | 95 % | 95 % | 100 % | 100 % |
+
+  The share flatters R, which sends about half as many frames. At 1.0 Mbit/s the frames in time a second and receiver are A 2.4, H 7.5, W 7.7 and R 4.1, and the
+  median age is 503 ms under R against 271 ms under H.
+- **Rule 4 by totals:** more messages were told `failed` though everyone had them under H than under A in C1 at 7 players (436 to 559), C6 at 7
+  (1 to 65) and C5 (123 to 182). The first two are almost all `rtc`-only. Only C7 is clear by its interval; the other three are breaches by the rule's
+  own count, with intervals that include zero.
+- **The limit of 20 ms on the median age is hard to judge.** The ages fall into two groups, near 60 to 115 ms and near 160 ms, and the median jumps between them. In G1 at 3
+  players H is 0 ±36 ms from A, so it is not shown either. The mean age differs by 0 ±5 ms. The limit is not changed for that; both are reported.
+- **In C5 sends were refused:** the weak page was disconnected at times under both ways, and 129 `live` sends under A and 182 under H threw "Rallar is not connected".
+- **C5 cannot pass rule 3,** since A has 0.1 % there and a quarter of that is nothing.
+- W was not run in C4, C5, C7, G2 and E0. Where it was run it breaks no limit; its median age in G1 at 3 players and one figure in C1 at 7 are not shown.
+
+**The server's cost on a good network,** two publishers, processor time of the server and its database together:
+
+| Players | A, ms/s | W, ms/s | A, kB/s out | W, kB/s out |
+| ------- | ------- | ------- | ----------- | ----------- |
+| 3       | 79      | 570     | 1.6         | 26.5        |
+| 7       | 156     | 679     | 6.2         | 78.4        |
+| 15      | 206     | 784     | 20.9        | 188.9       |
+
+The runs at 15 have no delay and no network per player, so the step from 7 to 15 is not like for like. In C1 at 3 players H costs 300 ms/s, A 162 and W 492; there
+one of two publishers holds. In C6 at 3, where both hold, H costs what W does (573 and 582).
+
+**The second, reversed runs that are due:** C1 at 7 (A, H, W), C6 at 7 (A, H, W), C5 (A, H), G1 at 3 (A, H, W) and E0 (A, H). C7 is clear and needs none.
