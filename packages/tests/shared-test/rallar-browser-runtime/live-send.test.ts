@@ -72,7 +72,7 @@ it.each([
     {
         name: 'a publication outside its limits',
         fields: { purpose: 'live', publication: { ...POLICY, cadenceMs: 0 } },
-        message: 'messages.send.publication.cadenceMs: Expected a positive safe integer of at most 60000.'
+        message: 'messages.send.publication.cadenceMs: Expected a safe integer from 1 to 60000.'
     }
 ])('refuses $name', ({ fields, message }) => {
     expect(decodeBlackBoxRallarMessageSendInput({ ...SEND, ...fields }).left).toEqual({ message });
