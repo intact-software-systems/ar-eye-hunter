@@ -24,5 +24,8 @@
   `packages/ar-eye-hunter/server/arena-tournament-inbox.ts`,
   `packages/tests/shared-server/rallar-system/tournaments/tournament-service.test.ts`,
   `packages/tests/relic-hunters/relic-tournament-clock.test.ts`,
-  `packages/tests/ar-eye-hunter/server/tournament-mutation.test.ts`
+  `packages/tests/ar-eye-hunter/server/tournament-mutation.test.ts`; through each game's HTTP route:
+  `apps/api-v1/test/tournaments/tournament-clock-request-id.test.ts`,
+  `apps/relic-hunter-server-v1/test/relic-tournament-request-id.test.ts`,
+  `apps/ar-eye-hunter-server-v1/test/arena-tournament-clock-request-id.test.ts`
 - Source: the pull request "Clock commands and player requests have their own ids"
