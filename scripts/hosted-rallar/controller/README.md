@@ -388,11 +388,12 @@ so a client can be refused somewhat before the fleet limit when its requests
 cluster on one replica, and rounding up lets the fleet admit up to one request
 fewer than the replica count beyond the limit.
 
-On the api host Caddy compresses (`zstd`, `gzip`) the group and client snapshot
-reads, the group directory and the heartbeat answers, and nothing else. An
-answer that holds a credential must stay uncompressed, because its compressed
-size can reveal the credential (BREACH), so a new route is compressed only once
-it is added to the matchers in `write_rallar_role_caddyfile`.
+On the api host Caddy compresses (`zstd`, `gzip`) the answers to two requests
+and nothing else: the `POST` heartbeat of a client session and the `POST`
+heartbeat of a group session (`.../sessions/{sessionId}/heartbeat/requests/{requestId}`).
+Any other answer is compressed only once it is added to the matcher in
+`write_rallar_role_caddyfile`. An answer that holds a credential must not be
+added, because its compressed size can reveal the credential (BREACH).
 
 Caddy is left running so HTTPS/static SPA stays available. To include Caddy:
 

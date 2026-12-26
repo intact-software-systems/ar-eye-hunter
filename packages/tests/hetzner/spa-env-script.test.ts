@@ -142,12 +142,10 @@ describe('Hetzner SPA public env wiring', () => {
         });
         expect(await readFile(destination, 'utf8')).toBe(
             prefix + `api.example.test {
-\t@state_snapshots {
-\t\tmethod GET
-\t\tpath_regexp ^/api/state/apps/[^/]+/workspaces/[^/]+/(group-directory|(groups|clients)(/[^/]+)?)$
+\t@heartbeats {
+\t\tmethod POST
+\t\tvars_regexp {uri} ^/api/state/apps/[^/?]+/workspaces/[^/?]+/(groups/[^/?]+|clients/[^/?]+/instances/[^/?]+)/sessions/[^/?]+/heartbeat/requests/[^/?]+$
 \t}
-\t@heartbeats path_regexp ^/api/state/.+/heartbeat/requests/[^/]+$
-\tencode @state_snapshots zstd gzip
 \tencode @heartbeats zstd gzip
 \treverse_proxy 127.0.0.1:8080 127.0.0.1:8081 127.0.0.1:8082 {
 \t\tlb_policy round_robin
