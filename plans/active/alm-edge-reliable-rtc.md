@@ -675,6 +675,7 @@ who moved, links that closed and full queues, not from single packets, which the
    **Result, 2026-12-26:** it reproduces the traffic between pages, and why and by which path a message is late. It does not reproduce how often today's long tail occurs (0.24 to 0.36 % of the pairs at 7 pages, against 0.57 %), nor the delays on a
    bad network. So it can judge mark 3 for the bytes between pages on the good network, and losses it does find. It cannot judge mark 2, and above 30 pages nothing could be compared with a browser.
    **Later the same day** the cause was [found and the bench corrected](alm-edge-reliable-rtc-bench-lateness.md). How often pairs are late may now be read from it on the good network at 7 and 15 pages, within a factor of 2: a share under 0.05 % is a pass, one over 0.2 % a fail, and between them it cannot tell.
+   **Not settled:** the orchestrating session ran 12 fresh rounds at 7 pages (seeds 8000 to 8011) and got 0.33 % later than 5 s, 0.25 to 0.41, where the judgement got 0.54 %, 0.44 to 0.65. The value is inside the mark, its range is not. Why the two sets differ is being traced, and until then no figure of lateness from the bench judges anything.
    At 30 pages and above that is not proven, and delays on a bad network still may not be used.
 2. **Today at 50, 100 and 200.** This shows whether today's way has a problem there at all, and which.
 3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
