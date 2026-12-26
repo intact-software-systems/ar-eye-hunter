@@ -76,6 +76,7 @@ export function createBrowserMessageSenderFixture(
         },
         deliveries: registry,
         dispatch: new BrowserRallarMessageDispatch({
+            nowMonotonicMs: Date.now,
             deliveries: registry,
             sessionDeliveries,
             publicationStages,

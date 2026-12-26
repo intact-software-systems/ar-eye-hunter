@@ -174,6 +174,7 @@ function createDispatchFixture(enqueueRtcLeg: EnqueueRtcLeg): DispatchFixture {
     sessionDeliveries.beginSession(context.session);
     feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
     const dispatch = new BrowserRallarMessageDispatch({
+        nowMonotonicMs: Date.now,
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),

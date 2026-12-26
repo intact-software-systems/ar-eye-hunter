@@ -643,6 +643,7 @@ function createPeerFallbackFixture(
         },
         deliveries,
         dispatch: new BrowserRallarMessageDispatch({
+            nowMonotonicMs: Date.now,
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
