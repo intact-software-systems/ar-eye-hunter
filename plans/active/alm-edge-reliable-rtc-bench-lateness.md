@@ -39,58 +39,70 @@ Several can hold together. A late pair is put down to an explanation only when i
 
 # What the runs showed
 
-## The gap is real, and the old browser figure was right
+## The gap is real, and 0.57 % was about right
 
-T, good, 7 pages, rounds 4000 to 4019. Ten rounds left the question open by the rule above, so the ten more were run. The machine was 36 to 52 % busy in the browser runs, and nothing else ran.
+T, good, 7 pages, rounds 4000 to 4019 in every set. "Later" is later than 5 s.
 
-|                                                               |        Browser | Bench as it was | Difference          |
-| ------------------------------------------------------------- | -------------: | --------------: | ------------------- |
-| Rounds; pairs                                                 |     20; 50,310 |      20; 51,461 |                     |
-| Later than 5 s                                                |         0.55 % |          0.34 % | 0.21 (0.11 to 0.32) |
-| ... its range                                                 | 0.46 to 0.64 % |  0.29 to 0.40 % |                     |
-| Later than 0.5 s                                              |         2.03 % |          1.43 % | 0.60 (0.22 to 0.98) |
-| Late pairs: sent before a joiner's first frame; after a leave |        187; 91 |         136; 41 |                     |
+| Set                                              | Later than 5 s, range    | Before a joiner's first frame | After a leave |
+| ------------------------------------------------ | ------------------------ | ----------------------------: | ------------: |
+| Browser, nothing recorded                        | **0.51 %**               |   191, of 536 pairs sent then |            66 |
+| Browser, layouts recorded                        | 0.55 %, 0.46 to 0.64     |                    187 of 498 |            91 |
+| Browser, the older product, recorded, ten rounds | 0.55 %, 0.38 to 0.71     |                     92 of 252 |            45 |
+| **Bench as it was**                              | **0.34 %**, 0.29 to 0.40 |                    136 of 462 |            41 |
+| Bench, corrected, all but the joiner's own work  | 0.39 %, 0.31 to 0.47     |                    122 of 336 |            76 |
+| **Bench, corrected**                             | **0.42 %**, 0.33 to 0.54 |                    158 of 432 |            55 |
+
+- Browser without recording against the bench as it was: 0.17 points apart (0.06 to 0.29), so **beyond chance**.
+- Against the corrected bench: 0.09 points (-0.06 to 0.24). All 50 browser rounds together against it: 0.12 (-0.01 to 0.23). **The corrected bench is closer, and probably still somewhat low.**
+- The first ten rounds left the question open by the rule above, so the ten more were run.
+- The set without recording was not planned. The runner reads a leaver's record out before it closes the page, and the page runs on until then. My recording made that record five times as large, so leaves took 162 ms in place of 68, and that brought more late pairs after leaves.
 
 ## Why any pair is late
 
-**Every late pair was sent while the room was changing its layout**: before a joiner's first frame, or within about a second after a leave. For a joiner the rule has almost no exceptions. A message goes wrong when it names the joiner and its sender does not hold the layout with the joiner yet: 364 of 387 such pairs, against 8 of 111 when the sender held it.
-Then the distance in the new layout decides how late it is. At one or two hops the resend after 2 s repairs it, 185 of 187. At three or more it takes the server, about 8 s, 183 of 185, and the other two came at 6 s. So the late share is the length of that wait, times how much is sent, times how many senders stand three hops away.
+**Every late pair was sent while the room was changing its layout**: before a joiner's first frame, or within about a second after a leave.
 
-The wait has a floor made on purpose: the server lets a room settle for 500 ms before it plans a new layout (`formationDebounceMs`), but tells the others of the joiner at once.
+For a joiner the rule has almost no exceptions. A message goes wrong when it names the joiner while its sender does not hold the layout with the joiner yet: 364 of 387 such pairs, against 8 of 111 when the sender held it. The distance in the new layout then decides how late it is.
+At one or two hops the resend after 2 s repairs it, 185 of 187. At three or more it takes the server, about 8 s, 183 of 185, and the other two came at 6 s.
+
+So the late share is the length of that wait, times how much is sent in it, times how many senders stand three hops away. The wait has a floor made on purpose: the server tells the others of a joiner at once, but lets the room settle for 500 ms before it plans the new layout (`formationDebounceMs`).
+On top comes the work of the server and of the pages, about 290 ms in the browser runs. **That part is what the bench lacked.**
 
 ## The explanations, judged
 
-| Explanation           | Result                                                                                                                                                                                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1. Chance             | **Refuted**, see above                                                                                                                                                                                                                                                                   |
-| 2. Another product    | **Refuted.** Ten browser rounds on each product: 0.55 % on the older, 0.49 % on the present one, difference 0.05 (-0.14 to 0.24). On the bench the two gave the same deliveries to the last digit. That the older code really ran was checked by its bundles and by its signalling bytes |
-| 3. Layouts come later | **Holds.** From a joiner's presence to the layout at the first page: 786 ms in the browser, 575 ms on the bench. All of the difference is work after the 500 ms: publishing, sending, taking the layout in                                                                               |
-| 4. Links open later   | **The other way round.** From both layouts to a usable link takes 144 ms in the browser, mean of 166 links, and 300 ms on the bench                                                                                                                                                      |
-| 5. Other layouts      | **Refuted.** The distances from sender to joiner have about the same shares                                                                                                                                                                                                              |
-| 6. All at one moment  | **Refuted.** The pages take a layout within 30 ms of each other in the browser and 23 ms on the bench                                                                                                                                                                                    |
-| 7. A busy machine     | No relation over the rounds was seen. But the server's work, which 3 rests on, is processor time                                                                                                                                                                                         |
+| Explanation           | Result                                                                                                                                                                                                                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Chance             | **Refuted**                                                                                                                                                                                                                                                                      |
+| 2. Another product    | **Refuted.** The browser on the two products differs by 0.05 points (-0.14 to 0.24). On the bench both gave the same deliveries to the last digit. That the older code really ran was checked by its bundles and its signalling bytes                                            |
+| 3. Layouts come later | **Holds, the main cause.** From a joiner's presence to the layout at the first page: 786 ms in the browser, 575 on the bench. All of the difference is work after the 500 ms                                                                                                     |
+| 4. Links open later   | **Does not matter for these pairs.** 300 or 145 ms on the bench gave 97 and 95 late pairs in the same ten rounds                                                                                                                                                                 |
+| 5. Other layouts      | **Refuted.** Senders stand at about the same distances from a joiner                                                                                                                                                                                                             |
+| 6. All at one moment  | **Refuted.** The pages take a layout within 30 ms of each other in the browser and 23 on the bench                                                                                                                                                                               |
+| 7. A busy machine     | No relation over the rounds. But explanation 3 is processor time all the same: that of a server and pages that are not overloaded                                                                                                                                                |
+| Not listed: leaving   | **Holds, the second cause.** See below                                                                                                                                                                                                                                           |
+| Not listed: joining   | **Holds, a part of the first.** From registering to being present a page took 854 ms in the browser and 237 on the bench, which gave the page's own work no time. Its messages then met in the server's queue, and others heard of the joiner later, which made the wait shorter |
 
-**One more was found that was not on the list: a page that leaves.** The runner closes a leaver's browser context. In Chromium that tells the page nothing: no `pagehide` in three tries of three, where closing the page itself fires it every time. In all 153 cases the neighbours noticed the dead link only after 5.1 to 8.3 s.
-The bench let the page say goodbye, and its neighbours knew after 33 ms. That came from the repair after its second judgement, which was measured with the wrong way of closing.
+## In the browser runs every leaver crashes
 
-**So the browser runs, and every figure of this plan that comes from them, show players whose page crashes or is killed.** A player who closes the tab says goodbye. How late messages are then was not measured in a browser.
+The runner closes a leaver's browser context. In Chromium that tells the page nothing: no `pagehide` in three tries of three, while closing the page itself fires it every time. In all 153 cases the neighbours noticed the dead link only after 5.1 to 8.3 s.
+The bench let the page say goodbye, and its neighbours knew after 33 ms. That came from the repair after its second judgement, which rested on the other way of closing.
+
+**So every browser figure of this plan shows players whose page crashes or is killed.** A player who closes the tab says goodbye, and a phone that ends a page in the background may not. How late messages are after an ordinary closing was not measured in a browser.
 
 ## The corrections
 
-Each value was measured in the browser runs, and none was chosen by looking at late pairs. Their expected effects point in different directions.
+Each value was measured in the browser runs, and none was chosen by looking at late pairs. Alone, some raise the late share and others lower it.
 
-| What                      | Before                                                | Now                                   | Measured in                                                                   |
-| ------------------------- | ----------------------------------------------------- | ------------------------------------- | ----------------------------------------------------------------------------- |
-| A leaving page            | Hears `pagehide`, ends its links, is gone after 10 ms | Runs on, then vanishes without a word | 153 neighbours, and a test of its own in Chromium                             |
-| Until its tab is gone     | 300 ms, for the server only                           | 150 ms, for all                       | 140 leaves, mean (10 to 90 %: 26 to 357)                                      |
-| Beside a link's handshake | 300 ms                                                | 145 ms                                | 166 links, mean                                                               |
-| A statement of the server | No time                                               | 0.8 ms, one after another             | 33,339 statements in 20 runs, by the server's own log; 0.67 to 0.93 ms by run |
+| What                      | Before                                                | Now                                    | Measured in                                                                                                                   |
+| ------------------------- | ----------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| A leaving page            | Hears `pagehide`, ends its links, is gone after 10 ms | Runs on, then vanishes without a word  | 153 neighbours, and a test of its own in Chromium                                                                             |
+| Until its tab is gone     | 300 ms, for the server only                           | 68 ms, for all                         | 140 leaves of the runs without recording, mean (10 to 90 %: 29 to 118)                                                        |
+| A statement of the server | No time                                               | 0.87 ms, one after another             | 32,802 statements in the server's log, 0.71 to 1.02 by run                                                                    |
+| A joining page's own work | No time                                               | 10 to 180 ms before each of 7 requests | 119 joins, from the server's answer to the page's next request                                                                |
+| Beside a link's handshake | 300 ms                                                | 255 ms                                 | From both layouts to a usable link: 115 ms between settled pages and 161 to a joiner in the browser, 103 and 107 on the bench |
 
-The last one is processor time of this machine and of PGlite, the in-memory database. It is in the bench since the server's log states it, statement by statement. With PostgreSQL it would be another figure. What the server and the pages compute beside the database still takes no time on the bench.
+**Two of them are processor time**, of this machine, with PGlite and 7 pages. They are in the bench because the logs state them step by step. With PostgreSQL, a slower phone or a busier server they are others. The bench was built with the rule that code takes no time, and this bends it.
 
-## Under way: my own recording disturbed the browser runs
+**My own error:** I first set 145 ms for a link. Pages dial before a layout counts as accepted, so the time that I had measured was not the time that I set.
 
-**The figures above for leaves are not to be trusted yet.** The runner reads a leaver's record out and only then closes it, and until then the page runs on. How long that takes follows the size of the record (correlation 0.97 over 140 leaves), and 82 % of the record is what `--observe` added. The leaves that took long are those with the late pairs: 38 leaves of more than 200 ms gave 62 of the 91.
-So the recording may have raised the browser's share, and its agreement with 0.57 % says less than it seems. The same 20 rounds are run again without it. That set was not planned.
-
-**The value for links is wrong as well.** On the bench with a server that takes time, a link stood 37 ms after both layouts, against 144 in the browser: the pages dial before the layout counts as accepted. The value is to be found from that same time on both sides.
+**What is still missing** was not given a value, as it was not measured by itself: the work of the server beside its database, and what a page does with a layout and its first frames. A joiner's first frame comes about 60 ms sooner on the bench after the layout.
+I had foretold about 530 pairs sent before a joiner's first frame once its own work was in. It became 432.
