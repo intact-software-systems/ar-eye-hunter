@@ -8,10 +8,11 @@
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
-    "types": ["vite/client", "node"],
+    "types": ["vite/client", "node", "emscripten"],
     "lib": ["ES2024", "DOM"],
     "paths": {
       "@shared/*": ["../../packages/shared/*"],
+      "@shared-server/*": ["../../packages/shared-server/*"],
       "@shared-web/*": ["../../packages/shared-web/*"],
       "@shared-graph/*": ["../../packages/shared-graph/*"]
     }

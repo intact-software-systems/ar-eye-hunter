@@ -1,7 +1,7 @@
 import type { RoomEvent } from '../../../../packages/shared/api/room-events/room-event.ts';
 import { Either } from '../../../../packages/shared/resilience/Either.ts';
 
-import { entrantLimit, type TournamentCommand } from '../../src/tournament/roster.ts';
+import { entrantLimit, type RosterCommand } from '../../src/tournament/roster.ts';
 
 interface Entrant {
     readonly id: number;
@@ -19,12 +19,14 @@ export interface Roster {
     readonly entrants: readonly Entrant[];
 }
 
+const restricted = 'Only the organizer can do that.';
+
 export function computeRoster(
     roster: Roster | undefined,
-    { principalId, isOrganizer }: RoomEvent.View,
-    command: Exclude<TournamentCommand, { type: 'read'; }>
+    event: RoomEvent.View,
+    command: Exclude<RosterCommand, { type: 'read'; }>
 ): Either<string, Roster> {
-    const restricted = 'Only the organizer can do that.';
+    const { principalId, isOrganizer } = event;
     if (
         !isOrganizer &&
         (command.type === 'create' || command.type === 'add' || command.type === 'attendance' ||
@@ -63,6 +65,15 @@ export function computeRoster(
         };
         return Either.ofRight({ ...roster, revision, nextId: nextId + 1, entrants: [...entrants, player] });
     }
+    return computeEntrantChange({ ...roster, revision }, event, command);
+}
+
+function computeEntrantChange(
+    roster: Roster,
+    { principalId, isOrganizer }: RoomEvent.View,
+    command: Extract<RosterCommand, { id: number; }>
+): Either<string, Roster> {
+    const { entrants } = roster;
     const player = entrants.find((entry) => entry.id === command.id);
     if (!player) {
         return Either.ofLeft('This entry no longer exists.');
@@ -74,7 +85,7 @@ export function computeRoster(
             if (!isOrganizer && !mine) {
                 return Either.ofLeft(restricted);
             }
-            return Either.ofRight({ ...roster, revision, entrants: entrants.filter((entry) => entry !== player) });
+            return Either.ofRight({ ...roster, entrants: entrants.filter((entry) => entry !== player) });
         case 'rename':
             if (!mine && (!isOrganizer || player.owner)) {
                 return Either.ofLeft('Only the player can change this name.');
@@ -100,7 +111,6 @@ export function computeRoster(
     }
     return Either.ofRight({
         ...roster,
-        revision,
         entrants: entrants.map((entry) => entry === player ? updated : entry)
     });
 }

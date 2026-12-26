@@ -1,4 +1,4 @@
-import { isApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
+import { isApiJsonObject, type ApiJsonObject } from '../../../../packages/shared/api/api-json-value.ts';
 import { hasExactKeys } from '../../../../packages/shared/api/exact-object-decoding.ts';
 import { isRoomGuestDisplayName } from '../../../../packages/shared/api/room-guests/invitation.ts';
 
@@ -11,6 +11,7 @@ export function isTournamentCommand(command: unknown): command is TournamentComm
     const { type, title, name, publicName, id, present } = command;
     const target = typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
     switch (type) {
+        case 'lock':
         case 'read':
             return hasExactKeys(command, ['type']);
         case 'create':
@@ -31,6 +32,27 @@ export function isTournamentCommand(command: unknown): command is TournamentComm
         case 'reject':
         case 'withdraw':
             return target && hasExactKeys(command, ['type', 'id']);
+        default:
+            return isCupCommand(command);
+    }
+}
+
+function isCupCommand(command: ApiJsonObject) {
+    const { type, slot, attempt, seat, station, id, revision } = command;
+    if (!Number.isSafeInteger(slot) || !Number.isSafeInteger(attempt)) {
+        return false;
+    }
+    const base = ['type', 'slot', 'attempt'];
+    switch (type) {
+        case 'call':
+            return (station === null || station === 1 || station === 2) && hasExactKeys(command, [...base, 'station']);
+        case 'reschedule':
+            return hasExactKeys(command, base);
+        case 'ready':
+            return (seat === 0 || seat === 1) && hasExactKeys(command, [...base, 'seat']);
+        case 'turn':
+            return (seat === 0 || seat === 1) && typeof id === 'string' && Number.isSafeInteger(revision) &&
+                hasExactKeys(command, [...base, 'seat', 'id', 'revision', 'action']);
         default:
             return false;
     }

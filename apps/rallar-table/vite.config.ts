@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-import { attachTables } from './server/attach-tables.ts';
+import { attachTournamentStorage } from './server/persistence/attach-tournament-storage.ts';
 
 const target = process.env.TABLE_API_TARGET ?? 'http://127.0.0.1:8080';
 
@@ -11,14 +11,14 @@ export default defineConfig({
     plugins: [react(), {
         name: 'table-play',
         configureServer(server) {
-            attachTables(server.httpServer, target);
+            attachTournamentStorage(server.httpServer, target);
             server.middlewares.use('/src/install/table-worker.ts', (_request, response, next) => {
                 response.setHeader('Service-Worker-Allowed', '/');
                 next();
             });
         },
         configurePreviewServer(server) {
-            attachTables(server.httpServer, target);
+            attachTournamentStorage(server.httpServer, target);
         }
     }],
     worker: {

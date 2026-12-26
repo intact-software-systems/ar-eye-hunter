@@ -23,7 +23,7 @@ test('station grants require the current tournament host and reveal no roster or
     expect(await table.station(pair, host)).toEqual({ ok: true });
     expect(await table.station({ ...pair, station: 2 }, host)).toEqual({ ok: false });
     expect(await table.station({ kind: 'revoke', station: 1 }, 'visitor')).toEqual({ ok: false });
-    expect(await table.station(screen)).toEqual({ status: 'live', station: 1, title: create.title });
+    expect(await table.station(screen)).toEqual({ status: 'live', station: 1, title: create.title, assignment: null, labels: [], error: null });
     table.event.admitted.delete(host);
     expect(await table.station(screen)).toEqual({ status: 'revoked' });
 });

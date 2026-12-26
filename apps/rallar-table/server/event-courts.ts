@@ -8,12 +8,14 @@ import type { LiveDisplay } from '../src/game-night/display/display-view.ts';
 import { turnSeconds, type NightGame } from '../src/game-night/round.ts';
 import type { TournamentReply } from '../src/tournament/roster.ts';
 import { EveningScores } from './evening-scores.ts';
+import type { TableSnapshotStore } from './persistence/table-snapshot-store.ts';
 import { TableRound } from './table-round.ts';
 import { Tournament } from './tournament/tournament.ts';
 import { readTableEvent, verifyRound, type LobbyAccess } from './verify-round.ts';
 
 export namespace EventCourts {
     export interface Dependencies {
+        snapshots?(): Promise<TableSnapshotStore>;
         readonly target: string;
         readonly timers: Timers;
         readonly random: () => number;
@@ -140,7 +142,21 @@ export class EventCourts {
             );
         }
         const cancelExpiry = timers.schedule(() => this.endLobby(lobbyId), closesAt - timers.nowMs());
-        const lobby = { game, closesAt, courts: rounds, scores, cancelExpiry, tournament: new Tournament() };
+        const lobby = {
+            game,
+            closesAt,
+            courts: rounds,
+            scores,
+            cancelExpiry,
+            tournament: new Tournament({
+                lobbyId,
+                closesAt,
+                snapshots: this.dependencies.snapshots,
+                game,
+                tableCount: courts.filter((court) => court.capacity === 2).length,
+                now: () => timers.nowMs()
+            })
+        };
         this.lobbies.set(lobbyId, lobby);
         return lobby;
     }

@@ -56,6 +56,7 @@ export class ScreenPairing {
     private readonly revokedKeys = new LatestRepository<string, true>({ maxEntries: 1024, ttlMs: 300_000 });
     private readonly attempts = new KeyedRateLimiter({ maxKeys: 512, burst: 6, refillWindowMs: 60_000 });
     private readonly reads = new KeyedRateLimiter({ maxKeys: 512, burst: 10, refillWindowMs: 5000 });
+    private readonly stationActions = new KeyedRateLimiter({ maxKeys: 512, burst: 32, refillWindowMs: 5000 });
     private readonly issuance: RateLimiter;
 
     constructor(dependencies: ScreenPairing.Dependencies) {
@@ -68,7 +69,7 @@ export class ScreenPairing {
             return { ok: false };
         }
         if (request.kind === role) {
-            return this.readScreen(role, request.key);
+            return this.readScreen(role, request);
         }
         if (role === 'station' && request.kind === 'exit') {
             return { ok: this.exitStation(request) };
@@ -150,7 +151,11 @@ export class ScreenPairing {
         }
     }
 
-    private async readScreen(role: Grant['role'], key: ApiJsonValue): Promise<DisplayView | LiveStation> {
+    private async readScreen(
+        role: Grant['role'],
+        request: ApiJsonObject
+    ): Promise<DisplayView | LiveStation | undefined> {
+        const { key } = request;
         if (
             typeof key !== 'string' ||
             !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)
@@ -174,8 +179,12 @@ export class ScreenPairing {
             return screen.role === role ? { status, code, expiresAt } : revoked;
         }
         const { grant } = screen;
-        if (grant.role !== role || !this.reads.allowAt(key, now, 1)) {
+        if (grant.role !== role) {
             return revoked;
+        }
+        const budget = role === 'station' && request.command !== undefined ? this.stationActions : this.reads;
+        if (!budget.allowAt(key, now, 1)) {
+            return;
         }
         const event = await readTableEvent(target, screen.ticket);
         if (this.screens.get(key) !== screen) {
@@ -186,7 +195,11 @@ export class ScreenPairing {
         }
         const view = grant.role === 'display'
             ? courts.publicView(event)
-            : courts.activeTournament(event) === grant.tournament && grant.tournament.stationView(grant.station);
+            : courts.activeTournament(event) === grant.tournament &&
+                await grant.tournament.stationView(grant.station, request);
+        if (this.screens.get(key) !== screen) {
+            return revoked;
+        }
         return view || this.revoke(key, timers.nowMs());
     }
 

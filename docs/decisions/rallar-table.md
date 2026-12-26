@@ -46,6 +46,7 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
 | [RT39](#rt39) | Pair a read-only screen without joining the event           | In force                  |
 | [RT40](#rt40) | Register tournament entrants separately from lobby devices  | In force                  |
 | [RT41](#rt41) | Separate station permissions from TV viewing                | In force                  |
+| [RT42](#rt42) | Referee digital cups across restarts                        | In force                  |
 
 ### RT1
 
@@ -687,4 +688,25 @@ The Hex, Shogi, Xiangqi and larger Go browser tests cited in RT23–RT27 now liv
   stranded the slot in the first browser trial. TV viewers must never acquire a playing seat.
 - Code and tests: `apps/rallar-table/server/screen-pairing.ts` (supersedes the file name in RT39),
   `apps/rallar-table/tests/tournament/station-pairing.test.ts`, `apps/rallar-table/browser/tournament/station.spec.ts`
+- Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)
+
+### RT42
+
+- Date: 2026-12-26
+- Status: In force
+- Question: Who may advance a mixed-device knockout and how does it survive referee restart?
+- Options: Accept browser winners, checkpoint casual standings, or commit the referee's accepted
+  tournament state through AppInbox.
+- Decision: Table assigns a pair to phones or one approved station. Both seats confirm readiness.
+  The referee validates the attempt, actor, turn and match revision with the existing game rules.
+  A terminal move records one winner or starts a new attempt with swapped seats after a draw.
+  A private file-backed PGlite database stores the roster and cup through Rallar AppInbox and
+  conditional runtime-state writes. One referee owns each directory under the server user's home.
+  The lobby and its closing time identify a competition. Screen keys remain in memory.
+- Reason: Independent tables can finish concurrently. One guarded update preserves both the
+  accepted match and its effect on the draw. Reopening the referee recovers phone games and
+  recalls unfinished shared games for replay after pairing again. Rallar event access must
+  still be valid. Restarting the in-memory guest API ends those sessions.
+- Code and tests: `apps/rallar-table/server/tournament/`, `apps/rallar-table/server/persistence/`,
+  `apps/rallar-table/tests/persistence/`, `apps/rallar-table/browser/tournament/eight.spec.ts`
 - Source: [Tournament Night](https://github.com/intact-software-systems/ar-eye-hunter/blob/26dde145327bab49275339064d32c34cb5da7346/plans/active/rallar-table-tournament-night.md)

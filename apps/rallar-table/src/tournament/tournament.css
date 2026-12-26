@@ -28,3 +28,21 @@
     flex: 1 1 10rem;
     min-width: 0;
 }
+.tournament .draw-list {
+    padding: 0;
+    list-style: none;
+}
+.tournament .draw-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+}
+.tournament .draw-list small {
+    font-weight: bold;
+    color: var(--accent);
+}
+.tournament .draw-list p {
+    font-size: 1.2rem;
+    margin: .15rem 0;
+}

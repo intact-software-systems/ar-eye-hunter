@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 
 import { requestTable } from '../../party/request-table.ts';
+import type { CupAssignment } from '../../tournament/cup.ts';
 
 interface PairDisplayProps {
     readonly lobbyId: string;
-    readonly station?: boolean;
+    readonly stationAssignments?: readonly CupAssignment[];
 }
 
-function usePairing({ lobbyId, station }: PairDisplayProps) {
+function usePairing({ lobbyId, stationAssignments }: PairDisplayProps) {
     const [number, select] = useState(1);
+    const station = stationAssignments !== undefined;
     const device = station ? 'station' : 'TV';
     const [busy, setBusy] = useState(false);
     const [message, report] = useState('');
@@ -17,6 +19,11 @@ function usePairing({ lobbyId, station }: PairDisplayProps) {
     useEffect(() => () => lifetime.abort(), [lifetime]);
 
     async function submit(kind: 'pair' | 'revoke') {
+        if (kind === 'revoke' && stationAssignments?.some((entry) => entry.station === number)) {
+            if (!window.confirm('Disconnect station ' + number + '? Players will need to replay this match.')) {
+                return;
+            }
+        }
         setBusy(true);
         report('');
         try {
@@ -46,13 +53,12 @@ function usePairing({ lobbyId, station }: PairDisplayProps) {
         }
     }
 
-    return { number, select, device, busy, message, code, setCode, submit };
+    return { number, select, station, device, busy, message, code, setCode, submit };
 }
 
 export function PairDisplay(props: PairDisplayProps) {
-    const { station } = props;
     const [open, setOpen] = useState(false);
-    const { number, select, device, busy, message, code, setCode, submit } = usePairing(props);
+    const { number, select, station, device, busy, message, code, setCode, submit } = usePairing(props);
     return (
         <div>
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>Pair {device}</button>

@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Try } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import { exchangeTableMessage } from '../../party/request-table.ts';
+import type { CupCommand } from '../../tournament/cup.ts';
+import { GameBoard } from '../../tournament/game-board.tsx';
 import type { StationView } from '../../tournament/station-view.ts';
 import { RoundBoard, turnLabel } from '../round-table.tsx';
 import { nightGames } from '../round.ts';
@@ -23,9 +25,35 @@ function displayKey(storageKey: string) {
     return key;
 }
 
-function useDisplay(station: boolean, key: string) {
+function useScreenState(key: string) {
     const [view, update] = useState<DisplayView | StationView>();
     const [offline, setOffline] = useState(false);
+    const [busy, setBusy] = useState(false);
+    const sequence = useRef(0);
+    const sending = useRef(false);
+    async function submit(command: CupCommand) {
+        if (sending.current) {
+            return;
+        }
+        ++sequence.current;
+        sending.current = true;
+        setBusy(true);
+        try {
+            update(await exchangeTableMessage<StationView>('/table-station', { kind: 'station', key, command }));
+        }
+        catch {
+            setOffline(true);
+        }
+        finally {
+            sending.current = false;
+            setBusy(false);
+        }
+    }
+    return { view, offline, busy, submit, update, setOffline, sending, sequence };
+}
+
+function useDisplay(station: boolean, key: string) {
+    const { view, offline, busy, submit, update, setOffline, sending, sequence } = useScreenState(key);
     useEffect(() => {
         const lifetime = new AbortController();
         const stop = startRepeating({
@@ -33,13 +61,17 @@ function useDisplay(station: boolean, key: string) {
             intervalMs: 1000,
             timers: createDefaultTimers(),
             async run() {
+                if (sending.current) {
+                    return;
+                }
+                const read = sequence.current;
                 try {
                     const next = await exchangeTableMessage<DisplayView | StationView>(
                         station ? '/table-station' : '/table-display',
                         { kind: station ? 'station' : 'display', key },
                         lifetime.signal
                     );
-                    if (!lifetime.signal.aborted) {
+                    if (!lifetime.signal.aborted && sequence.current === read) {
                         update(next);
                         setOffline(false);
                         if (next.status === 'revoked') {
@@ -48,7 +80,7 @@ function useDisplay(station: boolean, key: string) {
                     }
                 }
                 catch {
-                    if (!lifetime.signal.aborted) {
+                    if (!lifetime.signal.aborted && sequence.current === read) {
                         setOffline(true);
                     }
                 }
@@ -58,8 +90,8 @@ function useDisplay(station: boolean, key: string) {
             lifetime.abort();
             stop();
         };
-    }, [station, key]);
-    return { view, offline };
+    }, [station, key, sending, sequence, update, setOffline]);
+    return { view, offline, busy, submit };
 }
 
 function leaveDisplay(storageKey: string, path: string) {
@@ -110,7 +142,7 @@ function ExitStation({ stationKey, storageKey }: { readonly stationKey: string; 
 export function Display({ station }: { readonly station: boolean; }) {
     const storageKey = station ? 'rallar.table.station' : 'rallar.table.display';
     const [key] = useState(() => displayKey(storageKey));
-    const { view, offline } = useDisplay(station, key);
+    const { view, offline, busy, submit } = useDisplay(station, key);
     const [fullscreen, setFullscreen] = useState(false);
     const [error, report] = useState(false);
     useEffect(() => {
@@ -150,6 +182,13 @@ export function Display({ station }: { readonly station: boolean; }) {
             {error && <p role="alert">Use your browser controls to change fullscreen mode.</p>}
             {offline
                 ? <h1 role="status">Connection lost · reconnecting</h1>
+                : view?.status === 'live' && 'station' in view && view.assignment
+                ? (
+                    <fieldset disabled={busy}>
+                        {view.error && <p role="alert">{view.error}</p>}
+                        <GameBoard assignment={view.assignment} labels={view.labels} submit={submit} />
+                    </fieldset>
+                )
                 : <DisplayContent view={view} station={station} storageKey={storageKey} />}
         </main>
     );

@@ -9,6 +9,7 @@ import { startRepeating } from '../../../packages/shared/resilience/timing/start
 import { EventCourts } from './event-courts.ts';
 import { GameNight } from './game-night.ts';
 import { Offers } from './offers.ts';
+import type { TableSnapshotStore } from './persistence/table-snapshot-store.ts';
 import { Room } from './room.ts';
 import { ScreenPairing } from './screen-pairing.ts';
 import { verifyPlayer } from './verify-player.ts';
@@ -36,7 +37,7 @@ interface TableRequest {
     readonly frame: string;
 }
 
-export function attachTables(server: HttpServer | null, target: string) {
+export function attachTables(server: HttpServer | null, target: string, snapshots?: () => Promise<TableSnapshotStore>) {
     if (!server) {
         return;
     }
@@ -45,6 +46,7 @@ export function attachTables(server: HttpServer | null, target: string) {
     const offers = new Offers();
     const timers = createDefaultBackgroundTimers();
     const courts = new EventCourts({
+        snapshots,
         target,
         timers,
         random: Math.random,
@@ -114,6 +116,9 @@ async function receiveTableRequest({ ws, path, services, timeout, frame }: Table
             ? await courts.tournament(JSON.parse(frame))
             : await screens.respond(path === '/table-display' ? 'display' : 'station', JSON.parse(frame));
         if (ws.readyState === WebSocket.OPEN) {
+            if (response === undefined) {
+                return ws.close(1013);
+            }
             ws.send(JSON.stringify(response));
             ws.close();
         }

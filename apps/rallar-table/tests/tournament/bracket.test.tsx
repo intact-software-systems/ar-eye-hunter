@@ -1,0 +1,74 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, test } from 'vitest';
+
+import { createDraw } from '../../server/tournament/draw.ts';
+import { fourInARow } from '../../src/four-in-a-row/four-in-a-row.ts';
+import { createMatch } from '../../src/table-match.ts';
+import { Bracket } from '../../src/tournament/bracket.tsx';
+import type { CupState } from '../../src/tournament/cup.ts';
+import type { TournamentView } from '../../src/tournament/roster.ts';
+
+const entrants = Array.from({ length: 8 }, (_, index) => ({
+    id: index + 1,
+    label: 'Player ' + (index + 1),
+    personal: index < 4,
+    mine: false,
+    publicName: false,
+    present: true,
+    claim: null,
+    requestedByMe: false
+}));
+const preview: CupState = {
+    game: 'four-in-a-row',
+    tableCount: 2,
+    draw: createDraw(entrants.map((player) => player.id)).right!
+};
+const view: TournamentView = {
+    revision: 1,
+    title: 'Friday cup',
+    stations: [1],
+    preview,
+    cup: null,
+    entrants
+};
+
+function render(tournament: TournamentView) {
+    return renderToStaticMarkup(<Bracket view={tournament} organizer={true} submit={async () => true} />);
+}
+
+test('a phone-only half of the draw can play its semifinal alongside the shared station', () => {
+    expect(render(view)).toContain('about 20 minutes');
+    const mixed = createDraw([1, 2, 5, 6, 3, 4, 7, 8]).right!;
+    expect(render({ ...view, preview: { ...preview, draw: mixed } })).toContain('about 25 minutes');
+});
+
+test('the draw list follows the board through a pause and reconnection', () => {
+    function liveMatch(paused: boolean) {
+        return render({
+            ...view,
+            preview: null,
+            cup: {
+                ...preview,
+                assignments: [{
+                    slot: 1,
+                    attempt: 1,
+                    table: 1,
+                    station: null,
+                    players: [1, 2],
+                    ready: [0, 1],
+                    allowed: [],
+                    view: {
+                        game: 'four-in-a-row',
+                        seat: null,
+                        match: createMatch(fourInARow, 'match'),
+                        ready: 2,
+                        interrupted: false,
+                        paused
+                    }
+                }]
+            }
+        });
+    }
+    expect(liveMatch(true)).toContain('Table 1 · Phones · Paused');
+    expect(liveMatch(false)).toContain('Table 1 · Phones · Live');
+});

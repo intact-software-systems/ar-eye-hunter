@@ -5,11 +5,12 @@ import type { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-ro
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 
 import { NightDiagnostics, useNightDiagnostics } from '../diagnostics/night.ts';
+import { isCupGame } from '../tournament/cup.ts';
 import { TournamentNight } from '../tournament/tournament-night.tsx';
 import { toGameNightReference, useTableAlert } from './alerts/table-alerts-opened.tsx';
 import { TableAlerts } from './alerts/table-alerts.tsx';
 import { Court } from './court.tsx';
-import type { GameNightEntry } from './event.ts';
+import type { GameNightEntry, GameNightVisit } from './event.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import { HostingOffer, OrganizerControls } from './organizer-controls.tsx';
 import type { NightGame } from './round.ts';
@@ -116,11 +117,14 @@ function courtOrder(view: RoomEvent.View, selection?: RoundSelection) {
     return active ? [active, ...tables.filter((table) => table !== active)] : tables;
 }
 
-interface LobbyCourtsProps {
-    readonly game: NightGame;
+interface LobbyProps {
     readonly view: RoomEvent.View;
     readonly event: RallarRoomEvent;
     readonly courts: ReturnType<typeof useCourts>;
+}
+
+interface LobbyCourtsProps extends LobbyProps {
+    readonly game: NightGame;
 }
 
 function LobbyCourts({ game, view, event, courts }: LobbyCourtsProps) {
@@ -147,13 +151,13 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
     const [tv, setTv] = useState(false);
     const [scores, setScores] = useState(false);
     const [tournament, setTournament] = useState(false);
-    const { state, actions, pending, failure } = courts;
-    const { view, busy, error, retryPending } = state;
+    const { state, actions } = courts;
+    const { view } = state;
     if (!view || view.closed) {
         return <UnavailableLobby visit={visit} closed={!!view?.closed} />;
     }
     const canWatch = !view.queue && !view.offer;
-    const canEnterTournament = canWatch && (game === 'four-in-a-row' || game === 'checkers');
+    const canEnterTournament = canWatch && isCupGame(game);
     if (tournament && canEnterTournament) {
         return (
             <TournamentNight
@@ -172,7 +176,6 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
             </NightDiagnostics>
         );
     }
-    const waitingParty = view.queue?.id ?? (view.offer?.deadline === null ? undefined : view.offer?.partyId);
     return (
         <NightDiagnostics value={courts.night}>
             <h1>Game Night lobby</h1>
@@ -192,6 +195,21 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
                 </div>
             )}
             {scores && <Scoreboard view={view} />}
+            <LobbyActions view={view} event={event} courts={courts} visit={visit} />
+        </NightDiagnostics>
+    );
+}
+
+interface LobbyActionsProps extends LobbyProps {
+    readonly visit: GameNightVisit;
+}
+
+function LobbyActions({ view, event, courts, visit }: LobbyActionsProps) {
+    const { state, actions, pending, failure } = courts;
+    const { busy, error, retryPending } = state;
+    const waitingParty = view.queue?.id ?? (view.offer?.deadline === null ? undefined : view.offer?.partyId);
+    return (
+        <>
             <TableAlerts
                 key={view.principalId}
                 event={event}
@@ -208,7 +226,7 @@ export function ActiveLobby({ event, visit, game, turnSeconds }: Extract<GameNig
             {view.isOrganizer && <OrganizerControls event={event} visit={visit} {...actions} view={view} />}
             <p>Your place stays reserved while you’re away. Return from the library or reopen your invitation.</p>
             <button onClick={() => gameNightNavigation.returnToLibrary(true)}>Back to library</button>
-        </NightDiagnostics>
+        </>
     );
 }
 

@@ -13,6 +13,7 @@ import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { createGroupSnapshotFixture } from '../../../../packages/tests/shared-web/authoritative-group-fixtures.ts';
 
 import { attachTables } from '../../server/attach-tables.ts';
+import type { TableSnapshotStore } from '../../server/persistence/table-snapshot-store.ts';
 import { nightTitle, type NightGame } from '../../src/game-night/round.ts';
 
 export interface RoundClient {
@@ -126,8 +127,13 @@ class GuestEvent {
     }
 }
 
-export async function startTable(game: NightGame = 'checkers'): Promise<RoundTable> {
-    const table = await openTable(game);
+interface RefereeConfig {
+    readonly closesAt: number;
+    snapshots(): Promise<TableSnapshotStore>;
+}
+
+export async function startTable(game: NightGame = 'checkers', config?: RefereeConfig): Promise<RoundTable> {
+    const table = await openTable(game, config);
     const guest = await table.lobby('organizer');
     expect(await guest.read()).toEqual({ game });
     expect(await guest.read()).toEqual({ closed: 1000 });
@@ -135,10 +141,13 @@ export async function startTable(game: NightGame = 'checkers'): Promise<RoundTab
     return table;
 }
 
-export async function openTable(game: NightGame): Promise<RoundTable> {
+export async function openTable(game: NightGame, config?: RefereeConfig): Promise<RoundTable> {
     const event = new GuestEvent(nightTitle(game, 'Alex'));
     vi.stubGlobal('fetch', event.read.bind(event));
-    const host = await startReferee();
+    if (config) {
+        event.closesAt = config.closesAt;
+    }
+    const host = await startReferee(config);
     function connect(principalId: string | undefined, ticket: ApiJsonObject, path = '/table-round') {
         const socket = new WebSocket('ws://' + host + path, {
             origin: 'http://' + host,
@@ -184,11 +193,11 @@ export async function openTable(game: NightGame): Promise<RoundTable> {
     };
 }
 
-async function startReferee() {
+async function startReferee(config?: RefereeConfig) {
     const server = createServer();
     const connections = new Set<Socket>();
     server.on('connection', (connection) => connections.add(connection));
-    attachTables(server, 'https://rallar.test');
+    attachTables(server, 'https://rallar.test', config?.snapshots);
     onTestFinished(async () => {
         for (const connection of connections) {
             connection.destroy();

@@ -1,0 +1,61 @@
+import { RoundBoard } from '../game-night/round-table.tsx';
+import type { AssignmentView, CupCommand } from './cup.ts';
+
+interface GameBoardProps {
+    readonly assignment: AssignmentView;
+    readonly labels: readonly string[];
+    submit(command: CupCommand): void;
+}
+
+export function GameBoard({ assignment, labels, submit }: GameBoardProps) {
+    const { slot, attempt, allowed, view, ready, table, station } = assignment;
+    const { match, seat, paused } = view;
+    const side = match?.position.side;
+    return (
+        <section className="night-round" data-game={view.game} aria-label={'Table ' + table}>
+            <h2>Table {table} · {station ? 'Station ' + station : 'Phones'}</h2>
+            <p>{labels.join(' vs ')}</p>
+            {!match && labels.map((label, index) => {
+                const player = index === 0 ? 0 : 1;
+                return (
+                    <div key={index}>
+                        Seat {index + 1} · {label} {ready.includes(player) ? ' · Ready' : allowed.includes(player)
+                            ? (
+                                <button onClick={() => submit({ type: 'ready', seat: player, slot, attempt })}>
+                                    Ready · Seat {index + 1}
+                                </button>
+                            )
+                            : ' · Waiting'}
+                    </div>
+                );
+            })}
+            {match && side !== undefined && (
+                <>
+                    <strong>
+                        {paused ? 'Paused · waiting for connection' : labels[side] + ' to move · Seat ' + (side + 1)}
+                    </strong>
+                    <div className="play">
+                        <RoundBoard
+                            key={match.id}
+                            view={view}
+                            ended={false}
+                            send={seat === null ? undefined : (action) => {
+                                if (typeof action === 'number' || Array.isArray(action)) {
+                                    submit({
+                                        type: 'turn',
+                                        slot,
+                                        attempt,
+                                        seat,
+                                        id: match.id,
+                                        revision: match.revision,
+                                        action
+                                    });
+                                }
+                            }}
+                        />
+                    </div>
+                </>
+            )}
+        </section>
+    );
+}
