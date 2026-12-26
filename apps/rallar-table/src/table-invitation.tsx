@@ -65,7 +65,9 @@ export function InvitationQr({ link }: { readonly link: string; }) {
     );
 }
 
-export function GameNightShare({ link }: { readonly link: string; }) {
+export function GameNightShare(
+    { link, label = 'Game Night link' }: { readonly link: string; readonly label?: string; }
+) {
     const [status, setStatus] = useState<'copied' | 'manual'>();
     async function copy() {
         try {
@@ -88,7 +90,8 @@ export function GameNightShare({ link }: { readonly link: string; }) {
                     {status === 'copied' && <p role="status">Link copied.</p>}
                     {status === 'manual' && (
                         <label>
-                            Game Night link<input
+                            {label}
+                            <input
                                 readOnly
                                 onFocus={(event) => event.currentTarget.select()}
                                 value={link}

@@ -39,9 +39,17 @@ export interface GameNightInvitation {
     readonly invitationSecret: string;
 }
 
-export function toGameNightLink({ lobby, invitationSecret }: GameNightInvitation, base = invitationBase()) {
+export function toGameNightLink(invitation: GameNightInvitation, base = invitationBase()) {
+    return guestLink('event', invitation, base);
+}
+
+export function toPartyLink(invitation: GameNightInvitation, base = invitationBase()) {
+    return guestLink('party', invitation, base);
+}
+
+function guestLink(kind: 'party' | 'event', { lobby, invitationSecret }: GameNightInvitation, base: URL) {
     const url = new URL(base);
-    url.hash = 'rallar-event?' + new URLSearchParams({
+    url.hash = 'rallar-' + kind + '?' + new URLSearchParams({
         applicationId: lobby.applicationId,
         workspaceId: lobby.workspaceId,
         groupId: lobby.groupId,
@@ -51,8 +59,16 @@ export function toGameNightLink({ lobby, invitationSecret }: GameNightInvitation
 }
 
 export function readGameNightInvitation(link: string, base = invitationBase()): GameNightInvitation | undefined {
+    return readGuestLink('event', link, base);
+}
+
+export function readPartyInvitation(link: string, base = invitationBase()): GameNightInvitation | undefined {
+    return readGuestLink('party', link, base);
+}
+
+function readGuestLink(kind: 'event' | 'party', link: string, base: URL) {
     const url = URL.parse(link);
-    const marker = '#rallar-event?';
+    const marker = '#rallar-' + kind + '?';
     if (!url?.hash.startsWith(marker)) {
         return;
     }
@@ -64,5 +80,5 @@ export function readGameNightInvitation(link: string, base = invitationBase()): 
     }
 
     const invitation = { lobby: { ...scope, groupId }, invitationSecret };
-    return toGameNightLink(invitation, base) === link ? invitation : undefined;
+    return guestLink(kind, invitation, base) === link ? invitation : undefined;
 }

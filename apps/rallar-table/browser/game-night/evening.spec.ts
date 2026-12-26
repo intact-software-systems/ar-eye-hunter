@@ -15,9 +15,63 @@ import {
     replayEventRequest,
     takeSeat
 } from './guest-lobby.ts';
+import { hostParty, members, visitParty } from './households.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
+
+test('two parties can gather independently and resume after a library visit', async ({ browser, page: alex }) => {
+    test.setTimeout(90000);
+    const [bea, cam, dan, eli, finn] = await Promise.all(
+        Array.from({ length: 5 }, () => browser.newPage({ viewport: { width: 390, height: 760 } }))
+    );
+    const a = { host: alex, party: 'Blue house', address: '192.0.2.11' };
+    const b = { host: dan, party: 'Red house', address: '192.0.2.12' };
+    try {
+        await Promise.all([a, b].map(({ host, party, address }) => hostParty(host, party, address)));
+        await Promise.all([
+            visitParty({ ...a, phone: bea, player: 'Bea' }),
+            visitParty({ ...b, phone: eli, player: 'Eli' })
+        ]);
+        await Promise.all([
+            visitParty({ ...a, phone: cam, player: 'Cam' }),
+            visitParty({ ...b, phone: finn, player: 'Finn' })
+        ]);
+        await expect(members(alex)).toHaveCount(3);
+        await expect(members(dan)).toHaveCount(3);
+        await bea.getByRole('button', { name: 'Back to library' }).click();
+        await bea.getByRole('button', { name: 'Resume party' }).click();
+        await expect(members(bea)).toHaveCount(3);
+    }
+    finally {
+        await Promise.all([bea, cam, dan, eli, finn].map((page) => page.close()));
+    }
+});
+
+test('a nearby visitor joins a private Game Night by name and resumes without a link', async ({ browser, page }) => {
+    const visitor = await browser.newPage({ viewport: { width: 375, height: 730 } });
+    try {
+        await Promise.all(
+            [page, visitor].map((phone) => phone.setExtraHTTPHeaders({ 'x-forwarded-for': '192.0.2.71' }))
+        );
+        await createGameNight(page);
+        await page.getByLabel('Public label').fill('Green sofa');
+        await page.getByRole('button', { name: 'Show nearby' }).click();
+        await visitor.goto('/');
+        await visitor.getByRole('button', { name: 'Find nearby' }).click();
+        await visitor.getByRole('button', { name: /Green sofa/ }).click();
+        await visitor.getByLabel('Display name').fill('Bea');
+        await visitor.getByRole('button', { name: 'Request to join' }).click();
+        await page.getByRole('button', { name: /^Approve Bea/ }).click();
+        await expectVisitor(visitor);
+        await visitor.reload();
+        await expectVisitor(visitor);
+        await expect(page.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(2);
+    }
+    finally {
+        await visitor.close();
+    }
+});
 
 test('the host can offer hosting to one namesake by their visible participant code', async ({ browser, page }) => {
     await createGameNight(page);

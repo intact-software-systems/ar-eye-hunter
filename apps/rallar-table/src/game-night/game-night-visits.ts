@@ -12,8 +12,8 @@ const data = createRallarDataFacade({
     resolveScopeKey: () => JSON.stringify([scope.applicationId, scope.workspaceId])
 });
 
-function openVisits() {
-    return data.open<number>('game-night-visits', {
+function openVisits(kind: 'game-night' | 'party' = 'game-night') {
+    return data.open<number>(kind + '-visits', {
         scope: 'app',
         sync: true,
         hydrate: 'eager',
@@ -22,14 +22,14 @@ function openVisits() {
     });
 }
 
-export function useGameNightVisits(enabled: boolean): readonly string[] {
+export function useRoomVisits(enabled: boolean, kind: 'game-night' | 'party'): readonly string[] {
     const [visits, setVisits] = useState<readonly string[]>([]);
     useEffect(() => {
         if (!enabled) {
             return;
         }
         const lifetime = new AbortController();
-        void openVisits().then((store) => {
+        void openVisits(kind).then((store) => {
             if (lifetime.signal.aborted) {
                 return;
             }
@@ -41,8 +41,8 @@ export function useGameNightVisits(enabled: boolean): readonly string[] {
             // Keep the tab's own paused lobby available when device storage cannot open.
         });
         return () => lifetime.abort();
-    }, [enabled]);
-    const paused = gameNightNavigation.paused;
+    }, [enabled, kind]);
+    const paused = kind === 'game-night' ? gameNightNavigation.paused : undefined;
     if (!enabled) {
         return [];
     }
@@ -52,6 +52,14 @@ export function useGameNightVisits(enabled: boolean): readonly string[] {
 function toRecentVisits(store: RallarDataStore<number>) {
     return store.readEntries().filter(([id]) => validateRallarRouteId(id).ok)
         .sort(([, a], [, b]) => b - a).map(([id]) => id);
+}
+
+export async function writePartyVisit(groupId: string) {
+    await (await openVisits('party')).set(groupId, Date.now());
+}
+
+export async function forgetPartyVisit(groupId: string) {
+    await (await openVisits('party')).delete(groupId);
 }
 
 export async function writeGameNightVisit(groupId: string, visitedAt: number) {

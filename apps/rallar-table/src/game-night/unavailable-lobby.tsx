@@ -6,6 +6,7 @@ import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event
 import { findStateGroup } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
+import type { GameNightInvitation } from '../read-invitation.ts';
 import { NextGameNight } from '../tournament/reuse-roster.tsx';
 import type { GameNightVisit } from './event.ts';
 import { accessEnded } from './game-night-failure.ts';
@@ -22,6 +23,7 @@ interface UnavailableLobbyProps {
 export function UnavailableLobby({ visit, closed, requestedClose }: UnavailableLobbyProps) {
     const draft = useContext(NextGameNight);
     const canRestart = draft && !draft.reviewing && draft.names.length > 0;
+    const checkInvitation = !closed && requestedClose && visit.invitationSecret !== null ? visit : undefined;
     const [access, setAccess] = useState<'checking' | 'retry' | 'ended' | 'moved'>('checking');
     useEffect(() => {
         const lifetime = new AbortController();
@@ -53,8 +55,8 @@ export function UnavailableLobby({ visit, closed, requestedClose }: UnavailableL
                     <button onClick={() => location.reload()}>Retry</button>
                 </>
             )}
-            {access === 'ended' && canRestart && (closed || requestedClose) && (
-                <HostAgain closed={closed} visit={visit} host={draft.host} />
+            {access === 'ended' && canRestart && (closed || checkInvitation) && (
+                <HostAgain invitation={checkInvitation} host={draft.host} />
             )}
             <button
                 disabled={access === 'checking'}
@@ -67,27 +69,26 @@ export function UnavailableLobby({ visit, closed, requestedClose }: UnavailableL
 }
 
 interface HostAgainProps {
-    readonly closed: boolean;
-    readonly visit: GameNightVisit;
+    readonly invitation?: GameNightInvitation;
     host(): void;
 }
 
-function HostAgain({ visit, closed, host }: HostAgainProps) {
+function HostAgain({ invitation, host }: HostAgainProps) {
     const [status, show] = useState<'checking' | 'retry' | 'closed'>('checking');
     useEffect(() => {
-        if (closed || status !== 'checking') {
+        if (!invitation || status !== 'checking') {
             return;
         }
         const lifetime = new AbortController();
         const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(3000)]);
-        void invitationEnded(visit, signal).then((ended) => {
+        void invitationEnded(invitation, signal).then((ended) => {
             if (!lifetime.signal.aborted) {
                 show(ended ? 'closed' : 'retry');
             }
         });
         return () => lifetime.abort();
-    }, [visit, closed, status]);
-    if (closed || status === 'closed') {
+    }, [invitation, status]);
+    if (!invitation || status === 'closed') {
         return <button onClick={host}>Host next Game Night</button>;
     }
     if (status === 'checking') {
@@ -102,7 +103,7 @@ function HostAgain({ visit, closed, host }: HostAgainProps) {
 }
 
 // Closing revokes the host's room access before a final private event view can arrive.
-async function invitationEnded(visit: GameNightVisit, signal: AbortSignal) {
+async function invitationEnded(visit: GameNightInvitation, signal: AbortSignal) {
     try {
         await previewRoomGuestInvitation(visit.lobby, visit.invitationSecret, signal);
         return false;
