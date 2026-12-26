@@ -16341,6 +16341,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decision: neither yet. "rooms with sizes 2-200 (or more) matter to Rallar"; "I want us to be fair and evidence based in the comparisons, not take
   the fast and quick way out."; and "I am looking for alternative algorithms in ALM for reliable transfer, this is a promising one. I still don't know if it is
   better than the one we already ship."
+- Added the same day: "Algorithmic complexity matter also when it is tight, simple algorithms are easier to reason about and maintain." So the simpler way wins
+  when the measured difference is within chance.
 - What follows: the recommendation is withdrawn. A search over several ways, with today's as the baseline, is proposed in
   `plans/active/alm-edge-reliable-rtc.md`; its start is not approved yet.
 - Database writes outside AppInbox: none.

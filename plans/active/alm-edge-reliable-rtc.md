@@ -682,7 +682,18 @@ who moved, links that closed and full queues, not from single packets, which the
 2. Its 99th percentile and slowest delivery are better than today's, beyond the range that chance explains, on the good and the mobile-like network, and no worse on the poor one.
 3. Its busiest page (frames, bytes, and CPU where measured) and the server's traffic are no worse than today's.
 4. It is chosen over the whole range. If different ways win at different sizes, that is reported as it is, with the cost of keeping two.
-5. "Undecided" stays a possible answer, and so does "none is good enough at 200".
+5. **When two ways are close, the simpler one wins.** Close means that chance could explain the difference in marks 2 and 3. A more complex way has to show a gain beyond that.
+6. "Undecided" stays a possible answer, and so does "none is good enough at 200".
+
+**How simplicity is judged**, for every way in its finished form and by the same count, today's included:
+
+- What each page has to remember for a message, at the sender, a relay and a receiver, and for how long.
+- How many timers and kinds of control message there are.
+- How many rules exist only for a player who joins, leaves or moves, as most of the known faults came from those.
+- What a change of the way would delete and add, in lines and stored rows, with what must stay for other uses.
+- Whether the promise can be explained in a few sentences, and its limits too.
+
+A count is no verdict by itself, so the reviewer who does not know the figures of marks 1 to 3 also ranks the ways by how easily each can be followed.
 
 Rounds are set from the spread of a pilot. An agent that does not know which way is which judges the figures.
 
