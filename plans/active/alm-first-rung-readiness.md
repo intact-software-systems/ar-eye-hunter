@@ -182,7 +182,7 @@ In this order:
 2. D1326 live; it is on `main` since 2026-12-25 (#1362, af78fa93e). Its local fault runs are done (section 4).
 3. D1352 live; it is on `main` since 2026-12-25 (#1381, 0999df569): the maintainer ruled the repair of D1230 in on 2026-12-25. Three other causes are repaired
    separately: a relay without a layout (D1354, on `main` since 2026-12-25, #1393), and a new connection that opens late (D1353, on `main` since 2026-12-25, #1384), which cost 3 of 67,200 deliveries in eight runs with D1352's first version. The sender's side of the latter is D1359: a page's own messages over a link that is still opening, ruled 2026-12-25 "Build it for 1.0", on `main` since 2026-12-26 (#1399, 590dd705a). With all four on `main` the local fault runs were repeated on 2026-12-26: 16 of 16 passed (section 4). Only the four runs that stop a replica wait for 2 and 3.
-4. The maintainer's go-ahead for the runs.
+4. The maintainer's go-ahead for the runs. Given on 2026-12-26 for one of the 16, manifest 26 once, and only after manifest 25 has passed; the other 15 are asked later (the plan, section 10).
 
 `GET /api/time` states the build that runs; read it before the first fault run. Each run's `api-host-figures.json` states it
 for each replica.
