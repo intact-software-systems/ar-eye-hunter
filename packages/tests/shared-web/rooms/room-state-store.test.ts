@@ -218,6 +218,7 @@ describe('room state store summaries', () => {
             currentRoomId: 'z-room',
             currentRoomRef: toCanonicalGroupRef(current.group),
             currentRoom: current,
+            shownRoom: current,
             members: [
                 {
                     principalId: 'session-1',

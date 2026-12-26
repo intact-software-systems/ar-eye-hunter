@@ -11,6 +11,7 @@ import { BrowserFacadeRuntimeState } from '@shared-web/browser/composition/brows
 import { BrowserTransportRuntime } from '@shared-web/browser/connection/browser-transport-runtime.ts';
 import { RoomStateStore } from '@shared-web/browser/rooms/room-state-store.ts';
 import { createRallarStateCacheReadPort } from '@shared-web/browser/state-cache/rallar-state-store.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { readSession } from '@shared/api/auth.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import { toCanonicalGroupRef, type GroupMember, type GroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
@@ -74,6 +75,14 @@ vi.mock('@shared/repository/group-state-snapshots-repository.ts', () => ({
                 snapshot.group.workspaceId === roomRef.workspaceId &&
                 snapshot.group.groupId === roomRef.groupId
         );
+    },
+    findLastGroupStateSnapshotByRef: (roomRef: GroupRef) => {
+        requireConfiguredRepositories();
+        return stateMocks.groups.find((snapshot) => isSameGroupRef(snapshot.group, roomRef));
+    },
+    wasGroupStateSnapshotObservedByRef: () => {
+        requireConfiguredRepositories();
+        return true;
     },
     getAllGroupStateSnapshots: () => {
         requireConfiguredRepositories();
@@ -164,7 +173,7 @@ describe('room state store current-room projection', () => {
         expect(returning.store.isInRoom(returning.selected.group)).toBe(false);
     });
 
-    it('names no room without a snapshot, and is still in it until the page leaves', () => {
+    it('names no room whose snapshot the cache removed, and is still in it until the page leaves', () => {
         const { store, runtime, selected } = selectReturningRoom();
         const left: boolean[] = [];
         onTestFinished(store.onRoomLeft(() => {

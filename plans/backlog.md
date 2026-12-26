@@ -871,6 +871,11 @@ and it has no status list.
   ("Expected WebSocket message was not received"), at `dc7de3ea4`; the same
   recipe failed so on PR #847 at a docs-only head, and it was green in every
   local cluster run since.
+  It failed so again on 2026-12-25 in "API v1 formation-large Postgres" (run
+  51818002262, job 160198159890) at `5f3899871`, a head of #1390 without
+  product code: seven database sessions of the second server were ended, and
+  broadcast two did not reach bob there within 15 s. The job's server logs were
+  not read.
 - On a receipted WS send the first-hop wait gives up at about 8 s while a gap
   renewal runs to 7 s and 10.5 s with its stretch, so the last renewal mostly
   finds the message ended and is served nothing (a run showed request 4 at
@@ -1919,9 +1924,18 @@ and it has no status list.
   wide the panel is hidden (`.arena-blocker` in `apps/ar-eye-hunter-v1/src/styles.css`); the label at the top
   and a notice say "Rejoining arena...". Under heavy load no click was refused with #1268 (0 of 18; 12 of 15
   without).
-- AR Eye Hunter can lose a running timed match over a long server restart: after 60 s in 2 of 3 runs, never after 10 or
-  20 s (three runs each, 2026-12-25, main eba7e396e, two players in Chromium). The players come back to the arena, but
-  not to the match. The cause was not looked for.
+- AR Eye Hunter's results can lack the points of a player who is away when a match ends. Two players, a one-minute
+  match, everything cut for 70 s, main 54dd1416f, 2026-12-25: with the guest away, the guest's row and 18 points were
+  missing from the results on both pages (2 of 2). With the host away, the host's page showed 18 points for the host and
+  the other page 0 (2 of 2). The cause was not looked for.
+- In AR Eye Hunter two pages act as the director while the director is away without any connection: the absent page keeps
+  the role, and another takes it over. Main 54dd1416f, 2026-12-25: 41 to 51 s with two players (8 runs), 32 to 58 s with
+  three (4 runs), in all 12 runs; never after the return. What a player sees of it was not measured.
+- Relic Hunters shows its player a raw technical text during an outage: "$.roomRef: Room-scoped WS messages require a
+  scoped roomRef." It appears 52 to 54 s after the connection is lost and goes 1 to 4 s after it is back: in all 14 runs
+  of 70 and 100 s in which a page logged its notices (2026-12-25, two players in Chromium; 2 runs on main 3c7b9913e, 12
+  with D1363). The player should read that the connection is lost and that the game is trying to return. What sends the
+  message was not looked for.
 - Three errors are read out twice by a screen reader, because two alerts on the page show the same text (D1335): in AR Eye
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,

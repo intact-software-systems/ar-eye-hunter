@@ -126,3 +126,11 @@ the entire relay, sender, scope, and bounded diagnostic payload before the serve
 read-only request. An application-selected message type does not grant spectator write permission.
 Server-authoritative clients hydrate through their application's authorized read surface; their
 command and peer-publication paths remain disabled while watching.
+
+## Showing the room
+
+The room's snapshot expires after 60 s without news, and `rooms.state().currentRoom` is then empty until the server
+answers. Read `rooms.state().shownRoom` where the game shows the room, and where it resets what it shows because the
+room is gone, so that a short outage does not clear the match from the screen. Read `currentRoom` for everything that
+sends, accepts, appoints or changes (D1363,
+[`docs/decisions/alm/d962-onwards.md`](../../../docs/decisions/alm/d962-onwards.md#d1363)).
