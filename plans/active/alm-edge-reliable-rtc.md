@@ -10,7 +10,7 @@ room now takes one path to each recipient, the one product change so far. The [c
 lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
 lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic, on a good network. On a poor one the default is better
 ([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. Rooms of 2 to 200 or more have to work, and nothing is measured above 30.
-This design is now one candidate in a [wider search](#the-search-for-the-best-way-proposed), which waits for the maintainer.
+This design is now one candidate in a [wider search](#the-search-for-the-best-way-proposed), of which step 1 is under way.
 
 **Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
@@ -629,7 +629,7 @@ its own slices.
 
 ### The search for the best way, proposed
 
-Not started; it waits for the maintainer. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
+Step 1 was started on 2026-12-26 at the maintainer's word. The later steps wait for its result and for the marks. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
 the baseline to beat, and "today's is good enough" is a possible answer. The runs so far cannot settle it:
 
 - **They stop at 30 pages**, with four rounds there.
@@ -675,6 +675,18 @@ who moved, links that closed and full queues, not from single packets, which the
 2. **Today at 50, 100 and 200.** This shows whether today's way has a problem there at all, and which.
 3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
+
+**This is research, so adjustments are looked for all the time**, in today's ALM as much as in the new ways. Each run and each reading of the code may show one. It is noted here with its evidence, and tried on a
+trial branch when it looks worthwhile. An adjusted way is a new candidate with a name of its own and runs again on the same seeds; figures of the version before it are kept. A change of today's path still needs
+its evidence first, and the maintainer's word before it ships.
+
+| Adjustment seen                                         | Where                                | Evidence so far                                                                               |
+| ------------------------------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Hand over to the server for the missing recipients only | Today, and every way with the server | The server's copies a message rose from 0.28 at 7 pages to 2.37 at 30                         |
+| Hand over with no resend at all                         | Today                                | Slowest 2.6 s against 4.5 s at 7 pages, 1.6 times the server traffic; not run on larger rooms |
+| Let a resend pass a relay that has finished             | Today                                | All 126 slow pairs at 7 pages had their resends stop at pages that had the message            |
+| A wait before a resend that follows the round trip      | All                                  | 2 s in place of 4 s, and 8 s in place of 15 s, each did harm on a bad network                 |
+| Try a refused resend again soon                         | The two ends                         | 7 of 21 missed pairs had a resend that never left the sender                                  |
 
 **Marks, to be agreed before step 2.** A way beats today only when all of this holds:
 

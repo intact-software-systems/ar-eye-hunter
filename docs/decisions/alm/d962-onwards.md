@@ -16343,8 +16343,9 @@ Card G, a dead tab's message, asked on its own after the six:
   better than the one we already ship."
 - Added the same day: "Algorithmic complexity matter also when it is tight, simple algorithms are easier to reason about and maintain." So the simpler way wins
   when the measured difference is within chance.
-- What follows: the recommendation is withdrawn. A search over several ways, with today's as the baseline, is proposed in
-  `plans/active/alm-edge-reliable-rtc.md`; its start is not approved yet.
+- Added the same day: "Also, we should be on the lookout for adjustments in both existing ALM algorithms and the new designs we are testing. Always. We are researching. We can start step 1."
+- What follows: the recommendation is withdrawn. A search over several ways, with today's as the baseline, is in
+  `plans/active/alm-edge-reliable-rtc.md`. Its step 1, a test bench for large rooms, is approved; nothing is approved to ship.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-26, in the session that ran the trial.
 
