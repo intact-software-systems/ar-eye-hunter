@@ -18268,6 +18268,9 @@ Card G, a dead tab's message, asked on its own after the six:
   that confirms a message and closes before its application has it, while somebody else was missing and the server took over.
 - Options: "Accept it as a limit"; "Don't accept it".
 - Decision: "Accept it as a limit". `docs/rallar-alm-limits.md` states it.
+- Found after that answer and not ruled: if that page is loaded again and is back in the room before the hand-over, the copy for
+  everybody reached it anew, and the narrowed copy does not. The message is then lost to that player, which it was not before.
+  A test with the real runtimes and simulated sockets showed both ends; it was not run in a browser.
 - What it does not do: delivery gets no faster, 99.9 % of the pairs within 3 s is not reached, and the confirmations that
   load a page in large rooms stay as they are.
 - Measured by the trial on `claude/edge-rtc-early-handover` with `main` of 2026-12-27: server copies a message fell from 0.27
