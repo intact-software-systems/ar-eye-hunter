@@ -14,8 +14,12 @@
 - Why no lane is cancelled when the Governance Gate fails, as the working session decided it: of the last 300 runs, 37 were
   ready runs that reached the gate, and it failed in none of them; it failed in 8 draft runs, where no lane runs. A job that
   cancels the run would need write access to Actions for a case that did not occur.
-- Measured on 34 of those ready runs, as medians counted from the start of the Governance Gate: it ends after 4.1 minutes, the
-  first lane starts after 7.6 minutes, the wait for a runner included, and the last lane ends after 32.4 minutes.
+- Measured on the 23 of those runs whose lanes all passed, as medians counted from the start of the Governance Gate. In the 7
+  runs where runners were free, it ends after 3.7 minutes, the first lane starts after 4.4 and the result is there after 25.0.
+  The lanes still wait about 0.4 minutes for the selection, so about four minutes are saved. In the 16 runs where lanes queued
+  for a runner, the result came after 42.7 minutes, and what is saved there is not measured.
+- What it costs beside machine time: when the Governance Gate fails on a ready pull request, the required result turns red only
+  after the lanes have ended, about 20 minutes later than before. The failed Governance Gate itself shows at once.
 - Reason, as the question or the chosen option gives it: a build takes about five minutes less.
 - Code and tests: `.github/workflows/branch-release-gate.yml`,
   `packages/tests/repo/validation-evidence/branch-handoff-workflow.test.ts`
