@@ -609,8 +609,16 @@ An independent review of the code on 2026-12-27 found faults that the browser se
 - **So by the rule no repair is proposed.** What stands: the cause (one lane for all neighbours, about 1,200 tries a second for one full channel), the size of the harm (healthy `live` 53 % in time over `rtc`, 87 % with P+R), and four forms as patches with their figures. The waiting form behaves best after the drain, the ceiling is the smallest change.
 - **Reopened for another case, 2026-12-27.** The coordinating session decided, before it knew round 2, that a miss there does not end the work. Its other trial measured players whose direct links return after a silence, on `main`, checked by a reviewer of its own: after 5 s of silence the room was bad for the whole
   60 s watched in 5 of 5 runs, over `rtc` alone after 60 s of silence for 75 to more than 120 s in 5 of 5. That weighs more than a weak player's full link. The final form is judged there against `main`, by a new rule written before its first run.
-- **The final form is the ceiling, not the waiting form.** The nine tests that fail with the waiting form rely on every refused try being stated and its row getting a new due time. The waiting form states nothing while it holds a copy, so existing tests and what they fix would have to change. The ceiling keeps both and adds one constant.
-  Its patch now has three new tests, each seen to fail without it, and corrected texts. It is still not proposed.
+- **The waiting form is out, for a fault of its own.** While it holds a value its row stays claimed, and a newer value of the same ordered stream is not admitted until the hold ends. In a test with five values of one ordered stream, each to replace the one before, 20 ms apart into a full channel:
+
+  | Channel free after | Today and ceiling      | Waiting form                                                         |
+  | ------------------ | ---------------------- | -------------------------------------------------------------------- |
+  | 0.1 s              | only the newest, 10 ms | all six go out one after the other, the newest 2.2 s after the drain |
+  | 0.8 s              | only the newest, 10 ms | the last two go out                                                  |
+  | 4.1 s              | only the newest, 10 ms | nothing within 6 s after the drain                                   |
+
+  An old value never left after a newer one, and without an ordering key only the newest left. So six of the nine failing tests show a real fault. The other three check an inner step: that a refused try is stated and tried again after 50 ms. A cure would have to change how the queue admits over a claimed row, which is not small.
+- **The final form is the ceiling.** It keeps the claim, the statement of each refused try and the replacing as they are. Its patch now has three new tests, each seen to fail without it, and corrected texts. It is still not proposed.
 
 ### A room of 3, judged
 
