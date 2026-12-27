@@ -156,8 +156,8 @@ Stopping heartbeat-driven snapshots and events, and sending room deltas that car
 are not in this table. They remove most of the remaining host figure.
 
 The idle rows count HTTP too (RW21). With PR 1401 an idle member receives 0.35 KiB/s before compression and 0.03 on the wire
-over the WebSocket (Derived); HTTP adds about 5.5 KiB/s. The 1 s row, at most 2 KiB/s on the wire, is met once PR 1438 is live
-(1.84 to 1.92, Measured).
+over the WebSocket (Derived); HTTP adds about 5.5 KiB/s. The 1 s row, at most 2 KiB/s on the wire, is met with PR 1438, live on the hosted
+API since 2026-12-27 (1.84 to 1.92, Measured on a local server; the hosted server was not measured).
 
 Two rows need care before a budget rests on them:
 
@@ -380,17 +380,17 @@ channel, the byte counters and these rules as guidance in `docs/`.
 
 ## Budgets
 
-The envelope and payload rows are confirmed (RW9). The traffic rows are provisional: slice 1 fixes the
-workloads and the maintainer confirms the numbers before any of them gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
+The envelope and payload rows are confirmed (RW9). RW21 to RW23 set the 1 s idle row and the Grumpy Town row on the
+wire. The other traffic rows are provisional: the maintainer confirms the numbers before any of them gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
 
-| Budget                                                   | Now (Measured) | Proposed before compression | Proposed on the wire |
-| -------------------------------------------------------- | -------------- | --------------------------- | -------------------- |
-| Platform traffic to an idle member, 1 s presence renewal | ~10 KiB/s      | to be set again (RW21)      | ≤ 2 KiB/s with HTTP  |
-| Platform traffic to an idle member, default 20 s renewal | Not measured   | set after slice 1           | set after slice 1    |
-| Envelope around a small room message                     | ~1,010 B       | ≤ 300 B                     | reported, no budget  |
-| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N  | ≤ N + envelope              | reported, no budget  |
-| Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s      | set after slice 1           | ≤ 4 KiB/s            |
-| Platform traffic per member as a room grows from 2 to 8  | Not measured   | grows linearly              | grows linearly       |
+| Budget                                                   | Now (Measured) | Proposed before compression | Proposed on the wire           |
+| -------------------------------------------------------- | -------------- | --------------------------- | ------------------------------ |
+| Platform traffic to an idle member, 1 s presence renewal | ~10 KiB/s      | ≤ 6 KiB/s with HTTP (RW23)  | ≤ 2 KiB/s with HTTP            |
+| Platform traffic to an idle member, default 20 s renewal | Not measured   | set after slice 1           | set after slice 1              |
+| Envelope around a small room message                     | ~1,010 B       | ≤ 300 B                     | reported, no budget            |
+| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N  | ≤ N + envelope              | reported, no budget            |
+| Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s      | set after slice 1           | ≤ 850 B per match frame (RW22) |
+| Platform traffic per member as a room grows from 2 to 8  | Not measured   | grows linearly              | grows linearly                 |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget
 before compression is what the platform alone reaches (ruled 2026-12-23): slice 1's "platform levels
@@ -424,8 +424,8 @@ gone.
 Ordered by measured value, not yet sliced. Each becomes concrete when the meter and the previous
 slice's evidence select it.
 
-- **Compressed heartbeat answers: built in https://github.com/intact-software-systems/ar-eye-hunter/pull/1438, full CI green, waits for the
-  maintainer** ("hold mergin to main", 2026-12-26). A room heartbeat is answered with the whole room, uncompressed: 5.3 KB
+- **Compressed heartbeat answers: done in https://github.com/intact-software-systems/ar-eye-hunter/pull/1438, merged and live
+  on the hosted API 2026-12-27.** A room heartbeat is answered with the whole room, uncompressed: 5.3 KB
   for 2 members, 14.9 KB for 8, 27.7 KB for 16. At a 1 s renewal a member receives, all traffic and headers counted, 5.4,
   14.1 and 25.0 KiB/s.
   - Result (Measured, Caddy 2.11.9, in-memory API, room of two): 5.39 to 5.41 KiB/s before, 1.84 to 1.92 after. Rooms of
@@ -440,7 +440,7 @@ slice's evidence select it.
     because `caddy validate` accepts rules that compress too much or nothing.
   - Grumpy Town (1 s) and Dropworks (2.5 s) gain. AR Eye renews at the default 20 s. Relic uses the games host, which has no
     such rule; a short renewal there would need one.
-  - It lowers the wire bytes only: before compression a member still receives 5.4 KiB/s, and that budget is still to be set (RW21).
+  - It lowers the wire bytes only: before compression a member still receives 5.4 KiB/s, within the 6 KiB/s of RW23.
   - Accepted (RW20): what the size of these compressed answers can reveal, the join code's hash included.
 - **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
   differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived), against 1.9 with
@@ -505,17 +505,15 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW21 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW24 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
 ## Decisions still open
 
-1. The traffic budget numbers (RW9). The meter's evidence suggests stating the Grumpy Town rows per match frame the guest
-   received instead of per second. Not yet put to the maintainer.
+1. The traffic budgets that remain: the default 20 s renewal, growth from 2 to 8 members, and a Grumpy Town guest before
+   compression (RW5). RW21 to RW23 set the others. No run fails on a budget yet.
 2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
    CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
    (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the
    gate, without a limit (cost Not measured). Not yet put to the maintainer.
-3. The idle budget before compression at a 1 s renewal, now that HTTP counts (RW21). The first proposal, 1 KiB/s, was made without
-   HTTP; a member receives 5.4 KiB/s today. Not yet put to the maintainer.

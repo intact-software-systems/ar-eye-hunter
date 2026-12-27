@@ -26,6 +26,9 @@ meter and the two budgets.
 | [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines | In force |
 | [RW20](#rw20) | Compressed heartbeat answers may hold the join code's hash               | In force |
 | [RW21](#rw21) | The idle budget is 2 KiB/s on the wire and counts HTTP                   | In force |
+| [RW22](#rw22) | A Town guest receives at most 850 B per match frame on the wire          | In force |
+| [RW23](#rw23) | Idle at a 1 s renewal: at most 6 KiB/s before compression                | In force |
+| [RW24](#rw24) | Custom join codes and claimed room presence are limited                  | In force |
 
 ### RW1
 
@@ -340,7 +343,7 @@ meter and the two budgets.
   each second, a member receives about 1.9 KiB/s instead of 5.4. The attack was not tried.
 - Limit: the rule is a closed list. An answer that carries an access token or another credential is not added to it.
 - Code and tests: `scripts/hosted-rallar/controller/rallar-controller-role.sh`,
-  `packages/tests/hetzner/hosted-api-compression.test.ts`; pull request 1438, not merged when this was recorded
+  `packages/tests/hetzner/hosted-api-compression.test.ts`; pull request 1438, merged 2026-12-27
 - Source: the maintainer's answer in the session that ran the compression trial
 
 ### RW21
@@ -354,6 +357,50 @@ meter and the two budgets.
   and HTTP together, headers included. It replaces the proposed 0.3 KiB/s for that row.
 - Reason: 0.3 KiB/s cannot be met once HTTP counts, because one request a second costs about 0.45 KiB/s received with an empty
   answer (Derived). With compressed heartbeat answers the member receives 1.84 to 1.92 KiB/s (Measured, pull request 1438).
-- Not decided: the budget before compression for this row, and the numbers for the default 20 s renewal.
+- Not decided: the numbers for the default 20 s renewal. RW23 sets the budget before compression for this row.
 - Code and tests: `plans/active/rallar-wire.md`; no run fails on it yet (RW9)
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW22
+
+- Date: 2026-12-27
+- Status: In force
+- Question: "Do you accept the two budgets: 850 bytes per Town match frame, and 6 KiB/s idle before compression?" This entry is
+  the first of the two; RW23 is the second.
+- Options: accept both; discuss them first. The session recommended accepting both.
+- Decision: "Accept both budgets". Everything a moving Grumpy Town guest receives over the WebSocket, divided by the match
+  frames it received, is at most 850 B on the wire. It replaces the proposed 4 KiB/s for that row.
+- Reason, as the recommendation gives it: the rate per second differs too much between runs to test against, because the game
+  sends 7 to 10 match frames a second. Per match frame the wire meter measured 761 to 777 B. The budget sits just above that,
+  so it catches a regression and does not ask for a new saving.
+- Not decided: this row's budget before compression (RW5).
+- Code and tests: `plans/active/rallar-wire.md`; no run fails on it yet
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW23
+
+- Date: 2026-12-27
+- Status: In force
+- Question and options: as in RW22, whose question names both budgets.
+- Decision: "Accept both budgets". An idle member of a two-member room that renews each second receives at most 6 KiB/s before
+  compression, WebSocket and HTTP together, headers included. RW21 sets the same row on the wire.
+- Reason, as the recommendation gives it: a member receives about 5.4 KiB/s today (Measured, pull request 1438). The budget
+  sits just above that, so it catches a regression and does not ask for a new saving.
+- Code and tests: `plans/active/rallar-wire.md`; no run fails on it yet
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW24
+
+- Date: 2026-12-26
+- Status: In force
+- Questions: "Longer custom join codes: should they have a higher minimum length?" and "A limit on how long a connection can
+  claim to be present: should there be a maximum?"
+- Options: set each limit, or leave the value to the client. The session recommended both limits.
+- Decision: "yes" to both. Setting a custom join code needs at least 12 letters or digits, and a connect or heartbeat keeps a
+  room presence for at most 24 hours after the server's time. The two values, and shortening a longer presence instead of
+  refusing it, are the session's choice.
+- Limits: a shorter code set earlier admits until it expires or is replaced. A client session's lifetime is not covered.
+- These are input limits, not a traffic rule; the questions came up in this plan's work.
+- Code and tests: `packages/shared-server/rallar-system/group-state/policy/group-join-code.ts`,
+  `packages/shared-server/rallar-system/group-state/presence/presence-lease.ts`; pull request 1463, merged 2026-12-27
 - Source: the maintainer's answer in the session that ran the compression trial
