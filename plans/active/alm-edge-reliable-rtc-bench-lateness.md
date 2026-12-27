@@ -254,6 +254,10 @@ No run has used a round from 8000 on. The bad networks are not judged again.
 
 **Foretold:** near 0.6 % at 7 pages, which holds. At 15 pages near 0.7 %, with a range that may well reach over 0.80, so a failure there would be no surprise. Server copies at 15 and 30 pages reached over last time, and probably will again.
 
+**A fault found by review while the runs were under way, before any of their figures was looked at.** On the good network, packets that are due at the same instant can swap: the bench hands them out from one shared queue, and a page that answers one of them sets off the next before the first is passed on. So messages sent together on one ordered channel may arrive as 1, 3, 2. This follows from reading the code and is not yet shown by a run. The other networks do not use that queue.
+The judged version stays as it is, and its verdict stands for that version. Afterwards the fault is shown by a failing test and repaired, and the tuning rounds 4000 to 4019 are run on both versions. **That comparison is reported beside the verdict and cannot change it**: not turn a failure into trust. If it moves a judged figure out of its mark, the figure is not trusted.
+The same review noted that the round trips also lengthen the opening of a link, by about 17 ms on average on top of the 255 ms set earlier.
+
 # Other ways to judge lateness above 30 pages
 
 **Today's late share can be calculated.** From the rule above, the pairs that joins make late are
