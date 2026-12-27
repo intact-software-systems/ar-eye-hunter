@@ -1,5 +1,6 @@
 import { toAuthSessionKey } from '@shared-web/browser/auth/to-auth-session-key.ts';
 import type {
+    RallarDirectorIntentLifetime,
     RallarDirectorOutputOptions,
     RallarDirectorRelayClaim,
     RallarDirectorRelayConfig,
@@ -116,7 +117,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
 
     public readonly sendIntent = async (
         intent: TIntent,
-        claim?: RallarDirectorRelayClaim
+        lifetime?: RallarDirectorIntentLifetime | RallarDirectorRelayClaim
     ): Promise<RallarDirectorRelaySendResult> => {
         const guarded = this.guardSend();
         return guarded ?? await this.input.transport.sendCommand({
@@ -124,7 +125,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             topicId: this.topicId,
             typeId: this.input.config.intentTypeId,
             payload: intent,
-            claim
+            lifetime
         });
     };
 
@@ -194,7 +195,7 @@ export class BrowserDirectorRelaySession<TIntent, TOutput, TSnapshot>
             topicId: this.topicId,
             typeId: this.syncRequestTypeId,
             payload: payload ?? {},
-            claim: undefined
+            lifetime: undefined
         });
     };
 
