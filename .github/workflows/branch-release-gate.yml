@@ -50,7 +50,7 @@ jobs:
       - name: Check workspace and test types
         run: npm run typecheck
 
-  # Nothing below waits for the Governance Gate, so that every lane starts at once. The result needs its success (TOOL8).
+  # No lane waits for the Governance Gate, so that all start at once. The result needs its success (TOOL8).
   validation-evidence:
     name: Select validation evidence
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
