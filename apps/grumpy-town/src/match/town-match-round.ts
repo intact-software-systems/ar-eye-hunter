@@ -8,8 +8,8 @@ import type { TownMatchFrame } from './match-protocol.ts';
 import type { TownMatchSeatObservation } from './match-seats.ts';
 import {
     canOutliveConnection,
-    isChoiceSettled,
     isChoiceStillPossible,
+    settleTownChoices,
     type PendingTownChoice
 } from './pending-choice.ts';
 import { TownMatchLivePoses } from './realtime/town-match-live-poses.ts';
@@ -46,6 +46,7 @@ export class TownMatchRound {
     private readonly room: Pick<TownMatchRoom, 'getView'>;
     private readonly signal: AbortSignal;
     intent: PendingTownChoice | undefined;
+    private shownReady: PendingTownChoice | undefined;
     lastProposal: TownMatchFrame | undefined;
     committedProposal: TownMatchFrame | undefined;
 
@@ -245,8 +246,12 @@ export class TownMatchRound {
             this.committedProposal = this.lastProposal;
             this.lastProposal = undefined;
         }
-        if (this.intent && isChoiceSettled(this.intent.frame.action, committed.state, localId)) {
-            this.intent = undefined;
-        }
+        const { intent, shownReady } = settleTownChoices(
+            { intent: this.intent, shownReady: this.shownReady },
+            committed,
+            localId
+        );
+        this.intent = intent;
+        this.shownReady = shownReady;
     }
 }

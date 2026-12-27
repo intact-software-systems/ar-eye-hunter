@@ -1,3 +1,4 @@
+import type { TownCheckpoint } from './agreement/match-checkpoints.ts';
 import type { TownMatchAction, TownMatchFrame } from './match-protocol.ts';
 import type { TownMatchState } from './town-match.ts';
 
@@ -36,8 +37,39 @@ export function isChoiceStillPossible(choice: PendingTownChoice, setting: Pendin
     }
 }
 
+/** What a player chose and no confirmed state shows, and the last ready choice that one did show. */
+export interface TownChoices {
+    readonly intent: PendingTownChoice | undefined;
+    readonly shownReady: PendingTownChoice | undefined;
+}
+
+/**
+ * The choices after a confirmed state. A host that loses sight of a player for a moment takes them out of the lobby, and
+ * back in as not ready; the page of a player who was ready then sends that choice again.
+ */
+export function settleTownChoices(
+    { intent, shownReady }: TownChoices,
+    committed: TownCheckpoint,
+    localId: string | undefined
+): TownChoices {
+    if (intent) {
+        const settled = isChoiceSettled(intent.frame.action, committed.state, localId);
+        return {
+            intent: settled ? undefined : intent,
+            shownReady: settled && intent.frame.action.kind === 'ready' ? intent : shownReady
+        };
+    }
+    return { intent: shownReady && isReadyForgotten(shownReady, committed) ? shownReady : undefined, shownReady };
+}
+
+function isReadyForgotten({ frame, sessionId }: PendingTownChoice, { epoch, state }: TownCheckpoint): boolean {
+    return frame.action.kind === 'ready' && frame.action.ready && state.phase === 'lobby' &&
+        state.matchId === frame.matchId && epoch === frame.epoch &&
+        state.members.some((member) => member.sessionId === sessionId && !member.ready);
+}
+
 /** Whether the confirmed state already shows what the player chose, or no longer has room for it. */
-export function isChoiceSettled(action: TownMatchAction, state: TownMatchState, localId: string | undefined): boolean {
+function isChoiceSettled(action: TownMatchAction, state: TownMatchState, localId: string | undefined): boolean {
     switch (action.kind) {
         case 'ready':
             return state.members.find((member) => member.id === localId)?.ready === action.ready;
