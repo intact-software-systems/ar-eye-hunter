@@ -58,5 +58,5 @@ on the changed files, and on the merge base's versions of the unformatted ones w
 `dprint.json`. dprint downloads the plugins those two files pin when its cache lacks them, so this phase can reach
 the network. dprint failing to run fails the phase. `npm run check:changed-format -- --fix` formats exactly the
 files that fail; the gate never runs it.
-The branch workflow requires that reusable job before its existing broad Release Gate, which
+The branch workflow runs that reusable job beside its broad Release Gate and requires both in its result. The Release Gate
 remains the sole owner of broad build and test validation.
