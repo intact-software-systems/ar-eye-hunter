@@ -697,7 +697,7 @@ Held for one link of a relay with 5 neighbours (7 players: the most neighbours t
 
 For 7 players the browsers showed 160 to 223 at 5 s after the return, so the count fits there.
 
-- **What each form carries, in copies held by one page:** `main` about 65 (each asks 20 times a second, the lane is full at about 1,300 tries); the ceiling 500 shown, 1,000 fails, between them not known. Way 1 changes nothing in the first 8 s, so alone about 65, and with the ceiling 500 to 1,000.
+- **What each form carries, in copies held by one page:** `main` about 65 (each asks 20 times a second, the lane is full at about 1,300 refused tries; a real send costs more); the ceiling 500 shown, 1,000 fails, between them not known. Way 1 changes nothing in the first 8 s, so alone about 65, and with the ceiling 500 to 1,000.
 - **So the ceiling stops helping, with 3 publishers:** 7 players fine; 15 at the edge, some layouts are over it; from 30 on the busiest relay is over it, a middle one is not up to 50 and at the edge from there on. With publishers that grow with the room it is over from 15 on.
 - **Way 1 counts when a jam lasts.** At most, all repeats answered, busiest relay: 7 players 700 held and not 2,600; 15 players 1,700 and not 6,500. From 15 on both are too many.
 - **With publishers that grow with the room the confirmations are too many also without any silence, shown in the next section.**
@@ -705,28 +705,53 @@ For 7 players the browsers showed 160 to 223 at 5 s after the return, so the cou
 - **So the ceiling, with or without way 1, can be proposed for small rooms at most:** shown at 7 players, likely to about 10, uncertain at 15. Rooms from 30 on need fewer confirmations, not better waiting.
 - Not counted: more than one silent link, the messages themselves beside the confirmations, round-trip times in the layout, relays that are slow, other traffic than this.
 
-### A healthy room of 50: the busiest page falls behind
+### Healthy larger rooms: a page that passes on receipts falls behind
 
-Asked for by the coordinating session: "The maintainer should hear only what is shown." On 2026-12-27, on `main` at 1ee562edc. Every frame that reaches one page in the counted rooms is recorded and played into that one page in real time, for 30 s, its messages signed anew: the real page code, receiving, admitting, passing on, signing. All channels are open and empty, nothing is silent, nothing is lost. Each publisher sends 3 messages a second that ask for a receipt. No browser. Two rows were run twice; both runs are shown.
+Asked for by the coordinating session: "The maintainer should hear only what is shown." On 2026-12-27, on `main` at 1ee562edc. Every frame that reaches one page in the counted rooms is recorded and played into that one page in real time for 30 s: the real page code, receiving, admitting, passing on, signing. All channels are open and empty, nothing is silent or lost. Each publisher sends 3 messages a second that ask the whole room for a receipt.
 
-| Room and page   | Publishers | Confirmations to send a second | Sent within 8 s after the end | Typical time until all for a message are sent | Main thread, of a core | Result       |
-| --------------- | ---------- | ------------------------------ | ----------------------------- | --------------------------------------------- | ---------------------- | ------------ |
-| 7, busiest      | 3          | 60                             | 100 %                         | 0.05 s                                        | 30 %                   | Keeps up     |
-| 30, busiest     | 3          | 141                            | 99.5 %                        | 0.08 s                                        | 60 %                   | Keeps up     |
-| 30, busiest     | 5          | 285                            | 99.8 %                        | 0.15 s                                        | 107 %                  | At its limit |
-| 30, busiest     | 7          | 429                            | 99 %                          | 7 s                                           | 114 %                  | Falls behind |
-| 30, busiest     | 13         | 702                            | 61 %                          | 25 s                                          | 106 %                  | Falls behind |
-| 50, middle      | 8          | 183                            | 99.6 %                        | 0.04 s                                        | 77 %                   | Keeps up     |
-| 50, middle      | 12         | 267                            | 99.7 %                        | 0.07 s                                        | 108 %                  | At its limit |
-| 50, middle      | 21         | 483                            | 85 and 96 %                   | 22 and 17 s                                   | 105 and 114 %          | Falls behind |
-| 50, busiest     | 3          | 198                            | 99.9 %                        | 0.11 s                                        | 82 %                   | Keeps up     |
-| 50, busiest     | 8          | 642                            | 74 %                          | 23 s                                          | 111 %                  | Falls behind |
-| **50, busiest** | **21**     | **1,329**                      | **9.5 and 8.3 %**             | **not reached for most**                      | 112 and 115 %          | **Breaks**   |
+**An independent reviewer repeated it in headless Chromium,** built as for a page and with a page's own stores. These are the figures to use, one 2.3 GHz server core, nothing else running:
 
-- **So the healthy room of 50 with 21 publishers does not work on this machine,** neither at its busiest page nor at a middle one. It is not near its limit, it is far over it.
-- **A page is full at about 300 confirmations a second,** together with the messages that cause them. The 1,300 that this report took from the cost of a refused try was too high for real sends.
-- **Read with the counted rooms:** with 3 publishers the busiest page has about 170 a second at 30 players, 270 at 50, 520 at 100 and 860 at 200. So from about 50 to 100 players 3 publishers are enough to overload it (inferred, not played).
-- **Limits of this test:** Node and not a browser; one machine; stores in memory; the fixture records its diagnostics, which costs something; no game, no `live`, no drawing beside it. The test's own load is 2 % of a core.
+| Room and page | Publishers | Confirmations to send a second | Sent a second | Typical time until all for a message are sent | Main thread | Result                        |
+| ------------- | ---------- | ------------------------------ | ------------- | --------------------------------------------- | ----------- | ----------------------------- |
+| 50, busiest   | 3          | 198                            | 197           | 0.09 s                                        | 60 %        | Keeps up                      |
+| 50, middle    | 12         | 267                            | 267           | 0.05 s                                        | 84 %        | Keeps up                      |
+| 30, busiest   | 5          | 285                            | 284           | 0.07 s                                        | 84 %        | Keeps up                      |
+| 30, busiest   | 7          | 429                            | 344 to 352    | 3 to 3.5 s                                    | 100 %       | Falls behind                  |
+| 50, middle    | 21         | 483                            | 322           | 7.5 s                                         | 100 %       | Falls behind                  |
+| 50, busiest   | 8          | 642                            | 311           | 15 s                                          | 100 %       | Falls behind                  |
+| 30, busiest   | 13         | 702                            | 336           | 14 s                                          | 100 %       | Falls behind                  |
+| 50, busiest   | 21         | 1,329                          | 259           | 39 % sent in time at all                      | 100 %       | Falls behind, most never sent |
+
+- **What may be said:** "In a replay in headless Chromium on one 2.3 GHz server core, with nothing else running, a page relaying receipted messages kept up at about 280 confirmations a second and was seconds behind at about 430. In the one 50-player layout tested, with 21 players each sending 3 receipted messages a second, both pages tested fell behind."
+- **The cost follows the frames, not the confirmations as such:** 1.2 to 1.4 ms of the main thread for each frame in or out, 700 to 800 a second. Nearly all frames here belong to receipted messages; nothing follows from this for `live`.
+- **The first version of this section had figures from Node,** with longer delays (7 s for the case with 7 publishers) and a processor share that counted other threads too. The order of the cases is the same.
+- **Too harsh and too kind:** a child's confirmations arrive in one burst; 5 ms apart the page sends 15 % more. On the other side the publishers are evenly spaced, nobody repeats, and no game runs beside it.
+- **Not shown:** other layouts, slower devices, phones, real data channels, rooms of 100 and 200.
+
+**Where the time goes,** by profile, own figures in Node and the reviewer's in Chromium:
+
+| Share of the busy time                                                       | Node        | Chromium    |
+| ---------------------------------------------------------------------------- | ----------- | ----------- |
+| Checking the shape and size of messages, about 14 full checks for each frame | 50 and 55 % | 51 and 46 % |
+| Of these: rows read back from the page's own memory                          | 27 and 31 % | 28 and 23 % |
+| Of these: values the page has just built or is about to write                | 18 and 19 % | 18 and 19 % |
+| Times, through the Temporal polyfill                                         | 9 and 8 %   | not split   |
+| Finding and claiming work                                                    | 8 and 7 %   | not split   |
+| Signatures                                                                   | 3 and 2 %   | not split   |
+| Diagnostics, and the test itself                                             | under 1 %   | not split   |
+
+- **The repeats are by design, not by accident:** the store hands out no row unchecked, whatever the store (`al-admission-decoder.ts`), and one decoder serves memory, IndexedDB and PostgreSQL. No ruling was found that rows in memory need it, and none against it. **So whether memory needs it is an open question for the maintainer, not a fault.** Part of the share is reading the stored text, which is needed.
+- **What it could give:** with only the repeated count of a message's size left out, one part of these checks, the case with 7 publishers went from 3 to 3.5 s behind to 0.4 s, 418 a second and not 350 (Chromium, throwaway copy). Nothing of this is built.
+
+**Who meets it today,** read in the code, not played. Of our games only AR Eye asks for receipts over `rtc` in a room.
+
+- Its shots and hits go to the director alone, so one confirmation of a recipient each, not one of each player. A player fires at most 8 to 10 a second. In a room of 16 no page should come near the limit, also with everyone firing (estimate from the layout).
+- For the whole room it asks twice a match, at its start and end. Its poses, combat ticks and snapshots ask for none.
+- Arenas made in its lobby have no limit of 16 players; the server's default is 256.
+- Relic, Dropworks and Grumpy Town ask for none over `rtc`.
+- **An app on the platform meets it sooner:** `room.message('name')` opens a `notification` channel, and a plain send on it asks every player of the room for a receipt.
+
+**A possible fault beside it, found by the reviewer in Node only:** when copies of one message reach a page from two relays while its admission is retained, the page can throw `ALAdmissionCorruptionError`. The two copies are compared with the list of the pages they passed (`diagnostics.visitedPeerIds`), which differs by path (`al-inbound-message-admission.ts`, `retainPending`). It can only happen in a mesh, from 16 players on. Not seen in Chromium. It needs a test of its own before anyone changes it.
 
 ### A room of 3, judged
 
