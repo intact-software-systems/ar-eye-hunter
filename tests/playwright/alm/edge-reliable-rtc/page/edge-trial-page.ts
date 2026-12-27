@@ -16,6 +16,7 @@ import {
     type EdgeTrialResendRecord,
     type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
+import { installConnectionCut } from './connection-cut.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
@@ -31,6 +32,7 @@ type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord)
 
 const peerConnections = observePeerConnections();
 const cost = observePageCost();
+const connection = installConnectionCut();
 const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
@@ -103,6 +105,7 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
         case 'early-fallback':
         case 'deadline-fallback':
         case 'today-missing':
+        case 'today-missing-everywhere':
         case 'early-missing':
             return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
         default:
@@ -234,6 +237,12 @@ const page: EdgeTrialPage = {
         return sessionId;
     },
     readSessionId: () => sessionId,
+    cutConnection: async () => {
+        const ports = await peerConnections.readLocalPorts();
+        connection.cut();
+        return ports;
+    },
+    restoreConnection: () => connection.restore(),
     readNeighbourIds: () => rallar.rtc.activePeerIds(),
     readActiveSessionCount: () => rallar.rooms.current()?.activeSessions.length ?? 0,
     startSending: ({ delayMs, intervalMs, payloadBytes }) => {

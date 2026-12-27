@@ -90,6 +90,8 @@ export function createTrialRun(
             chromiumPath: undefined,
             writesServerTiming: false,
             keepsInOutbox: false,
+            dropEveryMs: 0,
+            dropForMs: [],
             slowStretch: undefined
         },
         startedAtMs: TRIAL_STARTED_AT_MS,
@@ -100,6 +102,7 @@ export function createTrialRun(
         hostBusyShare: 0.5,
         server: undefined,
         slowPage: undefined,
+        drops: [],
         ...observed
     };
 }

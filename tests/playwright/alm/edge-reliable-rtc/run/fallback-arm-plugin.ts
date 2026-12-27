@@ -7,8 +7,11 @@ import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 export interface FallbackArm {
     /** How often the RTC leg resends before the server gets the message; the message's own number is three. */
     readonly resends: number;
-    /** Whom the server's copy names: every recipient, or those that had not confirmed to the sender. */
-    readonly handsOverTo: 'whole-room' | 'missing-recipients';
+    /**
+     * Whom the server's copy names: every recipient, or those that had not confirmed to the sender, the latter as the
+     * product does or also on a topic that the server stores.
+     */
+    readonly handsOverTo: 'whole-room' | 'missing-recipients' | 'missing-recipients-everywhere';
 }
 
 const PLANNER_PATH = /to-al-outbound-fallback-carrier-planner\.ts$/;
@@ -16,6 +19,9 @@ const RESENDS = /(const FALLBACK_LEG_MAX_RECEIPT_RESENDS = )\d+;/;
 const AUDIENCE_PATH = /al-frozen-multicast-audience\.ts$/;
 const MISSING_RECIPIENTS =
     'const recipientPeerIds = frozen.recipientPeerIds.filter((peerId) => !confirmedPeerIds.includes(peerId));';
+
+const LIVE_ONLY_PATH = /is-rallar-server-ws-live-only-message\.ts$/;
+const LIVE_ONLY = 'return fanouts.length > 0 && fanouts.every((fanout) => fanout === \'live-only\');';
 
 export function resolveFallbackArm(arm: EdgeTrialArm): FallbackArm | undefined {
     switch (arm) {
@@ -27,6 +33,8 @@ export function resolveFallbackArm(arm: EdgeTrialArm): FallbackArm | undefined {
             return { resends: 0, handsOverTo: 'whole-room' };
         case 'today-missing':
             return { resends: 3, handsOverTo: 'missing-recipients' };
+        case 'today-missing-everywhere':
+            return { resends: 3, handsOverTo: 'missing-recipients-everywhere' };
         case 'early-missing':
             return { resends: 1, handsOverTo: 'missing-recipients' };
         default:
@@ -43,6 +51,12 @@ export function createFallbackArmPlugin({ resends, handsOverTo }: FallbackArm): 
                 contents: toPlannerWithResends(await readFile(path, 'utf8'), resends),
                 loader: 'ts'
             }));
+            if (handsOverTo === 'missing-recipients-everywhere') {
+                onLoad({ filter: LIVE_ONLY_PATH }, async ({ path }) => ({
+                    contents: toNoStoredTopics(await readFile(path, 'utf8')),
+                    loader: 'ts'
+                }));
+            }
             if (handsOverTo === 'whole-room') {
                 onLoad({ filter: AUDIENCE_PATH }, async ({ path }) => ({
                     contents: toWholeRoomAudience(await readFile(path, 'utf8')),
@@ -66,4 +80,12 @@ export function toWholeRoomAudience(source: string): string {
         throw new Error('The hand-over does not take the confirmed recipients off where the trial undoes it.');
     }
     return source.replace(MISSING_RECIPIENTS, 'const recipientPeerIds = frozen.recipientPeerIds;');
+}
+
+/** Every topic reads as live only, so none keeps the whole room for being stored. */
+export function toNoStoredTopics(source: string): string {
+    if (!source.includes(LIVE_ONLY)) {
+        throw new Error('The topic rule does not state its answer where the trial undoes it.');
+    }
+    return source.replace(LIVE_ONLY, 'return fanouts.length > 0;');
 }

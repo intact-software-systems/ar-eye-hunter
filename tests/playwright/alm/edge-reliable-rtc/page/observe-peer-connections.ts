@@ -17,6 +17,8 @@ const TRACED_TYPES: readonly string[] = [EDGE_TRIAL_DATA_TYPE_ID, EDGE_TRIAL_CAC
 export interface ObservedPeerConnections {
     /** Starts to sample the round trips to the API at `apiBaseUrl` and to each connected peer. */
     startSampling(apiBaseUrl: string): void;
+    /** The UDP ports of this machine that the page's connections send from. */
+    readLocalPorts(): Promise<readonly number[]>;
     readRecord(): Pick<EdgeTrialPageRecord, 'framesSent' | 'framesArrived' | 'network'>;
 }
 
@@ -81,6 +83,15 @@ export function observePeerConnections(): ObservedPeerConnections {
                     void readPeerRoundTripMs(connection).then((atMs) => peerRoundTripsMs.push(...atMs));
                 }
             }, SAMPLE_EVERY_MS);
+        },
+        readLocalPorts: async () => {
+            const reports = await Promise.all([...connections].map(async (connection) => await connection.getStats()));
+            const candidates = reports.flatMap((report) => [...report.values()]).filter(({ type }) =>
+                type === 'local-candidate'
+            );
+            return [
+                ...new Set(candidates.filter(({ protocol }) => protocol === 'udp').map(({ port }) => Number(port)))
+            ];
         },
         readRecord: () => ({
             framesSent,

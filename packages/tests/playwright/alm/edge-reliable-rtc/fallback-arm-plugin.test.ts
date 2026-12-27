@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 
-import { toPlannerWithResends, toWholeRoomAudience } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/fallback-arm-plugin.ts';
+import { toNoStoredTopics, toPlannerWithResends, toWholeRoomAudience } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/fallback-arm-plugin.ts';
 
 const PLANNER = new URL(
     '../../../../shared/alm/outbound/fallback-carrier/to-al-outbound-fallback-carrier-planner.ts',
@@ -34,4 +34,11 @@ describe('the server copy of an arm that hands over the whole room', () => {
     it('is refused when the hand-over no longer states where it takes them off', () => {
         expect(() => toWholeRoomAudience('export const other = 1;')).toThrow('does not take the confirmed recipients off');
     });
+});
+
+it('reads every topic as live only for the arm that narrows everywhere', async () => {
+    const source = await readFile(new URL('../../../../shared/api/ws-topic-policy/is-rallar-server-ws-live-only-message.ts', import.meta.url), 'utf8');
+
+    expect(toNoStoredTopics(source)).toContain('return fanouts.length > 0;');
+    expect(() => toNoStoredTopics('')).toThrow('does not state its answer');
 });

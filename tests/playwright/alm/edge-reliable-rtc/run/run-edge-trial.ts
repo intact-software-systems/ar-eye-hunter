@@ -20,6 +20,7 @@ import { startEdgeTrialApiServer, type EdgeTrialApiServer } from './edge-trial-a
 import { EdgeTrialNetwork, type EdgeTrialNetworkEvidence } from './edge-trial-network.ts';
 import { createFallbackArmPlugin, resolveFallbackArm } from './fallback-arm-plugin.ts';
 import { resolveMostReliedPage, type EdgeTrialLinks, type EdgeTrialReliedPage } from './resolve-most-relied-page.ts';
+import { UdpPortBlock } from './udp-port-block.ts';
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_PORT = 5_199;
@@ -67,6 +68,10 @@ export interface EdgeTrialRunInput {
     readonly chromiumPath: string | undefined;
     readonly writesServerTiming: boolean;
     readonly keepsInOutbox: boolean;
+    /** 0 cuts no page off. */
+    readonly dropEveryMs: number;
+    /** How long each drop lasts, taken in turn. */
+    readonly dropForMs: readonly number[];
     /** Undefined when every page keeps its speed. */
     readonly slowStretch: EdgeTrialSlowStretch | undefined;
 }
@@ -88,6 +93,13 @@ export interface EdgeTrialServerCpu {
     readonly measuredMs: number;
     /** The processor time used since the server started, about once a second to the end of the drain. */
     readonly samples: readonly { readonly atMs: number; readonly cpuMs: number; }[];
+}
+
+/** A page that lost its WebSocket and its RTC packets, and got both back. */
+export interface EdgeTrialDrop {
+    readonly name: string;
+    readonly fromMs: number;
+    readonly untilMs: number;
 }
 
 export interface EdgeTrialSlowPage extends EdgeTrialReliedPage {
@@ -125,6 +137,7 @@ export interface EdgeTrialRun {
     readonly server: EdgeTrialServerCpu | undefined;
     /** Undefined when no page was slowed. */
     readonly slowPage: EdgeTrialSlowPage | undefined;
+    readonly drops: readonly EdgeTrialDrop[];
 }
 
 interface OpenParticipant {
@@ -234,6 +247,7 @@ class EdgeTrialRoom {
     private readonly random: () => number;
     private readonly ended: EdgeTrialParticipant[] = [];
     private readonly failedJoins: string[] = [];
+    private readonly drops: EdgeTrialDrop[] = [];
     private present: OpenParticipant[] = [];
     private opened = 0;
     private slowPage: EdgeTrialSlowPage | undefined;
@@ -272,8 +286,9 @@ class EdgeTrialRoom {
         }
         await Promise.all(this.present.map((participant) => this.startSending(participant)));
         const slowed = this.slowDown(startedAtMs);
+        const dropped = this.dropUntil(startedAtMs + durationMs);
         await this.churnUntil(startedAtMs + durationMs);
-        await slowed;
+        await Promise.all([slowed, dropped]);
         await Promise.all(this.present.map(({ page }) => evaluateTrialPage(page, 'stopSending')));
         const stoppedAtMs = Date.now();
         const hostAtStop = readHostCpuTimes();
@@ -297,7 +312,8 @@ class EdgeTrialRoom {
             network,
             hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total),
             server: { cpuMs: serverCpuMs, measuredMs: stoppedAtMs - startedAtMs, samples: serverSamples },
-            slowPage: this.slowPage
+            slowPage: this.slowPage,
+            drops: this.drops
         };
     }
 
@@ -353,6 +369,22 @@ class EdgeTrialRoom {
             await delay(nextAtMs - Date.now());
         }
         await delay(endAtMs - Date.now());
+    }
+
+    /** One page at a time, any but the first; the last comes back in time for its messages to end. */
+    private async dropUntil(endAtMs: number): Promise<void> {
+        const { dropEveryMs, dropForMs } = this.input;
+        for (let count = 0; dropEveryMs > 0 && Date.now() + dropEveryMs < endAtMs; count += 1) {
+            const nextAtMs = Date.now() + dropEveryMs;
+            const { name, page } = this.present[1 + Math.floor(this.random() * (this.present.length - 1))]!;
+            const block = await UdpPortBlock.open(await evaluateTrialPage(page, 'cutConnection'));
+            const fromMs = Date.now();
+            await delay(dropForMs[count % dropForMs.length]!);
+            await block.lift();
+            await evaluateTrialPage(page, 'restoreConnection');
+            this.drops.push({ name, fromMs, untilMs: Date.now() });
+            await delay(nextAtMs - Date.now());
+        }
     }
 
     /** Closes a random tab but the first, whose player owns the room. */
