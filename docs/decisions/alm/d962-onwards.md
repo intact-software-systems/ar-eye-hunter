@@ -16359,8 +16359,10 @@ Card G, a dead tab's message, asked on its own after the six:
   Decision: "Build the trial". It is not approved to ship, and the rest of steps 3 and 4 still waits.
 - Answer of the second session, 2026-12-26 (`plans/active/alm-edge-reliable-rtc-bench-lateness.md`): messages come late when they are sent before the sender holds the layout that places a new player, or just after a player left. The bench is corrected and may be used
   for the late share on the good network at 7 and 15 pages, within a factor of 2, and still not for delays on bad networks. Browser runs show leavers who vanish as in a crash.
+- Result of the first session, 2026-12-27 (`plans/active/alm-edge-reliable-rtc-large-room-today.md`): on the bench today's way lost nothing at 50, 100 and 200 pages. Its confirmations load one neighbour of a single sender past Claude's proposed line at 100 and 200. The maintainer has not ruled on that line.
 - Asked the same day: in a room of 200, who sends messages that everyone must confirm? Options: "A few, now and then"; "Everyone, regularly"; "Both must work"; "Don't know yet".
   Decision: "Both must work". As the option said, every way is judged by the heavier case: all pages send such messages, one a second or more in the whole room.
+- Result of the trial for the missing recipients, 2026-12-27: the server sends on 57 to 92 % fewer copies on the good network and 26 % fewer on the poor one, and nothing was lost. It is not ready to ship: on topics kept in the server's outbox it can tell `expired` where today tells `acknowledged`.
 - Asked the same day: may the newest `main` come into the research branch, with nothing going into `main`? Decision: "Yes, after the runs". Today's figures are then measured again in part.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-26, in the session that ran the trial.
