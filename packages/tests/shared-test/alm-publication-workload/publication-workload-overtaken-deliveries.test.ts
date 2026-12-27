@@ -334,10 +334,10 @@ describe('publication workload overtaken deliveries', () => {
         });
     });
 
-    it('explains only the refusing subscriber where a longer way round could have brought the frame and lost it', () => {
+    it('leaves a longer way round out of account below a refusal (D1181), unlike below a dropped frame (D1418)', () => {
         const ring = [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-b', 'pub-d', 'd-e', 'e-c', 'c-b') }];
         expect(overtaken({ layouts: ring, admissions: [toRefusal('a', 900)], arrivedAfterMs: { d: 20, e: 40 }, missing: ['a', 'b', 'c'] }))
-            .toEqual({ a: 'a' });
+            .toEqual({ a: 'a', b: 'a' });
     });
 
     it('explains nothing by a refusal at an agent not above the subscriber', () => {
@@ -527,15 +527,42 @@ describe('publication workload overtaken deliveries', () => {
             expect(dropped({ layouts: forked })).toEqual({ b: 'b' });
         });
 
-        it('explains nothing below a refusal where a page farther up another way dropped the frame and the newer one did not arrive', () => {
-            const ring = [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'b-e', 'e-c', 'pub-d') }];
-            const both = {
-                layouts: ring,
+        it('explains only that page where a longer way round could have brought the frame and lost it', () => {
+            const other = { admissions: TAKEN_IN_AND_DROPPED, arrivedAfterMs: { a: 20, d: 30 }, missing: ['b', 'c', 'e'] };
+            const ring = [{ afterSendMs: -60_000, edges: toEdges('pub-b', 'b-c', 'pub-a', 'a-d', 'd-e', 'e-c') }];
+            expect(dropped({ ...other, layouts: ring })).toEqual({ b: 'b' });
+            // One edge of the way in each layout.
+            const replaced = [
+                { afterSendMs: -60_000, edges: toEdges('pub-b', 'b-c', 'pub-a', 'a-d', 'd-e') },
+                { afterSendMs: -1_000, edges: toEdges('pub-b', 'b-c', 'pub-a', 'a-d', 'e-c') }
+            ];
+            expect(dropped({ ...other, layouts: replaced })).toEqual({ b: 'b' });
+        });
+
+        it('leaves what a refusal explains as it is where a page on another branch dropped the frame', () => {
+            const branches = [{ afterSendMs: -60_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'pub-d', 'd-e') }];
+            expect(dropped({
+                layouts: branches,
                 admissions: [toRefusal('a', 900), ...TAKEN_IN_AND_DROPPED],
-                arrivedAfterMs: { d: 20 },
-                missing: ['a', 'b', 'c', 'e']
-            };
-            expect(dropped({ ...both, newerArrived: { b: ['next frame'], e: ['next frame'] } })).toEqual({ a: 'a', b: 'b' });
+                arrivedAfterMs: { d: 20, e: 40 },
+                missing: ['a', 'b', 'c'],
+                newerArrived: { b: ['next frame'] }
+            })).toEqual({ a: 'a', b: 'b', c: 'a' });
+        });
+
+        it('takes a page that showed the frame for no page that dropped it', () => {
+            // `b` had the frame once it no longer forwarded over the layout with its edge to `c`.
+            const layouts = [
+                { afterSendMs: -60_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'b-c', 'pub-d', 'd-e') },
+                { afterSendMs: -7_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'pub-d', 'd-e') }
+            ];
+            expect(dropped({
+                layouts,
+                admissions: [toRefusal('a', 900), ...TAKEN_IN_AND_DROPPED],
+                arrivedAfterMs: { b: 652, d: 20, e: 40 },
+                missing: ['a', 'c'],
+                newerArrived: { b: ['next frame'] }
+            })).toEqual({ a: 'a', c: 'a' });
         });
 
         it('explains nothing below a refusal beside a page that dropped the frame and whose newer one did not arrive there', () => {

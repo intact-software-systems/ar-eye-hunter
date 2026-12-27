@@ -115,7 +115,7 @@ function resolveDrops(
     return [...Map.groupBy(admissions, ({ agentId }) => agentId)].flatMap(([agentId, rows]) => {
         const [takenIn, ...others] = rows.filter(({ awaitedRoomVersion }) => !awaitedRoomVersion);
         if (
-            takenIn?.outcome !== 'committed' || others.length > 0 ||
+            takenIn?.outcome !== 'committed' || others.length > 0 || frame.arrivals.has(agentId) ||
             !admissionLoggingAgentIds.has(agentId)
         ) {
             return [];
@@ -187,23 +187,29 @@ interface SkippedFrame {
 function computeBelowSkips(input: SkippedFrame): ReadonlyMap<string, string> {
     const { frame, layouts, admissions, skips } = input;
     const skippingAgentIds = new Set(skips.map(({ agentId }) => agentId));
-    const suppliers = new Map(frame.missingAgentIds.map((agentId) => [
-        agentId,
-        new Set(layouts.flatMap((edges) => [...resolveSuppliers(edges, frame.publisherAgentId, agentId).keys()]))
-    ]));
+    const droppingAgentIds = new Set(
+        skips.filter(({ overtakingMsgIds }) => overtakingMsgIds !== undefined).map(({ agentId }) => agentId)
+    );
+    const resolveSuppliersBelow = (skippingAgentId: string, agentId: string) =>
+        droppingAgentIds.has(skippingAgentId)
+            ? resolveSuppliersAnyWay(layouts, frame.publisherAgentId, agentId)
+            : layouts.flatMap((edges) => resolveSuppliers(edges, frame.publisherAgentId, agentId));
     const candidates = frame.missingAgentIds.filter((agentId) =>
         !admissions.some((admission) => admission.agentId === agentId) && !hasHolderNeighbor(agentId, input) &&
         !hasSilentNeighbor(agentId, input) &&
-        skips.every((skip) => hasOvertakingFrame(agentId, skip, frame))
+        skips.every((skip) =>
+            hasOvertakingFrame(agentId, skip, frame) ||
+            !layouts.some((edges) => edges.get(skip.agentId)?.has(agentId) === true)
+        )
     );
     let below = resolveReached(candidates, input);
     for (;;) {
-        const kept = [...below.keys()].filter((agentId) =>
-            [...suppliers.get(agentId) ?? []].every((supplier) =>
+        const kept = [...below].filter(([agentId, skippingAgentId]) =>
+            resolveSuppliersBelow(skippingAgentId, agentId).every((supplier) =>
                 supplier === frame.publisherAgentId || frame.arrivals.has(supplier) || skippingAgentIds.has(supplier) ||
                 below.has(supplier)
             )
-        );
+        ).map(([agentId]) => agentId);
         if (kept.length === below.size) {
             return below;
         }
@@ -220,7 +226,7 @@ function resolveReached(candidates: readonly string[], input: SkippedFrame): Rea
             const parent = above;
             const forwarding = resolveForwardingLayouts(parent, skip.atEpochMs, input);
             const cutOff = candidates.filter((agentId) =>
-                !reached.has(agentId) && forwarding.length > 0 &&
+                !reached.has(agentId) && forwarding.length > 0 && hasOvertakingFrame(agentId, skip, input.frame) &&
                 forwarding.every((edges) =>
                     resolveParents(edges, input.frame.publisherAgentId, agentId).includes(parent)
                 )
@@ -350,34 +356,65 @@ function hasLayoutThroughout(
         );
 }
 
-/** The suppliers nearest the publisher: those `agentId` stands below. */
+/** The agents one step nearer the publisher that have an edge to `agentId`: those it stands below. */
 function resolveParents(
     edges: PublicationWorkloadLayoutEdges,
     publisherAgentId: string,
     agentId: string
 ): readonly string[] {
-    const suppliers = resolveSuppliers(edges, publisherAgentId, agentId);
-    const nearest = Math.min(...suppliers.values());
-    return [...suppliers].filter(([, steps]) => steps === nearest).map(([supplier]) => supplier);
+    const steps = computeStepsFrom(edges, publisherAgentId);
+    return resolveSuppliers(edges, publisherAgentId, agentId)
+        .filter((supplier) => steps.get(supplier) !== steps.get(agentId));
 }
 
 /**
- * The agents with an edge to `agentId` that a frame reaches without passing it, each with its steps from the publisher:
- * in a mesh one farther away than `agentId` can bring it a copy too. None where the layout does not reach `agentId`.
+ * The agents with an edge to `agentId` that a frame reaches no later than it: in a mesh one as far from the publisher
+ * can bring it a copy too. None where the layout does not reach `agentId`.
  */
 function resolveSuppliers(
     edges: PublicationWorkloadLayoutEdges,
     publisherAgentId: string,
     agentId: string
+): readonly string[] {
+    const steps = computeStepsFrom(edges, publisherAgentId);
+    const own = steps.get(agentId);
+    return own === undefined
+        ? []
+        : [...steps].filter(([hop, count]) => count <= own && edges.get(hop)?.has(agentId) === true).map(([hop]) =>
+            hop
+        );
+}
+
+/** How many edges lie between the publisher and each agent the layout reaches. */
+function computeStepsFrom(
+    edges: PublicationWorkloadLayoutEdges,
+    publisherAgentId: string
 ): ReadonlyMap<string, number> {
     const steps = new Map([[publisherAgentId, 0]]);
     // A Map's iteration takes in what is added to it on the way, so this walks breadth first.
     for (const [hop, count] of steps) {
         for (const next of edges.get(hop) ?? []) {
-            if (next !== agentId && !steps.has(next)) {
+            if (!steps.has(next)) {
                 steps.set(next, count + 1);
             }
         }
     }
-    return new Map([...steps].filter(([hop]) => edges.get(hop)?.has(agentId) === true));
+    return steps;
+}
+
+/**
+ * The agents with an edge to `agentId` that a frame reaches without passing it, over the edges of all the layouts
+ * together: pages take a new layout in one after another, so a copy can go one edge over each.
+ */
+function resolveSuppliersAnyWay(
+    layouts: readonly PublicationWorkloadLayoutEdges[],
+    publisherAgentId: string,
+    agentId: string
+): readonly string[] {
+    const reached = new Set([publisherAgentId]);
+    for (const hop of reached) {
+        layouts.flatMap((edges) => [...edges.get(hop) ?? []]).filter((next) => next !== agentId)
+            .forEach((next) => reached.add(next));
+    }
+    return [...reached].filter((hop) => layouts.some((edges) => edges.get(hop)?.has(agentId) === true));
 }
