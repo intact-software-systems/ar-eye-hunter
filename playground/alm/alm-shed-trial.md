@@ -416,6 +416,33 @@ kept them. So the plainer way without O was left out too early.
 - **Changed on 2026-12-27 03:15 UTC: 65 sessions of each way and not 32.** Asked for by the coordinating session. Reason: a repair that does no harm should be cleared four times in five, not every second time. 7 sessions were
   made by then, and no outcome of any had been read. There is no look in between. If the container ends before the last one, what is complete is counted and that is said; no result shortens it. All else stays as written above.
 
+**The lane repair with fallback, 2026-12-27, written before any browser run of it with fallback.** Asked for by the coordinating session, as a condition of proposing the repair. A test without browsers showed a possible cost: a send held at a full channel is
+handed to the server after its third refused try, and with the repair the tries of many held sends lie further apart (0.1 s today, up to 2.0 s with 50 held at once, 6.8 s with 170).
+
+- **Runs:** room of 8 with fallback, 15 s, the weak player joins last, otherwise as "The lane repair in the browser". Five sessions of today and five of P+R in pairs, the order alternating, and three of each in a wholly healthy room. They start after the
+  sessions on the weak player's harm. Void as before, repeated once. One session of today is made first to try the new timing on the page; it is not counted.
+- **Judged by purpose:** `command`, `notification` and `live` in time, each for the weak player (to and from) and for the healthy pairs, P+R against today, by the difference of the means and 2.31 times the root of the sum of the two squared standard errors.
+- **Gain:** healthy `live` at least 10 points higher, and clear.
+- **Cost:** any of the six more than 5 points lower and clear. More than 5 lower and not clear is undecided. In the healthy room every purpose in at least 99 % in every run of P+R; if a run of today is below that too, the two are shown side by side and it is undecided.
+- **The hand-over,** for each `command` and `notification` of a page's own that a full channel held and that went to the server: the time from the first refused try until it was handed over. Shown for each session and together: how many, half, 95 % and the longest. **If P+R's 95 % value is
+  more than 1 s above today's, that is a cost to report even if everything came in time.** Copies that a relay holds for others have no hand-over and are not in this figure.
+- **Nothing is tuned after a cost.** It goes to the coordinating session first.
+- Five sessions of each find only large differences. What is not found is not called absent.
+
+**Which games use the repaired code,** read in the code of `main` at `1ee562edc`, not run. It sends ALM messages over `rtc`, alone or with fallback.
+
+| Game          | ALM messages with fallback                                                                              | ALM messages over `rtc` alone                                                                  | Touched  |
+| ------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------- |
+| AR Eye        | The host's frames of all positions (`live`), its events and snapshots; the players' actions to the host | A player's position passed on to the host; the host's sign of life while its WebSocket is down | **Yes**  |
+| Relic Hunters | None found                                                                                              | An extra copy of the room's state between players, to repair a gap                             | A little |
+| Dropworks     | None found                                                                                              | None found                                                                                     | No       |
+| Grumpy Town   | None found                                                                                              | None found                                                                                     | No       |
+
+- Relic's commands and the match messages of Dropworks and Grumpy Town go over `ws`. All four games send their fast motion over `realtime` lanes, data channels of their own that do not pass through ALM.
+- **So for the games the rows with fallback count most, and mainly for AR Eye.** The gain shown so far is over `rtc` alone.
+
+**A restart, 2026-12-27, 03:18 UTC.** The container restarted after 7 harm sessions. Today's session of pair 4 was cut off without a result and is made again. The database was started again with the same settings, and nothing else changed.
+
 ## Results so far
 
 State of 2026-12-27, after an independent recount from the raw files. It reproduced nearly every figure; what it corrected is changed below or marked. Shares are of the messages due in the 120 s of bad time: `command` and
