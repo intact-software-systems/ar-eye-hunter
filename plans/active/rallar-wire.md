@@ -459,9 +459,16 @@ slice's evidence select it.
   WebSocket bytes, 1.4 KiB/s (Derived). A claim must then read the director's expired presence row and fence its
   revision, which is not proved. It needs rulings first: when a member claims, what `watchDirector` reports, and rooms
   stored before it.
-- **One receipt per message.** A sender receives `admitted` and `complete` for each message: 30% of its compressed bytes.
-  It helps rooms of small messages; no receipt reached a page in the Town round looked at. Whether a caller relies on
-  `admitted` is read from the code first.
+- **One receipt per message: closed, not worth it (2026-12-27).** Dropping `admitted` saves 34% of what a note sender receives,
+  which is only 62 B a message on the wire, 0.28 KiB/s at 4.6 notes a second (Derived from one local run; receipts were
+  99.8% of the sender's plain bytes, Measured). Any receipt ends the client's first-hop wait. Without `admitted` a recipient
+  slower than 2 s makes the client send the whole message again, and one slower than about 8 s turns a message that the
+  server holds into a failed one (read from the code; a build without it was not run). Merging the two needs a timer that
+  works across API instances for the same saving at best.
+- **A leaner receipt goes into the envelope version, together with the compression threshold.** Taking the repeated fields out
+  and keeping both receipts would save 77% before compression. But such a receipt is 202 to 251 B, and API-v1 sends a frame
+  under 256 characters uncompressed, so it would cost 2.5 times more on the wire; without the threshold it would save 60%
+  (Derived). The same may hold for every small frame of the lean envelope. The CPU cost of a lower threshold is Not measured.
 - **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
   10% bar, and nothing after silent liveness. The meter decides if they return.
 - **The envelope version.** One change across `packages/shared`, `packages/shared-web`,
