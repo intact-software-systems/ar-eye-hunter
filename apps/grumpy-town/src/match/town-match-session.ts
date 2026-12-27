@@ -51,6 +51,8 @@ export namespace TownMatchSession {
         readonly available: boolean;
         readonly recovering: boolean;
         readonly waitingForLobbyPeers: boolean;
+        /** This page still sends its player's start until the others confirm the round. */
+        readonly isStartPending: boolean;
         readonly observing: boolean;
         readonly interruption: string | undefined;
         readonly inputGeneration: number;

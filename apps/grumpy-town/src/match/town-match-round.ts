@@ -135,6 +135,10 @@ export class TownMatchRound {
         this.controls = { x: 0, z: 0, dash };
     }
 
+    isStartPending(): boolean {
+        return this.intent?.frame.action.kind === 'start';
+    }
+
     interruptTransport(): void {
         this.generation += 1;
         this.livePoses.clear();

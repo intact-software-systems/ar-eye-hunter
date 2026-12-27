@@ -3,6 +3,7 @@ import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
+import { LostStart } from '../match/lost-start.ts';
 import { TownMatchGame } from '../match/presentation/town-match-game.ts';
 import { TownMatchSession } from '../match/town-match-session.ts';
 import type { TownMatchState } from '../match/town-match.ts';
@@ -49,6 +50,7 @@ export class OnlineMatch {
     private session: TownMatchSession | undefined;
     private unsubscribe: (() => void) | undefined;
     private game: TownMatchGame | undefined;
+    private lostStart = new LostStart();
 
     private readonly root: HTMLElement;
     private readonly browser: RallarFacade;
@@ -94,6 +96,7 @@ export class OnlineMatch {
         this.unsubscribe = undefined;
         this.game = undefined;
         this.session = undefined;
+        this.lostStart = new LostStart();
         this.renderKey = '';
         this.root.querySelector('#online-game')?.remove();
         const lobby = this.root.querySelector<HTMLElement>('.online');
@@ -125,6 +128,7 @@ export class OnlineMatch {
             view.available,
             view.isDirector,
             view.waitingForLobbyPeers,
+            this.lostStart.describe(view),
             view.error,
             view.appointmentEligibility,
             view.appointing,
@@ -158,7 +162,10 @@ export class OnlineMatch {
                 : view.appointmentEligibility.allowed
                 ? 'Appoint a player to direct this match.'
                 : view.appointmentEligibility.reason ?? 'Waiting for an eligible host.');
-        controls.append(status);
+        const lostStart = document.createElement('p');
+        lostStart.setAttribute('role', 'status');
+        lostStart.textContent = this.lostStart.describe(view);
+        controls.append(status, lostStart);
         if (!match || !view.available) {
             this.addButton(controls, {
                 label: 'Host match',
@@ -180,7 +187,7 @@ export class OnlineMatch {
                 this.addButton(controls, {
                     label: 'Start round',
                     action: () => {
-                        void session.act({ kind: 'start' });
+                        void this.lostStart.press(match, () => session.act({ kind: 'start' }));
                     },
                     disabled: !this.game?.isReady() || match.members.length < 2 ||
                         !match.members.every((member) => member.ready)

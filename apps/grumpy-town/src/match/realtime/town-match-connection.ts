@@ -71,6 +71,7 @@ export class TownMatchConnection {
                 match && !match.seats.some((seat) => seat.id === session?.clientId && seat.status === 'active')
             ),
             waitingForLobbyPeers: director.isDirector && isWaitingForLobbyPeers(checkpoint, members),
+            isStartPending: this.round.isStartPending(),
             recovering,
             interruption,
             inputGeneration: this.round.generation,
