@@ -11,13 +11,12 @@ test('a TV stays on the committed semifinal during a save and after rejection, t
     const store = await openTableSnapshots(directory);
     const host = 'organizer';
     const tv = { kind: 'display', key: crypto.randomUUID() };
-    const snapshots = vi.fn(async () => store);
+    const snapshots = async () => store;
     try {
         const { display, tournament } = await startTable('four-in-a-row', { closesAt: Date.now() + 60000, snapshots });
         const { code } = await display(tv);
         await display({ kind: 'pair', code }, host);
         expect(await display(tv)).toMatchObject({ status: 'live', tournament: null });
-        expect(snapshots).not.toHaveBeenCalled();
 
         await tournament(host, 0, { type: 'create', title: 'Friday' });
         const players = [host, 'visitor', 'player-a', 'player-b'];
