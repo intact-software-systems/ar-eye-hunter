@@ -678,6 +678,33 @@ Way 1 of the table above, for `rtc` alone, kept apart from the ceiling: [the pat
 - **What it can cost, by the review:** a sender more than about 6 s late in its last wait can lose a receipt, or one whose repeats never arrive. At 1 and 3 s late no loss was seen. At 8 s late some were completed later, with the next repeat.
 - **Its limit:** an app that gives its pages another policy by code, not on the message, is not seen by the relay. The browser package does not offer that.
 
+### How far the forms carry as the room grows
+
+Asked for by the coordinating session, before anyone proposes a form. Counted without browsers on 2026-12-27: layouts from the server's own planner (players join one after the other, no round-trip times; a tree below 16 players, a mesh with at most 5 neighbours from there on, 3 to 5 layouts a size), and the real page code in every player. Every receipt completed. Traffic as in the runs on a returned link: each publisher 3 messages a second that ask for a receipt.
+
+**A relay passes on one confirmation for every player beyond it, not one for each neighbour.** So their number grows with the room. One message in a room of 200 makes 2,867 different ones, up to 152 on one link.
+
+Held for one link of a relay with 5 neighbours (7 players: the most neighbours there are) after 5 s of silence, all repeats answered. Mean, and the range over layouts and choices of publishers:
+
+| Players | 3 publishers, busiest relay | 3 publishers, middle relay | 3 of 7 players publish, busiest relay | The same, middle relay |
+| ------- | --------------------------- | -------------------------- | ------------------------------------- | ---------------------- |
+| 7       | 211 (150 to 369)            | 202                        | as before                             | as before              |
+| 15      | 499 (285 to 936)            | 468                        | 855                                   | 855                    |
+| 30      | 988 (636 to 1,395)          | 453                        | 1,740                                 | 1,293                  |
+| 50      | 1,575 (990 to 2,718)        | 549                        | 3,600                                 | 2,616                  |
+| 100     | 3,346 (2,595 to 4,227)      | 632                        | 11,073                                | 6,045                  |
+| 200     | 6,368 (4,242 to 7,644)      | 668                        | more, not counted to the end          |                        |
+
+For 7 players the browsers showed 160 to 223 at 5 s after the return, so the count fits there.
+
+- **What each form carries, in copies held by one page:** `main` about 65 (each asks 20 times a second, the lane is full at about 1,300 tries); the ceiling 500 shown, 1,000 fails, between them not known. Way 1 changes nothing in the first 8 s, so alone about 65, and with the ceiling 500 to 1,000.
+- **So the ceiling stops helping, with 3 publishers:** 7 players fine; 15 at the edge, some layouts are over it; from 30 on the busiest relay is over it, a middle one is not up to 50 and at the edge from there on. With publishers that grow with the room it is over from 15 on.
+- **Way 1 counts when a jam lasts.** At most, all repeats answered, busiest relay: 7 players 700 held and not 2,600; 15 players 1,700 and not 6,500. From 15 on both are too many.
+- **With publishers that grow with the room the confirmations are too many also without any silence.** A healthy room of 50 with 21 publishers gives its busiest page 1,200 confirmations a second to send, a room of 100 with 43 gives a middle one 1,570. The lane takes about 1,300 tries of any kind (calculated from 0.75 ms a try on this machine).
+- **Only way 3 makes the number independent of the room:** one frame for each answer gives about 80 frames for 9 messages a second and 5 s, whatever the size. The bytes still grow, since each confirmation keeps its signature.
+- **So the ceiling, with or without way 1, can be proposed for small rooms at most:** shown at 7 players, likely to about 10, uncertain at 15. Rooms from 30 on need fewer confirmations, not better waiting.
+- Not counted: more than one silent link, the messages themselves beside the confirmations, round-trip times in the layout, relays that are slow, other traffic than this.
+
 ### A room of 3, judged
 
 "Mostly `live`", one player with 160 kbit/s each way, five blocks, 55 valid runs, processor at most 62 %.
