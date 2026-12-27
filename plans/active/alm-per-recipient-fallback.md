@@ -370,7 +370,7 @@ One pull request of its own, from `main`; not #1413.
 **Cause, proven.** The match start does reach the page, over the server and 8 to 9 s late. `acceptArenaDirectorMatchUpdate` drops it because the page holds no arena snapshot. A small test fails there
 and passes when a snapshot came first; two traced browser runs show the same. The snapshot never comes, because the director sends it to the whole room by the rule of section 12.
 
-**Two steps, smallest first.** Neither is built.
+**Two steps, smallest first.** Step 1 is built and tested on a branch of its own, not yet published (D1430 there). Step 2 is not built.
 
 | Step | What it does                                                                                                                                   | Messages through the server                                                             | What it covers                                                                          |
 | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -413,3 +413,37 @@ Nothing here was run. The live system is not to be touched by a session, so this
   the answer of `/api/webrtc/ice` in the network tab tells which (an empty list, or `turn:`/`turns:` addresses).
 - **What it does not prove:** how many real players need it, how well it holds under load, what it costs at the provider, or how a network behaves that also inspects or blocks TLS.
 - **To repeat it:** three times, since one connection can fail by chance, and once with a phone on a mobile network as the third player.
+
+## 15. A room after one player's links return: `main`, and the rule for its repair (2026-12-27)
+
+One page of seven loses its peer links for a while and gets them back. The page that relays to it then has a full channel, retries every held copy each 50 ms and has no time left for anything else.
+
+**`main` 1ee562edc alone.** Time after the return until live, command and notification reach the returning player within 1 s again. An independent reviewer computed the same figures with other scripts.
+
+| Silence                     | Bad for 45 s or more | How long                                                                |
+| --------------------------- | -------------------- | ----------------------------------------------------------------------- |
+| 5 s                         | 5 of 5               | Still bad after the 60 s watched; 85 and 90 s in two more runs of 120 s |
+| 15 s                        | 1 of 5               | 55 s                                                                    |
+| 30 s                        | 2 of 5               | Still bad after the 60 s watched                                        |
+| 60 s                        | 3 of 8               | 73, 79 and 87 s                                                         |
+| 60 s, everything over `rtc` | 5 of 5               | 75 to 93 s in four, over 120 s in one                                   |
+
+- In 12 of the 16 bad runs, and in both runs of 120 s, a page left its session 66 to 88 s after the return. Those two recorded why: its clock requests over the open socket had failed for 50 s (`socket-clock-watch.ts`). For the others
+  that is inferred from the time.
+- One more 60 s run is not counted, because another program ran beside it. It was bad for 86 s; its repeat was not.
+- Limits: seven pages and the server share four cores. The cells ran one after another and each run has another layout, so that 5 s is worse than 15 s is not proven.
+
+**First, does it need a machine short of processor time?** Fixed before its outcome was read: five pages in a tree, about 50 % of the machine in use before the silence, 5 s of silence, five seeds, 120 s watched. A run is bad when any
+of the three kinds is still not in time (below 95 % within 1 s, in steps of 5 s) 15 s after the return. Bad runs here mean that the product jams without a shortage; five good ones mean that the size above belongs to the test machine.
+
+**Then the rule for the repair, set by the orchestrating session before any run of it in these cells:**
+
+- Arms: `main` 1ee562edc, and the repair as in commit 6199fb459 of `claude/alm-shed-trial` (turns 20 ms apart, never more than 1 s ahead). A second form is out: it held back newer values of an ordered stream.
+- Cells: 5 s of silence with fallback, and 60 s with everything over `rtc`. Seven pages, ten seeds each, the arms alternating, 120 s watched after the return, nothing else on the machine.
+- The repair passes a cell when all four hold:
+  1. In at least 9 of 10 runs live, command and notification to every player are in time again at the latest 15 s after the return, and stay so to the end; no run is bad for longer than 30 s. In time: 95 % within 1 s, in steps of 5 s.
+  2. No page leaves its session in any run.
+  3. Not more commands or notifications are lost than on `main` in the same seeds, summed.
+  4. Before the silence it is no worse than `main` by more than 1 point.
+- If `main` is bad in fewer than 5 of 10 runs of a cell, that cell cannot carry the proposal.
+- No outcome is looked at before a cell is complete. The most copies held at once is recorded for each run.
