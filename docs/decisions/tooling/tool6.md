@@ -24,17 +24,17 @@
   the decision record in the old layout, 2 of 20 after `--move`. Those two are real: D1370 is two different decisions in
   #1309 and #1373, which the old layout joins without a word, and #1460 carries a changed copy of #1451's D1278. Against `main` alone, none of them conflicts in the record. No line of any entry is lost by the move.
 - Reason, as the question or the chosen option gives it: the shared list and the shared file are the cause of the conflicts.
-- What a pull request from before this rule does, once, before it merges `main` (13 of 32 conflict in the record if they merge
-  first): commit the work; run the move from a checkout of `main`, because the branch does not have the script yet; format;
-  commit; merge `main`. A stack does this in the parent and in the child before the one is merged into the other.
+- What a pull request from before this rule does, once, on its branch with everything committed, and before it takes `main`
+  in (13 of 32 conflict in the record if they take it in first). The move comes from `main`, because the branch does not have
+  the script yet. In a stack, the parent and the child each do this before the one is merged into the other.
 
   ```sh
-  git fetch origin main && git worktree add --detach ../main-checkout origin/main
-  node ../main-checkout/scripts/decision-records/check-decision-records.ts --move
-  git add docs plans && npx dprint fmt $(git diff --cached --name-only --diff-filter=d)
-  git add docs plans && git commit -m 'Give the new decisions their own files'
-  git merge origin/main
-  git worktree remove ../main-checkout
+  git fetch origin main
+  tools=$(mktemp -d) && git archive origin/main scripts | tar -x -C "$tools"
+  node "$tools/scripts/decision-records/check-decision-records.ts" --move
+  npm run check:changed-format -- --fix
+  git add -A && git commit -m "Move the new decisions into files of their own"
+  node "$tools/scripts/decision-records/check-decision-records.ts"
   ```
 
 - Limits: two pull requests that change the status of the same older entry still conflict, as they should. The check compares
