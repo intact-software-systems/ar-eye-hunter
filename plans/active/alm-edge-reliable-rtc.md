@@ -692,7 +692,8 @@ who moved, links that closed and full queues, not from single packets, which the
    **Again on `main` of 2026-12-27:** at 7 pages the traffic is the same as before it, and at 30 nothing was lost. **At 50 and 100 pages `main` is open.** It checks the room for every connection signal (#1423, D1256), and the bench's database ran one statement at a time, so signals waited up to 30 s and pairs were missed.
    With five statements side by side, the server's own default, the same six rounds missed none. But that bench relays 607 signals a second at 50 pages where its mark, set first, allowed 602, and D1256 measured 241 to 301. So it is too fast, the runs were not repeated, and the change stays out of this branch.
    The corrected bench also gives more traffic at 50 pages on the code before `main`: 596 to 646 ACK frames a message, not 525 to 561.
-   At 100 pages uncounted runs on `main` gave 1,666 to 1,745 ACK frames a message, not 1,333 to 1,389. Whether `main` or the corrected bench does that is being checked.
+   At 100 pages uncounted runs on `main` gave 1,666 to 1,745 ACK frames a message, not 1,333 to 1,389. The bench does that and not `main`: the orchestrating session ran two of those rounds (9180 and 9181) on the code before `main`, on the bench with five statements side by side, and got 1,654 and 1,680, with 73 and 67 kB a second at the busiest page and nothing missed.
+   So today's confirmations in large rooms are about a quarter heavier than first published. From 30 to 100 pages they grow about with the power of 1.5, where the line for a problem is. That is no verdict, since the bench missed its mark and only two rounds were run.
 3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
 
