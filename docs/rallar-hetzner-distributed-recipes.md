@@ -85,6 +85,7 @@ green order:
 | `apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json`                                              |       15 | Manifest 28's point under the same seeded loss.                                                |
 | `apps/rallar-black-box/manifests/hetzner/32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json`                                                      |       15 | Manifest 26's point while one of three API replicas is stopped for 30 s.                       |
 | `apps/rallar-black-box/manifests/hetzner/33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json`                                     |       15 | Manifest 28's point under the same stop.                                                       |
+| `apps/rallar-black-box/manifests/hetzner/34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json`                                                         |       50 | Manifest 26's point in five rooms of ten agents at once, one publisher in each room.           |
 
 Manifests 26 to 33 are the first rung of the first hosted ALM campaign
 (decision D1144). None has run hosted. They carry no topology key, so they need
@@ -94,7 +95,13 @@ key another run left fails them at the owner's first assert until a rollout
 clears it): each room's owner reads the room's effective topology config and its
 accepted layout, and its run fails unless they are the API's defaults and a
 tree. `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`
-describes the family, and manifest 25 with it.
+describes the family, and manifest 25 with it. Its section
+"Whether two runs agree" gives the command that compares the two runs of a point.
+
+Manifest 34 is the campaign's stretch rung (decision D643): 50 agents as five
+rooms of ten over `rtc`, one publisher in each room, no loss and no fault. It
+has not run hosted. Like the first rung it carries no topology key, and the owner
+of each room checks its own room.
 
 Manifest 23 is the workload of the local ALM growth proof. It streams for 78
 minutes so traffic covers the proof's whole 75-minute window, at 2 Hz because
@@ -208,6 +215,24 @@ materializes a copy whose group is a deterministic `hetzner-run-<sha256>` id
 unique to the workflow run attempt, so spawned runs never share a room. A
 non-empty `room_id` pins an explicit stable group; `external` and `mixed` runs
 and the `prepare` phase keep the manifest group.
+
+A manifest of several rooms (34 is the only one) gives the ids of the rooms after
+its `group` in `metadata.furtherRooms`. All its rooms share the group's
+application and workspace, and each recipe names exactly one of them. The
+materialized copy names the second room `<group id>-2`, the third
+`<group id>-3` and so on, and writes these ids back into `metadata.furtherRooms`,
+where the verdict reads them. A run that keeps the manifest group keeps the
+authored ids of all rooms. The runner refuses a manifest with a recipe in no
+declared room or in more than one, a declared room without a recipe, a room
+declared twice, or a list that is not an array of one room id or more. A manifest
+of one room has no `metadata.furtherRooms`. Every agent still registers with the
+control server under the manifest's `group`, whatever room its recipe is in.
+
+Give each run of such a manifest a `room_id` that is not another run's with `-2`
+to `-5` after it: `stretch-<date>-a` and `stretch-<date>-b`, not `stretch` and
+`stretch-2`. The second run would otherwise meet the first run's full room and
+fail. The default `room_id` of the GitHub workflow is one fixed room, so two runs
+need their own.
 
 The checked-in Hetzner manifests are generated from shared-test recipe builders
 and shared distributed-run manifest contracts, and write every author setting
@@ -594,12 +619,12 @@ The recipe step is allowed to fail while the workflow continues long enough to
 copy artifacts and run analysis. The final workflow step fails the job if the
 distributed run did not pass.
 
-A manifest of the publication workload family (25 to 33) is judged once more, by the
+A manifest of the publication workload family (25 to 34) is judged once more, by the
 `Judge publication workload run` step. Its recipes pass a subscriber that got 95 % of the
 frames; the step fails the job unless every admitted frame reached every subscriber
 exactly once or is proven overtaken by a newer one, and also when the artifacts are
 missing or cut. The proof needs subscribers that connect with `almDiagnostics` `true` or
-`"admissions"`: manifests 26 to 33 state `"admissions"`; 25 states `false`, so every missing
+`"admissions"`: manifests 26 to 34 state `"admissions"`; 25 states `false`, so every missing
 frame fails it. A run that itself failed is judged failed, with what its logs lack so far
 and who was not compared. A run that has not ended is unusable evidence.
 A run of manifest 32 or 33 also fails if a session the stop dropped is not back in time or the

@@ -148,14 +148,16 @@ processes and release the run database.
   - recovery without a notice (`session-recovery-scenarios.mts`): B, behind the same relay, holds the session's socket
     and the session moves to C. The relay knows the connection B listens on by its `LISTEN` and refuses it, or holds
     it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
-    all the same, and C stops awaiting B within 10 s of that close. Meanwhile the session renames its principal six
-    times through B, and the socket B holds must take no client-state frame (D1154). B hears no notice, so only the
+    all the same, and C stops awaiting B within 10 s of that close. Meanwhile a co-member renames its principal once
+    and the session its own three times, all through B, and the socket B holds must take no client-state frame
+    (D1154). B hears no notice, so only the
     rows B takes from the queue itself could reach that socket. Any of the three processes takes a row, and with all
     running B took between none and all of them, so A and C are paused (SIGSTOP) for the renames, about a second,
-    and B takes all 12 rows. The scenario reads the count from B's log (`outbox-direct-send` lines B published
+    and B takes all 13 rows. A pause that caught A or C inside a database transaction is made again, at most 20 times:
+    its row locks would hold B up. The scenario reads the count from B's log (`outbox-direct-send` lines B published
     itself) and is a setup failure when it is zero, or when a rename did not reach C's socket before B closed the
     other. A rename B does not answer within 5 s is a setup failure too, and the cluster is given back with A and C
-    running again. How long B took to send the rows, and whether the 3 s it has ran out, are readings. It was red
+    running again. How long B took to send the rows, and whether the 6 s it has ran out, are readings. It was red
     with the refusal switched off: the socket took 12 frames of the 12 rows B sent.
     Unclaimed-stale-socket: C is killed before B hears of it. Planned-restart: B answers nothing and is stopped with
     SIGTERM; the session is served on C at once. B stores the disconnect of its socket to run 20 s later, so C stops

@@ -1083,17 +1083,24 @@
       },
       "expect": {
         "status": 200,
-        "comparison": "compatible-complete",
         "body": {
-          "publicationGrants": [
+          "members": [
             {
-              "principalId": "{aliceClientId}"
-            },
-            {
-              "principalId": "{carolClientId}"
+              "principalId": "{bobClientId}",
+              "status": "left"
             }
           ]
-        }
+        },
+        "comparators": [
+          {
+            "path": "members",
+            "length": 1
+          },
+          {
+            "path": "publicationGrants",
+            "length": 0
+          }
+        ]
       }
     },
     {

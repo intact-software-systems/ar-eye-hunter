@@ -177,7 +177,8 @@ vi.mock(
         findGroupStateSnapshotByRef: mocks.findGroupStateSnapshotByRef,
         findLastGroupStateSnapshotByRef: mocks.findGroupStateSnapshotByRef,
         wasGroupStateSnapshotObservedByRef: (ref) => mocks.findGroupStateSnapshotByRef(ref) !== undefined,
-        getAllGroupStateSnapshots: mocks.getAllGroupStateSnapshots
+        getAllGroupStateSnapshots: mocks.getAllGroupStateSnapshots,
+        setGroupStateSnapshots: () => true
     })
 );
 

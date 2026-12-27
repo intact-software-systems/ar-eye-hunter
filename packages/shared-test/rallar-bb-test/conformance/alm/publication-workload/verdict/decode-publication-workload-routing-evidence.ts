@@ -10,6 +10,10 @@ import {
 } from '../../../../runtime/decode-runtime-result-values.ts';
 
 import {
+    decodePublicationWorkloadAdmissionsByMsgId,
+    type PublicationWorkloadAdmission
+} from './decode-publication-workload-admissions.ts';
+import {
     decodePublicationWorkloadLayoutEvents,
     PUBLICATION_WORKLOAD_LAYOUT_TOPIC,
     type PublicationWorkloadLayoutEvent
@@ -34,10 +38,6 @@ const CONNECT_PHASE_TOPIC = 'rallar.browser.connect.phase_completed';
 /** The phase a page states its setting in before the connection completes, and so of one that never does. */
 const CONFIGURED_PHASE = 'rallar-connect';
 
-/** How the product words its refusal of a frame older than one the page holds: a row carries no code for it. */
-const SUPERSEDED_REASON_PREFIX = 'Message superseded by ';
-const ROOM_VERSION_AWAITED_REASON = 'not-yet-in-sync: Awaiting the required room snapshot version';
-
 /** What the pages logged of how a room's frames were routed and refused, on the point's clock. */
 export interface PublicationWorkloadRoutingEvidence {
     /**
@@ -52,18 +52,6 @@ export interface PublicationWorkloadRoutingEvidence {
     readonly admissionsByMsgId: ReadonlyMap<string, readonly PublicationWorkloadAdmission[]>;
     /** The layouts each agent's page accepted, in the order it did; every agent of the room has an entry. */
     readonly acceptedLayouts: ReadonlyMap<string, readonly PublicationWorkloadAcceptedLayout[]>;
-}
-
-export interface PublicationWorkloadAdmission {
-    readonly agentId: string;
-    /** `undefined` where the row names none. */
-    readonly carrier: string | undefined;
-    readonly atEpochMs: number;
-    readonly outcome: string | undefined;
-    /** The message a page refused this one for, as the refusal words it; `undefined` for a row that is no such refusal. */
-    readonly supersededByMsgId: string | undefined;
-    /** The page held the frame back until it knows the room's version, and takes a copy again later. */
-    readonly awaitedRoomVersion: boolean;
 }
 
 export interface PublicationWorkloadAcceptedLayout {
@@ -92,7 +80,7 @@ export function decodePublicationWorkloadRoutingEvidence(
         .filter(({ kind }) => kind !== 'layoutPlanned');
     return {
         admissionLoggingAgentIds: decodeAdmissionLoggingAgentIds(rows, admissions),
-        admissionsByMsgId: decodeAdmissionsByMsgId(admissions),
+        admissionsByMsgId: decodePublicationWorkloadAdmissionsByMsgId(admissions, decodeAgentIdBySessionId(rows)),
         acceptedLayouts: new Map([...offsetsMs.keys()].map((roomAgentId) => [
             roomAgentId,
             toAcceptedLayouts(layoutEvents.filter(({ agentId }) => agentId === roomAgentId), edges)
@@ -248,49 +236,25 @@ function decodeAdmissionLoggingAgentIds(
     );
 }
 
-function decodeAdmissionsByMsgId(
-    rows: readonly RoomRow[]
-): ReadonlyMap<string, readonly PublicationWorkloadAdmission[]> {
-    const admissionsByMsgId = new Map<string, PublicationWorkloadAdmission[]>();
-    for (const { agentId, atEpochMs, detail } of rows) {
-        const msgId = decodeNonBlankText(detail.msgId);
-        if (msgId !== undefined) {
-            const admissions = admissionsByMsgId.get(msgId) ?? [];
-            admissions.push({
-                agentId,
-                atEpochMs,
-                carrier: decodeNonBlankText(detail.carrier),
-                outcome: decodeNonBlankText(detail.outcome),
-                supersededByMsgId: decodeSupersededByMsgId(detail),
-                awaitedRoomVersion: detail.outcome === 'rejected' && detail.reason === ROOM_VERSION_AWAITED_REASON
-            });
-            admissionsByMsgId.set(msgId, admissions);
-        }
-    }
-    return admissionsByMsgId;
-}
-
-function decodeSupersededByMsgId({ outcome, reason }: RallarBlackBoxTestRecord): string | undefined {
-    return outcome === 'rejected' && typeof reason === 'string' && reason.startsWith(SUPERSEDED_REASON_PREFIX)
-        ? decodeNonBlankText(reason.slice(SUPERSEDED_REASON_PREFIX.length))
-        : undefined;
-}
-
 /**
  * The edges of every layout any page logged, by the layout's key. One layout is the same at every page, and a page logs
  * its edges up to two seconds after it accepted it, or not at all where the next one came first.
  */
 function decodeLayoutEdges(rows: readonly RoomRow[]): ReadonlyMap<string, PublicationWorkloadLayoutEdges> {
-    const agentIdBySessionId = new Map(
-        rows.flatMap(({ agentId, topic, detail: { sessionId } }) =>
-            topic === CONNECTED_TOPIC && typeof sessionId === 'string' ? [[sessionId, agentId] as const] : []
-        )
-    );
+    const agentIdBySessionId = decodeAgentIdBySessionId(rows);
     return new Map(
         decodeLoggedLayouts(rows).map(({ layoutKey, nextHops }) => [
             layoutKey,
             toAgentEdges(nextHops, agentIdBySessionId)
         ])
+    );
+}
+
+function decodeAgentIdBySessionId(rows: readonly RoomRow[]): ReadonlyMap<string, string> {
+    return new Map(
+        rows.flatMap(({ agentId, topic, detail: { sessionId } }) =>
+            topic === CONNECTED_TOPIC && typeof sessionId === 'string' ? [[sessionId, agentId] as const] : []
+        )
     );
 }
 

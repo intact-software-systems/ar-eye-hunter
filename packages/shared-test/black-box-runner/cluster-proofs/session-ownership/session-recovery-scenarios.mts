@@ -170,7 +170,8 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     await trial.settleCoMemberViews(parties.predecessor, 2);
     trial.setReadings({ waitedOutComparisonMs: await waitForRenameWindow(holderReadyAtEpochMs) });
     trial.faults.loseNotices();
-    const movedAtEpochMs = Date.now();
+    // Counted and not timed: the last awaited view may arrive in the millisecond in which the move begins.
+    const framesBeforeMove = parties.predecessor.frames.length;
     const successor = await trial.openSocket(parties.recipient, 'C');
     const handoverAtEpochMs = trial.setHandover();
     const renames = await writeRenamesOnlyHolderSends(trial, { ...parties, successor });
@@ -183,7 +184,7 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     const staleViolations = readStaleClientStateViolations(trial, {
         predecessor: parties.predecessor,
         successor,
-        movedAtEpochMs,
+        framesBeforeMove,
         renames
     });
     const recipients = { survivors: [successor], retired: [parties.predecessor] };
@@ -347,7 +348,7 @@ async function writeRenamesOnlyHolderSends(
     // The connect on C stored a co-member view for the sender, its first. B may take that row, so the sender has it
     // before B's sends are counted, and none of them is taken for a row of the renames.
     await trial.settleCoMemberViews(input.sender, 1);
-    await Promise.all([trial.faults.suspend('A'), trial.faults.suspend('C')]);
+    trial.setReadings({ pausesOfOthers: await trial.faults.suspendOutsideTransactions(['A', 'C']) });
     const startedAtEpochMs = Date.now();
     const coMember = await writeRenamesThroughHolder(trial, {
         session: input.senderSession,
@@ -436,8 +437,8 @@ async function readHolderSends(
 interface UntoldSocketObservations {
     readonly predecessor: SessionOwnershipProofSocket;
     readonly successor: SessionOwnershipProofSocket;
-    /** Just before the session connected on C. */
-    readonly movedAtEpochMs: number;
+    /** How many frames the predecessor had taken just before the session connected on C. */
+    readonly framesBeforeMove: number;
     readonly renames: UntoldRenames;
 }
 
@@ -458,17 +459,17 @@ function readStaleClientStateViolations(
     trial: SessionOwnershipTrial,
     observed: UntoldSocketObservations
 ): readonly string[] {
-    const { predecessor, successor, movedAtEpochMs } = observed;
+    const { predecessor, successor, framesBeforeMove } = observed;
     const { names, coMemberNames, sentByHolder, coMemberViewsSentByHolder } = observed.renames;
     const closedAtEpochMs = predecessor.closes[0]?.closedAtEpochMs;
     assert.ok(closedAtEpochMs !== undefined, 'B closed the socket it held, so the time it held it is known');
-    const stale = predecessor.getFramesSince(movedAtEpochMs).filter((frame) =>
+    const stale = predecessor.frames.slice(framesBeforeMove).filter((frame) =>
         frame.route.topicId.startsWith('client-state.')
     );
     const staleViews = stale.filter((frame) => frame.route.topicId === AppTopics.clientStateCoMemberView);
     const staleOwn = stale.filter((frame) => !staleViews.includes(frame));
     const afterClose = new Set(successor.getFramesSince(closedAtEpochMs));
-    const whileHeld = successor.getFramesSince(movedAtEpochMs).filter((frame) => !afterClose.has(frame));
+    const whileHeld = successor.frames.filter((frame) => !afterClose.has(frame));
     const toNamedWhileHeld = (renames: readonly string[]): readonly string[] =>
         renames.filter((name) => resolveClientStateFramesNaming(whileHeld, [name]).length > 0);
     trial.setReadings({
