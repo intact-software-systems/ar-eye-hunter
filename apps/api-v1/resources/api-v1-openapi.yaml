@@ -156,6 +156,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Matchmaking]
@@ -183,6 +185,8 @@ paths:
         '400':
           $ref: '#/components/responses/ApiMutationFailure'
         '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}/requests/{requestId}:
     post:
@@ -248,6 +252,8 @@ paths:
         '400':
           $ref: '#/components/responses/ApiMutationFailure'
         '401':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/friends/requests/{requestId}:
     post:
@@ -608,6 +614,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/ws/{sessionId}:
     get:
       tags: [WebRTC]
@@ -709,6 +717,8 @@ paths:
                   $ref: '#/components/schemas/ClientSnapshot'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}:
     get:
       tags: [Client State]
@@ -778,6 +788,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/events:
     get:
       tags: [Client State]
@@ -804,6 +816,8 @@ paths:
                   $ref: '#/components/schemas/ClientEvent'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/events/page:
     get:
       tags: [Client State]
@@ -833,6 +847,8 @@ paths:
                 $ref: '#/components/schemas/ClientEventPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/clients/{principalId}/principal/requests/{requestId}:
     put:
       tags: [Client State]
@@ -1057,6 +1073,8 @@ paths:
                   $ref: '#/components/schemas/GroupSnapshot'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/group-directory:
     get:
       tags: [Group State]
@@ -1202,6 +1220,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/{requestId}:
     post:
       tags: [Group State]
@@ -1361,6 +1381,8 @@ paths:
                   - { $ref: '#/components/schemas/RoomEventView' }
                   - { type: 'null' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/organizer:
     get:
       tags: [Group State]
@@ -1381,6 +1403,8 @@ paths:
               schema: { $ref: '#/components/schemas/RoomEventOrganizerView' }
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/status:
     post:
       tags: [Group State]
@@ -1418,6 +1442,8 @@ paths:
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/event/guest/requests/{requestId}:
     post:
       tags: [Group State]
@@ -1624,6 +1650,8 @@ paths:
           description: Invitation unavailable
           headers:
             x-request-id: { $ref: '#/components/headers/XRequestId' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/guests/requests/{requestId}:
     post:
       tags: [Group State]
@@ -1758,6 +1786,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/series/{seriesId}/requests/{requestId}:
     post:
       tags:
@@ -1845,6 +1875,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/series/{seriesId}/dates/{ordinal}/host:
     get:
       tags:
@@ -1888,6 +1920,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '409':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/group-sessions:
     get:
       tags: [Group State]
@@ -1921,6 +1955,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '404':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/session:
     get:
       tags: [Group State]
@@ -1949,6 +1985,8 @@ paths:
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
         '404':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/session/guest/preview:
     post:
@@ -1984,6 +2022,8 @@ paths:
         '404': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/ApiMutationFailure' }
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/session/guest/requests/{requestId}:
     post:
       tags: [Group State]
@@ -2115,6 +2155,8 @@ paths:
         '401':
           $ref: '#/components/responses/ApiMutationFailure'
         '403':
+          $ref: '#/components/responses/ApiMutationFailure'
+        '503':
           $ref: '#/components/responses/ApiMutationFailure'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/group-moves/requests/{requestId}:
     post:
@@ -2912,6 +2954,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/lifecycle/plan/requests/{requestId}:
     post:
       tags: [Group State]
@@ -3301,6 +3345,8 @@ paths:
                   $ref: '#/components/schemas/GroupEvent'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/events/page:
     get:
       tags: [Group State]
@@ -3330,6 +3376,8 @@ paths:
                 $ref: '#/components/schemas/GroupEventPage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/members/{principalId}/requests/{requestId}:
     put:
       tags: [Group State]
@@ -3690,6 +3738,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/stats/summary:
     get:
       tags: [SPA Statistics]
@@ -3727,6 +3777,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/stats:
     get:
       tags: [SPA Statistics]
@@ -3765,6 +3817,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/stats/me/realtime:
     get:
       tags: [SPA Statistics]
@@ -3800,6 +3854,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/graphs/global:
     get:
       tags: [Graph]
@@ -3825,6 +3881,8 @@ paths:
                 $ref: '#/components/schemas/GraphDiagnosticReadResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/graphs/latest:
     get:
       tags: [Graph]
@@ -3855,6 +3913,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology:
     get:
       tags: [Topology]
@@ -3883,6 +3943,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/config:
     get:
       tags: [Topology]
@@ -3911,6 +3973,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/config/requests/{requestId}:
     put:
       tags: [Topology]
@@ -4010,6 +4074,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology/override/requests/{requestId}:
     put:
       tags: [Topology]
@@ -4179,6 +4245,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CrdtRouteErrorResponse'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/list:
     post:
       parameters:
@@ -4209,6 +4277,8 @@ paths:
           $ref: '#/components/responses/CrdtRouteError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/integrity:
     post:
       parameters:
@@ -4239,6 +4309,8 @@ paths:
           $ref: '#/components/responses/CrdtRouteError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/debug-export:
     post:
       parameters:
@@ -4269,6 +4341,8 @@ paths:
           $ref: '#/components/responses/CrdtRouteError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/backup-export:
     post:
       parameters:
@@ -4299,6 +4373,8 @@ paths:
           $ref: '#/components/responses/CrdtRouteError'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/crdt/admin/documents/rebuild-projection/requests/{requestId}:
     post:
       parameters:
@@ -4449,6 +4525,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/queues:
     get:
       parameters:
@@ -4473,6 +4551,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/realtime:
     get:
       parameters:
@@ -4497,6 +4577,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Admin Operations]
@@ -4547,6 +4629,8 @@ paths:
           headers:
             x-request-id:
               $ref: '#/components/headers/XRequestId'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology-work/{outboxId}:
     get:
       tags: [Admin Operations]
@@ -4599,6 +4683,8 @@ paths:
           headers:
             x-request-id:
               $ref: '#/components/headers/XRequestId'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/rooms/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/topology-plans:
     get:
       tags: [Admin Operations]
@@ -4654,6 +4740,8 @@ paths:
           headers:
             x-request-id:
               $ref: '#/components/headers/XRequestId'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/state:
     get:
       parameters:
@@ -4678,6 +4766,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/state/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Admin Operations]
@@ -4704,6 +4794,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/crdt:
     get:
       parameters:
@@ -4728,6 +4820,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/crdt/apps/{applicationId}/workspaces/{workspaceId}:
     get:
       tags: [Admin Operations]
@@ -4754,6 +4848,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/system:
     get:
       parameters:
@@ -4778,6 +4874,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/metrics/reset:
     post:
       parameters:
@@ -4808,6 +4906,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/topology/recompute/requests/{requestId}:
     post:
       parameters:
@@ -4901,6 +5001,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/crdt/debug-export:
     post:
       parameters:
@@ -4932,6 +5034,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/operations/crdt/compact/requests/{requestId}:
     post:
       parameters:
@@ -5060,6 +5164,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/support/explain/group:
     post:
       parameters:
@@ -5092,6 +5198,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/support/explain/request:
     post:
       parameters:
@@ -5122,6 +5230,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/support/explain/crdt-document:
     post:
       parameters:
@@ -5154,6 +5264,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/admin/support/explain/queue-item:
     post:
       parameters:
@@ -5184,6 +5296,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/DatabaseUnavailable'
   /api/openapi.json:
     get:
       parameters:
@@ -5275,6 +5389,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/tournaments/apps/{applicationId}/workspaces/{workspaceId}/tournaments/{tournamentId}:
     get:
       tags: [Tournaments]
@@ -5300,6 +5416,8 @@ paths:
                 $ref: '#/components/schemas/TournamentSnapshot'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/tournaments/apps/{applicationId}/workspaces/{workspaceId}/tournaments/{tournamentId}/requests/{requestId}:
     post:
       tags: [Tournaments]
@@ -5576,6 +5694,15 @@ components:
             $ref: '#/components/schemas/ApiMutationFailure'
     BadRequest:
       description: Request is invalid.
+      headers:
+        x-request-id:
+          $ref: '#/components/headers/XRequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    DatabaseUnavailable:
+      description: The server cannot reach its database. The same request can succeed later.
       headers:
         x-request-id:
           $ref: '#/components/headers/XRequestId'

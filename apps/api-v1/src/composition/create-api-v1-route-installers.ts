@@ -1,5 +1,6 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { requireGuestOrAccountSession } from '@shared-server/http/room-guest-request.ts';
+import { toUnmappedRouteErrorResponse } from '@shared-server/http/to-unmapped-route-error-response.ts';
 import type { ReadAdminRoomTopologyPlans } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-plans.ts';
 import type { ReadAdminRoomTopologyWork } from '@shared-server/rallar-system/admin-operations/rooms/read-admin-room-topology-work.ts';
 import type { Hono } from 'hono';
@@ -219,6 +220,8 @@ export function constructApiV1RouteInstallers<
 ): ApiV1RouteInstallers {
     const construction = createApiV1RouteConstruction(input, operations);
     function installApiV1RestRoutes(app: Hono, ws: Pick<RallarServerWsRouter, 'getTopicPolicy'>): void {
+        // The handler belongs to the application, so it answers for the WebSocket route as well.
+        app.onError(toUnmappedRouteErrorResponse);
         registerApiV1StateRoutes(app, construction, ws);
         registerViewWatchRoutes(app, {
             mutation: input.runtime.viewWatches.mutate,

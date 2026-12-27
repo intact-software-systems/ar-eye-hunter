@@ -1,6 +1,9 @@
 import { type AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import { toDatabaseFailureResponse } from './database-failure-response.ts';
 
 const BEARER_PREFIX = 'Bearer ';
 
@@ -105,11 +108,15 @@ export function toAuthErrorResponse(
     },
     error: unknown
 ): Response {
-    const message = error instanceof Error ? error.message : String(error);
+    const failure = toError(error);
+    const databaseFailure = toDatabaseFailureResponse(context, failure);
+    if (databaseFailure !== undefined) {
+        return databaseFailure;
+    }
     const status = error instanceof RequestAuthFailure
         ? error.status
         : 400;
-    return context.json({ error: message }, status);
+    return context.json({ error: failure.message }, status);
 }
 
 function readBearerToken(authorization?: string): string | undefined {
