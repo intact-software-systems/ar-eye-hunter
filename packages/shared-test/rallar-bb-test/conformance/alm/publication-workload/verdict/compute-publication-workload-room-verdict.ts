@@ -22,10 +22,7 @@ import {
     type PublicationWorkloadLayoutChange,
     type PublicationWorkloadNearLayoutChange
 } from './compute-publication-workload-layout-changes.ts';
-import {
-    computePublicationWorkloadOvertakenDeliveries,
-    type PublicationWorkloadFrameArrival
-} from './compute-publication-workload-overtaken-deliveries.ts';
+import { computePublicationWorkloadOvertakenDeliveries } from './compute-publication-workload-overtaken-deliveries.ts';
 import {
     computePublicationWorkloadPublisherDeliveries,
     validatePublicationWorkloadRoomSenders
@@ -35,6 +32,7 @@ import {
     validatePublicationWorkloadRoutingRows,
     type PublicationWorkloadRoutingEvidence
 } from './decode-publication-workload-routing-evidence.ts';
+import type { PublicationWorkloadFrameArrival } from './resolve-publication-workload-frame-skips.ts';
 
 export interface PublicationWorkloadRoomVerdict {
     readonly group: RallarBlackBoxDistributedGroupRef;

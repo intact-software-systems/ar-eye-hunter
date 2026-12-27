@@ -10,6 +10,10 @@ import {
 } from '../../../../runtime/decode-runtime-result-values.ts';
 
 import {
+    decodePublicationWorkloadAdmissionsByMsgId,
+    type PublicationWorkloadAdmission
+} from './decode-publication-workload-admissions.ts';
+import {
     decodePublicationWorkloadLayoutEvents,
     PUBLICATION_WORKLOAD_LAYOUT_TOPIC,
     type PublicationWorkloadLayoutEvent
@@ -34,10 +38,6 @@ const CONNECT_PHASE_TOPIC = 'rallar.browser.connect.phase_completed';
 /** The phase a page states its setting in before the connection completes, and so of one that never does. */
 const CONFIGURED_PHASE = 'rallar-connect';
 
-/** How the product words its refusal of a frame older than one the page holds: a row carries no code for it. */
-const SUPERSEDED_REASON_PREFIX = 'Message superseded by ';
-const ROOM_VERSION_AWAITED_REASON = 'not-yet-in-sync: Awaiting the required room snapshot version';
-
 /** What the pages logged of how a room's frames were routed and refused, on the point's clock. */
 export interface PublicationWorkloadRoutingEvidence {
     /**
@@ -52,22 +52,6 @@ export interface PublicationWorkloadRoutingEvidence {
     readonly admissionsByMsgId: ReadonlyMap<string, readonly PublicationWorkloadAdmission[]>;
     /** The layouts each agent's page accepted, in the order it did; every agent of the room has an entry. */
     readonly acceptedLayouts: ReadonlyMap<string, readonly PublicationWorkloadAcceptedLayout[]>;
-}
-
-export interface PublicationWorkloadAdmission {
-    readonly agentId: string;
-    /** Of two rows of one page, the one it logged first has the lower one. Rows of two pages do not compare. */
-    readonly pageOrder: number;
-    /** `undefined` where the row names none. */
-    readonly carrier: string | undefined;
-    /** The agent whose page sent this copy; `undefined` where the row names none that the run knows. */
-    readonly fromAgentId: string | undefined;
-    readonly atEpochMs: number;
-    readonly outcome: string | undefined;
-    /** The message a page refused this one for, as the refusal words it; `undefined` for a row that is no such refusal. */
-    readonly supersededByMsgId: string | undefined;
-    /** The page held the frame back until it knows the room's version, and takes a copy again later. */
-    readonly awaitedRoomVersion: boolean;
 }
 
 export interface PublicationWorkloadAcceptedLayout {
@@ -96,7 +80,7 @@ export function decodePublicationWorkloadRoutingEvidence(
         .filter(({ kind }) => kind !== 'layoutPlanned');
     return {
         admissionLoggingAgentIds: decodeAdmissionLoggingAgentIds(rows, admissions),
-        admissionsByMsgId: decodeAdmissionsByMsgId(admissions, decodeAgentIdBySessionId(rows)),
+        admissionsByMsgId: decodePublicationWorkloadAdmissionsByMsgId(admissions, decodeAgentIdBySessionId(rows)),
         acceptedLayouts: new Map([...offsetsMs.keys()].map((roomAgentId) => [
             roomAgentId,
             toAcceptedLayouts(layoutEvents.filter(({ agentId }) => agentId === roomAgentId), edges)
@@ -250,38 +234,6 @@ function decodeAdmissionLoggingAgentIds(
             ) === true
         )
     );
-}
-
-function decodeAdmissionsByMsgId(
-    rows: readonly RoomRow[],
-    agentIdBySessionId: ReadonlyMap<string, string>
-): ReadonlyMap<string, readonly PublicationWorkloadAdmission[]> {
-    const admissionsByMsgId = new Map<string, PublicationWorkloadAdmission[]>();
-    for (const [pageOrder, { agentId, atEpochMs, detail }] of rows.entries()) {
-        const msgId = decodeNonBlankText(detail.msgId);
-        const fromPeerId = decodeNonBlankText(detail.fromPeerId);
-        if (msgId !== undefined) {
-            const admissions = admissionsByMsgId.get(msgId) ?? [];
-            admissions.push({
-                agentId,
-                pageOrder,
-                atEpochMs,
-                carrier: decodeNonBlankText(detail.carrier),
-                fromAgentId: fromPeerId === undefined ? undefined : agentIdBySessionId.get(fromPeerId),
-                outcome: decodeNonBlankText(detail.outcome),
-                supersededByMsgId: decodeSupersededByMsgId(detail),
-                awaitedRoomVersion: detail.outcome === 'rejected' && detail.reason === ROOM_VERSION_AWAITED_REASON
-            });
-            admissionsByMsgId.set(msgId, admissions);
-        }
-    }
-    return admissionsByMsgId;
-}
-
-function decodeSupersededByMsgId({ outcome, reason }: RallarBlackBoxTestRecord): string | undefined {
-    return outcome === 'rejected' && typeof reason === 'string' && reason.startsWith(SUPERSEDED_REASON_PREFIX)
-        ? decodeNonBlankText(reason.slice(SUPERSEDED_REASON_PREFIX.length))
-        : undefined;
 }
 
 /**

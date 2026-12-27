@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-    computePublicationWorkloadOvertakenDeliveries,
-    type PublicationWorkloadFrameTrace
-} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts';
-import type {
-    PublicationWorkloadAdmission,
-    PublicationWorkloadLayoutEdges
-} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-routing-evidence.ts';
+import { computePublicationWorkloadOvertakenDeliveries } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts';
+import type { PublicationWorkloadAdmission } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-admissions.ts';
+import type { PublicationWorkloadLayoutEdges } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-routing-evidence.ts';
+import type { PublicationWorkloadFrameTrace } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/resolve-publication-workload-frame-skips.ts';
 
 const SENT_AT = 100_000;
 const AGENTS = ['pub', 'a', 'b', 'c', 'd', 'e'];

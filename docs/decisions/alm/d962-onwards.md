@@ -18184,7 +18184,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - How often: once in 34 layout changes with frames running, in 20 hosted runs.
 - Database writes outside AppInbox: none.
 - Code and tests:
-  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts`;
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/resolve-publication-workload-frame-skips.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/resolve-publication-workload-suppliers.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-admissions.ts`;
   `packages/tests/shared-test/alm-publication-workload/publication-workload-overtaken-deliveries.test.ts`,
   `packages/tests/shared-test/alm-publication-workload/publication-workload-room-verdict.test.ts`.
 - Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
