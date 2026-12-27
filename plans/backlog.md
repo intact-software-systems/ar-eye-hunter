@@ -1998,3 +1998,11 @@ and it has no status list.
   field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
   parameter of `assertPersistedALQos`, its test, and the exception in
   `docs/rallar-alm-upgrade-rule.md`.
+- A page that has retained an ALM message after three lost writes refuses a
+  second relay's copy of it as `ALAdmissionCorruptionError`: `retainPending` in
+  `al-inbound-message-admission.ts` compares the copies with
+  `diagnostics.visitedPeerIds`, which differs by path. A player loses nothing;
+  an error is left on the console. Not seen in Chromium without forced lost
+  writes. The failing tests are
+  `playground/alm/alm-shed-trial-patches/retained-copy-from-two-relays-tests-main-46c9f3b51.patch`;
+  the cause and figures are in `playground/alm/alm-shed-trial.md`.

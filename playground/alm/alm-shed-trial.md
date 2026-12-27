@@ -465,6 +465,8 @@ handed to the server after its third refused try, and with the repair the tries 
 - Relic's commands and the match messages of Dropworks and Grumpy Town go over `ws`. All four games send their fast motion over `realtime` lanes, data channels of their own that do not pass through ALM.
 - **So for the games the rows with fallback count most, and mainly for AR Eye.** The gain shown so far is over `rtc` alone.
 
+**The number of the lane repair's decision is now D1434.** The patches still say D1418, which another pull request took. They stay as they are while the switch session measures them.
+
 **What is expected of the four arms on a returned link, 2026-12-27, 18:35 UTC, written before any run of way 1 in a browser and before any result of the running block of `main` against the ceiling was known here.** The coordinating session's rule judges; these are only the expectations, so that the runs can refute them. The cells: 5 s of silence with fallback, 60 s over `rtc` alone, 7 pages, the same seeds.
 
 A try costs about 0.75 ms of the lane (measured without browsers), so the lane is full at about 1,300 a second. A page makes up to 54 confirmations a second that differ in content (calculated for 9 receipted messages a second and 5 neighbours).
@@ -479,6 +481,14 @@ A try costs about 0.75 ms of the lane (measured without browsers), so the lane i
 - **What would refute it:** way 1 alone passes; both together fail in any run; or a page with way 1 holds clearly more than 600 confirmations. The last would mean that repeats weigh more than taken here, or that senders repeat longer than 8 s.
 - **What the recorder should show on `main`:** most held confirmations differ in content, at least two of three; and most of those held at 30 s after the return are older than 8 s.
 - **Least sure:** the 60 s over `rtc` alone. There a page's own messages have no fallback, wait up to 30 s and are not touched by way 1.
+
+**What came, for `main` and the ceiling** (2026-12-27, 20:24 and 20:31 UTC; runs and scripts of the switch session, not reviewed there and not repeated here):
+
+- **5 s with fallback: the ceiling passes,** 10 of 10 well in time; `main` bad in 10 of 10.
+- **60 s over `rtc` alone: the ceiling fails.** Well within 15 s in 1 of 10, five not within the 120 s watched, and a page left in 6. `main` is bad in 10 of 10. I had expected "passes in most runs". The reason I gave for a failing run does hold: 731 to 1,525 copies were held in the nine bad runs, 362 in the good one, and one try a second for each filled the lane (1,008 to 1,266 a second).
+- **So the ceiling alone is no repair for this case.** The runs with way 1, alone and on the ceiling, are under way.
+- **The recorder on `main`, one run each cell:** of the held confirmations 46 % (5 s) and 56 % (60 s) differ in content. I had expected at least two of three, so repeats weigh more than I took. 17 and 24 % were first held more than 8 s after the first one for the same message. Every one stated a life of 30 s.
+- The second thing I expected of the recorder, that most of those held 30 s after the return are older than 8 s, is not among the figures sent.
 
 **A restart, 2026-12-27, 03:18 UTC.** The container restarted after 7 harm sessions. Today's session of pair 4 was cut off without a result and is made again. The database was started again with the same settings, and nothing else changed.
 
@@ -759,11 +769,11 @@ A page keeps a message for later ("retains" it) when all three tries to write it
 - **What a player loses: nothing.** The message is delivered once and passed on, and its receipt completes. What is left is one error on the console, and no confirmation at once to the second relay; it gets none at once either when the two paths are equal and nothing is thrown.
 - **In Chromium, by replay in rooms of 30 and 50:** none in 2,340 messages. Writes were lost 4,140 times, never three times in a row for one message.
 - **With 30 % of the tries lost on purpose** (room of 30, 300 messages): 111 copies retained or met as retained, 20 refused. Four runs with the refusal and four without it: all 300 messages delivered in each of the eight; 251 to 262 receipts complete with it, 244 to 267 without. The receipts that are missing come from the lost tries, not from the refusal.
-- It needs a mesh with paths of different length. No repair is made. A repair would leave the passed pages out of the comparison, as an earlier ruling did for the origin's word to the server; everything else must still be equal.
+- It needs a mesh with paths of different length. No repair is made: the coordinating session keeps it on the backlog (`plans/backlog.md`). A repair would leave the passed pages out of the comparison, as an earlier ruling did for the origin's word to the server; everything else must still be equal.
 
 ### Checking a message once, a design on paper
 
-Nothing of this is built. The figures come from throwaway copies in Chromium: page `n3` in a room of 30.
+Nothing of this is built, and the coordinating session accepted that it is not. The figures come from throwaway copies in Chromium: page `n3` in a room of 30.
 
 **What is repeated.** For each frame in or out a page checks a whole message about 18 times (205,740 checks, 5 publishers, 20 s).
 
