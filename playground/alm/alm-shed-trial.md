@@ -619,6 +619,10 @@ An independent review of the code on 2026-12-27 found faults that the browser se
 
   An old value never left after a newer one, and without an ordering key only the newest left. So six of the nine failing tests show a real fault. The other three check an inner step: that a refused try is stated and tried again after 50 ms. A cure would have to change how the queue admits over a claimed row, which is not small.
 - **The final form is the ceiling.** It keeps the claim, the statement of each refused try and the replacing as they are. Its patch now has three new tests, each seen to fail without it, and corrected texts. It is still not proposed.
+- **A second independent review found the three earlier faults cured and left the code as it is.** Own copies with fallback behaved in order and time exactly as on `main`. What it measured without browsers and what stays open:
+  - Live values that reach a free neighbour, of 40, `main` and ceiling: 200 confirmations held 1 and 40; 500 held 0 and 40; 1,000 held 0 and 0. Several full channels add up: 3 with 100 each 1 and 40, 3 with 333 each 0 and 0.
+  - A backlog of more than 64 KiB leaves in steps up to 1 s apart: 1,000 copies of 2 kB on a 10 Mbit/s link in 12 s, 2.4 s on `main`. On links of 1 Mbit/s and less there is no difference.
+  - Many held best-effort streams still fill the lane, as on `main`.
 
 ### A room of 3, judged
 
