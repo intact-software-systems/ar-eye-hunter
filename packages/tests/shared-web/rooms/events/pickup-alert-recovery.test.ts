@@ -10,6 +10,11 @@ import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-mess
 
 import { followPickupAlert } from '../../../../../examples/pickup-event/follow-pickup-alert.ts';
 
+interface PickupClick {
+    readonly notification: { readonly data: CourtAlertMessage; close(): void; };
+    waitUntil(work: Promise<void>): void;
+}
+
 const scope = 'https://example.com/pickup/';
 const lobby = { applicationId: 'club', workspaceId: 'park', groupId: 'event' };
 const launch: CourtAlertMessage = { type: 'rallar-court-ready', lobby, offerRevision: 2, tag: 'b'.repeat(32) };
@@ -20,21 +25,29 @@ function launchUrl(message: CourtAlertMessage) {
     return scope + '#' + new URLSearchParams({ courtAlert: JSON.stringify(message) });
 }
 
-it('opens the scoped pickup invitation even when reading worker cache storage is denied', async () => {
-    const opened: string[] = [];
-    interface Click {
-        readonly notification: { readonly data: CourtAlertMessage; close(): void; };
-        waitUntil(work: Promise<void>): void;
-    }
-    const listeners = new Map<string, (event: Click) => void>();
+async function clickPickupAlert(urls: readonly string[], storage: Parameters<typeof readCourtAlertClick>[0] | undefined) {
+    const effects: string[] = [];
+    const listeners = new Map<string, (event: PickupClick) => void>();
     vi.stubGlobal('self', {
         registration: { scope },
         get caches() {
-            throw new DOMException('Blocked', 'SecurityError');
+            if (!storage) {
+                throw new DOMException('Blocked', 'SecurityError');
+            }
+            return storage;
         },
-        clients: { openWindow: async (url: string) => opened.push(url) },
-        addEventListener: (type: string, listener: (event: Click) => void) => listeners.set(type, listener)
+        clients: {
+            matchAll: async () =>
+                urls.map((url) => ({
+                    url,
+                    postMessage: (message: string) => effects.push(message),
+                    focus: async () => effects.push(url)
+                })),
+            openWindow: async (url: string) => effects.push(url)
+        },
+        addEventListener: (type: string, listener: (event: PickupClick) => void) => listeners.set(type, listener)
     });
+    vi.resetModules();
     const worker = '../../../../../examples/pickup-event/worker.ts';
     await import(worker);
     const pending: Promise<void>[] = [];
@@ -43,7 +56,23 @@ it('opens the scoped pickup invitation even when reading worker cache storage is
         waitUntil: (work) => pending.push(work)
     });
     await Promise.all(pending);
-    expect(opened).toEqual([launchUrl(launch)]);
+    return effects;
+}
+
+it('opens the scoped pickup invitation even when reading worker cache storage is denied', async () => {
+    expect(await clickPickupAlert([scope + '?event=event'], undefined)).toEqual([launchUrl(launch)]);
+});
+
+it('opens the tapped pickup event when warm tabs belong to another event or have no event', async () => {
+    const { storage } = createClickStorage();
+    expect(await clickPickupAlert([scope + '?event=other', scope], storage)).toEqual([launchUrl(launch)]);
+});
+
+it('wakes the matching pickup event even when another event is the most recent tab', async () => {
+    const { storage } = createClickStorage();
+    const matching = scope + '?event=event';
+    expect(await clickPickupAlert([scope + '?event=other', matching], storage)).toEqual(['rallar:court-alert-opened', matching]);
+    expect(await readCourtAlertClick(storage, scope, lobby)).toEqual(launch);
 });
 
 function openPage(storage: Parameters<typeof readCourtAlertClick>[0], message = launch) {
