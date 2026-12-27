@@ -1770,6 +1770,12 @@ and it has no status list.
   players to be ready again, instead of asking the host to press again (option A of D1411). Not chosen: it needs a time
   limit, and a round can start by itself. With five server stalls of 1.8 s in a row a second press was needed in 7 of 60
   runs.
+- In Grumpy Town the "Ready" of a player who only watches the round is not always kept for the next lobby (D1411). A
+  "Not ready" from a page that lost its graphics and its connection for less than the host notices is never sent, so the
+  next round can start with that page. A press that crosses "New round" is lost, and the page then does not count as safe
+  to reload until the next press. The page copies what the new lobby shows and not what the player chose
+  (`pending-choice.ts`, `resolveReadyChoiceInLobby`). Reproduced in the simulated town on 2026-12-27; the first two are
+  older than D1411. A repair carries the choice itself into the new lobby and starts with a red test.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
   refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).

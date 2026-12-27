@@ -18111,14 +18111,18 @@ Card G, a dead tab's message, asked on its own after the six:
   page sent it on without end, to no effect. So it was with a "Not ready" that came too late for the start.
 - Counted in a simulated town, 480 random lobbies of three players with short losses, also of the host, and lost messages:
   before, 143 choices were lost and 18 came back against the player's last choice; now none of either. With pages loaded
-  again in between, a player who had been ready can still be shown so without having chosen again, as before (57 times now,
-  62 before).
+  again in between, a player who had been ready can still be shown so without having chosen again, about as
+  often as before (61 and 62 times).
 - In the browser a gain was not shown. With five server stalls of 1.8 s in a row, 30 runs each with a first version of this
   change and without: "Ready" had to be pressed again in 0 and 1, and "Start round" in 5 and 2. The traces do show the
   choice come back by itself within 0.4 s.
 - The sentence in the browser: with the other player's browser stopped for 15 s right before the press, 3 of 3 hosts read it
   with that player's name, "Ready" came back without a press, and the next press started the round. With 6 s, 3 of 3 rounds
   started by the first press, 6.5 to 6.8 s later, and nothing was said.
+- Limits:
+  - After a loss of the host's own connection of about 10.5 to 11 s the sentence can name a player who never left.
+  - The choice of a player who only watches is less well kept: made without a connection, in the moment the next lobby opens,
+    or when the town loses sight of that player just then, it can be lost (`plans/backlog.md`).
 - The other games: Dropworks keeps such a vote ("does not lose a vote the host already counted", `workshop-host.ts`). In
   AR Eye Hunter and Relic Hunters the confirmation of a rematch is stored by session, read in code and not run.
 - Database writes outside AppInbox: none.
