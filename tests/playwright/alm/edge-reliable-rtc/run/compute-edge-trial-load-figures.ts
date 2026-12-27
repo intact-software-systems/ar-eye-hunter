@@ -10,7 +10,7 @@ import type { EdgeTrialParticipant, EdgeTrialRun } from './run-edge-trial.ts';
 
 /** A page measured for less than this says little about a rate. */
 const LEAST_MEASURED_MS = 10_000;
-const CONTROL_ACK_TYPE = /^al\.control\.ack\./;
+export const CONTROL_ACK_TYPE = /^al\.control\.ack\./;
 
 /** One direction of the WebSockets of all pages together, joining the room included. */
 export interface EdgeTrialWebSocketFigures {
