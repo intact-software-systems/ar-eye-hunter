@@ -2,6 +2,7 @@ import { waitForSettledRead } from '@shared-web/browser/connection/wait-for-sett
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { toRallarWorkflowPolicies, type RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { RallarStateSnapshotAcceptanceInput } from '@shared-web/browser/state-cache/rallar-state-store.ts';
+import { acceptAuthoritativeGroupStateSnapshot } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import type { AuthSession, OverlayInfo } from '@shared/api/api-config.ts';
 import { toGroupRefFromScope, toStateScope } from '@shared/api/api-type-utils.ts';
 import { isGroupSessionDraining } from '@shared/api/group-client-views.ts';
@@ -186,6 +187,12 @@ async function departRoom(
     });
     fence.assertCurrent();
     input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, clearCurrent);
+    if (snapshot) {
+        // The answer shows a departed caller its own row only, which differs from the room held at the same revision.
+        await acceptAuthoritativeGroupStateSnapshot(snapshot, toStateScope(snapshot.group), {
+            assertCanMutate: fence.assertCurrent
+        });
+    }
     await input.acceptSnapshots({
         context,
         clients: [],

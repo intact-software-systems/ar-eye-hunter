@@ -1,9 +1,18 @@
+import assert from 'node:assert/strict';
+import { readManagedApiApplicationName } from '../../managed-api/managed-api-database-sessions.mts';
 import type {
     ManagedApiServerLifecycleControls,
     ManagedApiServerPlan
 } from '../../managed-api/with-managed-api-server-plans.mts';
 import type { ProofDatabaseRelay } from './proof-database-relay.mts';
+import type { SessionOwnershipProofPostgres } from './session-ownership-proof-postgres.mts';
 import { SESSION_OWNERSHIP_PROCESSES, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
+import { pauseFor } from './wait-for-outcome.mts';
+
+/** How often a pause that caught an open transaction is made again: such transactions last milliseconds. */
+const PAUSE_ATTEMPT_LIMIT = 20;
+/** How long PostgreSQL has to take in what a process sent just before its pause, and a process to go on after one. */
+const PAUSE_SETTLE_MS = 25;
 
 export namespace SessionOwnershipProcessFaults {
     export interface Input {
@@ -13,6 +22,7 @@ export namespace SessionOwnershipProcessFaults {
         readonly plans: readonly ManagedApiServerPlan[];
         readonly controls: ManagedApiServerLifecycleControls;
         readonly databaseRelay: ProofDatabaseRelay;
+        readonly database: SessionOwnershipProofPostgres;
     }
 }
 
@@ -30,6 +40,29 @@ export class SessionOwnershipProcessFaults {
     async suspend(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {
         this.#faulted.add(apiProcess);
         await this.#input.controls.suspend(this.#toPlan(apiProcess).port);
+    }
+
+    /**
+     * Pauses the processes while none of them is inside a database transaction. One paused inside keeps the rows it
+     * wrote locked until PostgreSQL ends its session, and a process that still runs waits for them meanwhile. Answers
+     * how many pauses it took.
+     */
+    async suspendOutsideTransactions(apiProcesses: readonly SessionOwnershipProofSocket.Process[]): Promise<number> {
+        const applicationNames = apiProcesses.map((apiProcess) =>
+            readManagedApiApplicationName(this.#toPlan(apiProcess).env.DATABASE_URL!)
+        );
+        for (let attempt = 1; attempt <= PAUSE_ATTEMPT_LIMIT; attempt += 1) {
+            await Promise.all(apiProcesses.map((apiProcess) => this.suspend(apiProcess)));
+            await pauseFor(PAUSE_SETTLE_MS);
+            if (!await this.#input.database.hasOpenTransaction(applicationNames)) {
+                return attempt;
+            }
+            await Promise.all(apiProcesses.map((apiProcess) => this.resume(apiProcess)));
+            await pauseFor(PAUSE_SETTLE_MS);
+        }
+        assert.fail(
+            `Each of ${PAUSE_ATTEMPT_LIMIT} pauses of ${apiProcesses.join(' and ')} caught an open transaction`
+        );
     }
 
     async resume(apiProcess: SessionOwnershipProofSocket.Process): Promise<void> {

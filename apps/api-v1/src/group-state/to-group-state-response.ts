@@ -18,9 +18,11 @@ import type {
 import {
     GroupMutationRejectedError
 } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
+import { toMembershipScopedGroupSnapshot } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
 import type { GroupTopicSubscriptionResult } from '@shared/api/group-publication/group-topic-subscriptions.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 
+import { assertCanReadGroupSnapshot } from './group-state-route-authorization.ts';
 import type { GroupStateRouteService } from './group-state-route-contracts.ts';
 
 type GroupJoinCodeResponse = Omit<GroupJoinCodeMutationWritten, 'event'>;
@@ -28,14 +30,18 @@ type GroupJoinCodeResponse = Omit<GroupJoinCodeMutationWritten, 'event'>;
 export type GroupStateResponseInput =
     | Readonly<{
         kind: 'mutation';
+        principalId: string;
         written: GroupStateInboxDurableResult;
     }>
     | Readonly<{
         kind: 'join-code';
+        principalId: string;
         written: GroupStateInboxDurableResult;
     }>
     | Readonly<{
-        kind: 'presence';
+        /** A disconnect departs, so a caller who may not read the room is answered; other presence is refused. */
+        kind: 'presence' | 'presence-disconnect';
+        principalId: string;
         receipt: GroupStateInboxDurableResult;
         ref: GroupRef;
         service: Pick<GroupStateRouteService, 'readCurrentSnapshot'>;
@@ -45,6 +51,9 @@ export type GroupStateResponseInput =
         receipt: GroupStateInboxDurableResult;
     }>;
 
+export type GroupPresenceResponseInput = Extract<GroupStateResponseInput, { ref: GroupRef; }>;
+
+/** `principalId` is the authenticated caller: every snapshot answer shows the caller only what it may read. */
 export function toGroupStateResponse(
     input: Extract<GroupStateResponseInput, { kind: 'mutation'; }>
 ): GroupMutationWritten;
@@ -54,7 +63,7 @@ export function toGroupStateResponse(
 ): GroupJoinCodeResponse;
 
 export function toGroupStateResponse(
-    input: Extract<GroupStateResponseInput, { kind: 'presence'; }>
+    input: GroupPresenceResponseInput
 ): Promise<GroupSnapshot>;
 
 export function toGroupStateResponse(
@@ -66,10 +75,11 @@ export function toGroupStateResponse(
 ): GroupMutationWritten | GroupJoinCodeResponse | Promise<GroupSnapshot> | GroupTopicSubscriptionResult {
     switch (input.kind) {
         case 'mutation':
-            return toGroupMutationResponse(requireGroupStateWritten(input.written));
+            return toGroupMutationResponse(requireGroupStateWritten(input.written), input.principalId);
         case 'join-code':
-            return toGroupJoinCodeResponse(requireGroupJoinCodeWritten(input.written));
+            return toGroupJoinCodeResponse(requireGroupJoinCodeWritten(input.written), input.principalId);
         case 'presence':
+        case 'presence-disconnect':
             return toGroupPresenceResponse({
                 ...input,
                 receipt: requireGroupReceiptInboxDurableResult(input.receipt)
@@ -79,13 +89,16 @@ export function toGroupStateResponse(
     }
 }
 
-function toGroupMutationResponse(written: GroupStateWritten): GroupMutationWritten {
-    return written.result;
+function toGroupMutationResponse(written: GroupStateWritten, principalId: string): GroupMutationWritten {
+    return {
+        ...written.result,
+        snapshot: toMembershipScopedGroupSnapshot(written.result.snapshot, principalId)
+    };
 }
 
-function toGroupJoinCodeResponse(written: GroupJoinCodeWritten): GroupJoinCodeResponse {
+function toGroupJoinCodeResponse(written: GroupJoinCodeWritten, principalId: string): GroupJoinCodeResponse {
     const { event: _event, ...response } = written.result;
-    return response;
+    return { ...response, snapshot: toMembershipScopedGroupSnapshot(response.snapshot, principalId) };
 }
 
 function toGroupTopicSubscriptionResponse(receipt: GroupReceiptInboxDurableResult): GroupTopicSubscriptionResult {
@@ -99,7 +112,7 @@ function toGroupTopicSubscriptionResponse(receipt: GroupReceiptInboxDurableResul
 }
 
 async function toGroupPresenceResponse(
-    input: Omit<Extract<GroupStateResponseInput, { kind: 'presence'; }>, 'receipt'> & {
+    input: Omit<GroupPresenceResponseInput, 'receipt'> & {
         readonly receipt: GroupReceiptInboxDurableResult;
     }
 ): Promise<GroupSnapshot> {
@@ -114,5 +127,9 @@ async function toGroupPresenceResponse(
         throw new Error(`Group snapshot not found after mutation: ${input.ref.groupId}`);
     }
 
+    if (input.kind === 'presence-disconnect') {
+        return toMembershipScopedGroupSnapshot(snapshot, input.principalId);
+    }
+    assertCanReadGroupSnapshot(input.principalId, snapshot);
     return snapshot;
 }

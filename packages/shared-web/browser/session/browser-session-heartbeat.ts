@@ -2,14 +2,19 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import type { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import type { RallarSessionHeartbeat } from '@shared-web/browser/rallar-connection-facade.ts';
+import { isRoomReadDenied } from '@shared-web/browser/rooms/read-room-membership-revocation.ts';
 import {
     refreshStateHeartbeat,
     type RefreshStateHeartbeatResult,
+    type RoomHeartbeatFailure,
     type StateHeartbeatWorkflowValue
 } from '@shared-web/browser/session/refresh-state-heartbeat.ts';
 import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { BROWSER_STATE_CACHE_TTL_MS } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
-import { reconcileCompleteStateSnapshotCollections } from '@shared-web/browser/state-read/reconciliation.ts';
+import {
+    reconcileCompleteStateSnapshotCollections,
+    removeMissingRoomSnapshot
+} from '@shared-web/browser/state-read/reconciliation.ts';
 import { findStateGroup, listStateGroups } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
 import { validateAuthoritativeGroupSnapshotList } from '@shared/api/authoritative-state-validation.ts';
@@ -267,12 +272,20 @@ class BrowserStateHeartbeatRuntime {
                 this.readGroupCacheDeadline()
             );
         }
-        for (const { groupId, error } of refreshed.refusals) {
-            console.warn(`State heartbeat refused for group ${groupId}:`, error);
-        }
+        await this.settleRoomRefusals(refreshed.refusals);
         this.#roomRetryDue = refreshed.retryableFailure !== undefined;
         if (refreshed.retryableFailure) {
             throw refreshed.retryableFailure;
+        }
+    }
+
+    /** A room the server no longer shows this member is forgotten now; any other is left to the next room list. */
+    private async settleRoomRefusals(refusals: readonly RoomHeartbeatFailure[]): Promise<void> {
+        for (const { observed, error } of refusals) {
+            console.warn(`State heartbeat refused for group ${observed.group.groupId}:`, error);
+            if (isRoomReadDenied(error)) {
+                await removeMissingRoomSnapshot(observed.group, observed);
+            }
         }
     }
 
