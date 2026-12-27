@@ -3,6 +3,9 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import apiV1Defaults from '../../../../../apps/api-v1/resources/configuration/defaults-config.json' with {
+    type: 'json'
+};
 import { createEdgeTrialApiEnvironment } from '../run/create-edge-trial-api-environment.ts';
 import type { SimulatedGlobals, SimulatedRealm } from './simulated-realm.ts';
 
@@ -76,10 +79,11 @@ export class SimulatedServer implements SimulatedApi {
         let hasStarted = false;
         const globals = {
             ...realm.globals,
+            databaseConnections: apiV1Defaults.database.applicationPool.maxConnections,
             // The clock stands until the server has started, so its schema takes no time.
-            passStatementTime: async () => {
+            passStatementTime: async (statements: number) => {
                 if (hasStarted) {
-                    await new Promise<void>((resolve) => realm.schedule(input.serverStatementMs, resolve));
+                    await new Promise<void>((resolve) => realm.schedule(statements * input.serverStatementMs, resolve));
                 }
             },
             Response: createBunResponse(),
