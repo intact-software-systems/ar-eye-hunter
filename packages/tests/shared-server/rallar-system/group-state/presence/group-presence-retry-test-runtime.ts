@@ -8,6 +8,9 @@ export const SCOPE: StateScope = {
     workspaceId: 'workspace-1'
 };
 
+/** Stored presence rows are read on the wall clock, so the commands run near it. */
+export const BASE_EPOCH_MS = Date.now() - 60_000;
+
 export async function seedGroup(
     runtimeRepository: FakeRuntimeStateRepository,
     groupId: string
@@ -34,11 +37,11 @@ export async function seedPresenceSession(
         expiresAtEpochMs: number;
     }> = {}
 ): Promise<void> {
-    const lastHeartbeatAtEpochMs = overrides.lastHeartbeatAtEpochMs ?? 2_000;
-    const expiresAtEpochMs = overrides.expiresAtEpochMs ?? Date.now() + 60_000;
+    const lastHeartbeatAtEpochMs = overrides.lastHeartbeatAtEpochMs ?? BASE_EPOCH_MS + 2_000;
+    const expiresAtEpochMs = overrides.expiresAtEpochMs ?? lastHeartbeatAtEpochMs + 120_000;
     await createGroupStateService({
         runtimeRepository,
-        now: () => Math.max(2_000, lastHeartbeatAtEpochMs),
+        now: () => lastHeartbeatAtEpochMs,
         serviceId: 'group-service'
     }).connectPresenceSession(SCOPE, groupId, 'session-1', {
         principalId: 'alice',
