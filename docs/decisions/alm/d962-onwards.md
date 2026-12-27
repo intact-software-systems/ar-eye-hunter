@@ -18184,8 +18184,10 @@ Card G, a dead tab's message, asked on its own after the six:
   enters a room (AR Eye Hunter D1318, Relic Hunters `relic-tab-return.ts`).
 - Limit: a leave belongs to the account, not to the device. An account that left on a device without a network and plays in
   the same room on another device is taken out of it when the first one tells its leave. This was so while the presence
-  of the first device still stood; before this change the refusal then stopped it. A guard needs the leave to say which
-  stay in the room it means.
+  of the first device still stood; before this change the refusal then stopped it. Measured in
+  AR Eye Hunter, 1 run: the second device is back in its start view within 10 s, without a reason, and entered the arena
+  again by its link in 5.6 s, a page load included. A guard needs the leave to say which stay in the room it means:
+  `plans/backlog.md`.
 - Measured in Chromium, two players, one without a network for 200 s, who left after 20 s and then locked the phone; the
   server heard nothing of the loss. Runs in which they were still a member 45 s after they looked again:
 
