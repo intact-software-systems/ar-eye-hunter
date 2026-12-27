@@ -18055,11 +18055,13 @@ Card G, a dead tab's message, asked on its own after the six:
 
   After each of these outages the two played another round together; on `main` the page had to be loaded again first. The page gave up 1012 to 1043 s after the outage began. One run each before the review's repairs: 1.0 s in the lobby (registered), 0.5 s
   in the lobby (guest), and 2.8 s after an outage of 2 minutes (`main` 1.0 s).
-- Once more after the last repair, which moved code and changed no rule: 5 minutes 3.0 to 7.8 (4 runs), 20 minutes and
-  "Reconnect" 0.2 to 5.3 (6 runs), a stopped browser 0.2 (1 run). In one of these 11 runs the next round did not start: the
-  guest was back after 0.6 s, but the host's lobby lost sight of it three times. The test server stalled for up to 1.8 s
-  then, beside a style check on the same machine. That this was the cause is likely and not proven; the same case went
-  well three times on a quiet machine.
+- Once more on d5d214537: 5 minutes 3.0 to 7.8 (4 runs), 20 minutes and "Reconnect" 0.2 to 5.3 (6 runs), a stopped
+  browser 0.2 (1 run). In one of these 11 runs the next round did not start: the guest was back after 0.6 s, but the host's
+  lobby lost sight of it, while the test server stalled beside a style check. It was looked into with a server for each run
+  that was stopped on purpose, one run at a time. The same 20 minutes went well in 13 of 13 further runs, 5 of them with one
+  stall of 2 s at "Start round". Five stalls of 1.8 s in a row bring the failure back, on `main` (1 of 11) as here (4 of 11;
+  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby
+  and not of the way back: `plans/backlog.md`.
 - The same with a guest's page that nobody looks at, shown again 60 s after the network's return. Seconds from then: a page
   that reports itself hidden 0.1 to 1.4 (5 minutes, 3 runs) and 0.1 (18 minutes, 1 run). A browser whose processes are all
   stopped, as on a sleeping device, and which hears nothing when it wakes: 0.2 to 0.4 (5 minutes, 3 runs), 0.3 (20 minutes,
