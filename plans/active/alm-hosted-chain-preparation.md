@@ -520,8 +520,8 @@ ran them. In each passed run below all 8,400 deliveries arrived, 0 lost, 0 misse
 | 33, fallback, stopped | 52111599113, 52113102906                | `0abd40831` | 10 of 31, 6 of 29        | 9.19, 5.46 MB |
 
 - **The pairs (D1397).** Two of the eight points are comparable, manifests 27 and 30, both `ws`, and both agree. The other six are not: a relay
-  carried part of at least one run. What follows such a pair is not ruled, and criterion 5 asks for "two runs a point inside a declared band".
-  So whether six pairs of which each run passed, but which cannot be compared, meet the criterion is a question for the maintainer.
+  carried part of at least one run. Ruled by the maintainer the same day (D1403): "A: Count them as they are", with a note. The
+  note: two hosted runs with only direct connections were never seen, so that they take about the same time stays unproven.
 - **The stopped server.** The process stopped and came back as planned. 6, 4, 3 and 5 pages lost their connection and were back after 1.9 to 4.0 s.
   The case that #1452 repairs did not occur in these four runs; its proof is the local runs and the tests in that pull request.
 - **Joining** took longer in the last three of the four than before: a median of 23 to 30 s until all links stood, against 17 to 21 s. It is no part of the

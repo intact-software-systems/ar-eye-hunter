@@ -18268,8 +18268,8 @@ Card G, a dead tab's message, asked on its own after the six:
   MB relayed in a run. A pair too far apart without such a reason is followed by one new pair, both are reported, and if
   that is outside again the maintainer decides. Each run still passes its own judge.
 - Applied: a `ws` run's frames take no browser route, so its relayed browser pairs do not count. A route or a build the
-  artifacts do not record is reported beside the outcome and does not change it. What follows a pair that is not
-  comparable is not ruled: both runs are reported.
+  artifacts do not record is reported beside the outcome and does not change it. Both runs of a pair that is not
+  comparable are reported; for the campaign's six such pairs D1403 rules that they count.
 - Changed after the freeze: the script was frozen on 2026-12-26 at 21:17 UTC, before any of the 16 runs. It counted only
   the copies that arrived over `rtc`, so it found no age on a `ws` point and would have left out the copies the fallback
   brings. The version of this pull request counts both. It also leaves relayed browser pairs out for a `ws` point, and
@@ -18287,6 +18287,22 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-test/alm-publication-workload/publication-workload-run-agreement.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
+### D1403
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer. It settles what D1397 left open for the campaign's 16 runs.
+- Question: "Should the six pairs count as they are?" The six are the points of manifests 26, 28, 29, 31, 32 and 33.
+- Options: "A: Count them as they are (my recommendation), with an honest note about it." "B: Do 12 more runs, about two and a
+  half hours, possibly with the same outcome."
+- Decision: "A".
+- Told with the question: in at least one run of each pair a relay carried part of the traffic; all 12 runs passed; no pair
+  without the relay exists so far.
+- What stays unproven: that two hosted runs with only direct connections take about the same time.
+- Consequence: the clause "two runs a point inside a declared band" of the plan's criterion 5 is closed. The two pairs that
+  could be compared, manifests 27 and 30, both `ws`, agree.
+- Database writes outside AppInbox: none. No code changes.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
 
 ### D1400
 
