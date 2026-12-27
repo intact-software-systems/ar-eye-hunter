@@ -177,7 +177,8 @@ authorised socket generation. Its owner is
   registration or renewal plus the lease, even with a renewal in flight.
   A fenced server stops its queue workers, closes every socket with `1012`
   `rtc-topology-delivery-lease-lost`, stops its background tasks and its HTTP
-  server. While the process's monotonic clock keeps pace with the database's,
+  server, closes the requests still open, and exits: 0, or 1 when a step failed or
+  `RALLAR_SHUTDOWN_DEADLINE_MS` passed. While the process's monotonic clock keeps pace with the database's,
   as it does through a suspension of the process, the local deadline is never
   later than the database's expiry, so a process fences itself before a
   survivor closes its sockets; a renewal slower than the lease fences a live
