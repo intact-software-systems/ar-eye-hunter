@@ -64,7 +64,7 @@ a real server, no delays on bad networks, and small differences in losses are tr
 | L30  |    30 | good, every page, 45 s, busiest link closed for 60 s | 21070 to 21071 |
 | P30  |    30 | poor, every page, 45 s, for losses only              | 21080 to 21081 |
 
-90 s of sending, 32 s after it, a join or leave every 6.5 s. 40 runs, T and B on the same seeds. A run that stops with an error or whose room does not form is void on both sides and replaced once with the next unused round.
+90 s of sending, 32 s after it, a join or leave every 6.5 s. 44 runs, T and B on the same seeds. A run that stops with an error or whose room does not form is void on both sides and replaced once with the next unused round.
 
 B passes when all of this holds:
 
