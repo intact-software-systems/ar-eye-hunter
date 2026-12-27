@@ -729,8 +729,8 @@ not show. The weaknesses it looks for:
   back by itself.
 - **What the trial of sending less shows** (D1379, 2026-12-27; [report](../../playground/alm/alm-shed-trial.md)). One weak player whose every route is narrow for 120 s, no loss, one machine, room of 3.
   - Refusing `live` alone changed little (one run each). With a later resend and refusing by waiting time, the browser alone raised the weak player's `command`s in time by 17 points over `ws` and 46 with fallback;
-    with a limit at the server as well, by 44 and 53. Over `ws` the server's part matters, and it is not ruled (section 5.5).
-  - Price: over `ws` 3 to 5 % of the `notification`s that the weak player sends arrive in time, 58 to 68 % today. In some conditions healthy players lose `live`.
+    with a limit at the server as well, by 44 and 53. Over `ws` the server's part matters, and it is not ruled (section 5.5). There the later resend with the server's limit alone gave 23.5 points, for `notification`s too, and no price was found in the one condition it was run in.
+  - Price of refusing by waiting time: over `ws` 3 to 5 % of the `notification`s that the weak player sends arrive in time, 58 to 68 % today. In some conditions healthy players lose `live`.
   - Over `ws` the connection was lost in every run, 70 s into the bad time; the player is only back sooner. Protecting the traffic that keeps the room online was not tried. "Keeps the room online" is more than these figures carry.
   - Every part that won is a fixed figure. Nothing adaptive was shown to help, as in D262.
   - In a room of 8 over `rtc` a weak player harms the healthy ones first: its full channel, and its place as a relay. A repair of the lane passed its test. A mesh from 5 players did not.

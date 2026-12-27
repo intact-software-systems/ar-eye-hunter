@@ -22,16 +22,18 @@ which a page's messages to all its neighbours wait their turn. "In time" is 30 s
 
 - **Step 2, sending less: yes for `command`s in a room of 3, but only together with sending again later.** Refusing `live` alone changed little (screening, one run each). The weak player's `command`s in time, against today, in points:
 
-  | Carrier  | Browser alone       | With the server's limit |
-  | -------- | ------------------- | ----------------------- |
-  | `ws`     | +17.0 ± 1.6 (R + O) | +44.0 ± 4.6 (R + O + S) |
-  | Fallback | +46.1 ± 7.7 (R + O) | +52.9 ± 5.8 (R + O + S) |
-  | `rtc`    | +16.8 ± 3.3 (R + L) | has no part there       |
+  | Carrier  | Browser alone       | With the server's limit, R + S | With both, R + O + S |
+  | -------- | ------------------- | ------------------------------ | -------------------- |
+  | `ws`     | +17.0 ± 1.6 (R + O) | **+23.5 ± 3.6**                | +44.0 ± 4.6          |
+  | Fallback | +46.1 ± 7.7 (R + O) | +9.4 ± 6.4                     | +52.9 ± 5.8          |
+  | `rtc`    | +16.8 ± 3.3 (R + L) | has no part there              | has no part there    |
 
-  All pass the 10 points asked for. **So the server's part matters over `ws`; with fallback the browser alone gives most of the gain.**
+  All but R + S with fallback pass the 10 points asked for. **So the server's part matters over `ws`; with fallback the browser alone gives most of the gain.**
+- **Over `ws` a later resend and the server's limit, without O, is the one way that helps the weak player and for which no price was found:** its `command`s and `notification`s both gain 23.5 points, to 69 to 73 % in time, its own `notification`s stay at 65 to 72 %, and the healthy players keep all their `live`.
+  It does not bring the player back sooner (+4.0 ± 8.2). **It was run in this one condition only:** not on a good network, with too much of the important messages, with a short queue or in a room of 8.
 - **Step 3, protecting the traffic that keeps the room online, was not tried as worded.** No way orders or protects that traffic. Staying online for longer was measured as a result of sending less:
-  - **Over `ws` nothing prevented the loss.** In all 20 judged runs, whatever the way, the page lost its connection 70 s into the bad time. With R + O + S it is back in the room sooner, after 14 to 17 s and not 28 to 51 s.
-  - **With fallback the loss was avoided in 3 of 5 runs with the server's part**, and in none of 5 without it, nor today.
+  - **Over `ws` nothing prevented the loss.** In all 30 judged runs, whatever the way, the page lost its connection 70 s into the bad time. With R + O + S it is back in the room sooner, after 14 to 17 s and not 28 to 51 s.
+  - **With fallback R + O + S avoided the loss in 3 of 10 runs**: in 3 of the first 5 and in none of the 5 made later. Without the server's part, and today, it was avoided in none of 5.
   - Over `rtc` alone no judged run lost the connection. In rooms of 8 some did.
 - **The price is high for the weak player's own `notification`s.** Over `ws`, O lets 3 to 5 % of those it sends arrive in time, with or without the server's part, against 58 to 68 % today. The averages of 47 to 49 % under "Results so far"
   hide that, because what it receives rises to 90 to 95 %. With fallback it is 57 to 73 %.
@@ -41,7 +43,7 @@ which a page's messages to all its neighbours wait their turn. "In time" is 30 s
   Two causes: its full channel fills the lane of its neighbours, and it is a relay. A small repair of the lane helps with the first. A mesh from 5 players takes away the second, but failed its rule in a healthy room and costs 1.6 times the bytes.
 - **How much is possible:** an app that sends no `live` at all had every `command` and `notification` in time and never lost its connection, on all three carriers, on unchanged code (mostly `live`, one run each).
 
-**The smaller promise that these figures carry:** on a full link, ALM gets more `command`s through in time, and over `ws` the player is back sooner. They do not carry "keeps the room online", nor any promise for `live` or `notification`s of the weak player.
+**The smaller promise that these figures carry:** on a full link, in a small room, ALM gets more `command`s through in time. They do not carry "keeps the room online", nor any promise for `live` to and from the weak player. Over `ws` it is a choice between the two ways: more `command`s and back in the room sooner, or its `notification`s kept.
 
 ### What the maintainer is asked to decide
 
@@ -50,7 +52,7 @@ Nothing here is decided by this report. Gains and prices as above.
 1. **The promise.** Does the plan promise the smaller thing above, or keep "the room online" as an aim that is not shown?
 2. **R.** A later resend as the default? An application can ask for 10 s today, for each send. Not shown for networks that lose packets.
 3. **O.** May the browser refuse `notification`s to save `command`s? It nearly silences the weak player's own. The coordinating session holds that this rules O out, whatever the average.
-4. **S.** May the server refuse a `live` copy to a full connection? The plan has no ruling for the server (section 5.5). R with S and without O was never judged; in one screening run of its close form, R + K, it kept 82 % of the `notification`s and 82 % of the `command`s. It is the plainest next run.
+4. **S.** May the server refuse a `live` copy to a full connection? The plan has no ruling for the server (section 5.5). Over `ws` R with S is the plainest way that passed, without O and its price.
 5. **The lane repair**, for healthy players over `rtc`.
 6. **The two repairs of the measuring**, which each change one existing test.
 7. **May a player with a full link be a relay?** The mesh was one answer and did not pass.
@@ -84,7 +86,7 @@ Room of 3, judged, lowest to highest run. Healthy `live` is at 100 % in all.
 
 ### What ends the connection
 
-- All 37 losses in the 55 judged runs had one reason: the page's clock requests over the open WebSocket kept failing for **50 s** (`MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST`, D1199). The first failed about 20 s into the bad time. An earlier
+- All 37 losses in the first 55 judged runs had one reason: the page's clock requests over the open WebSocket kept failing for **50 s** (`MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST`, D1199). The first failed about 20 s into the bad time. An earlier
   text here named the 1 s limit on the uncertainty of the clock. That was wrong: by itself it would hold for about 8 minutes.
 - **Who set it and why:** the coordinating session on the maintainer's behalf, on 2026-12-23 (D1199). The clock alone would hold its last reading for about 8 minutes, and meanwhile messages that live 1 s are lost: in Dropworks a slow host was never replaced in 460 s without
   this limit, after about 70 s with it. The figure is 1.5 times the longest run of failures in ordinary play. The maintainer ruled on the limit at entry in #1268; a question on the 50 s itself is not recorded.
@@ -425,6 +427,21 @@ State of 2026-12-27, after an independent recount from the raw files. It reprodu
 - R with O and S against A, in points: `command` +44.0 ± 4.6 over `ws` and +52.9 ± 5.8 with fallback, connected +22.2 ± 10.3 and +35.7 ± 7.6 (in the room, see "Browser alone, and with the server").
   All clear by the rules above. S works at the server; without it the gain in `command` over `ws` is +17.0 ± 1.6, and connected stays below the 10 points asked for.
 - `live` to and from the weak player stays at 0 to 7 % whatever is done, except 11 to 16 % under R over `ws`. What it sends itself over `ws` comes to 7 to 13 % today, 21 to 30 % under R and 2 to 3 % under O; what it receives to about 1 %.
+
+### R with S and without O, judged
+
+Room of 3, "mostly `live`", five blocks beside new runs of R + O + S, 20 valid runs on 2026-12-27, processor at most 57 %. Lowest to highest run.
+
+| Carrier  | Way       | Weak `command`s | Weak `notification`s | Its own `notification`s | In the room | Healthy `live` |
+| -------- | --------- | --------------- | -------------------- | ----------------------- | ----------- | -------------- |
+| `ws`     | R + S     | 69 to 72 %      | 69 to 73 %           | 65 to 72 %              | 66 to 72 %  | 100 %          |
+| `ws`     | R + O + S | 89 to 92 %      | 48 to 49 %           | 3 to 5 %                | 86 to 89 %  | 100 %          |
+| Fallback | R + S     | 52 to 60 %      | 52 to 60 %           | 42 to 53 %              | 58 to 59 %  | 100 %          |
+| Fallback | R + O + S | 91 to 97 %      | 77 to 82 %           | 56 to 65 %              | 84 to 95 %  | 100 %          |
+
+- **By the rule R + S does not replace R + O + S:** its `command`s are 20.4 ± 3.0 points lower over `ws` and 40.5 ± 4.8 lower with fallback; 5 were allowed. Its `notification`s are 21.4 ± 2.1 higher over `ws` and 25.5 ± 4.9 lower with fallback.
+- **Against today, over `ws`, it passes for `command`s:** +23.5, clear beyond 3.6, and `notification`s gain the same (clear beyond 3.8). In the room +4.0, not clear. With fallback `command`s gain +9.4, which is below the 10 asked for, and the time in the room does not gain (-3.2, not clear).
+- The new runs of R + O + S repeat the earlier ones, but with fallback the connection was lost in all five, where the first five had two losses.
 
 ### The other conditions, three runs each
 
