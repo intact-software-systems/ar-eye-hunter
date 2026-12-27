@@ -559,6 +559,19 @@ Room of 8 with fallback, 78 sessions on 2026-12-27 from 10:00 to 13:42 UTC: 36 p
   Where it was a relay (9 and 13 sessions) its `command`s came in time in 45 and 36 %, healthy `live` in 79 and 85 %. Why it was a relay more often with P+R+H, by chance or not, is not known.
 - **Why the gain is smaller than over `rtc` alone** (+34 there): with fallback, today's healthy `live` is at 89 %, not at 53 %. There is less to win.
 
+### Players joining one after the other cause no more server traffic, judged
+
+Eight players join a healthy room with fallback, one every 5 s, on 2026-12-27 from 13:43 to 14:14 UTC. 10 sessions of today and 10 of P+R+H, none void (processor at most 59 %), none missing. One session before them tried the script and is not counted.
+
+| From the first join until 15 s after the last    | Today    | P+R+H    | Difference |
+| ------------------------------------------------ | -------- | -------- | ---------- |
+| Share of `command`s, `notification`s handed over | 2.4 %    | 2.3 %    | -0.1 ± 0.9 |
+| Bytes of these two kinds received, both carriers | 3,057 kB | 3,046 kB | -11 ± 41   |
+| The same over the server alone                   | 88 kB    | 79 kB    | -8 ± 29    |
+
+- **No cost by the rule.** All that were handed over went for a missing receipt, none for a refused copy. So the side effect feared for a late neighbour did not show here.
+- The form it was asked for is not proposed any more, so the figure is for information.
+
 ### A room of 3, judged
 
 "Mostly `live`", one player with 160 kbit/s each way, five blocks, 55 valid runs, processor at most 62 %.
