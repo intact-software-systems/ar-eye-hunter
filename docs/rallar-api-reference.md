@@ -1418,7 +1418,8 @@ its page had in memory is gone. The copy names the whole frozen audience when th
 stores the topic (`outbox`) or fans it out to nobody, when the sending page
 stores the message (`local-checkpoint`, `local-outbox`, `local-inbox`), when the
 message has a hop order (`orderingKey`), on a granted topic, under a `hop` or
-`subtree` receipt, and when nobody has confirmed. A message that RTC refused at
+`subtree` receipt, when the page holds no state of the room at that moment, and
+when nobody has confirmed. A message that RTC refused at
 once names no recipients at all: the server takes who is in the room at that
 moment. An edge-ordered message is narrowed. The page reads the topic policy
 once, when it connects; a WebSocket that reopens does not read it again. So a

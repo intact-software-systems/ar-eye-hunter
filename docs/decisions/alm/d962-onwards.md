@@ -18259,8 +18259,10 @@ Card G, a dead tab's message, asked on its own after the six:
 - Decision: "Finish it in a draft PR". This approves the work and the draft pull request, and not the shipping.
 - Rule: if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a
   message that is stored, ordered or on a granted topic goes to the whole room, as before. It holds for the carrier
-  `rtc-with-ws-fallback`. Built beside it, and stated in the API reference: the whole audience is also named under a `hop`
-  or `subtree` receipt, on a topic the server sends to nobody, and when nobody has confirmed.
+  `rtc-with-ws-fallback`. "Ordered" is built as hop-ordered (`orderingKey`), the order the server keeps and needs
+  every message for. An edge-ordered message travels without it, its receivers order it themselves, and it is narrowed. Built
+  beside the rule, and stated in the API reference: the whole audience is also named under a `hop` or `subtree` receipt, on a
+  topic the server sends to nobody, when the page holds no state of the room, and when nobody has confirmed.
 - Reason: a page that has the message is not asked again, so the server sends fewer copies, and a page that confirmed and
   left no longer makes a message read undelivered that everybody had.
 - Kept: the RTC leg's three resends. With one, three tests of #1399 fail.

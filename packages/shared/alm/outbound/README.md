@@ -2324,7 +2324,7 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
   confirmed and are in the room under another stay than at the send
   ([`toRoomStays`](../../api/group-presence/to-room-stays.ts)): their page may be a new one. It carries no publisher
   proof, which signed the whole audience. A message that the server or the page stores, a hop-ordered one, a granted one
-  and one under a next-hop receipt keep the whole audience.
+  and one under a next-hop receipt keep the whole audience, and so does every message while the page holds no state of the room.
   [`computeALDeliveryLifecycle`](../delivery/compute-al-delivery-lifecycle.ts) joins both receipts: a recipient that RTC
   confirmed and the server's receipt does not expect stays confirmed.
 - **A requester's repair budget.** `repair-exhausted` ends the open receipt at once with its message (`maxRepairs`,
@@ -2608,7 +2608,7 @@ or `relay-rejected` -- from moving the handle again; the handle already reads th
 outcome, and the left carrier's own attempt rows still land as evidence. A receiver on the other carrier
 still answers its own ACK again over the arrival carrier, whether or not it holds a relay row (R-S3b-1,
 R-S3b-21); see [the inbound README](../inbound/README.md) for that duplicate-answer rule -- it is the
-receipt the WS leg needs from every member of the frozen audience to complete.
+receipt the WS leg needs from every recipient its copy names to complete.
 
 ## Atomic IndexedDB work storage
 

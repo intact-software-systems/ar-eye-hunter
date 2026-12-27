@@ -542,7 +542,6 @@ describe('cross-carrier receipts', () => {
         const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
         await deliverOriginalRtcMessage(loop);
         setNewStay(loop, 'b');
-        setNewStay(loop, 'b');
         await exhaustRtcAndAdmitWsFallback(loop);
         expect(loop.origin.handle.lifecycle().evidence.confirmedRecipientPeerIds).toEqual([]);
         await deliverWsDuplicates(loop);

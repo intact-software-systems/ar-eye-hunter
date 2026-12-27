@@ -43,7 +43,7 @@ test.describe('a room message the server takes over from RTC', () => {
             const reloading = await openRoomPage(contexts[1]!, `hand-over-b-${suffix}`, { roomId, creates: false });
             await contexts[2]!.addInitScript(dropRtcFrames, 'al.control.ack.');
             const silent = await openRoomPage(contexts[2]!, `hand-over-c-${suffix}`, { roomId, creates: false });
-            await expect.poll(() => readOpenPeerCount(sender.page), { timeout: 30_000 }).toBe(2);
+            await expect.poll(() => readReadyPeerCount(sender.page), { timeout: 30_000 }).toBe(2);
 
             const lifecycle = await sendNote(sender.page, roomId);
             await expect.poll(async () =>
@@ -129,10 +129,10 @@ async function enterRoom(page: Page, room: EnterRoomInput): Promise<string> {
     );
 }
 
-async function readOpenPeerCount(page: Page): Promise<number> {
+async function readReadyPeerCount(page: Page): Promise<number> {
     return await page.evaluate(async (moduleUrl) => {
         const { rallar }: typeof import('@shared-web/browser/rallar.ts') = await import(moduleUrl);
-        return rallar.rtc.activePeerIds().length;
+        return rallar.rtc.readyPeerIds().length;
     }, rallarModuleUrl);
 }
 
