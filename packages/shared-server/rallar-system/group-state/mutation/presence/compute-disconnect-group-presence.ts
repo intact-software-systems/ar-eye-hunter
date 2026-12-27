@@ -79,8 +79,8 @@ export function computeDisconnectGroupPresence(
 }
 
 /**
- * A member's presence whose lease ended is gone, which is what its disconnect asks for (D1408). The answer holds facts of
- * the group, so one without a stored membership is refused as before.
+ * A member's presence whose lease ended is gone, which is what its disconnect asks for (D1408). One
+ * without a stored membership is refused as before, and the answer names no fact of the group.
  */
 function isOwnPresenceGone(
     command: Extract<GroupMutationCommand, { operation: 'disconnectPresence'; }>,

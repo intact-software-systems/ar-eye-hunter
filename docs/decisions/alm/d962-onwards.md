@@ -18175,8 +18175,8 @@ Card G, a dead tab's message, asked on its own after the six:
   - A: the server answers that it is done, since the presence is gone, which is what the request asks for.
   - B: the page goes on to the membership when the server says that the presence is gone. It would have to match the text,
     because the answer has no code of its own.
-- Decision: A, for a caller with a stored membership in the group. Any other is refused as before: the answer holds facts
-  of the group, and a stranger who names a session of their own would read them (the rule of
+- Decision: A, for a caller with a stored membership in the group. Any other is refused as before, and their answer
+  names no fact of the group (the rule of
   [PR #1448](https://github.com/intact-software-systems/ar-eye-hunter/pull/1448)).
 - Unchanged: whose session it is is judged first. Heartbeat and drain of a presence that is gone keep their refusal. A
   presence that came back has a generation of its own, and a request that names the old one changes nothing.
