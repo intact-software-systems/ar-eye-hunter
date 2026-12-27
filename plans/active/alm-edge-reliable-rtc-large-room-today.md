@@ -300,3 +300,23 @@ Without that read, "main" gives the traffic of "before", to the rounding in two 
 **The rule for another statement time, set before any was tried.** Rounds 5060 to 5062 on "main" are run with 0.71, 0.3, 0.2 and 0.1 ms. The rate is 1,000 divided by the mean time in ms to pass on a signal that had to wait. A setting fits the server when its rate over the three rounds lies in 241 to 301 a second;
 when the range lies between two of the four, one more value between them is tried and no other. It fits the timing at 7 pages when it lies in 0.71 to 1.02 ms, the range that the browser runs measured. A setting that fits both is used to repeat A50, S50, A100 and S100. If none does, that is the result, and nothing more is tuned.
 The two void rounds at 100 pages, where the room did not form, are not replaced on the spoiled setting.
+
+### Statements side by side in the bench: the marks, set before the change
+
+**The four statement times were not run to the end.** The reason: it is not the length of a statement that is wrong. Recorded for each signal on "main" in rounds 5060 to 5062 at 50 pages: of 39, 40 and 32 ms, its own statements took 0.96, 0.94 and 0.93 ms, and **97 to 98 % was the wait for the database**, which other
+work held. D1256 measured 0.9 to 1.2 ms at the median for the read. So 0.87 ms for a statement stays, and the queue is what differs: the bench lets one transaction or statement at a time into the whole server.
+
+**The change.** As many as five run side by side, the server's own default (`applicationPool.maxConnections` in `defaults-config.json`), each statement still 0.87 ms, those of one transaction one after another. A sixth waits. Only the bench is changed.
+PGlite itself has one connection. So a transaction is carried out in it at once, and its caller gets the answer after the time of all its statements, holding one of the five for that long. Two things of a real server stay missing: transactions that wait for each other's rows, and the server's own work beside its database.
+
+**It passes when all of this holds:**
+
+1. **7 pages, T, code "before", 40 new rounds, 9300 to 9339**, with the bench's own marks, from [its last judgement](alm-edge-reliable-rtc-bench-lateness.md#set-before-its-runs-1). ACK frames 13.3 and bytes 27,619 within 15 %. Pairs later than 5 s between 0.285 and 1.14 %. Copies the server sends on between 0.14 and 0.56. For
+   each, the whole range that holds 95 % of 4,000 redraws of the rounds lies inside. Of the pairs later than 5 s at least 80 % came from the server after 7.5 to 8.7 s, at least 60 % went to a page that joined less than 3 s before, and to at least 80 % no resend came. No pair missed, given twice or wrongly reported.
+2. **The rate at which signals pass on "main"** lies within a factor of 2 of D1256: 120 to 602 a second at 50 pages (241 to 301 measured), and 126 to 544 at 100 (252 to 272). It is 1,000 divided by the mean time in ms for a signal that had to wait, over rounds 5060 to 5062 at 50 and 9180 to 9182 at 100. A factor of 2 is what the bench has as its mark for the server's load.
+3. **The code "before" keeps its traffic** on rounds 9100 to 9102 (A7), 9140 to 9142 (A50) and 9160 to 9162 (S50): the mean ACK frames, data frames and bytes within 10 % of the runs with the old queue, and no pair missed.
+
+**Where the bench's joining differs from D1256.** There all members lose their connection and come back at one instant, with ten links each. Here the pages of a new room join one after another, with at most five links each, and signals share the database with the joins. So fewer signals come here, and a low count a second would say nothing.
+That is why the rate is taken from signals that had to wait only. If fewer than 100 signals waited at a size, that size gives no rate, and mark 2 is then undecided there and not failed.
+
+**Foretold:** the rate may come out too high, above 602, since the bench gives the server's code no time and D1256's 3.3 to 4.1 ms contain it. That would be a failure like any other. If a mark fails, that is the result, and no other value is tried.
