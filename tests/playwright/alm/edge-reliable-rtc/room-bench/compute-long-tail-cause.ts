@@ -8,7 +8,7 @@ const HAND_OVER_FROM_MS = 7_500;
 const HAND_OVER_TO_MS = 8_700;
 const JUST_JOINED_MS = 3_000;
 /** Before the first resend, so a later frame of the same message is a resend. */
-const FIRST_COPY_ENDS_MS = 1_900;
+export const FIRST_COPY_ENDS_MS = 1_900;
 
 export interface LongTailCause {
     readonly pairs: number;

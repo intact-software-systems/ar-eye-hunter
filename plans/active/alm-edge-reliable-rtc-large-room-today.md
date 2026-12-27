@@ -83,18 +83,23 @@ a pilot figure. They are not changed afterwards.
 
 ## The answer
 
-**Today's reliable delivery lost nothing in large rooms on the bench, but it has a traffic problem when a few pages send: shown at 100 and 200 pages, not at 50.** The sender's neighbour then has to pass on nearly all confirmations of the
-room. When all pages send, the load spreads out and is heavy, without a problem shown at one message a second.
+**On the bench today's reliable delivery lost nothing in large rooms. It has a traffic problem when one page sends: shown at 100 and 200 pages, not at 50.** The problem is stated for one message a second, calculated from runs with one every 4 s. One of the sender's few
+neighbours then passes on a large part of the room's confirmations, from about a third to all of them. When all pages send, the load spreads out and is heavy, without a problem shown at one message a second.
+
+**A second fault, which the lines do not count:** some messages were told failed after 30 s because a page of their audience had left, although every page that stayed had them. It is there at every size ([below](#messages-told-failed-because-someone-left)).
 
 No figure at 50, 100 or 200 pages was ever compared with a browser. The bench cannot show what an overloaded page does, and rooms of 15 have collapsed in browsers, so "nothing lost" here is no promise for a real large room.
 
-| Line, as set before the runs              | 50 pages                                         | 100 pages                             | 200 pages                                                   |
-| ----------------------------------------- | ------------------------------------------------ | ------------------------------------- | ----------------------------------------------------------- |
-| 1. Upload of the busiest page, one sender | Heavy, no problem shown: 68 to 105 kB a second   | **Problem**: 110 to 297 kB a second   | **Problem**: 255 to 396 kB a second                         |
-| 1. The same, all pages send               | Heavy: 39 to 48                                  | Heavy: 58 to 64                       | Heavy: 87 to 140                                            |
-| 2. Full queues, one sender                | Heavy: 68 to 105 kB for one message              | Heavy: 110 to 297                     | Heavy: 255 to 396; two of three rounds past the line of 328 |
-| 2. The same, all pages send               | No problem                                       | No problem                            | Heavy: 87 to 140                                            |
-| 4. Truth on the good network              | Nothing wrong in 1,160 messages (at most 0.26 %) | Nothing wrong in 878 (at most 0.34 %) | Nothing wrong in 132 (at most 2.3 %)                        |
+Four words used below: in a **mesh** each page has links to at most 5 others, and a **relay** is a page that passes messages on to its neighbours. A relay confirms twice: `accepted` when it has the message itself, `subtree-complete` when the pages behind it have
+it too. The **hand-over** is the sender giving the message to the server when RTC did not get every confirmation.
+
+| Line, as set before the runs              | 50 pages                                              | 100 pages                           | 200 pages                                                   |
+| ----------------------------------------- | ----------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------- |
+| 1. Upload of the busiest page, one sender | Heavy, no problem shown: 68 to 105 kB a second        | **Problem**: 110 to 297 kB a second | **Problem**: 255 to 396 kB a second                         |
+| 1. The same, all pages send               | Heavy: 39 to 48                                       | Heavy: 58 to 64                     | Heavy: 87 to 140                                            |
+| 2. Full queues, one sender                | Heavy: 68 to 105 kB for one message                   | Heavy: 110 to 297                   | Heavy: 255 to 396; two of three rounds past the line of 328 |
+| 2. The same, all pages send               | No problem                                            | No problem                          | Heavy: 87 to 140                                            |
+| 4. Truth on the good network              | None of its faults in 1,160 messages (at most 0.26 %) | None in 878 (at most 0.34 %)        | None in 132 (at most 2.3 %)                                 |
 
 - **Line 3, growth, is one figure for all sizes: heavy, no problem shown.** ACK frames a message grow with the room size to the power of 1.29 with all pages sending. The lines were 1.25 and 1.5. With one sender it is 1.26. All RTC bytes grow to the power
   of 1.47, because each data frame also gets longer.
@@ -104,7 +109,8 @@ No figure at 50, 100 or 200 pages was ever compared with a browser. The bench ca
 
 ## What it means for a room
 
-Rooms are judged by the heavier case, at least one such message a second in the whole room, with a few senders or with all pages (the maintainer, 2026-12-26: "Both must work"). **This table is arithmetic on the bytes of one message, not a run**: one message a second
+A room is to be judged at one such message a second or more in the whole room. The maintainer was asked during the runs who sends messages that everyone must confirm in a room of 200, a few senders or all pages, and answered "Both must work" (passed on by the session that owns the plan;
+it changes no line and no verdict). **Above 30 pages none of this was ever compared with a browser.** **This table is arithmetic on the bytes of one message, not a run**: one message a second
 was run with all pages at 50 and 100 only. One sender sent every 4 s, and at 200 pages the whole room sent one message every 4 to 9 s. The headers below the data channel add about 5 to 10 %.
 
 | Pages | Who sends  | Busiest page's upload at 1 message a second |     At 5 a second | All pages together, at 1 a second | Rate at which the busiest page reaches a quarter of 3 Mbit/s, worst round |
@@ -140,7 +146,7 @@ Ranges over the rounds; a message is one room message of 200 bytes. **From 50 pa
 | L50  |      2 |      199 |     514–547 |              10.6–11.3 |     119–127 | 1,119–1,196 |               61 % |            40–42 |      23–24 |          64 % |
 | L100 |      2 |      197 | 1,327–1,389 |              13.5–14.1 |     274–280 | 3,276–3,394 |               54 % |            61–62 |      34–35 |          65 % |
 
-**The bad networks, only roughly right.** Part of the traffic goes over the server there and is not in these RTC figures.
+**The bad networks, only roughly right, and from 50 pages on never compared with a browser.** Part of the traffic goes over the server there and is not in these RTC figures.
 
 | Cell | Rounds | Messages | ACK frames  | RTC kB        |
 | ---- | -----: | -------: | ----------- | ------------- |
@@ -155,18 +161,19 @@ Ranges over the rounds; a message is one room message of 200 bytes. **From 50 pa
 | P100 |      2 |      197 | 652–741     | 1,956–2,256   |
 | P200 |      2 |       39 | 2,075–2,512 | 6,365–7,860   |
 
-Mobile-like needs 28, 33 and 41 % more ACK frames than the good network at 50, 100 and 200 pages. The likely cause is resends: 460 of the 513 messages judged at these three sizes were sent again, 210 of them when every page that stayed had the message already.
+Mobile-like needs roughly a quarter to two fifths more ACK frames than the good network from 50 pages on. Resends may be the cause. That is a hint only, since the bench's delays on this network failed its check.
 
-**Where the traffic comes from.**
+**Where the traffic comes from**, on the good network and with the same warning above 30 pages.
 
-- **Every page's confirmation is passed on towards the sender, and most of it twice.** A relay that is a recipient says `accepted` at once and `subtree-complete` later. Both travel all the way. Counted by kind in three runs that only added counters:
+- **Every page's confirmation is passed on towards the sender, and a relay's at least twice.** Its `accepted` goes out once, its `subtree-complete` about once for each copy of the data that it got, and both travel all the way. Counted by kind in three runs that only added counters (the counters are not in the repository; the run at 30 pages gave the same totals as its counted round):
 
-  | ACK frames a message                    | 30 pages | 50 pages | 100 pages |
-  | --------------------------------------- | -------: | -------: | --------: |
-  | All                                     |      258 |      574 |     1,623 |
-  | `subtree-complete`, passed on           |      112 |      289 |       893 |
-  | `accepted`, passed on                   |       46 |      101 |       349 |
-  | `subtree-complete`, a page's own answer |       64 |      125 |       283 |
+  | ACK frames a message                     | 30 pages | 50 pages | 100 pages |
+  | ---------------------------------------- | -------: | -------: | --------: |
+  | All                                      |      258 |      574 |     1,623 |
+  | `subtree-complete`, passed on            |      112 |      289 |       893 |
+  | `accepted`, passed on                    |       46 |      101 |       349 |
+  | `subtree-complete`, a page's own answer  |       64 |      125 |       283 |
+  | A page's own `accepted`, and `delivered` |       37 |       59 |        98 |
 
   The runs at 50 and 100 are 5 messages each from one sender in a fresh room, so they lie above the table.
 - **In a mesh each page gets the data more than once**, and each copy is answered: 2.6 to 2.9 data frames for each recipient from 50 pages on, against 1.0 at 7 and 15.
@@ -178,6 +185,8 @@ Mobile-like needs 28, 33 and 41 % more ACK frames than the good network at 50, 1
 **On the good network 411 of 8,266 messages ended as `expired`, after their full 30 s, although every page that stayed had them.** Each had a page in its audience that had left. It is not counted under line 4, whose words were "all had it and stayed", and it is a fault of
 its own: the sender hears of a failure that no present page suffered.
 
+**These are counts from these runs, not rates to expect.** The bench shows too few cases of the long tail, which is behind half of them, it closes a page in a fixed 0.3 s, and pages leave at a set pace. Above 30 pages never compared with a browser.
+
 | Pages | A join or leave every 6.5 s |      Every 1.5 s |
 | ----: | --------------------------: | ---------------: |
 |     7 |         82 of 3,475 (2.4 %) |                  |
@@ -187,7 +196,7 @@ its own: the sender hears of a failure that no present page suffered.
 |   100 |           36 of 681 (5.3 %) | 59 of 197 (30 %) |
 |   200 |            4 of 132 (3.0 %) |                  |
 
-The share follows how often pages leave, which is a setting here. The room size alone does not raise it. A real room of 200 has more pages that can leave.
+Whether the room size matters cannot be said. At 200 pages nobody could join, so the second cause below was absent there.
 
 They come about in three ways:
 
@@ -203,22 +212,22 @@ at pages that had the message already. This says why, not how often.
 
 ## Adjustments seen
 
-None was built.
+None was built. Every figure above 30 pages was never compared with a browser.
 
-| Adjustment                                                                     | New?                            | Evidence here                                                                                                                                                                                                                                                       |
-| ------------------------------------------------------------------------------ | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Do not pass on a page's `subtree-complete` when its `accepted` was passed on   | New                             | 43, 50 and 55 % of all ACK frames at 30, 50 and 100 pages; that is the most it can save. It is there on purpose: a relay checks no signature, so a forged word must not stop the true one, and the second word replaces a lost first one. A new rule must keep both |
-| Combine confirmations on the way to the sender                                 | On the plan for the new design  | 81 to 96 % of the busiest page's bytes with one sender are ACKs. This is what the problem at 100 and 200 consists of                                                                                                                                                |
-| Name the audience in fewer bytes, for instance by a number for the room's list | New                             | At 200 pages about 7 of the 9.0 kB of a data frame are the list, for a message of 200 bytes. Data is 56 % of the RTC bytes there                                                                                                                                    |
-| Do not wait for a page that has left, and do not hand over for it              | Known; now with a second harm   | All 411 expired messages on the good network. In 203 only pages that had left lacked the message after 8 s, and in 80 more nobody did                                                                                                                               |
-| Hand over to the missing recipients only                                       | Known; now with a second reason | A hand-over goes to the whole room and all confirm again: 96 to 98 copies and as many confirmations for each at 100 pages. A page that had confirmed over RTC and then left makes the message fail                                                                  |
-| Let a resend pass a relay that has finished                                    | Known                           | 111 of the 114 pairs above                                                                                                                                                                                                                                          |
-| A wait before a resend that follows the round trip                             | Known                           | On mobile-like, 50 to 200 pages, 460 of 513 messages were resent, 210 of them needlessly. Only roughly right there                                                                                                                                                  |
+| Adjustment                                                                     | New?                            | Evidence here                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------ | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Do not pass on a page's `subtree-complete` when its `accepted` was passed on   | New                             | 43, 50 and 55 % of all ACK frames at 30, 50 and 100 pages; that is the most it can save. It is there on purpose: a relay checks no signature, so a forged word must not stop the true one, and the second word replaces a lost first one. A new rule must keep both                 |
+| Combine confirmations on the way to the sender                                 | On the plan for the new design  | 81 to 96 % of the busiest page's bytes with one sender are ACKs. This is what the problem at 100 and 200 consists of                                                                                                                                                                |
+| Name the audience in fewer bytes, for instance by a number for the room's list | New                             | At 200 pages about 7 of the 9.0 kB of a data frame are the list, for a message of 200 bytes. Data is 56 % of the RTC bytes there                                                                                                                                                    |
+| Do not wait for a page that has left, and do not hand over for it              | Known; now with a second harm   | All 411 expired messages on the good network. In 203 only pages that had left lacked the message after 8 s, and in 80 more nobody did                                                                                                                                               |
+| Hand over to the missing recipients only                                       | Known; now with a second reason | A hand-over goes to the whole room and all confirm again: 96 to 98 copies and as many confirmations for each hand-over at 100 pages; how many hand-overs there are is right only to a factor of 2 or worse. A page that had confirmed over RTC and then left makes the message fail |
+| Let a resend pass a relay that has finished                                    | Known                           | 111 of the 114 pairs above                                                                                                                                                                                                                                                          |
+| A wait before a resend that follows the round trip                             | Known                           | Nothing new that may count: resends on mobile-like were many, but the bench's delays there failed its check                                                                                                                                                                         |
 
 ## The calculated table for the new design, as a side note
 
 The plan calculated 145, 354 and 845 ACK frames a message at 50, 100 and 200 pages for one confirmation from each recipient, on its shortest path. Today's runs gave 539, 1,354 and 3,047, about 3.6 to 3.8 times as many. One is a calculation and the other a run, so this
-ranks nothing.
+ranks nothing, and neither was compared with a browser at these sizes.
 
 ## Not run, and what the runs do not cover
 
@@ -227,9 +236,12 @@ ranks nothing.
 - **No room of 200 with joins.** The trial page makes its room with 200 places and a page that closes keeps its place for a while. So each newcomer was refused with `group-full`, six in each run, and the room shrank from 200 to 193.
 - **Few messages at 200 pages:** 10 to 22 in a run. The highest figure for its busiest page, 140 kB, comes from the round with 10. With "every page sends" only about one page in ten sent there.
 - **No single sender at one message a second, no room of 200 at that rate, and 5 a second only at 7 and 15 pages.** The table for those rates is arithmetic. Whether queues fill then was not seen.
+- **Two to five senders.** Every cell with few senders has one. Several senders with different neighbours may spread the load, so the problem at 100 and 200 pages is shown for one sender only.
 - **One room in each run**, with 1 to 2 messages between two leaves at 200 pages.
 
-## Checked by a second reader
+## Checked by other readers
 
 A second reader computed the figures again from the raw runs with code of its own, without being told what was found. Every main figure agrees. It corrected one of mine: a data frame grows by about 36 bytes for each recipient and not by 39. By mistake it saw the bench's own printout of one run (S50, first round)
 before it wrote its code.
+
+A third reader reviewed the page against the question, the plan and the raw runs. No verdict changed. The headline said "a few pages" where one had been run and "nearly all confirmations" where it is a third to all, and the messages told failed stood only further down. All three are put right above.

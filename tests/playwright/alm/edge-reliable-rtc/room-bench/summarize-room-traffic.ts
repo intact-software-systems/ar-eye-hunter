@@ -3,16 +3,49 @@ import { join } from 'node:path';
 
 import { EDGE_TRIAL_DATA_TYPE_ID } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
+import { CONTROL_ACK_TYPE } from '../run/compute-edge-trial-load-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from '../run/compute-edge-trial-message-outcomes.ts';
 import type { EdgeTrialParticipant, EdgeTrialRun } from '../run/run-edge-trial.ts';
+import { FIRST_COPY_ENDS_MS } from './compute-long-tail-cause.ts';
 
 /**
  * What one message costs the room and its busiest page, for stored runs of any size:
  * `summarize-room-traffic.ts <directory of run JSON files>...`, one JSON line for each run.
  */
-const ACK_TYPE = /^al\.control\.ack\./;
-/** The first resend leaves 2 s after the send. */
-const RESENT_AFTER_MS = 1_900;
+
+interface RoomResends {
+    readonly judgedMessages: number;
+    readonly resentMessages: number;
+    /** Every page that stayed had the message when its first resend left. */
+    readonly needlesslyResent: number;
+}
+
+interface RoomTraffic extends RoomResends {
+    readonly condition: string;
+    readonly pages: number;
+    readonly seed: number;
+    readonly messages: number;
+    readonly messagesPerSecond: number;
+    readonly recipients: number;
+    readonly dataFrames: number;
+    readonly ackFrames: number;
+    readonly ackFramesPerRecipient: number;
+    readonly rtcBytes: number;
+    readonly ackByteShare: number;
+    readonly busiestPage: string;
+    readonly busiestBytesPerMessage: number;
+    readonly busiestFramesPerMessage: number;
+    readonly busiestAckShare: number;
+    readonly pairs: number;
+    readonly missed: number;
+    readonly givenTwice: number;
+    readonly falselyAcknowledged: number;
+    readonly falselyFailed: number;
+    readonly failedByLeaver: number;
+    readonly failedJoins: number;
+    readonly refusals: string;
+    readonly errors: string;
+}
 
 interface PageLoad {
     readonly name: string;
@@ -30,7 +63,7 @@ for (const directory of process.argv.slice(2)) {
     }
 }
 
-function computeRoomTraffic(run: EdgeTrialRun): Readonly<Record<string, number | string>> {
+function computeRoomTraffic(run: EdgeTrialRun): RoomTraffic {
     const { participants, input } = run;
     const figures = computeEdgeTrialFigures(run);
     const sends = participants.flatMap((participant) => participant.sends).filter(({ audience }) =>
@@ -77,7 +110,7 @@ function toPageLoad(participant: EdgeTrialParticipant, sentAtMs: readonly number
     const { name, joinedAtMs, leftAtMs = Infinity, sentFrames } = participant;
     const counts = Object.entries(sentFrames);
     const data = sentFrames[EDGE_TRIAL_DATA_TYPE_ID] ?? { frames: 0, bytes: 0 };
-    const acks = counts.filter(([typeId]) => ACK_TYPE.test(typeId)).map(([, count]) => count);
+    const acks = counts.filter(([typeId]) => CONTROL_ACK_TYPE.test(typeId)).map(([, count]) => count);
     return {
         name,
         messagesSeen: sentAtMs.filter((atMs) => atMs >= joinedAtMs && atMs < leftAtMs).length,
@@ -88,12 +121,12 @@ function toPageLoad(participant: EdgeTrialParticipant, sentAtMs: readonly number
 }
 
 /** How often a sender repeated a message over RTC, and how often every page that stayed already had it. */
-function computeResends(run: EdgeTrialRun): Readonly<Record<string, number>> {
+function computeResends(run: EdgeTrialRun): RoomResends {
     const framesByPage = new Map(run.participants.map(({ sessionId, framesSent }) => [sessionId, framesSent]));
     const outcomes = computeEdgeTrialMessageOutcomes(run);
     const resends = outcomes.flatMap(({ key, senderId, sentAtMs, pairOutcomes }) => {
         const first = framesByPage.get(senderId)!.find(({ keys, atMs }) =>
-            keys.includes(key) && atMs > sentAtMs + RESENT_AFTER_MS
+            keys.includes(key) && atMs > sentAtMs + FIRST_COPY_ENDS_MS
         );
         const isNeedless = first !== undefined &&
             pairOutcomes.every(({ arrival }) => arrival !== undefined && sentAtMs + arrival.afterMs < first.atMs);
