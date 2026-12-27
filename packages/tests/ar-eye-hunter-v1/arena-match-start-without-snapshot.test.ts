@@ -22,6 +22,7 @@ import {
 import type {
     ArenaSimulationState,
     ArenaSnapshot,
+    EyeAttackAccepted,
     MatchEndedAccepted,
     MatchStartedAccepted
 } from '@ar-eye-hunter/arena-contracts.ts';
@@ -159,8 +160,8 @@ describe('a new director\'s offer to a page that opened its own arena at a match
         const nameArena = observeRooms();
         await mountGuestPage();
         await receiveEvent(DIRECTOR_PAGE, toStartMessage(startMatch('match', nowEpochMs)));
-        const opened = arena.current!.getArenaSnapshot()!;
         await directRoom(() => nameArena(arenaRoomRef.groupId));
+        const opened = arena.current!.getArenaSnapshot()!;
         const directed = { ...opened, revision: opened.revision + 1 };
         await act(async () => {
             expect(arena.current?.publishArenaSnapshot(directed, opened)).toBe(true);
@@ -199,6 +200,131 @@ describe('a new director\'s offer to a page that opened its own arena at a match
     });
 });
 
+describe('a page that opened its own arena at a match start and then directs the room', () => {
+    it('takes a player\'s arena at the same revision, with its players and wave, and publishes it', async () => {
+        const arenaBefore = createArena();
+        const started = startMatch('match', nowEpochMs, { ...arenaBefore, wave: { ...arenaBefore.wave, number: 3 } });
+        const room = toSnapshot(started.state);
+        const nameArena = observeRooms();
+        await mountGuestPage();
+        await receiveEvent(DIRECTOR_PAGE, toStartMessage(started));
+        expect(arena.current?.getArenaSnapshot()?.revision).toBe(room.revision);
+
+        await directRoom(() => nameArena(arenaRoomRef.groupId), room);
+
+        expect(arena.current?.getArenaSnapshot()).toEqual(room);
+        expect(mockMatch.publishSnapshot).toHaveBeenLastCalledWith(room, { reliable: true });
+    });
+
+    it('takes a player\'s arena of the same match also when it heard of a shot that player missed', async () => {
+        const started = startMatch('match', nowEpochMs);
+        const room = toSnapshot(started.state);
+        const nameArena = observeRooms();
+        await mountGuestPage();
+        await receiveEvent(DIRECTOR_PAGE, toStartMessage(started));
+        await receiveEvent(DIRECTOR_PAGE, toShotMessage(started, room.revision + 1));
+        expect(arena.current?.getArenaSnapshot()?.revision).toBe(room.revision + 1);
+
+        await directRoom(() => nameArena(arenaRoomRef.groupId), room);
+
+        expect(arena.current?.getArenaSnapshot()).toEqual({ ...room, revision: room.revision + 1 });
+    });
+
+    it('takes a player\'s arena after the match, with the result, also when it heard of a shot that player missed', async () => {
+        const started = startMatch('match', nowEpochMs);
+        const ended = endMatch(started);
+        const room = toSnapshot(finishArenaMatchIfDue(started.state, started.accepted.match.endsAtEpochMs));
+        const nameArena = observeRooms();
+        await mountGuestPage();
+        await receiveEvent(DIRECTOR_PAGE, toStartMessage(started));
+        await receiveEvent(DIRECTOR_PAGE, { protocol: 'ar-eye-hunter.v1', kind: 'director-match-ended', accepted: ended });
+        await receiveEvent(DIRECTOR_PAGE, toShotMessage(started, ended.revision + 1));
+
+        await directRoom(() => nameArena(arenaRoomRef.groupId), room);
+
+        expect(arena.current?.getArenaSnapshot()).toEqual({ ...room, revision: ended.revision + 1 });
+    });
+
+    it.each(['the start', 'the end'] as const)('adds its match to the arena of a player that missed %s', async (missed) => {
+        const before = createArena();
+        const started = startMatch('match', nowEpochMs, before);
+        const ended = endMatch(started);
+        const answer = toSnapshot(missed === 'the start' ? before : started.state);
+        const nameArena = observeRooms();
+        await mountGuestPage();
+        await receiveEvent(DIRECTOR_PAGE, toStartMessage(started));
+        if (missed === 'the end') {
+            await receiveEvent(DIRECTOR_PAGE, { protocol: 'ar-eye-hunter.v1', kind: 'director-match-ended', accepted: ended });
+        }
+
+        await directRoom(() => nameArena(arenaRoomRef.groupId), answer);
+
+        const { match, revision } = missed === 'the start' ? started.accepted : ended;
+        expect(arena.current?.getArenaSnapshot()).toEqual({ ...answer, match, revision });
+    });
+
+    it('adds its match to the arena of a player that holds only the match before it', async () => {
+        const earlier = startMatch('earlier match', nowEpochMs - MATCH_DURATION_MS);
+        const before = finishArenaMatchIfDue(earlier.state, nowEpochMs);
+        const { accepted } = startMatch('match', nowEpochMs, before);
+        const nameArena = observeRooms();
+        await mountGuestPage();
+        await receiveEvent(DIRECTOR_PAGE, { protocol: 'ar-eye-hunter.v1', kind: 'director-match-started', accepted });
+
+        await directRoom(() => nameArena(arenaRoomRef.groupId), toSnapshot(before));
+
+        expect(arena.current?.getArenaSnapshot()).toEqual({
+            ...toSnapshot(before),
+            match: accepted.match,
+            revision: accepted.revision
+        });
+    });
+
+    it('takes the later match of a player whose start it dropped', async () => {
+        const older = startMatch('older match', nowEpochMs);
+        const olderEndsAt = older.accepted.match.endsAtEpochMs;
+        const later = startMatch('later match', olderEndsAt, finishArenaMatchIfDue(older.state, olderEndsAt));
+        const nameArena = observeRooms();
+        await mountGuestPage();
+        await receiveEvent(DIRECTOR_PAGE, toStartMessage(older));
+        await receiveEvent(DIRECTOR_PAGE, toShotMessage(older, later.state.revision + 1));
+
+        await directRoom(() => nameArena(arenaRoomRef.groupId), toSnapshot(later.state));
+
+        expect(arena.current?.getArenaSnapshot()).toEqual({ ...toSnapshot(later.state), revision: later.state.revision + 1 });
+    });
+
+    it('keeps its arena when no player holds one, and answers a later director with it', async () => {
+        const nameArena = observeRooms();
+        await mountGuestPage();
+        await receiveEvent(DIRECTOR_PAGE, toStartMessage(startMatch('match', nowEpochMs)));
+        await directRoom(() => nameArena(arenaRoomRef.groupId));
+        const directed = arena.current?.getArenaSnapshot();
+        expect(directed?.match?.matchId).toBe('match');
+        mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: DIRECTOR });
+
+        expect(await readOfferAnswer()).toEqual(directed);
+    });
+
+    it('answers a later director with its arena also when it directed alone', async () => {
+        const nameArena = observeRooms();
+        await mountGuestPage();
+        await receiveEvent(DIRECTOR_PAGE, toStartMessage(startMatch('match', nowEpochMs)));
+        const { currentRoom } = mockRallar.rooms.state();
+        mockRallar.rooms.state.mockReturnValue({
+            ...mockRallar.rooms.state(),
+            currentRoom: { ...currentRoom!, activeSessions: currentRoom!.activeSessions.filter(({ sessionId }) => sessionId === GUEST) }
+        });
+        mockRallar.director.status.mockReturnValue(freshDirectorStatus());
+        mockMatch.status.mockReturnValue({ ...mockMatch.status(), started: true, stopped: false, directorPeerId: GUEST });
+        await nameArena(arenaRoomRef.groupId);
+        await act(async () => void readMatchConfig().readSnapshot?.());
+        mockMatch.status.mockReturnValue({ ...mockMatch.status(), directorPeerId: DIRECTOR });
+
+        expect((await readOfferAnswer())?.match?.matchId).toBe('match');
+    });
+});
+
 /** The director's arena with both players in it. */
 function createArena(): ArenaSimulationState {
     return [DIRECTOR, GUEST].reduce(
@@ -226,6 +352,33 @@ function endMatch({ accepted, state }: StartedMatch): MatchEndedAccepted {
 
 function toStartMessage({ accepted }: StartedMatch): GameRealtimeMessage {
     return { protocol: 'ar-eye-hunter.v1', kind: 'director-match-started', accepted };
+}
+
+/** An enemy's shot that missed. */
+function toShotMessage({ accepted, state }: StartedMatch, revision: number): GameRealtimeMessage {
+    const missed: EyeAttackAccepted = {
+        cue: {
+            id: 'attack',
+            targetId: state.targets[0]!.id,
+            targetSessionId: DIRECTOR,
+            origin: [0, 1, 0],
+            aimPoint: [0, 1, 1],
+            damage: 1,
+            range: 10,
+            coneRadians: 1,
+            startsAtEpochMs: nowEpochMs,
+            firesAtEpochMs: nowEpochMs,
+            expiresAtEpochMs: nowEpochMs + 1_000,
+            revision: accepted.revision
+        },
+        hit: false,
+        impact: [0, 1, 1],
+        damage: 0,
+        eliminated: false,
+        revision,
+        acceptedAtEpochMs: nowEpochMs
+    };
+    return { protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [], hits: [], eyeHits: [missed] };
 }
 
 function toSnapshot(state: ArenaSimulationState): ArenaSnapshot {
@@ -280,11 +433,11 @@ async function receivePositions(page: DirectorPage, poses: readonly PlayerPose[]
 }
 
 /** The room named by `enter` appoints the page, which then asks the other players for the arena they hold. */
-async function directRoom(enter: () => Promise<void>): Promise<void> {
+async function directRoom(enter: () => Promise<void>, answer: ArenaSnapshot | null = null): Promise<void> {
     mockRallar.director.status.mockReturnValue(freshDirectorStatus());
     mockMatch.status.mockReturnValue({ ...mockMatch.status(), started: true, stopped: false, directorPeerId: GUEST });
     await enter();
-    await settleDirectorStateRecovery();
+    await settleDirectorStateRecovery(answer);
 }
 
 /** The arena the page answers when a new director offers. */

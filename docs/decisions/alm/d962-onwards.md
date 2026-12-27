@@ -18188,6 +18188,10 @@ Card G, a dead tab's message, asked on its own after the six:
   - An arena opened this way is not the room's arena. The page answers a new director's offer with none, and claims a
     lost seat one reconnect window later, like every page without the room's state. That ends when a director's snapshot
     replaces the arena, or when the page directs the room with it (`holdsOwnArenaRef`).
+  - A page with an arena of its own that becomes the director takes the arena a player answers with, whatever its
+    revision, and goes on from the higher of the two revisions. It keeps only its match, when that player missed the
+    start or the end. When nobody answers with an arena, its own becomes the room's. By revision alone it would at times
+    keep its whole arena, and the wave, enemies, pickups and players would begin again for everyone.
 - Measured with three real pages in Chromium and a match of one minute, one guest without a direct connection. Before,
   2 runs: that page showed no match and no result. After, 4 runs: it showed the match and the same clock as the others
   about 9 s after the start, and the same result about 9 s after the end; until then its clock stood at 0:00. A room of
@@ -18201,12 +18205,11 @@ Card G, a dead tab's message, asked on its own after the six:
   - A guest who enters while a match runs gets no start and still sees nothing of it, its result included.
   - A guest without a direct connection can press "Play again" after the result, but the page cannot show that the
     director took it: it says so after 10 s. The answer comes only with a snapshot. Read from the code, not run.
-  - If a page with an arena of its own itself becomes the director while the others hold exactly the revision of the
-    match start or end, its own arena stays, and the wave, enemies and pickups begin again for everyone. The match and
-    its result stay. Read from the code, not run.
 - Code: `openArenaForMatch` in
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts`;
-  `createDirectorArenaAcceptance` in `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
+  `createDirectorArenaAcceptance` in `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`;
+  `ArenaDirectorStateRecovery` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-state-recovery.ts`.
 - Tests: `packages/tests/ar-eye-hunter-v1/arena-match-start-without-snapshot.test.ts` and
   `arena-director-retry.test.ts` beside it; `packages/tests/shared-web/director/director-output-edge-order.test.ts`.
 - Database writes outside AppInbox: none.

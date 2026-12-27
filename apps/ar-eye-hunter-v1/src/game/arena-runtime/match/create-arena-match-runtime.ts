@@ -123,6 +123,7 @@ export function createArenaMatchRuntime(
         match,
         roomId,
         readSnapshot: () => input.arenaSnapshotRef.current,
+        holdsOwnArena: () => input.holdsOwnArenaRef.current,
         adoptSnapshot: (snapshot) => acceptArenaSnapshot(input, isCurrent, snapshot)
     });
     match.onStatus(() => input.stateRecovery.observe(match));
