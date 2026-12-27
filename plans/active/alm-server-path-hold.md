@@ -104,15 +104,15 @@ found harm that the rows above cannot show, and the orchestrator asked for the c
 same builds, with five seeds. X1 to X3 are judged like the other harm limits, X1 by rule 2 and the others by rule 3. X4 and X5
 describe and decide nothing. X6 and X7 are described below the table.
 
-| Id | Condition                                                                                                                          | Players | Ways |
-| -- | ---------------------------------------------------------------------------------------------------------------------------------- | ------- | ---- |
-| X1 | Good network, and the publisher also sends one 60 kB `command` every 10 s: can one large message start the hold?                   | 3       | A, H |
-| X2 | C1's kind of uplink, and the publisher sends 30 small best-effort messages a second: the server takes 20 a second from one session | 3       | A, H |
-| X3 | Good network, and one receiver vanishes without closing                                                                            | 3       | A, H |
-| X4 | Good network, with only `live`, or only `command`, over the server; the rows written are counted, also under A                     | 3, 7    | A, W |
-| X5 | C1 with both publishers weak                                                                                                       | 3       | A, H |
-| X6 | C4, and the weak publisher also sends one ordered `command` a second                                                               | 3       | A, H |
-| X7 | X6 without the free time, and from 30 s of the bad time all its peer links are silent while its server path works                  | 3       | A, H |
+| Id | Condition                                                                                                                                                                  | Players | Ways |
+| -- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ---- |
+| X1 | Good network, and the publisher also sends one 60 kB `command` every 10 s: can one large message start the hold?                                                           | 3       | A, H |
+| X2 | C1's kind of uplink, and the publisher sends 30 small `notification` messages a second, with the receipts of their defaults: the server takes 20 a second from one session | 3       | A, H |
+| X3 | Good network, and one receiver vanishes without closing                                                                                                                    | 3       | A, H |
+| X4 | Good network, with only `live`, or only `command`, over the server; the rows written are counted, also under A                                                             | 3, 7    | A, W |
+| X5 | C1 with both publishers weak                                                                                                                                               | 3       | A, H |
+| X6 | C4, and the weak publisher also sends one ordered `command` a second                                                                                                       | 3       | A, H |
+| X7 | X6 without the free time, and from 30 s of the bad time all its peer links are silent while its server path works                                                          | 3       | A, H |
 
 **Fixed before the counted extra rows, 2026-12-26,** from one run on the good network: the uplink of X2 is 61.5 kB/s, 1.5 times what its messages cost for
 one neighbour. X4 is run as three ways, today, only `live` and only `command` over the server, and counts the rows during the 90 s. In X3 the copies to the
@@ -330,3 +330,7 @@ The runs at 15 have no delay and no network per player, so the step from 7 to 15
 one of two publishers holds. In C6 at 3, where both hold, H costs what W does (573 and 582).
 
 **The second, reversed runs that are due:** C1 at 7 (A, H, W), C6 at 7 (A, H, W), C5 (A, H), G1 at 3 (A, H, W) and E0 (A, H). C7 is clear and needs none.
+
+**The rows W was missing from, written on 2026-12-27 before their results.** The second review, of the comparison itself, found that W reads as a serious choice without the rows that threaten it
+most. So W runs, each seed with A beside it, in C7, X2 (all of the page's load over the server), G2, C5, E0, E0 with stalls and C4. R runs in E0 as well, beside A and W, for its price on a good network. Five seeds, the orders and the
+rules as above. X1 and X3 are left out: W does not depend on a peer link being full.
