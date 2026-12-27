@@ -94,8 +94,40 @@ describe('npm run check:decision-records', () => {
         const root = createTopic();
         commitFiles(root, { 'docs/decisions/sample/d1.md': toOwnFile('D1', 'First.') });
 
-        expect(runCheck(root).stderr).toContain('D1 names two entries');
+        const checked = runCheck(root);
+
+        expect(checked.stderr).toContain('D1 names two entries');
+        expect(checked.stderr).toContain('delete the copy');
+        expect(checked.stderr).not.toContain('--move');
     });
+
+    it('does not take a list in an entry for the index', () => {
+        const root = createTopic();
+        commitFiles(root, {
+            'docs/decisions/sample/d3.md': `${toOwnFile('D3', 'Third.')}- Beside it:\n\n- [D4](d4.md#d4) the other one\n`,
+            'docs/decisions/sample/d4.md': toOwnFile('D4', 'Fourth.')
+        });
+
+        expect(runCheck(root)).toMatchObject({ status: 0, stderr: '' });
+    });
+
+    it.each(['### D3\r', '### D3 ', '### D3: Third'])('fails the heading %j, which no search for the id finds', (heading) => {
+        const root = createTopic();
+        commitFiles(root, { 'docs/decisions/sample/d3.md': `# Third.\n\n${heading}\n\n- Status: In force\n` });
+
+        expect(runCheck(root).stderr).toContain('docs/decisions/sample/d3.md: the heading of D3 is "### D3" and nothing else');
+    });
+
+    it.each([['color.ui', 'always'], ['grep.lineNumber', 'true'], ['grep.column', 'true']])(
+        'finds a misplaced entry whatever the Git configuration says: %s=%s',
+        (key, value) => {
+            const root = createTopic();
+            commitFiles(root, toOldLayoutEntry('D3', 'Third.'));
+            runGit(root, ['config', key, value]);
+
+            expect(runCheck(root).stderr).toContain(`D3 is in ${rangeFile};`);
+        }
+    );
 });
 
 describe('npm run check:decision-records -- --move', () => {
@@ -160,6 +192,54 @@ describe('npm run check:decision-records -- --move', () => {
         expect(moved.stderr).toContain('no index line to take the title from: D3');
         expect(existsSync(path.join(root, 'docs/decisions/sample/d3.md'))).toBe(false);
         expect(runGit(root, ['status', '--porcelain'])).toBe('');
+    });
+
+    it.each([
+        ['in its own file and in the shared one', { ...toOldLayoutEntry('D3', 'Third.'), 'docs/decisions/sample/d3.md': toOwnFile('D3', 'Other.') }],
+        ['twice in the shared file', {
+            ...toOldLayoutEntry('D3', 'Third.'),
+            [rangeFile]: `${baseRangeText}\n### D3\n\n- One\n\n### D3\n\n- Two\n`
+        }]
+    ])('writes nothing while an id is there %s', (_name, files) => {
+        const root = createTopic();
+        commitFiles(root, files);
+
+        const moved = runCheck(root, ['--move']);
+
+        expect(moved.status).toBe(1);
+        expect(moved.stderr).toContain('D3 is there more than once');
+        expect(runGit(root, ['status', '--porcelain'])).toBe('');
+    });
+
+    it.each([
+        ['- [D3](sample/d1-onwards.md#d3): The bound — first the retention. Status: In force; amended by D4 — in part.', 'The bound — first the retention.'],
+        ['- [D3](sample/d1-onwards.md#d3) The bound — first the retention — In force', 'The bound — first the retention']
+    ])('keeps a dash in the title of %s', (indexLine, title) => {
+        const root = createTopic();
+        commitFiles(root, { ...toOldLayoutEntry('D3', 'Third.'), [indexFile]: `${baseIndexText}${indexLine}\n` });
+
+        runCheck(root, ['--move']);
+
+        expect(readFixture(root, 'docs/decisions/sample/d3.md')).toMatch(`# ${title}\n`);
+    });
+
+    it('leaves a following section in the shared file, and code and absolute links as they are', () => {
+        const root = createTopic({ [rangeFile]: `${baseRangeText}\n## Later\n\nText.\n` });
+        commitFiles(root, {
+            ...toOldLayoutEntry('D3', 'Third.'),
+            [rangeFile]: `${baseRangeText}\n### D3\n\n- \`m[0]()\`, [x](/docs/x.md)\n\n## Later\n\nText.\n`
+        });
+
+        runCheck(root, ['--move']);
+
+        expect(readFixture(root, 'docs/decisions/sample/d3.md')).toBe('# Third.\n\n### D3\n\n- `m[0]()`, [x](/docs/x.md)\n');
+        expect(runGit(root, ['diff', '--name-only', 'main', '--', rangeFile])).toBe('');
+    });
+
+    it('says so when there is nothing to move', () => {
+        const root = createTopic();
+
+        expect(runCheck(root, ['--move'])).toMatchObject({ status: 0, stdout: 'Decision record: nothing to move.\n' });
     });
 
     it('refuses to move while the record has uncommitted edits', () => {

@@ -1,8 +1,13 @@
 import type { DecisionRecordChange } from './read-decision-record-change.ts';
 
 export interface DecisionRecordIssue {
-    readonly code: 'entry-without-own-file' | 'entry-without-title' | 'index-line' | 'duplicate-id';
+    readonly code: 'entry-without-own-file' | 'entry-without-title' | 'inexact-heading' | 'index-line' | 'duplicate-id';
     readonly message: string;
+}
+
+interface DuplicateId {
+    readonly id: string;
+    readonly paths: readonly string[];
 }
 
 export function validateDecisionRecordChange(change: DecisionRecordChange): readonly DecisionRecordIssue[] {
@@ -15,6 +20,10 @@ export function validateDecisionRecordChange(change: DecisionRecordChange): read
             code: 'entry-without-title' as const,
             message: `${entry.path} has no title; its first line is "# " and the decision in one line`
         })),
+        ...change.inexactHeadings.map(({ id, path }) => ({
+            code: 'inexact-heading' as const,
+            message: `${path}: the heading of ${id} is "### ${id}" and nothing else, so that a search finds it`
+        })),
         ...change.changedIndexLines.map(({ id, path, baseLine }) => ({
             code: 'index-line' as const,
             message: baseLine === undefined
@@ -23,7 +32,8 @@ export function validateDecisionRecordChange(change: DecisionRecordChange): read
         })),
         ...toDuplicateIds(change).map(({ id, paths }) => ({
             code: 'duplicate-id' as const,
-            message: `${id} names two entries once this branch is joined with the base: ${paths.join(', ')}`
+            message: `${id} names two entries once this branch is joined with the base: ${paths.join(', ')}. ` +
+                'One decision: delete the copy. Two decisions: give this branch\'s the next free id'
         }))
     ];
 }
@@ -36,9 +46,4 @@ function toDuplicateIds({ joinedEntries, conflictsWithBase }: DecisionRecordChan
         const headings = conflictsWithBase ? new Set(paths).size : paths.length;
         return headings > 1 ? [{ id, paths }] : [];
     });
-}
-
-interface DuplicateId {
-    readonly id: string;
-    readonly paths: readonly string[];
 }

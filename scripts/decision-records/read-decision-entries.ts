@@ -10,19 +10,32 @@ export interface DecisionEntry {
     readonly path: string;
 }
 
+export interface DecisionIndexLine extends DecisionEntry {
+    readonly line: string;
+}
+
+interface MatchingLine {
+    readonly path: string;
+    readonly line: string;
+}
+
 /** Every entry heading a commit or tree holds, in path and line order; an id with two headings is there twice. */
 export function readDecisionEntries(repoRoot: string, revision: string): readonly DecisionEntry[] {
     return readMatchingLines(repoRoot, revision, '^### [A-Z]+[0-9]+$')
         .map(({ path: entryPath, line }) => ({ id: line.slice('### '.length), path: entryPath }));
 }
 
-export interface DecisionIndexLine extends DecisionEntry {
-    readonly line: string;
+/** Headings that start with an id and go on, so that `grep '^### D515$'` does not find them. */
+export function readInexactHeadings(repoRoot: string, revision: string): readonly DecisionEntry[] {
+    return readMatchingLines(repoRoot, revision, '^### +[A-Z]+[0-9]+([^A-Za-z0-9].*)?$')
+        .filter(({ line }) => !/^### [A-Z]+\d+$/u.test(line))
+        .map(({ path: entryPath, line }) => ({ id: /[A-Z]+\d+/u.exec(line)![0], path: entryPath }));
 }
 
 /** The lines of the areas' indexes (`alm.md`, `tooling.md`) that list one entry each. */
 export function readDecisionIndexLines(repoRoot: string, revision: string): readonly DecisionIndexLine[] {
     return readMatchingLines(repoRoot, revision, '^(- |\\| )\\[[A-Z]+[0-9]+\\]\\(')
+        .filter((match) => path.posix.dirname(match.path) === decisionRecordRoot)
         .map(({ path: indexPath, line }) => ({
             id: line.slice(line.indexOf('[') + 1, line.indexOf(']')),
             path: indexPath,
@@ -47,7 +60,20 @@ export function toOwnFilePath(area: string, id: string): string {
 function readMatchingLines(repoRoot: string, revision: string, pattern: string): readonly MatchingLine[] {
     const result = spawnSync(
         'git',
-        ['grep', '--full-name', '-z', '-E', '-e', pattern, revision, '--', decisionRecordRoot],
+        [
+            'grep',
+            '--full-name',
+            '--no-color',
+            '--no-line-number',
+            '--no-column',
+            '-z',
+            '-E',
+            '-e',
+            pattern,
+            revision,
+            '--',
+            decisionRecordRoot
+        ],
         { cwd: repoRoot, encoding: 'utf8', maxBuffer: commandOutputMaxBuffer }
     );
     // `git grep` ends with 1 when no line matches.
@@ -60,9 +86,4 @@ function readMatchingLines(repoRoot: string, revision: string, pattern: string):
         const [revisionPath, line] = match.split('\0');
         return { path: revisionPath.slice(revision.length + 1), line };
     });
-}
-
-interface MatchingLine {
-    readonly path: string;
-    readonly line: string;
 }

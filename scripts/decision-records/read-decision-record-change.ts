@@ -4,6 +4,7 @@ import { readMergeBase } from '../repository-changes/read-git-changes.mjs';
 import {
     readDecisionEntries,
     readDecisionIndexLines,
+    readInexactHeadings,
     readTitledPaths,
     toDecisionArea,
     toOwnFilePath,
@@ -24,6 +25,8 @@ export interface ChangedIndexLine extends DecisionIndexLine {
 export interface DecisionRecordChange {
     /** Entries this branch adds to an existing area, each with the file of its own that the README asks for. */
     readonly newEntries: readonly NewDecisionEntry[];
+    /** Headings of new entries that hold more than the id. */
+    readonly inexactHeadings: readonly DecisionEntry[];
     /** Lines of an existing area's index that this branch adds or changes. */
     readonly changedIndexLines: readonly ChangedIndexLine[];
     /** Entry headings of the tree that merging this branch into the base gives. */
@@ -31,13 +34,22 @@ export interface DecisionRecordChange {
     readonly conflictsWithBase: boolean;
 }
 
+interface JoinedTree {
+    readonly tree: string;
+    readonly conflicts: boolean;
+}
+
 export function readDecisionRecordChange(repoRoot: string, base: string): DecisionRecordChange {
     const mergeBase = readMergeBase(repoRoot, base, 'HEAD');
     const baseEntries = readDecisionEntries(repoRoot, mergeBase);
     const areaByPrefix = new Map(baseEntries.map((entry) => [toIdPrefix(entry.id), toDecisionArea(entry.path)]));
+    const baseIds = new Set(baseEntries.map(({ id }) => id));
     const joined = readJoinedTree(repoRoot, base);
     return {
-        newEntries: readNewEntries(repoRoot, new Set(baseEntries.map(({ id }) => id)), areaByPrefix),
+        newEntries: readNewEntries(repoRoot, baseIds, areaByPrefix),
+        inexactHeadings: readInexactHeadings(repoRoot, 'HEAD').filter(({ id }) =>
+            !baseIds.has(id) && areaByPrefix.has(toIdPrefix(id))
+        ),
         changedIndexLines: readChangedIndexLines(repoRoot, mergeBase).filter(({ id }) =>
             areaByPrefix.has(toIdPrefix(id))
         ),
@@ -92,9 +104,4 @@ function readJoinedTree(repoRoot: string, base: string): JoinedTree {
         throw new Error(`Git could not join this branch with ${base}: ${result.error?.message ?? result.stderr}`);
     }
     return { tree: result.stdout.split('\n')[0], conflicts: result.status === 1 };
-}
-
-interface JoinedTree {
-    readonly tree: string;
-    readonly conflicts: boolean;
 }
