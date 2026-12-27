@@ -161,7 +161,19 @@ export interface EdgeTrialCacheCounts {
     peakBytes: number;
 }
 
+/** How one page saw the room from `atMs` on: whom it lists, whom it has a link to, and the layout it holds. */
+export interface EdgeTrialRoomView {
+    readonly atMs: number;
+    readonly openSockets: number;
+    readonly listedSessionIds: readonly string[];
+    readonly neighbourIds: readonly string[];
+    readonly layoutVersion: number | undefined;
+    readonly nextHopIds: readonly string[];
+}
+
 export interface EdgeTrialPageRecord {
+    /** Undefined in a run recorded before the trial kept them. */
+    readonly roomViews: readonly EdgeTrialRoomView[] | undefined;
     readonly cache: EdgeTrialCacheCounts;
     readonly sessionId: string;
     readonly sends: readonly EdgeTrialSendRecord[];

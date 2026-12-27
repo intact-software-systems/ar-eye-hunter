@@ -24,6 +24,7 @@ describe('the ends of a run whose pages drop out and come back', () => {
             way: 'after-rtc',
             near: 'fading',
             neverGotIt: 1,
+            neverGotItUncut: 0,
             askedAgain: false,
             senderCutAfterSend: false
         }]);
@@ -38,8 +39,17 @@ describe('the ends of a run whose pages drop out and come back', () => {
         ], { drops: [DROP] });
 
         expect(computeEdgeTrialDropEnds(run)).toEqual([
-            { kind: 'acknowledged', way: 'rtc-alone', near: undefined, neverGotIt: 0, askedAgain: false, senderCutAfterSend: false }
+            { kind: 'acknowledged', way: 'rtc-alone', near: undefined, neverGotIt: 0, neverGotItUncut: 0, askedAgain: false, senderCutAfterSend: false }
         ]);
+    });
+
+    it('count apart a page that never got the message though its own connections held while the message lived', () => {
+        const run = createTrialRun(
+            [createTrialParticipant('a', { sends: [createTrialSend({ state: 'expired' })] }), createTrialParticipant('b'), createTrialParticipant('c')],
+            { drops: [DROP, { ...DROP, name: 'b', fromMs: TRIAL_SENT_AT_MS + 30_001, untilMs: TRIAL_SENT_AT_MS + 43_000 }] }
+        );
+
+        expect(computeEdgeTrialDropEnds(run)).toMatchObject([{ neverGotIt: 2, neverGotItUncut: 1 }]);
     });
 
     it('tell a message RTC refused at once from one handed over after RTC', () => {

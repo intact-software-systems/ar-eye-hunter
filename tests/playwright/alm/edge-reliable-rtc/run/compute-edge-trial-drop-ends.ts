@@ -1,4 +1,4 @@
-import type { EdgeTrialSendRecord } from '../edge-trial-contract.ts';
+import { EDGE_TRIAL_TTL_MS, type EdgeTrialSendRecord } from '../edge-trial-contract.ts';
 import type { EdgeTrialDrop, EdgeTrialDropKind, EdgeTrialRun } from './run-edge-trial.ts';
 
 /** How long after a page is back a hand-over that names it still counts as near its drop: one resend of the server. */
@@ -20,6 +20,8 @@ export interface EdgeTrialDropEnd {
     readonly near: EdgeTrialDropKind | undefined;
     /** Pages of the message's audience that never got it. Nobody leaves for good in such a run. */
     readonly neverGotIt: number;
+    /** Of those, the pages whose own connections held for as long as the message lived. */
+    readonly neverGotItUncut: number;
     /** The last receipt still waits for a page that had confirmed over RTC before the hand-over. */
     readonly askedAgain: boolean;
     readonly senderCutAfterSend: boolean;
@@ -30,22 +32,27 @@ export function computeEdgeTrialDropEnds(run: EdgeTrialRun): readonly EdgeTrialD
     const keysBySession = new Map(
         run.participants.map(({ sessionId, receipts }) => [sessionId, new Set(receipts.map(({ key }) => key))])
     );
+    const nameBySession = new Map(run.participants.map(({ sessionId, name }) => [sessionId, name]));
     return run.participants.flatMap(({ name, sends }) => sends.map((send) => ({ name, send })))
         .filter(({ send }) => send.audience.length > 0).flatMap(({ name, send }) => {
             const kind = resolveEndKind(send);
+            const without = send.audience.filter((id) => keysBySession.get(id)?.has(send.key) === false);
             return kind === undefined ? [] : [{
                 kind,
                 way: resolveWay(send),
                 near: findNearDrop(send, run)?.kind,
-                neverGotIt: send.audience.filter((sessionId) =>
-                    keysBySession.get(sessionId)?.has(send.key) === false
-                ).length,
+                neverGotIt: without.length,
+                neverGotItUncut: without.filter((id) => !isCutWhileAlive(nameBySession.get(id)!, send, run)).length,
                 askedAgain: isAskedAgain(send),
                 senderCutAfterSend: run.drops.some((drop) =>
                     drop.name === name && drop.fromMs >= send.atMs && drop.fromMs <= send.atMs + JUST_AFTER_SEND_MS
                 )
             }];
         });
+}
+
+function isCutWhileAlive(name: string, { atMs }: EdgeTrialSendRecord, { drops }: EdgeTrialRun): boolean {
+    return drops.some((drop) => drop.name === name && drop.untilMs >= atMs && drop.fromMs <= atMs + EDGE_TRIAL_TTL_MS);
 }
 
 function resolveWay({ handedOver }: EdgeTrialSendRecord): EdgeTrialDropEnd['way'] {

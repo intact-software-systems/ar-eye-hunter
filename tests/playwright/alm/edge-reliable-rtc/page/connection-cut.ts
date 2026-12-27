@@ -5,6 +5,7 @@ export interface ConnectionCut {
     /** Closes the page's WebSockets and lets it reach no server until `restore`; the runner cuts its RTC packets. */
     cut(): void;
     restore(): void;
+    countOpenSockets(): number;
 }
 
 /** Installed before Rallar loads. */
@@ -32,6 +33,7 @@ export function installConnectionCut(): ConnectionCut {
         },
         restore: () => {
             isCut = false;
-        }
+        },
+        countOpenSockets: () => [...sockets].filter(({ readyState }) => readyState === WebSocket.OPEN).length
     };
 }

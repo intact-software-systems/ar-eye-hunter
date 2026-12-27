@@ -36,6 +36,7 @@ export function createTrialParticipant(
         verifications: 0,
         refusals: {},
         resends: [],
+        roomViews: undefined,
         framesSent: [],
         framesArrived: [],
         network: { peerRoundTripsMs: [], serverRoundTripsMs: [], peerConnectionStates: {} },

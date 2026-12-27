@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { parseArgs } from 'node:util';
 
 import { computeEdgeTrialDropEnds, type EdgeTrialDropEnd } from './compute-edge-trial-drop-ends.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
@@ -11,9 +12,13 @@ import type { EdgeTrialRun } from './run-edge-trial.ts';
  * Only a message handed over after RTC goes a different way in two arms; one that RTC refused at once is a control.
  */
 const MAX_HOST_BUSY_SHARE = 0.9;
-/** Above this share of one processor, over the time of sending, the server is short of time and a run measures that. */
-const MAX_SERVER_BUSY_SHARE = 0.9;
-const [directory, ...arms] = process.argv.slice(2);
+/** Above this share of one processor, over the time of sending, a run measures the server and its round is void; `--max-server` sets another. */
+const DEFAULT_MAX_SERVER_BUSY_SHARE = 0.8;
+const { positionals: [directory, ...arms], values } = parseArgs({
+    allowPositionals: true,
+    options: { 'max-server': { type: 'string' } }
+});
+const maxServerBusyShare = Number(values['max-server'] ?? DEFAULT_MAX_SERVER_BUSY_SHARE);
 
 const isTrue = ({ kind, neverGotIt }: EdgeTrialDropEnd) => kind.startsWith('acknowledged') === (neverGotIt === 0);
 const isFalselyAcknowledged = (end: EdgeTrialDropEnd) => end.kind.startsWith('acknowledged') && !isTrue(end);
@@ -37,7 +42,6 @@ const WAYS: readonly EdgeTrialDropEnd['way'][] = ['after-rtc', 'at-once', 'rtc-a
 
 const rounds = new Map<number, Map<string, Readonly<Record<string, number>>>>();
 const voidSeeds = new Set<number>();
-const fullServerSeeds = new Set<number>();
 for (const name of (await readdir(directory!)).filter((each) => each.endsWith('.json'))) {
     const run: EdgeTrialRun = JSON.parse(await readFile(join(directory!, name), 'utf8'));
     const ends = computeEdgeTrialDropEnds(run);
@@ -50,10 +54,7 @@ for (const name of (await readdir(directory!)).filter((each) => each.endsWith('.
         'server copies': Math.round((webSocket?.received.dataFramesPerMessage ?? 0) * messages),
         'server, % of a processor': Math.round(100 * toServerBusyShare(run))
     });
-    if (toServerBusyShare(run) > MAX_SERVER_BUSY_SHARE) {
-        fullServerSeeds.add(run.input.seed);
-    }
-    if (run.hostBusyShare > MAX_HOST_BUSY_SHARE) {
+    if (run.hostBusyShare > MAX_HOST_BUSY_SHARE || toServerBusyShare(run) > maxServerBusyShare) {
         voidSeeds.add(run.input.seed);
     }
 }
@@ -64,17 +65,18 @@ console.log(
         [...voidSeeds].join(' ') || 'none'
     }`
 );
-writeComparison(counted);
-const roomy = counted.filter(([seed]) => !fullServerSeeds.has(seed));
-console.log(`\nServer never above ${MAX_SERVER_BUSY_SHARE * 100} %: ${roomy.length} rounds`);
-if (roomy.length > 0 && roomy.length < counted.length) {
-    writeComparison(roomy);
+if (counted.length > 0) {
+    writeComparison();
 }
 
 function toWayCounts(way: string, ends: readonly EdgeTrialDropEnd[]): readonly (readonly [string, number])[] {
     return [
         ...Object.entries(COUNTS).map(([label, counts]) => [`${way}: ${label}`, ends.filter(counts).length] as const),
-        [`${way}: pairs never delivered`, ends.reduce((sum, { neverGotIt }) => sum + neverGotIt, 0)]
+        [`${way}: pairs never delivered`, ends.reduce((sum, { neverGotIt }) => sum + neverGotIt, 0)],
+        [
+            `${way}:   of them, the page itself was not cut off`,
+            ends.reduce((sum, { neverGotItUncut }) => sum + neverGotItUncut, 0)
+        ]
     ];
 }
 
@@ -82,12 +84,12 @@ function toServerBusyShare({ server }: EdgeTrialRun): number {
     return server === undefined ? 0 : server.cpuMs / server.measuredMs;
 }
 
-function writeComparison(compared: typeof counted): void {
+function writeComparison(): void {
     console.log(
         `| Count | ${arms.join(' | ')} | p, first higher / lower |\n| --- |${arms.map(() => ' ---: |').join('')} --- |`
     );
-    for (const label of Object.keys(compared[0]![1].get(arms[0]!)!)) {
-        const values = arms.map((arm) => compared.map(([, byArm]) => byArm.get(arm)![label]!));
+    for (const label of Object.keys(counted[0]![1].get(arms[0]!)!)) {
+        const values = arms.map((arm) => counted.map(([, byArm]) => byArm.get(arm)![label]!));
         const differences = values[0]!.map((value, round) => value - values[1]![round]!);
         const higher = computeSignFlipPValue(differences)?.toFixed(4);
         const lower = computeSignFlipPValue(differences.map((difference) => -difference))?.toFixed(4);

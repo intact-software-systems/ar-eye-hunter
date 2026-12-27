@@ -20,6 +20,7 @@ import { installConnectionCut } from './connection-cut.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
+import { observeRoomViews } from './observe-room-views.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
@@ -33,6 +34,7 @@ type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord)
 const peerConnections = observePeerConnections();
 const cost = observePageCost();
 const connection = installConnectionCut();
+const roomViews = observeRoomViews(() => connection.countOpenSockets());
 const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
@@ -264,6 +266,7 @@ const page: EdgeTrialPage = {
             cache: cacheCounts,
             refusals,
             resends,
+            roomViews,
             longestLedgerDelayMs,
             errors
         };
