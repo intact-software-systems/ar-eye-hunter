@@ -18279,12 +18279,14 @@ Card G, a dead tab's message, asked on its own after the six:
   them fell from 67 to 0 and from 78 to 0. No counted pair was missed and nothing was given twice.
 - Code and tests: `packages/shared/al-contracts/al-frozen-multicast-audience.ts`,
   `packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts`,
+  `packages/shared/alm/delivery/resolve-al-confirmed-before-hand-over.ts`,
   `packages/shared/api/ws-topic-policy/is-rallar-server-ws-live-only-message.ts`,
   `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`,
-  `packages/shared-web/browser/rooms/to-room-stays.ts`,
+  `packages/shared/api/group-presence/to-room-stays.ts`,
   `packages/tests/shared-web/messages/browser-message-cross-carrier-receiver-receipts.test.ts`,
   `packages/tests/shared-web/messages/browser-message-fallback-identity.test.ts`,
-  `packages/tests/shared/alm/delivery/compute-al-delivery-lifecycle.test.ts`.
+  `packages/tests/shared/alm/delivery/al-delivery-hand-over-receipt.test.ts`,
+  `tests/playwright/rallar-black-box/full-stack-room-hand-over-reload.spec.ts`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answers of 2026-12-27, relayed by the orchestrating session of
   [PR #1373](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373), whose branch holds the plan and the trial's page.

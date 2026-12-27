@@ -2322,7 +2322,7 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
   [`browser-rallar-message-dispatch.ts`](../../../shared-web/browser/messages/browser-rallar-message-dispatch.ts),
   [`toALMissingRecipientsMessage`](../../al-contracts/al-frozen-multicast-audience.ts), D1421), and for those that
   confirmed and are in the room under another stay than at the send
-  ([`toRoomStays`](../../../shared-web/browser/rooms/to-room-stays.ts)): their page may be a new one. It carries no publisher
+  ([`toRoomStays`](../../api/group-presence/to-room-stays.ts)): their page may be a new one. It carries no publisher
   proof, which signed the whole audience. A message that the server or the page stores, a hop-ordered one, a granted one
   and one under a next-hop receipt keep the whole audience.
   [`computeALDeliveryLifecycle`](../delivery/compute-al-delivery-lifecycle.ts) joins both receipts: a recipient that RTC

@@ -14,6 +14,7 @@ import {
     type ALDeliveryState,
     type ALDeliveryUnroutableReason
 } from './al-delivery-lifecycle.ts';
+import { resolveALConfirmedBeforeHandOver } from './resolve-al-confirmed-before-hand-over.ts';
 
 type ALDeliveryAdmissionSettlement = Extract<ALDeliverySettlement, Readonly<{ kind: 'admission'; }>>;
 type ALDeliveryAttemptStartedSettlement = Extract<ALDeliverySettlement, Readonly<{ kind: 'attempt-started'; }>>;
@@ -256,7 +257,7 @@ function toReceiptExhaustedLifecycle(
     if (!hopReceipt && failed.evidence.carrierFallback !== undefined && expectedPeerIds.length === 0) {
         return { ...failed, evidence: { ...failed.evidence, receiptMode: settlement.mode } };
     }
-    const confirmedBefore = hopReceipt ? [] : toConfirmedBeforeHandOver(failed.evidence, expectedPeerIds);
+    const confirmedBefore = resolveALConfirmedBeforeHandOver(failed.evidence, settlement.mode, expectedPeerIds);
     return {
         ...failed,
         evidence: {
@@ -553,9 +554,11 @@ function toAcknowledgementEvidence(
     evidence: ALDeliveryEvidence,
     settlement: ALDeliveryAcknowledgementSettlement
 ): ALDeliveryEvidence {
-    const confirmedBefore = isALLogicalReceiptMode(settlement.mode)
-        ? toConfirmedBeforeHandOver(evidence, settlement.expectedRecipientPeerIds)
-        : [];
+    const confirmedBefore = resolveALConfirmedBeforeHandOver(
+        evidence,
+        settlement.mode,
+        settlement.expectedRecipientPeerIds
+    );
     return {
         ...evidence,
         receiptMode: settlement.mode,
@@ -567,19 +570,6 @@ function toAcknowledgementEvidence(
         refusedRecipientPeerIds: [...settlement.refusedRecipientPeerIds],
         outsideAudienceRecipientPeerIds: [...settlement.outsideAudienceRecipientPeerIds]
     };
-}
-
-/**
- * The recipients the left carrier's receipt confirmed, which the hand-over did not ask the server for: every confirmed
- * recipient the new receipt does not expect. They stay confirmed beside it.
- */
-function toConfirmedBeforeHandOver(
-    evidence: ALDeliveryEvidence,
-    expectedPeerIds: readonly string[]
-): readonly string[] {
-    return evidence.carrierFallback === undefined
-        ? []
-        : evidence.confirmedRecipientPeerIds.filter((peerId) => !expectedPeerIds.includes(peerId));
 }
 
 function toHopAcceptanceEvidence(

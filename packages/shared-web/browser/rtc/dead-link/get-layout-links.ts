@@ -1,5 +1,5 @@
-import { toRoomStays } from '@shared-web/browser/rooms/to-room-stays.ts';
 import { toWebRtcGroupKey } from '@shared/api/api-type-utils.ts';
+import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { WebRtcGroupService } from '@shared/services/web-rtc-group-service.ts';

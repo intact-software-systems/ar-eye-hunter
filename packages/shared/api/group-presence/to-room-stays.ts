@@ -1,4 +1,4 @@
-import type { GroupPresenceSession, SessionId } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, SessionId } from '../group-types.ts';
 
 /**
  * One stay of each session in the room, as the server tells it from the next under the same session id. A page that was
