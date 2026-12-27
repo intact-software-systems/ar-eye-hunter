@@ -776,7 +776,7 @@ Built and measured on `claude/edge-rtc-early-handover`, not in this pull request
 - **A hand-over beside a held copy (#1399)** can happen. Tests show that the waiting copy then never leaves, and that a page which gets both drops the second.
 - **Three resends, not one.** With one resend three of #1399's tests fail, because the RTC leg ends before a late link opens; the orchestrating session ran them. So only the narrowing is proposed, with today's three resends. The tests written for one resend have to be adapted.
 - **The conformance lane** passes in its smoke scope over all three carriers, in memory, on both branches. Its full scope, the Bun and PostgreSQL suites, and on the new `main` 30 pages, the poor network and dropping connections were not run.
-- **What it is and is not.** It lightens the server and ends wrong reports. It is no faster, does not meet the 3 s limit and does not touch the confirmations that load a page in large rooms. So by the marks it is no winner of the search but an adjustment of today's way. **Still open:** the maintainer's word.
+- **What it is and is not.** It lightens the server and ends wrong reports. It is no faster, does not meet the 3 s limit and does not touch the confirmations that load a page in large rooms. So by the marks it is no winner of the search but an adjustment of today's way. The maintainer on 2026-12-27: "Finish it in a draft PR". It gets a draft pull request of its own from `main`, on `claude/alm-missing-recipients-hand-over`; whether it ships is not decided.
 
 **Marks, agreed with the maintainer on 2026-12-26, before any run of step 2.** A way beats today only when all of this holds:
 
