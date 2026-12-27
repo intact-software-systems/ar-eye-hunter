@@ -1,6 +1,7 @@
 import type { ALMessage } from '../al-contract.ts';
 import type { ALQosEffectivePolicy } from '../al-policy.ts';
 import { normalizeALQosPolicy } from '../normalize-al-qos-policy.ts';
+import { toALMessageCreatedAtMs } from '../to-al-message-created-at-ms.ts';
 
 export function resolveALMessageExpireAtMs(
     msg: ALMessage,
@@ -21,8 +22,7 @@ export function resolveALMessageExpireAtMs(
         candidates.push(expiry.opts.expiresAtMs);
     }
     if (expiry?.algo === 'fresh-until' && expiry.opts?.maxStalenessMs !== undefined) {
-        const createdTs = msg.audit?.createdTs ?? msg.id.ts;
-        candidates.push(createdTs + expiry.opts.maxStalenessMs);
+        candidates.push(toALMessageCreatedAtMs(msg) + expiry.opts.maxStalenessMs);
     }
 
     return candidates.length === 0
