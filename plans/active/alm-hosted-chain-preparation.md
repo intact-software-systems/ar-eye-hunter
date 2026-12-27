@@ -236,13 +236,13 @@ All use `Run GitHub Free Distributed Recipe` (`github-free-distributed-recipe.ym
 `main`'s head. Machines: the api and control servers, and GitHub-hosted runners for the browsers. The workflow group
 `hetzner-production-distributed-recipe` queues each behind any other distributed run.
 
-| # | Run                                | Inputs                                                                   | Runners | Expected length              | A pass proves                                                          | Ready to dispatch              |
-| - | ---------------------------------- | ------------------------------------------------------------------------ | ------- | ---------------------------- | ---------------------------------------------------------------------- | ------------------------------ |
-| 1 | Guidance run, manifest 07          | `manifest_path` 07 (the workflow's default), `target_agent_count` 50     | 17 + 3  | about 10 min wall,75 job-min | 49 receivers at 570 of 600 or more with make-before-break routing (P2) | Yes; approved since 2026-11-13 |
-| 2 | Guidance run, manifest 09          | `manifest_path` 09, `target_agent_count` 50                              | 17 + 3  | about 10 min wall,75 job-min | 50 senders at 0.95 send success or more                                | Yes; approved since 2026-11-13 |
-| 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 17 min (timeout 975 s) | A granted topic over `rtc` hosted; the runner's principal step         | Built; needs a rollout (3.1)   |
-| 4 | Clock offset between machines      | carried by run 3 and by every rung run                                   | none    | none of its own              | Each hosted delivered age stated with its offset range                 | Built locally (11.6)           |
-| 5 | The baseline's hosted half (P3)    | one manifest twice at one build                                          | as run  | as run                       | A hosted same-build pair inside a declared band                        | No: no hosted step feeds it    |
+| # | Run                                | Inputs                                                                   | Runners | Expected length              | A pass proves                                                          | Ready to dispatch                                |
+| - | ---------------------------------- | ------------------------------------------------------------------------ | ------- | ---------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------ |
+| 1 | Guidance run, manifest 07          | `manifest_path` 07 (the workflow's default), `target_agent_count` 50     | 17 + 3  | about 10 min wall,75 job-min | 49 receivers at 570 of 600 or more with make-before-break routing (P2) | Yes; approved since 2026-11-13                   |
+| 2 | Guidance run, manifest 09          | `manifest_path` 09, `target_agent_count` 50                              | 17 + 3  | about 10 min wall,75 job-min | 50 senders at 0.95 send success or more                                | Yes; approved since 2026-11-13                   |
+| 3 | Manifest 25, the granted room of 5 | `manifest_path` 25, `target_agent_count` 5, a `room_id` of the run's own | 2 + 3   | under 17 min (timeout 975 s) | A granted topic over `rtc` hosted; the runner's principal step         | Built; needs a rollout (3.1)                     |
+| 4 | Clock offset between machines      | carried by run 3 and by every rung run                                   | none    | none of its own              | Each hosted delivered age stated with its offset range                 | Built locally (11.6)                             |
+| 5 | The baseline's hosted half (P3)    | one manifest twice at one build                                          | as run  | as run                       | A hosted same-build pair inside a declared band                        | By a command since #1449 (D1397); no hosted step |
 
 Runs 1 and 2 also carry three readings queue item 4 joined to them: which server re-plan path fired (each plan's
 record names its reason since #844; not verified that the reason reaches the exported API journal), the layout-switch
@@ -350,9 +350,9 @@ Decision 12 adds one phone and one second browser engine, reported and not gated
 criteria table). Whether a hidden page's flush finishes before a phone freezes the page (queue item 7) was not read.
 
 The stretch rung, 50 agents as five rooms of ten, is part of criterion 5 ("The stretch rung is run and reported")
-and outside this preparation: the materialiser admits one group a manifest, so it needs either that rule changed or
-five runs, and it follows the first rung. Ruled by the maintainer on 2026-12-26: "Build it and run twice", two hosted `rtc` runs after the 16
-(being built as D1392; the question and the other option are in the plan, after the criteria table).
+and outside this preparation: it follows the first rung. Since D1392 (#1449) a manifest can name several rooms, and
+manifest 34 is this one. Ruled by the maintainer on 2026-12-26: "Build it and run twice", two hosted `rtc` runs after the 16
+(D1392; the question and the other option are in the plan, after the criteria table).
 
 ### 4.2 The rung's manifests: as found before they were written
 
@@ -458,7 +458,7 @@ build.
 | The store's row counts                               | The same file, before and after the run: the six tables a run adds rows to (11.5, item 4)          |
 | Send duration, 95th and 99th                         | The recipes' budgets and the run analysis                                                          |
 | ALM per-session counters every 5 s                   | Built in #1342 (D1307): with the stats event every 5 s                                             |
-| The same-build pair's band                           | `to-distributed-run-baseline-figures.ts`, local only                                               |
+| The same-build pair's band                           | D1397: `compare-publication-workload-runs.ts`, on the artifacts of two runs                        |
 
 So row 17 is the rung's runs read through these recorders. Ran for #1342 on manifest 28, 15 Chromium pages on one machine, recorders off and on in turn: all six whole runs observed 8,400 of 8,400 frames, the slowest 250 to 291 ms off and 257 to 330 ms on, and the API used 26 to 29 % of a core off and 23 to 30 % on; so no cost above the spread of the runs. What "measured capacity" lists
 beyond section 2.4 is not defined anywhere; the maintainer names the list or accepts section 2.4 as it. Each

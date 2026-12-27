@@ -151,7 +151,7 @@ API's clock and each arrival is put on it before its age is taken ("The clock of
 `invalid-clock` at `$.clock` is a clock of neither kind, and `api-time-with-churn` at `$.clock` a point on
 the API's clock that churns: the frames a churner is owed are split by the loop children's and the
 churner's own command times, which stay on each agent's own clock. The hosted
-points of manifests 25 to 31 state `api-time`: their agents run on more than one machine. The local points
+points of manifests 25 to 34 state `api-time`: their agents run on more than one machine. The local points
 state `own`, except `granted-one-room`, which is manifest 25's point.
 
 The interval, the window and the frame count are one publisher's: every publisher of a point sends
@@ -1539,10 +1539,10 @@ the run: nothing was measured.
   page. `'admissions'` keeps every outcome of every copy, not the refusals alone: a `committed` row shows that the
   page had a frame it never handed on, an earlier refusal for another reason shows that the frame was lost there, and
   a row over `ws` ends the path argument. Without those rows a loss would pass as overtaken. The
-  subscribers of manifests 26 to 33 state `'admissions'` and their publisher `false`. Those of manifest 25 state `false`,
+  subscribers of manifests 26 to 34 state `'admissions'` and their publisher `false`. Those of manifest 25 state `false`,
   so in a run of it no missing frame can be proven overtaken and each one fails the run; the summary says that no
   subscriber's page logged its admissions. The layouts and their edges are logged either way.
-  A second publisher logs no admissions unless the point measures its lateness, and the judge reads none of a member a granted topic excludes, so a subscriber's missing frame counts as a loss wherever such an agent has an edge to that subscriber, above or below it, unless the subscriber's own page logged the skip; manifests 25 to 31 have one publisher, and 25 alone excludes members.
+  A second publisher logs no admissions unless the point measures its lateness, and the judge reads none of a member a granted topic excludes, so a subscriber's missing frame counts as a loss wherever such an agent has an edge to that subscriber, above or below it, unless the subscriber's own page logged the skip; manifests 25 to 34 have one publisher a room, and 25 alone excludes members.
 - **What is reported for the clocks:** each agent's offset, and the drift between its two readings beside
   their joint uncertainty. A subscriber with `zeroedSamples` above 0 has `percentilesUsable` `false`, and
   `lowestAgeWithinUncertainty` says whether the two agents' uncertainties explain its lowest age. Neither
@@ -1639,10 +1639,41 @@ npx tsx apps/rallar-black-box/scripts/publication-workload-verdict/write-publica
 
 It exits 0 for a pass, 1 for a failure and 2 for `unusable`, a void run among them, and writes
 `publication-workload-verdict.json`, `publication-workload-verdict.md` and, where the evidence is whole,
-`publication-workload-figures.json`. The point is the one `metadata.point` names, in the manifest's group and over
-its loop's window. The hosted runner runs the command for every manifest of this family, and a verdict other than a
+`publication-workload-figures.json`. The point is the one `metadata.point` names, in the manifest's rooms and over
+its loop's window: the rooms are its `group` and the ids in `metadata.furtherRooms`, and a manifest with another
+number of rooms than its point is refused. The hosted runner runs the command for every manifest of this family, and a verdict other than a
 pass fails its job. The step first removes a verdict an earlier command left. Where the command wrote no summary, the step exits 2 whatever the command exited with, and its
 annotation points to the step's log.
+
+### Whether two runs agree
+
+Each point is run twice on the same build. The two runs agree if the medians of their delivery ages differ by at most
+100 ms and their 95th percentiles by at most 150 ms (D1397). The command judges both runs with the verdict above, compares
+them, and writes `publication-workload-agreement.json` and `publication-workload-agreement.md`:
+
+```sh
+npx tsx apps/rallar-black-box/scripts/publication-workload-verdict/compare-publication-workload-runs.ts \
+  --first <artifacts> --first-manifest <artifacts>/manifest.json \
+  --second <artifacts> --second-manifest <artifacts>/manifest.json --out-dir <dir>
+```
+
+An age is from a frame's send to its arrival in a page's log. The send is on the API's clock, and the arrival is put on it
+by the mean of that agent's two clock readings, before and after the window. All copies that reached any agent count
+together. Of `n` ages in ascending order, counted from 0, the median is the one at place `n / 2` and the 95th percentile the
+one at place `0.95 n`, both rounded down.
+
+| Outcome            | Exit code | Meaning                                                                                                                                                                                                                                                                                                                                 |
+| ------------------ | --------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `agree`            |         0 | Both differences are within the tolerance; a difference exactly at it still agrees.                                                                                                                                                                                                                                                     |
+| `outside`          |         1 | A difference is larger. One new pair is run and both pairs are reported. If the new pair is outside too, the maintainer decides.                                                                                                                                                                                                        |
+| `different-routes` |         2 | Different routes, not comparable: a browser pair of either run is relayed at its last reading, or either run's agents relayed more than 100,000 bytes together. This is no failure: both runs are reported. What follows such a pair is not ruled (D1397). The frames of a `ws` point take no browser route, so its pairs do not count. |
+| `not-comparable`   |         2 | Both are the same run, the runs are of two points, their API replicas state several builds, a run did not pass its verdict, or a run has no ages or lacks a clock reading of an agent that got frames. The reasons are listed. A command that could not run at all exits 2 too.                                                         |
+
+The build is what every API replica stated in `api-host-figures.json`. Where a run's artifacts do not state it, or not every
+route between the pages, the comparison says so beside the outcome and goes on. It does not compare the browsers of the two
+runs.
+
+The tolerance was fixed before any hosted pair existed, so no hosted pair has shown that it fits.
 
 ## Reading a figure under loss
 
@@ -1807,8 +1838,7 @@ With these limits:
   `--principals` file for `agent_source=external` and refuses the manifest for other sources. The
   controller's deploy and rollout scripts declare the family's topic, so the hosted API knows it from
   its next rollout. Every carrier needs the declaration, `rtc` too: the page refuses a send on a
-  granted channel whose topic the server does not declare. No hosted run has run it. It is one room only: the materializer refuses a manifest
-  that embeds a second group. The `ws` and `rtc-with-ws-fallback` granted points are built and
+  granted channel whose topic the server does not declare. No hosted run has run it. The `ws` and `rtc-with-ws-fallback` granted points are built and
   admitted by the recipe schema, the control validation and the preflight, and run nowhere.
 - Churn and loss in one browser run: the pair is validated and builds recipes, but no local point
   runs both.
@@ -1828,6 +1858,11 @@ With these limits:
   and that the hosted API serves the family's room topic over `ws`.
 - A hosted run of `32-` and `33-publication-workload-...-replica-fault-15-agent-5m-2hz.json` (extended, never on a
   `main` push), the points of 26 and 28 while one API replica is stopped.
+- A hosted run of `34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json` (extended, never on a `main` push):
+  the campaign's stretch rung (D643), the point of 26 in five rooms of ten, one publisher in each. The agents are handed
+  out room by room, so `controller-01` to `controller-10` are the first room's and `controller-41` to `controller-50` the
+  fifth's. The materializer names the rooms after the run's group, `<group id>-2` to `<group id>-5`, and writes them into
+  `metadata.furtherRooms`.
 - Hosted manifests of any other point.
 - A hosted measurement of a clock offset: what the round trips to a hosted API leave uncertain is known
   only from a hosted run.

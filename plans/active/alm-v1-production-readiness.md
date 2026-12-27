@@ -63,18 +63,17 @@ D1133 ruled.
 
 Asked for by criterion 5 or by a ruling on the first rung, and owned by no row above (read word for word on 2026-12-26):
 
-- **The stretch rung**, "run and reported": 50 agents as five rooms of ten (D643). A manifest admits one group today, so it needs code or
-  another way to run five rooms at once. **Ruled by the maintainer on 2026-12-26: "Build it and run twice".** The question was "Should the larger run with
+- **The stretch rung**, "run and reported": 50 agents as five rooms of ten (D643). A manifest can hold several rooms since D1392. **Ruled by the maintainer on 2026-12-26: "Build it and run twice".** The question was "Should the larger run with
   50 players in five rooms be built and run twice before 1.0?"; the other option was "1.0 without this run", dropped from criterion 5 and stated
-  openly. So two hosted `rtc` runs follow the 16; `ws` and the fallback at this size are stated as not run. It is being built as D1392 (draft #1449): manifest 34, with the further
-  rooms named in it. D643's condition for trying it is met: make-before-break routing is on `main` since 2026-11-15 (#823,
+  openly. So two hosted `rtc` runs follow the 16; `ws` and the fallback at this size are stated as not run. Built in D1392, on `main` since 2026-12-26 (#1449, `0876cbbb6`): manifest 34, started only by hand, one publisher a room. Told by its commit: a local run of three rooms of five delivered
+  7,200 of 7,200. D643's condition for trying it is met: make-before-break routing is on `main` since 2026-11-15 (#823,
   D645, which says so itself); its later repairs are #1040 (D792), #1124 (R6), D1352 (#1381) and D1373 (#1428). Not read hosted at 50 agents (P2:
   manifests 07 and 09).
 - **The band.** Criterion 5 asks for "two runs a point inside a declared band"; the campaign document has both runs "agree within a band
   declared from those two runs". **Ruled by the maintainer on 2026-12-26, before any of the 16 runs: "Use this tolerance".** The medians of two runs of
   one point lie within 100 ms and their 95th percentiles within 150 ms, from ages computed again from `events.jsonl` and corrected for each
   page's clock. A pair in which a connection was relayed is "not comparable". Outside the tolerance without that reason: one new pair, then the
-  maintainer decides. The other option was "Set it after the runs". The entry (D1397) and the script are in the same draft, #1449.
+  maintainer decides. The other option was "Set it after the runs". The entry is D1397; the command that compares two runs is on `main` with #1449.
 - **One phone and one second browser engine** in the first rung, reported and not gated (decision 12). None of the 16 runs is either. **The
   engine, ruled by the maintainer on 2026-12-26: "One run with Firefox" (D1399).** One extra run of manifest 26 with 15 Firefox pages after the 16,
   reported only; it cannot fail criterion 5, and shows neither Firefox beside Chrome nor Safari. The other option was "1.0 without a Firefox
@@ -2281,8 +2280,7 @@ Notes on the rows that need them:
   `<agentId>-<digest of the room>`, which exists only with `register_before_login`, and the
   password that step needs is resolved after materialisation today), and the hosted API declaring
   the family's granted topic, which no hosted configuration does; hosted manifests of the rung's own points, one room of
-  15 on each carrier, which need no principal, and for the stretch rung of five rooms either a
-  materialiser that admits several groups or five runs; the clock offset between machines; the
+  15 on each carrier, which need no principal, and for the stretch rung of five rooms a manifest of several rooms (built since, D1392); the clock offset between machines; the
   hosted fault step and the probes at the owners, neither built (queue item 7); the hosted half of
   the same-regime baseline (P3); the two approved guidance runs of manifests 07 and 09, which have
   no recorded result (P2); and which of the games' sizes the rung sends at its 2 messages a

@@ -933,11 +933,16 @@ The relay addresses the director by role (D167): its `sendIntent(...)` and
 `rtc-with-ws-fallback` and name no session, so the carrier that admits the send
 resolves the director from the room snapshot (see Acknowledgement Modes) and
 the director's ACK is the receipt. The result is `sent` once that ACK arrives,
-within 30 s; a send the carrier refuses `no-leader` returns
-`status: 'no-director'`. Before it sends, the relay itself returns
-`no-director` when no director is appointed, `stale-director` when the
-appointed director is not fresh, and `not-director` from `sendIntent(...)` when
-the local session is the director.
+within 30 s. An intent that is worthless sooner names its own lifetime,
+`sendIntent(intent, { ttlMs })` (D1391): after `ttlMs` it is neither repeated
+nor delivered, and without an ACK by then, or within 30 s if that is sooner,
+the result is `failed`. Below about 2 s it is never repeated, and below about
+8 s an intent that left over RTC and stays unconfirmed is not handed to the
+server. A send the carrier refuses `no-leader` returns `status:
+'no-director'`. Before it sends, the relay itself returns `no-director` when
+no director is appointed, `stale-director` when the appointed director is not
+fresh, and `not-director` from `sendIntent(...)` when the local session is the
+director.
 
 The director answers a burst of sync requests with one snapshot per 250 ms
 window. The first request opens the window, and every request that comes in

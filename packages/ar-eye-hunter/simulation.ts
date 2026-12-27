@@ -44,6 +44,8 @@ const WAVE_ACTIVE_MS = 34_000;
 const WAVE_REWARD_MS = 5_500;
 export const PLAYER_RESPAWN_MS = 1_650;
 export const PLAYER_PVP_DAMAGE_MULTIPLIER = 0.15;
+/** The director refuses an older hit, so a guest's shots and hits to the director live no longer than this. */
+export const HIT_MAX_AGE_MS = 1_500;
 export const PICKUP_RADIUS = 1.45;
 export const PICKUP_TTL_MS = 12_000;
 /** A pickup intent's claim, and so its lifetime: a claimant the director refuses blocks the pickup no longer. */
@@ -418,7 +420,7 @@ export function resolvePlayerHitIntent(
     if (isPlayerDead(attacker, nowEpochMs) || isPlayerDead(target, nowEpochMs)) {
         return { accepted: false, state, reason: 'dead-player' };
     }
-    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > 1_500) {
+    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > HIT_MAX_AGE_MS) {
         return { accepted: false, state, reason: 'stale-hit' };
     }
 
