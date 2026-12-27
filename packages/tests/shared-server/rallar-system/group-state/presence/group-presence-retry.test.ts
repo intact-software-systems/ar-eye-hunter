@@ -146,7 +146,7 @@ describe('Group presence lifecycle retry', () => {
                 actorSessionId: 'session-1',
                 requestId: 'late-disconnect-after-expiry'
             })
-        ).rejects.toThrow(/presence session not found/i);
+        ).resolves.toBeDefined();
 
         const repository = createTestGroupStateRepository(runtimeRepository);
         expect(
