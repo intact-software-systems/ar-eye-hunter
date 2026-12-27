@@ -6,53 +6,101 @@ once. The maintainer, 2026-12-26: "yes, start the trial of steps 2 and 3". The s
 "2. sent less when every route is bad, dropping the least important messages first; 3. protected the traffic that keeps a room
 online, whatever else has to wait."
 
-**Nothing here goes into the product.** The rules are switches in a throwaway copy. If the trial shows no clear gain, the plan
+**Nothing here goes into the product.** The rules are switches in a throwaway copy. Two repairs of the measuring stand on the draft of #1415 as commits of their own, 90a9e5b1c and 43d354d3f, marked not to be merged from there. If the trial shows no clear gain, the plan
 needs a smaller promise.
 
 ## The answer
 
-Measured on one machine, narrow paths without loss, one weak player, rooms of 3 (judged) and 8. Figures and their spread are under "Results so far".
+Measured on one machine, 120 s of bad time, narrow paths without loss, one weak player, text that hardly compresses. Rooms of 3 (judged) and of 8 in which 3 send (three to eight sessions a case).
 
-- **Step 2, sending less: yes in a room of 3, but not by sending less alone.** Refusing `live` alone won nothing. Together with a later resend (R), and over `ws` and with fallback a limit
-  at the server (S), the weak player's `command`s in time rose from 43 to 50 % to 89 to 92 % over `ws`, from 36 to 50 % to 92 to 100 % with fallback, and over `rtc` (R with L) from 75 to 78 % to 90 to 95 %.
-- **Step 3, staying online: yes with the server's part, and not completely.** Connected 58 to 77 % of the bad time became 86 to 89 % over `ws`, and 58 to 73 % became 91 to 100 % with fallback. The connection
-  was still lost once in every run over `ws`, and in 2 of 5 with fallback, against 5 of 5 today. Over `rtc` alone it was never lost, so there is nothing to gain.
-- **It is not free.** Over `ws` without the server's part `notification`s fall from 42 to 50 % to 27 to 29 %. On "too much" over `rtc` the healthy players' `live` falls from 94 to 99 % to 31 to 39 %.
-- **In a room of 8 over `rtc` it is the wrong first step.** There one weak player takes most of the `live` from the healthy ones on unchanged code, and sending less does not
-  help that. Two causes were found: the weak player's full lane slows its neighbours' own sending, and the weak player passes messages on for others. A small repair of the lane (P+R) removes most of the first. A mesh from 5 players
-  removes the second, but does not pass the rule for a healthy room and costs 1.6 times the bytes.
-- **The smaller promise that these figures carry:** under a full link ALM can keep `command`s flowing and the player online for longer; it cannot promise that nobody is disconnected, nor `live` to and from the weak player (0 to 7 % in time, 11 to 16 % at best).
+The names used here: **R** waits 10 s for a receipt, not 2 s, before it sends again. **O** refuses `live`, and later `notification`, when the server's answer is late. **L** refuses `live` when
+8 KiB wait in a channel over `rtc`. **S** is a limit at the server: no `live` copy into a connection that already holds 8 KiB. A **relay** is a player that passes messages on for others. The **lane** is the one queue in
+which a page's messages to all its neighbours wait their turn. "In time" is 30 s for `command` and `notification`, 1 s for `live`.
 
-**Browser alone, and with the server.** The plan has no ruling for a part at the server (section 5.5), so the two are kept apart. Room of 3, judged:
+- **Step 2, sending less: yes for `command`s in a room of 3, but only together with sending again later.** Refusing `live` alone changed little (screening, one run each). The weak player's `command`s in time, against today, in points:
 
-| Carrier  | Measure of the weak player | Today      | Browser alone (R + O) | With the server (R + O + S) | Healthy `live`, all three |
-| -------- | -------------------------- | ---------- | --------------------- | --------------------------- | ------------------------- |
-| `ws`     | `command`s in time         | 43 to 50 % | 60 to 67 %            | 89 to 92 %                  | 100 %                     |
-| `ws`     | Connected                  | 58 to 77 % | 67 to 79 %            | 86 to 89 %                  |                           |
-| `ws`     | `notification`s in time    | 42 to 50 % | **27 to 29 %**        | 47 to 49 %                  |                           |
-| Fallback | `command`s in time         | 36 to 50 % | 89 to 93 %            | 92 to 100 %                 | 100 %                     |
-| Fallback | Connected                  | 58 to 73 % | 80 to 91 %            | 91 to 100 %                 |                           |
-| Fallback | `notification`s in time    | 36 to 51 % | 78 to 79 %            | 77 to 86 %                  |                           |
+  | Carrier  | Browser alone       | With the server's limit |
+  | -------- | ------------------- | ----------------------- |
+  | `ws`     | +17.0 ± 1.6 (R + O) | +44.0 ± 4.6 (R + O + S) |
+  | Fallback | +46.1 ± 7.7 (R + O) | +52.9 ± 5.8 (R + O + S) |
+  | `rtc`    | +16.8 ± 3.3 (R + L) | has no part there       |
 
-The server keeps only the newest `live` of a sender already, but in its own backlog. It does not look at how full a player's connection is; that is what S adds.
+  All pass the 10 points asked for. **So the server's part matters over `ws`; with fallback the browser alone gives most of the gain.**
+- **Step 3, protecting the traffic that keeps the room online, was not tried as worded.** No way orders or protects that traffic. Staying online for longer was measured as a result of sending less:
+  - **Over `ws` nothing prevented the loss.** In all 20 judged runs, whatever the way, the page lost its connection 70 s into the bad time. With R + O + S it is back in the room sooner, after 14 to 17 s and not 28 to 51 s.
+  - **With fallback the loss was avoided in 3 of 5 runs with the server's part**, and in none of 5 without it, nor today.
+  - Over `rtc` alone no judged run lost the connection. In rooms of 8 some did.
+- **The price is high for the weak player's own `notification`s.** Over `ws`, O lets 3 to 5 % of those it sends arrive in time, with or without the server's part, against 58 to 68 % today. The averages of 47 to 49 % under "Results so far"
+  hide that, because what it receives rises to 90 to 95 %. With fallback it is 57 to 73 %.
+- **The healthy players pay in some cases.** On "too much" over `rtc` their `live` falls from 94 to 99 % to 31 to 39 %. In a room of 8 with fallback it falls from 70 to 100 % to 39 to 83 % (at the wrong re-plan age, see there).
+- **In a room of 8 over `ws`** the weak player's `command`s rise from 50 to 61 % to 86 to 88 %. Its `notification`s fall from 50 to 62 % to 23 to 24 %.
+- **In a room of 8 over `rtc` something else comes first.** On unchanged code one weak player takes most of the `live` from the healthy ones, and sending less showed no gain there (three to five runs, at the wrong re-plan age).
+  Two causes: its full channel fills the lane of its neighbours, and it is a relay. A small repair of the lane helps with the first. A mesh from 5 players takes away the second, but failed its rule in a healthy room and costs 1.6 times the bytes.
+- **Nothing adaptive was shown to help.** Every part that won is a fixed figure: 10 s, 500 and 1,500 ms, 8 KiB. The one way that read slice 1's link estimate (E) stopped nearly all `live` and `notification`s between the healthy players over `rtc` and was dropped after its screening.
+- **How much is possible:** an app that sends no `live` at all had every `command` and `notification` in time and never lost its connection, on all three carriers, on unchanged code (mostly `live`, one run each).
 
-### What would still be needed to keep the connection
+**The smaller promise that these figures carry:** on a full link, ALM gets more `command`s through in time, and over `ws` the player is back sooner. They do not carry "keeps the room online", nor any promise for `live` or `notification`s of the weak player.
 
-- Every loss in the judged runs had one reason: no good clock answer in time. The page ends its connection when it no longer knows the server's time to within 1 s (D1199). That limit protects the meaning of a message's
-  lifetime: without it a page would deliver as fresh what is too old. It is not to be raised for this.
-- The answer waits in the same full download as everything else. S shortens that queue only as far as the server sees it: what the operating system holds is not counted. K, a smaller send buffer in the system, did no better in its screening.
-- What was not tried: the clock answer ahead of other traffic. On one WebSocket nothing can overtake, so it needs a path of its own.
+### What the maintainer is asked to decide
+
+Nothing here is decided by this report. Gains and prices as above.
+
+1. **The promise.** Does the plan promise the smaller thing above, or keep "the room online" as an aim that is not shown?
+2. **R.** A later resend as the default? An application can ask for 10 s today, for each send. Not shown for networks that lose packets.
+3. **O.** May the browser refuse `notification`s to save `command`s? It nearly silences the weak player's own.
+4. **S.** May the server refuse a `live` copy to a full connection? The plan has no ruling for the server (section 5.5). R with S and without O was never judged; in one screening run of its close form, R + K, it kept 82 % of the `notification`s and 82 % of the `command`s. It is the plainest next run.
+5. **The lane repair**, for healthy players over `rtc`.
+6. **The two repairs of the measuring**, which each change one existing test.
+7. **May a player with a full link be a relay?** The mesh was one answer and did not pass.
+
+### Browser alone, and with the server
+
+Room of 3, judged, lowest to highest run. Healthy `live` is at 100 % in all.
+
+| Carrier  | Measure of the weak player      | Today      | R + O        | R + O + S    |
+| -------- | ------------------------------- | ---------- | ------------ | ------------ |
+| `ws`     | `command`s in time              | 43 to 50 % | 60 to 67 %   | 89 to 92 %   |
+| `ws`     | In the room                     | 58 to 77 % | 67 to 79 %   | 86 to 89 %   |
+| `ws`     | Its own `notification`s in time | 58 to 68 % | **4 to 5 %** | **3 to 5 %** |
+| `ws`     | `notification`s to it in time   | 26 to 38 % | 50 to 54 %   | 90 to 95 %   |
+| Fallback | `command`s in time              | 36 to 50 % | 89 to 93 %   | 92 to 100 %  |
+| Fallback | In the room                     | 58 to 73 % | 80 to 91 %   | 91 to 100 %  |
+| Fallback | Its own `notification`s in time | 25 to 66 % | 58 to 60 %   | 57 to 73 %   |
+| Fallback | `notification`s to it in time   | 36 to 48 % | 96 to 99 %   | 97 to 100 %  |
+
+- **"Connected" in this report means in the room**: from the loss until the app has entered the room again it counts as away. The rules did not say so beforehand, and the gain depends on it. R + O + S against today, in points:
+
+  | Counted as connected                 | `ws`                      | Fallback                           |
+  | ------------------------------------ | ------------------------- | ---------------------------------- |
+  | In the room (used here)              | +22.2 ± 10.3              | +35.7 ± 7.6                        |
+  | The WebSocket is open                | +10.7 ± 8.1, barely       | +12.4 ± 7.6                        |
+  | The server's own list has the player | **+1.3 ± 4.0, not clear** | +7.0 ± 1.4, below the 10 asked for |
+
+- With fallback R + O alone gains +24.4 ± 8.5 in the room, so it passes without the server. Over `ws` it gains +8.3 ± 5.0 and does not.
+- On the path used here the server writes each `live` copy to the connection at once and does not look at how full it is. That is what S adds.
+
+### What ends the connection
+
+- All 37 losses in the 55 judged runs had one reason: the page's clock requests over the open WebSocket kept failing for **50 s** (`MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST`, D1199). The first failed about 20 s into the bad time. An earlier
+  text here named the 1 s limit on the uncertainty of the clock. That was wrong: by itself it would hold for about 8 minutes.
+- D1199 gives the reason for the 50 s: the clock would hold its last reading for minutes while the page's short-lived messages are already lost. Whether to change it is the maintainer's.
+- **The shares hold for 120 s of bad time only.** With a cut after 70 s, a shorter or longer bad time gives other shares.
+- The answer waits in the same full download as everything else. S shortens that queue only as far as the server sees it, not what the operating system holds. K, a smaller send buffer there, did no better in its one run.
+- **Not tried, both plain:** the clock over HTTP while the WebSocket is full, as the page already does when no WebSocket is open; and a server that holds back every kind of message above 8 KiB, so that a clock answer never waits behind much.
+  The catch of the first: the request over the WebSocket also tells whether that connection is alive, and HTTP shares the same narrow path.
 
 ### What R costs, and two forms of it
 
-R waits 10 s for a receipt and not 2 s. **Where a copy really is lost, R repairs it later: after 10 s and not 2 s.** These paths lose nothing, so that price is not measured, and R is
+**Where a copy really is lost, R repairs it later: after 10 s and not 2 s.** These paths lose nothing, so that price is not measured, and R is
 not shown to be good for a network that loses packets. Two runs would show it: `rtc` on "poor" of the severe profile, which loses packets, and a `ws` server that refuses sends as `overloaded`.
-D262 found no gain for an adaptive retry before. Read from the code, not run:
+D262 found no gain for an adaptive retry before. R also slows the server's own second copies, since the server waits for the longer of the message's figure and 2 s. Read from the code, not run:
 
-| Form over `ws`                                                                  | What it does well                                                                           | What it can break                                                                                                                                                                                                                                                                                               |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| (a) The timeout follows the measured time to a receipt (section 5.3, first row) | Works for every carrier; stays at 2 s on a good path                                        | It needs a sample to rise, and a resent send gives none: past 2 s it learns nothing (open question 10). It needs a floor, a ceiling and a state                                                                                                                                                                 |
-| (b) No second copy into the same socket while the first is unanswered on it     | Needs no estimate and no figure. A WebSocket keeps order and loses nothing while it is open | **Refusal:** `overloaded` is an answer, and the send must still be offered again; today only the timer does that. **Reconnect and server restart:** the socket is new, so the copy must go again at once or by the timer. **A frame the server took and never answered** on an open socket would never go again |
+- **(a) The timeout follows the measured time to a receipt** (section 5.3, first row). Works for every carrier and stays at 2 s on a good path. But a send that was repeated gives no sample, so past 2 s it learns nothing (open question 10). It needs a
+  floor, a ceiling and a state.
+- **(b) No second copy into the same WebSocket while the first is unanswered on it.** It needs no estimate and no figure, since an open WebSocket keeps the order and loses nothing. It stops the page's copies, not the server's. It would break these cases unless they are handled:
+  - **Refusal:** after `overloaded` the send must be offered again, and today only the timer does that. Past a budget the server refuses without any answer; then nothing would send it again.
+  - **Reconnect and server restart:** the connection is new, so the copy must go again.
+  - **A frame that the server took and never answered** on an open connection would never go again.
 
 (b) is the plainer one for `ws` and says nothing for `rtc`. Neither was built.
 
@@ -71,7 +119,7 @@ Counted in the throwaway copy, tests not included.
 
 ### Larger rooms, calculated and not run
 
-The judged mix, everybody sends: 8 `live` of 2,600 bytes, one `notification` and one `command` of 600 bytes a second. The weak player takes 20 kB/s.
+The judged mix, everybody sends: 8 `live` of 2,600 bytes, one `notification` and one `command` of 600 bytes a second. The weak player takes 20 kB/s. Content only, without envelopes and receipts.
 
 | Players | For the weak player, all messages | Without any `live` | Share of its path without `live` |
 | ------- | --------------------------------- | ------------------ | -------------------------------- |
@@ -80,16 +128,42 @@ The judged mix, everybody sends: 8 `live` of 2,600 bytes, one `notification` and
 | 50      | 1,078 kB/s                        | 59 kB/s            | **294 %**                        |
 | 200     | 4,378 kB/s                        | 239 kB/s           | **1,194 %**                      |
 
-- **Past about 17 sending players dropping `live` is not enough** on such a path: the rest alone fills it, before receipts. A large room needs fewer senders, smaller messages or a smaller audience.
-- What waits for the weak player is bounded whatever the room: up to 256 KiB in the page's WebSocket (13 s of its path) and up to 64 KiB for each `rtc` neighbour, at most five (16 s together).
-- O looks at the oldest unanswered send once for each message over `ws`, whatever the size of the room. It holds one entry for each `command` and `notification` that waits, about 60 here (two a second, 30 s). S reads one number for each copy.
-- **Rooms covered:** 3 (judged), 8 (three to five runs a case). 30 only without browsers. Nothing is shown for 50 to 200.
+- **Past 17 sending players at most, dropping `live` is not enough** on such a path: the rest alone fills it. With envelopes (a `command` of 600 bytes is a frame of about 1,600 characters before compression) and receipts it is fewer. A
+  large room needs fewer senders, smaller messages or a smaller audience.
+- What a page holds back for sending is bounded whatever the room: up to 256 KiB in its WebSocket (13 s of the weak path) and up to 64 KiB for each `rtc` neighbour, at most five (16 s together). What waits at the server for the weak player was not measured.
+- O looks at the oldest unanswered send once for each message over `ws`, whatever the size of the room, and holds one entry for each `command` and `notification` that waits: about 60 here (two a second, 30 s). S reads one number for each copy.
+- **Nothing is shown for 50 to 200 players**, and 30 only without browsers.
 
 ### Follow-ups, not started
 
 - Slice 1 keeps the share of resends for each carrier, not for each peer; its latency over `rtc` is for each peer. A rule for one weak peer needs the first for each peer too.
 - The election of a director assumes 150 ms where no round-trip time is known (`packages/shared-web/game/director/election.ts`).
-- The two repairs of the measuring stay out: at 8 players no combination was clearly better than today.
+
+### The screening, one run each
+
+Weak player's `command`s / `notification`s in time / in the room / healthy `live`, in %. It chose what went on and proves nothing alone. A dash: not run.
+
+| Way           | `ws`                        | `rtc`                       | Fallback                    |
+| ------------- | --------------------------- | --------------------------- | --------------------------- |
+| A             | 39 / 39 / 59 / 100          | 79 / 79 / 100 / 96          | 45 / 46 / 75 / 100          |
+| L             | 42 / 42 / 58 / 100          | 78 / 76 / 100 / 99          | 53 / 54 / 59 / 100          |
+| T             | -                           | 88 / 24 / 100 / 97          | -                           |
+| E             | 64 / 27 / 79 / 100          | 89 / 2 / 100 / 4            | -                           |
+| O             | 58 / 25 / 68 / 100          | -                           | 56 / 44 / 58 / 100          |
+| R             | 53 / 52 / 68 / 99           | 85 / 84 / 100 / 91          | 51 / 51 / 59 / 100          |
+| R + L         | -                           | 96 / 97 / 100 / 95          | -                           |
+| R + O         | 66 / 28 / 78 / 100          | -                           | 92 / 82 / 86 / 100          |
+| R + O + S     | 90 / 49 / 88 / 100          | -                           | 89 / 78 / 87 / 100          |
+| R + O + K     | 92 / 50 / 89 / 100          | -                           | 91 / 76 / 87 / 100          |
+| K             | 55 / 55 / 64 / 100          | -                           | -                           |
+| R + K         | 82 / 82 / 81 / 99           | -                           | -                           |
+| W             | 75 / 74 / 100 / 31          | -                           | 81 / 46 / 95 / 100          |
+| W + S         | 100 / 85 / 100 / 38         | -                           | 86 / 48 / 100 / 100         |
+| R + W         | 75 / 75 / 100 / 22          | -                           | 91 / 68 / 93 / 100          |
+| R + W + S     | 75 / 74 / 100 / 19          | -                           | -                           |
+| **No `live`** | 100 / 100 / 100 / no `live` | 100 / 100 / 100 / no `live` | 100 / 100 / 100 / no `live` |
+
+"No `live`" is an app that sends none, on unchanged code. On "too much" the same gave 100 / 100 / 100 over `ws`, 52 / 51 / 100 over `rtc` and 35 / 38 / 59 with fallback: there `command`s and `notification`s fill the path by themselves.
 
 ## The rules of the comparison
 
@@ -303,9 +377,17 @@ the threshold `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE`, 5 and not 16.
 - A run above 90 % processor is void and repeated once. The lowest run of each way is shown beside the mean.
 - Not covered: 5, 12 and 15 players in browsers, joining and leaving, dead connections in a small mesh, a room with a leader, and more than one weak player.
 
+**R with S and without O, 2026-12-27, written after the review of the results and before any judging run of it.** O nearly stops the weak player's own `notification`s over `ws`, and in its one screening run R with K
+kept them. So the plainer way without O was left out too early.
+
+- Room of 3, "mostly `live`", over `ws` and with fallback, five blocks, R + S beside a new run of R + O + S, one at a time, the order turned.
+- **R + S replaces R + O + S** if its `command`s in time are not more than 5 points lower on average and its `notification`s are higher by at least 10 points, clearly, by the 2.78 rule on the five differences.
+- Against today it is judged with the earlier runs of A, not paired: at least 10 points and more than 2.31 times the root of the sum of the two squared standard errors, for `command`s and for the time in the room.
+- The weak player's own `notification`s and those to it are shown apart. Void runs as before.
+
 ## Results so far
 
-State of 2026-12-27, before the independent recomputation. Shares are of the messages due in the 120 s of bad time: `command` and
+State of 2026-12-27, after an independent recount from the raw files. It reproduced nearly every figure; what it corrected is changed below or marked. Shares are of the messages due in the 120 s of bad time: `command` and
 `notification` in time within 30 s, `live` within 1 s. Ranges are the lowest and the highest run. "Weak" is to and from the weak player,
 "healthy" between two others.
 
@@ -327,9 +409,9 @@ State of 2026-12-27, before the independent recomputation. Shares are of the mes
 | Fallback | R + O     | 89 to 93 %     | 80 to 91 %            | 78 to 79 %          | 100 %          | 0 to 9                |
 | Fallback | R + O + S | 92 to 100 %    | 91 to 100 %           | 77 to 86 %          | 100 %          | 0 to 2                |
 
-- R with O and S against A, in points: `command` +44.0 ± 4.6 over `ws` and +52.9 ± 5.8 with fallback, connected +22.2 ± 10.3 and +35.7 ± 7.6.
+- R with O and S against A, in points: `command` +44.0 ± 4.6 over `ws` and +52.9 ± 5.8 with fallback, connected +22.2 ± 10.3 and +35.7 ± 7.6 (in the room, see "Browser alone, and with the server").
   All clear by the rules above. S works at the server; without it the gain in `command` over `ws` is +17.0 ± 1.6, and connected stays below the 10 points asked for.
-- The weak player's own `live` stays at 0 to 7 % whatever is done, except 11 to 16 % under R over `ws`.
+- `live` to and from the weak player stays at 0 to 7 % whatever is done, except 11 to 16 % under R over `ws`. What it sends itself over `ws` comes to 7 to 13 % today, 21 to 30 % under R and 2 to 3 % under O; what it receives to about 1 %.
 
 ### The other conditions, three runs each
 
@@ -348,6 +430,8 @@ A against the last way of its carrier (R + O + S; over `rtc` R + L).
 | Room of 8        | `ws`     | 50 to 61 %, 86 to 88 % | 50 to 62, 23 to 24  | 99 to 100 %, 100 %          |
 | Room of 8, 120 s | `rtc`    | 58 to 86 %, 58 to 91 % | 58 to 87, 57 to 90  | **22 to 68 %, 14 to 49 %**  |
 | Room of 8, 120 s | Fallback | 49 to 51 %, 96 to 98 % | 50 to 52, 60 to 81  | **70 to 100 %, 39 to 83 %** |
+
+For "one slowed page" the last column holds all pairs: the healthy ones among themselves have 100 %. In the room of 8 with fallback the healthy `command`s fell from 100 % to 93 and 94 % in two of three runs. Some runs of block 2 went on beside another test (see the rules).
 
 "120 s" are the runs with the wrong re-plan age. A over `rtc` in the room of 8 has five runs.
 
@@ -399,7 +483,7 @@ Found while asking why the planner's records lacked readings. It needs no weak p
   there was one record.
 - **Size, calculated:** a link is measured with a chance of about 5 / (N - 1): all links up to 6 players, 71 % at 8 (56 % seen), 17 % at 30, 2.5 % at 200.
 - **Repair:** one reading of "the layout to measure" for the three places. The test with 30 players fails on `main` and passes with it.
-- **It must not go in alone.** With readings on every link the planner moved no weak relay to a leaf in the seeded rooms above, with readings on some it moved 23 to 63 %. The
+- **The pick must not go in alone.** With readings on every link the planner moved no weak relay to a leaf in the seeded rooms above, with readings on some it moved 23 to 63 %. The
   fault behind that is the planner's rule for a link nobody measured, not the better reading.
 - **Other readers of the planned record** (read, not run): dialling reads both records; the sending side and the room formation handle want the plan that is ahead, and nothing is what they
   expect after acceptance. None was found that goes wrong the same way.
@@ -471,12 +555,15 @@ relay also serves the weak player. In brackets: that share of all healthy pairs.
 | 8       | 10 % (57 %)    | 83 %               |                  |                      |                  |                      |
 | Mean    | 27 %           | 83 %               | **99 %**         | 79 %                 | **79 %**         | 82 %                 |
 
-- **Both forms pass; P+R is taken.** Beside weak: P+R +72 points (clear beyond 23), W+E +52 (clear beyond 24). Weak `command`s: -3.3 and -1.1 points, `notification`s -3.8 and
+- **Both forms pass; P+R is taken.** Beside weak: P+R +72 points (clear beyond 23), W+E +52 (clear beyond 24). Weak `command`s: -3.7 and -1.3 points, `notification`s -3.8 and
   -1.8; the rule allows 5. W+E is not better by 5 points anywhere, so the smaller change is taken.
 - **Bold `command`s:** sessions in which the weak player passed messages on for others. P+R's session 3 is one: 55 % of the weak player's `command`s, and of the healthy pairs that go
   **through** it 0 % of the `live` and 23 % of the `command`s came in time. A's sessions 5 and 7: 0 and 1 % of that `live`, 19 and 46 % of those `command`s. No lane repair changes that case.
-- Without session 3 P+R's weak `command`s are at 85.5 %. The limit of this comparison: how often the weak player becomes a relay is chance here, and the few sessions do not even it out.
+- Without session 3 P+R's weak `command`s are at 85.2 %. The limit of this comparison: how often the weak player becomes a relay is chance here, and the few sessions do not even it out.
 - Sessions with less than 10 % beside weak are shown and left out of that mean, as the rule says; three more were run for A and one for W+E.
+- **"No harm to the weak player" is not proven, only not contradicted.** The -3.7 points have an uncertainty of ±14.7. And 7 of 9 of these `command`s are its own sends. Of those sent **to** it only 21 to 57 % came in time under A, 17 to 52 % under P+R and 13 to 35 % under W+E.
+- The recount judged "beside" from the neighbours and not from fresh copies, which a stuck lane does not make. It gives 71 and 24 % for A's sessions 3 and 7, 75 and 79 % for W+E's sessions 3 and 5, and "clear beyond" 26 and 27. The verdict is the same.
+- W+E's session 6 had pairs through the weak player too: 2 % of their `live` and 21 % of their `command`s in time. Receipts were on in every session, since `command` and `notification` ask for them; a session of its own was not made.
 
 ### Do more true readings help the planner?
 
@@ -500,11 +587,11 @@ browser recordings, which jump up to 1.9 s. **(i)** weighs a link nobody measure
   The columns for 30 and 200 hold only for a room that asks for a tree.
 - **At 8 no combination is clearly better than today.** Both repairs with (i) reach 21 and 24 of 40 rooms, today 13 and 24 (Fisher p = 0.11 and 1.0).
 - **Both repairs without (i) are clearly worse than today at 8**: 0 and 4 of 40 rooms (p < 0.001 each). The fault is in the planner's rule: one slow
-  true reading makes every untried link weigh as much, so no other layout looks better. So the two repairs must not go in without a change of that rule.
+  true reading makes every untried link weigh as much, so no other layout looks better. So the two together must not go in without a change of that rule. The probe repair alone is not worse (38 and 48 % against 33 and 60 %); it is the maintainer's to rule on, by itself.
 - (i) alone is clearly worse at 8 too: 2 and 10 of 40 (p = 0.003 each).
-- **No combination acts while the lane is full.** At 8 at most 1 room in 40 changed in the first 60 s. The server keeps an old reading for 60 s, and a full lane gives no new one.
+- **No combination acts while the lane is full.** At 8 at most 2 rooms in 40 changed in the first 60 s, today's planner among them. The server keeps an old reading for 60 s, and a full lane gives no new one.
 - A healthy page that is quiet for 5 minutes loses its place as a relay in 73 % of rooms of 8 today (recorded values), with (i) in 28 to 40 %.
-- Hour figures at 200 come from 2 or 3 rooms of 20 minutes. Recorded values come from rooms with a weak player on one busy machine, so the second
+- The new layouts an hour at 30 come from 20 rooms. Hour figures at 200 come from 2 or 3 rooms of 20 minutes. Recorded values come from rooms with a weak player on one busy machine, so the second
   numbers for new layouts are likely too high for a real healthy room (inferred).
 
 Two more ways were tried on the same bench, at 8, recorded values, the pick of today / every link read:
@@ -541,12 +628,13 @@ The real planner and the real choice of next hops, 40 rooms each, no browser. To
 | Copies the weak player passes on, one value from each | 2.4 → 2.4 | 5.3 → 7.6 | 9.2 → 15.9   | 12.1 → 22.7  |
 | Copies the busiest page sends, one value from each    | 10 → 9    | 27 → 21   | 47 → 36      | 60 → 48      |
 | Receipts for one `command` (3 to 5 rooms)             | 11 → 12   | 18 → 26   | 35 → 72      | 44 → 149     |
-| Longest way in hops                                   | 3.2 → 2.0 | 3.9 → 3.0 | 4.7 → 3.5    | 5.3 → 4.1    |
+| Longest shortest way in hops                          | 3.2 → 2.0 | 3.9 → 3.0 | 4.7 → 3.5    | 5.3 → 4.1    |
 | New layouts an hour, healthy room                     | 0/0.4 → 0 | 0/4 → 0   | 0.1/12.6 → 0 | 0.1/11.9 → 0 |
 
-- **The mesh takes away the dependence completely; the price is 1.3 to 1.9 times the copies**, for the weak player too. What that does to a weak player's full lane is not calculated: only a run can tell.
+- **The mesh takes away the dependence completely; the price is 1.3 to 1.9 times the copies** as planned, for the weak player too. The run of the real sending code gives more: 1.45, 1.5, 1.9 and 2.3 times. What that does to a weak player's full lane is not calculated: only a run can tell.
 - **No page chooses a way.** It sends to every neighbour that the copy does not already name as visited. The first copy to arrive counts and is passed on, later ones are dropped. So
   nothing has to notice that the weak player is slow. `live` and a room's `command`s go the same ways.
+- The first copy does not always take the shortest way: at 12 and 15 players it took 5.1 and 6.2 hops in the mesh against 4.7 and 5.3 in the tree, though fewer milliseconds.
 - When the weak player passed nothing on, exactly the pairs without a way around it were missed, in all 800 cases tried.
 - What a mesh gives up: a reported dead connection changes its layout only when the room would fall apart ([limits](../../docs/rallar-alm-limits.md)); in a tree every report does.
 
@@ -554,18 +642,18 @@ The real planner and the real choice of next hops, 40 rooms each, no browser. To
 
 Room of 8 over `rtc`, 15 s, player 3 weak, 34 sessions on 2026-12-26 and 27, one at a time. Mean, and in brackets the lowest run. "Repair" is P+R, "both" is P+R with the mesh.
 
-| With one weak player              | Today       | Repair      | Mesh alone        | Both          |
-| --------------------------------- | ----------- | ----------- | ----------------- | ------------- |
-| Valid runs of those made          | 5 of 5      | 5 of 5      | **0 of 10**       | 4 of 6        |
-| Healthy `live` in time            | 35 % (9 %)  | 80 % (64 %) | void: 66 % (32 %) | 98.5 % (98 %) |
-| Healthy `command`s in time        | 70 % (53 %) | 89 % (77 %) | void: 100 % (100) | 100 % (100 %) |
-| Weak player's `command`s          | 57 % (35 %) | 80 % (71 %) | void: 64 % (31 %) | 66 % (44 %)   |
-| Weak player's `notification`s     | 58 % (36 %) | 82 % (78 %) | void: 65 % (36 %) | 65 % (42 %)   |
-| Weak player's own `live`          | under 1 %   | under 1 %   | under 1 %         | under 1 %     |
-| Weak player connected, lowest run | 91 %        | 100 %       | void: 91 %        | 92 %          |
-| Sent by a page, mean and most     | 5.9, 19 MB  | 10.9, 40 MB | void              | 14.7, 39 MB   |
-| Receipts sent by a page in 120 s  | 1,246       | 1,981       | void              | 1,826         |
-| Processor                         | 75 %        | 79 %        | 91 to 97 %        | 87 %          |
+| With one weak player                | Today       | Repair      | Mesh alone        | Both          |
+| ----------------------------------- | ----------- | ----------- | ----------------- | ------------- |
+| Valid runs of those made            | 5 of 5      | 5 of 5      | **0 of 10**       | 4 of 6        |
+| Healthy `live` in time              | 35 % (9 %)  | 80 % (64 %) | void: 66 % (32 %) | 98.5 % (98 %) |
+| Healthy `command`s in time          | 70 % (53 %) | 89 % (77 %) | void: 100 % (100) | 100 % (100 %) |
+| Weak player's `command`s            | 57 % (35 %) | 80 % (71 %) | void: 64 % (31 %) | 66 % (44 %)   |
+| Weak player's `notification`s       | 58 % (36 %) | 82 % (78 %) | void: 65 % (36 %) | 65 % (42 %)   |
+| Weak player's own `live`            | under 1 %   | under 1 %   | under 1 %         | under 1 %     |
+| Weak player in the room, lowest run | 90 %        | 100 %       | void: 81 %        | 84 %          |
+| Sent by a page, mean and most       | 5.9, 19 MB  | 10.9, 40 MB | void              | 14.7, 39 MB   |
+| Receipts sent by a page in 120 s    | 1,246       | 1,981       | void              | 1,826         |
+| Processor                           | 75 %        | 79 %        | 91 to 97 %        | 87 %          |
 
 | In a wholly healthy room         | Today            | Repair  | Mesh alone             | Both    |
 | -------------------------------- | ---------------- | ------- | ---------------------- | ------- |
@@ -578,8 +666,8 @@ Room of 8 over `rtc`, 15 s, player 3 weak, 34 sessions on 2026-12-26 and 27, one
 
 By the rule written before:
 
-- **The repair passes.** Healthy `live` +45 points, clear beyond 29. The weak player's `command`s are 22 points higher, not clear (23).
-- **The mesh fails in a healthy room:** two of three runs are below the 99 % asked for in every run. So no pair of runs at 15 players was made.
+- **The repair passes.** Healthy `live` +45 points, clear beyond 29. **About half of that is chance of the layout:** pairs through the weak player were 39 % of the healthy pairs today and 19 % with the repair. Without them it is 62 to 96 %, +34 and not clear (42). The better evidence is the +72 beside the weak player, above. The weak player's `command`s are 22 points higher, not clear (23).
+- **The mesh fails in a healthy room:** two of three runs are below the 99 % asked for in every run. Runs at 15 players, planned for the case that the room of 8 passed, were not made.
 - **The mesh alone with a weak player cannot be judged here.** All five runs and their five repeats were over 90 % processor. Its figures above are shown and not used.
 - **Both against today:** healthy `live` +63.5 points, clear beyond 22. The weak player's `command`s +9, not clear.
 - **Both against the repair alone:** healthy `live` +18.1 points and **not clear** (18.7). The weak player's `command`s -13 and its `notification`s -17, neither clear: undecided, and not a pass.
@@ -589,7 +677,7 @@ What the runs show beside the rule:
 
 - **The mesh does take away the dependence.** In every valid run of "both" all healthy `command`s arrived, also where the first copy came through the weak player; there 98 to 99 % of the `live` was in time.
   With the repair alone the weak player was a relay in three of five runs. Of the healthy pairs through it 20, 11 and 4 % of the `live` and 68, 48 and 26 % of the `command`s were in time.
-- **Why `live` misses in a healthy room:** of 987 missed copies in the three mesh runs, 986 belong to a value that its own page replaced by a newer one before it was sent. None of these values reached anyone, and the next
+- **Why `live` misses in a healthy room:** of 988 missed copies in the three mesh runs, 987 belong to a value that its own page replaced by a newer one before it was sent. None of these values reached anyone, and the next
   was offered at most 350 ms later. They were not lost on the way. Eight pages share four processor cores here, and the mesh keeps them busier. Whether one page on a device of its own replaces as many is not known.
 - The price in a healthy room is 1.6 times the bytes, as calculated (1.55), and 1.5 times the receipts.
 - That the weak player gets less because the mesh sends more copies into its full lane is inferred, not measured.
@@ -599,4 +687,4 @@ What the runs show beside the rule:
 
 - Loss and delay of the network are not covered: the paths are only narrow. What R costs where a copy is really lost is therefore open.
 - One machine, 3 and 8 players, one weak player, text that hardly compresses. Real game messages compress far better over `ws`.
-- That the full lane causes the loss "beside" is shown in a test without browsers. The lane repair ran in browsers only in rooms of 8 over `rtc`.
+- That the full lane causes the loss "beside" is shown in a test without browsers, and the repair's gain in browsers supports it. The lane repair ran in browsers only in rooms of 8 over `rtc`.
