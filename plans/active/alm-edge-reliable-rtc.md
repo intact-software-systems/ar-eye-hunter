@@ -743,10 +743,11 @@ Built and measured on `claude/edge-rtc-early-handover`, not in this pull request
 - **One page slowed 8 times:** the whole-room arms lost messages between the other pages in 15 of 18 runs, the narrowed arms in none of 12. No mark had been set for that figure.
 - **Repeated by the orchestrating session** in browsers. At 7 pages, rounds 690 to 693, all fit: 0.305 copies against 0.090, 70 % fewer, nothing missed or given twice, and 26 against 0 told undelivered though all had it. At 15 pages, rounds 680 to 682, only 682 counts: 0.74 copies against 0.08, nothing missed. In 680 and 681 the machine was more than 90 % busy.
   **Void round 680 speaks against a general gain under overload:** at 96 to 98 % busy today's way missed 54 pairs and the narrowed one 80, the narrowed one with a single resend none.
-- **It fails mark 1 as built.** On a topic that the server keeps in its outbox, a message ends `expired` where today says `acknowledged`, if the last missing page leaves just after the hand-over. Tests show it. The sender cannot repair it alone, since the server's receipt ends too late.
-  **On such a topic in browsers the case did not come up:** 7 pages, 12 rounds, none in 329 hand-overs, so it is rarer there than about 1 in 110. The narrowed way removed all 108 of today's false `expired`, and server copies fell from 0.36 to 0.15 a message. Pages left for good in that run.
-  Connections that drop and come back make the case likelier, and are measured next. To be weighed then: narrow everywhere, or keep the whole room on such topics, which would bring the false `expired` back there.
-- **A second wrong report:** a page that reloads within about a second of the hand-over can say `failed` for a `local-checkpoint` send that still goes out.
+- **Two wrong reports were found in it and are closed, 2026-12-27.** On a topic that the server stores, a message could end `expired` where today says `acknowledged`, if the last missing page left just after the hand-over. And a page that reloaded within about a second of the hand-over could say `failed` for a stored send that still went out.
+  Now a message that the server or the page stores goes to the whole room, as today. The page knows it from the server's topic policy, and no contract changes. One gap is left: a page that stays connected does not notice a policy that changed meanwhile, as in its other policy checks today.
+  The price is small: on a stored topic the 108 false `expired` of twelve rounds stay as they are today. No application here lets the server store a player's room message; the orchestrating session checked that.
+- **The rule in one sentence:** if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a message that is stored, ordered or on a granted topic goes to the whole room, as today.
+- **Still open:** a separate review of that last step, rooms where connections drop and come back, the conformance lane, and `main` since #1399 and #1421.
 
 **Marks, agreed with the maintainer on 2026-12-26, before any run of step 2.** A way beats today only when all of this holds:
 
