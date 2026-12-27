@@ -20,6 +20,7 @@ interface MarkdownReference {
 const repoRoot = fileURLToPath(new URL('../../../..', import.meta.url));
 const scannerTestPath = path.relative(repoRoot, fileURLToPath(import.meta.url));
 const testSourcePattern = /^(?:packages\/tests\/|packages\/shared-rtc-bench\/tests\/|apps\/[^/]+\/test\/).+\.[cm]?[jt]sx?$/u;
+const productSourcePattern = /^(?:apps|packages|scripts)\/.+\.[cm]?[jt]sx?$/u;
 const markdownPattern = /\.mdx?$/u;
 const stringLiteralPattern = /(['"`])((?:(?!\1)[^\\\n]|\\.)*?)\1/gu;
 // These tests name the document only for a file they write into a temporary repository.
@@ -27,6 +28,9 @@ const fixtureOnlyMarkdownReferences: readonly MarkdownReference[] = [
     { testPath: 'packages/tests/repo/repo-style-reviewed-dispositions.test.ts', markdownPath: 'README.md' },
     { testPath: 'packages/tests/repo/validation-evidence/build-affecting-tree.test.ts', markdownPath: 'docs/rallar-api-reference.md' }
 ];
+
+// Only the ALM carrier matrix test, which is in the documentation lane, reads the documents this source names.
+const documentationLaneSource = 'packages/shared-test/rallar-bb-test/conformance/alm/carrier-matrix/alm-carrier-matrix.ts';
 
 describe('build-affecting markdown coverage', () => {
     it('treats every tracked markdown file a test outside the documentation lane names by path as build-affecting', () => {
@@ -41,6 +45,14 @@ describe('build-affecting markdown coverage', () => {
             uncovered,
             'move a test of the document\'s text to DOCUMENTATION_TESTS in vitest.config.ts, or add the path to exactBuildContractPaths, or to fixtureOnlyMarkdownReferences when the test only writes a fixture'
         ).toEqual([]);
+    });
+
+    it('treats every tracked markdown file that product source names by its full path as build-affecting', () => {
+        const uncovered = readProductMarkdownReferences(readTrackedPaths())
+            .filter(({ sourcePath, markdownPath }) => sourcePath !== documentationLaneSource && !isBuildAffectingPath(markdownPath))
+            .map(({ sourcePath, markdownPath }) => `${markdownPath} named by ${sourcePath}`);
+
+        expect(uncovered, 'add the path to exactBuildContractPaths').toEqual([]);
     });
 
     it('keeps each fixture-only exemption tied to a current test reference', () => {
@@ -177,6 +189,18 @@ function readTestMarkdownReferences(trackedPaths: readonly string[]): readonly M
             computeMarkdownReferences(testPath, readFileSync(path.join(repoRoot, testPath), 'utf8'), trackedMarkdownPaths)
                 .map((markdownPath) => ({ testPath, markdownPath }))
         );
+}
+
+/** Quoted strings only: a path between backticks is a mention in a comment. */
+function readProductMarkdownReferences(trackedPaths: readonly string[]) {
+    const trackedMarkdownPaths = new Set(trackedPaths.filter((trackedPath) => markdownPattern.test(trackedPath)));
+    return trackedPaths
+        .filter((trackedPath) => productSourcePattern.test(trackedPath) && !testSourcePattern.test(trackedPath))
+        .flatMap((sourcePath) =>
+            [...readFileSync(path.join(repoRoot, sourcePath), 'utf8').matchAll(/(['"])([^'"\s]+\.mdx?)\1/gu)]
+                .map((match) => ({ sourcePath, markdownPath: match[2] }))
+        )
+        .filter(({ markdownPath }) => trackedMarkdownPaths.has(markdownPath));
 }
 
 // A tracked file deleted in the working tree is gone from the tree this test validates.

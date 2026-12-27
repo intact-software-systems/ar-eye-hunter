@@ -10,6 +10,7 @@ export const exactBuildContractPaths = new Set([
     '.github/PULL_REQUEST_TEMPLATE.md',
     'AGENTS.md',
     'CLAUDE.md',
+    'apps/api-v1/src/configuration/README.md',
     'docs/app-inbox-direct-write-registry.md',
     'docs/github-actions-black-box-headless-runbook.md',
     'docs/production-deployment.md',
@@ -56,9 +57,6 @@ function isBuildContractDocument(repositoryPath) {
     return (
         exactBuildContractPaths.has(repositoryPath) ||
         repositoryPath.startsWith('.agents/') ||
-        repositoryPath.startsWith('.codex-plugin/') ||
-        repositoryPath.startsWith('.github/actions/') ||
-        repositoryPath.startsWith('.github/workflows/') ||
         (repositoryPath.startsWith('scripts/') && repositoryPath.endsWith('/README.md'))
     );
 }
