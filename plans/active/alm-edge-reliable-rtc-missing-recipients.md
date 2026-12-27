@@ -7,7 +7,7 @@ then sends it to the whole room, also to the pages that have it already. This pa
 every confirmation, the server gets the message for the recipients that have not confirmed, and not for the whole room. The sender's own record of who
 confirmed decides." It is built for measurement on the branch `claude/edge-rtc-early-handover`. **Nothing here is approved to ship.**
 
-**The result in short.** On a live topic the server sends 26 to 92 % fewer copies, fewer senders are told that a message failed when it did not, and no added loss was shown. That also holds when connections drop and come back. On stored topics nothing changes.
+**The result in short.** On a live topic the server sends 26 to 92 % fewer copies, fewer senders are told that a message failed when it did not, and no added loss was shown. That also holds when connections drop and come back, and on the code of `main` of 2026-12-27. On stored topics nothing changes.
 
 **Words used here**
 
@@ -80,6 +80,27 @@ Every round points the same way (p = 0.008 to 0.016, the lowest that 6 or 7 roun
 - **A page that confirms and closes before its application had the message is not helped.** A page confirms when it admits a message
   ([limits](../../docs/rallar-alm-limits.md)). The whole-room copy does not help it either: the page reads it as a duplicate and only confirms again.
 
+## On `main` of 2026-12-27
+
+**The narrowed copy passes the marks set before the runs on today's code too.** This branch now holds that `main`. The runs of 7 and 15 pages were done again, 10 and 7 counted rounds. Today against Today, narrowed:
+
+| Count                                             | 7 pages         | 15 pages        |
+| ------------------------------------------------- | --------------- | --------------- |
+| Server copies a message                           | 0.27 and 0.09   | 0.94 and 0.16   |
+| Fall, p by round                                  | 68 %, 0.001     | 83 %, 0.008     |
+| Told undelivered though all had it                | 67 and 0        | 78 and 0        |
+| Told `acknowledged` though a counted pair missed  | 0 and 0         | 0 and 0         |
+| Pairs missed                                      | 0 and 0         | 0 and 0         |
+| Given twice                                       | 0 and 0         | 0 and 0         |
+| Pairs later than 3 s, and the same later than 5 s | 109 and 108     | 177 and 198     |
+| Counted pairs                                     | 25,229 / 25,243 | 44,085 / 44,167 |
+
+More late pairs were not shown at either size (p = 0.51 and 0.13). Half of the leavers closed their tab and half crashed; the counts for each are in the appendix.
+
+**A hand-over can now happen while a copy still waits for its link.** Since #1399 the sender's page keeps its own copy for a neighbour whose link is still opening, and asks again every 4 s. After three such refusals the message goes to the server. That is after about 4 s when
+three or more neighbours are late, and after about 12 s with one, unless the RTC leg ends before. **The waiting copy then never leaves:** the page ends the RTC work before it gives the message to the server. If a copy had left already and
+both arrive, the page that gets them drops the second, in either order, also when the server's copy names fewer pages. Tests show all of this. No browser run looked for this case.
+
 ## When connections drop and come back
 
 **The narrowed copy is better here too, by the marks set before the runs.** 7 pages on a live topic. Every 17 s one page loses its connections for 4 to 13 s and comes back. 14 rounds, none void:
@@ -103,7 +124,10 @@ Every round points the same way (p = 0.008 to 0.016, the lowest that 6 or 7 roun
 **did not come up here, so there is no run of it to show, and its cause is not known.** Those runs kept no room lists, and their server was full much of the time, which this one was not. So this does not show that the fault is gone.
 
 **One thing about today's way, in both arms:** when RTC refuses a message at once just as a page is cut off, the sender can be told `acknowledged` though that page never got it: 6 times under Today and 3 narrowed, in 349 and 366 such messages. In all nine
-the server's receipt no longer counted that page: it held five recipients where the sender had named six. The sender's own room list dropped the page within about a second. The rule does not touch these messages. Nothing was changed for it.
+the server's receipt held five recipients, while the sender's room list still had six. The message itself names nobody: when RTC refuses it, the server gets it as it was before RTC fixed its list. The server then takes the pages that are in the room at that moment,
+and the page that was cut off is already out. So `acknowledged` means that every page in the room at that moment confirmed. A message handed over after RTC carries its list, so there the page is reported as missing.
+**[The limits](../../docs/rallar-alm-limits.md) state this already** (D1221, "A member that loses its API connection is out of the room until it is back"), but for `rtc` and `ws` and hop-ordered sends, and as "Not run on `rtc-with-ws-fallback`". These nine are that case, without
+hop order. Nothing was changed for it.
 
 ## One overloaded page
 
@@ -136,9 +160,8 @@ To narrow stored topics too, the server would have to know that others have conf
 
 - **In a browser:** sends that the page stores, a page that dies in the middle of a hand-over, edge-ordered channels, a stored topic above 7 pages, connections that drop above 7 pages, more than 30 pages, and a server whose policy changes.
 - **On other set-ups:** any hosted run, and a server with PostgreSQL beside it.
-- **Suites:** the ALM conformance lane, the Bun suites and the PostgreSQL suites. The full unit suites of `shared` and `shared-web`, the bundle check and the direct-write check passed on the last code.
-- **On today's `main`:** no browser run. In a copy of `main`, 51 commits ahead, the change applied with one small conflict, and 2,052 tests of the affected folders and both type checks passed. That was before stored topics and stored
-  sends were excepted. #1399 on `main` probably makes hand-overs more frequent. The figures here do not measure that.
+- **Suites:** the ALM conformance lane's `full` scope, the Bun suites and the PostgreSQL suites. The full unit suites of `shared` and `shared-web`, the bundle check and the direct-write check passed before `main` was merged in; after it, the affected tests and the type checks.
+- **On `main` of 2026-12-27:** rooms of 30 pages, the poor network, dropping connections, the overloaded page and stored topics. Their figures are from the code before it.
 - **The style check over the changed range** did not finish. The style and format checks of the changed files passed.
 
 ## How it fits the plan
@@ -364,6 +387,68 @@ A message counts as near a leave when that leave is the nearest one within 6.5 s
 - **Worse:** more pairs missed, more pairs later than 3 s or 5 s, more messages told `acknowledged` though a page missed them, or more told undelivered though all had them, each at p ≤ 0.05. Any message given twice is worse too.
 - A difference that chance can explain is called "not shown", and never "equal". A round is void for both arms when the machine was busier than 90 % in either, and is not replaced.
 - **Beside the marks, and no test:** the counts near a closed tab and near a crash, and Today against Today before `main`. The latter are other seeds, another day and another way of leaving, so a difference there cannot be put down to `main` alone.
+
+**Load.** One round of 15 pages, 826, is void: the machine was 90.3 % busy in the narrowed arm. In the counted ones it was 40 % busy at 7 pages in both arms, and 84 % under Today and 81 % narrowed at 15. The server used 40 and 39 % of a processor at 7 pages, 50 and 45 % at 15.
+
+| 7 pages, 10 rounds                    | Today               | Today, narrowed     | p, more / fewer |
+| ------------------------------------- | ------------------- | ------------------- | --------------- |
+| Server copies a message               | 0.27 (0.23 to 0.30) | 0.09 (0.07 to 0.10) | 0.001 / 1       |
+| Server's bytes received a message     | 505                 | 216                 | 0.001 / 1       |
+| Later than 3 s, and later than 5 s    | 109                 | 108                 | 0.49 / 0.51     |
+| 99th percentile, slowest, ms          | 2,056, 8,224        | 2,052, 8,263        |                 |
+| Messages                              | 5,716               | 5,718               |                 |
+| Handed over after RTC                 | 225                 | 214                 |                 |
+| Refused at once                       | 71                  | 67                  |                 |
+| Told undelivered though all had it    | 67                  | 0                   | 0.001 / 1       |
+| Told confirmed, no record of the page | 12                  | 17                  | 0.83 / 0.20     |
+
+| 15 pages, 7 rounds                    | Today               | Today, narrowed     | p, more / fewer |
+| ------------------------------------- | ------------------- | ------------------- | --------------- |
+| Server copies a message               | 0.94 (0.79 to 1.07) | 0.16 (0.13 to 0.19) | 0.008 / 1       |
+| Server's bytes received a message     | 1,856               | 399                 | 0.008 / 1       |
+| Later than 3 s, and later than 5 s    | 177                 | 198                 | 0.88 / 0.13     |
+| 99th percentile, slowest, ms          | 2,077, 8,798        | 2,098, 8,563        |                 |
+| Messages                              | 3,593               | 3,600               |                 |
+| Handed over after RTC                 | 230                 | 239                 |                 |
+| Refused at once                       | 29                  | 24                  |                 |
+| Told undelivered though all had it    | 78                  | 0                   | 0.008 / 1       |
+| Told confirmed, no record of the page | 6                   | 17                  | 0.98 / 0.03     |
+
+p is one-sided by round: that Today has more, and that it has fewer.
+
+**The last row looks worse at 15 pages, and had no mark.** It counts pages that the sender was told had confirmed, but whose record lacks the message. Every one of them left within 0.15 s of the send, and their record was read just before they closed. So the
+page may have got the message after that, or confirmed it and closed before its application had it; the runs cannot tell which. **It is not that more pages lack the message.** Among the messages handed over after RTC, 9 such pages had confirmed over RTC under Today and 10 narrowed. Under Today the
+server asks them again, they are gone, and the message does not end `acknowledged`. Narrowed, the confirmation over RTC stands. At 7 pages these are 2 and 4.
+
+**By the way of leaving,** messages sent within 6.5 s of a leave. No test, Today and Today, narrowed:
+
+| Count                              | 7, closed tab | 7, crash     | 15, closed tab | 15, crash    |
+| ---------------------------------- | ------------- | ------------ | -------------- | ------------ |
+| Leaves                             | 35 and 35     | 35 and 35    | 24 and 24      | 25 and 25    |
+| Messages                           | 2,444, 2,445  | 2,446, 2,445 | 1,606, 1,602   | 1,635, 1,636 |
+| Handed over                        | 145 and 141   | 142 and 133  | 132 and 109    | 124 and 152  |
+| Pairs later than 3 s               | 50 and 56     | 59 and 52    | 94 and 61      | 83 and 137   |
+| Told undelivered though all had it | 35 and 0      | 32 and 0     | 34 and 0       | 44 and 0     |
+| Pairs missed                       | 0 and 0       | 0 and 0      | 0 and 0        | 0 and 0      |
+
+At 15 pages the late pairs go opposite ways, fewer near a closed tab and more near a crash. No mark was set for either, and together no difference was shown.
+
+**Today, before and on this `main`.** Other seeds, another day and another way of leaving, so a difference cannot be put down to `main` alone, and no test was made:
+
+| Today                                               | 7 pages, before | 7 pages, now | 15 pages, before | 15 pages, now |
+| --------------------------------------------------- | --------------- | ------------ | ---------------- | ------------- |
+| Counted rounds                                      | 6               | 10           | 7                | 7             |
+| Server copies a message                             | 0.24            | 0.27         | 1.03             | 0.94          |
+| Handed over after RTC, of 100 messages              | 3.2             | 3.9          | 7.0              | 6.4           |
+| Refused at once, of 100 messages                    | 1.3             | 1.2          | 0.9              | 0.8           |
+| Later than 3 s, of 10,000 pairs                     | 46              | 43           | 55               | 40            |
+| Told undelivered though all had it, of 100 messages | 1.5             | 1.2          | 2.5              | 2.2           |
+| Pairs missed, given twice                           | 0, 0            | 0, 0         | 0, 0             | 0, 0          |
+
+Hand-overs did not clearly become more frequent with #1399: slightly more at 7 pages, slightly fewer at 15.
+
+**The ALM conformance lane.** The `smoke` scope on the in-memory API passed over all three carriers, on this branch and on `claude/awesome-curie-x5qofp` at `7f80ea38`: 3 families passed and 4 skipped for each carrier, since four families have no cells in this scope. It ran on Chromium
+build 1243, not on the pinned 1254, which is not installed here. This branch's own code resends once and not three times, so the lane tested that together with the narrowing.
 
 ## Who checked what
 
