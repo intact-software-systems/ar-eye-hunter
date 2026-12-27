@@ -448,6 +448,24 @@ listed it in the room. The numbers are within chance. It has nothing to do with 
 **By the marks, narrowed everywhere is the better of the two:** fewer wrong ends in both kinds of rounds, no more lost, half the copies, and one condition less. By the letter of the maintainer's
 first mark it changes an outcome, so the choice is theirs: may `acknowledged` become `expired` for a message whose missing page was cut off and mostly never got it?
 
+## Connections that drop and come back, on a topic that the server sends live only
+
+**Settings and marks, set before the counted runs.** Rounds 790 to 803, seeds 1790 to 1803. The arms are Today and Today narrowed, with the rule as built. 7 pages, one message a page
+a second for 90 s, then 32 s of waiting, good network, nobody joins or leaves. The drops are those of the part above, in the same order. Every page sends once a second, so each drop
+cuts its page off within a second of a send. These messages are also counted apart.
+
+**What is compared.** Only messages that were handed over after RTC's leg ended go another way in the two arms. The marks look at these alone. Messages that RTC refused at once go to the whole
+room in both arms. They stand beside as a control: a difference there comes from the room or from chance, not from the rule.
+
+- **Worse:** more pairs never delivered, more messages `acknowledged` that a page never got, or more told undelivered though all had them, each at p ≤ 0.05 in the one-sided test by round.
+  Any message given twice is worse too.
+- **Better:** fewer server copies over the whole run at p ≤ 0.05. Fewer messages told undelivered though all had them is a second gain, if it reaches p ≤ 0.05.
+- A difference that chance can explain is called "not shown", and never "equal".
+- The marks are read over all rounds and over those where the server used at most 90 % of a processor in both arms. Where the two differ, the second decides, because a full server measures this machine.
+  With fewer than five such rounds the answer is "undecided".
+- A round with a machine busier than 90 % is void and is not replaced.
+- The live path never records anybody outside. So "no wrong end of the kind that the outbox can give" is certain before the runs and is no result.
+
 ## The check of these figures
 
 An agent that saw the arms as letters only recomputed the figures from the stored runs with scripts of its own. It found the same falls in server

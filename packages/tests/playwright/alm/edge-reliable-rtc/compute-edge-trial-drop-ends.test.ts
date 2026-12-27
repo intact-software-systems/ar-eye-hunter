@@ -19,7 +19,14 @@ describe('the ends of a run whose pages drop out and come back', () => {
             { drops: [DROP] }
         );
 
-        expect(computeEdgeTrialDropEnds(run)).toEqual([{ kind, handedOverAfterRtc: true, near: 'fading', neverGotIt: 1 }]);
+        expect(computeEdgeTrialDropEnds(run)).toEqual([{
+            kind,
+            way: 'after-rtc',
+            near: 'fading',
+            neverGotIt: 1,
+            askedAgain: false,
+            senderCutAfterSend: false
+        }]);
     });
 
     it('leave out a message still open, and hold one RTC alone delivered apart from every drop', () => {
@@ -30,6 +37,33 @@ describe('the ends of a run whose pages drop out and come back', () => {
             createTrialParticipant('c', { receipts: HAD_IT })
         ], { drops: [DROP] });
 
-        expect(computeEdgeTrialDropEnds(run)).toEqual([{ kind: 'acknowledged', handedOverAfterRtc: false, near: undefined, neverGotIt: 0 }]);
+        expect(computeEdgeTrialDropEnds(run)).toEqual([
+            { kind: 'acknowledged', way: 'rtc-alone', near: undefined, neverGotIt: 0, askedAgain: false, senderCutAfterSend: false }
+        ]);
+    });
+
+    it('tell a message RTC refused at once from one handed over after RTC', () => {
+        const send = createTrialSend({ handedOver: { atMs: TRIAL_SENT_AT_MS, reason: 'no-route', unconfirmed: ['b'] } });
+        const run = createTrialRun([createTrialParticipant('a', { sends: [send] }), createTrialParticipant('b', { receipts: HAD_IT })]);
+
+        expect(computeEdgeTrialDropEnds(run)).toMatchObject([{ way: 'at-once' }]);
+    });
+
+    it('name one the server asked again though it had confirmed over RTC, and a sender cut off just after its send', () => {
+        const send = createTrialSend({
+            state: 'expired',
+            receipt: { confirmed: ['c'], unconfirmed: ['b'], outside: [] },
+            handedOver: { atMs: HANDED_OVER_AT_MS, reason: 'receipt-exhausted', unconfirmed: ['c'] }
+        });
+        const run = createTrialRun(
+            [
+                createTrialParticipant('a', { sends: [send] }),
+                createTrialParticipant('b', { receipts: HAD_IT }),
+                createTrialParticipant('c', { receipts: HAD_IT })
+            ],
+            { drops: [{ ...DROP, name: 'a', fromMs: TRIAL_SENT_AT_MS + 400 }] }
+        );
+
+        expect(computeEdgeTrialDropEnds(run)).toMatchObject([{ kind: 'undelivered', neverGotIt: 0, askedAgain: true, senderCutAfterSend: true }]);
     });
 });

@@ -3,6 +3,8 @@ import type { EdgeTrialDrop, EdgeTrialDropKind, EdgeTrialRun } from './run-edge-
 
 /** How long after a page is back a hand-over that names it still counts as near its drop: one resend of the server. */
 const NEAR_AFTER_MS = 2_000;
+/** How soon after its send a page's own connections go for the send to count as cut off: about one message's interval. */
+const JUST_AFTER_SEND_MS = 1_000;
 
 /**
  * `undelivered-outside`: told expired or failed, and every page still missing in the receipt is recorded outside.
@@ -12,12 +14,15 @@ export type EdgeTrialDropEndKind = 'undelivered-outside' | 'acknowledged-outside
 
 export interface EdgeTrialDropEnd {
     readonly kind: EdgeTrialDropEndKind;
-    /** RTC took the message and its leg ended; otherwise RTC refused it, or the server never got it. */
-    readonly handedOverAfterRtc: boolean;
+    /** How the message went: the server got it after RTC's leg ended, or at once since RTC refused it, or never. */
+    readonly way: 'after-rtc' | 'at-once' | 'rtc-alone';
     /** The drop of a page that had not confirmed at the hand-over; undefined for a message apart from every drop. */
     readonly near: EdgeTrialDropKind | undefined;
     /** Pages of the message's audience that never got it. Nobody leaves for good in such a run. */
     readonly neverGotIt: number;
+    /** The last receipt still waits for a page that had confirmed over RTC before the hand-over. */
+    readonly askedAgain: boolean;
+    readonly senderCutAfterSend: boolean;
 }
 
 /** What each message's sender was told, beside what became of it; one still open at the reading is left out. */
@@ -25,20 +30,35 @@ export function computeEdgeTrialDropEnds(run: EdgeTrialRun): readonly EdgeTrialD
     const keysBySession = new Map(
         run.participants.map(({ sessionId, receipts }) => [sessionId, new Set(receipts.map(({ key }) => key))])
     );
-    return run.participants.flatMap(({ sends }) => sends).filter(({ audience }) => audience.length > 0).flatMap(
-        (send) => {
+    return run.participants.flatMap(({ name, sends }) => sends.map((send) => ({ name, send })))
+        .filter(({ send }) => send.audience.length > 0).flatMap(({ name, send }) => {
             const kind = resolveEndKind(send);
             return kind === undefined ? [] : [{
                 kind,
-                handedOverAfterRtc: send.handedOver !== undefined && send.handedOver.reason !== 'no-route' &&
-                    send.handedOver.reason !== 'rate-limited',
+                way: resolveWay(send),
                 near: findNearDrop(send, run)?.kind,
                 neverGotIt: send.audience.filter((sessionId) =>
                     keysBySession.get(sessionId)?.has(send.key) === false
-                ).length
+                ).length,
+                askedAgain: isAskedAgain(send),
+                senderCutAfterSend: run.drops.some((drop) =>
+                    drop.name === name && drop.fromMs >= send.atMs && drop.fromMs <= send.atMs + JUST_AFTER_SEND_MS
+                )
             }];
-        }
-    );
+        });
+}
+
+function resolveWay({ handedOver }: EdgeTrialSendRecord): EdgeTrialDropEnd['way'] {
+    if (handedOver === undefined) {
+        return 'rtc-alone';
+    }
+    return handedOver.reason === 'no-route' || handedOver.reason === 'rate-limited' ? 'at-once' : 'after-rtc';
+}
+
+function isAskedAgain({ handedOver, receipt }: EdgeTrialSendRecord): boolean {
+    const unconfirmed = handedOver?.unconfirmed;
+    return unconfirmed !== undefined &&
+        (receipt?.unconfirmed.some((sessionId) => !unconfirmed.includes(sessionId)) ?? false);
 }
 
 function resolveEndKind({ state, receipt }: EdgeTrialSendRecord): EdgeTrialDropEndKind | undefined {
