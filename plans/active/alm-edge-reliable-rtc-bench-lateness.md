@@ -217,7 +217,7 @@ The other networks have delays of their own and are left as they were.
 |                                                  | Browser | Before |                             With the round trips |
 | ------------------------------------------------ | ------: | -----: | -----------------------------------------------: |
 | Senders three or more hops from a joiner         |    54 % |   46 % | 53 %, 1.5 points below the browser (-2.1 to 5.3) |
-| Measurements that the server took in, round 4000 |     240 |      0 |                                              249 |
+| Measurements that the server took in, round 4000 |     120 |      0 |                                              123 |
 | Pairs later than 5 s                             |  0.51 % | 0.42 % |                                           0.54 % |
 
 One round each of mobile-like (5300) and poor (5400), T and E, gave the same records as in the judgement before, to the last digit. (The table of [the test above](#the-bench-gives-the-planner-no-round-trips) used the browser's own figure for a link, so its values differ a little.)
