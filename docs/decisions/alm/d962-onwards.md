@@ -18117,15 +18117,16 @@ Card G, a dead tab's message, asked on its own after the six:
   record each time, and the six attempts would never be reached.
 - Effect on the number of attempts, simulated over one hour:
 
-  | The page                                               | Before | Now |
-  | ------------------------------------------------------ | ------ | --- |
-  | keeps trying, each attempt lasts 30 s                  | 103    | 103 |
-  | keeps trying, each attempt fails at once               | 720    | 720 |
-  | one attempt that fails at once, then 30 s without one  | 103    | 120 |
-  | one attempt of 30 s, then 30 s without one             | 52     | 60  |
-  | five attempts that fail at once, then 30 s without one | 360    | 600 |
+  | The page                                               | Before     | Now |
+  | ------------------------------------------------------ | ---------- | --- |
+  | keeps trying, each attempt lasts 30 s                  | 103        | 103 |
+  | keeps trying, each attempt fails at once               | 720        | 720 |
+  | one attempt that fails at once, then 30 s without one  | 103        | 120 |
+  | one attempt of 30 s, then 30 s without one             | 52         | 60  |
+  | five attempts that fail at once, then 30 s without one | 330 to 360 | 600 |
 
-  A peer that is wanted on and off can get more attempts than before, but not more than the 720 possible before.
+  Two simulations gave 330 and 360 in the last row; it depends on where in the pattern the refusal falls. A peer that is
+  wanted on and off can get more attempts than before, but not more than the 720 possible before.
 - Evidence, hosted: in the 20 hosted runs that sent frames, 259 newly wanted links without an old failure were all tried
   within a second. The 8 attempts with a failure 199 to 210 s earlier were all missing, and all in this run.
 - Evidence, replayed: one page's recorded layouts of that run through the page's own connection code. Without the change
