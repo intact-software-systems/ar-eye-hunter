@@ -145,7 +145,8 @@ directory does not own product workflows.
   [the heartbeat loop](./session/browser-session-heartbeat.ts) finds that renewal due: 20 s after the last one, also
   on a page whose `groupPresence` policy renews its rooms more often. The socket's own connect, not a heartbeat,
   restores a missing client session. An answer older than the held room snapshot gives it only its later session leases
-  ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). Client-session
+  ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). A renewal refused with
+  the code of a room read makes the page forget that room at once, and leaves its other rooms alone. Client-session
   HTTP lives in
   [client-session-http-api.ts](./session/client-session-http-api.ts), while
   room presence HTTP remains with the room group-state owner.

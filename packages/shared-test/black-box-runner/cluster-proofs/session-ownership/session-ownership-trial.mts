@@ -31,7 +31,6 @@ const OPEN_RETRY_MS = 1_000;
 export namespace SessionOwnershipTrial {
     export interface Input extends SessionOwnershipProcessFaults.Input {
         readonly api: ApiV1RtcTopologyProofApi;
-        readonly database: SessionOwnershipProofPostgres;
         readonly claims: SessionRouteClaimLog;
         /** How long after a process last renewed its lease the others have provably counted it lost. */
         readonly holderLossBoundMs: number;
