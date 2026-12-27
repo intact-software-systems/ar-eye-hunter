@@ -486,9 +486,22 @@ A try costs about 0.75 ms of the lane (measured without browsers), so the lane i
 
 - **5 s with fallback: the ceiling passes,** 10 of 10 well in time; `main` bad in 10 of 10.
 - **60 s over `rtc` alone: the ceiling fails.** Well within 15 s in 1 of 10, five not within the 120 s watched, and a page left in 6. `main` is bad in 10 of 10. I had expected "passes in most runs". The reason I gave for a failing run does hold: 731 to 1,525 copies were held in the nine bad runs, 362 in the good one, and one try a second for each filled the lane (1,008 to 1,266 a second).
-- **So the ceiling alone is no repair for this case.** The runs with way 1, alone and on the ceiling, are under way.
+- **So the ceiling alone is no repair for this case.** The runs with way 1 are below.
 - **The recorder on `main`, one run each cell:** of the held confirmations 46 % (5 s) and 56 % (60 s) differ in content. I had expected at least two of three, so repeats weigh more than I took. 17 and 24 % were first held more than 8 s after the first one for the same message. Every one stated a life of 30 s.
 - The second thing I expected of the recorder, that most of those held 30 s after the return are older than 8 s, is not among the figures sent.
+
+**The same 60 s cell with way 1: neither form passes** (22:48 UTC, 30 runs of the switch session, seeds 1 to 10, its independent check still under way):
+
+| Arm                  | Well within 15 s | Most copies held in one second | A page left in |
+| -------------------- | ---------------- | ------------------------------ | -------------- |
+| `main`               | 0 of 10          | 495 to 1,574                   | Not sent       |
+| Way 1 alone          | 0 of 10          | 500 to 943                     | 7              |
+| Way 1 on the ceiling | 5 of 10          | 147 to 1,269                   | 1              |
+
+- **Way 1 alone fails, as expected. Both together had to pass in every run and did not:** the five others were well after 25, 25, 35, 90 and more than 120 s. By what I wrote before the runs, that refutes my expectation for both. Way 1 also held more than the 400 to 600 I expected.
+- **With both, the amount held divides the runs without overlap:** 147 to 597 in the five good ones, 1,052 to 1,269 in the five bad ones. That fits the bound counted without browsers, where 500 held is carried and 1,000 is not. It does not say which is cause and which is effect.
+- **Open: why more than 1,000 are held when confirmations end after 8 s.** Either far more new ones come than counted, or ended ones stay longer than they should. The runs had no recorder, so this cannot be told from them.
+- **So no form of the lane repair is proposed for this case.**
 
 **A restart, 2026-12-27, 03:18 UTC.** The container restarted after 7 harm sessions. Today's session of pair 4 was cut off without a result and is made again. The database was started again with the same settings, and nothing else changed.
 
