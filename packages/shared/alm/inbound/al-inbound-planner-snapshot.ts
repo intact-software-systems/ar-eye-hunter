@@ -3,7 +3,7 @@ import type { ALAckPayload, ALNackPayload, ALPendingAckSnapshot } from '../../al
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservationStatus, ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
-import { toALMessageCreatedAtMs } from '../../al-contracts/to-al-message-created-at-ms.ts';
+import { toALMessageCreatedAtMs } from '../../al-contracts/expiry/to-al-message-created-at-ms.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';

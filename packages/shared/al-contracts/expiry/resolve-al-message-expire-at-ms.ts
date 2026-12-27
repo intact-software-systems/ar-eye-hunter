@@ -1,7 +1,7 @@
 import type { ALMessage } from '../al-contract.ts';
 import type { ALQosEffectivePolicy } from '../al-policy.ts';
 import { normalizeALQosPolicy } from '../normalize-al-qos-policy.ts';
-import { toALMessageCreatedAtMs } from '../to-al-message-created-at-ms.ts';
+import { toALMessageCreatedAtMs } from './to-al-message-created-at-ms.ts';
 
 export function resolveALMessageExpireAtMs(
     msg: ALMessage,

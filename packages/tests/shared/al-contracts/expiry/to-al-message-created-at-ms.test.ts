@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessageId } from '@shared/al-contracts/al-contract.ts';
-import { toALMessageCreatedAtMs } from '@shared/al-contracts/to-al-message-created-at-ms.ts';
+import { toALMessageCreatedAtMs } from '@shared/al-contracts/expiry/to-al-message-created-at-ms.ts';
 
 const id: ALMessageId = {
     v: AL_MESSAGE_ENVELOPE_VERSION,
