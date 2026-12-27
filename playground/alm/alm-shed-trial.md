@@ -607,7 +607,10 @@ An independent review of the code on 2026-12-27 found faults that the browser se
 
 - **The waiting form also fails nine existing tests**, six of them on newer values that replace held ones. Whether the form or the tests' expectations are at fault was not looked into. The ceiling failed no existing test but three that compare a whole result, which has a new field; five files could not be loaded in that copy.
 - **So by the rule no repair is proposed.** What stands: the cause (one lane for all neighbours, about 1,200 tries a second for one full channel), the size of the harm (healthy `live` 53 % in time over `rtc`, 87 % with P+R), and four forms as patches with their figures. The waiting form behaves best after the drain, the ceiling is the smallest change.
-- **What would reopen it:** the coordinating session's other trial, on a player whose direct links return after 60 s of silence, saw overloaded pages thrown out of their session on `main` and none with P+R (early figures of that session, not reviewed). That would be a stronger reason than a slow `live`.
+- **Reopened for another case, 2026-12-27.** The coordinating session decided, before it knew round 2, that a miss there does not end the work. Its other trial measured players whose direct links return after a silence, on `main`, checked by a reviewer of its own: after 5 s of silence the room was bad for the whole
+  60 s watched in 5 of 5 runs, over `rtc` alone after 60 s of silence for 75 to more than 120 s in 5 of 5. That weighs more than a weak player's full link. The final form is judged there against `main`, by a new rule written before its first run.
+- **The final form is the ceiling, not the waiting form.** The nine tests that fail with the waiting form rely on every refused try being stated and its row getting a new due time. The waiting form states nothing while it holds a copy, so existing tests and what they fix would have to change. The ceiling keeps both and adds one constant.
+  Its patch now has three new tests, each seen to fail without it, and corrected texts. It is still not proposed.
 
 ### A room of 3, judged
 
