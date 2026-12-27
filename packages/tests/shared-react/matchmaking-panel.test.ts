@@ -34,8 +34,9 @@ it('offers an equal opponent only by opt-in and only lets a present party leader
         await render({ ...props, offerOpponents: true });
         button('Find another party')!.click();
         expect(find).toHaveBeenCalledWith({ ref: party.ref, rosterRevision: 4, opponents: true });
+        find.mockClear();
         button('Find a game with party')!.click();
-        expect(find).toHaveBeenLastCalledWith(party);
+        expect(find).toHaveBeenCalledWith(party);
 
         await render({ ...createProps(find, { ...party, leaderPrincipalId: 'bob' }), offerOpponents: true });
         expect(button('Find another party')?.disabled).toBe(true);

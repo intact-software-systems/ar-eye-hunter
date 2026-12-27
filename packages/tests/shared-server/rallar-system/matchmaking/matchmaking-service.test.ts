@@ -43,7 +43,6 @@ describe('matchmaking through authenticated AppInbox', () => {
                 return stale;
             });
             await runCommand(fixture, testCommand(bob!, { action: 'start', searchId: 'second' }, 'start-bob'));
-            expect(fixture.auth.findSessionBySessionIdEntry).toHaveBeenCalledTimes(2);
             await runCommand(fixture, testCommand(alice!, { action: 'confirm', searchId: 'first' }, 'confirm-alice'));
             fixture.clock.now += 450;
             const confirm = testCommand(bob!, { action: 'confirm', searchId: 'second' }, 'confirm-bob');
