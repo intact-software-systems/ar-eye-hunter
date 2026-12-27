@@ -95,12 +95,13 @@ export function decodeApiV1Configuration(
         }
     }
     const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
+    const database = decodeDatabase(decoder, secrets);
     const configuration: ApiV1Configuration = {
         webPush,
         profile: decodeProfile(decoder, structuredValues, input),
         http: decodeHttp(decoder, structuredValues),
         publicApi: decodePublicApi(decoder),
-        database: decodeDatabase(decoder, secrets),
+        database,
         authentication,
         clientSessions: decodeClientSessions(decoder, authentication),
         stateApi: decodeStateApi(decoder),
@@ -118,7 +119,7 @@ export function decodeApiV1Configuration(
         wsCapacityLimits: decodeWsCapacityLimits(decoder),
         blackBox: decodeBlackBox(decoder, structuredValues, secrets),
         observability: decodeObservability(decoder),
-        replicaLink: decodeReplicaLink(decoder)
+        replicaLink: decodeReplicaLink(decoder, database.pubSub)
     };
     validateApiV1ConfigurationInvariants(decoder, {
         ...configuration,
@@ -803,16 +804,23 @@ function decodeParties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesCon
 }
 
 /**
- * None of the six settings leaves the links off. Any of them asks for the links, and then each one missing is an
- * issue of its own: a process must not start half a link, and never one without its certificate.
+ * PostgreSQL pub/sub and any of the six settings ask for the links, and then each one missing is an issue of its own:
+ * a process that others run beside must not start without its links, which alone carry an RTC signal to them.
  */
-function decodeReplicaLink(decoder: ApiV1ConfigurationValueDecoder): ApiV1ReplicaLinkConfiguration {
+function decodeReplicaLink(
+    decoder: ApiV1ConfigurationValueDecoder,
+    pubSub: ApiV1DatabaseConfiguration['pubSub']
+): ApiV1ReplicaLinkConfiguration {
     const given = REPLICA_LINK_SETTING_PATHS.filter((path) => decoder.hasValue(path));
-    if (given.length === 0) {
+    if (given.length === 0 && pubSub !== 'postgres') {
         return { mode: 'disabled' };
     }
     for (const path of REPLICA_LINK_SETTING_PATHS.filter((candidate) => !given.includes(candidate))) {
-        decoder.invariant(path, 'incomplete-replica-link', 'Replica links need all six of their settings, or none.');
+        decoder.invariant(
+            path,
+            'incomplete-replica-link',
+            'Replica links need all six of their settings, which RALLAR_DB_PUBSUB=postgres requires.'
+        );
     }
     if (given.length < REPLICA_LINK_SETTING_PATHS.length) {
         return { mode: 'disabled' };

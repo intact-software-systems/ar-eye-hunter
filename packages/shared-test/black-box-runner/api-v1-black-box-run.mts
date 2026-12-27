@@ -13,6 +13,7 @@ import {
     withManagedPGliteRunStorage,
     type ManagedPGliteRunStorage
 } from './managed-api/api-v1-managed-process-lifecycle.mts';
+import { configureManagedReplicaLinks } from './managed-api/create-managed-replica-link-environment.mts';
 import {
     cutManagedApiDatabaseSessions,
     toManagedApiDatabaseUrl
@@ -462,7 +463,10 @@ async function main(): Promise<void> {
         const runEnvironment = pgliteStorage
             ? toManagedPGliteRunEnvironment(options, env, pgliteStorage)
             : env;
-        const serverPlans = toManagedApiServerPlans(options, runEnvironment, artifactDir);
+        const configuredPlans = toManagedApiServerPlans(options, runEnvironment, artifactDir);
+        const serverPlans = options.recipesOnly
+            ? configuredPlans
+            : configureManagedReplicaLinks(configuredPlans, artifactDir, runEnvironment);
         if (options.runMigrations) {
             await runCommand(['npm', 'run', 'db:migrate'], runEnvironment);
         }
