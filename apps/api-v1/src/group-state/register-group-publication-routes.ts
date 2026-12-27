@@ -24,6 +24,7 @@ function registerGrantGroupPublicationRoute(app: Hono, dependencies: GroupStateR
                 const authSession = await dependencies.requireApiAuthSession(context.req);
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
@@ -54,6 +55,7 @@ function registerRevokeGroupPublicationRoute(app: Hono, dependencies: GroupState
                 const authSession = await dependencies.requireApiAuthSession(context.req);
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({

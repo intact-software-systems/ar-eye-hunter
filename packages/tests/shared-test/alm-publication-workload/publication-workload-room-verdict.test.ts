@@ -21,6 +21,7 @@ import {
     toDiagnosticRow,
     toExactRun,
     toSentAtApiEpochMs,
+    toSeveralRoomVerdictInput,
     toVerdictInput,
     VERDICT_POINT,
     without,
@@ -347,31 +348,15 @@ describe('publication workload room verdict', () => {
     describe('of a point with two rooms', () => {
         const toTwoRooms = (first: Partial<RunEvidenceInput>, second: Partial<RunEvidenceInput>): PublicationWorkloadVerdictInput => {
             const parameters = { ...VERDICT_POINT, groups: [GROUP, { ...GROUP, groupId: 'second-room' }] };
-            const inFirst = toVerdictInput({ ...EXACT_RUN, parameters, ...first });
-            const { evidence } = toVerdictInput({ ...EXACT_RUN, parameters, ...second });
-            // The second room's agents, sessions, messages and recipes under names of their own.
-            const inSecond: typeof evidence = JSON.parse(
-                JSON.stringify(evidence).replaceAll(/\b(agent|session|msg)-/g, '$1-of-second-').replaceAll('-room-1-', '-room-2-')
-            );
-            return {
-                ...inFirst,
-                evidence: {
-                    distributedRun: {
-                        ...inSecond.distributedRun,
-                        commandLinks: [...inFirst.evidence.distributedRun.commandLinks, ...inSecond.distributedRun.commandLinks]
-                    },
-                    resultRows: [...inFirst.evidence.resultRows, ...inSecond.resultRows],
-                    eventRows: [...inFirst.evidence.eventRows, ...inSecond.eventRows]
-                }
-            };
+            return toSeveralRoomVerdictInput([first, second].map((change) => ({ ...EXACT_RUN, parameters, ...change })));
         };
 
         it('judges each room by its own publisher and subscribers', () => {
             expect(computeFailures(toTwoRooms({}, {}))).toEqual([]);
             expect(computeFailures(toTwoRooms({}, { arrivedSeqs: { 'agent-2': without(7), 'agent-3': ALL_SEQS } })))
-                .toEqual(['agent-of-second-2 lost 1 of the 60 frames of agent-of-second-1 it was owed: 7']);
+                .toEqual(['second-room: agent-of-second-2 lost 1 of the 60 frames of agent-of-second-1 it was owed: 7']);
             expect(computeFailures(toTwoRooms({ arrivedSeqs: { 'agent-2': ALL_SEQS, 'agent-3': without(8) } }, {})))
-                .toEqual(['agent-3 lost 1 of the 60 frames of agent-1 it was owed: 8']);
+                .toEqual([`${GROUP.groupId}: agent-3 lost 1 of the 60 frames of agent-1 it was owed: 8`]);
         });
 
         it('refuses a frame of the other room\'s publisher', () => {

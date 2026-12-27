@@ -15,7 +15,12 @@ import { Either } from '../../../packages/shared/resilience/Either.ts';
 import { toError } from '../../../packages/shared/resilience/to-error.ts';
 import { parseRtcCaptureMode } from '../../../packages/shared/webrtc/rtc-capture-configuration.ts';
 
-import { toEffectiveHetznerRunManifestScope, validateHetznerRunManifestScope } from './hetzner-run-manifest-scope.mjs';
+import {
+    decodeHetznerRunManifestRooms,
+    toEffectiveHetznerRunManifest,
+    toEffectiveHetznerRunManifestRooms,
+    validateHetznerRunManifestRooms
+} from './hetzner-run-manifest-rooms.mjs';
 import {
     resolveHetznerRunManifestPrincipals,
     toHetznerRunManifestPrincipalAgentIds
@@ -262,32 +267,64 @@ export async function materializeHetznerRunManifest(input, dependencies) {
  * @returns {Either<MaterializerFailure, MaterializerComputation>}
  */
 function computeMaterializedManifest(input, source, resolution) {
-    const group = toSourceGroupRef(source.manifest?.group);
-    if (group.right === undefined) {
-        return group;
+    const decoded = decodeSourceRooms(source.manifest);
+    if (decoded.right === undefined) {
+        return decoded;
     }
-    const sourceGroupRef = group.right;
-    const sourceIssues = validateHetznerRunManifestScope(source.manifest, sourceGroupRef);
-    if (sourceIssues.length > 0) {
-        return Either.ofLeft({
-            kind: 'validation',
-            message: `Source manifest scope is inconsistent:\n- ${sourceIssues.join('\n- ')}`
-        });
-    }
+    const sourceRooms = decoded.right;
+    const sourceGroupRef = sourceRooms[0];
     const sourceManifestSha256 = sha256(source.text);
     const effective = resolveEffectiveGroup({ ...input, sourceGroupRef, sourceManifestSha256 });
+    const effectiveRooms = toEffectiveHetznerRunManifestRooms(sourceRooms, effective);
     // Principals resolve after the scope rewrite, so a principal id is never read as the source group.
     const resolved = resolveMaterializerPrincipals(
-        toEffectiveHetznerRunManifestScope(source.manifest, sourceGroupRef, effective.effectiveGroupRef),
+        toEffectiveHetznerRunManifest(source.manifest, sourceRooms, effectiveRooms),
         resolution.principalIdsByAgentId
     );
     if (resolved.right === undefined) {
         return resolved;
     }
-    const scopedManifest = resolved.right.manifest;
-    const manifest = {
+    const { manifest: scopedManifest, resolvedAgentIds } = resolved.right;
+    const manifest = toRunManifest(input, { scopedManifest, effective, captureMode: resolution.captureMode });
+    return toMaterializedManifestText(manifest, effectiveRooms).mapRight((manifestText) => {
+        const record = {
+            schemaVersion: 1,
+            isolationMode: effective.isolationMode,
+            sourceGroupRef,
+            effectiveGroupRef: effective.effectiveGroupRef,
+            sourceManifestSha256,
+            materializedManifestSha256: sha256(manifestText),
+            ...(resolvedAgentIds.length === 0 ? {} : { resolvedPrincipalAgentIds: resolvedAgentIds })
+        };
+        return { manifestText, record, recordText: `${JSON.stringify(record, null, 2)}\n` };
+    });
+}
+
+/** The rooms the manifest declares, once everything it holds is in them. */
+function decodeSourceRooms(manifest) {
+    const group = toSourceGroupRef(manifest?.group);
+    if (group.right === undefined) {
+        return group;
+    }
+    return decodeHetznerRunManifestRooms(manifest, group.right).flatMap(
+        (issues) => Either.ofLeft(toScopeFailure('Source manifest', issues)),
+        (rooms) => {
+            const issues = validateHetznerRunManifestRooms(manifest, rooms);
+            return issues.length > 0
+                ? Either.ofLeft(toScopeFailure('Source manifest', issues))
+                : Either.ofRight(rooms);
+        }
+    );
+}
+
+function toScopeFailure(subject, issues) {
+    return { kind: 'validation', message: `${subject} scope is inconsistent:\n- ${issues.join('\n- ')}` };
+}
+
+function toRunManifest(input, { scopedManifest, effective, captureMode }) {
+    return {
         ...scopedManifest,
-        ...(resolution.captureMode === undefined ? {} : { rtcCaptureMode: resolution.captureMode }),
+        ...(captureMode === undefined ? {} : { rtcCaptureMode: captureMode }),
         distributedRunId: input.distributedRunId,
         controlRunId: input.controlRunId,
         metadata: {
@@ -301,31 +338,21 @@ function computeMaterializedManifest(input, source, resolution) {
             }
         }
     };
-    const effectiveIssues = validateHetznerRunManifestScope(manifest, effective.effectiveGroupRef);
-    if (effectiveIssues.length > 0) {
-        return Either.ofLeft({
-            kind: 'validation',
-            message: `Materialized manifest scope is inconsistent:\n- ${effectiveIssues.join('\n- ')}`
-        });
+}
+
+/** @returns {Either<MaterializerFailure, string>} */
+function toMaterializedManifestText(manifest, effectiveRooms) {
+    const issues = validateHetznerRunManifestRooms(manifest, effectiveRooms);
+    if (issues.length > 0) {
+        return Either.ofLeft(toScopeFailure('Materialized manifest', issues));
     }
     const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
-    if (manifestText.includes('{principal:')) {
-        return Either.ofLeft({
+    return manifestText.includes('{principal:')
+        ? Either.ofLeft({
             kind: 'validation',
             message: 'The materialized manifest still holds a {principal: placeholder.'
-        });
-    }
-    const resolvedAgentIds = resolved.right.resolvedAgentIds;
-    const record = {
-        schemaVersion: 1,
-        isolationMode: effective.isolationMode,
-        sourceGroupRef,
-        effectiveGroupRef: effective.effectiveGroupRef,
-        sourceManifestSha256,
-        materializedManifestSha256: sha256(manifestText),
-        ...(resolvedAgentIds.length === 0 ? {} : { resolvedPrincipalAgentIds: resolvedAgentIds })
-    };
-    return Either.ofRight({ manifestText, record, recordText: `${JSON.stringify(record, null, 2)}\n` });
+        })
+        : Either.ofRight(manifestText);
 }
 
 /**

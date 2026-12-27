@@ -11,6 +11,15 @@ export function toManagedApiDatabaseUrl(databaseUrl: string, applicationName: st
     return url.toString();
 }
 
+/** The name `toManagedApiDatabaseUrl` gave the process's database sessions. */
+export function readManagedApiApplicationName(databaseUrl: string): string {
+    const applicationName = new URL(databaseUrl).searchParams.get(APPLICATION_NAME_PARAMETER);
+    if (applicationName === null) {
+        throw new Error('A managed API process names its database sessions.');
+    }
+    return applicationName;
+}
+
 /** Ends the listed backends and answers, once none of them is a session any more, how many it ended. */
 export async function terminatePostgresBackends(
     sql: ReturnType<typeof postgres>,
@@ -34,11 +43,8 @@ export async function terminatePostgresBackends(
 
 /** Ends every database session of the managed process this database URL names; answers how many it ended. */
 export async function cutManagedApiDatabaseSessions(databaseUrl: string): Promise<number> {
+    const applicationName = readManagedApiApplicationName(databaseUrl);
     const url = new URL(databaseUrl);
-    const applicationName = url.searchParams.get(APPLICATION_NAME_PARAMETER);
-    if (applicationName === null) {
-        throw new Error('A managed API process names its database sessions.');
-    }
     url.searchParams.delete(APPLICATION_NAME_PARAMETER);
     const sql = postgres(url.toString(), { max: 1 });
     try {

@@ -1,6 +1,7 @@
 import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
 import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
+import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import { registerTournamentInbox } from '@shared-server/rallar-system/tournaments/register-tournament-inbox.ts';
 import { TournamentRepository } from '@shared-server/rallar-system/tournaments/tournament-repository.ts';
 import { computeTournamentResultPublication, writeTournamentGame } from '@shared-server/rallar-system/tournaments/tournament-result-repository.ts';
@@ -196,6 +197,69 @@ describe('tournament AppInbox mutations', () => {
         }
     });
 
+    it.each(
+        [
+            ['applied', { type: 'publish' }, 'owner'],
+            ['refused', { type: 'publish' }, 'player']
+        ] as const
+    )('settles an unattended match at its deadline beside a request of the same id that was %s', async (status, request, sender) => {
+        const game = await fixture();
+        try {
+            installTournamentReconciliation({ outbox: game.queue.outbox, operation: game.operation, nowEpochMs: () => game.nowEpochMs });
+            const attempt = await checkedInBracket(game, 1);
+            const clock = await readNoShowClock(game);
+            const requested = input(sender === 'owner' ? game.owner : game.players[0], request, clock.requestId);
+            expect((await execute(game, requested)).status).toBe(status);
+
+            game.nowEpochMs = attempt.scheduledAtEpochMs + 600000;
+            await deliverTournamentClock(game);
+
+            const settled = await game.tournaments.read(REF);
+            expect(settled.record!.tournament.matches[0].resolution).toMatchObject({ winnerPrincipalId: 'alice', reason: 'no-show' });
+            expect((await game.operation.submit({ command: requested, traceId: 'repeated-request' })).right?.status).toBe(status);
+            expect((await execute(game, clock)).status).toBe('applied');
+            expect((await game.tournaments.read(REF)).entry).toEqual(settled.entry);
+        }
+        finally {
+            await game.storage.close();
+        }
+    });
+
+    it('answers each player\'s request and its repeats by that player\'s own first result', async () => {
+        const game = await fixture();
+        try {
+            await execute(game, input(game.owner, { type: 'create', title: 'Friday cup' }));
+            const byPlayer = input(game.players[0], { type: 'publish' }, 'shared-request');
+            const byOwner = input(game.owner, { type: 'publish' }, 'shared-request');
+
+            expect(await execute(game, byPlayer)).toMatchObject({ status: 'refused', code: 'organizer-required' });
+            expect(await execute(game, byOwner)).toMatchObject({ status: 'applied' });
+
+            expect(await execute(game, byPlayer)).toMatchObject({ status: 'refused', code: 'organizer-required' });
+            expect(await execute(game, byOwner)).toMatchObject({ status: 'applied' });
+        }
+        finally {
+            await game.storage.close();
+        }
+    });
+
+    it('keeps a refusal as the answer to that request after a new request would be accepted', async () => {
+        const game = await fixture();
+        try {
+            const early = input(game.players[0], { type: 'register' }, 'early-registration');
+            const refusal = await execute(game, early);
+            expect(refusal.status).toBe('refused');
+            await execute(game, input(game.owner, { type: 'create', title: 'Friday cup' }));
+
+            expect(await execute(game, early)).toEqual(refusal);
+            expect((await game.tournaments.read(REF)).record!.tournament.entrants).toEqual([]);
+            expect((await execute(game, input(game.players[0], { type: 'register' }))).status).toBe('applied');
+        }
+        finally {
+            await game.storage.close();
+        }
+    });
+
     it('recovers a native result publication after restart and advances its exact bracket slot once', async () => {
         const game = await fixture();
         try {
@@ -381,6 +445,24 @@ function input(
         request,
         materialized: null
     };
+}
+
+/** The command the scheduled match's persisted no-show signal admits when it is delivered. */
+async function readNoShowClock(game: TournamentServiceFixture): Promise<TournamentService.Command> {
+    const rows = await game.storage.sql<readonly { resource: string; }[]>`
+        select ri_resource as resource from resource_inbox where ri_topic_id = 'app:rallar-tournaments:reconcile'
+    `;
+    expect(rows).toHaveLength(1);
+    const signal = JSON.parse(JSON.parse(rows[0].resource).payload.resource);
+    return { ref: REF, requestId: computeSha256CanonicalJson(signal), actor: null, request: { type: 'reconcile' }, materialized: null };
+}
+
+/** Queue claims use PostgreSQL time, so only the logically due clock row is made claimable. */
+async function deliverTournamentClock(game: TournamentServiceFixture): Promise<void> {
+    await game.storage.sql`update resource_inbox set next_ts = now() at time zone 'UTC'
+        where ri_topic_id = 'app:rallar-tournaments:reconcile' and next_ts <= ${new Date(game.nowEpochMs).toISOString()}::timestamp`;
+    await game.queue.outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+    await game.queue.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
 }
 
 async function execute(game: TournamentServiceFixture, command: TournamentService.Command): Promise<TournamentMutationResult> {
