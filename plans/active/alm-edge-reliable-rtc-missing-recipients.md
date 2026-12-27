@@ -160,7 +160,9 @@ To narrow stored topics too, the server would have to know that others have conf
 
 - **In a browser:** sends that the page stores, a page that dies in the middle of a hand-over, edge-ordered channels, a stored topic above 7 pages, connections that drop above 7 pages, more than 30 pages, and a server whose policy changes.
 - **On other set-ups:** any hosted run, and a server with PostgreSQL beside it.
-- **Suites:** the ALM conformance lane's `full` scope, the Bun suites and the PostgreSQL suites. The full unit suites of `shared` and `shared-web`, the bundle check and the direct-write check passed before `main` was merged in; after it, the affected tests and the type checks.
+- **Suites:** the ALM conformance lane's `full` scope, the Bun suites and the PostgreSQL suites. On the merged code the bundle check, the direct-write check, the format check and the type checks passed, and of the unit suites of `shared` and `shared-web` 32,007 tests passed and 3 failed.
+- **The three that fail** are of #1399 ("gives the neighbour one copy of a … message, however often it was tried again before"), and **they come from the one resend that this branch still carries, not from the narrowing.** They open the late link after 5 s. With one resend the RTC leg has ended at 4 s by then, so nothing
+  goes over that link any more. With today's three resends the file passes. The measured arms here all had three. Whoever takes the narrowing alone does not meet this; one resend, though, would give up part of what #1399 gained.
 - **On `main` of 2026-12-27:** rooms of 30 pages, the poor network, dropping connections, the overloaded page and stored topics. Their figures are from the code before it.
 - **The style check over the changed range** did not finish. The style and format checks of the changed files passed.
 
