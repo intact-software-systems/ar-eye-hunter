@@ -5,8 +5,9 @@ clock and the browser are simulated, and nothing of ALM.
 
 Two ways are compared, by the names of the plan's table: **T**, today's default (`today-fallback`), and **E**, the new design without the cache (`ends-only`, confirming after 50 ms).
 
-**Changed since.** [Why the bench shows too few late messages](alm-edge-reliable-rtc-bench-lateness.md) corrected five values of the bench and judged it a fifth time, by the same marks. The share of late pairs on the good network may now be used at 7 and 15 pages, within a factor of 2. Delays on bad networks may still not.
-What this page says of lateness, of a closing tab, of the 300 ms before a link opens and of code that takes no time describes the bench before that. Rounds 4000 to 4099 are used for tuning, and 5000 to 5019, 5100 to 5107, 5200 to 5203, 5300 to 5311 and 5400 to 5423 for judging, and 7000 to 7011 for a check afterwards.
+**Changed since.** [Why the bench shows too few late messages](alm-edge-reliable-rtc-bench-lateness.md) corrected the bench and judged it two more times, by the same marks. The share of late pairs on the good network may now be used at 7 and 15 pages, within a factor of 2. Delays on bad networks may still not, and neither may the copies that the server sends on at 15 pages and more.
+What this page says of lateness, of a closing tab, of the 300 ms before a link opens, of round trips and of code that takes no time describes the bench before that. In a mesh of 30 pages the changed bench sends 8 % fewer data frames.
+Rounds 4000 to 4099 are used for tuning. For judging: 5000 to 5019, 5100 to 5107, 5200 to 5203, 5300 to 5311, 5400 to 5423, 8000 to 8039, 8100 to 8119 and 8200 to 8207. For checks: 7000 to 7031.
 
 **Status: done.** Four judgements were made, each on seeds of its own. Their marks were committed before the first one and never changed.
 

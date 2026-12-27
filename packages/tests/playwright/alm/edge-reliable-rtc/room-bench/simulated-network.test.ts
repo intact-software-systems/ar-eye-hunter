@@ -13,14 +13,14 @@ interface Arrival {
     readonly afterMs: number;
 }
 
-function openChannel(clock: VirtualClock, network: SimulatedNetwork) {
+function openChannel(clock: VirtualClock, network: SimulatedNetwork, [from, to]: readonly [string, string] = ['a', 'b']) {
     const arrivals: Arrival[] = [];
     const sentAtMs = new Map<string, number>();
     const channel = new SimulatedOrderedChannel<string>({
         clock,
         network,
-        linkName: 'a>b',
-        answerLinkName: 'b>a',
+        linkName: `${from}>${to}`,
+        answerLinkName: `${to}>${from}`,
         canReceive: () => true,
         deliver: (text) => arrivals.push({ text, afterMs: clock.nowMs() - sentAtMs.get(text)! }),
         onQueueDrained: () => undefined,
@@ -67,6 +67,19 @@ describe('a data channel on the simulated network', () => {
 
         expect(arrivals).toHaveLength(20);
         expect(Math.max(...arrivals.map(({ afterMs }) => afterMs))).toBeLessThan(1);
+    });
+
+    it.each([['a', 'b'], ['b', 'a']] as const)('passes on in order what %s sends %s at one instant, with the measured round trips', async (from, to) => {
+        const clock = new VirtualClock(0);
+        const network = new SimulatedNetwork(clock);
+        network.takeMeasuredRoundTrips(1);
+        const { arrivals, send } = openChannel(clock, network, [from, to]);
+        const texts = ['1', '2', '3', '4', '5'];
+
+        texts.forEach(send);
+        await clock.runUntil(1_000);
+
+        expect(arrivals.map(({ text }) => text)).toEqual(texts);
     });
 
     it('fills its queue when more is sent than its window lets out', async () => {
@@ -149,5 +162,56 @@ describe('the TCP connections of one page', () => {
         await clock.runUntil(2_000);
 
         expect(arrived).toEqual(['request']);
+    });
+});
+
+/** One ping after another over a link of two pages, each answered when it arrives. */
+async function measureRoundTrips(clock: VirtualClock, network: SimulatedNetwork, count: number) {
+    const roundTripsMs: number[] = [];
+    for (let index = 0; index < count; index++) {
+        const sentAtMs = clock.nowMs();
+        network.sendDatagram({
+            linkName: 'p1/1>p2/1',
+            sizeBytes: 100,
+            arrive: () =>
+                network.sendDatagram({
+                    linkName: 'p2/1>p1/1',
+                    sizeBytes: 100,
+                    arrive: () => roundTripsMs.push(clock.nowMs() - sentAtMs)
+                })
+        });
+        await clock.runUntil(sentAtMs + 1_000);
+    }
+    return roundTripsMs.sort((left, right) => left - right);
+}
+
+describe('the round trips between two pages', () => {
+    it('are those of the browser runs once taken: 1.9 ms at the median, 1 at least and 18.7 at most', async () => {
+        const clock = new VirtualClock(0);
+        const network = new SimulatedNetwork(clock);
+        network.takeMeasuredRoundTrips(1);
+
+        const roundTripsMs = await measureRoundTrips(clock, network, 1_000);
+
+        expect(roundTripsMs).toHaveLength(1_000);
+        expect(roundTripsMs[0]).toBeCloseTo(1, 1);
+        expect(roundTripsMs[500]).toBeCloseTo(1.9, 0);
+        expect(roundTripsMs[900]).toBeGreaterThan(5);
+        expect(roundTripsMs.at(-1)).toBeCloseTo(18.7, 1);
+    });
+
+    it('let no datagram overtake another', async () => {
+        const clock = new VirtualClock(0);
+        const network = new SimulatedNetwork(clock);
+        network.takeMeasuredRoundTrips(1);
+        const arrived: number[] = [];
+
+        const sent = Array.from({ length: 200 }, (_, index) => index);
+        sent.forEach((index) =>
+            clock.schedule(index / 10, () => network.sendDatagram({ linkName: 'p1/1>p2/1', sizeBytes: 100, arrive: () => arrived.push(index) }))
+        );
+        await clock.runUntil(1_000);
+
+        expect(arrived).toEqual(sent);
     });
 });

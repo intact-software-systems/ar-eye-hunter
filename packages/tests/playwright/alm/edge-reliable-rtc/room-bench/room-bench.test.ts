@@ -75,6 +75,13 @@ describe('the room bench', () => {
         }
     });
 
+    it('stores round trips of the pages on the good network, for the planner to weigh links by', async () => {
+        const log = await readFile(join(directory, 'today', TODAY_RUN.replace('.json', '.api.log')), 'utf8');
+
+        expect(log.split('\n').filter((line) => line.includes('"RTC_RTT_SUBMIT"') && line.includes('app-inbox-phase')).length)
+            .toBeGreaterThan(0);
+    });
+
     it('records the layouts and the ready links of each page when asked, without a fault and without changing the run', async () => {
         const observed = await runBench(directory, 'observed', ['--observe']);
 

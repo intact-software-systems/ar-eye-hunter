@@ -26,8 +26,13 @@ export class VirtualClock {
 
     /** Runs `run` after `delayMs`, and answers how to cancel it. */
     schedule(delayMs: number, run: () => void): () => void {
+        return this.scheduleAt(this.currentMs + Math.max(0, delayMs), run);
+    }
+
+    /** The same at a set time: a delay added to the present time may round to another one. */
+    scheduleAt(atMs: number, run: () => void): () => void {
         this.scheduled += 1;
-        const task: VirtualTask = { atMs: this.currentMs + Math.max(0, delayMs), order: this.scheduled, run };
+        const task: VirtualTask = { atMs, order: this.scheduled, run };
         this.push(task);
         return () => {
             task.run = undefined;
