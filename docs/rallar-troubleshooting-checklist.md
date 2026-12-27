@@ -118,7 +118,8 @@ Use this checklist when Rallar behavior is surprising in a browser or server int
 - The room has active presence sessions for peer routing.
 - Partial readiness is handled explicitly.
 - Repeated initial setup stalls are bounded: browser RTC defaults to six
-  attempts, 180 seconds total, then a 30 second cooldown. Facade waits report
+  attempts, 180 seconds total, then a 30 second cooldown; after 30 seconds
+  without an attempt the next one starts a new budget. Facade waits report
   this as `status: 'failed'` with reason
   `rtc-connect-attempt-budget-exhausted`; `waitForRoomLane(...)` carries the
   reason on each `notReady[]` entry, not on the room-level result.

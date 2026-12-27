@@ -203,6 +203,7 @@ test('group presence response retains the current snapshot', async () => {
     const ref = { ...TEST_GROUP_SCOPE, groupId: 'room-1' };
     const accepted = await toGroupStateResponse({
         kind: 'presence',
+        principalId: 'alice',
         receipt: {
             commandId: 'presence-command',
             requestId: 'presence-request',
@@ -241,6 +242,7 @@ test('group presence response rejects before reading its current snapshot', asyn
         () =>
             toGroupStateResponse({
                 kind: 'presence',
+                principalId: 'alice',
                 receipt: {
                     commandId: 'rejected-command',
                     requestId: 'rejected-request',

@@ -2,6 +2,7 @@ import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts';
+import { toMembershipScopedGroupSnapshot } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
 
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { GroupStateInboxDurableResult } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-result.ts';
@@ -236,6 +237,7 @@ test('group join-code response omits its event while preserving response fields'
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const response = toGroupStateResponse({
         kind: 'join-code',
+        principalId: 'alice',
         written: {
             status: 'ok',
             result: {
@@ -252,6 +254,29 @@ test('group join-code response omits its event while preserving response fields'
         expiresAtEpochMs: 2000,
         snapshot
     });
+});
+test('group join-code response shows a caller outside the group only the aggregate facts', () => {
+    const snapshot = createGroupStateRouteSnapshot('room-1');
+    const response = toGroupStateResponse({
+        kind: 'join-code',
+        principalId: 'stranger',
+        written: {
+            status: 'ok',
+            result: {
+                joinCode: 'next-code',
+                expiresAtEpochMs: 2000,
+                snapshot,
+                event: createGroupStateRouteEvent('join-code-event')
+            }
+        }
+    });
+    assert.ok(snapshot.members.length > 0);
+    assert.deepEqual(response, {
+        joinCode: 'next-code',
+        expiresAtEpochMs: 2000,
+        snapshot: toMembershipScopedGroupSnapshot(snapshot, 'stranger')
+    });
+    assert.deepEqual(response.snapshot.members, []);
 });
 test('group admission routes retain every AppInbox envelope and actor override', async () => {
     const enqueued: AuthenticatedGroupMutationEnqueue[] = [];

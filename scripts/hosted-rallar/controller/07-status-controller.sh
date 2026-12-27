@@ -6,12 +6,12 @@ RALLAR_API_SECRET_FILE="${RALLAR_API_SECRET_FILE:-/etc/rallar/api-v1.secrets.env
 RALLAR_CONTROL_ENV_FILE="${RALLAR_CONTROL_ENV_FILE:-/etc/rallar/control-server.env}"
 RALLAR_BLACK_BOX_SPA_ENV_FILE="${RALLAR_BLACK_BOX_SPA_ENV_FILE:-/etc/rallar/black-box-spa.env}"
 RALLAR_API_STORE_FAILURE_FILE="${RALLAR_API_STORE_FAILURE_FILE:-/etc/rallar/api-v1.store-failure}"
-RALLAR_CHECKOUT_DIR="${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}"
 RALLAR_DEPLOYMENT_READINESS_PATH="${RALLAR_DEPLOYMENT_READINESS_PATH:-/var/lib/rallar-black-box-control/deployment-readiness.json}"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]:-}")" && pwd)"
 if [[ -r "${SCRIPT_DIR}/rallar-controller-role.sh" ]]; then
 	source "${SCRIPT_DIR}/rallar-controller-role.sh"
+	source "${SCRIPT_DIR}/rallar-build-folders.sh"
 fi
 if declare -F apply_rallar_controller_role >/dev/null 2>&1; then
 	apply_rallar_controller_role
@@ -118,13 +118,13 @@ inspect_health_code() {
 }
 
 inspect_source_state() {
-	local deployed_commit dirty package_hash schema_hash migrations='[]'
+	local build_dir deployed_commit dirty package_hash schema_hash migrations='[]'
 	local migration_file migration_name migration_hash migration_files checkout_status
-	[[ -d "${RALLAR_CHECKOUT_DIR}/.git" ]] || {
-		inspect_fail "checkout"
+	build_dir="$(read_rallar_running_build_dir 2>/dev/null)" || {
+		inspect_fail "running build"
 		return 1
 	}
-	deployed_commit="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse --verify HEAD 2>/dev/null)" || {
+	deployed_commit="$(git -C "${build_dir}" rev-parse --verify HEAD 2>/dev/null)" || {
 		inspect_fail "commit"
 		return 1
 	}
@@ -132,16 +132,16 @@ inspect_source_state() {
 		inspect_fail "commit"
 		return 1
 	}
-	checkout_status="$(git --no-optional-locks -C "${RALLAR_CHECKOUT_DIR}" status --porcelain 2>/dev/null)" || {
+	checkout_status="$(git --no-optional-locks -C "${build_dir}" status --porcelain 2>/dev/null)" || {
 		inspect_fail "checkout status"
 		return 1
 	}
 	if [[ -n "${checkout_status}" ]]; then dirty=true; else dirty=false; fi
-	package_hash="$(sha256sum "${RALLAR_CHECKOUT_DIR}/package-lock.json" 2>/dev/null)" || {
+	package_hash="$(sha256sum "${build_dir}/package-lock.json" 2>/dev/null)" || {
 		inspect_fail "package lock"
 		return 1
 	}
-	schema_hash="$(sha256sum "${RALLAR_CHECKOUT_DIR}/apps/api-v1/prisma/schema.prisma" 2>/dev/null)" || {
+	schema_hash="$(sha256sum "${build_dir}/apps/api-v1/prisma/schema.prisma" 2>/dev/null)" || {
 		inspect_fail "schema"
 		return 1
 	}
@@ -151,7 +151,7 @@ inspect_source_state() {
 		inspect_fail "source hash"
 		return 1
 	}
-	migration_files="$(find "${RALLAR_CHECKOUT_DIR}/apps/api-v1/prisma/migrations" -name migration.sql -type f 2>/dev/null | LC_ALL=C sort)" || {
+	migration_files="$(find "${build_dir}/apps/api-v1/prisma/migrations" -name migration.sql -type f 2>/dev/null | LC_ALL=C sort)" || {
 		inspect_fail "migration files"
 		return 1
 	}

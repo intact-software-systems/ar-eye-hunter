@@ -11,7 +11,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const roleHelper = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-role.sh');
 const replicaLink = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-replica-link.sh');
 const bunRuntime = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-bun-runtime.sh');
-const rolloutScript = path.join(repoRoot, 'scripts/hosted-rallar/controller/08-rollout-controller.sh');
+const gamesProfile = path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-games-prod-profile.sh');
 
 describe('Hetzner api replica units', () => {
     // The replicas share one executable, so only the identifier tells their raw journal lines apart.
@@ -35,7 +35,7 @@ describe('Hetzner api replica units', () => {
                     PATH: process.env.PATH,
                     RALLAR_CONTROLLER_ROLE: 'api',
                     RALLAR_SYSTEMD_UNIT_DIR: directory,
-                    RALLAR_CHECKOUT_DIR: checkout.directory,
+                    RALLAR_BUILD_DIR: checkout.directory,
                     RALLAR_API_STORE_FAILURE_FILE: '/etc/rallar/api-v1.store-failure'
                 }
             }
@@ -82,7 +82,7 @@ describe('Hetzner api replica units', () => {
                     PATH: process.env.PATH,
                     RALLAR_CONTROLLER_ROLE: 'api',
                     RALLAR_SYSTEMD_UNIT_DIR: directory,
-                    RALLAR_CHECKOUT_DIR: directory,
+                    RALLAR_BUILD_DIR: directory,
                     RALLAR_API_STORE_FAILURE_FILE: '/etc/rallar/api-v1.store-failure'
                 }
             }
@@ -121,15 +121,16 @@ describe('Hetzner api replica units', () => {
             'rallar-black-box-headless-worker.service'
         ]);
 
-        await writeTwoReplicaUnits(context, host);
-        await writeTwoReplicaUnits(context, host);
+        const twoReplicas = 'RALLAR_API_REPLICA_SERVICES=(rallar-api-v1.service rallar-api-v1-2.service); RALLAR_API_REPLICA_PORTS=(8080 8081);';
+        await installRoleUnits(context, host, { role: 'api', settings: twoReplicas });
+        await installRoleUnits(context, host, { role: 'api', settings: twoReplicas });
 
         expect((await readdir(host.unitDirectory)).sort()).toEqual([
             'rallar-api-v1-2.service',
             'rallar-api-v1.service',
             'rallar-black-box-headless-worker.service'
         ]);
-        await expect(readFile(host.systemctlLog, 'utf8')).resolves.toBe('disable --now rallar-api-v1-3.service\n');
+        await expect(readFile(host.systemctlLog, 'utf8')).resolves.toBe('disable --now rallar-api-v1-3.service\ndaemon-reload\ndaemon-reload\n');
     });
 
     // The API host ran the control server before the control role had a host of its own.
@@ -140,16 +141,17 @@ describe('Hetzner api replica units', () => {
     ])('removes the control server unit from a host of the role $role: $disabled', async ({ role, disabled }, context) => {
         const host = await createUnitHost(context, ['rallar-black-box-control.service', 'rallar-black-box-headless-worker.service']);
 
-        await writeRolloutUnits(context, host, role);
-        await writeRolloutUnits(context, host, role);
+        await installRoleUnits(context, host, { role, settings: '' });
+        await installRoleUnits(context, host, { role, settings: '' });
 
         const systemctlCalls = (await readFile(host.systemctlLog, 'utf8')).split('\n').filter((line) => line !== '');
-        expect(systemctlCalls).toEqual(disabled);
+        expect(systemctlCalls).toEqual([...disabled, 'daemon-reload', 'daemon-reload']);
         const units = await readdir(host.unitDirectory);
         expect(units.includes('rallar-black-box-control.service')).toBe(role !== 'api');
         expect(units).toContain('rallar-black-box-headless-worker.service');
         // The api role still reads the control server's settings file and data folder: the unit is all that is deleted.
-        const deleted = (await readFile(host.deletionLog, 'utf8')).split('\n').filter((line) => line !== '');
+        const stagedUnits = `-rf -- ${path.join(host.unitDirectory, '.rallar-new-units')}`;
+        const deleted = (await readFile(host.deletionLog, 'utf8')).split('\n').filter((line) => line !== '' && line !== stagedUnits);
         expect(deleted).toEqual(role === 'api' ? [`-f ${path.join(host.unitDirectory, 'rallar-black-box-control.service')}`] : []);
     });
 });
@@ -181,48 +183,38 @@ async function createUnitHost(context: TestContext, units: readonly string[]): P
     return { unitDirectory, binDirectory, systemctlLog: path.join(directory, 'systemctl.log'), deletionLog: path.join(directory, 'deletion.log') };
 }
 
-async function writeTwoReplicaUnits(context: TestContext, host: UnitHost): Promise<void> {
+interface RoleUnits {
+    readonly role: string;
+    /** Bash that changes the role's lists before its units are written. */
+    readonly settings: string;
+}
+
+/** Puts the role's units in place as a deploy and a rollout do. */
+async function installRoleUnits(context: TestContext, host: UnitHost, { role, settings }: RoleUnits): Promise<void> {
     const checkout = await createBuildCheckout(context);
     await runOwnedTestProcess(context, {
         executable: 'bash',
         args: [
             '-c',
-            'set -euo pipefail; source "$1"; source "$2"; source "$3"; RALLAR_API_REPLICA_SERVICES=(rallar-api-v1.service rallar-api-v1-2.service); ' +
-            'RALLAR_API_REPLICA_PORTS=(8080 8081); apply_rallar_controller_role; write_rallar_api_replica_units',
-            'api-replica-stale-units',
+            `set -euo pipefail; for file in "$@"; do source "\${file}"; done; ${settings} apply_rallar_controller_role; ` +
+            'install_rallar_role_units "${RALLAR_ROLE_APP_SERVICES[@]}"',
+            'install-role-units',
             roleHelper,
             bunRuntime,
-            replicaLink
+            replicaLink,
+            gamesProfile
         ],
         options: {
             env: {
                 PATH: `${host.binDirectory}:${process.env.PATH}`,
                 SYSTEMCTL_LOG: host.systemctlLog,
                 DELETION_LOG: host.deletionLog,
-                RALLAR_CONTROLLER_ROLE: 'api',
-                RALLAR_SYSTEMD_UNIT_DIR: host.unitDirectory,
-                RALLAR_CHECKOUT_DIR: checkout.directory,
-                RALLAR_API_STORE_FAILURE_FILE: '/etc/rallar/api-v1.store-failure'
-            }
-        }
-    });
-}
-
-/** Writes the role's units as the rollout script does, through its self-test, which does nothing else. */
-async function writeRolloutUnits(context: TestContext, host: UnitHost, role: string): Promise<void> {
-    const checkout = await createBuildCheckout(context);
-    await runOwnedTestProcess(context, {
-        executable: 'bash',
-        args: [rolloutScript],
-        options: {
-            env: {
-                PATH: `${host.binDirectory}:${process.env.PATH}`,
-                SYSTEMCTL_LOG: host.systemctlLog,
-                DELETION_LOG: host.deletionLog,
-                RALLAR_ROLLOUT_SCRIPT_SELF_TEST: 'write-role-units',
                 RALLAR_CONTROLLER_ROLE: role,
                 RALLAR_SYSTEMD_UNIT_DIR: host.unitDirectory,
-                RALLAR_CHECKOUT_DIR: checkout.directory
+                RALLAR_BUILD_DIR: checkout.directory,
+                RALLAR_API_STORE_FAILURE_FILE: path.join(host.binDirectory, '../api.store-failure'),
+                RALLAR_RELIC_STORE_FAILURE_FILE: path.join(host.binDirectory, '../relic.store-failure'),
+                RALLAR_AR_EYE_STORE_FAILURE_FILE: path.join(host.binDirectory, '../ar-eye.store-failure')
             }
         }
     });

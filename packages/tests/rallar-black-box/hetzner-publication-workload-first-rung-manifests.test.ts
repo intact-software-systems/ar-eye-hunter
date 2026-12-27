@@ -246,7 +246,7 @@ describe('the first rung\'s hosted manifests', () => {
         }
     });
 
-    // A hosted run's agents are on more than one machine, manifest 25's five as well as the rung's fifteen.
+    // A hosted run's agents are on more than one machine, manifest 25's five as well as each rung's.
     it('has every publisher and subscriber of every hosted point measure its clock against the API\'s first', () => {
         for (const hosted of PUBLICATION_WORKLOAD_HOSTED_POINTS) {
             const unmeasured = toCatalogManifest(hosted).recipes
@@ -255,7 +255,7 @@ describe('the first rung\'s hosted manifests', () => {
 
             // A granted point's two excluded members stamp no frame and age none.
             expect(unmeasured, hosted.filePath).toEqual(
-                RUNG.includes(hosted)
+                hosted.point.parameters.topic.kind === 'room'
                     ? []
                     : ['publication-workload-room-1-unsubscribed-holder', 'publication-workload-room-1-non-holder']
             );
