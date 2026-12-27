@@ -512,15 +512,17 @@ export class BrowserRallarMessageDispatch {
     }
 
     /**
-     * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender. A
-     * message the server stores keeps its whole room: its receipt may record a recipient outside, and then completes only
-     * by another's confirmation.
+     * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender.
+     * One that the server or this page stores keeps its whole room. A receipt of the server's store may record a recipient
+     * outside, and then completes only by another's confirmation; a page that dies between the saves of its two carriers
+     * hands the message over again whole, which its WS store refuses beside a copy that differs.
      */
     private toMissingRecipientsCopy({ middleware }: ApiMiddleware, message: ALMessage): ALMessage {
         const { wsTopicPolicy, webSocketQueueBox } = middleware;
+        const isStored = toRequestedDurability(message) !== 'volatile' ||
+            !isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '');
         const evidence = this.input.deliveries.getHandle(message.id.msgId)?.lifecycle().evidence;
-        return evidence?.receiptMode !== undefined && isALLogicalReceiptMode(evidence.receiptMode) &&
-                isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '')
+        return !isStored && evidence?.receiptMode !== undefined && isALLogicalReceiptMode(evidence.receiptMode)
             ? toALMissingRecipientsMessage(message, evidence.confirmedRecipientPeerIds)
             : message;
     }

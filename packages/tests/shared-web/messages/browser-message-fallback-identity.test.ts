@@ -135,6 +135,55 @@ describe('typed message fallback identity', () => {
         expect(decodeALMessageValue(JSON.parse(JSON.stringify(copy))).left).toBeUndefined();
     });
 
+    // The page saves a stored message on each carrier apart, so one that dies between the two saves hands it over again whole:
+    // the copy its WS store then holds must be the same.
+    it.each(
+        [
+            { durability: 'volatile', named: ['c'] },
+            { durability: 'local-checkpoint', named: ['b', 'c'] },
+            { durability: 'local-outbox', named: ['b', 'c'] }
+        ] as const
+    )('hands WS a $durability send that b confirmed for $named', async ({ durability, named }) => {
+        const fixture = createChannel({
+            firstVerdict: ADMITTED_VERDICT,
+            firstPlanner: (msg) => ({
+                msg: toALFrozenMulticastMessage(msg, { recipientPeerIds: ['b', 'c'], snapshotVersion: 4 }),
+                lane: 'volatile',
+                preparedMessages: [],
+                dropReasonCode: undefined
+            }),
+            durability
+        });
+        const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
+        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        const receipt = { msgId: handle.msgId, traceId: handle.traceId, carrier: 'rtc' as const, atMs: Date.now(), mode: 'receiver' as const };
+        fixture.settlements.rtc({
+            ...receipt,
+            kind: 'acknowledgement',
+            confirmedHopPeerIds: ['b'],
+            unconfirmedHopPeerIds: ['c'],
+            expectedRecipientPeerIds: ['b', 'c'],
+            confirmedRecipientPeerIds: ['b'],
+            unconfirmedRecipientPeerIds: ['c'],
+            refusedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: [],
+            complete: false
+        });
+        fixture.settlements.rtc({
+            ...receipt,
+            kind: 'receipt-exhausted',
+            confirmedPeerIds: ['b'],
+            refusedPeerIds: [],
+            unconfirmedPeerIds: ['c'],
+            outsideAudiencePeerIds: [],
+            cause: 'budget',
+            detail: 'Receipt budget elapsed.'
+        });
+        await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
+
+        expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: named });
+    });
+
     it.each(['rtc-with-ws-fallback', 'ws-then-rtc'] as const)(
         'preserves the complete envelope across %s after the current room changes',
         async (strategy) => {

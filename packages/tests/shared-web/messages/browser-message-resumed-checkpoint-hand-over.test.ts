@@ -47,7 +47,8 @@ describe('a checkpointed RTC send a reload resumed with a WS fallback (P4)', () 
     });
 
     // Each carrier's pair saves its changes on its own timer, an interval after its oldest unsaved one. A page that dies
-    // after WS saved the copy it was handed and before RTC saved the end of its leg brings both back.
+    // after WS saved the copy it was handed and before RTC saved the end of its leg brings both back. A copy for fewer
+    // recipients would then be refused, which is why a stored send is handed over whole.
     it.each([
         { named: 'the whole room', confirmed: [], states: [] },
         { named: 'the missing recipient alone', confirmed: ['peer-1'], states: ['failed'] }

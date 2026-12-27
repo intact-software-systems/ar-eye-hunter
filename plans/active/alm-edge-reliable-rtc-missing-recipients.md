@@ -24,11 +24,13 @@ not confirmed, and not for the whole room. The sender's own record of who confir
 5. **With one overloaded page, no page that stayed lost a message in the 12 narrowed runs; in 15 of the 18 whole-room runs pages did,** 2 to 268 pairs
    a run. The server's queue explains it: whole-room copies and their confirmations held it up for as long as a message lives. **Whether the
    room recovers better is not shown:** the share of late pairs fell, and chance could explain it.
-6. **As built it fails the maintainer's first mark, "tells no wrong outcome".** On topics that the server keeps in its outbox the sender can hear
-   `expired` where today it hears `acknowledged` (below, shown by a test). The repair needs a change in the server.
+6. **The two wrong reports it added are gone, without a change in the server.** Both needed a stored copy. A message that the server or the page
+   stores is now handed over to the whole room, as today. One gap is left: a page that read a topic as live before the server began to store it.
 
-**What I would do:** not ship it as it is, but take it as the better base for any earlier hand-over. The server's rule "nobody confirmed" has to
-learn that others did. That is the maintainer's to decide.
+**The rule in one sentence:** if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a message
+that is stored, ordered on a track or on a granted topic goes to the whole room, as today.
+
+**What I would do:** this can now go to the maintainer as a change that keeps every end of today's or ends it more truly. Shipping stays theirs to decide.
 
 ## What had to change, and where
 
@@ -49,9 +51,15 @@ The change is in the sender's page:
 The server's copy carries no publisher's proof. The proof signs the list of recipients, so the old one would be refused. The server
 knows the sender by its own login, and it takes the proof off every copy it sends on already.
 
-**The whole room is still named when:** nobody has confirmed, so also when RTC refused the message at once; the message is ordered on a
-track, since its positions belong to its whole audience; it is a publication on a granted topic, which only its proof shows as granted;
-the receipt counts next hops and not recipients; or the page no longer has the message's record, as after a reload.
+**The whole room is still named when:**
+
+- the server keeps the topic in its outbox, or fans it out nowhere, by the policy the page read when it connected;
+- the page stores the message itself (`local-checkpoint`, `local-outbox`, `local-inbox`), also after a reload;
+- the message is ordered on a track, since its positions belong to its whole audience;
+- it is a publication on a granted topic, which only its proof shows as granted;
+- the receipt counts next hops and not recipients; or nobody has confirmed, so also when RTC refused the message at once.
+
+The runs were made before the first two conditions. They change nothing for the trial's topic, which nobody stores.
 
 ## The cases to watch
 
@@ -65,7 +73,9 @@ the receipt counts next hops and not recipients; or the page no longer has the m
 | The receiver still holds the RTC copy for want of its room | The two copies differ in whom they name; the message is given once                                                                            | Test      |
 | The server never answers                                   | The message ends `failed` and keeps naming who confirmed and who did not. Today that end names nobody                                         | Test      |
 
-### Two wrong reports this adds
+### Two wrong reports, found and taken out
+
+Both are described as the first build had them. **Neither can happen any more on a topic whose policy the page knows,** since each needed a stored copy.
 
 **1. `expired` where today says `acknowledged`, on topics that the server keeps in its outbox.** The server looks up who is connected when it
 first sends the copy and again at each resend, 2 s apart. A named recipient with no connection at such a moment is recorded as outside the
@@ -316,6 +326,36 @@ outside. In none of these hand-overs did the last missing page leave in the seco
 after they had the copy. In the same rounds the narrowed way ended all 108 false `expired` of Today. So here it told fewer wrong ends, not more. The
 case is still real, by the tests, and these rooms do not have what makes it likely: connections that drop and come back. In the trial a page leaves for good.
 
+## Narrowing only where both ways end alike
+
+Asked after the outbox rounds. Both answers below hold, so the condition is built.
+
+**Does the page know how the server sends a topic?** Yes, in all cases but one.
+
+| Case                              | What the page does                                                                                       | Shown by  |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------- | --------- |
+| The topic is declared             | Reads its fan-out; a proxy rule that stores a copy counts as stored, also when it would not run          | Test      |
+| The topic is not declared         | Reads the server's default fan-out, which the policy states                                              | Test      |
+| The policy is not read yet        | Cannot be: a page connects only after it has read a valid policy, and sends only through that connection | Code read |
+| The server's policy changed since | **Does not notice** until the page connects anew. A socket that only reopens keeps the old policy        | Code read |
+
+The last case is the gap that is left: a server restarted with the topic now stored, while pages that read it as live stay open. For them the first
+wrong report can still happen, until they connect anew. The page's other checks of the policy have the same gap today.
+
+**Do both ways end alike on the live path?** Yes, by a test on two servers that share their stores, with the missing page on the other server
+(`rallar-server-ws-live-path-resend.test.ts`). Whether it leaves before its copy arrives or after a resend, both copies end `timed-out`, and no receipt names
+anybody outside. Only stored rows, ordered positions and granted subscriptions ever write that.
+
+**The outbox topic ends as today again.** By a test with the server's and the sender's own code: the copy names everybody, b confirms again, c is outside,
+and the sender hears `acknowledged`. In two browser rounds (740 and 741) the server sent 158 and 165 copies against 163 and 139 of Today, so nothing is saved
+there. That also gives up what narrowing had won there: the false `expired` of Today, 108 in the twelve rounds above, comes back.
+
+**The live topic keeps its saving:** one round at 15 pages (750) after the change, 90 copies against 418. A check that it still works, no measurement.
+
+**For the reload, whole room for stored sends is the smaller true answer.** It is one more condition of the same kind. Saving both carriers together would join
+two stores that are apart on purpose, each with its own timer and its own failures. The condition also covers durable sends, whose hand-over can fail to save in RTC
+while the WebSocket copy is stored.
+
 ## A repair in the sender alone
 
 Asked: when the server's receipt ends with every named recipient outside, and RTC confirmed another, can the sender say `acknowledged` by itself?
@@ -346,10 +386,12 @@ new design for the overloaded page, one fix (a receipt that counts hops was join
 
 ## Size and simplicity
 
-- **Product code: 63 lines added and 10 removed, in three files; tests: 244 added and 29 removed.** No timer, stored row, control message or setting is added.
+- **Product code: about 85 lines added and 10 removed, in four files, comments included.** No timer, stored row, control message or setting is added.
 - **Slightly more complex than today's way.** Two rules come on top: which messages still go to the whole room, and how the final receipt joins two
-  carriers. One rule gets harder to explain: who counts as "nobody confirmed" at the server.
-- In a sentence: "If RTC does not get every confirmation in time, the server gets the message for those who have not confirmed."
+  carriers.
+- **The exceptions are worth it.** They have one thought in common: where a copy is stored, or its list of recipients has another meaning, nothing changes.
+  And they are the rare kinds. Every channel purpose is volatile unless its channel says otherwise, a topic is live only unless the server says otherwise,
+  and no application in this repository has the server store a room topic; only test configurations do.
 
 ## How it fits with the rest
 
