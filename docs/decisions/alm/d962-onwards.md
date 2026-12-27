@@ -17157,6 +17157,8 @@ Card G, a dead tab's message, asked on its own after the six:
   behaviour after ALM 1.0, with only measurement before it. The orchestrator brings that up with the comparison.
 - What follows: it is built and compared by the rules of [the comparison](../../../plans/active/alm-server-path-hold.md),
   which were committed before any code or run. It does not merge as a default before the maintainer has seen the comparison.
+- Result, 2026-12-27, [the comparison](../../../playground/alm/alm-server-path-hold-comparison.md): the switch as built does not merge. It brings `live` in time from 35 % to
+  96 % with three players and one full upload, but starts on a good network and misses more `command` copies while the server path is silent. The choices are the maintainer's.
 - Code and tests: `packages/shared-web/browser/messages/browser-server-path-hold.ts`,
   `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`,
   `packages/tests/shared-web/messages/browser-server-path-hold.test.ts`.
@@ -17165,9 +17167,12 @@ Card G, a dead tab's message, asked on its own after the six:
   database mutation".
   - Path: while the switch holds, `live` and `command` messages that went from page to page reach the server's WebSocket ingress. On a
     server that shares PostgreSQL between instances, that ingress admits every such message through the database.
-  - Rows: `alm-inbound-admission` and `resource_inbox` for each message, and `alm-receipt-record` for a `command` with receipts. The
-    registry holds these stores as `approved` for this path.
-  - Extra rows a second, by purpose and room size: to be measured (row X4 of the comparison).
+  - Rows: `alm-inbound-admission` and `resource_inbox` for each message, and for a `command` with receipts also `alm-receipt-record` and
+    `alm-outbound-admission`. The registry holds these stores as `approved` for this path.
+  - Rows a second more for one weak player that sends 5 `live` and 1 `command`: `live` 25 inserted, 15 updated and 12 deleted at 3 and at 7 players;
+    `command` 15 inserted at 3 players and 19 at 7, 14 updated, 5 and 4 deleted. This is half of what two senders cost on a good network
+    (row X4 of the comparison); no run with a hold counted its rows.
+  - Transaction and first guard: the ALM store opens its own transaction, whose first statement is the conditional write of the message's fences.
   - What AppInbox would cost instead: not measured.
   - The question to the maintainer, with every option: not yet asked. The orchestrator puts it with the comparison, and nothing
     merges before the answer.
