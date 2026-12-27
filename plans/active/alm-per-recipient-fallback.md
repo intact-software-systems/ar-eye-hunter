@@ -436,6 +436,17 @@ One page of seven loses its peer links for a while and gets them back. The page 
 **First, does it need a machine short of processor time?** Fixed before its outcome was read: five pages in a tree, about 50 % of the machine in use before the silence, 5 s of silence, five seeds, 120 s watched. A run is bad when any
 of the three kinds is still not in time (below 95 % within 1 s, in steps of 5 s) 15 s after the return. Bad runs here mean that the product jams without a shortage; five good ones mean that the size above belongs to the test machine.
 
+Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
+
+| Runs with 5 s of silence                     | Bad    | Well again after          | Most copies held in one second |
+| -------------------------------------------- | ------ | ------------------------- | ------------------------------ |
+| Five pages, 48 to 53 % of the machine in use | 0 of 8 | 5 s in seven, 10 s in one | 104 to 191                     |
+| Five pages, artificial load, 71 to 73 %      | 0 of 5 | 5, 5, 5, 10 and 15 s      | 139 to 168                     |
+| Seven pages, 65 to 67 %, with 120 s watched  | 3 of 3 | 70, 80 and 90 s           | 1,307 to 1,407                 |
+
+- With seven pages the jammed page's main thread ran 83 to 90 % of a core for more than a minute and waited for a free one 10 to 16 % of the time; the other pages were nearly idle. So the jam is for the larger part the product's.
+- The amount of copies held is the likely condition. Whether the size of the room or the relay's number of neighbours (3 against 4 or 5) makes it is open, and so is every real phone.
+
 **Then the rule for the repair, set by the orchestrating session before any run of it in these cells:**
 
 - Arms: `main` 1ee562edc, and the repair as in commit 6199fb459 of `claude/alm-shed-trial` (turns 20 ms apart, never more than 1 s ahead). A second form is out: it held back newer values of an ordered stream.
@@ -446,4 +457,7 @@ of the three kinds is still not in time (below 95 % within 1 s, in steps of 5 s)
   3. Not more commands or notifications are lost than on `main` in the same seeds, summed.
   4. Before the silence it is no worse than `main` by more than 1 point.
 - If `main` is bad in fewer than 5 of 10 runs of a cell, that cell cannot carry the proposal.
+- Added before the first run: the jammed page's share of a core, and the share of time it waited for one, are written down for each run; a run in which it waited more than 25 % of the time is reported apart.
+- Added before the first run: a claim from these cells names the condition, a relay with 4 or 5 neighbours in a room of seven on one machine. Only for a form that passes, a second question follows: five pages, the relay four times slower,
+  five seeds.
 - No outcome is looked at before a cell is complete. The most copies held at once is recorded for each run.
