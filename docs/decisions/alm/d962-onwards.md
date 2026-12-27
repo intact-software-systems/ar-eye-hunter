@@ -18190,7 +18190,7 @@ Card G, a dead tab's message, asked on its own after the six:
   | AR Eye Hunter | 2 of 2 | 0 of 2          |
   | Relic Hunters | 2 of 2 | 0 of 2          |
 
-  On a page that stayed visible the leave worked before too (1 run each), because the page's presence was restored first.
+  On a page that stayed visible the leave worked before too (1 run each), probably because the platform restored the page's presence first.
 - Database writes outside AppInbox: none. Inside it, only the receipt of the request, as for every request that changes
   nothing: no event, no outbox row.
 - Code and tests: `packages/shared-server/rallar-system/group-state/mutation/presence/compute-disconnect-group-presence.ts`,
