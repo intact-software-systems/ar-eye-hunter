@@ -790,6 +790,17 @@ describe('the receipt of a message handed over for its missing recipients', () =
             unconfirmedRecipientPeerIds: ['d']
         });
     });
+
+    it('states the receipt that was asked for when neither RTC nor the server heard from anybody', () => {
+        const { receiptMode, ...unanswered } = toHandedOver().evidence;
+        const ended = computeALDeliveryLifecycle(
+            { ...toHandedOver(), evidence: { ...unanswered, receiptMode: undefined, confirmedRecipientPeerIds: [], expectedRecipientPeerIds: [] } },
+            toServerLegEnd([])
+        );
+
+        expect(receiptMode).toBe('receiver');
+        expect(ended).toMatchObject({ state: 'failed', evidence: { receiptMode: 'receiver' } });
+    });
 });
 
 describe('relay rejection (D50)', () => {

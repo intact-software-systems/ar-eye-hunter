@@ -26,6 +26,10 @@ describe('isRallarServerWsLiveOnlyMessage', () => {
         expect([isLiveOnly({ ...DECLARATIONS, defaultFanout: 'live-only' }, 'app.other'), isLiveOnly(stored, 'app.other')]).toEqual([true, false]);
     });
 
+    it('is live only beside a proxy route that sends nothing itself and leaves the topic its live copy', () => {
+        expect(isLiveOnly({ ...DECLARATIONS, proxyRoutes: [{ from: { topicId: 'app.live' }, fanout: 'none' }] }, 'app.live')).toBe(true);
+    });
+
     it('is not live only when a proxy route stores a copy, or suppresses every copy but its own none', () => {
         const from = { topicId: 'app.live' };
 

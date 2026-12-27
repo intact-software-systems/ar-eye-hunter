@@ -139,11 +139,14 @@ describe('typed message fallback identity', () => {
     // the copy its WS store then holds must be the same.
     it.each(
         [
-            { durability: 'volatile', named: ['c'] },
-            { durability: 'local-checkpoint', named: ['b', 'c'] },
-            { durability: 'local-outbox', named: ['b', 'c'] }
+            { durability: 'volatile', mode: 'receiver', named: ['c'] },
+            { durability: 'local-checkpoint', mode: 'receiver', named: ['b', 'c'] },
+            { durability: 'local-outbox', mode: 'receiver', named: ['b', 'c'] },
+            { durability: 'local-inbox', mode: 'receiver', named: ['b', 'c'] },
+            // Under a hop receipt b confirmed as a next hop, and says nothing of whom it relays for.
+            { durability: 'volatile', mode: 'hop', named: ['b', 'c'] }
         ] as const
-    )('hands WS a $durability send that b confirmed for $named', async ({ durability, named }) => {
+    )('hands WS a $durability send that b confirmed by a $mode receipt for $named', async ({ durability, mode, named }) => {
         const fixture = createChannel({
             firstVerdict: ADMITTED_VERDICT,
             firstPlanner: (msg) => ({
@@ -156,7 +159,7 @@ describe('typed message fallback identity', () => {
         });
         const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
         await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
-        const receipt = { msgId: handle.msgId, traceId: handle.traceId, carrier: 'rtc' as const, atMs: Date.now(), mode: 'receiver' as const };
+        const receipt = { msgId: handle.msgId, traceId: handle.traceId, carrier: 'rtc' as const, atMs: Date.now(), mode };
         fixture.settlements.rtc({
             ...receipt,
             kind: 'acknowledgement',
