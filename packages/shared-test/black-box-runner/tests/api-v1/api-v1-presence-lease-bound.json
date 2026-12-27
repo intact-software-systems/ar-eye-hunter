@@ -239,6 +239,100 @@
       }
     },
     {
+      "name": "connectGroupPresenceWithALongLease",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "PUT",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/requests/presence-long-lease-scope-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "generationId": "generation-long-{runId}",
+          "publicationKey": null,
+          "connectionGenerationId": "connection-generation-long-{runId}",
+          "principalId": "{aliceClientId}",
+          "expiresAtEpochMs": 9007199254740991
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "group": {
+            "groupId": "{groupId}"
+          }
+        }
+      }
+    },
+    {
+      "name": "readTheStoredLongLease",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "poll": {
+          "maxAttempts": 40,
+          "maxDurationMs": 25000,
+          "backoffMs": 150,
+          "backoffMultiplier": 1.2
+        },
+        "outputs": {
+          "longLeaseSessions": "body.activeSessions"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{aliceSessionId}",
+              "generationId": "generation-long-{runId}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "deriveTheLatestLeaseExpiry",
+      "type": "set",
+      "output": "latestLeaseExpiryEpochMs",
+      "transform": {
+        "add": [
+          {
+            "timestamp": true
+          },
+          86400000
+        ]
+      }
+    },
+    {
+      "name": "theLongLeaseEndsWithinTwentyFourHours",
+      "type": "assert",
+      "actual": {
+        "sessions": "{longLeaseSessions}"
+      },
+      "expect": {
+        "missingActualValue": "MISSING",
+        "comparators": [
+          {
+            "path": "sessions",
+            "length": 1
+          },
+          {
+            "path": "sessions.0.expiresAtEpochMs",
+            "lte": "{latestLeaseExpiryEpochMs}"
+          }
+        ]
+      }
+    },
+    {
       "name": "upsertAlicePrincipal",
       "type": "http",
       "connection": "api",

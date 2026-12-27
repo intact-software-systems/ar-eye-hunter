@@ -18,8 +18,10 @@ const TEST_SCOPE: StateScope = {
     applicationId: 'app-1',
     workspaceId: 'workspace-1'
 };
-const INITIAL_EXPIRES_AT_EPOCH_MS = 4_102_444_821_000;
-const REFRESHED_EXPIRES_AT_EPOCH_MS = 4_102_444_822_000;
+/** Stored presence rows are read on the wall clock, so the commands run near it. */
+const BASE_EPOCH_MS = Date.now();
+const INITIAL_EXPIRES_AT_EPOCH_MS = BASE_EPOCH_MS + 121_000;
+const REFRESHED_EXPIRES_AT_EPOCH_MS = BASE_EPOCH_MS + 122_000;
 
 test('connectPresenceSession rejects missing and non-active group members', async () => {
     const service = createTestGroupStateService();
@@ -165,7 +167,7 @@ test('semantic group mutations advance snapshotVersion', async () => {
             principalId: 'member-1',
             actorPrincipalId: 'member-1',
             actorSessionId: 'member-session',
-            lastHeartbeatAtEpochMs: 1_000,
+            lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 1_000,
             expiresAtEpochMs: INITIAL_EXPIRES_AT_EPOCH_MS
         }
     );
@@ -184,7 +186,7 @@ test('semantic group mutations advance snapshotVersion', async () => {
                 principalId: 'member-1',
                 actorPrincipalId: 'member-1',
                 actorSessionId: 'member-session',
-                lastHeartbeatAtEpochMs: 2_000,
+                lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 2_000,
                 expiresAtEpochMs: REFRESHED_EXPIRES_AT_EPOCH_MS
             }
         )
@@ -201,7 +203,7 @@ test('semantic group mutations advance snapshotVersion', async () => {
             principalId: 'member-1',
             actorPrincipalId: 'member-1',
             actorSessionId: 'member-session',
-            disconnectedAtEpochMs: 3_000,
+            disconnectedAtEpochMs: BASE_EPOCH_MS + 3_000,
             reason: 'left'
         }
     );
@@ -228,7 +230,7 @@ test('heartbeatPresenceSession refreshes TTL without publishing unchanged snapsh
         principalId: 'owner-1',
         actorPrincipalId: 'owner-1',
         actorSessionId: 'owner-session',
-        lastHeartbeatAtEpochMs: 1_000,
+        lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 1_000,
         expiresAtEpochMs: INITIAL_EXPIRES_AT_EPOCH_MS
     });
 
@@ -244,7 +246,7 @@ test('heartbeatPresenceSession refreshes TTL without publishing unchanged snapsh
                 principalId: 'owner-1',
                 actorPrincipalId: 'owner-1',
                 actorSessionId: 'owner-session',
-                lastHeartbeatAtEpochMs: 2_000,
+                lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 2_000,
                 expiresAtEpochMs: REFRESHED_EXPIRES_AT_EPOCH_MS
             }
         )
@@ -302,7 +304,7 @@ test('archived and deleted groups reject member activation and presence mutation
             principalId: 'member-1',
             actorPrincipalId: 'member-1',
             actorSessionId: 'member-session',
-            lastHeartbeatAtEpochMs: 1_000,
+            lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 1_000,
             expiresAtEpochMs: INITIAL_EXPIRES_AT_EPOCH_MS
         });
         await service.updateGroup(TEST_SCOPE, 'group-1', {
@@ -341,7 +343,7 @@ test('archived and deleted groups reject member activation and presence mutation
                     principalId: 'member-1',
                     actorPrincipalId: 'member-1',
                     actorSessionId: 'member-session',
-                    lastHeartbeatAtEpochMs: 2_000,
+                    lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 2_000,
                     expiresAtEpochMs: REFRESHED_EXPIRES_AT_EPOCH_MS
                 }),
             code
@@ -909,7 +911,7 @@ test('createGroupInvite lets owners and admins invite members', async () => {
     assert.equal(adminInviteWritten.result?.event?.eventType, 'member-invited');
     const invited = adminInvite.members.find((member) => member.principalId === 'member-2');
     assert.equal(invited?.invitedByPrincipalId, 'admin-1');
-    assert.equal(invited?.invitationExpiresAtEpochMs, 1_000 + 7 * 24 * 60 * 60 * 1000);
+    assert.equal(invited?.invitationExpiresAtEpochMs, BASE_EPOCH_MS + 1_000 + 7 * 24 * 60 * 60 * 1000);
 });
 
 test('createGroupInvite rejects regular members', async () => {
@@ -1408,7 +1410,7 @@ test('appointDirector lets an active member become director when owner is offlin
         principalId: 'member-1',
         actorPrincipalId: 'member-1',
         actorSessionId: 'member-session',
-        lastHeartbeatAtEpochMs: 1_000,
+        lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 1_000,
         expiresAtEpochMs: INITIAL_EXPIRES_AT_EPOCH_MS
     });
 
@@ -1643,7 +1645,7 @@ test('upsertMember and connectPresenceSession ignore unchanged semantic state', 
                 connectionGenerationId: 'test-ws-generation',
                 principalId: 'member-1',
                 actorPrincipalId: 'member-1',
-                lastHeartbeatAtEpochMs: 1_000,
+                lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 1_000,
                 expiresAtEpochMs: INITIAL_EXPIRES_AT_EPOCH_MS
             }
         )
@@ -1659,7 +1661,7 @@ test('upsertMember and connectPresenceSession ignore unchanged semantic state', 
                 connectionGenerationId: 'test-ws-generation',
                 principalId: 'member-1',
                 actorPrincipalId: 'member-1',
-                lastHeartbeatAtEpochMs: 2_000,
+                lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 2_000,
                 expiresAtEpochMs: REFRESHED_EXPIRES_AT_EPOCH_MS
             }
         )
@@ -1677,7 +1679,7 @@ function createTestGroupStateService():
     const runtime = createTestGroupStateRuntime({
         runtimeRepository: new FakeRuntimeStateRepository(),
         groupStateEventStoreFor: () => eventStore,
-        now: () => 1_000,
+        now: () => BASE_EPOCH_MS + 1_000,
         serviceId: 'test-service'
     });
     return Object.assign({}, runtime.service, {
