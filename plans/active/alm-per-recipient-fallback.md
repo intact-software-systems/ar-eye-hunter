@@ -461,3 +461,24 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
 - Added before the first run: a claim from these cells names the condition, a relay with 4 or 5 neighbours in a room of seven on one machine. Only for a form that passes, a second question follows: five pages, the relay four times slower,
   five seeds.
 - No outcome is looked at before a cell is complete. The most copies held at once is recorded for each run.
+
+**Outcome of these two cells (40 runs, none void or repeated; own scripts, not reviewed yet): the ceiling alone does not pass.**
+
+| Cell                        | Form    | Bad for more than 15 s | Well again after                                           | Runs in which a page left | Lost commands, notifications |
+| --------------------------- | ------- | ---------------------- | ---------------------------------------------------------- | ------------------------- | ---------------------------- |
+| 5 s, with fallback          | `main`  | 10 of 10               | 35 to 85 s                                                 | 8                         | 71, 71                       |
+| 5 s, with fallback          | Ceiling | 0 of 10                | 5 s for the returning player, at most 15 s for the others  | 0                         | 0, 0                         |
+| 60 s, everything over `rtc` | `main`  | 10 of 10               | 60 to 85 s in four; not within the 120 s watched in six    | 8                         | 6,004, 6,115                 |
+| 60 s, everything over `rtc` | Ceiling | 9 of 10                | 10, 20, 45, 95 and 110 s in five; not within 120 s in five | 6                         | 5,762, 5,946                 |
+
+- Losses in the second cell include what was sent during the silence. Before the silence every run of it had 100 % in time.
+- In the first cell the ceiling's pages held 81 to 282 copies at most, in the second 731 to 1,525 in the nine runs that failed and 362 in the one that did not. 91 to 97 % of them were confirmations in the eight worst. The ceiling lets each
+  held copy try once a second, so that many copies still make 1,008 to 1,266 tries a second (`main`: 1,073 to 1,439).
+- During 60 s of silence the layout changes. In 15 of the 20 runs of the second cell the page that jammed had one neighbour before the silence, so it was not the relay of that time.
+- In the first 5 s after the return the jammed page of the second cell waited for a core more than 25 % of the time in 6 runs of `main` and 9 of the ceiling, later rarely; in one run of `main` (seed 10) it waited 24 to 39 % throughout.
+
+**Two more forms, under the same rule. Written down before their first run:**
+
+- Forms: "shorter life" (commit 43cde84e2 of `claude/alm-shed-trial`: a confirmation over RTC ends when its sender no longer waits for it), and that together with the ceiling. `main` 1ee562edc runs beside them on the same seeds, 1 to 10.
+- Same two cells, machine, rule and recordings. The three take turns, and the first of each seed changes. The 60 s cell runs first, because it is the one the ceiling failed. Both cells are run to their end whatever the first shows.
+- The session that made the forms wrote down its expectation before any run: the shorter life alone fails in most runs, both together pass in every run (770ded4dd).
