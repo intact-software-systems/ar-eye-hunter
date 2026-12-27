@@ -343,7 +343,10 @@ All 55 runs were made, none failed or was void. The figures of the marks are fro
 | 3. "Before" keeps its traffic: ACK, data, bytes at A7, A50, S50 |      within 10 % |          -5.1 to +2.4 %; none missed | holds      |
 
 **607 against 602 is a miss of 1 %, and it is a miss.** The direction was foretold: the bench gives the server's own code no time, so with five statements side by side it passes signals on about twice as fast as the 241 to 301 measured with PostgreSQL. A bench that is too fast there would show "main" in too good a light at 50 pages.
-At 100 pages it is near the 252 to 272 measured.
+At 100 pages the mean lies near the 252 to 272 measured.
+
+**The rate is a mean over two different parts of a run**, as the second reader found. While the room forms, a signal that had to wait takes 1.8 ms at 50 pages and 4.8 ms at 100. After the start of the messages it takes 1.3 and 1.2 ms, so about 800 a second at both sizes.
+So the agreement at 100 pages comes from the forming, and during the messages the bench is about three times as fast as D1256 at either size. The marks were set on the mean over the whole run and are judged on it. A next mark should name the part. The log gives whole milliseconds only.
 
 **What those runs show all the same. They are not counted, and no verdict rests on them.** Six runs on "main", 50 and 100 pages, every page sending:
 
@@ -352,7 +355,7 @@ At 100 pages it is near the 252 to 272 measured.
 | 5060 to 5062, 50  |               4, 12, 53 |                         0, 0, 0 |                          46, 74, 57 |          5, 12, 0 |                    590 to 640 | 1,223–1,278 |         42 to 52 |
 | 9180 to 9182, 100 |      3,421, 1,625, void |                         0, 0, 0 |                        97, 97, void |           2, 4, 5 |                1,666 to 1,745 | 3,690–3,816 |         71 to 74 |
 
-- The queue of the bench made those misses: only the queue differs between the columns. Whether "main" loses messages at the speed of a real server is not shown by this, since the bench was twice as fast as one at 50 pages.
+- The queue of the bench made those misses: only the queue differs between the columns. Whether "main" loses messages at the speed of a real server is not shown by this, since the bench was about three times as fast as one while the messages were sent.
 - At 100 pages the ACK frames lie a quarter above the 1,333 to 1,389 of the section "The figures". With 30 pages from the old queue and these 50 and 100, growth fits to the power of 1.52, against 1.35 for the same three sizes above. The line for a problem is 1.5, but it is drawn through four sizes and this mixes two settings.
   **So it is no verdict, and the first thing to look at when these sizes are measured again.** "Before" was not run at 100 pages on the corrected bench, so nothing says whether `main` or the bench's correction does it.
 
@@ -411,6 +414,13 @@ with the same layout and the same evidence, but the hash of the command differs.
 | main, S100, 9200, void |        2 | 39.1, 49.0                                                  | 13/12, 14/21                                        |
 | main, S100, 9201       |        7 | 34.8, 44.2, 90.3, 152.0 twice, 177.0, 182.0                 | 13/8, 14/13, 25/31, 33/57 twice, 34/62, 35/63       |
 | main, S100, 9202       |        2 | 65.1, 208.7                                                 | 18/17, 47/61                                        |
+
+**A second error, on both versions.** The server also refused a page's report of its round trip now and then: "RTC RTT endpoint peer expiry is invalid". It came in 7 of the 55 runs of the marks, 6 of them on "before", and in 9 of the 27 counted ones, all on "main". No loss was tied to it. Not traced.
+
+## Checked by another reader, second part
+
+A reader who had not seen this page computed the figures again from the raw runs with code of its own: 83 runs. **Every main figure agrees**, the missed mark too: 606.6 a second. It found the two parts of the rate, and the second error above. It also notes that with the old queue the rooms at 50 pages took about 45 s
+to form and with five statements side by side about 15 s. So the two sides of mark 3 share the seed and not the exact course of the run.
 
 ## Not run in this part
 
