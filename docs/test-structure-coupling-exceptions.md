@@ -86,6 +86,14 @@ moved or changed test.
   "version": 1,
   "contracts": [
     {
+      "id": "hosted-api-compresses-only-heartbeats",
+      "domain": "Hosted API answers",
+      "owner": "Rallar platform maintainers",
+      "summary": "Of all operations in the published API document, the hosted Caddy compresses exactly the two heartbeats.",
+      "semanticCoverage": "packages/tests/hetzner/hosted-api-compression.test.ts#answers the two heartbeats in %s and every other operation of the API plain",
+      "coverageRelation": "Every operation of the document is sent through a real Caddy that runs the written Caddyfile, and the encoding of each answer is observed."
+    },
+    {
       "id": "explorer-held-material-release",
       "domain": "Character material lifecycle",
       "owner": "Rallar game asset maintainers",
@@ -6944,6 +6952,17 @@ moved or changed test.
     }
   ],
   "entries": [
+    {
+      "id": "test-structure-coupling-759b8e78b9964a59",
+      "path": "packages/tests/hetzner/hosted-api-compression.test.ts",
+      "kind": "production-source-read",
+      "contract": "hosted-api-compresses-only-heartbeats",
+      "disposition": "durable-boundary",
+      "boundary": "security",
+      "owner": "Rallar platform maintainers",
+      "rationale": "Reads the published API document for the list of operations to send, so that a new operation is covered without a change to the test.",
+      "semanticCoverage": "packages/tests/hetzner/hosted-api-compression.test.ts#answers the two heartbeats in %s and every other operation of the API plain"
+    },
     {
       "id": "test-structure-coupling-b46af45432ac0036",
       "path": "packages/tests/game-assets/adaptive-models.test.ts",

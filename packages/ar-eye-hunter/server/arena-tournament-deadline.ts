@@ -1,4 +1,5 @@
 import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
+import { toAppInboxActorRequestId } from '@shared-server/rallar-system/app-inbox/to-app-inbox-actor-request-id.ts';
 import type { AppOutboxInsert } from '@shared-server/rallar-system/app-outbox/app-outbox-insert.ts';
 import { computeAppOutboxSignal } from '@shared-server/rallar-system/app-outbox/compute-app-outbox-signal.ts';
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
@@ -26,7 +27,10 @@ export function computeArenaTournamentDeadline(
     const requestId = computeSha256CanonicalJson({
         roomRef: read.command.roomRef,
         gameId: state.gameId,
-        predecessorRequestId: read.command.requestId,
+        predecessorRequestId: toAppInboxActorRequestId(
+            read.command.requestId,
+            read.command.actor?.principalId ?? null
+        ),
         simulatedAtEpochMs: state.simulatedAtEpochMs
     });
     const command: ArenaTournamentMutation.Command = {

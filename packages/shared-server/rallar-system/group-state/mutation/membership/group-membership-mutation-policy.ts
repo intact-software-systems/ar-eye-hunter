@@ -126,7 +126,7 @@ export function assertUpsertAuthority({
         return;
     }
     assertPrincipalAuthority(command, command.targetPrincipalId);
-    assertAllowed(canChangeOwnGroupMembership(read.targetMember ?? undefined));
+    assertAllowed(canChangeOwnGroupMembership(read.targetMember ?? undefined, command.input.status));
     if (command.input.status !== 'active' && command.input.status !== 'left') {
         throw new GroupMutationRejectedError('Self upsert may only join or leave the group.');
     }

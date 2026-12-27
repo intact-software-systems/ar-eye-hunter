@@ -1148,7 +1148,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 WS server capacity refusal: a room member's send whose semanticKey is one character over the id rule is answered with one overloaded NACK naming it, and no recipient reads it."
+      "description": "No-browser API-v1 WS server capacity refusal: a room member's send whose supersedenceKey is one character over the id rule is answered with one overloaded NACK naming it, and no recipient reads it."
     },
     {
       "id": "api-v1-state-read-convergence",
@@ -2645,7 +2645,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 presence lease bounding: group and client sessions reject far-future connect/heartbeat timestamps while normal connects still succeed."
+      "description": "No-browser API-v1 presence lease bounding: group and client sessions reject far-future connect/heartbeat timestamps while normal connects still succeed, and a longer group lease is stored as 24 hours."
     },
     {
       "id": "api-v1-ws-ticket-replay",
@@ -3099,7 +3099,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 code-protected admission: group-code-required and group-code-invalid are returned by no recipe in the corpus. A code group refuses a join carrying no code and a join carrying the wrong one, the current code admits, a rotation invalidates the old code while the new one admits, and an expired code refuses a new entrant while an active member can return after rotation or expiry. Rotation is refused for a non-member and again for an active regular member -- the server returns the same envelope for both, so only the second probe pins the owner/admin rule. Both sides normalise the code identically, so the typed form and the returned form are interchangeable."
+      "description": "No-browser API-v1 code-protected admission: group-code-required and group-code-invalid are returned by no recipe in the corpus. A code group refuses a join carrying no code and a join carrying the wrong one, the current code admits, a rotation invalidates the old code while the new one admits, a custom code with fewer than twelve characters is refused, and an expired code refuses a new entrant while an active member can return after rotation or expiry. Rotation is refused for a non-member and again for an active regular member -- the server returns the same envelope for both, so only the second probe pins the owner/admin rule. Both sides normalise the code identically, so the typed form and the returned form are interchangeable."
     },
     {
       "id": "api-v1-group-invite-admission",

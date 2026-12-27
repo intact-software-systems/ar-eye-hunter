@@ -261,7 +261,7 @@ pause_for "${hold_seconds}"
 say "Starting ${unit}."
 started_at="$(systemctl start -- "${unit}" >/dev/null && epoch_ms_now)"
 
-if wait_for_url_attempts "${health_attempts}" "API-v1 config ${unit_port}" "http://${RALLAR_API_REPLICA_HOSTNAME}:${unit_port}/api/config" \
+if wait_for_url_attempts "${health_attempts}" "API-v1 config ${unit_port}" "http://${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${unit_port}/api/config" \
 	--max-time "${HEALTH_REQUEST_MAX_SECONDS}"; then
 	healthy_at="$(epoch_ms_now)"
 	outcome="recovered"

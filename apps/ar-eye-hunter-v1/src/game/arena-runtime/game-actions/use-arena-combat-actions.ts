@@ -11,6 +11,7 @@ import {
     type ShotAccepted,
     type ShotIntent
 } from '@ar-eye-hunter/arena-contracts.ts';
+import { HIT_MAX_AGE_MS } from '@ar-eye-hunter/simulation.ts';
 import { GAME_COMBAT_LANE_ID } from '../../arena-contracts.ts';
 import { colorForId } from '../../color.ts';
 import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
@@ -72,7 +73,7 @@ function sendArenaShot(input: ArenaCombatActionsInput, local: ArenaLocalShot): v
                 protocol: GAME_PROTOCOL,
                 kind: 'director-shot-accepted',
                 accepted
-            }), generation);
+            }, { ttlMs: HIT_MAX_AGE_MS }), generation);
         return;
     }
     const director = input.directorStatusRef.current;
@@ -118,5 +119,5 @@ function sendArenaPlayerHit(input: ArenaCombatActionsInput, intent: PlayerHitInt
             protocol: GAME_PROTOCOL,
             kind: 'player-hit-intent',
             intent: fullIntent
-        }), input.networkGenerationRef.current);
+        }, { ttlMs: HIT_MAX_AGE_MS }), input.networkGenerationRef.current);
 }

@@ -22,6 +22,7 @@ source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
 source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-bun-runtime.sh"
+source "${SCRIPT_DIR}/rallar-build-folders.sh"
 source "${SCRIPT_DIR}/rallar-configuration-check.sh"
 apply_rallar_controller_role
 
@@ -127,11 +128,7 @@ cleanup_rollout_npm_transients() {
 cleanup_rollout_disk_pressure() {
 	print_rollout_disk_summary "before rollout cleanup"
 	echo "==> Cleaning rollout transient disk pressure"
-	remove_rollout_path "${RALLAR_CHECKOUT_DIR}/node_modules"
-	remove_rollout_path "${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box/dist"
-	remove_rollout_path "${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box-headless/dist"
-	remove_rollout_path "${RALLAR_CHECKOUT_DIR}/playwright-report"
-	remove_rollout_path "${RALLAR_CHECKOUT_DIR}/test-results"
+	remove_unused_rallar_builds "${RALLAR_CHECKOUT_DIR}"
 	remove_directory_contents "${RALLAR_DISTRIBUTED_ARTIFACT_DIR}"
 	cleanup_rollout_npm_transients
 	remove_matching_rollout_paths "${RALLAR_ROLLOUT_CONTROL_STATE_DIR}" "control-snapshot.json.tmp-*"
@@ -223,24 +220,6 @@ write_api_prod_profile_environment() {
 	update_env_value "${RALLAR_API_ENV_FILE}" "DATABASE_URL" "${database_url}"
 	update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS" "${operator_client_ids}"
 	update_env_value "${RALLAR_API_ENV_FILE}" "RALLAR_GRANTED_WS_TOPICS_JSON" "${RALLAR_API_GRANTED_WS_TOPICS_JSON}"
-}
-
-# The role's Bun server units, written by every rollout so a unit never starts a checkout it was not written for.
-write_rollout_role_units() {
-	case "${RALLAR_CONTROLLER_ROLE}" in
-	api)
-		write_rallar_api_replica_units
-		;;
-	control)
-		write_rallar_control_server_unit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_ROLLOUT_CONTROL_STATE_DIR}"
-		;;
-	games)
-		write_rallar_game_server_unit "${RALLAR_RELIC_SERVICE}" "${RALLAR_RELIC_APP_DIR}" "${RALLAR_RELIC_ENV_FILE}" \
-			"${RALLAR_RELIC_STORE_FAILURE_FILE}" "${RALLAR_CHECKOUT_DIR}" "${RALLAR_RELIC_PORT}"
-		write_rallar_game_server_unit "${RALLAR_AR_EYE_SERVICE}" "${RALLAR_AR_EYE_APP_DIR}" "${RALLAR_AR_EYE_ENV_FILE}" \
-			"${RALLAR_AR_EYE_STORE_FAILURE_FILE}" "${RALLAR_CHECKOUT_DIR}" "${RALLAR_AR_EYE_PORT}"
-		;;
-	esac
 }
 
 # An older build refuses to start on runs that only a newer one can read, so the way back needs the file from before.
@@ -342,10 +321,8 @@ resolve_operator_token_ttl_ms() {
 
 run_rollout_self_test() {
 	case "${RALLAR_ROLLOUT_SCRIPT_SELF_TEST:-}" in
-	checkout-ref)
-		update_rallar_bun_checkout "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}"
-		printf 'checkoutHead=%s\n' "$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse HEAD)"
-		printf 'checkoutBranch=%s\n' "$(git -C "${RALLAR_CHECKOUT_DIR}" symbolic-ref --short -q HEAD || echo HEAD)"
+	resolve-ref)
+		resolve_rallar_bun_runnable_commit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}"
 		;;
 	cleanup-disk-pressure)
 		cleanup_rollout_disk_pressure
@@ -372,7 +349,7 @@ run_rollout_self_test() {
 		echo "wroteApiOptionalEnvironment=true"
 		;;
 	write-role-units)
-		write_rollout_role_units
+		write_rallar_role_units
 		echo "wroteRoleUnits=true"
 		;;
 	preflight-api-overrides)
@@ -522,15 +499,13 @@ update_api_environment() {
 # Asks the new build about the complete configuration it will start with, prepared in the staging directory, so a
 # refusal leaves the live files and the running services as they are.
 check_new_build_configuration() {
-	mkdir "${staging_dir}/units"
 	if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
 		install -m 0600 "${RALLAR_API_ENV_FILE}" "${staging_dir}/api-v1.env"
 		local RALLAR_API_ENV_FILE="${staging_dir}/api-v1.env"
 		update_api_environment
 	fi
-	local RALLAR_SYSTEMD_UNIT_DIR="${staging_dir}/units" RALLAR_REPLICA_LINK_DIR="${staging_dir}/link"
-	write_rollout_role_units
-	check_rallar_role_configuration "${staging_dir}/units"
+	local RALLAR_REPLICA_LINK_DIR="${staging_dir}/link"
+	check_rallar_new_build
 }
 
 require_command git
@@ -559,16 +534,17 @@ games)
 	;;
 esac
 
-if [[ -n "$(git -C "${RALLAR_CHECKOUT_DIR}" status --porcelain)" ]]; then
-	echo "Checkout has local changes; refusing controlled rollout:" >&2
-	git -C "${RALLAR_CHECKOUT_DIR}" status --short >&2
+running_build_dir="$(read_rallar_running_build_dir)"
+if [[ -n "$(git -C "${running_build_dir}" status --porcelain)" ]]; then
+	echo "The running build has local changes; refusing controlled rollout:" >&2
+	git -C "${running_build_dir}" status --short >&2
 	exit 1
 fi
 
-previous_revision="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse --short HEAD)"
+previous_revision="$(git -C "${running_build_dir}" rev-parse --short HEAD)"
 
 echo "==> Controlled rollout from ${previous_revision} to ${RALLAR_REPO_REF}"
-echo "Checkout: ${RALLAR_CHECKOUT_DIR}"
+echo "Running build: ${running_build_dir}"
 echo "Services:"
 printf "  %s\n" "${services[@]}"
 echo
@@ -583,31 +559,31 @@ esac
 
 trap restart_stopped_services_on_error ERR
 
-echo "==> Updating git checkout"
 rallar_playwright_operation_stage "rollout-checkout"
-update_rallar_bun_checkout "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}"
-chown -R rallar:rallar "${RALLAR_CHECKOUT_DIR}"
-
-current_revision="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse --short HEAD)"
-echo "Updated ${previous_revision} -> ${current_revision}"
+new_commit="$(resolve_rallar_bun_runnable_commit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}")"
+current_revision="$(git -C "${RALLAR_CHECKOUT_DIR}" rev-parse --short "${new_commit}")"
 
 cleanup_rollout_disk_pressure
 
+echo "==> Adding the new build's folder"
+create_rallar_build_dir "${RALLAR_CHECKOUT_DIR}" "${new_commit}"
+echo "New build: ${RALLAR_BUILD_DIR}"
+
 echo "==> Installing npm dependencies"
 rallar_playwright_operation_stage "rollout-npm-dependencies"
-runuser -u rallar -- npm --prefix "${RALLAR_CHECKOUT_DIR}" ci
+runuser -u rallar -- npm --prefix "${RALLAR_BUILD_DIR}" ci
 cleanup_rollout_npm_transients
 print_rollout_disk_summary "after npm dependency cleanup"
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" || "${RALLAR_CONTROLLER_ROLE}" == "control" ]] &&
 	{ [[ "${RALLAR_INSTALL_PLAYWRIGHT}" == "1" || "${RALLAR_INSTALL_PLAYWRIGHT}" == "true" ]]; }; then
-	install_rallar_playwright_browser "${RALLAR_CHECKOUT_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"
+	install_rallar_playwright_browser "${RALLAR_BUILD_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"
 fi
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 	echo "==> Building rallar-black-box SPA"
 	rallar_playwright_operation_stage "rollout-spa-build"
-	build_rallar_black_box_spa "${RALLAR_CHECKOUT_DIR}"
+	build_rallar_black_box_spa "${RALLAR_BUILD_DIR}"
 fi
 
 if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
@@ -638,10 +614,6 @@ else
 	install_rallar_replica_link_certificates "${staging_dir}"
 fi
 
-echo "==> Writing systemd units"
-write_rollout_role_units
-systemctl daemon-reload
-
 echo "==> Stopping services for publish/start"
 stopped_services=1
 for service in "${services[@]}"; do
@@ -652,47 +624,50 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 	echo "==> Publishing SPA static files"
 	rm -rf /var/www/rallar-black-box/*
 	rsync -a --delete \
-		"${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box/dist/" \
+		"${RALLAR_BUILD_DIR}/apps/rallar-black-box/dist/" \
 		/var/www/rallar-black-box/
 	install -d -m 0755 -o caddy -g caddy /var/www/rallar-black-box/headless
 	rsync -a --delete \
-		"${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box-headless/dist/" \
+		"${RALLAR_BUILD_DIR}/apps/rallar-black-box-headless/dist/" \
 		/var/www/rallar-black-box/headless/
 	chown -R caddy:caddy /var/www/rallar-black-box
-	remove_rollout_path "${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box/dist"
-	remove_rollout_path "${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box-headless/dist"
-	print_rollout_disk_summary "after publishing SPA cleanup"
 
 	echo "==> Writing SPA public env audit"
 	write_rallar_black_box_spa_env_file
-
-	echo "==> Installing the checked API environment"
-	install -m 0600 -o root -g root "${staging_dir}/api-v1.env" "${RALLAR_API_ENV_FILE}"
 fi
 
-if [[ "${RALLAR_CONTROLLER_ROLE}" == "control" ]]; then
+# The units change after the stop: until then a server that ends is started again as the build it was. Each game's unit
+# changes right before that game's migration, so the second game can still start as the old build when the first fails.
+echo "==> Installing the systemd units of the new build"
+case "${RALLAR_CONTROLLER_ROLE}" in
+api)
+	rallar_playwright_operation_stage "rollout-postgres-store"
+	install -m 0600 -o root -g root "${staging_dir}/api-v1.env" "${RALLAR_API_ENV_FILE}.new"
+	install_rallar_role_units "${RALLAR_ROLE_APP_SERVICES[@]}"
+	mv -f -- "${RALLAR_API_ENV_FILE}.new" "${RALLAR_API_ENV_FILE}"
+	migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_API_ENV_FILE}")"
+	;;
+control)
+	install_rallar_role_units "${RALLAR_ROLE_APP_SERVICES[@]}"
 	echo "==> Updating control-server browser origins"
 	update_control_allowed_origins
-fi
-
-if [[ "${RALLAR_ROLE_HAS_POSTGRES}" == "1" ]]; then
+	;;
+games)
 	rallar_playwright_operation_stage "rollout-postgres-store"
-fi
-if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
-	migrate_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "$(read_rallar_api_database_url "${RALLAR_API_ENV_FILE}")"
-elif [[ "${RALLAR_CONTROLLER_ROLE}" == "games" ]]; then
+	install_rallar_role_units "${RALLAR_RELIC_SERVICE}"
 	select_rallar_postgres_store "${RALLAR_RELIC_DATABASE_ROLE}" "${RALLAR_RELIC_DATABASE_NAME}" "${RALLAR_RELIC_STORE_FAILURE_FILE}"
-	migrate_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "$(read_rallar_api_database_url "${RALLAR_RELIC_ENV_FILE}")"
+	migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_RELIC_ENV_FILE}")"
+	install_rallar_role_units "${RALLAR_AR_EYE_SERVICE}"
 	select_rallar_postgres_store "${RALLAR_AR_EYE_DATABASE_ROLE}" "${RALLAR_AR_EYE_DATABASE_NAME}" "${RALLAR_AR_EYE_STORE_FAILURE_FILE}"
-	migrate_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "$(read_rallar_api_database_url "${RALLAR_AR_EYE_ENV_FILE}")"
-fi
+	migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_AR_EYE_ENV_FILE}")"
+	;;
+esac
 
 echo "==> Writing Caddyfile"
 write_rallar_role_caddyfile
 
 echo "==> Starting services"
 rallar_playwright_operation_stage "rollout-service-start"
-systemctl daemon-reload
 for service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 	systemctl enable --now "${service}"
 done
@@ -733,7 +708,7 @@ esac
 if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 	deployment_browser_status="not-verified"
 	if verify_rallar_playwright_browser \
-		"${RALLAR_CHECKOUT_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"; then
+		"${RALLAR_BUILD_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"; then
 		deployment_browser_status="passed"
 	elif [[ "${RALLAR_INSTALL_PLAYWRIGHT}" == "1" || "${RALLAR_INSTALL_PLAYWRIGHT}" == "true" ]]; then
 		echo "Playwright browser verification failed after an explicit install." >&2
@@ -747,7 +722,7 @@ if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" ]]; then
 		RALLAR_DEPLOYMENT_API_HEALTH_STATUS=passed \
 		RALLAR_DEPLOYMENT_CONTROL_HEALTH_STATUS=passed \
 		RALLAR_DEPLOYMENT_PUBLIC_HEALTH_STATUS=passed \
-		write_rallar_deployment_readiness "${RALLAR_CHECKOUT_DIR}"
+		write_rallar_deployment_readiness "${RALLAR_BUILD_DIR}"
 fi
 
 echo
