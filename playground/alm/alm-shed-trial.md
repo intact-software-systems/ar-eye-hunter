@@ -12,7 +12,7 @@ needs a smaller promise.
 ## The answer
 
 **Nothing adaptive was shown to help.** Every part that won is a fixed figure: 10 s, 500 and 1,500 ms, 8 KiB. The one way that read slice 1's link estimate (E) stopped nearly all `live` and `notification`s between the healthy players over `rtc`
-and was dropped after its screening. Over `ws` its one run was good (weak `command`s 64 %, 39 % today) and was not followed up. The best proven gain is not from sending less either: a small repair of the lane brings the `live` between healthy players beside a weak one, in a room of 8 over `rtc`, from 27 to 99 % in time (+72 points, clear beyond 23).
+and was dropped after its screening. Over `ws` its one run was good (weak `command`s 64 %, 39 % today) and was not followed up. The best proven gain is not from sending less either: a small repair of the lane brings the `live` between healthy players beside a weak one, in a room of 8 over `rtc`, from 27 to 99 % in time (+72 points, clear beyond 23), and 34 to 99 % in 57 later sessions of each). Over `rtc` alone it does not harm the weak player, shown with 65 sessions of each.
 
 Measured on one machine, 120 s of bad time, narrow paths without loss, one weak player, text that hardly compresses. Rooms of 3 (judged) and of 8 in which 3 send (three to eight sessions a case).
 
@@ -53,7 +53,7 @@ Nothing here is decided by this report. Gains and prices as above.
 2. **R.** A later resend as the default? An application can ask for 10 s today, for each send. Not shown for networks that lose packets.
 3. **O.** May the browser refuse `notification`s to save `command`s? Over `ws` it nearly silences the weak player's own; the coordinating session holds that this rules O out, whatever the average. With fallback its own do not fall, and O gives nearly all of the gain. So the question stands for each carrier.
 4. **S.** May the server refuse a `live` copy to a full connection? The plan has no ruling for the server (section 5.5). Over `ws` R with S is the plainest way that passed, without O and its price.
-5. **The lane repair**, for healthy players over `rtc`.
+5. **The lane repair**, for healthy players over `rtc`. No harm to the weak player over `rtc` alone. With fallback it is being tested, and it is not proposed before that is known.
 6. **The two repairs of the measuring**, which each change one existing test.
 7. **May a player with a full link be a relay?** The mesh was one answer and did not pass.
 8. **The 50 s rule** (D1199): may it go on ending a slow connection that still carries `command`s? See "What ends the connection".
@@ -449,6 +449,34 @@ State of 2026-12-27, after an independent recount from the raw files. It reprodu
 `notification` in time within 30 s, `live` within 1 s. Ranges are the lowest and the highest run. "Weak" is to and from the weak player,
 "healthy" between two others.
 
+### The lane repair does not harm the weak player, judged
+
+Over `rtc`, room of 8, 65 sessions of today and 65 of P+R on 2026-12-27, the first recorded at 02:56 and the last at 09:05 UTC. None was void (processor at most 89.97 %, the limit is 90) and none crashed apart from the one the restart cut off, so nothing was repeated. The outcomes were read once, after the last one.
+
+| In time, mean                                | Today  | P+R    | Difference, points | Whole interval |
+| -------------------------------------------- | ------ | ------ | ------------------ | -------------- |
+| `command`s, to and from the weak player      | 73.3 % | 78.5 % | +5.2 ± 4.9         | +0.3 to +10.0  |
+| `notification`s, to and from the weak player | 73.5 % | 78.1 % | +4.6 ± 4.9         | -0.3 to +9.4   |
+| `command`s it sends                          | 83.4 % | 89.6 % | +6.2 ± 7.0         | -0.8 to +13.2  |
+| `command`s sent to it                        | 38.0 % | 39.5 % | +1.5 ± 4.2         | -2.7 to +5.7   |
+| `notification`s it sends                     | 83.8 % | 89.1 % | +5.3 ± 7.0         | -1.7 to +12.2  |
+| `notification`s sent to it                   | 37.5 % | 39.6 % | +2.1 ± 4.2         | -2.1 to +6.3   |
+| Healthy `live`                               | 53.2 % | 86.9 % | +33.6 ± 8.5        | +25.2 to +42.1 |
+| Healthy `command`s                           | 86.2 % | 90.4 % | +4.2 ± 6.9         | -2.7 to +11.1  |
+
+- **By the rule: no harm shown.** For `command`s and for `notification`s the whole interval lies above -5 points. The doubt left by the earlier -3.7 ± 14.7 is settled for `rtc` alone.
+- **It is not called a gain for the weak player.** No rule for a gain was written, and part of the difference is chance: it was a relay in 25 sessions of today and in 20 of P+R, before the repair could have changed anything.
+- **By its place,** today against P+R:
+
+| Weak player | Sessions | Its `command`s             | Its `notification`s        | Healthy `live`               | Healthy `command`s          |
+| ----------- | -------- | -------------------------- | -------------------------- | ---------------------------- | --------------------------- |
+| Leaf        | 40, 45   | 83.7 to 84.4 %, +0.7 ± 1.4 | 83.8 to 84.7 %, +0.9 ± 1.4 | 59.2 to 98.6 %, +39.3 ± 7.5  | 99.2 to 99.3 %, +0.1 ± 2.0  |
+| Relay       | 25, 20   | 56.6 to 65.1 %, +8.5 ± 7.7 | 57.2 to 63.3 %, +6.1 ± 7.4 | 43.6 to 60.6 %, +17.0 ± 15.9 | 65.6 to 70.6 %, +5.0 ± 12.8 |
+| Same mix    | 65, 65   | +3.4 ± 2.8                 | +2.7 ± 2.7                 | +31.6 ± 7.4                  | +1.8 ± 4.6                  |
+
+- **The gain for the healthy players is seen again in these new sessions.** Their `live` on paths **beside** the weak player came in time to 34 % today and 99 % with P+R, +65 points, clear beyond 7, in 57 sessions of each with at least 10 % of the pairs there. Earlier it was 27 and 99 % in 7 and 5 sessions. No rule was written for looking at this here. **Through** the weak player it stays at 1 and 2 %.
+- **What the repair does not cure:** a weak player that is a relay. Then only 61 % of the healthy `live` and 71 % of the healthy `command`s come in time with it, on average. The place was a relay in 45 of 130 sessions.
+
 ### A room of 3, judged
 
 "Mostly `live`", one player with 160 kbit/s each way, five blocks, 55 valid runs, processor at most 62 %.
@@ -634,7 +662,7 @@ relay also serves the weak player. In brackets: that share of all healthy pairs.
   **through** it 0 % of the `live` and 23 % of the `command`s came in time. A's sessions 5 and 7: 0 and 1 % of that `live`, 19 and 46 % of those `command`s. No lane repair changes that case.
 - Without session 3 P+R's weak `command`s are at 85.2 %. The limit of this comparison: how often the weak player becomes a relay is chance here, and the few sessions do not even it out.
 - Sessions with less than 10 % beside weak are shown and left out of that mean, as the rule says; three more were run for A and one for W+E.
-- **"No harm to the weak player" is not proven, only not contradicted.** The -3.7 points have an uncertainty of ±14.7. If there is no real difference, about 32 sessions of each kind would narrow that to 5 points, some 4 hours; if the
+- **"No harm to the weak player" was not proven by these runs, only not contradicted. Since settled for `rtc` alone with 65 sessions of each, see "The lane repair does not harm the weak player, judged".** The -3.7 points have an uncertainty of ±14.7. If there is no real difference, about 32 sessions of each kind would narrow that to 5 points, some 4 hours; if the
   real one is -3.7, about 470 of each, which is out of reach. Nearly all of the uncertainty comes from the sessions in which the weak player was a relay. Without these it is +0.8 ± 3.4, inside the 5 points; that choice was made after seeing the figures. And 7 of 9 of these `command`s are its own sends. Of those sent **to** it only 21 to 57 % came in time under A, 17 to 52 % under P+R and 13 to 35 % under W+E.
 - The recount judged "beside" from the neighbours and not from fresh copies, which a stuck lane does not make. It gives 71 and 24 % for A's sessions 3 and 7, 75 and 79 % for W+E's sessions 3 and 5, and "clear beyond" 26 and 27. The verdict is the same.
 - W+E's session 6 had pairs through the weak player too: 2 % of their `live` and 21 % of their `command`s in time. Receipts were on in every session, since `command` and `notification` ask for them; a session of its own was not made.

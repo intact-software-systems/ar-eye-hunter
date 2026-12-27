@@ -733,7 +733,7 @@ not show. The weaknesses it looks for:
   - Price of refusing by waiting time: over `ws` 3 to 5 % of the `notification`s that the weak player sends arrive in time, 58 to 68 % today. In some conditions healthy players lose `live`.
   - Over `ws` the connection was lost in every run, 70 s into the bad time; the player is only back sooner. Protecting the traffic that keeps the room online was not tried. "Keeps the room online" is more than these figures carry.
   - Every part that won is a fixed figure. Nothing adaptive was shown to help, as in D262.
-  - In a room of 8 over `rtc` a weak player harms the healthy ones first: its full channel, and its place as a relay. A repair of the lane passed its test. A mesh from 5 players did not.
+  - In a room of 8 over `rtc` a weak player harms the healthy ones first: its full channel, and its place as a relay. A repair of the lane passed its test and, over `rtc` alone, does not harm the weak player. A mesh from 5 players did not.
   - Past 17 sending players at most, such a path is full without any `live` (calculated).
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
