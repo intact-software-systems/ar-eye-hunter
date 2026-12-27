@@ -27,7 +27,7 @@ describe('A sign-in that failed', () => {
         },
         { told: 'Auth session identity collision', error: refuse('login', 409, 'Auth session identity collision') },
         { told: 'Username is required', error: refuse('register', 400, 'Username is required') },
-        { told: UNREACHABLE, error: refuse('login', 503, 'State API is temporarily unavailable') },
+        { told: UNREACHABLE, error: refuse('login', 503, 'The service is temporarily unavailable') },
         { told: UNREACHABLE, error: new ApiHttpError('POST', '/api/auth/login', 403, '<html>proxy</html>') },
         { told: UNREACHABLE, error: new ApiHttpError('POST', '/api/auth/register', 403, '<html>proxy</html>') },
         { told: UNREACHABLE, error: new TypeError('Failed to fetch') },

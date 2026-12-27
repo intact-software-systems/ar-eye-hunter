@@ -147,14 +147,8 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
     friends: new Set(['maxContacts', 'maxInvitations', 'invitationLifetimeMs', 'rateLimit']),
     'friends.rateLimit': new Set(['windowMs', 'requests']),
     clientSessions: new Set(['disconnectedRetentionMs']),
-    stateApi: new Set(['strictReadAuthorization', 'rateLimits', 'circuitBreaker']),
+    stateApi: new Set(['strictReadAuthorization', 'rateLimits']),
     'stateApi.rateLimits': new Set(['windowMs', 'request', 'eventList']),
-    'stateApi.circuitBreaker': new Set([
-        'failureThreshold',
-        'openDurationMs',
-        'resetDurationMs',
-        'samplingDurationMs'
-    ]),
     group: new Set([
         'guestBookingByApplication',
         'sessionOfferWindowsByApplication',

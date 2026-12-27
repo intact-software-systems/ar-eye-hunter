@@ -18162,3 +18162,50 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/bun-server-units-script.test.ts`
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
+
+### D1419
+
+- Date: 2026-12-27
+- Status: In force
+- Question: May the pause be removed on these conditions? The pause is the breaker in front of the routes of the state
+  API.
+- Options: remove it; or keep it
+- Decision: "Remove the pause". The breaker goes, with its setting `stateApi.circuitBreaker`. The rate limits stay.
+- Conditions: this change goes in after [#1435](https://github.com/intact-software-systems/ar-eye-hunter/pull/1435),
+  with or after [#1459](https://github.com/intact-software-systems/ar-eye-hunter/pull/1459), and only when the
+  measurement that is still missing (below) shows no harm.
+- Reason: more than 10 answers of 500 and above within 10 s, with no other answer between them, made every state route
+  answer 503 for 10 s, also once the database was back. Since every route answers an unreachable database with 503, an
+  outage opens it at once.
+- Measured on one API server with PostgreSQL, 25 room lists, two new rooms and two logins a second, 3 runs each, with a
+  server that stays up during the outage. Seconds from the return of a database that refused connections to the first
+  answered room list, with the breaker and without it:
+
+  | Outage | With the breaker | Without it |
+  | ------ | ---------------- | ---------- |
+  | 8 s    | 2.4 to 2.5       | 0.2 to 0.4 |
+  | 12 s   | 0.9 to 8.5       | 0.4 to 0.9 |
+  | 15 s   | 5.4 to 5.5       | 0.1 to 0.7 |
+  | 18 s   | 2.4 to 2.5       | 0.1 to 0.3 |
+  | 21 s   | 9.5              | 0.3 to 0.7 |
+  | 24 s   | 6.5              | 0.4 to 0.9 |
+  | 27 s   | 3.5              | 0.7 to 0.9 |
+  | 30 s   | 0.5              | 0.1 to 0.8 |
+
+- On a server that restarts in an outage, as it does without a longer lease, the removal gains nothing measurable: 4.1 to
+  5.3 s with the breaker and 3.9 to 5.4 s without it, for 8 and 30 s.
+- In these outages requests were answered at once in both forms (95 % within 10 ms), and memory and database connections
+  were the same.
+- Faults in which requests wait: too few failed to open the breaker, and both forms had the same waits, memory and
+  connections. A database that does not answer and a lock on the room states, 30 s each: 875 to 887 requests open at
+  once. A lock on the group events, 30 s: 121 to 126. The room states locked for 150 s (2 runs each): about 1,750 open,
+  and the server stopped in every run.
+- AR Eye Hunter's Move together, database refused for 8 or 20 s: its list stayed failed in 11 of 16 runs with the
+  breaker and in none of 16 without it, on a server that also had another change to its queues.
+- Consequence: when nearly every state request fails at once for another reason than a lost database, such as a missing
+  table that all of them read, each route answers for itself. Before, the pause answered most of them. Still to be
+  measured.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/api-v1/src/services/state-api-rate-limit-middleware.ts`,
+  `apps/api-v1/test/services/state-api-rate-limit-middleware.test.ts`
+- Source: the maintainer's answer of 2026-12-27; the pull request that makes this change

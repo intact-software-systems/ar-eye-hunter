@@ -134,7 +134,6 @@ export interface ApiV1CircuitBreakerConfiguration {
 export interface ApiV1StateApiConfiguration {
     readonly strictReadAuthorization: boolean;
     readonly rateLimits: ApiV1StateApiRateLimits;
-    readonly circuitBreaker: ApiV1CircuitBreakerConfiguration;
 }
 
 export interface ApiV1GroupAdmissionConfiguration {
