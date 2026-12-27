@@ -18110,3 +18110,34 @@ Card G, a dead tab's message, asked on its own after the six:
   `apps/grumpy-town/src/online/connection/track-account-town-recovery.ts`,
   `packages/tests/grumpy-town/account-town-recovery.test.ts`, `packages/tests/grumpy-town/online-session-end.test.ts`.
 - Source: the coordinating session's messages of 2026-12-26 and 2026-12-27 to the working session.
+
+### D1413
+
+- Date: 2026-12-27
+- Status: In force. Decided by the coordinating session under delegation, in line with the maintainer's "A: Nobody stays
+  stuck" (D1375).
+- Question: which failures of a page's connect may pass?
+- Before: two of them named no reason that a game could tell from a refusal: a socket that ended before it opened, and an
+  answer 408, 429 or 5xx to `/api/time`. A game that goes on after a failure that may pass gave up on both.
+- Decision: the shared client keeps the reason. A socket that ends before it opens rejects with `WebSocketOpenError`, and the
+  error about the server time names the server's answer as its cause. `isTemporaryApiFailure` counts both. Texts stay.
+- A browser does not say why a socket was refused, so one refused for good is tried again too. Each attempt asks for a new
+  ticket first, and 401, 403 or 404 there ends the way back at once; anything else ends with its 15 minutes.
+- Two tabs of one session that open in the same moment: the server refuses the socket with the older ticket. That tab now
+  tries again, takes the connection, and the other one says that the game is open in another tab. Before, the refused tab
+  stayed without a connection. It happens once, as `connection-replaced` starts no way back. Reproduced in unit tests.
+- An answer 401, 403 or 404 to `/api/time` is not named as a cause: that request carries no account, so it says nothing about
+  a session or a seat.
+- "Your connection is too slow to play" is still told at once.
+- Who reads these errors: nobody reads the text or type of the socket's, and an open connection's reconnect does not tell it
+  from another. `TransientClockError` keeps its type. The readers of a cause look for 401, 403 and 404, except two. The way back
+  after a lost connection now treats a 429 to `/api/time` as any other: it waits at least a second, or as long as the answer
+  states, and gives up when that reaches its 15 minutes. And a black-box diagnostic now shows the answer as the cause.
+- In Chromium, with a proxy that refused only the socket, or only `/api/time`, for the first 10 s after a reload, one run each
+  in Grumpy Town, Relic Hunters and AR Eye Hunter as of D1412: back in the room by itself in 6 of 6. Grumpy Town without this
+  change: 0 of 2.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared/websocket/web-socket-open-error.ts`, `packages/shared-web/browser/api/read-api-view.ts`,
+  `packages/shared-web/browser/connection/server-clock/read-server-clock-sample.ts`,
+  `packages/tests/shared-web/connection/connect-failure-reason.test.ts`.
+- Source: the coordinating session's messages of 2026-12-27 to the working session.
