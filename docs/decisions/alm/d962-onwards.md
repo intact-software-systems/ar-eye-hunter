@@ -18178,7 +18178,7 @@ Card G, a dead tab's message, asked on its own after the six:
   passed the frame on in those 20 ms at most, and every copy was then lost on its way, the players behind it would count
   as overtaken. One copy that arrived at another page shows it, and then they stay lost.
 - Stricter than D1181 behind such a page: a player stays lost where any other way, however long and over any of the
-  layouts of that moment, could have brought the frame and lost it. What a refusal explains is judged as before.
+  layouts of that moment, could have brought the frame and lost it. What refusals explain by themselves is judged as before.
 - Evidence: 24 stored hosted runs judged again. Run 52144329329 goes from 135 lost to 132 lost and 3 overtaken and still
   fails. Run 52079974317 still fails with 11 lost. No run changes its outcome, and no other figure moves.
 - How often: once in 34 layout changes with frames running, in 20 hosted runs.

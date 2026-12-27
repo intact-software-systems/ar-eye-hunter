@@ -550,19 +550,34 @@ describe('publication workload overtaken deliveries', () => {
             })).toEqual({ a: 'a', b: 'b', c: 'a' });
         });
 
-        it('takes a page that showed the frame for no page that dropped it', () => {
-            // `b` had the frame once it no longer forwarded over the layout with its edge to `c`.
+        it('explains nothing below a page that dropped the frame and one that refused it where another way could have lost it', () => {
+            const joined = { arrivedAfterMs: { d: 20 }, missing: ['a', 'b', 'c', 'e'], admissions: [toRefusal('a', 900), ...TAKEN_IN_AND_DROPPED] };
             const layouts = [
                 { afterSendMs: -60_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'b-c', 'pub-d', 'd-e') },
-                { afterSendMs: -7_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'pub-d', 'd-e') }
+                { afterSendMs: -1_000, edges: toEdges('pub-a', 'a-c', 'pub-b', 'b-c', 'pub-d', 'e-c') }
             ];
-            expect(dropped({
-                layouts,
-                admissions: [toRefusal('a', 900), ...TAKEN_IN_AND_DROPPED],
-                arrivedAfterMs: { b: 652, d: 20, e: 40 },
-                missing: ['a', 'c'],
-                newerArrived: { b: ['next frame'] }
-            })).toEqual({ a: 'a', c: 'a' });
+            expect(dropped({ ...joined, layouts })).toEqual({ a: 'a', b: 'b' });
+        });
+
+        describe('beside another page with another newer frame, which the one below did not get', () => {
+            const toLast = (admission: LoggedAdmission) => ({ ...admission, msgId: 'last frame' });
+            const other = [toWait('d', 590), toLast(toWait('d', 600)), toTakenIn('d', 650), toLast(toTakenIn('d', 653))];
+            const beside = {
+                admissions: [...TAKEN_IN_AND_DROPPED, ...other],
+                newerArrived: { b: ['next frame'], c: ['next frame'], d: ['last frame'] }
+            };
+
+            it('explains the one below where that page dropped the frame and has no edge to it', () => {
+                expect(dropped({ ...beside, arrivedAfterMs: { a: 20 }, missing: ['b', 'c', 'd'] })).toEqual({ b: 'b', c: 'b', d: 'd' });
+            });
+
+            it('explains the one below where that page showed the frame once it no longer forwarded over its edge to it', () => {
+                const layouts = [
+                    { afterSendMs: -60_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'pub-d', 'd-c') },
+                    { afterSendMs: -7_000, edges: toEdges('pub-a', 'a-b', 'b-c', 'pub-d') }
+                ];
+                expect(dropped({ ...beside, layouts, arrivedAfterMs: { a: 20, d: 652 } })).toEqual({ b: 'b', c: 'b' });
+            });
         });
 
         it('explains nothing below a refusal beside a page that dropped the frame and whose newer one did not arrive there', () => {

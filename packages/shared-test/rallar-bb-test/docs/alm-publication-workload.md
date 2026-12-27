@@ -1523,10 +1523,12 @@ the run: nothing was measured.
     over each one it accepted within one publish interval after it; every agent between them missed the frame too;
   - no agent that had the frame, the publisher, a churner and a page that committed it among them, had an edge to it
     in force from the moment it had the frame until one publish interval later;
-  - no agent that could have brought it the frame missed it unexplained. Below a refusal that is each agent with an edge
-    to it that is no farther from the publisher in the same layout. Below a dropped frame it is each one the publisher
-    reaches without passing this subscriber, over the edges of all those layouts together;
-  - where the page above it, or a page with an edge to it, dropped the frame: the newer frame reached this subscriber;
+  - no agent that could have brought it the frame missed it unexplained. Where refusals alone explain it, that is each
+    agent with an edge to it that is no farther from the publisher in the same layout. Where it takes a dropped frame to
+    explain it, that is each one the publisher reaches without passing this subscriber, over the edges of all those
+    layouts together;
+  - where it takes a dropped frame to explain it: the newer frame of every page that dropped it and has an edge to this
+    subscriber, and of the page the verdict names for it, reached this subscriber;
   - nothing shows that the page that dropped the frame may have passed it on first. An admission that names it as the
     sender, or names none, shows that, and so does an edge to a page that logs no admissions;
   - no agent with an edge to it in any layout in force in the frame's window, however far that agent is from the

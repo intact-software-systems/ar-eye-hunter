@@ -60,7 +60,9 @@ export function computePublicationWorkloadOvertakenDeliveries(
     evidence: PublicationWorkloadRoutingEvidence
 ): ReadonlyMap<string, string> {
     const admissions = frame.msgId === undefined ? [] : evidence.admissionsByMsgId.get(frame.msgId) ?? [];
-    const skips = [...resolveRefusals(frame, admissions), ...resolveDrops(frame, admissions, evidence)];
+    const refusals = resolveRefusals(frame, admissions);
+    const drops = resolveDrops(frame, admissions, evidence);
+    const skips = [...refusals, ...drops];
     const own = new Map(
         frame.missingAgentIds.filter((agentId) => skips.some((skip) => skip.agentId === agentId))
             .map((agentId) => [agentId, agentId])
@@ -69,9 +71,22 @@ export function computePublicationWorkloadOvertakenDeliveries(
     if (skips.length === 0 || layouts === undefined || !cameByRtcAlone(frame, admissions, evidence)) {
         return own;
     }
-    const skipped = { frame, evidence, layouts, admissions, skips };
-    const withheld = skips.filter((skip) => !mayHavePassedOn(skip, skipped));
-    return new Map([...own, ...computeBelowSkips({ ...skipped, skips: withheld })]);
+    const refused = {
+        frame,
+        evidence,
+        layouts,
+        admissions,
+        skips: refusals,
+        resolveSuppliers: resolveSuppliersInLayout
+    };
+    const withheld = drops.filter((drop) => !mayHavePassedOn(drop, refused));
+    const dropped = { ...refused, skips: [...refusals, ...withheld], resolveSuppliers: resolveSuppliersAnyWay };
+    // What the refusals alone explain needs no dropped frame, and none of the stricter proof of one.
+    return new Map([
+        ...own,
+        ...(withheld.length === 0 ? [] : computeBelowSkips(dropped)),
+        ...computeBelowSkips(refused)
+    ]);
 }
 
 /** A page that skipped the frame for a newer one of its publisher, and so did not pass it on. */
@@ -158,16 +173,11 @@ function cameByRtcAlone(
  * Whether the page that dropped the frame may have passed it on first, so that whoever missed it below lost it on the way:
  * another page's row names it as the sender or names none, or it has an edge to a page that would not have logged a copy.
  */
-function mayHavePassedOn(
-    { agentId, overtakingMsgIds }: FrameSkip,
-    input: SkippedFrame
-): boolean {
-    return overtakingMsgIds !== undefined && (
-        hasSilentNeighbor(agentId, input) ||
+function mayHavePassedOn({ agentId }: FrameSkip, input: SkippedFrame): boolean {
+    return hasSilentNeighbor(agentId, input) ||
         input.admissions.some((admission) =>
             admission.agentId !== agentId && (admission.fromAgentId ?? agentId) === agentId
-        )
-    );
+        );
 }
 
 interface SkippedFrame {
@@ -178,6 +188,12 @@ interface SkippedFrame {
     /** Every page's admissions of the frame, those of the skipping pages among them. */
     readonly admissions: readonly PublicationWorkloadAdmission[];
     readonly skips: readonly FrameSkip[];
+    /** The agents that could have brought an agent the frame, over any of these layouts. */
+    readonly resolveSuppliers: (
+        layouts: readonly PublicationWorkloadLayoutEdges[],
+        publisherAgentId: string,
+        agentId: string
+    ) => readonly string[];
 }
 
 /**
@@ -187,13 +203,10 @@ interface SkippedFrame {
 function computeBelowSkips(input: SkippedFrame): ReadonlyMap<string, string> {
     const { frame, layouts, admissions, skips } = input;
     const skippingAgentIds = new Set(skips.map(({ agentId }) => agentId));
-    const droppingAgentIds = new Set(
-        skips.filter(({ overtakingMsgIds }) => overtakingMsgIds !== undefined).map(({ agentId }) => agentId)
-    );
-    const resolveSuppliersBelow = (skippingAgentId: string, agentId: string) =>
-        droppingAgentIds.has(skippingAgentId)
-            ? resolveSuppliersAnyWay(layouts, frame.publisherAgentId, agentId)
-            : layouts.flatMap((edges) => resolveSuppliers(edges, frame.publisherAgentId, agentId));
+    const suppliers = new Map(frame.missingAgentIds.map((agentId) => [
+        agentId,
+        input.resolveSuppliers(layouts, frame.publisherAgentId, agentId)
+    ]));
     const candidates = frame.missingAgentIds.filter((agentId) =>
         !admissions.some((admission) => admission.agentId === agentId) && !hasHolderNeighbor(agentId, input) &&
         !hasSilentNeighbor(agentId, input) &&
@@ -204,12 +217,12 @@ function computeBelowSkips(input: SkippedFrame): ReadonlyMap<string, string> {
     );
     let below = resolveReached(candidates, input);
     for (;;) {
-        const kept = [...below].filter(([agentId, skippingAgentId]) =>
-            resolveSuppliersBelow(skippingAgentId, agentId).every((supplier) =>
+        const kept = [...below.keys()].filter((agentId) =>
+            (suppliers.get(agentId) ?? []).every((supplier) =>
                 supplier === frame.publisherAgentId || frame.arrivals.has(supplier) || skippingAgentIds.has(supplier) ||
                 below.has(supplier)
             )
-        ).map(([agentId]) => agentId);
+        );
         if (kept.length === below.size) {
             return below;
         }
@@ -363,26 +376,24 @@ function resolveParents(
     agentId: string
 ): readonly string[] {
     const steps = computeStepsFrom(edges, publisherAgentId);
-    return resolveSuppliers(edges, publisherAgentId, agentId)
+    return resolveSuppliersInLayout([edges], publisherAgentId, agentId)
         .filter((supplier) => steps.get(supplier) !== steps.get(agentId));
 }
 
 /**
- * The agents with an edge to `agentId` that a frame reaches no later than it: in a mesh one as far from the publisher
- * can bring it a copy too. None where the layout does not reach `agentId`.
+ * The agents with an edge to `agentId` that a frame reaches no later than it in the same layout: in a mesh one as far
+ * from the publisher can bring it a copy too. None where a layout does not reach `agentId`.
  */
-function resolveSuppliers(
-    edges: PublicationWorkloadLayoutEdges,
+function resolveSuppliersInLayout(
+    layouts: readonly PublicationWorkloadLayoutEdges[],
     publisherAgentId: string,
     agentId: string
 ): readonly string[] {
-    const steps = computeStepsFrom(edges, publisherAgentId);
-    const own = steps.get(agentId);
-    return own === undefined
-        ? []
-        : [...steps].filter(([hop, count]) => count <= own && edges.get(hop)?.has(agentId) === true).map(([hop]) =>
-            hop
-        );
+    return layouts.flatMap((edges) => {
+        const steps = computeStepsFrom(edges, publisherAgentId);
+        const own = steps.get(agentId) ?? -1;
+        return [...steps].flatMap(([hop, count]) => count <= own && edges.get(hop)?.has(agentId) === true ? [hop] : []);
+    });
 }
 
 /** How many edges lie between the publisher and each agent the layout reaches. */
