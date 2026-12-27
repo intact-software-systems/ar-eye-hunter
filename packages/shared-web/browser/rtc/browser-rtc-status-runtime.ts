@@ -145,7 +145,7 @@ function toRtcConnectionStatus(
             peerConnection?.localDescription !== undefined,
         hasRemoteDescription: peerConnection?.remoteDescription !== null &&
             peerConnection?.remoteDescription !== undefined,
-        canTrickleIceCandidates: peerConnection?.canTrickleIceCandidates,
+        canTrickleIceCandidates: status?.canTrickleIceCandidates,
         reconnectAttempts: status?.reconnectAttempts ?? 0,
         reconnecting: status?.reconnectTimer !== undefined,
         disconnectPending: status?.disconnectTimer !== undefined,

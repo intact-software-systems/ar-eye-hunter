@@ -111,6 +111,7 @@ jobs:
         with:
           role: games
           host: relic.rallar.intactss.com
+          service: rallar-relic-hunter-server-v1.service
           build-urls: https://relic.rallar.intactss.com/api/time https://ar-eye.rallar.intactss.com/api/time
           commit: ${{ inputs.commit }}
           private-key: ${{ secrets.HETZNER_GAMES_SSH_PRIVATE_KEY }}

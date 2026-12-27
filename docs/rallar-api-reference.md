@@ -933,11 +933,16 @@ The relay addresses the director by role (D167): its `sendIntent(...)` and
 `rtc-with-ws-fallback` and name no session, so the carrier that admits the send
 resolves the director from the room snapshot (see Acknowledgement Modes) and
 the director's ACK is the receipt. The result is `sent` once that ACK arrives,
-within 30 s; a send the carrier refuses `no-leader` returns
-`status: 'no-director'`. Before it sends, the relay itself returns
-`no-director` when no director is appointed, `stale-director` when the
-appointed director is not fresh, and `not-director` from `sendIntent(...)` when
-the local session is the director.
+within 30 s. An intent that is worthless sooner names its own lifetime,
+`sendIntent(intent, { ttlMs })` (D1391): after `ttlMs` it is neither repeated
+nor delivered, and without an ACK by then, or within 30 s if that is sooner,
+the result is `failed`. Below about 2 s it is never repeated, and below about
+8 s an intent that left over RTC and stays unconfirmed is not handed to the
+server. A send the carrier refuses `no-leader` returns `status:
+'no-director'`. Before it sends, the relay itself returns `no-director` when
+no director is appointed, `stale-director` when the appointed director is not
+fresh, and `not-director` from `sendIntent(...)` when the local session is the
+director.
 
 The director answers a burst of sync requests with one snapshot per 250 ms
 window. The first request opens the window, and every request that comes in
@@ -1678,14 +1683,11 @@ own receipt. A send asking `ack: 'group-leader'` whose leader has not
 subscribed is NACKed `no-leader`, and a room unicast to an unsubscribed session
 `unauthorized`.
 
-A send that asks `qos.dedup: { algo: 'semantic-key' }` changes what its receipt
-means. A recipient that got an earlier message with the same key inside the
-dedup window (60 s by default) drops this one and still answers `delivered`:
-the receipt then says that the recipient has this message or an earlier one
-with the same key (D1382). Without a `semanticKey` of its own the key is the
-sender, topic, context and `resourceId`. Use it for true repeats, such as one
-order sent twice, and not for values that change: a later value is dropped and
-its receipt completes.
+`qos.dedup` drops a repeat of one message by its id: `msg-id`, the default, or
+`msg-id+sender`. Two calls of `send` are two messages, and Rallar has no filter
+by a key of your own (D1388). For something a player must handle once, such as
+one order sent twice, put an id of your own into the payload, keep it when you
+send again, and let the listener ignore an id it has handled.
 
 Over WS the server answers for a receipted send it admitted, and until it first
 does the sending page holds the send's first hop: a send with a logical receipt
@@ -3688,7 +3690,8 @@ if (readiness.status === 'open' || readiness.status === 'partial') {
 ```
 
 Browser RTC enables a bounded initial-establishment budget by default: six
-attempts, 180 seconds total, and a 30 second cooldown after exhaustion. The
+attempts, 180 seconds total, and a 30 second cooldown after exhaustion. After 30
+seconds without an attempt, the next one starts a new budget. The
 shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'` and
 `WebRtcConnectionService.PeerConnectionLeft.kind: 'connect-exhausted'`; the browser facade keeps
 `RallarWaitForOpenStatus` compatible by returning `status: 'failed'` with reason

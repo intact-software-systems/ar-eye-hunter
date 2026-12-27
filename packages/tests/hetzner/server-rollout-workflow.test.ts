@@ -47,13 +47,20 @@ const commandPorts = {
     ssh: `printf '%s\\n' "$*" >> "$HOST_HOME/ssh-calls"
 shift 3
 if [[ -n "\${REFUSE_LOGIN:-}" ]]; then echo 'Permission denied (publickey).' >&2; exit 255; fi
+# The build folders belong to another user than the one who signs in.
+export GIT_TEST_ASSUME_DIFFERENT_OWNER=1
 if [[ -z "\${LOSE_CONNECTION:-}" ]]; then HOME="$HOST_HOME" exec bash -c "$*"; fi
 HOME="$HOST_HOME" bash -c "$*" | head -n 1 >/dev/null || true
 exit 255`,
     scp: `target="\${!#}"
 cp -r "\${@:$#-1:1}" "$HOST_HOME/\${target#*:~/}"`,
     ln: ':',
-    systemctl: 'echo "systemctl $*"',
+    systemctl: `if [[ "$1" == show ]]; then
+	[[ "$*" == 'show --property=WorkingDirectory --value '*.service ]]
+	cat "$HOST_HOME/\${!#}"
+else
+	echo "systemctl $*"
+fi`,
     free: ':',
     journalctl: 'echo "private journal line"',
     sleep: ':',
@@ -70,7 +77,7 @@ const rolloutScript = `#!/usr/bin/env bash
 set -euo pipefail
 printf 'rollout role=%s commit=%s source=%s summarized=%s\\n' "\${RALLAR_CONTROLLER_ROLE:-unset}" "$RALLAR_REPO_REF" \\
   "$(cat source-marker)" "$(grep -c 'before this run' "$GITHUB_STEP_SUMMARY")" >> "$HOST_HOME/effects"
-echo '==> Updating git checkout'
+echo "==> Adding the new build's folder"
 [[ "\${ROLLOUT_EXIT:-0}" == 0 ]] || exit "$ROLLOUT_EXIT"
 printf '{"build":{"id":"%s"}}' "$RALLAR_REPO_REF" > "$HOST_HOME/relic-time"
 printf '{"build":{"id":"%s"}}' "\${AR_EYE_BUILD:-$RALLAR_REPO_REF}" > "$HOST_HOME/ar-eye-time"
@@ -103,7 +110,15 @@ async function createServerHost(context: TestContext): Promise<ServerHost> {
         const scripts = at('source/scripts/hosted-rallar/controller');
         await mkdir(scripts, { recursive: true });
         await writeFile(path.join(scripts, 'source-marker'), marker);
-        for (const name of ['07-status-controller.sh', 'rallar-controller-role.sh', 'rallar-controller-lock.sh', 'rallar-replica-link.sh']) {
+        for (
+            const name of [
+                '07-status-controller.sh',
+                'rallar-build-folders.sh',
+                'rallar-controller-role.sh',
+                'rallar-controller-lock.sh',
+                'rallar-replica-link.sh'
+            ]
+        ) {
             await copyFile(path.join(repoRoot, 'scripts/hosted-rallar/controller', name), path.join(scripts, name));
         }
         await writeFile(path.join(scripts, '08-rollout-controller.sh'), rolloutScript);
@@ -117,7 +132,6 @@ async function createServerHost(context: TestContext): Promise<ServerHost> {
     };
     await git('init', '--quiet', '--initial-branch=main');
     const previousCommit = await commit('previous');
-    await runOwnedTestProcess(context, { executable: 'git', args: ['clone', '--quiet', at('source'), at('checkout')], options: {} });
     const mainCommit = await commit('requested');
     await commit('newer');
     await git('update-ref', 'refs/remotes/origin/main', 'main');
@@ -125,6 +139,11 @@ async function createServerHost(context: TestContext): Promise<ServerHost> {
     const sideCommit = await commit('side');
     await writeFile(at('host-home/relic-time'), '{"build":null}');
     await writeFile(at('host-home/ar-eye-time'), '{"build":null}');
+    // The unit of the server that runs names a build folder; the clone beside it stands on the commit it was made with.
+    await git('worktree', 'add', '--quiet', '--detach', at('host-home/build'), previousCommit);
+    for (const service of ['rallar-black-box-control', 'rallar-relic-hunter-server-v1']) {
+        await writeFile(at(`host-home/${service}.service`), `${at('host-home/build')}/scripts/hosted-rallar/controller\n`);
+    }
     // A control server from before D1371 answers without a build.
     await writeFile(at('host-home/control-health'), '{"ok":true}');
     return {
@@ -141,7 +160,6 @@ async function createServerHost(context: TestContext): Promise<ServerHost> {
             HOST_HOME: at('host-home'),
             RUNNER_TEMP: at('runner-temp'),
             GITHUB_STEP_SUMMARY: at('summary'),
-            RALLAR_CHECKOUT_DIR: at('checkout'),
             RALLAR_CONTROLLER_LOCK_ROOT: at('host-home')
         }
     };
@@ -242,10 +260,10 @@ describe('the games server rollout workflow', () => {
             `rollout role=games commit=${host.mainCommit} source=requested summarized=3\nrollout finished\nsmoke role=games\n`
         );
         const summary = await readFile(host.summaryFile, 'utf8');
-        expect(summary).toContain(`Checked out on the server before this run: \`${host.previousCommit}\``);
         expect(summary).toContain('Running on relic.rallar.intactss.com before this run: `not stated`');
+        expect(summary).toContain(`Installed on the server before this run: \`${host.previousCommit}\``);
         expect(summary).toContain(`Running on ar-eye.rallar.intactss.com after this run: \`${host.mainCommit}\``);
-        expect(output).toContain('==> Updating git checkout');
+        expect(output).toContain('==> Adding the new build\'s folder');
     });
 
     it('keeps the private key and the servers\' own logs out of the public log and off every command line', async (context) => {
@@ -356,7 +374,7 @@ describe('the control server rollout workflow', () => {
             `rollout role=control commit=${host.mainCommit} source=requested summarized=2\nrollout finished\nsmoke role=control\n`
         );
         const summary = await readFile(host.summaryFile, 'utf8');
-        expect(summary).toContain(`Checked out on the server before this run: \`${host.previousCommit}\``);
+        expect(summary).toContain(`Installed on the server before this run: \`${host.previousCommit}\``);
         expect(summary).toContain('Running on control.rallar.intactss.com before this run: `not stated`');
         expect(summary).toContain('`/tmp/rallar-distributed-runs` on the server are deleted');
         expect(summary).toContain(`Running on control.rallar.intactss.com after this run: \`${host.mainCommit}\``);
@@ -378,6 +396,16 @@ describe('the control server rollout workflow', () => {
             stderr: expect.stringMatching(/Permission denied[^]*::error::Could not sign in to control\.rallar\.intactss\.com.*HETZNER_CONTROL_KNOWN_HOSTS/)
         });
         expect(existsSync(path.join(host.hostHome, 'effects'))).toBe(false);
+        expect(existsSync(path.join(host.hostHome, 'rallar-controller'))).toBe(false);
+    });
+
+    it('changes nothing on a server whose unit names no build', async (context) => {
+        const host = await createServerHost(context);
+        await writeFile(path.join(host.hostHome, 'rallar-black-box-control.service'), '\n');
+
+        await expect(rollOutControl(context, host, { commit: host.mainCommit })).rejects.toMatchObject({
+            stderr: expect.stringContaining('::error::Could not sign in to control.rallar.intactss.com and read the build its unit names')
+        });
         expect(existsSync(path.join(host.hostHome, 'rallar-controller'))).toBe(false);
     });
 

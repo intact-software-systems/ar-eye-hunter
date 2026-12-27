@@ -5,7 +5,10 @@ import type { WebRtcConnectionService } from '../services/web-rtc-connection-ser
 import type { QRtcSignalingMessage, QRtcSignalingType } from './qrtc-signaling-contracts.ts';
 import { RtcNativeObservationScope } from './rtc-native-observation-scope.ts';
 
-/** Aggregate database client timings within one relay. They overlap the relay's wall-clock phases. */
+/**
+ * Aggregate database client timings within one relay, or within its room read. They overlap the relay's wall-clock
+ * phases.
+ */
 export interface RtcSignalingQueryDetails {
     readonly queryCount: number;
     readonly queryPreSendMs: number;

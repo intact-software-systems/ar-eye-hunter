@@ -150,7 +150,7 @@ describe('Hetzner browser contracts and effects', () => {
         expect(startScript).toContain('validate_browser_engine RALLAR_BLACK_BOX_BROWSER_ENGINE');
         expect(startScript).toContain('RALLAR_BLACK_BOX_BROWSER_ENGINE');
         expect(startScript).toContain(
-            'install_rallar_playwright_browser "${RALLAR_CHECKOUT_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"'
+            'install_rallar_playwright_browser "${running_build_dir}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"'
         );
         expect(startScript).toContain('echo "Browser eng.: ${RALLAR_BLACK_BOX_BROWSER_ENGINE}"');
 
@@ -226,9 +226,10 @@ describe('Hetzner browser contracts and effects', () => {
             'utf8'
         );
 
+        expect(rolloutScript).toContain('install_rallar_playwright_browser "${RALLAR_BUILD_DIR}"');
+        expect(headlessScript).toContain('install_rallar_playwright_browser "${running_build_dir}"');
         for (const script of [rolloutScript, headlessScript]) {
             expect(script).toContain('source "${SCRIPT_DIR}/rallar-playwright-install.sh"');
-            expect(script).toContain('install_rallar_playwright_browser "${RALLAR_CHECKOUT_DIR}"');
             expect(script).not.toContain('playwright install-deps chromium');
             expect(script).not.toContain('playwright install chromium');
         }
@@ -241,7 +242,7 @@ describe('Hetzner browser contracts and effects', () => {
         );
 
         expect(script).toContain('source "${SCRIPT_DIR}/rallar-playwright-install.sh"');
-        expect(script).toContain('install_rallar_playwright_browser "${RALLAR_CHECKOUT_DIR}"');
+        expect(script).toContain('install_rallar_playwright_browser "${RALLAR_BUILD_DIR}"');
         expect(script).not.toContain('playwright install --with-deps chromium');
     });
 
