@@ -18167,7 +18167,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Consequence: such a frame is overtaken at the page that dropped it only where that page's own log shows all of this. It
   took the frame in once and logged no copy of it; a newer frame of the same publisher was already waiting there for the
   room's version; and the page took that one in at most 20 ms after this one and handed it to its application. A player
-  behind that page is judged by D1181's path rule and must have got the newer frame. It stays lost if another page
+  behind that page is judged by D1181's path rule and must have got the newer frame of the page the verdict names for it, and of each other page that dropped the frame and has a link to it. It stays lost if another page
   got the older one from the page that dropped it, or has a link to that page and logs nothing. Everything else stays lost. The verdict states the number of overtaken frames beside
   the lost ones.
 - Why 20 ms: in 17 hosted runs, about 180,000 copies, a page showed a frame at most 18 ms after it took it in. The 18 ms
