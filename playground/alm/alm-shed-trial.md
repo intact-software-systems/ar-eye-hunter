@@ -11,6 +11,9 @@ needs a smaller promise.
 
 ## The answer
 
+**Nothing adaptive was shown to help.** Every part that won is a fixed figure: 10 s, 500 and 1,500 ms, 8 KiB. The one way that read slice 1's link estimate (E) stopped nearly all `live` and `notification`s between the healthy players over `rtc`
+and was dropped after its screening. The best proven gain is not from sending less either: a small repair of the lane brings the `live` between healthy players beside a weak one, in a room of 8 over `rtc`, from 27 to 99 % in time (+72 points, clear beyond 23).
+
 Measured on one machine, 120 s of bad time, narrow paths without loss, one weak player, text that hardly compresses. Rooms of 3 (judged) and of 8 in which 3 send (three to eight sessions a case).
 
 The names used here: **R** waits 10 s for a receipt, not 2 s, before it sends again. **O** refuses `live`, and later `notification`, when the server's answer is late. **L** refuses `live` when
@@ -36,7 +39,6 @@ which a page's messages to all its neighbours wait their turn. "In time" is 30 s
 - **In a room of 8 over `ws`** the weak player's `command`s rise from 50 to 61 % to 86 to 88 %. Its `notification`s fall from 50 to 62 % to 23 to 24 %.
 - **In a room of 8 over `rtc` something else comes first.** On unchanged code one weak player takes most of the `live` from the healthy ones, and sending less showed no gain there (three to five runs, at the wrong re-plan age).
   Two causes: its full channel fills the lane of its neighbours, and it is a relay. A small repair of the lane helps with the first. A mesh from 5 players takes away the second, but failed its rule in a healthy room and costs 1.6 times the bytes.
-- **Nothing adaptive was shown to help.** Every part that won is a fixed figure: 10 s, 500 and 1,500 ms, 8 KiB. The one way that read slice 1's link estimate (E) stopped nearly all `live` and `notification`s between the healthy players over `rtc` and was dropped after its screening.
 - **How much is possible:** an app that sends no `live` at all had every `command` and `notification` in time and never lost its connection, on all three carriers, on unchanged code (mostly `live`, one run each).
 
 **The smaller promise that these figures carry:** on a full link, ALM gets more `command`s through in time, and over `ws` the player is back sooner. They do not carry "keeps the room online", nor any promise for `live` or `notification`s of the weak player.
@@ -47,11 +49,12 @@ Nothing here is decided by this report. Gains and prices as above.
 
 1. **The promise.** Does the plan promise the smaller thing above, or keep "the room online" as an aim that is not shown?
 2. **R.** A later resend as the default? An application can ask for 10 s today, for each send. Not shown for networks that lose packets.
-3. **O.** May the browser refuse `notification`s to save `command`s? It nearly silences the weak player's own.
+3. **O.** May the browser refuse `notification`s to save `command`s? It nearly silences the weak player's own. The coordinating session holds that this rules O out, whatever the average.
 4. **S.** May the server refuse a `live` copy to a full connection? The plan has no ruling for the server (section 5.5). R with S and without O was never judged; in one screening run of its close form, R + K, it kept 82 % of the `notification`s and 82 % of the `command`s. It is the plainest next run.
 5. **The lane repair**, for healthy players over `rtc`.
 6. **The two repairs of the measuring**, which each change one existing test.
 7. **May a player with a full link be a relay?** The mesh was one answer and did not pass.
+8. **The 50 s rule** (D1199): may it go on ending a slow connection that still carries `command`s? See "What ends the connection".
 
 ### Browser alone, and with the server
 
@@ -83,11 +86,16 @@ Room of 3, judged, lowest to highest run. Healthy `live` is at 100 % in all.
 
 - All 37 losses in the 55 judged runs had one reason: the page's clock requests over the open WebSocket kept failing for **50 s** (`MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST`, D1199). The first failed about 20 s into the bad time. An earlier
   text here named the 1 s limit on the uncertainty of the clock. That was wrong: by itself it would hold for about 8 minutes.
-- D1199 gives the reason for the 50 s: the clock would hold its last reading for minutes while the page's short-lived messages are already lost. Whether to change it is the maintainer's.
+- **Who set it and why:** the coordinating session on the maintainer's behalf, on 2026-12-23 (D1199). The clock alone would hold its last reading for about 8 minutes, and meanwhile messages that live 1 s are lost: in Dropworks a slow host was never replaced in 460 s without
+  this limit, after about 70 s with it. The figure is 1.5 times the longest run of failures in ordinary play. The maintainer ruled on the limit at entry in #1268; a question on the 50 s itself is not recorded.
+- **The connection worked when it was ended.** The 20 s before each loss, over `ws` today: 54 to 77 copies from the weak page still reached the others, about 12 s old. Nothing reached its app in time, because what came down was some 30 s behind. Under R + O + S 66 to 125
+  messages reached it in those 20 s, 6 to 9 s old. The rule sees a slow connection, not a broken one.
+- **Clock requests first on the uplink would not be enough.** Under R + O that uplink was empty (its messages arrived after 20 to 40 ms) and the connection was lost all the same, because the answer waits in the download. That queue is the server's.
+- **Nor would the clock over HTTP.** Between 20 s and the loss the page's own HTTP calls took 2.3 to 4.5 s at the median; 3 of 156 stayed under the 875 ms that a first reading may have. The narrow path itself is too full while anyone sends that much.
+- **Is it the right level?** Inferred from the above, no run: the rule ends everything, while only what depends on the exact time is lost. A `command` that lives 30 s still got through. Ending the use of `live` and giving up hosting, but keeping the
+  connection for `command`s, would fit better; it would touch every reader of the time and needs a design. Raising the 50 s alone would bring back the case of the slow host. The maintainer's to decide.
 - **The shares hold for 120 s of bad time only.** With a cut after 70 s, a shorter or longer bad time gives other shares.
-- The answer waits in the same full download as everything else. S shortens that queue only as far as the server sees it, not what the operating system holds. K, a smaller send buffer there, did no better in its one run.
-- **Not tried, both plain:** the clock over HTTP while the WebSocket is full, as the page already does when no WebSocket is open; and a server that holds back every kind of message above 8 KiB, so that a clock answer never waits behind much.
-  The catch of the first: the request over the WebSocket also tells whether that connection is alive, and HTTP shares the same narrow path.
+- S shortens the download's queue only as far as the server sees it, not what the operating system holds. K, a smaller send buffer there, did no better in its one run. Not tried: a server that holds back every kind of message above 8 KiB, so that a clock answer never waits behind much.
 
 ### What R costs, and two forms of it
 
@@ -561,7 +569,8 @@ relay also serves the weak player. In brackets: that share of all healthy pairs.
   **through** it 0 % of the `live` and 23 % of the `command`s came in time. A's sessions 5 and 7: 0 and 1 % of that `live`, 19 and 46 % of those `command`s. No lane repair changes that case.
 - Without session 3 P+R's weak `command`s are at 85.2 %. The limit of this comparison: how often the weak player becomes a relay is chance here, and the few sessions do not even it out.
 - Sessions with less than 10 % beside weak are shown and left out of that mean, as the rule says; three more were run for A and one for W+E.
-- **"No harm to the weak player" is not proven, only not contradicted.** The -3.7 points have an uncertainty of ±14.7. And 7 of 9 of these `command`s are its own sends. Of those sent **to** it only 21 to 57 % came in time under A, 17 to 52 % under P+R and 13 to 35 % under W+E.
+- **"No harm to the weak player" is not proven, only not contradicted.** The -3.7 points have an uncertainty of ±14.7. If there is no real difference, about 32 sessions of each kind would narrow that to 5 points, some 4 hours; if the
+  real one is -3.7, about 470 of each, which is out of reach. Nearly all of the uncertainty comes from the sessions in which the weak player was a relay. Without these it is +0.8 ± 3.4, inside the 5 points; that choice was made after seeing the figures. And 7 of 9 of these `command`s are its own sends. Of those sent **to** it only 21 to 57 % came in time under A, 17 to 52 % under P+R and 13 to 35 % under W+E.
 - The recount judged "beside" from the neighbours and not from fresh copies, which a stuck lane does not make. It gives 71 and 24 % for A's sessions 3 and 7, 75 and 79 % for W+E's sessions 3 and 5, and "clear beyond" 26 and 27. The verdict is the same.
 - W+E's session 6 had pairs through the weak player too: 2 % of their `live` and 21 % of their `command`s in time. Receipts were on in every session, since `command` and `notification` ask for them; a session of its own was not made.
 
