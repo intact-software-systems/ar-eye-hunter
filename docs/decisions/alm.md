@@ -1411,4 +1411,4 @@ sentence, or the question); its status.
 - [D1388](alm/d962-onwards.md#d1388): Is the duplicate filter by an application's own key removed for 1.0? "Yes": the dedup mode `semantic-key` is gone; an application puts an id into its payload. Status: In force.
 - [D1390](alm/d962-onwards.md#d1390): For which messages does a recipient give a receipt? "Repair it for 1.0": only for a message it took in. Status: In force.
 - [D1393](alm/d962-onwards.md#d1393): Who states the caller's address to the games servers? Caddy, for Relic and AR Eye as for the API, and both servers listen on `127.0.0.1` only. Status: In force.
-- [D1408](alm/d962-onwards.md#d1408): May a page end a presence that the server has ended already? Yes, for a member and for one who has left: it changes nothing and succeeds. Any other is refused as before. Status: In force.
+- [D1415](alm/d962-onwards.md#d1415): May a page end a presence that the server has ended already? Yes, for a member and for one who has left: it changes nothing and succeeds. Any other is refused as before. Status: In force.

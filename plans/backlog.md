@@ -1626,7 +1626,7 @@ and it has no status list.
   `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser.
 - A leave of a room could name the stay it means. Today it belongs to the account: someone who left on a device without a
   network, and then entered the same room on another one, is taken out of it when the first device tells its leave
-  (D1408). The page keeps such a leave for AR Eye Hunter and Relic Hunters (D1205). A repair gives the leave the stay it
+  (D1415). The page keeps such a leave for AR Eye Hunter and Relic Hunters (D1205). A repair gives the leave the stay it
   ends, and the server ends no later one; it concerns every game, and starts with a red test on the route.
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when

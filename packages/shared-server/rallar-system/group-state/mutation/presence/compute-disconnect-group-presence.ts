@@ -80,7 +80,7 @@ export function computeDisconnectGroupPresence(
 
 /**
  * The presence of a member, or of one who left, is gone once its lease has ended, which is what its disconnect asks for
- * (D1408). Any other caller is refused as before, and that answer names no fact of the group.
+ * (D1415). Any other caller is refused as before, and that answer names no fact of the group.
  */
 function isOwnPresenceGone({ actorMember }: GroupMutationRead, { internalAuthority }: GroupMutationFacts): boolean {
     return internalAuthority === 'none' && (actorMember?.status === 'active' || actorMember?.status === 'left');
