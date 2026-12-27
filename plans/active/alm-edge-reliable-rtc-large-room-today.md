@@ -101,6 +101,8 @@ it too. The **hand-over** is the sender giving the message to the server when RT
 | 2. The same, all pages send               | No problem                                            | No problem                          | Heavy: 87 to 140                                            |
 | 4. Truth on the good network              | None of its faults in 1,160 messages (at most 0.26 %) | None in 878 (at most 0.34 %)        | None in 132 (at most 2.3 %)                                 |
 
+- **Line 1 is the maintainer's choice since 2026-12-27** ("Use a quarter", passed on by the session that owns the plan): 94 kB a second is the limit, a quarter of an upload of 3 Mbit/s. It was Claude's proposal when the runs were made, and the figure has not changed. The other lines are still
+  proposals.
 - **Line 3, growth, is one figure for all sizes: heavy, no problem shown.** ACK frames a message grow with the room size to the power of 1.29 with all pages sending. The lines were 1.25 and 1.5. With one sender it is 1.26. All RTC bytes grow to the power
   of 1.47, because each data frame also gets longer.
 - **Line 5, truth on the bad networks: cannot be said.** Nothing was missed, given twice or told wrongly in 26 runs, and on a bad network that proves nothing on this bench.
@@ -245,3 +247,182 @@ A second reader computed the figures again from the raw runs with code of its ow
 before it wrote its code.
 
 A third reader reviewed the page against the question, the plan and the raw runs. No verdict changed. The headline said "a few pages" where one had been run and "nearly all confirmations" where it is a third to all, and the messages told failed stood only further down. All three are put right above.
+
+# Again on `main` of 2026-12-27
+
+**Status: stopped, by the rule set before the last runs. At 7 and 30 pages `main` holds what is written above. What `main` does to traffic and losses at 50 and 100 pages is open.**
+
+The bench was too slow there in one part and lost messages for it. The one change made for that missed one of its marks, by 1 %. So the runs at 50 and 100 pages were not repeated, and no further value was tried.
+What this leaves of the figures above is in [the last section](#which-figures-above-still-hold-on-main).
+
+Everything down to "What came out" was committed before the first counted run.
+
+The runs above measured the code before #1399 and #1421, on the bench as it was at `0e00ac8b`. Both have changed. The bench was corrected: a page that closes vanishes after 68 ms and not 300 ms, a joiner and the server take the time that browsers were measured to take,
+and the planner gets round trips. So a part of the runs is repeated on two versions of the code, with the same corrected bench and the same seeds:
+
+| Name       | Code                                     | Commit     |
+| ---------- | ---------------------------------------- | ---------- |
+| **before** | The code measured above                  | `2f2dfb56` |
+| **main**   | The same with `main` of 2026-12-27 in it | `7f80ea38` |
+
+The bench's files, its settings and the packages are the same in both. Between the code measured above and "before" only the bench and tests differ. So "above" against "before" shows what the bench's correction did, and "before" against "main" what `main` did.
+
+| Cell | Pages | Who sends, how often | Rounds on `main` | The same rounds before |
+| ---- | ----: | -------------------- | ---------------- | ---------------------- |
+| A7   |     7 | every page, 1 s      | 9100 to 9102     | yes                    |
+| A30  |    30 | every page, 45 s     | 9120 to 9122     |                        |
+| A50  |    50 | every page, 45 s     | 9140 to 9142     | yes                    |
+| S50  |    50 | one page, 4 s        | 9160 to 9162     | yes                    |
+| A100 |   100 | every page, 90 s     | 9180 to 9182     |                        |
+| S100 |   100 | one page, 4 s        | 9200 to 9202     |                        |
+
+- All on the good network, with a join or a leave every 6.5 s, and all other settings as above. 27 runs. No round of 9100 to 9202 was used before.
+- **The lines are the ones above, unchanged.** Line 3, growth, was drawn through four sizes up to 200. Without 200 pages it is drawn through 30, 50 and 100 and compared with the same three sizes above, and gives no verdict of its own.
+- **A difference between "before" and "main"** is given for each seed. With three pairs, "changed" is said only when all three go the same way and the ranges over the rounds do not overlap. Otherwise the answer is "no change shown".
+- A void run is replaced once with the next unused round, on both versions where both are run.
+- Two old rounds, 5000 at 7 pages and 5060 at 50, are run on both versions first, to show what changed. They are not counted.
+
+## What came out
+
+**Seen before the counted runs, in the two old rounds.** At 7 pages both versions give the same traffic. At 50 pages (round 5060) "main" missed 4 pairs and "before" none, and 46 of 101 messages against 9 ended as `expired`. On "main" the RTC signals waited up to 30 s in the server's queue, against 1 s, and 35 expired there, so links opened late.
+The likely cause is #1423, which reads the room from the database for each signal, one after another. It is not proven yet, and the bench may exaggerate it: its database runs one statement at a time.
+
+### The cause of the misses on "main", and the bench's part in it
+
+**Shown in twelve uncounted runs**: rounds 5060 to 5062 at 50 pages, good network, the same bench.
+
+| Code                                                     | Pairs missed | Messages ended `expired`, of about 100 | Signals expired in the server | Mean time to pass a signal on |
+| -------------------------------------------------------- | -----------: | -------------------------------------: | ----------------------------: | ----------------------------: |
+| before                                                   |      0, 0, 0 |                                9, 8, 9 |                             0 |                          0 ms |
+| main                                                     |    4, 12, 53 |                             46, 74, 57 |                    35, 81, 66 |                   31 to 40 ms |
+| main, only the room read of #1423 taken out (never kept) |      0, 0, 0 |                                9, 8, 8 |                             0 |                          0 ms |
+| main, the bench's database taking no time                |      0, 0, 0 |                                6, 9, 1 |                             0 |                          0 ms |
+
+Without that read, "main" gives the traffic of "before", to the rounding in two rounds of three. So the read is the cause, together with the time that the bench's database takes for it.
+[D1256](../../docs/decisions/alm/d962-onwards.md) has the read's real cost, measured with PostgreSQL 16 when all members of a room come back at once: 241 to 301 signals a second at 50 members and none expired, so 3.3 to 4.1 ms each. The maintainer approved the read knowing that.
+**The bench is about ten times slower**, since its database answers one statement at a time and takes 0.87 ms for each. So it exaggerates, and the counted runs on "main" at 50 and 100 pages are spoiled for losses, failures and traffic. They stay in the table below as such.
+
+**The rule for another statement time, set before any was tried.** Rounds 5060 to 5062 on "main" are run with 0.71, 0.3, 0.2 and 0.1 ms. The rate is 1,000 divided by the mean time in ms to pass on a signal that had to wait. A setting fits the server when its rate over the three rounds lies in 241 to 301 a second;
+when the range lies between two of the four, one more value between them is tried and no other. It fits the timing at 7 pages when it lies in 0.71 to 1.02 ms, the range that the browser runs measured. A setting that fits both is used to repeat A50, S50, A100 and S100. If none does, that is the result, and nothing more is tuned.
+The two void rounds at 100 pages, where the room did not form, are not replaced on the spoiled setting.
+
+### Statements side by side in the bench: the marks, set before the change
+
+**The four statement times were not run to the end.** The reason: it is not the length of a statement that is wrong. Recorded for each signal on "main" in rounds 5060 to 5062 at 50 pages: of 39, 40 and 32 ms, its own statements took 0.96, 0.94 and 0.93 ms, and **97 to 98 % was the wait for the database**, which other
+work held. D1256 measured 0.9 to 1.2 ms at the median for the read. So 0.87 ms for a statement stays, and the queue is what differs: the bench lets one transaction or statement at a time into the whole server.
+
+**The change.** As many as five run side by side, the server's own default (`applicationPool.maxConnections` in `defaults-config.json`), each statement still 0.87 ms, those of one transaction one after another. A sixth waits. Only the bench is changed.
+PGlite itself has one connection. So a transaction is carried out in it at once, and its caller gets the answer after the time of all its statements, holding one of the five for that long. Two things of a real server stay missing: transactions that wait for each other's rows, and the server's own work beside its database.
+
+**It passes when all of this holds:**
+
+1. **7 pages, T, code "before", 40 new rounds, 9300 to 9339**, with the bench's own marks, from [its last judgement](alm-edge-reliable-rtc-bench-lateness.md#set-before-its-runs-1). ACK frames 13.3 and bytes 27,619 within 15 %. Pairs later than 5 s between 0.285 and 1.14 %. Copies the server sends on between 0.14 and 0.56. For
+   each, the whole range that holds 95 % of 4,000 redraws of the rounds lies inside. Of the pairs later than 5 s at least 80 % came from the server after 7.5 to 8.7 s, at least 60 % went to a page that joined less than 3 s before, and to at least 80 % no resend came. No pair missed, given twice or wrongly reported.
+2. **The rate at which signals pass on "main"** lies within a factor of 2 of D1256: 120 to 602 a second at 50 pages (241 to 301 measured), and 126 to 544 at 100 (252 to 272). It is 1,000 divided by the mean time in ms for a signal that had to wait, over rounds 5060 to 5062 at 50 and 9180 to 9182 at 100. A factor of 2 is what the bench has as its mark for the server's load.
+3. **The code "before" keeps its traffic** on rounds 9100 to 9102 (A7), 9140 to 9142 (A50) and 9160 to 9162 (S50): the mean ACK frames, data frames and bytes within 10 % of the runs with the old queue, and no pair missed.
+
+**Where the bench's joining differs from D1256.** There all members lose their connection and come back at one instant, with ten links each. Here the pages of a new room join one after another, with at most five links each, and signals share the database with the joins. So fewer signals come here, and a low count a second would say nothing.
+That is why the rate is taken from signals that had to wait only. If fewer than 100 signals waited at a size, that size gives no rate, and mark 2 is then undecided there and not failed.
+
+**Foretold:** the rate may come out too high, above 602, since the bench gives the server's code no time and D1256's 3.3 to 4.1 ms contain it. That would be a failure like any other. If a mark fails, that is the result, and no other value is tried.
+
+### The outcome: one mark missed, so the change does not count
+
+All 55 runs were made, none failed or was void. The figures of the marks are from 40 runs at 7 pages, 6 on "main" and 9 on "before".
+
+| Mark                                                            |            Asked |                             Came out | Result     |
+| --------------------------------------------------------------- | ---------------: | -----------------------------------: | ---------- |
+| 1. 7 pages: ACK frames a message, 95 % range                    |     11.3 to 15.3 |                  13.7 (13.5 to 14.0) | holds      |
+| 1. RTC bytes a message                                          | 23,476 to 31,762 |            28,218 (27,863 to 28,560) | holds      |
+| 1. Pairs later than 5 s                                         |  0.285 to 1.14 % |                0.47 % (0.38 to 0.56) | holds      |
+| 1. Copies the server sends on                                   |     0.14 to 0.56 |                  0.21 (0.19 to 0.23) | holds      |
+| 1. Of the late pairs: from the server / to a joiner / no resend |   80 / 60 / 80 % |                     100 / 65 / 100 % | holds      |
+| 1. Missed, given twice or wrongly reported                      |                0 |                   0 of 102,074 pairs | holds      |
+| **2. Signals a second at 50 pages**                             |       120 to 602 | **607**, from 1,966 that had to wait | **missed** |
+| 2. Signals a second at 100 pages                                |       126 to 544 |          301, from 4,080 that waited | holds      |
+| 3. "Before" keeps its traffic: ACK, data, bytes at A7, A50, S50 |      within 10 % |          -5.1 to +2.4 %; none missed | holds      |
+
+**607 against 602 is a miss of 1 %, and it is a miss.** The direction was foretold: the bench gives the server's own code no time, so with five statements side by side it passes signals on about twice as fast as the 241 to 301 measured with PostgreSQL. A bench that is too fast there would show "main" in too good a light at 50 pages.
+At 100 pages the mean lies near the 252 to 272 measured.
+
+**The rate is a mean over two different parts of a run**, as the second reader found. While the room forms, a signal that had to wait takes 1.8 ms at 50 pages and 4.8 ms at 100. After the start of the messages it takes 1.3 and 1.2 ms, so about 800 a second at both sizes.
+So the agreement at 100 pages comes from the forming, and during the messages the bench is about three times as fast as D1256 at either size. The marks were set on the mean over the whole run and are judged on it. A next mark should name the part. The log gives whole milliseconds only.
+
+**What those runs show all the same. They are not counted, and no verdict rests on them.** Six runs on "main", 50 and 100 pages, every page sending:
+
+| Rounds, pages     | Pairs missed, old queue | Pairs missed, five side by side | Messages ended `expired`, old queue | Five side by side | ACK frames, five side by side |      RTC kB | Busiest page, kB |
+| ----------------- | ----------------------: | ------------------------------: | ----------------------------------: | ----------------: | ----------------------------: | ----------: | ---------------: |
+| 5060 to 5062, 50  |               4, 12, 53 |                         0, 0, 0 |                          46, 74, 57 |          5, 12, 0 |                    590 to 640 | 1,223–1,278 |         42 to 52 |
+| 9180 to 9182, 100 |      3,421, 1,625, void |                         0, 0, 0 |                        97, 97, void |           2, 4, 5 |                1,666 to 1,745 | 3,690–3,816 |         71 to 74 |
+
+- The queue of the bench made those misses: only the queue differs between the columns. Whether "main" loses messages at the speed of a real server is not shown by this, since the bench was about three times as fast as one while the messages were sent.
+- At 100 pages the ACK frames lie a quarter above the 1,333 to 1,389 of the section "The figures". With 30 pages from the old queue and these 50 and 100, growth fits to the power of 1.52, against 1.35 for the same three sizes above. The line for a problem is 1.5, but it is drawn through four sizes and this mixes two settings.
+  **So it is no verdict, and the first thing to look at when these sizes are measured again.** "Before" was not run at 100 pages on the corrected bench, so nothing says whether `main` or the bench's correction does it.
+
+## The counted runs
+
+27 runs with the old queue, two of them void. **Spoiled** means: the bench's queue delayed the signals up to 30 s, so losses, failures and traffic there say nothing about "main". Three rounds each, in order. Above 30 pages never compared with a browser.
+
+| Cell | Code   | Messages     | ACK frames       | Data frames      | RTC kB              | Busiest page, kB | Pairs missed | Ended `expired`, a page had left | May be used |
+| ---- | ------ | ------------ | ---------------- | ---------------- | ------------------- | ---------------- | ------------ | -------------------------------- | ----------- |
+| A7   | before | 1,723 in all | 13.8, 15.1, 14.8 | 5.5, 5.4, 5.5    | 28.4, 30.0, 29.7    | 10, 7, 10        | 0            | 22, 15, 14                       | yes         |
+| A7   | main   | 1,723        | 13.8, 15.1, 14.9 | 5.4, 5.4, 5.5    | 28.4, 30.0, 29.9    | 10, 7, 10        | 0            | 21, 23, 15                       | yes         |
+| A30  | main   | 179          | 277, 273, 270    | 63.5, 60.3, 63.2 | 554, 538, 544       | 32, 36, 32       | 0            | 3, 3, 2                          | yes         |
+| A50  | before | 299          | 646, 616, 596    | 118, 115, 115    | 1,299, 1,247, 1,222 | 47, 54, 47       | 0            | 12, 14, 8                        | yes         |
+| A50  | main   | 296          | 672, 742, 701    | 126, 125, 129    | 1,362, 1,449, 1,415 | 42, 52, 49       | 0, 1, 0      | 15, 40, 28                       | **spoiled** |
+| S50  | before | 66           | 639, 630, 620    | 122, 116, 117    | 1,310, 1,275, 1,264 | 67, 71, 120      | 0            | 1, 0, 2                          | yes         |
+| S50  | main   | 66           | 753, 747, 725    | 134, 130, 127    | 1,506, 1,482, 1,442 | 120, 67, 152     | 0            | 5, 6, 8                          | **spoiled** |
+| A100 | main   | 97, 97, void | 346, 1,273       | 51, 129          | 734, 2,395          | 41, 94           | 3,421, 1,625 | not split: all 97 of each        | **spoiled** |
+| S100 | main   | void, 22, 22 | 1,360, 1,957     | 171, 233         | 2,754, 3,908        | 493, 302         | 112, 0       | not split: all 22 of each        | **spoiled** |
+
+- **By the rule for "changed": no change shown between "before" and "main" at 7 pages.** ACK frames and bytes differ by less than 1 % in each pair. At 50 pages the traffic went up in all pairs and the ranges do not overlap. That is the spoiled queue's figure and is not put on `main`.
+- **At 30 pages** the signals waited up to 3 s too, but none expired, nothing was missed, and the traffic is that of the section above.
+- **Late pairs, by cause.** At 30 pages all 5 later than 5 s went to a page that had joined less than 3 s before and came from the server, as above. At 7 pages on "main" 29 of 40 were such joiners, and 11 went to pages already there, as in "before" (26 of 37). On "main" at 50 and 100 pages most went to pages already there,
+  mostly in the first 40 s at 50 pages, while their links still waited for signals: the queue's doing.
+- **Messages told failed because a page had left** are there on `main` too: 59 of 1,723 at 7 pages against 51 before, and 8 of 179 at 30. `main` did not mend it. With five statements side by side the first of its three ways, "a page had left just before the send", went from 38 of 88 cases to none of 43 in the same nine rounds on "before".
+  So a part of that way comes from the bench's queue as well, and its share above is too high. The other two ways stay.
+
+## Which figures above still hold on `main`
+
+| Published figure                                                     | On `main` of 2026-12-27                                                                                                                        |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything at 7 pages with every page sending                        | **Holds.** ACK frames up to 15.1 and not 14.8, the same on both versions, so from the bench's correction                                       |
+| Traffic and "nothing lost" at 30 pages, every page sending           | **Holds**, but data frames are 60 to 64 and not 67 to 74. Which of the two changes did that was not run                                        |
+| 50 pages: 525 to 561 ACK frames and 1,140 to 1,225 kB, all sending   | **No longer, already without `main`:** the corrected bench gives 596 to 646 and 1,222 to 1,299 on the code before. For `main`: open            |
+| 50 pages: 492 to 552 ACK frames and 1,115 to 1,204 kB, one sender    | **No longer, already without `main`:** 620 to 639 and 1,264 to 1,310. For `main`: open                                                         |
+| 50 pages: verdict "heavy, no problem shown" on line 1                | Stays on the code before: 47 to 54 with all sending, 67 to 120 with one sender, where one round of three passes 94. For `main`: open           |
+| 50 and 100 pages: nothing lost on the good network                   | Stays on the code before at 50. For `main`: **open**, neither the product's fault nor the bench's until a bench that fits its marks has run it |
+| 100 pages: all figures, and the problem with one sender              | Measured on the code before with the old bench only. For `main`: open. Nothing seen speaks for less traffic there                              |
+| 187 of 411 messages told failed since a page left just before a send | The share is too high, see above. That the fault exists holds                                                                                  |
+| 200 pages, 15 pages, D and L cells, bad networks                     | Not run again                                                                                                                                  |
+
+## Seen beside it: two different commands under one id
+
+The server refused a group change 35 times with 409, `group-mutation-idempotency-conflict`, in 11 runs at 50 and 100 pages with the old queue: 34 times on "main" and **once on the code before** (S50, round 9161). It never came in the 55 runs with five statements side by side, nor at 7 or 30 pages. Both requests carry the same id, `activation-status:v1:evidence`
+with the same layout and the same evidence, but the hash of the command differs. The log names no field, so what differed is not known. Not traced further, and passed over as unexplained.
+
+| Run                    | Refusals | Time of the evidence, s from the start of the bench's clock | Version of the layout / of the evidence, same order |
+| ---------------------- | -------: | ----------------------------------------------------------- | --------------------------------------------------- |
+| before, S50, 9161      |        1 | 38.8                                                        | 12/17                                               |
+| main, check round 5060 |        2 | 29.0, 69.0                                                  | 12/7, 26/23                                         |
+| main, A50, 9141        |        3 | 49.1, 49.1, 60.3                                            | 20/16, 21/16, 25/21                                 |
+| main, S50, 9160        |        1 | 37.9                                                        | 13/15                                               |
+| main, S50, 9161        |        2 | 43.0, 43.0                                                  | 13/11, 15/13                                        |
+| main, A100, 9180       |        5 | 48.2, 48.2, 101.6, 128.0, 143.0                             | 18/17, 19/17, 26/30, 31/41, 33/48                   |
+| main, A100, 9181       |        7 | 57.6, 80.6, 197.8, 206.0 four times                         | 26/33, 27/38, 45/97, 46/99 four times               |
+| main, A100, 9182, void |        3 | 91.6, 115.1 twice                                           | 22/29, 26/35 twice                                  |
+| main, S100, 9200, void |        2 | 39.1, 49.0                                                  | 13/12, 14/21                                        |
+| main, S100, 9201       |        7 | 34.8, 44.2, 90.3, 152.0 twice, 177.0, 182.0                 | 13/8, 14/13, 25/31, 33/57 twice, 34/62, 35/63       |
+| main, S100, 9202       |        2 | 65.1, 208.7                                                 | 18/17, 47/61                                        |
+
+**A second error, on both versions.** The server also refused a page's report of its round trip now and then: "RTC RTT endpoint peer expiry is invalid". It came in 7 of the 55 runs of the marks, 6 of them on "before", and in 9 of the 27 counted ones, all on "main". No loss was tied to it. Not traced.
+
+## Checked by another reader, second part
+
+A reader who had not seen this page computed the figures again from the raw runs with code of its own: 83 runs. **Every main figure agrees**, the missed mark too: 606.6 a second. It found the two parts of the rate, and the second error above. It also notes that with the old queue the rooms at 50 pages took about 45 s
+to form and with five statements side by side about 15 s. So the two sides of mark 3 share the seed and not the exact course of the run.
+
+## Not run in this part
+
+- The repeat of A50, S50, A100 and S100 on "main" and of A50 and S50 on "before", since a mark was missed. For the same reason nobody else has read the change to the bench as a reviewer.
+- "Before" at 30 and 100 pages, 200 pages, the bad networks, and anything in a browser or on a hosted runner.

@@ -688,7 +688,11 @@ who moved, links that closed and full queues, not from single packets, which the
    The line for a problem is 94 kB a second, a quarter of an upload of 3 Mbit/s. Claude proposed it before the runs, and the maintainer chose it on 2026-12-27 ("Use a quarter"). So one sender at 100 pages is a problem and at 200 too. With all pages sending the worst round at 200 is past the line as well, and the rest is heavy.
    **Checked by the orchestrating session** with one sender on fresh rounds, on the corrected bench: 249 and 159 kB a second at 100 pages (rounds 7101 and 7102), 109 at 50 (7103), nothing missed. So 100 pages are past the line in all six rounds, and 50 pages on both sides of it.
    **Told failed though everybody who stayed had it:** 411 of 8,266 messages on the good network, each with a page of its list gone. Marks 1 to 6 do not count this.
-   Not shown: a collapse, any browser above 30 pages, joins at 200 (the trial room is full there), and the code of `main` since #1399 and #1421.
+   Not shown: a collapse, any browser above 30 pages, and joins at 200 (the trial room is full there).
+   **Again on `main` of 2026-12-27:** at 7 pages the traffic is the same as before it, and at 30 nothing was lost. **At 50 and 100 pages `main` is open.** It checks the room for every connection signal (#1423, D1256), and the bench's database ran one statement at a time, so signals waited up to 30 s and pairs were missed.
+   With five statements side by side, the server's own default, the same six rounds missed none. But that bench relays 607 signals a second at 50 pages where its mark, set first, allowed 602, and D1256 measured 241 to 301. So it is too fast, the runs were not repeated, and the change stays out of this branch.
+   The corrected bench also gives more traffic at 50 pages on the code before `main`: 596 to 646 ACK frames a message, not 525 to 561.
+   At 100 pages uncounted runs on `main` gave 1,666 to 1,745 ACK frames a message, not 1,333 to 1,389. Whether `main` or the corrected bench does that is being checked.
 3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
 
