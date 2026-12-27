@@ -693,17 +693,40 @@ Held for one link of a relay with 5 neighbours (7 players: the most neighbours t
 | 30      | 988 (636 to 1,395)          | 453                        | 1,740                                 | 1,293                  |
 | 50      | 1,575 (990 to 2,718)        | 549                        | 3,600                                 | 2,616                  |
 | 100     | 3,346 (2,595 to 4,227)      | 632                        | 11,073                                | 6,045                  |
-| 200     | 6,368 (4,242 to 7,644)      | 668                        | more, not counted to the end          |                        |
+| 200     | 6,368 (4,242 to 7,644)      | 668                        | more, not counted                     |                        |
 
 For 7 players the browsers showed 160 to 223 at 5 s after the return, so the count fits there.
 
 - **What each form carries, in copies held by one page:** `main` about 65 (each asks 20 times a second, the lane is full at about 1,300 tries); the ceiling 500 shown, 1,000 fails, between them not known. Way 1 changes nothing in the first 8 s, so alone about 65, and with the ceiling 500 to 1,000.
 - **So the ceiling stops helping, with 3 publishers:** 7 players fine; 15 at the edge, some layouts are over it; from 30 on the busiest relay is over it, a middle one is not up to 50 and at the edge from there on. With publishers that grow with the room it is over from 15 on.
 - **Way 1 counts when a jam lasts.** At most, all repeats answered, busiest relay: 7 players 700 held and not 2,600; 15 players 1,700 and not 6,500. From 15 on both are too many.
-- **With publishers that grow with the room the confirmations are too many also without any silence.** A healthy room of 50 with 21 publishers gives its busiest page 1,200 confirmations a second to send, a room of 100 with 43 gives a middle one 1,570. The lane takes about 1,300 tries of any kind (calculated from 0.75 ms a try on this machine).
+- **With publishers that grow with the room the confirmations are too many also without any silence, shown in the next section.**
 - **Only way 3 makes the number independent of the room:** one frame for each answer gives about 80 frames for 9 messages a second and 5 s, whatever the size. The bytes still grow, since each confirmation keeps its signature.
 - **So the ceiling, with or without way 1, can be proposed for small rooms at most:** shown at 7 players, likely to about 10, uncertain at 15. Rooms from 30 on need fewer confirmations, not better waiting.
 - Not counted: more than one silent link, the messages themselves beside the confirmations, round-trip times in the layout, relays that are slow, other traffic than this.
+
+### A healthy room of 50: the busiest page falls behind
+
+Asked for by the coordinating session: "The maintainer should hear only what is shown." On 2026-12-27, on `main` at 1ee562edc. Every frame that reaches one page in the counted rooms is recorded and played into that one page in real time, for 30 s, its messages signed anew: the real page code, receiving, admitting, passing on, signing. All channels are open and empty, nothing is silent, nothing is lost. Each publisher sends 3 messages a second that ask for a receipt. No browser. Two rows were run twice; both runs are shown.
+
+| Room and page   | Publishers | Confirmations to send a second | Sent within 8 s after the end | Typical time until all for a message are sent | Main thread, of a core | Result       |
+| --------------- | ---------- | ------------------------------ | ----------------------------- | --------------------------------------------- | ---------------------- | ------------ |
+| 7, busiest      | 3          | 60                             | 100 %                         | 0.05 s                                        | 30 %                   | Keeps up     |
+| 30, busiest     | 3          | 141                            | 99.5 %                        | 0.08 s                                        | 60 %                   | Keeps up     |
+| 30, busiest     | 5          | 285                            | 99.8 %                        | 0.15 s                                        | 107 %                  | At its limit |
+| 30, busiest     | 7          | 429                            | 99 %                          | 7 s                                           | 114 %                  | Falls behind |
+| 30, busiest     | 13         | 702                            | 61 %                          | 25 s                                          | 106 %                  | Falls behind |
+| 50, middle      | 8          | 183                            | 99.6 %                        | 0.04 s                                        | 77 %                   | Keeps up     |
+| 50, middle      | 12         | 267                            | 99.7 %                        | 0.07 s                                        | 108 %                  | At its limit |
+| 50, middle      | 21         | 483                            | 85 and 96 %                   | 22 and 17 s                                   | 105 and 114 %          | Falls behind |
+| 50, busiest     | 3          | 198                            | 99.9 %                        | 0.11 s                                        | 82 %                   | Keeps up     |
+| 50, busiest     | 8          | 642                            | 74 %                          | 23 s                                          | 111 %                  | Falls behind |
+| **50, busiest** | **21**     | **1,329**                      | **9.5 and 8.3 %**             | **not reached for most**                      | 112 and 115 %          | **Breaks**   |
+
+- **So the healthy room of 50 with 21 publishers does not work on this machine,** neither at its busiest page nor at a middle one. It is not near its limit, it is far over it.
+- **A page is full at about 300 confirmations a second,** together with the messages that cause them. The 1,300 that this report took from the cost of a refused try was too high for real sends.
+- **Read with the counted rooms:** with 3 publishers the busiest page has about 170 a second at 30 players, 270 at 50, 520 at 100 and 860 at 200. So from about 50 to 100 players 3 publishers are enough to overload it (inferred, not played).
+- **Limits of this test:** Node and not a browser; one machine; stores in memory; the fixture records its diagnostics, which costs something; no game, no `live`, no drawing beside it. The test's own load is 2 % of a core.
 
 ### A room of 3, judged
 
