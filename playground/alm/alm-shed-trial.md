@@ -12,7 +12,7 @@ needs a smaller promise.
 ## The answer
 
 **Nothing adaptive was shown to help.** Every part that won is a fixed figure: 10 s, 500 and 1,500 ms, 8 KiB. The one way that read slice 1's link estimate (E) stopped nearly all `live` and `notification`s between the healthy players over `rtc`
-and was dropped after its screening. Over `ws` its one run was good (weak `command`s 64 %, 39 % today) and was not followed up. The best proven gain is not from sending less either: a small repair of the lane brings the `live` between healthy players beside a weak one, in a room of 8 over `rtc`, from 27 to 99 % in time (+72 points, clear beyond 23), and 34 to 99 % in 57 later sessions of each). Over `rtc` alone it does not harm the weak player, shown with 65 sessions of each.
+and was dropped after its screening. Over `ws` its one run was good (weak `command`s 64 %, 39 % today) and was not followed up. The largest gain measured is not from sending less either, and **no repair is proposed for it yet**: a change of the lane brings the `live` between healthy players beside a weak one, in a room of 8 over `rtc`, from 27 to 99 % in time (+72 points, clear beyond 23), and 34 to 99 % in 57 later sessions of each). Over `rtc` alone it did not harm the weak player during the bad time (65 sessions of each). A review then found that it slows the connection after the bad time; see "No form of the lane repair passes".
 
 Measured on one machine, 120 s of bad time, narrow paths without loss, one weak player, text that hardly compresses. Rooms of 3 (judged) and of 8 in which 3 send (three to eight sessions a case).
 
@@ -40,7 +40,7 @@ which a page's messages to all its neighbours wait their turn. "In time" is 30 s
 - **The healthy players pay in some cases.** Under R + L on "too much" over `rtc` their `live` falls from 94 to 99 % to 31 to 39 %. Under R + O + S in a room of 8 with fallback it falls from 70 to 100 % to 39 to 83 % (at the wrong re-plan age, see there).
 - **In a room of 8 over `ws`**, under R + O + S, the weak player's `command`s rise from 50 to 61 % to 86 to 88 %. Its `notification`s fall from 50 to 62 % to 23 to 24 %.
 - **In a room of 8 over `rtc` something else comes first.** On unchanged code one weak player takes most of the `live` from the healthy ones, and sending less showed no gain there (three to five runs, at the wrong re-plan age).
-  Two causes: its full channel fills the lane of its neighbours, and it is a relay. A small repair of the lane helps with the first. A mesh from 5 players takes away the second, but failed its rule in a healthy room and costs 1.6 times the bytes.
+  Two causes: its full channel fills the lane of its neighbours, and it is a relay. A repair of the lane helps with the first, but no form of it passed. A mesh from 5 players takes away the second, but failed its rule in a healthy room and costs 1.6 times the bytes.
 - **How much is possible:** an app that sends no `live` at all had every `command` and `notification` in time and never lost its connection, on all three carriers, on unchanged code (mostly `live`, one run each).
 
 **The smaller promise that these figures carry:** on a full link, in a small room, ALM gets more `command`s through in time. They do not carry "keeps the room online", nor any promise for `live` to and from the weak player. Over `ws` it is a choice between the two ways: more `command`s and back in the room sooner, or its `notification`s kept.
@@ -53,7 +53,7 @@ Nothing here is decided by this report. Gains and prices as above.
 2. **R.** A later resend as the default? An application can ask for 10 s today, for each send. Not shown for networks that lose packets.
 3. **O.** May the browser refuse `notification`s to save `command`s? Over `ws` it nearly silences the weak player's own; the coordinating session holds that this rules O out, whatever the average. With fallback its own do not fall, and O gives nearly all of the gain. So the question stands for each carrier.
 4. **S.** May the server refuse a `live` copy to a full connection? The plan has no ruling for the server (section 5.5). Over `ws` R with S is the plainest way that passed, without O and its price.
-5. **The lane repair**, for healthy players over `rtc`. No harm to the weak player over `rtc` alone. With fallback the first form handed held messages to the server later (95 % within 4.1 s, 0.6 s today). Handing over by age mends that, but its gain for healthy `live`, +4.8 ± 4.9 points, missed the 5 asked for. So it is proposed for messages over `rtc` alone. Of the games only AR Eye and Relic send any of those, and few; the games' ALM traffic over data channels goes mainly with fallback.
+5. **The lane repair: nothing to decide yet.** The cause is proven and the gain for healthy players is large, but no form passed its rule. See "No form of the lane repair passes".
 6. **The two repairs of the measuring**, which each change one existing test.
 7. **May a player with a full link be a relay?** The mesh was one answer and did not pass.
 8. **The 50 s rule** (D1199): may it go on ending a slow connection that still carries `command`s? See "What ends the connection".
@@ -146,7 +146,7 @@ The judged mix, everybody sends: 8 `live` of 2,600 bytes, one `notification` and
 
 ### What is kept
 
-As text, so that nothing of it is built or shipped: [the switches with the browser harness](alm-shed-trial-patches/trial-switches-and-harness.patch) and [the lane repair](alm-shed-trial-patches/lane-repair.patch) alone (P+R).
+As text, so that nothing of it is built or shipped: [the switches with the browser harness](alm-shed-trial-patches/trial-switches-and-harness.patch) and [the lane repair](alm-shed-trial-patches/lane-repair.patch) alone (P+R). None of the forms of the lane repair there is proposed.
 Both apply to `edc4ba15d`. The raw files of the runs are not kept: they stay in the session's container and go with it.
 
 ### Follow-ups, not started
@@ -571,6 +571,43 @@ Eight players join a healthy room with fallback, one every 5 s, on 2026-12-27 fr
 
 - **No cost by the rule.** All that were handed over went for a missing receipt, none for a refused copy. So the side effect feared for a late neighbour did not show here.
 - The form it was asked for is not proposed any more, so the figure is for information.
+
+### No form of the lane repair passes, judged
+
+An independent review of the code on 2026-12-27 found faults that the browser sessions could not show, because there the channel stays full for the whole bad time and only that time is counted. All were repeated in tests without browsers, with today beside them.
+
+- **After the channel has room again, held copies still wait for their old turn** (P+R in every form). 100 held with a lifetime of 1.5 s, room after 0.3 s: 100 arrive today, 60 with P+R. 400 held for 30 s: the last leaves 0.05 s after the drain today, 8 s with P+R.
+- **Turns outlive their messages.** After 100 reliable messages a second for 20 s, a `live` value offered 3 s after the drain waited 18 s with nothing held. At 20 and 40 a second this did not happen. Nobody has shown a real room reaching that load.
+- **The form for `rtc` alone still changed messages with fallback:** a page's own `live` stepped back for held confirmations and could go to the server although the direct path was free.
+
+**Two cures were tried in the lane test without browsers.** The rule was written before each round: in every run at least 95 % of the healthy `live` within 1 s in the last 20 of 60 s, and the weak `command`s not more than 5 % fewer than P+R's. That bar is stricter than the 90 % of the first lane test.
+
+- **Ceiling:** no turn lies more than 1 s ahead. 2 s was out before: 40 of the 100 above expired.
+- **Waiting:** held copies wait together and keep their row claimed, as copies for a closed channel do today. One look every 50 ms lets the longest held run once there is room. In round 1 a look let 16 run. In round 2 it lets one run, and each copy the channel takes lets the next one run.
+
+| Healthy `live` in time, last 20 s, each run | 8 stuck            | 8 slow           | 30 stuck           | 30 slow                | Rule       |
+| ------------------------------------------- | ------------------ | ---------------- | ------------------ | ---------------------- | ---------- |
+| Today, round 1                              | 58, 63 %           | 73, 81 %         | 10, 0 %            | 9, 14 %                |            |
+| P+R, round 1                                | 100, 100 %         | 99.5, 99.8 %     | 97.1, 99.5 %       | 99.7, 97.4 %           |            |
+| Ceiling, round 1                            | 99.8, 100 %        | 98.7, 99.2 %     | **94.4**, 98.9 %   | 98.7, 97.2 %           | **Failed** |
+| Waiting with 16, round 1                    | 100, 100 %         | 98.5, 99.7 %     | 100, 99.7 %        | 99.2, **78.3 %**       | **Failed** |
+| P+R, round 2                                | 99.3, 99.5, 99.8 % | 99.5, 100, 98 %  | 99.2, 99.7, 96.6 % | 95, 98.4, 98.5 %       |            |
+| Waiting one by one, round 2                 | 99.5, 100, 99.5 %  | 100, 100, 99.7 % | 99.2, 100, 99.3 %  | 99.8, 99.2, **89.6 %** | **Failed** |
+| Free channel, round 2                       | 100, 100, 100 %    |                  | 100, 100, 99.8 %   |                        |            |
+
+- **Each fails in one run, always with 30 players**, where the test process used 78 to 113 % of a processor. The controls with a free channel are at 99.8 % and more, so by the rule the misses count. With the older 90 % the ceiling would pass and the waiting form would miss by 0.4 points. That was seen afterwards and does not change the verdict.
+- Weak `command`s in the slow runs: no cure below P+R by more than 3 %.
+
+| Tests without browsers and load, after the drain | Today  | P+R   | Ceiling 1 s | Waiting one by one |
+| ------------------------------------------------ | ------ | ----- | ----------- | ------------------ |
+| 100 held, lifetime 1.5 s: arrived                | 100    | 60    | 100         | 100                |
+| 400 held: the last leaves after                  | 0.05 s | 8.0 s | 1.0 s       | 0.14 s             |
+| 100 a second for 20 s: reliable ones sent after  | 94     | 0     | 0           | 94                 |
+| The same: a `live` value waits                   | 0      | 18 s  | 0           | 0                  |
+
+- **The waiting form also fails nine existing tests**, six of them on newer values that replace held ones. Whether the form or the tests' expectations are at fault was not looked into. The ceiling failed no existing test but three that compare a whole result, which has a new field; five files could not be loaded in that copy.
+- **So by the rule no repair is proposed.** What stands: the cause (one lane for all neighbours, about 1,200 tries a second for one full channel), the size of the harm (healthy `live` 53 % in time over `rtc`, 87 % with P+R), and four forms as patches with their figures. The waiting form behaves best after the drain, the ceiling is the smallest change.
+- **What would reopen it:** the coordinating session's other trial, on a player whose direct links return after 60 s of silence, saw overloaded pages thrown out of their session on `main` and none with P+R (early figures of that session, not reviewed). That would be a stronger reason than a slow `live`.
 
 ### A room of 3, judged
 

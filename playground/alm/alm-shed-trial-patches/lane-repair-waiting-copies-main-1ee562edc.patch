@@ -1,0 +1,632 @@
+diff --git a/packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts b/packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts
+index c9fb46238..2f7f47417 100644
+--- a/packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts
++++ b/packages/shared/alm/outbound/admission/read-al-outbound-send-guards.ts
+@@ -14,6 +14,8 @@ export type ALOutboundSendGuards =
+         kind: 'current';
+         receiptState: ALOutboundPendingAckSnapshot | undefined;
+         carrierPriorSeq: number | undefined;
++        /** The carrier the message can still be handed over to; `null`: none. */
++        fallbackCarrier: 'ws' | null;
+     }>;
+ 
+ /**
+@@ -48,5 +50,5 @@ export async function readALOutboundSendGuards<TPrepared>(
+         receipted ? reads.readReceiptState(session, receipt) : undefined,
+         reads.readCarrierPriorSeqAtSend(session, message)
+     ]);
+-    return { kind: 'current', receiptState, carrierPriorSeq };
++    return { kind: 'current', receiptState, carrierPriorSeq, fallbackCarrier: stored?.policy.fallbackCarrier ?? null };
+ }
+diff --git a/packages/shared/alm/outbound/al-outbound-message-effects.ts b/packages/shared/alm/outbound/al-outbound-message-effects.ts
+index a3f87f59e..792504bdd 100644
+--- a/packages/shared/alm/outbound/al-outbound-message-effects.ts
++++ b/packages/shared/alm/outbound/al-outbound-message-effects.ts
+@@ -206,7 +206,11 @@ export class ALOutboundMessageEffects<TPrepared> {
+             this.dependencies.runtime.carrier,
+             guards.carrierPriorSeq
+         );
+-        return await this.writeTransportAttempt(send, { ...lifecycle, canonicalMessage });
++        return await this.writeTransportAttempt(send, {
++            ...lifecycle,
++            canonicalMessage,
++            fallbackCarrier: guards.fallbackCarrier
++        });
+     }
+ 
+     private writeSupersededBeforeTransport(
+@@ -223,7 +227,7 @@ export class ALOutboundMessageEffects<TPrepared> {
+     /** The carrier sends the copy the lifecycle names: the canonical message with its carrier prior as of this send. */
+     private async writeTransportAttempt(
+         send: ALOutboundMessageEffects.PreparedSend<TPrepared>,
+-        lifecycle: ALOutboundMessageRuntime.SendLifecycle
++        lifecycle: ALOutboundMessageRuntime.TransportLifecycle
+     ): Promise<ALWorkAttemptResult> {
+         const runtime = this.dependencies.runtime;
+         const retry = retryAfterAttempt(DEFAULT_RESOURCE_INBOX_RETRY_POLICY, send.attempts, runtime.random());
+diff --git a/packages/shared/alm/outbound/al-outbound-message-runtime.ts b/packages/shared/alm/outbound/al-outbound-message-runtime.ts
+index 4d62f3099..81df8abfc 100644
+--- a/packages/shared/alm/outbound/al-outbound-message-runtime.ts
++++ b/packages/shared/alm/outbound/al-outbound-message-runtime.ts
+@@ -644,6 +644,12 @@ export namespace ALOutboundMessageRuntime {
+         getLeaseUntilMs(): number;
+     }
+ 
++    /** One claimed send as its carrier gets it, with what the read just before it found. */
++    export interface TransportLifecycle extends SendLifecycle {
++        /** The carrier this page can still hand the message over to; `null`: none, as for every relayed copy. */
++        readonly fallbackCarrier: 'ws' | null;
++    }
++
+     export interface Clock {
+         nowMs(): number;
+     }
+@@ -752,7 +758,7 @@ export namespace ALOutboundMessageRuntime {
+         readonly sendPreparedMessage: (
+             prepared: TPrepared,
+             phase: ALOutboundDispatchPhase,
+-            lifecycle: SendLifecycle
++            lifecycle: TransportLifecycle
+         ) => Promise<ALOutboundPreparedSendResult>;
+         readonly planRepairMessage:
+             | ((
+diff --git a/packages/shared/multicast/rtc-full-channel-copies.ts b/packages/shared/multicast/rtc-full-channel-copies.ts
+new file mode 100644
+index 000000000..4569c2bd7
+--- /dev/null
++++ b/packages/shared/multicast/rtc-full-channel-copies.ts
+@@ -0,0 +1,85 @@
++import type {
++    ALOutboundMessageRuntime,
++    ALOutboundSettledSendResult
++} from '../alm/outbound/al-outbound-message-runtime.ts';
++import type { Timers } from '../resilience/timers.ts';
++import { computeRtcBackpressure } from './compute-rtc-backpressure.ts';
++import type { WebRtcOverlayMulticastManager } from './web-rtc-overlay-multicast-manager.ts';
++
++/** How often the full channels with held copies are looked at, one timer for them all. */
++const RTC_FULL_CHANNEL_LOOK_MS = 50;
++
++/** How long one run of a copy holds it: below half the lease of its row, so a held row is never renewed. */
++const RTC_FULL_CHANNEL_HOLD_MS = 4_000;
++
++/**
++ * The reliable copies full channels hold back. A held copy's row stays claimed and is neither read nor written. Once its
++ * channel has room the longest held runs again, where the row's own checks judge it anew, and each copy the channel
++ * takes lets the next one run: a channel that is full again costs one try. A closed channel lets all of them run.
++ */
++export class RtcFullChannelCopies {
++    private readonly timers: Timers;
++    private readonly heldByChannel = new Map<WebRtcOverlayMulticastManager.Channel, Set<() => void>>();
++
++    constructor(timers: Timers) {
++        this.timers = timers;
++    }
++
++    has(channel: WebRtcOverlayMulticastManager.Channel): boolean {
++        return this.heldByChannel.has(channel);
++    }
++
++    hold(
++        channel: WebRtcOverlayMulticastManager.Channel,
++        { signal, expiresAtMs }: Pick<ALOutboundMessageRuntime.SendLifecycle, 'signal' | 'expiresAtMs'>,
++        full: Readonly<{ reason: string; nowMs: number; }>
++    ): Promise<ALOutboundSettledSendResult> {
++        return new Promise((resolve) => {
++            const release = (): void => {
++                cancelHoldEnd();
++                signal.removeEventListener('abort', release);
++                this.remove(channel, release);
++                resolve({ status: 'not-ready', submissionAttempted: false, reason: full.reason, retryAfterMs: 1 });
++            };
++            const holdMs = Math.min(RTC_FULL_CHANNEL_HOLD_MS, (expiresAtMs ?? Infinity) - full.nowMs);
++            const cancelHoldEnd = this.timers.schedule(release, Math.max(0, holdMs));
++            signal.addEventListener('abort', release);
++            this.add(channel, release);
++        });
++    }
++
++    /** To be called for each copy the channel took. */
++    releaseNext(channel: WebRtcOverlayMulticastManager.Channel): void {
++        this.heldByChannel.get(channel)?.values().next().value?.();
++    }
++
++    private add(channel: WebRtcOverlayMulticastManager.Channel, release: () => void): void {
++        if (this.heldByChannel.size === 0) {
++            this.timers.schedule(() => this.look(), RTC_FULL_CHANNEL_LOOK_MS);
++        }
++        this.heldByChannel.set(channel, (this.heldByChannel.get(channel) ?? new Set()).add(release));
++    }
++
++    private remove(channel: WebRtcOverlayMulticastManager.Channel, release: () => void): void {
++        const held = this.heldByChannel.get(channel);
++        held?.delete(release);
++        if (held?.size === 0) {
++            this.heldByChannel.delete(channel);
++        }
++    }
++
++    private look(): void {
++        for (const [channel, held] of [...this.heldByChannel]) {
++            const health = channel.readHealth();
++            if (health.readyState !== 'open') {
++                [...held].forEach((release) => release());
++            }
++            else if (!computeRtcBackpressure([health])) {
++                this.releaseNext(channel);
++            }
++        }
++        if (this.heldByChannel.size > 0) {
++            this.timers.schedule(() => this.look(), RTC_FULL_CHANNEL_LOOK_MS);
++        }
++    }
++}
+diff --git a/packages/shared/multicast/rtc-outbound-submission.ts b/packages/shared/multicast/rtc-outbound-submission.ts
+index b5bb99c82..22cd1010f 100644
+--- a/packages/shared/multicast/rtc-outbound-submission.ts
++++ b/packages/shared/multicast/rtc-outbound-submission.ts
+@@ -11,10 +11,12 @@ import {
+     type ALOutboundSettledSendResult
+ } from '../alm/outbound/al-outbound-message-runtime.ts';
+ import { writeALOutboundCongestionDeferral } from '../alm/outbound/congestion/write-al-outbound-congestion-deferral.ts';
++import type { Timers } from '../resilience/timers.ts';
+ import { toError } from '../resilience/to-error.ts';
+ import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
+ import type { QRtcDataChannel, RtcDataChannelHealth } from '../webrtc/qrtc-data-channel.ts';
+ import { computeRtcBackpressure } from './compute-rtc-backpressure.ts';
++import { RtcFullChannelCopies } from './rtc-full-channel-copies.ts';
+ import type { WebRtcOverlayMulticastManager } from './web-rtc-overlay-multicast-manager.ts';
+ 
+ /** The next hop a submission writes to, with the flow control its channel drops an overflowing send by. */
+@@ -36,6 +38,7 @@ export namespace RtcOutboundSubmission {
+     export interface Dependencies {
+         readonly connectionService: WebRtcOverlayMulticastManager.Connection;
+         readonly clock: ALOutboundMessageRuntime.Clock;
++        readonly timers: Timers;
+         readonly faultPort: TransportFaultPort;
+         /** The overlay's provider, whose priority a deferral names. */
+         readonly qosProvider: ALQosInputProvider;
+@@ -48,14 +51,16 @@ export namespace RtcOutboundSubmission {
+ export class RtcOutboundSubmission {
+     private readonly dependencies: RtcOutboundSubmission.Dependencies;
+     private queuedBytesHighWater = 0;
++    private readonly fullChannelCopies: RtcFullChannelCopies;
+ 
+     constructor(dependencies: RtcOutboundSubmission.Dependencies) {
+         this.dependencies = dependencies;
++        this.fullChannelCopies = new RtcFullChannelCopies(dependencies.timers);
+     }
+ 
+     async send(
+         msg: ALMessage,
+-        lifecycle: ALOutboundMessageRuntime.SendLifecycle
++        lifecycle: ALOutboundMessageRuntime.TransportLifecycle
+     ): Promise<ALOutboundPreparedSendResult> {
+         const peerId = msg.forwarding?.nextHopPeerIds?.[0];
+         if (!peerId) {
+@@ -86,8 +91,11 @@ export class RtcOutboundSubmission {
+                 retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
+             };
+         }
+-        if (this.dependencies.faultPort.decideBackpressure('rtc', msg)) {
+-            return this.deferBackpressuredSend(msg, peerId);
++        if (
++            this.yieldsToHeldCopies(msg, lifecycle, peer.channel) ||
++            this.dependencies.faultPort.decideBackpressure('rtc', msg)
++        ) {
++            return this.deferBackpressuredSend(msg, lifecycle, { peerId, channel: peer.channel });
+         }
+ 
+         return this.submitPreparedMessage(
+@@ -111,29 +119,47 @@ export class RtcOutboundSubmission {
+ 
+     /**
+      * A send the channel cannot take now, which its `drop-new` overflow drops at the high watermark, waits for its
+-     * next attempt and reports the deferral (D186).
++     * turn at the channel and reports the deferral (D186). A best-effort copy takes no turn, and neither does one whose
++     * message a few refused attempts hand over to another carrier (D56): turns would hand it over later.
+      */
+-    private deferBackpressuredSend(msg: ALMessage, peerId: string): ALOutboundPreparedSendResult {
++    private deferBackpressuredSend(
++        msg: ALMessage,
++        lifecycle: ALOutboundMessageRuntime.TransportLifecycle,
++        { peerId, channel }: Pick<RtcSubmissionHop, 'peerId' | 'channel'>
++    ): ALOutboundPreparedSendResult {
++        const nowMs = this.dependencies.clock.nowMs();
+         writeALOutboundCongestionDeferral({
+             diagnostics: this.dependencies.diagnostics,
+             carrier: 'rtc',
+             message: msg,
+-            atMs: this.dependencies.clock.nowMs(),
++            atMs: nowMs,
+             selfPeerId: this.dependencies.connectionService.input.sessionId,
+             qosProvider: this.dependencies.qosProvider
+         });
+-        return {
+-            status: 'not-ready',
+-            submissionAttempted: false,
+-            reason: `RTC channel for peer ${peerId} is backpressured`,
+-            retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
+-        };
++        const reason = `RTC channel for peer ${peerId} is backpressured`;
++        return isBestEffort(msg) || lifecycle.fallbackCarrier !== null
++            ? {
++                status: 'not-ready',
++                submissionAttempted: false,
++                reason,
++                retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
++            }
++            : { status: 'queued', settled: this.fullChannelCopies.hold(channel, lifecycle, { reason, nowMs }) };
++    }
++
++    /** A fresh best-effort copy would take the room the held copies wait for; one that can go to WS waits for nobody. */
++    private yieldsToHeldCopies(
++        msg: ALMessage,
++        lifecycle: ALOutboundMessageRuntime.TransportLifecycle,
++        channel: WebRtcOverlayMulticastManager.Channel
++    ): boolean {
++        return isBestEffort(msg) && lifecycle.fallbackCarrier === null && this.fullChannelCopies.has(channel);
+     }
+ 
+     private async submitPreparedMessage(
+         hop: RtcSubmissionHop,
+         msg: ALMessage,
+-        lifecycle: ALOutboundMessageRuntime.SendLifecycle
++        lifecycle: ALOutboundMessageRuntime.TransportLifecycle
+     ): Promise<ALOutboundPreparedSendResult> {
+         // Native Promise executors initialize their resolver before sendJson can schedule its observer.
+         let resolveSettlement!: (value: QRtcDataChannel.SendSettlement) => void;
+@@ -166,8 +192,9 @@ export class RtcOutboundSubmission {
+                 };
+             }
+             if (result.status === 'dropped' && computeRtcBackpressure([{ ...result, flowControl: hop.flowControl }])) {
+-                return this.deferBackpressuredSend(msg, hop.peerId);
++                return this.deferBackpressuredSend(msg, lifecycle, hop);
+             }
++            this.fullChannelCopies.releaseNext(hop.channel);
+             disposition = {
+                 status: result.status,
+                 submissionAttempted: result.status === 'sent',
+@@ -226,6 +253,10 @@ export class RtcOutboundSubmission {
+     }
+ }
+ 
++function isBestEffort(msg: ALMessage): boolean {
++    return msg.delivery?.reliability === 'best-effort';
++}
++
+ function toALOutboundRtcSettlement(input: ALOutboundRtcSettlementInput): ALOutboundSettledSendResult {
+     const { status, submissionAttempted, reason, messageExpiresAtMs, observedAtMs } = input;
+     if (status === 'expired' && (messageExpiresAtMs === undefined || observedAtMs < messageExpiresAtMs)) {
+diff --git a/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts b/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
+index 982007037..a33032d14 100644
+--- a/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
++++ b/packages/shared/multicast/web-rtc-overlay-multicast-manager.ts
+@@ -316,6 +316,7 @@ export class WebRtcOverlayMulticastManager {
+         this.submission = new RtcOutboundSubmission({
+             connectionService: dependencies.connectionService,
+             clock: this.clock,
++            timers: dependencies.timers,
+             faultPort: dependencies.faultPort,
+             qosProvider: dependencies.qosProvider,
+             diagnostics: dependencies.outboundDiagnostics
+@@ -468,7 +469,7 @@ export class WebRtcOverlayMulticastManager {
+     /** One copy of a room message to a child, as its channel is open and its turn has come. */
+     private async submitChildCopy(
+         msg: ALMessage,
+-        lifecycle: ALOutboundMessageRuntime.SendLifecycle,
++        lifecycle: ALOutboundMessageRuntime.TransportLifecycle,
+         isOwn: boolean
+     ): Promise<ALOutboundPreparedSendResult> {
+         const { canonicalMessage } = lifecycle;
+@@ -1127,7 +1128,7 @@ export class WebRtcOverlayMulticastManager {
+ 
+     private async sendPreparedMessage(
+         msg: ALMessage,
+-        lifecycle: ALOutboundMessageRuntime.SendLifecycle,
++        lifecycle: ALOutboundMessageRuntime.TransportLifecycle,
+         ingressPeerId: string | null
+     ): Promise<ALOutboundPreparedSendResult> {
+         if (lifecycle.signal.aborted) {
+diff --git a/packages/tests/shared/alm/outbound/al-outbound-send-guards.test.ts b/packages/tests/shared/alm/outbound/al-outbound-send-guards.test.ts
+index b67ef5fe3..31708f6ff 100644
+--- a/packages/tests/shared/alm/outbound/al-outbound-send-guards.test.ts
++++ b/packages/tests/shared/alm/outbound/al-outbound-send-guards.test.ts
+@@ -140,7 +140,7 @@ describe('the guards a prepared send rechecks before its carrier runs', () => {
+         const recorded = recordIndexedDbTransactions();
+         const guards = await admissionStore.readSendGuards(message, 'receipted');
+ 
+-        expect(guards).toEqual({ kind: 'current', receiptState: undefined });
++        expect(guards).toEqual({ kind: 'current', receiptState: undefined, fallbackCarrier: null });
+         expect(recorded.modes()).toEqual(['readonly']);
+     });
+ 
+@@ -184,7 +184,7 @@ describe('the guards a prepared send rechecks before its carrier runs', () => {
+         ];
+ 
+         expect(olderGuards).toEqual({ kind: 'superseded' });
+-        expect(newerGuards).toEqual({ kind: 'current', receiptState: undefined });
++        expect(newerGuards).toEqual({ kind: 'current', receiptState: undefined, fallbackCarrier: null });
+         expect(recorded.modes()).toEqual(['readonly', 'readonly']);
+     });
+ 
+@@ -216,7 +216,8 @@ describe('the guards a prepared send rechecks before its carrier runs', () => {
+         expect(await admissionStore.readSendGuards(message, 'past-end')).toEqual({
+             kind: 'current',
+             receiptState: undefined,
+-            carrierPriorSeq: undefined
++            carrierPriorSeq: undefined,
++            fallbackCarrier: null
+         });
+     });
+ 
+diff --git a/packages/tests/shared/multicast/rtc-full-hop-held-copies.test.ts b/packages/tests/shared/multicast/rtc-full-hop-held-copies.test.ts
+new file mode 100644
+index 000000000..55414cff4
+--- /dev/null
++++ b/packages/tests/shared/multicast/rtc-full-hop-held-copies.test.ts
+@@ -0,0 +1,222 @@
++import { describe, expect, it, onTestFinished, vi } from 'vitest';
++
++import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
++import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
++import { RateLimiter } from '@shared/resilience/rate-limiter.ts';
++import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
++import { QRtcDataChannel } from '@shared/webrtc/qrtc-data-channel.ts';
++import { QRtcPeerConnection } from '@shared/webrtc/qrtc-peer-connection.ts';
++
++import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
++import { installNativeRtcRuntime, type SimulatedNativeRtcDataChannel } from '../native-rtc-connection-fixture.ts';
++import { createAgreeingRtcSendClocks } from '../webrtc/rtc-send-clocks-fixture.ts';
++import {
++    createOriginSnapshot,
++    createRtcOriginOverlayFixture,
++    ORIGIN_ROOM,
++    useFakeClock,
++    type RtcOriginOverlayFixture
++} from './rtc-origin-overlay-fixture.ts';
++
++/** Reliable messages the page holds for its full neighbour, each a work row of its own. */
++const HELD_MESSAGES = 100;
++/** What one claimed copy costs its lane before its channel is asked. */
++const TRY_COST_MS = 2;
++const LIVE_INTERVAL_MS = 125;
++const LIVE_VALUES = 16;
++
++function createRoomMessage(typeId: 'notification' | 'live', resourceId: string): ALMessage {
++    return newALMulticastMessage({
++        createdAtEpochMs: Date.now(),
++        senderId: 'a',
++        route: { topicId: typeId, resourceId, contextId: 'room' },
++        groupRef: ORIGIN_ROOM,
++        typeId,
++        resource: { resourceId },
++        options: typeId === 'live'
++            ? {
++                reliability: 'best-effort',
++                ack: 'none',
++                ttlMs: 1_000,
++                qos: { supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'pose' } } }
++            }
++            : { reliability: 'at-least-once', ack: 'none', ttlMs: 30_000 }
++    });
++}
++
++function createAck(index: number): ALMessage {
++    return newALAckControlMessage(
++        { v: 4, msgId: `ack-${index}`, senderId: 'a', ts: Date.now(), traceId: `trace-ack-${index}` },
++        toTestALAckPayload({
++            ackedMsgId: `received-${index}`,
++            fromPeerId: 'a',
++            toPeerId: 'b',
++            status: 'delivered',
++            observedAtEpochMs: Date.now()
++        })
++    );
++}
++
++/** Gives neighbour `b` a real, open channel whose native buffer stays at the high watermark until the test empties it. */
++async function connectFullChannel(page: RtcOriginOverlayFixture): Promise<SimulatedNativeRtcDataChannel> {
++    const runtime = installNativeRtcRuntime();
++    onTestFinished(() => runtime.dispose());
++    const peer = new QRtcPeerConnection({ send: async () => undefined }, {
++        sessionId: 'a',
++        peerSessionId: 'b',
++        token: 'test-token',
++        iceCandidates: { iceServers: [], expiresAtEpochMs: Date.now() + 60_000 },
++        isPolite: false,
++        connectionGeneration: 1
++    }, { createOfferId: crypto.randomUUID.bind(crypto) });
++    peer.connect();
++    const channel = new QRtcDataChannel(peer, {
++        faultPort: createPassThroughTransportFaultPort(),
++        clocks: createAgreeingRtcSendClocks(),
++        peerId: 'b',
++        dataChannelName: 'test'
++    });
++    channel.connect(true);
++    const native = runtime.createdConnections[0]!.channels[0]!;
++    await native.open();
++    native.bufferedAmount = channel.readHealth().flowControl.highWatermarkBytes;
++    vi.mocked(page.manager.connectionService.readPeer).mockImplementation((peerId) => ({
++        channel: peerId === 'b' ? channel : page.channels[peerId]?.channel
++    }));
++    return native;
++}
++
++async function holdNotifications(page: RtcOriginOverlayFixture, count: number): Promise<readonly string[]> {
++    const held: string[] = [];
++    for (let index = 0; index < count; index += 1) {
++        const message = createRoomMessage('notification', `held-${index}`);
++        held.push(message.id.msgId);
++        await page.manager.enqueueIfAbsent(message);
++    }
++    return held;
++}
++
++describe('the copies a page holds for a neighbour whose channel is full', () => {
++    useFakeClock();
++
++    it('leave its live values their way to a neighbour whose channel is free', async () => {
++        const page = createRtcOriginOverlayFixture({
++            snapshot: createOriginSnapshot(['a', 'b', 'c'], 4),
++            nextHopPeerIds: ['b', 'c'],
++            rateLimiter: RateLimiter.init(1_000, 1_000)
++        });
++        await connectFullChannel(page);
++        await holdNotifications(page, HELD_MESSAGES);
++        const { admissionStore } = page.resources;
++        const readSendGuards = admissionStore.readSendGuards.bind(admissionStore);
++        const costlyTries = vi.spyOn(admissionStore, 'readSendGuards').mockImplementation(async (message, send) => {
++            await new Promise((resolve) => setTimeout(resolve, TRY_COST_MS));
++            return await readSendGuards(message, send);
++        });
++        await vi.advanceTimersByTimeAsync(1_000);
++
++        const values: string[] = [];
++        for (let index = 0; index < LIVE_VALUES; index += 1) {
++            const value = createRoomMessage('live', 'pose');
++            values.push(value.id.msgId);
++            await page.manager.enqueueIfAbsent(value);
++            await vi.advanceTimersByTimeAsync(LIVE_INTERVAL_MS);
++        }
++        await vi.advanceTimersByTimeAsync(1_000);
++
++        const reached = page.channels.c!.sent.filter((message) => values.includes(message.id.msgId));
++        // The try in flight ends on the fake clock, which disposal waits for.
++        costlyTries.mockRestore();
++        await vi.advanceTimersByTimeAsync(TRY_COST_MS);
++        expect(reached).toHaveLength(LIVE_VALUES);
++    });
++
++    it.each([20, 100])('try the full channel at most 50 times a second with %i of them held', async (count) => {
++        const page = createRtcOriginOverlayFixture({
++            snapshot: createOriginSnapshot(['a', 'b'], 4),
++            nextHopPeerIds: ['b'],
++            rateLimiter: RateLimiter.init(1_000, 1_000)
++        });
++        await connectFullChannel(page);
++        await holdNotifications(page, count);
++        await vi.advanceTimersByTimeAsync(3_000);
++        const triesBefore = countNotReadyTries(page);
++        await vi.advanceTimersByTimeAsync(2_000);
++
++        const triesInTwoSeconds = countNotReadyTries(page) - triesBefore;
++        expect(triesInTwoSeconds).toBeLessThanOrEqual(101);
++    });
++
++    it('wait when they are confirmations too', async () => {
++        const page = createRtcOriginOverlayFixture({
++            snapshot: createOriginSnapshot(['a', 'b'], 4),
++            nextHopPeerIds: ['b'],
++            rateLimiter: RateLimiter.init(1_000, 1_000)
++        });
++        await connectFullChannel(page);
++        await page.manager.handoffControlMessages(Array.from({ length: HELD_MESSAGES }, (_, index) => createAck(index)));
++        await vi.advanceTimersByTimeAsync(3_000);
++        const triesBefore = countNotReadyTries(page);
++        await vi.advanceTimersByTimeAsync(2_000);
++
++        const triesInTwoSeconds = countNotReadyTries(page) - triesBefore;
++        expect(triesInTwoSeconds).toBeLessThanOrEqual(101);
++    });
++
++    it('keep the short retry of a copy that can still go to the server, with 100 of them held', async () => {
++        const page = createRtcOriginOverlayFixture({
++            snapshot: createOriginSnapshot(['a', 'b'], 4),
++            nextHopPeerIds: ['b'],
++            rateLimiter: RateLimiter.init(1_000, 1_000)
++        });
++        await connectFullChannel(page);
++        for (let index = 0; index < HELD_MESSAGES; index += 1) {
++            await page.manager.enqueueLegIfAbsent(createRoomMessage('notification', `held-${index}`), 'hand-over');
++        }
++        const triesBefore = countNotReadyTries(page);
++        await vi.advanceTimersByTimeAsync(500);
++
++        expect(countNotReadyTries(page) - triesBefore).toBeGreaterThan(9 * HELD_MESSAGES);
++    });
++
++    it('leave soon after the channel has room, however many they are', async () => {
++        const page = createRtcOriginOverlayFixture({
++            snapshot: createOriginSnapshot(['a', 'b'], 4),
++            nextHopPeerIds: ['b'],
++            rateLimiter: RateLimiter.init(1_000, 1_000)
++        });
++        const native = await connectFullChannel(page);
++        await holdNotifications(page, HELD_MESSAGES);
++        await vi.advanceTimersByTimeAsync(1_000);
++
++        native.bufferedAmount = 0;
++        await vi.advanceTimersByTimeAsync(300);
++
++        expect(native.sent).toHaveLength(HELD_MESSAGES);
++    });
++
++    it('leave before a live value offered after them once the channel has room', async () => {
++        const page = createRtcOriginOverlayFixture({
++            snapshot: createOriginSnapshot(['a', 'b'], 4),
++            nextHopPeerIds: ['b'],
++            rateLimiter: RateLimiter.init(1_000, 1_000)
++        });
++        const native = await connectFullChannel(page);
++        const held = await holdNotifications(page, 10);
++        await vi.advanceTimersByTimeAsync(500);
++
++        native.bufferedAmount = 0;
++        const live = createRoomMessage('live', 'pose');
++        await page.manager.enqueueIfAbsent(live);
++        await vi.advanceTimersByTimeAsync(900);
++
++        const sent = native.sent.map((frame) => (JSON.parse(String(frame)) as ALMessage).id.msgId);
++        expect(sent).toHaveLength(held.length + 1);
++        expect(new Set(sent.slice(0, -1))).toEqual(new Set(held));
++        expect(sent.at(-1)).toBe(live.id.msgId);
++    });
++});
++
++function countNotReadyTries({ settlements }: RtcOriginOverlayFixture): number {
++    return settlements.filter((settled) => settled.kind === 'attempt-settled' && settled.outcome === 'not-ready').length;
++}
+diff --git a/packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts b/packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts
+index 2a874b1ee..244351897 100644
+--- a/packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts
++++ b/packages/tests/shared/multicast/rtc-outbound-transport-results.test.ts
+@@ -455,6 +455,7 @@ describe('RTC outbound transport results', () => {
+                 readPeer: () => ({ channel })
+             },
+             clock: { nowMs: Date.now },
++            timers: createDefaultTimers(),
+             faultPort: createPassThroughTransportFaultPort(),
+             qosProvider: toALCarrierQosInputProvider(AL_RTC_OVERLAY_CAPABILITIES, undefined),
+             diagnostics: undefined
+@@ -474,7 +475,8 @@ describe('RTC outbound transport results', () => {
+                 expiresAtMs: message.constraints?.expiresAtMs,
+                 getLeaseUntilMs: () => Date.now() + 10_000,
+                 canonicalMessage: message,
+-                sentPositions: null
++                sentPositions: null,
++                fallbackCarrier: null
+             });
+ 
+         await expect(sending()).rejects.toBe(failure);
+diff --git a/packages/tests/shared/multicast/rtc-relay-publication-proof.test.ts b/packages/tests/shared/multicast/rtc-relay-publication-proof.test.ts
+index 1cfa34002..46e29bc21 100644
+--- a/packages/tests/shared/multicast/rtc-relay-publication-proof.test.ts
++++ b/packages/tests/shared/multicast/rtc-relay-publication-proof.test.ts
+@@ -502,7 +502,14 @@ describe('a granted RTC publication at its relays and receivers', () => {
+         // The native send is the manager's own; element access reaches it without widening its type.
+         const sent = await chain.origin.manager['sendPreparedMessage'](
+             copy,
+-            { canonicalMessage: admitted.message, sentPositions: null, signal: new AbortController().signal, expiresAtMs, getLeaseUntilMs: () => Infinity },
++            {
++                canonicalMessage: admitted.message,
++                sentPositions: null,
++                fallbackCarrier: null,
++                signal: new AbortController().signal,
++                expiresAtMs,
++                getLeaseUntilMs: () => Infinity
++            },
+             null
+         );
+ 
