@@ -14,6 +14,7 @@ import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-cl
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
+import { TimeSeededCounter } from '@shared/resilience/timing/time-seeded-counter.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { WorldMotion } from '../challenges/challenge-world.ts';
@@ -26,7 +27,6 @@ import type { DrawingInk, DrawingStroke } from '../drawing/ink.ts';
 import { WorkshopGuest } from './guest/workshop-guest.ts';
 import { WorkshopHost } from './host/workshop-host.ts';
 import { readWorkshopRestore } from './read-workshop-restore.ts';
-import { TimeSeededCounter } from './time-seeded-counter.ts';
 import type { WorkshopDrafts } from './workshop-drafts.ts';
 import { WorkshopDrawing } from './workshop-drawing.ts';
 import { WorkshopEdits } from './workshop-edits.ts';

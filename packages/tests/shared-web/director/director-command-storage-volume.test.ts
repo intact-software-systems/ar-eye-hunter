@@ -85,7 +85,7 @@ describe('director command browser storage volume (D60, D87)', () => {
             topicId: 'room.director',
             typeId: 'room.director.intent.v1',
             payload: { kind: 'pickup-intent' },
-            claim: undefined
+            lifetime: undefined
         });
         await vi.waitFor(() => expect(sent.length).toBeGreaterThan(0));
         const counts = observer.getCounts();

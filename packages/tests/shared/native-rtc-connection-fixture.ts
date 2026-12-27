@@ -292,7 +292,6 @@ class NativeSctpTransport extends EventTarget implements RTCSctpTransport {
 }
 
 export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTCPeerConnection {
-    readonly canTrickleIceCandidates = true;
     sctp: NativeSctpTransport | null = null;
     readonly pendingRemoteDescription = null;
     connectionState: RTCPeerConnectionState = 'new';
@@ -323,6 +322,10 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
 
     get localDescription(): RTCSessionDescription | null {
         return this.pendingLocalDescription ?? this.currentLocalDescription;
+    }
+    /** Unknown until the remote end has described itself, as in a browser. */
+    get canTrickleIceCandidates(): boolean | null {
+        return this.remoteDescription ? true : null;
     }
     get currentRemoteDescription(): RTCSessionDescription | null {
         return this.remoteDescription;

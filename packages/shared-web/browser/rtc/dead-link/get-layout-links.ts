@@ -12,6 +12,7 @@ export interface LayoutLinkSources {
         WebRtcGroupPeerLedger,
         | 'acceptedOverlayCache'
         | 'groups'
+        | 'isPeerDialAllowedByAnyGroup'
         | 'localSessionId'
         | 'readAcceptedLayoutPeerIds'
         | 'getWaitingDialPeerIds'
@@ -21,7 +22,8 @@ export interface LayoutLinkSources {
 
 /**
  * The links this page should hold now: to each neighbour in the room that an accepted layout names. A neighbour that
- * the page itself has not dialled yet, for lack of a connection or a setup slot, is none: its lane cannot be open.
+ * the page itself has not dialled yet, for lack of a connection or a setup slot, is none: its lane cannot be open. Nor
+ * is one that no room allows this page to dial.
  */
 export function getLayoutLinks(sources: LayoutLinkSources): LayoutLinks {
     const { ledger } = sources;
@@ -48,7 +50,9 @@ function getRoomLayoutLinks(
     }
     const waitingPeerIds = ledger.getWaitingDialPeerIds();
     return ledger.readAcceptedLayoutPeerIds(group)
-        .filter((peerId) => stays.has(peerId) && !waitingPeerIds.has(peerId))
+        .filter((peerId) =>
+            stays.has(peerId) && ledger.isPeerDialAllowedByAnyGroup(peerId) && !waitingPeerIds.has(peerId)
+        )
         .map((peerId) => ({
             groupRef: group.groupRef,
             peerId,

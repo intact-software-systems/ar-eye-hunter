@@ -933,11 +933,16 @@ The relay addresses the director by role (D167): its `sendIntent(...)` and
 `rtc-with-ws-fallback` and name no session, so the carrier that admits the send
 resolves the director from the room snapshot (see Acknowledgement Modes) and
 the director's ACK is the receipt. The result is `sent` once that ACK arrives,
-within 30 s; a send the carrier refuses `no-leader` returns
-`status: 'no-director'`. Before it sends, the relay itself returns
-`no-director` when no director is appointed, `stale-director` when the
-appointed director is not fresh, and `not-director` from `sendIntent(...)` when
-the local session is the director.
+within 30 s. An intent that is worthless sooner names its own lifetime,
+`sendIntent(intent, { ttlMs })` (D1391): after `ttlMs` it is neither repeated
+nor delivered, and without an ACK by then, or within 30 s if that is sooner,
+the result is `failed`. Below about 2 s it is never repeated, and below about
+8 s an intent that left over RTC and stays unconfirmed is not handed to the
+server. A send the carrier refuses `no-leader` returns `status:
+'no-director'`. Before it sends, the relay itself returns `no-director` when
+no director is appointed, `stale-director` when the appointed director is not
+fresh, and `not-director` from `sendIntent(...)` when the local session is the
+director.
 
 The director answers a burst of sync requests with one snapshot per 250 ms
 window. The first request opens the window, and every request that comes in
@@ -1678,6 +1683,12 @@ own receipt. A send asking `ack: 'group-leader'` whose leader has not
 subscribed is NACKed `no-leader`, and a room unicast to an unsubscribed session
 `unauthorized`.
 
+`qos.dedup` drops a repeat of one message by its id: `msg-id`, the default, or
+`msg-id+sender`. Two calls of `send` are two messages, and Rallar has no filter
+by a key of your own (D1388). For something a player must handle once, such as
+one order sent twice, put an id of your own into the payload, keep it when you
+send again, and let the listener ignore an id it has handled.
+
 Over WS the server answers for a receipted send it admitted, and until it first
 does the sending page holds the send's first hop: a send with a logical receipt
 that is not addressed to the server and has at least one retry is written again
@@ -1791,8 +1802,14 @@ staged after the boundary, unless that value displaces it; on a page whose
 main thread is busy that pass can take seconds, so the last value of a stream
 can end `expired` there (D1248). Each boundary admits at most `drain.messages`
 values and `drain.bytes` bytes, each stream oldest first, and the rest wait for
-the next boundary. Each boundary starts at the stream after the last one the previous
-boundary served, so one busy stream never starves its siblings; two live
+the next boundary. The streams take turns: a stream joins at the end when it is first
+staged and goes back to the end once its turn is used, so one busy stream
+never starves its siblings. A stream whose value expired or was cancelled
+before its turn, or was refused by a limit of the session such as
+`rate-limited`, keeps its turn. Over `ws` the server refuses what is over its
+send rate and the page does not learn it in time, so each boundary hands over
+starting at another stream; the shares are then uneven, and a stream can wait minutes
+(see the [limits page](./rallar-alm-limits.md#capacity)). Two live
 channels never share a budget. A late pass admits once, never a catch-up
 burst. An admitted value continues as any send on its
 channel's carrier and fallback. Values of one stream share the latest-wins key,
@@ -1809,7 +1826,12 @@ the oldest of its stream frees that value's share first. A value that would stil
 pass one ends `rejected` with
 `failure: { kind: 'refused', reason: 'capacity', limit }`, `limit` naming the
 bound it would pass: `streams`, `staged-values` or `staged-bytes`, beside the
-volatile bound's `admissions`, `bytes`, `age` and `tracks`. `cancel()` on a
+volatile bound's `admissions`, `bytes`, `age` and `tracks`. A channel may
+publish more than 64 streams, up to 1,024 in use or recently used, ids used once
+included: a stream refused for `streams`
+keeps its turn, and once that comes before the turn of a stream that holds a
+place, it takes that place. A value already `staged` can therefore still end
+`rejected` with limit `streams`. `cancel()` on a
 staged value removes it before its boundary: the handle ends `cancelled` with
 no attempt, and the value never reaches a carrier. A value its boundary already
 admitted is cancelled on its carrier, as any send is. A cancel that lands

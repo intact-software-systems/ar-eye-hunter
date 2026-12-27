@@ -1,16 +1,24 @@
-import { isBlackBoxControlProductionHardeningEnabled } from '@shared-server/http/black-box-control-production-env.ts';
+import {
+    assertBlackBoxControlProductionEnv,
+    isBlackBoxControlProductionHardeningEnabled
+} from '@shared-server/http/black-box-control-production-env.ts';
 import { DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS } from '@shared-server/process/default-server-shutdown-deadline-ms.ts';
 import { RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES } from '@shared-test/rallar-bb-test/control-protocol.ts';
 import type { ControlRunSnapshotBounds } from '@shared-test/rallar-bb-test/control-snapshots.ts';
+import type { PlatformBuild } from '@shared/api/api-config.ts';
+import { decodePlatformBuildEnvironment } from '@shared/api/platform-build/decode-platform-build-environment.ts';
+import type { Either } from '@shared/resilience/Either.ts';
 
 import {
     DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG,
     type ControlArtifactRecorderConfig
-} from './control-artifact-recorder.ts';
+} from '../control-artifact-recorder.ts';
 
 export type BlackBoxControlEnvironment = Readonly<Record<string, string | undefined>>;
 
 export interface BlackBoxControlServerConfiguration {
+    /** The build the process was started from, null without one; left holds what is wrong with the one stated. */
+    readonly build: Either<readonly string[], PlatformBuild | null>;
     readonly artifactRecorder: ControlArtifactRecorderConfig;
     readonly allowedOrigins: readonly string[];
     readonly requireTls: boolean;
@@ -81,6 +89,7 @@ export function readBlackBoxControlServerConfiguration(
         !isBlackBoxControlProductionHardeningEnabled(environment);
     return {
         ...readAccessConfiguration(environment),
+        build: decodePlatformBuildEnvironment(environment),
         // The coordinated 75-agent native trace exceeded the 160 MiB queue by 105 MiB before a flush.
         artifactRecorder: isolatedSignaling
             ? { ...DEFAULT_CONTROL_ARTIFACT_RECORDER_CONFIG, maxPendingBytes: 512 * 1024 * 1024 }
@@ -135,6 +144,7 @@ export function validateBlackBoxControlServerConfiguration(
     configuration: BlackBoxControlServerConfiguration
 ): readonly string[] {
     return [
+        ...(configuration.build.left ?? []),
         ...(configuration.maxRequestBytes < RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES
             ? [
                 `RALLAR_BLACK_BOX_MAX_REQUEST_BYTES must be at least ${RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES}, the frame limit agents send to; got ${configuration.maxRequestBytes}.`
@@ -147,6 +157,19 @@ export function validateBlackBoxControlServerConfiguration(
             ? [`RALLAR_BLACK_BOX_DEADLINE_SWEEP_INTERVAL_MS must be at least 1; got ${configuration.deadlineSweepIntervalMs}.`]
             : [])
     ];
+}
+
+/** The configuration a start needs. Throws with every reason the server refuses to start with this environment. */
+export function requireBlackBoxControlServerConfiguration(
+    environment: BlackBoxControlEnvironment
+): BlackBoxControlServerConfiguration {
+    assertBlackBoxControlProductionEnv(environment);
+    const configuration = readBlackBoxControlServerConfiguration(environment);
+    const issues = validateBlackBoxControlServerConfiguration(configuration);
+    if (issues.length > 0) {
+        throw new Error(`Invalid black-box control server configuration: ${issues.join(' ')}`);
+    }
+    return configuration;
 }
 
 function readAccessConfiguration(

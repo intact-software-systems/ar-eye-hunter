@@ -1780,29 +1780,13 @@ and it has no status list.
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
-- In Grumpy Town one page that cannot agree stops everybody: every present player must confirm each state, a watching
-  player too. D1376 removed the case of a player who returns during another match. These are left, all seen only in a
-  simulated town (2026-12-25), on `main` too, and not run in a browser. The counts are of the 22 in 600 random sequences
-  that still failed. One way out is that a watching or silent page has no veto; that needs a decision.
-  - 9: a player who was away becomes host before it has caught up, because the host drops out just then. It knows only
-    the old round, or an earlier moment, which those who stayed refuse: stuck for the 120 s watched in 12 of 12 cases.
-    This one is ruled to be repaired before a page keeps trying to return (D1376). Its player may not know that it was
-    away: a short silence closes nothing.
-  - 5: the host's page is loaded again. It knows no round and opens a new match, which a player who was never away
-    refuses.
-  - None of the 22, tried by itself: the host's page is back within the 0.5 s for which the server keeps the role. It
-    keeps its appointment and numbers from 1 again, so the others refuse it: stuck for the 300 s watched. Goes with the
-    first one.
-  - 6: a player misses another one's answer to a state, for example while it drops out for a moment. It waits for that
-    answer and refuses every later state, while the other one has moved on and no longer sends it.
-  - 1: a host returns to the same round just after another player took over. It has confirmed a moment that the new host
-    has not reached yet and refuses the earlier one, and a player who stayed can follow it. D1201 accepts an earlier
-    moment only of an ended round. A page that keeps trying to return makes this easier to reach.
-  - Not counted, seen in earlier runs of the same check: the round goes on for the others, but a returned page stays on
-    "Connection paused" until it ends. Probably its own "interrupted" mark, which `town-match-recovery-window.ts` keeps
-    when the same host simply continues; from reading the code, not isolated.
-  - 1: a page is loaded again and the roster changes before it holds any state. It refuses the running round, because
-    it waits for an agreement that it cannot take part in.
+- In Grumpy Town a returned page can stay on "Connection paused" while the round goes on for the others, until the
+  round ends. Its own "interrupted" mark, set after 28.5 s without an agreement, is cleared by a later appointment only,
+  not when the same host simply goes on (`town-match-recovery-window.ts`, `confirm`). Seen in a simulated town only: two
+  players, the guest's connection closed and back after 28.6 to 29 s; and the guest away while the host's page is loaded
+  again, where both agreed after 164 s, or 4 s with the mark cleared by any confirmed play.
+  `town-match-recovery-window.test.ts` holds the present rule on purpose, so its reason has to be found first. To be
+  repaired before a page keeps trying to return (D1375).
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
   says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
@@ -1889,7 +1873,7 @@ and it has no status list.
   190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
   its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
   1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
-  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355, D1373). A log line that
   names the bound that was reached belongs with it.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
@@ -1950,9 +1934,8 @@ and it has no status list.
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
   2026-12-25). The cause was not looked for.
-- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
-  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
-  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
+- Grumpy Town could end a round at once on a page that a second page of the same player replaced, instead of after about
+  29 s: it waits for an agreement in vain. Read in code only.
 - Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
   dropped (D1366, which has the table). Two causes:
   - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its
@@ -1998,3 +1981,20 @@ and it has no status list.
   Its realtime lanes fill the uplink: it sends its position to each player and
   once more to the director. ALM's channel stays small, so the switch to the server path that was
   tried there never fired. No step ruled; for the maintainer.
+- After 1.0: remove repeat checks in the games that the platform or a second
+  check already covers (counted 2026-12-26). In AR Eye, the hit filter and the
+  pickup filter in `use-arena-state-acceptance.ts`; the list
+  `pickupAcceptances` is read by tests only and can go with its filter. In the
+  game layer, the repeat check in `rallar-game-intent-sequences.ts`: an intent
+  is one message with one id on every carrier, and a tab hands it over once.
+  Its reason is D93 (the tests call it C10): the director must keep accepting
+  intents out of order, so keep that when the check goes. Five tests feed the
+  check directly and go or move with it. Then pass received shots and hits to
+  the scene once instead of walking a kept list at each frame, which removes
+  the checks in `arena-peer-view.ts` and `arena-scene-step.ts`. About 75 lines
+  without the last step, an estimate.
+- After the release with D1388, once no older build runs and the rows it wrote
+  are gone (a day at the default lifetimes): remove the read of the old dedup
+  field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
+  parameter of `assertPersistedALQos`, its test, and the exception in
+  `docs/rallar-alm-upgrade-rule.md`.

@@ -25,20 +25,15 @@ import {
     OVERTAKEN_RUN,
     toAdmissionRow,
     toSentAtApiEpochMs,
+    toStatsRow,
     toVerdictInput,
     VERDICT_POINT,
     without,
     type LayoutEventInput,
-    type RunEvidenceInput
+    type RunEvidenceInput,
+    type StatsRowReadings
 } from './publication-workload-run-evidence.ts';
 import { POINT, QUARTER_LOSS } from './publication-workload-test-point.ts';
-
-/** The readings of a stats row beside its peers; its session is the agent's first where it names none. */
-interface StatsRowReadings {
-    readonly sessionId?: string | undefined;
-    readonly congestion?: ApiJsonObject;
-    readonly alm?: ApiJsonObject;
-}
 
 /** Seed 7 at a quarter drops these of a publisher's first 60 frames, 18 of them, the first frame among them. */
 const SEED_7_QUARTER_DROPS = 18;
@@ -699,21 +694,6 @@ describe('publication workload verdict', () => {
             expect(verdict.recordings?.pairs).toEqual([{ between: ['agent-2', 'agent-3'], path: 'direct', relayedAtSomeTime: false }]);
             expect(toPublicationWorkloadVerdictMarkdown(verdict)).toMatch(/### Connections and counters[^]*\| agent-3 \| [^\n]* \|\n$/);
         });
-
-        /** What the control client's periodic stats leave in the journal; the page's clock is `at` seconds in. */
-        function toStatsRow(agentId: string, at: number, peers: readonly ApiJsonObject[], readings: StatsRowReadings = {}): ApiJsonObject {
-            const atEpochMs = toSentAtApiEpochMs(1) + at * 1_000;
-            const { sessionId, ...others } = { sessionId: agentId === 'agent-1' ? 'session-publisher' : `session-${agentId}`, ...readings };
-            const rallar = { rtcPaths: { ...(sessionId === undefined ? {} : { sessionId }), peers }, ...others };
-            return {
-                kind: 'event',
-                name: `control-stats-${at}`,
-                status: 'stats',
-                agentId,
-                atEpochMs,
-                value: { kind: 'stats', topic: 'rallar.bb.stats', atEpochMs, payload: { atEpochMs, rallar } }
-            };
-        }
 
         function toConnectRow(agentId: string, role: string, outcome: { readonly ok: boolean; readonly durationMs: number; }): ApiJsonObject {
             const commandId = `publication-workload-${role}-connect`;

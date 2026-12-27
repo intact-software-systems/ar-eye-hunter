@@ -337,7 +337,8 @@ rules as above. X1 and X3 are left out: W does not depend on a peer link being f
 
 **Their results.** All 75 runs finished, none is void. The comparison is written and stands in [its report](../../playground/alm/alm-server-path-hold-comparison.md).
 
-- **W fails rules 3 and 4 in C7.** The healthy player's `live` in time falls from 99 % to 82 %, and `command` copies missed rise from 23 to 120 of 900 for the weak player and from 8 to 136 of 1,050 for the healthy one.
+- **W fails rules 3 and 4 in C7.** The healthy player's `live` in time falls from 99 % to 82 %, and `command` copies missed rise from 23 to 120 of 900 for the weak player and from 8 to 136 of 1,050 for the healthy one. Only the weak player's own
+  connection is silent there, and all of the loss is at that player.
 - In X2 W misses 8,186 small copies against 2,590, and 18 `command` copies against none.
 - In C4 W has 100 % in the bad and the free time, in G2 no harm, in C5 no gain for the weak player.
 - In E0 W's median age is 21 ±28 ms higher, so not shown inside 20 ms; with stalls, where the rule sets no limit on age, 44 ±23 ms. R's is 48 ±8 ms higher, since a frame that goes out half as often is older.
