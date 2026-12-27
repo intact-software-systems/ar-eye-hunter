@@ -465,10 +465,6 @@ slice's evidence select it.
   slower than 2 s makes the client send the whole message again, and one slower than about 8 s turns a message that the
   server holds into a failed one (read from the code; a build without it was not run). Merging the two needs a timer that
   works across API instances for the same saving at best.
-- **A leaner receipt goes into the envelope version, together with the compression threshold.** Taking the repeated fields out
-  and keeping both receipts would save 77% before compression. But such a receipt is 202 to 251 B, and API-v1 sends a frame
-  under 256 characters uncompressed, so it would cost 2.5 times more on the wire; without the threshold it would save 60%
-  (Derived). The same may hold for every small frame of the lean envelope. The CPU cost of a lower threshold is Not measured.
 - **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
   10% bar, and nothing after silent liveness. The meter decides if they return.
 - **The envelope version.** One change across `packages/shared`, `packages/shared-web`,
@@ -476,6 +472,25 @@ slice's evidence select it.
   guide, the limits page and the OpenAPI document where it names the envelope. No decoder for the
   old version remains. About 250 files build or parse `payload.resource` as a string today. It
   lands after ALM 1.0 and the hosted row of the upgrade rehearsal (ruled 2026-12-23).
+  - **Head start, asked for by the maintainer on 2026-12-27.** RW7 stands: nothing that changes a byte lands before ALM 1.0. Two
+    preparations are worth doing now, each proved by comparing every producer's exact text and signing input before and
+    after: one reader for a message's creation time (9 uses in 8 files), then one builder and one decoder for `resource`
+    (about 20 hand-written producers and 28 parse sites). The types, proof classes, tests, recipes and documents wait,
+    because they would go stale.
+  - **300 B is not reachable with readable keys and `groupRef`** (Derived from recorded frames). A small note's envelope is 960 B
+    today and 490 B with every field gone that repeats another or holds a default. One-letter keys would give 298 B. RW9's
+    number goes back to the maintainer.
+  - On the wire a note falls from 133 to about 62 B with a kept context, and the two receipts from 181 to about 121 B. What is left
+    is mostly random ids, so the trace id, a second UUID a message, matters more there than the names of fields.
+  - **A leaner receipt belongs to it.** Kept as an ALM message it is 440 to 499 B, above the 256 characters under which API-v1 does
+    not compress, so that threshold can stay. Going below it would cost more on the wire until the threshold falls too.
+  - **RW8's condition is met** (read from the code): every production producer sets `audit.createdBy` to the sender, topology
+    included. `audit.createdTs` does differ from `id.ts` in topology hydration and view resync, so the change must say which
+    time `id.ts` carries.
+  - `serializeCanonicalJson` can sign a value, but it refuses dates, `undefined` in arrays and collections over 256 entries, and took
+    409 µs for a 22 KB value against 32 µs as a string (one small run).
+  - AppInbox, AppOutbox and WS outbox rows are ALM messages too. A pending row of the old version would fail after the change, room
+    deadlines among them. What happens to such rows needs a ruling before the change is built.
 - **Value channels in the browser facade**, landing with the envelope version.
 - **RTC, receipts, topology and HTTP**, each measured before any change.
 - **Budgets in the loop.** Black-box recipes name budgets; the hosted distributed run reports wire
