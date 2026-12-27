@@ -1,12 +1,18 @@
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import {
     decodeReplicaLinkFrame,
     encodeReplicaLinkFrame,
+    encodeReplicaLinkSignal,
+    readReplicaLinkHelloSender,
     REPLICA_LINK_CLOSE,
     REPLICA_LINK_MAX_FRAME_BYTES,
+    REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES,
     REPLICA_LINK_PROTOCOL_VERSION,
-    type ReplicaLinkFrame
+    type ReplicaLinkFrame,
+    type ReplicaLinkReceivedSignal,
+    type ReplicaLinkSignal
 } from './replica-link-frame.ts';
 import type { ReplicaLinkIdentityPort, ReplicaLinkProofRefusal } from './replica-link-identity-port.ts';
 import type {
@@ -19,7 +25,7 @@ import type {
     ReplicaLinkTransportIdentity
 } from './replica-link-socket-port.ts';
 import type { ReplicaLinkState, ReplicaLinkTiming } from './replica-link-state.ts';
-import { ReplicaLink } from './replica-link.ts';
+import { ReplicaLink, type ReplicaLinkSendOutcome } from './replica-link.ts';
 import { resolveReplicaLinkDialer } from './resolve-replica-link-dialer.ts';
 
 /**
@@ -52,6 +58,9 @@ export type ReplicaLinkRefusalCause =
     | 'out-of-turn'
     /** A frame over the size bound, seen here or reported by the transport as its reason to close. */
     | 'frame-too-large';
+
+/** What became of one signal: on how many links it was sent, and on how many it was dropped, by reason. */
+export type ReplicaLinkSignalOutcomes = Readonly<Record<ReplicaLinkSendOutcome | 'too-large', number>>;
 
 /** The WebSocket close code of a transport that closed a connection for a message over its bound. */
 const MESSAGE_TOO_BIG = 1009;
@@ -118,8 +127,9 @@ interface UnadmittedConnection {
 }
 
 /**
- * This process's links to the other API processes: one per peer, carrying a handshake and heartbeats and nothing
- * else. It listens for the peers that dial it, dials the others, and says which links are up.
+ * This process's links to the other API processes, one per peer. It listens for the peers that dial it, dials the
+ * others, says which links are up, and carries RTC signals: a signal goes over every link (D1258), or is dropped
+ * where the link cannot take it now (D1259).
  */
 export class ReplicaLinkService {
     private readonly config: ReplicaLinkService.Config;
@@ -143,6 +153,7 @@ export class ReplicaLinkService {
         expired: 0,
         'bad-signature': 0
     };
+    private readonly signalListeners: Array<(signal: ReplicaLinkReceivedSignal) => void> = [];
     private listener: ReplicaLinkListener | undefined;
     private stopped = false;
 
@@ -156,7 +167,7 @@ export class ReplicaLinkService {
             hostname: this.config.listen.hostname,
             port: this.config.listen.port,
             tls: this.config.tls,
-            maxFrameBytes: REPLICA_LINK_MAX_FRAME_BYTES,
+            maxFrameBytes: REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES,
             onSocket: (socket, identity) => this.awaitHello(socket, identity)
         });
     }
@@ -184,8 +195,32 @@ export class ReplicaLinkService {
         }
     }
 
+    /** Calls `listener` for each signal a peer sent, in the order of its link. A signal that arrives before is lost. */
+    onSignalDo(listener: (signal: ReplicaLinkReceivedSignal) => void): void {
+        this.signalListeners.push(listener);
+    }
+
+    /** Offers the signal to every link at once and waits for none. */
+    sendSignal(signal: ReplicaLinkSignal): ReplicaLinkSignalOutcomes {
+        const outcomes = { sent: 0, 'link-down': 0, 'link-full': 0, 'too-large': 0 };
+        const text = encodeReplicaLinkSignal(signal);
+        const encoded = { text, bytes: computeUtf8ByteLength(text), senderId: signal.message.id.senderId };
+        for (const link of this.links.values()) {
+            const outcome = encoded.bytes > REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES
+                ? 'too-large'
+                : link.sendSignal(encoded);
+            outcomes[outcome] += 1;
+        }
+        return outcomes;
+    }
+
     getLinkStates(): readonly ReplicaLinkState[] {
         return [...this.links.values()].map((link) => link.getState());
+    }
+
+    /** Whether every link carries signals both ways, or has a peer that nobody answers for. */
+    isSettled(): boolean {
+        return [...this.links.values()].every((link) => link.isSettled());
     }
 
     /** How many inbound connections this service refused since it started, by cause. */
@@ -226,6 +261,11 @@ export class ReplicaLinkService {
                 random: this.dependencies.random,
                 prove: (subject) => this.dependencies.identity.prove(subject),
                 verifyPeer: this.dependencies.verifyPeer,
+                onSignal: ({ scope, message }) => {
+                    for (const listener of this.signalListeners) {
+                        listener({ peerStreamId: peer.streamId, scope, message });
+                    }
+                },
                 onStateChanged: this.dependencies.onLinkStateChanged
             }
         );
@@ -372,12 +412,9 @@ export class ReplicaLinkService {
 
     /** The sender of a hello of this protocol version, for this process, from the end that dials. */
     private readDialerStreamId(hello: ReplicaLinkFrame | undefined): string | undefined {
-        return hello?.kind === 'hello' &&
-                hello.protocolVersion === REPLICA_LINK_PROTOCOL_VERSION &&
-                hello.peerStreamId === this.config.streamId &&
-                resolveReplicaLinkDialer(this.config.streamId, hello.streamId) === hello.streamId
-            ? hello.streamId
-            : undefined;
+        const { streamId } = this.config;
+        const sender = readReplicaLinkHelloSender(hello, streamId);
+        return sender !== undefined && resolveReplicaLinkDialer(streamId, sender) === sender ? sender : undefined;
     }
 
     private refuseUnadmitted(socket: ReplicaLinkSocket, cause: ReplicaLinkRefusalCause): void {
