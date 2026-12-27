@@ -17433,7 +17433,7 @@ Card G, a dead tab's message, asked on its own after the six:
   opens that late in played rooms was not measured.
 - Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
   the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
-- Code: `createDirectorSnapshotAcceptance` in
+- Code: `createDirectorArenaAcceptance` in
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
 - Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
 - Database writes outside AppInbox: none.
@@ -18162,3 +18162,52 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/bun-server-units-script.test.ts`
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
+
+### D1430
+
+- Date: 2026-12-27
+- Status: In force. Decided by the orchestrating session under delegation.
+- Other entries: [D1325](#d1325) (the ruled limit for a player with no open direct connection, which stays),
+  [D1367](#d1367) (the order of a director page's snapshots and events, which this entry widens), [D1116](#d1116) Q9 (who
+  takes a lost director's seat first).
+- Question: an AR Eye Hunter guest without any open direct connection never saw the match that the others played. How
+  does the page show it?
+- Finding: the match start reached the page over the WebSocket, 8 to 9 s after the start, and the page dropped it,
+  because it held no arena. An arena comes only with a snapshot, and no snapshot reaches a player without a direct
+  connection in a room where another player has one.
+- Options: open an arena on the match start; or have the director answer such a page with a snapshot over the WebSocket.
+- Decision: the first. It sends nothing more. The second would cover more, but writes more rows for each such player, and
+  is not built.
+- As built:
+  - A page that holds no arena takes the match start on an arena of its own, the one every scene starts from. The
+    director's next snapshot replaces it, as it replaces any arena.
+  - A start whose match is over by the page's match clock opens nothing.
+  - An older snapshot of the director page that sent the start is refused, as D1367 has it for a page that already took a
+    snapshot. Another director page's first snapshot is still taken whatever its revision, unless it is behind a
+    completed match.
+  - An arena opened this way is not the room's arena. The page answers a new director's offer with none, and claims a
+    lost seat one reconnect window later, like every page without the room's state. That ends when a director's snapshot
+    replaces the arena, or when the page directs the room with it (`holdsOwnArenaRef`).
+- Measured with three real pages in Chromium and a match of one minute, one guest without a direct connection. Before,
+  2 runs: that page showed no match and no result. After, 4 runs: it showed the match and the same clock as the others
+  about 9 s after the start, and the same result about 9 s after the end; until then its clock stood at 0:00. A room of
+  three healthy players behaved as before (2 runs).
+- When the direct connection opens only later (2 runs, about 30 s after the start): the room's arena replaced the page's
+  own about 2 s later. The match and its end stayed the same. The wave, the pickups and the three players changed to the
+  room's.
+- Known limits:
+  - Until a snapshot comes, the page's enemies, wave and pickups are not the room's.
+  - Without a direct connection it still sees no other player.
+  - A guest who enters while a match runs gets no start and still sees nothing of it, its result included.
+  - A guest without a direct connection can press "Play again" after the result, but the page cannot show that the
+    director took it: it says so after 10 s. The answer comes only with a snapshot. Read from the code, not run.
+  - If a page with an arena of its own itself becomes the director while the others hold exactly the revision of the
+    match start or end, its own arena stays, and the wave, enemies and pickups begin again for everyone. The match and
+    its result stay. Read from the code, not run.
+- Code: `openArenaForMatch` in
+  `apps/ar-eye-hunter-v1/src/game/arena-runtime/messages/use-arena-director-message-acceptance.ts`;
+  `createDirectorArenaAcceptance` in `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
+- Tests: `packages/tests/ar-eye-hunter-v1/arena-match-start-without-snapshot.test.ts` and
+  `arena-director-retry.test.ts` beside it; `packages/tests/shared-web/director/director-output-edge-order.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-27. The scripts that ran the figures are not in the repository.

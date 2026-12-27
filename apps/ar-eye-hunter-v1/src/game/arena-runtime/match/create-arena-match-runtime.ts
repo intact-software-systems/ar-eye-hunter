@@ -43,6 +43,7 @@ export interface ArenaMatchRuntimeInput
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
     readonly arenaMatchRef: RefObject<ArenaMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
+    readonly holdsOwnArenaRef: RefObject<boolean>;
     /** The answers to this page's open offer, while it directs the room. */
     readonly offerAnswers: ArenaDirectorOfferAnswers;
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'attach' | 'observe' | 'holds' | 'waitForRelease'>;
@@ -77,6 +78,7 @@ export function createArenaMatchRuntime(
         acceptedPoses: new Map(),
         missedEliminationAnswer: {}
     };
+    const directorArena = createDirectorArenaAcceptance(input, isCurrent);
     const rallarMatch = createArenaRallarGameMatch({
         rallar,
         nowEpochMs: input.nowMs,
@@ -96,7 +98,7 @@ export function createArenaMatchRuntime(
                 return;
             }
             if (isCurrent() && envelope.payload.kind !== 'director-pose-frame') {
-                input.acceptDirectorOutput(envelope.payload, isCurrent);
+                directorArena.acceptEvent(envelope);
             }
         },
         onLive: (envelope) => {
@@ -105,7 +107,7 @@ export function createArenaMatchRuntime(
                 input.acceptDirectorOutput(envelope.payload, isCurrent);
             }
         },
-        onSnapshot: createDirectorSnapshotAcceptance(input, isCurrent),
+        onSnapshot: directorArena.acceptSnapshot,
         onSyncRequest: async () => {
             const snapshot = input.arenaSnapshotRef.current;
             if (isCurrent() && snapshot && !input.stateRecovery.holds()) {
@@ -127,26 +129,47 @@ export function createArenaMatchRuntime(
     return { match, acceptRelayedPose: (envelope) => acceptArenaRelayedPose(poseOwner, envelope) };
 }
 
+interface DirectorArenaAcceptance {
+    readonly acceptEvent: (envelope: RallarGameEnvelope<GameRealtimeMessage>) => void;
+    readonly acceptSnapshot: (envelope: RallarGameEnvelope<ArenaSnapshot>) => void;
+}
+
 /**
- * Takes the snapshots of the room's directors. A snapshot and an event of one director are not kept in order, so one
- * that arrives behind a newer event is refused: it would set the arena back until the next one. Only the director page
- * whose snapshot was taken last is held to that; another one, or a reloaded one, can hold an older arena (D1367).
+ * Takes the events and snapshots of the room's directors. A snapshot and an event of one director are not kept in
+ * order, so a snapshot that arrives behind a newer event is refused: it would set the arena back until the next one.
+ * Only the director page that gave this page its arena is held to that, with its last snapshot or with the match start
+ * that opened the arena (D1430); another one, or a reloaded one, can hold an older arena (D1367).
  */
-function createDirectorSnapshotAcceptance(
+function createDirectorArenaAcceptance(
     input: ArenaMatchRuntimeInput,
     isCurrent: () => boolean
-): (envelope: RallarGameEnvelope<ArenaSnapshot>) => void {
-    let acceptedPageKey: string | undefined;
-    return ({ directorEpoch, senderGenerationId, payload }) => {
-        const pageKey = JSON.stringify([directorEpoch, senderGenerationId]);
-        const held = input.arenaSnapshotRef.current;
-        if (pageKey === acceptedPageKey && held && isArenaSnapshotAhead(held, payload)) {
-            return;
-        }
-        if (acceptArenaSnapshot(input, isCurrent, payload)) {
-            acceptedPageKey = pageKey;
+): DirectorArenaAcceptance {
+    let arenaPageKey: string | undefined;
+    return {
+        acceptEvent: (envelope) => {
+            const held = input.arenaSnapshotRef.current;
+            input.acceptDirectorOutput(envelope.payload, isCurrent);
+            if (!held && input.arenaSnapshotRef.current) {
+                arenaPageKey = toDirectorPageKey(envelope);
+            }
+        },
+        acceptSnapshot: (envelope) => {
+            const pageKey = toDirectorPageKey(envelope);
+            const held = input.arenaSnapshotRef.current;
+            if (pageKey === arenaPageKey && held && isArenaSnapshotAhead(held, envelope.payload)) {
+                return;
+            }
+            if (acceptArenaSnapshot(input, isCurrent, envelope.payload)) {
+                arenaPageKey = pageKey;
+            }
         }
     };
+}
+
+function toDirectorPageKey(
+    { directorEpoch, senderGenerationId }: Pick<RallarGameEnvelope<unknown>, 'directorEpoch' | 'senderGenerationId'>
+): string {
+    return JSON.stringify([directorEpoch, senderGenerationId]);
 }
 
 /**
@@ -167,6 +190,7 @@ function acceptArenaSnapshot(input: ArenaMatchRuntimeInput, isCurrent: () => boo
         players: payload.players.filter((player) => keepsArenaPlayerSession(currentRoom, player.sessionId))
     };
     input.setArenaSnapshot(snapshot);
+    input.holdsOwnArenaRef.current = false;
     const nowEpochMs = input.nowMs();
     input.setActiveEvent((previous) =>
         isCurrent() ? resolveArenaActiveEvent(previous, payload.activeEvent, nowEpochMs) : previous
@@ -188,6 +212,6 @@ function answerArenaHandOverOffer(input: ArenaMatchRuntimeInput, offerId: string
         kind: 'player-hand-over-answer',
         sessionId,
         offerId,
-        snapshot: input.arenaSnapshotRef.current ?? null
+        snapshot: input.holdsOwnArenaRef.current ? null : input.arenaSnapshotRef.current ?? null
     }).catch(() => {});
 }
