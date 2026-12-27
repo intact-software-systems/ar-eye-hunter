@@ -16864,8 +16864,10 @@ Card G, a dead tab's message, asked on its own after the six:
   Decision: "Both must work". As the option said, every way is judged by the heavier case: all pages send such messages, one a second or more in the whole room.
 - Result of the trial for the missing recipients, 2026-12-27: the server sends on 57 to 92 % fewer copies on the good network and 26 % fewer on the poor one, and nothing was lost. Messages that the server or the page stores keep the whole room, since a narrowed copy could tell a wrong outcome there. Whether it ships is not decided.
 - Asked the same day: may the newest `main` come into the research branch, with nothing going into `main`? Decision: "Yes, after the runs". Today's figures are then measured again in part.
+- Asked on 2026-12-27: "Is a quarter of a 3 Mbit/s upload the right limit for the busiest player?" Options: "Use a quarter"; "Make it stricter", for example a tenth. Decision: "Use a quarter", that is 94 kB a second.
+  It says when a way is too heavy. It does not change how the ways are compared, and nothing ships because of it.
 - Database writes outside AppInbox: none.
-- Source: the maintainer in person, 2026-12-26, in the session that ran the trial.
+- Source: the maintainer in person, 2026-12-26 and 2026-12-27, in the session that ran the trial.
 
 ### D1368
 
