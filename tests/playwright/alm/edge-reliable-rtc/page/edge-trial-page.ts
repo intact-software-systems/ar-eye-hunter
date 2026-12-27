@@ -242,6 +242,7 @@ const page: EdgeTrialPage = {
         pageName = input.pageName;
         roomId = input.roomId;
         cost.lossShare = input.lossShare;
+        cost.recordsConfirmations = input.recordsConfirmations;
         peerConnections.startSampling(input.apiBaseUrl);
         rallar.configure({ apiBaseUrl: input.apiBaseUrl });
         rallar.setDefaults(ROOM_SCOPE);

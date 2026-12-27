@@ -30,6 +30,7 @@ const INPUT: RoomBenchInput = {
     senders: 'every-page',
     closedLink: undefined,
     observesLinks: false,
+    recordsConfirmations: false,
     peerTimes: { descriptionMs: 1, handshakeMs: 5, remoteCloseMs: 3 },
     tabCloseMs: 300,
     serverStatementMs: 0,

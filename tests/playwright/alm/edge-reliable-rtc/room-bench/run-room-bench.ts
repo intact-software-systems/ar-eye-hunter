@@ -42,7 +42,7 @@ export interface RoomBenchInput extends
     readonly peerTimes: SimulatedPeerTimes;
     /** From the time a page is noted as gone until its tab is. A browser run reads the page in that time, and it still relays. */
     readonly tabCloseMs: number;
-    /** Of each statement of the server's database, which runs them one after another. */
+    /** Of each statement of the server's database, which runs as many side by side as its pool has connections. */
     readonly serverStatementMs: number;
     /** Where the bundled server is written. */
     readonly bundleDirectory: string;
@@ -305,6 +305,7 @@ export class SimulatedRoom {
             cacheForgetShare: 0,
             observesLinks: this.input.observesLinks || this.input.closedLink !== undefined,
             closesLinks: this.input.closedLink !== undefined,
+            recordsConfirmations: this.input.recordsConfirmations,
             apiBaseUrl: SIMULATED_API_ORIGIN,
             pageName: name,
             roomId: ROOM_ID,

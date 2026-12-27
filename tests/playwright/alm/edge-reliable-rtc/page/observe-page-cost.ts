@@ -1,5 +1,10 @@
-import type { EdgeTrialFrameCount, EdgeTrialWebSocketCounts } from '../edge-trial-contract.ts';
+import type {
+    EdgeTrialConfirmationSent,
+    EdgeTrialFrameCount,
+    EdgeTrialWebSocketCounts
+} from '../edge-trial-contract.ts';
 import { EdgeWebSocketTally } from './edge-web-socket-tally.ts';
+import { toConfirmationsSent } from './to-confirmations-sent.ts';
 
 const LOSABLE_TYPE = /^(edge\.trial|al\.control\.ack)\./;
 const TYPE_ID = /"typeId":"([^"]+)"/;
@@ -8,6 +13,8 @@ export interface ObservedPageCost {
     readonly sentFrames: Record<string, EdgeTrialFrameCount>;
     readonly webSocket: EdgeTrialWebSocketCounts;
     lossShare: number;
+    recordsConfirmations: boolean;
+    readonly confirmationsSent: EdgeTrialConfirmationSent[];
     lostFrames: number;
     signatures: number;
     verifications: number;
@@ -19,6 +26,8 @@ export function observePageCost(): ObservedPageCost {
         sentFrames: {},
         webSocket: observeWebSocket(),
         lossShare: 0,
+        recordsConfirmations: false,
+        confirmationsSent: [],
         lostFrames: 0,
         signatures: 0,
         verifications: 0
@@ -29,6 +38,9 @@ export function observePageCost(): ObservedPageCost {
         const count = cost.sentFrames[typeId] ??= { frames: 0, bytes: 0 };
         count.frames += 1;
         count.bytes += typeof text === 'string' ? text.length : 0;
+        if (cost.recordsConfirmations && typeof text === 'string') {
+            cost.confirmationsSent.push(...toConfirmationsSent(text, typeId, Date.now()));
+        }
         if (LOSABLE_TYPE.test(typeId) && Math.random() < cost.lossShare) {
             cost.lostFrames += 1;
             return;

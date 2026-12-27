@@ -40,6 +40,8 @@ export interface EdgeTrialPageInput {
     readonly observesLinks: boolean;
     /** Lets the run hold and close links of the page, and send probes over them. */
     readonly closesLinks: boolean;
+    /** Notes each confirmation frame that the page sends. */
+    readonly recordsConfirmations: boolean;
 }
 
 export interface EdgeTrialPayload {
@@ -91,6 +93,20 @@ export interface EdgeTrialFrameSent {
 export interface EdgeTrialFrameArrived {
     readonly frameId: string;
     readonly atMs: number;
+}
+
+/** One confirmation of today's receipt that this page put on a data channel, its own or one it passed on. */
+export interface EdgeTrialConfirmationSent {
+    /** When the page made this frame's control, by the envelope. */
+    readonly madeAtMs: number;
+    readonly atMs: number;
+    readonly toSessionId: string;
+    /** The confirmed message, and the author of the confirmation. */
+    readonly messageId: string;
+    readonly recipientSessionId: string;
+    readonly status: string;
+    readonly isOwn: boolean;
+    readonly bytes: number;
 }
 
 /** What shows that the network was as asked: round trips as the page saw them, and what became of its peer connections. */
@@ -208,6 +224,8 @@ export interface EdgeTrialPageRecord {
     /** Data and lent frames alone. With `framesArrived` of the other pages it tells each copy's way hop by hop. */
     readonly framesSent: readonly EdgeTrialFrameSent[];
     readonly framesArrived: readonly EdgeTrialFrameArrived[];
+    /** Empty in a run that did not ask for it. */
+    readonly confirmationsSent: readonly EdgeTrialConfirmationSent[];
     readonly network: EdgeTrialNetworkRecord;
     /** The longest the ledger's work waited past its due time for the page's shared engine to run it. */
     readonly longestLedgerDelayMs: number;
