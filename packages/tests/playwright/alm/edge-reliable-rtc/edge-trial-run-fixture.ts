@@ -36,12 +36,13 @@ export function createTrialParticipant(
         verifications: 0,
         refusals: {},
         resends: [],
-        roomViews: undefined,
+        connectionViews: undefined,
         framesSent: [],
         framesArrived: [],
         network: { peerRoundTripsMs: [], serverRoundTripsMs: [], peerConnectionStates: {} },
         longestLedgerDelayMs: 0,
         errors: [],
+        linkObservation: undefined,
         ...observed
     };
 }
@@ -85,6 +86,8 @@ export function createTrialRun(
             cacheForgetShare: 0,
             port: 18_091,
             meshMinSize: 16,
+            closedLink: undefined,
+            observesLinks: false,
             degreeLimit: 5,
             apiLogPath: '',
             profilePathPrefix: undefined,
@@ -103,6 +106,7 @@ export function createTrialRun(
         server: undefined,
         slowPage: undefined,
         drops: [],
+        closedLink: undefined,
         ...observed
     };
 }

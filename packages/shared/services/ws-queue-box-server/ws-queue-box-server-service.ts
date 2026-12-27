@@ -814,6 +814,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             clock: inboundRuntime.clock,
             receipts: this.receipts,
             connectionCapacity,
+            isCurrentConnection: (connection) => dependencies.socket.connections.get(connection.id) === connection,
             senderCapacity: new WsQueueBoxServerSenderCapacity({
                 counts: capacityCounts,
                 trackHoldMs: Math.max(
@@ -838,11 +839,11 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     private registerSocketIngress(): void {
         this.socket.onMessageDo(this.name, {
             maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
-            onMessage: async (connection: ConnectionContext, value, event) => {
+            onMessage: async (connection: ConnectionContext, decode, event) => {
                 await this.socketIngress.acceptIncomingFrame({
                     connection,
                     frame: event.data,
-                    decoded: decodeALMessageValue(value)
+                    decode: () => decodeALMessageValue(decode())
                 });
             }
         });
@@ -1212,7 +1213,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             return { status: 'no-targets', submissionAttempted: false };
         }
         this.socket.sendEncoded(prepared.connectionId, encoded, transport);
-        this.recordPreparedRecipientSent(message, encoded.text.length);
+        this.recordPreparedRecipientSent(message);
         return { status: 'sent', submissionAttempted: true };
     }
 
@@ -1238,12 +1239,11 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this.socket.connections.get(prepared.connectionId)?.socket.acceptsOutbound?.(encoded.text) !== false;
     }
 
-    private recordPreparedRecipientSent(message: ALMessage, payloadBytes: number): void {
+    private recordPreparedRecipientSent(message: ALMessage): void {
         this.deliveryReporting.recordOutcome({ status: 'sent', messageId: message.id.msgId });
         this.deliveryReporting.recordDiagnostics({
             kind: 'outbox-send',
-            topicId: message.route.topicId,
-            payloadBytes
+            topicId: message.route.topicId
         });
     }
 

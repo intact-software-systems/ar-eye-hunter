@@ -35,7 +35,7 @@ import {
     type OpenPeerLane
 } from '../webrtc/wait-for-rtc-peer-lane.ts';
 import { RtcFailedOfferRelease } from './rtc-connection/rtc-failed-offer-release.ts';
-import { RtcPeerAdmission } from './rtc-connection/rtc-peer-admission.ts';
+import { RtcPeerAdmission, type PeerCreationAdmission } from './rtc-connection/rtc-peer-admission.ts';
 import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
 import {
     RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
@@ -348,8 +348,13 @@ export namespace WebRtcConnectionService {
         readonly peerId: PeerId;
     }
 
-    /** Which new peers the service creates; the service passes itself as `peers` with each inbound decision. */
+    /**
+     * Which new peers the service creates, and when it takes an offer to a peer it has; the service passes itself as
+     * `peers` with each decision about a new inbound peer.
+     */
     export interface PeerAdmission {
+        /** Whether an offer to a peer the service has is taken now; a `retry` holds it until an answer can be sent. */
+        readonly decideOfferToKnownPeer: (signal: InboundAdmissionInput) => InboundPeerCreationDecision;
         /** Below the cap: whether a new peer's signal creates it; a `retry` holds the signal. */
         readonly decideInbound: (
             signal: InboundAdmissionInput,
@@ -634,6 +639,10 @@ export class WebRtcConnectionService {
         }
         const entry = this.reuseOrRemovePeer(peerId);
         if (entry) {
+            const admission = this.admission.shouldKnownPeerReceive(message);
+            if (!admission.allowed) {
+                return this.holdRetriedSignal(message, envelope, admission);
+            }
             this.admission.observeSignalRoute('reuse-selected', message, undefined);
             try {
                 await entry.peer.connection.receiveSignal(message);
@@ -647,10 +656,7 @@ export class WebRtcConnectionService {
         }
         const admission = this.admission.shouldCreatePeerFromInboundSignal(peerId, message);
         if (!admission.allowed) {
-            if (admission.retryInboundSignal && admission.reason !== undefined) {
-                this.heldInboundSignals.hold({ envelope, signal: message, reason: admission.reason });
-            }
-            return admission.retryInboundSignal ? 'retry' : undefined;
+            return this.holdRetriedSignal(message, envelope, admission);
         }
         const accepted = await this.acceptPeerIfAbsent(peerId, message);
         this.admission.observeSignalRoute(
@@ -668,6 +674,17 @@ export class WebRtcConnectionService {
             }
             this.logPeerConnectionLeft(peerId, accepted.left);
         }
+    }
+
+    private holdRetriedSignal(
+        signal: QRtcSignalingMessage,
+        envelope: ALMessage,
+        admission: PeerCreationAdmission
+    ): void | 'retry' {
+        if (admission.retryInboundSignal && admission.reason !== undefined) {
+            this.heldInboundSignals.hold({ envelope, signal, reason: admission.reason });
+        }
+        return admission.retryInboundSignal ? 'retry' : undefined;
     }
 
     /** Brings the signals held for `reason` that a delivery would now admit due at once. */
@@ -829,8 +846,8 @@ export class WebRtcConnectionService {
     /**
      * A setup whose offer never reached admission -- the browser refused it, or the send failed before the
      * transport gave a verdict -- has no offer outstanding and makes no other: `onnegotiationneeded` does not fire
-     * again. An offer whose admission the transport rejected is left to the establishment timeout (decision
-     * RTC2). The setup is released, as its establishment timeout would
+     * again. An offer whose admission the transport rejected stays open, and its connection sends it again
+     * (decisions RTC2 and RTC3). The setup is released, as its establishment timeout would
      * release it later, without refunding the attempt it spent, so the dialer starts the peer again on a fresh
      * native connection under the same attempt budget: the first such release at once, a later one after the
      * peer's backoff. An established peer keeps its connection.

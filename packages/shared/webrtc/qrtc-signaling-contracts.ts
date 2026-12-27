@@ -30,6 +30,8 @@ export type QRtcSignal =
     | {
         readonly signalType: 'Offer';
         readonly offerId: string;
+        /** On a copy of an offer that got no answer. The connection it belongs to can be older than the receiving page. */
+        readonly repeated?: true;
         readonly connectionGeneration: number;
         readonly payload: {
             readonly description: { readonly type: 'offer'; readonly sdp: string; };

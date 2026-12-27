@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { EdgeTrialArm } from '../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
+import type { EdgeTrialArm, EdgeTrialHop } from '../../../../../tests/playwright/alm/edge-reliable-rtc/edge-trial-contract.ts';
 import {
     computeEdgeTrialRounds,
     computeLateShare,
     computeSignFlipPValue,
     toJudgedEdgeTrialRun
 } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/compute-edge-trial-verdict.ts';
-import type { EdgeTrialRun } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
+import type { EdgeTrialParticipant, EdgeTrialRun } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/run-edge-trial.ts';
 import { createTrialParticipant, createTrialRun, createTrialSend } from './edge-trial-run-fixture.ts';
 
 const RATE_REFUSAL = '{"kind":"unroutable","reason":"rate-limited"}';
@@ -18,7 +18,7 @@ const GOOD_NETWORK = createTrialRun([]).network;
 
 interface RoundCase {
     readonly name: string;
-    readonly today: Partial<Omit<EdgeTrialRun, 'participants'>> & { readonly refusals?: Readonly<Record<string, number>>; };
+    readonly today: Partial<Omit<EdgeTrialRun, 'participants'>> & Partial<Pick<EdgeTrialParticipant, 'refusals' | 'contactedHosts'>>;
     readonly verdict: 'counted' | 'void';
 }
 
@@ -37,13 +37,28 @@ const ROUND_CASES: readonly RoundCase[] = [
         name: 'voids a round in which some traffic went beside the relays',
         today: { network: { ...GOOD_NETWORK, bypassIssues: ['no peer connection sent through it'] } },
         verdict: 'void'
+    },
+    {
+        name: 'counts a round whose pages contacted their own server and the relay before the API',
+        today: { contactedHosts: ['localhost:5199', 'localhost:18091'] },
+        verdict: 'counted'
+    },
+    {
+        name: 'voids a round in which a page contacted the API past its relay',
+        today: { contactedHosts: ['localhost:5199', 'localhost:18091', 'localhost:18092'] },
+        verdict: 'void'
     }
 ];
 
 describe('the rounds of an edge trial', () => {
     it.each(ROUND_CASES)('$name, for both arms though one alone had it', ({ today, verdict }) => {
-        const { refusals = {}, ...observed } = today;
-        const runs = [createRun('today', 1_020, observed, refusals), createRun('ends-only', 1_020), createRun('today', 1_021), createRun('ends-only', 1_021)];
+        const { refusals = {}, contactedHosts = [], ...observed } = today;
+        const runs = [
+            createRun('today', 1_020, observed, { refusals, contactedHosts }),
+            createRun('ends-only', 1_020),
+            createRun('today', 1_021),
+            createRun('ends-only', 1_021)
+        ];
 
         const rounds = computeEdgeTrialRounds(runs.map((run) => toJudgedEdgeTrialRun('7-slow', run)), ['today', 'ends-only']);
 
@@ -51,6 +66,51 @@ describe('the rounds of an edge trial', () => {
             [1_020, verdict, ['today', 'ends-only']],
             [1_021, 'counted', ['today', 'ends-only']]
         ]);
+    });
+
+    it('blames a congestion refusal on the closed link at its ends, and on the run elsewhere', () => {
+        const congested = { [CONGESTION_REFUSAL]: 1 };
+        const toVoidReasons = (refusedSessionId: string, refusals: Readonly<Record<string, number>>) =>
+            toJudgedEdgeTrialRun(
+                'silent',
+                createTrialRun(
+                    ['s', 'x', 'r'].map((sessionId) => createTrialParticipant(sessionId, sessionId === refusedSessionId ? { refusals } : {})),
+                    {
+                        closedLink: {
+                            effect: { link: ['x', 'r'], pathPairs: [], deadEndPairs: [] },
+                            probePair: { from: 's', to: 'r' },
+                            closedAtMs: 0,
+                            releasedAtMs: 1
+                        }
+                    }
+                )
+            ).voidReasons;
+
+        expect(toVoidReasons('x', congested)).toEqual([]);
+        expect(toVoidReasons('s', congested)).toEqual([CONGESTION_REFUSAL]);
+        expect(toVoidReasons('x', { [RATE_REFUSAL]: 1 })).toEqual([RATE_REFUSAL]);
+    });
+
+    it('voids a run in which a frame still came over the closed link', () => {
+        const toVoidReasons = (receivedAtMs: number) => {
+            const hop = toLinkHop(receivedAtMs);
+            const linkObservation = { roomViews: [], hops: [hop], deadLinkReportsAtMs: [], probeSends: [], probeReceipts: [] };
+            return toJudgedEdgeTrialRun(
+                'closed',
+                createTrialRun([createTrialParticipant('x'), createTrialParticipant('r', { linkObservation })], {
+                    closedLink: {
+                        effect: { link: ['x', 'r'], pathPairs: [], deadEndPairs: [] },
+                        probePair: { from: 's', to: 'r' },
+                        closedAtMs: 10_000,
+                        releasedAtMs: 20_000
+                    }
+                })
+            ).voidReasons;
+        };
+
+        expect(toVoidReasons(10_400)).toEqual([]);
+        expect(toVoidReasons(12_000)).toEqual(['1 frame(s) over the closed link']);
+        expect(toVoidReasons(20_000)).toEqual([]);
     });
 
     it('does not count a round that lacks an arm', () => {
@@ -97,12 +157,26 @@ describe('the exact one-sided sign-flip test', () => {
     });
 });
 
+function toLinkHop(atMs: number): EdgeTrialHop {
+    return {
+        atMs,
+        direction: 'received',
+        typeId: 'edge.trial.data.v1',
+        messageId: 'm',
+        originSessionId: 'x',
+        fromSessionId: 'x',
+        toSessionId: 'r',
+        onlyRecipient: undefined,
+        key: undefined
+    };
+}
+
 function createRun(
     arm: EdgeTrialArm,
     seed: number,
     observed: Partial<Omit<EdgeTrialRun, 'participants'>> = {},
-    refusals: Readonly<Record<string, number>> = {}
+    page: Partial<EdgeTrialParticipant> = {}
 ): EdgeTrialRun {
-    const run = createTrialRun([createTrialParticipant('a', { sends: [createTrialSend()], refusals })], observed);
+    const run = createTrialRun([createTrialParticipant('a', { sends: [createTrialSend()], ...page })], observed);
     return { ...run, input: { ...run.input, arm, seed } };
 }

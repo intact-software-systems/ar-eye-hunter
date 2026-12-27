@@ -8,10 +8,14 @@ import type { EdgeTrialRun } from './run-edge-trial.ts';
 
 /**
  * What became of the copy the sender sent first, for a pair that a repair served: it was still under way when the
- * repair came; a data channel took it and it never came out; no page passed it on toward the recipient, the sender
- * itself included; or the sender's carrier refused the message.
+ * repair came; the data channel into the recipient took it and it never came out; it never got as far as such a
+ * channel, whether a page or a link before it stopped it; or the sender's carrier refused the message.
  */
-export type EdgeTrialFirstCopyFate = 'still-under-way' | 'lost-on-a-link' | 'stopped-at-a-page' | 'never-left';
+export type EdgeTrialFirstCopyFate =
+    | 'still-under-way'
+    | 'lost-on-its-last-link'
+    | 'stopped-before-its-last-link'
+    | 'never-left';
 
 /** A counted pair whose recipient had the message first from a resend or a cache. */
 export interface EdgeTrialRepair {
@@ -91,10 +95,11 @@ function resolveFirstCopyFate(
     if (firstCopyHops.length === 0 || firstCopyHops[0]!.sentAtMs >= firstResendAtMs) {
         return 'never-left';
     }
-    if (firstCopyHops.some(({ to, arrivedAtMs }) => to === recipientId && arrivedAtMs !== undefined)) {
-        return 'still-under-way';
+    const lastHops = firstCopyHops.filter(({ to }) => to === recipientId);
+    if (lastHops.length === 0) {
+        return 'stopped-before-its-last-link';
     }
-    return firstCopyHops.some(({ arrivedAtMs }) => arrivedAtMs === undefined) ? 'lost-on-a-link' : 'stopped-at-a-page';
+    return lastHops.some(({ arrivedAtMs }) => arrivedAtMs !== undefined) ? 'still-under-way' : 'lost-on-its-last-link';
 }
 
 function countResendUses(

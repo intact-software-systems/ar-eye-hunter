@@ -75,6 +75,7 @@ const TABLE_ROWS: readonly TableRow[] = [
     toMeanRow('Busiest RTC upload, bytes a second', 0, ({ busiestPageBytesPerSecond }) => busiestPageBytesPerSecond),
     toMeanRow('Busiest page, CPU share', 3, ({ cpuShareMax }) => cpuShareMax),
     toMeanRow('Mean page, CPU share', 3, ({ cpuShareMean }) => cpuShareMean),
+    toMeanRow('Longest wait of due ledger work, ms', 0, ({ longestLedgerDelayMs }) => longestLedgerDelayMs),
     toMeanRow('Host busy share', 2, ({ hostBusyShare }) => hostBusyShare)
 ];
 

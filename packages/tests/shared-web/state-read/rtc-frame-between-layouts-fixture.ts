@@ -9,7 +9,7 @@ import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology
 import { findGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 import { findAcceptedOverlayById } from '@shared/repository/overlays-repository.ts';
 
-import { advanceUntil } from '../../shared/advance-until.ts';
+import { advanceSettlingWebCrypto, advanceUntil } from '../../shared/advance-until.ts';
 import {
     createOriginLatestWinsFrame,
     createOriginOverlay,
@@ -232,7 +232,7 @@ export function createReceiptedFrame(): ALMessage {
     });
 }
 
-export function createOrderedFrame(seq: number): ALMessage {
+export function createOrderedFrame(seq: number, ack: 'none' | 'all-logical-recipients' = 'none'): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -242,7 +242,7 @@ export function createOrderedFrame(seq: number): ALMessage {
         resource: { seq },
         options: {
             reliability: 'at-least-once',
-            ack: 'none',
+            ack,
             ttlMs: 30_000,
             seq,
             orderingKey: 'chat',
@@ -259,9 +259,17 @@ export function createTrackFrame(seq: number): ALMessage {
     return { ...frame, targets: { ...frame.targets, minSnapshotVersion: CURRENT.groupRevision } };
 }
 
+/** Fewer than the 20 frames that one relay fixture sends on. */
+const RELAY_FIXTURE_FRAMES = 16;
+
 /** The copies of the origin's `messages` that `relayPeerId` sends the page `y`. */
 export async function createRelayedFrames(relayPeerId: 'b' | 'g', messages: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-    return await (await createRelayHolding(relayPeerId, messages)).readSent('y');
+    const copies: ALMessage[] = [];
+    for (let start = 0; start < messages.length; start += RELAY_FIXTURE_FRAMES) {
+        const relay = await createRelayHolding(relayPeerId, messages.slice(start, start + RELAY_FIXTURE_FRAMES));
+        copies.push(...await relay.readSent('y'));
+    }
+    return copies;
 }
 
 /** The relay `relayPeerId`, which is on the room's current state and has sent the page `y` its copies of `messages`. */
@@ -314,6 +322,6 @@ export async function exchangeWithRelay({ page, relay, carried }: RelayExchange,
             carried.toRelay += 1;
             await relay.receive(control, 'y');
         }
-        await vi.advanceTimersByTimeAsync(STEP_MS);
+        await advanceSettlingWebCrypto(STEP_MS);
     }
 }

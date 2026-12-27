@@ -17,7 +17,15 @@ import { CONNECTION_REPLACED_CLOSE } from '@shared/websocket/is-connection-repla
 
 import type { ArenaPresenceNotice } from '../../squad-link.ts';
 import type { ArenaConnectionState } from '../arena-connection-contracts.ts';
-import { ARENA_ROOM_SCOPE, arenaRecentRooms, arenaRoomEntry, waitForArenaLeave } from '../arena-room-entry.ts';
+import {
+    ARENA_ROOM_SCOPE,
+    arenaRecentRooms,
+    arenaRoomEntry,
+    forgetUntoldArenaLeave,
+    stopArenaRoomEntry,
+    tellUntoldArenaLeave,
+    waitForArenaLeave
+} from '../arena-room-entry.ts';
 import {
     startArenaSessionSubscriptions,
     type ArenaSessionSubscriptionsInput
@@ -68,6 +76,9 @@ export function useArenaConnectionSessionLifecycle(
     const signedOut = input.connectionState === 'signed-out';
     // Declared before the effect that connects, so an end of the first connection is heard. A sign-out ends a rejoin.
     useEffect(() => {
+        if (signedOut) {
+            forgetUntoldArenaLeave();
+        }
         const rejoining = startArenaRejoining(input);
         const stopTakeovers = observeArenaTakeovers(input);
         rejoiningRef.current = rejoining;
@@ -135,6 +146,7 @@ function observeArenaTakeovers(input: ArenaConnectionSessionLifecycleInput): () 
     return rallar.ws.onLifecycle((event) => {
         if (event.kind === 'disconnected' && event.reason === CONNECTION_REPLACED_CLOSE.reason) {
             endArenaConnection(input);
+            forgetUntoldArenaLeave();
             showArenaLeft(input);
             input.setConnectionState('replaced');
         }
@@ -150,7 +162,7 @@ function endArenaConnection(input: ArenaConnectionSessionLifecycleInput): void {
     const refused = isRoomEntryRefused(arenaRoomEntry.getState().failure);
     const principalId = rallar.session()?.clientId;
     input.bumpNetworkGeneration();
-    arenaRoomEntry.stop();
+    stopArenaRoomEntry();
     // Signed out, the page may be saying why (D1320); an attempt to rejoin ends after that.
     if (principalId) {
         input.setError(undefined);
@@ -261,11 +273,20 @@ async function startArenaSession(input: ArenaConnectionSessionLifecycleInput): P
         if (!startup.session || !startup.connected) {
             return { kind: 'signed-out' };
         }
+        const { told, refusal } = await tellUntoldArenaLeave(startup.session.clientId, () => !isSuperseded());
+        if (isSuperseded()) {
+            return { kind: 'superseded' };
+        }
+        if (refusal) {
+            input.setError(refusal.message);
+        }
         const entry = await arenaRoomEntry.resume();
         if (isSuperseded()) {
             return { kind: 'superseded' };
         }
-        const roomState = entry.status === 'entered' ? rallar.rooms.state() : startup.roomState ?? rallar.rooms.state();
+        const roomState = told || entry.status === 'entered'
+            ? rallar.rooms.state()
+            : startup.roomState ?? rallar.rooms.state();
         return { kind: 'started', session: startup.session, entry, roomState };
     }
     catch (error) {

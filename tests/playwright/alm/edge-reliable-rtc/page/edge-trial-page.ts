@@ -1,7 +1,13 @@
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { readableAcceptedOverlayCache } from '@shared/repository/overlays-repository.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import { readOverlayForGroup } from '@shared/services/webrtc-group-overlay-reading.ts';
 
+import { EdgeTrialLinkControl } from '../closed-link/edge-trial-link-control.ts';
+import { EdgeTrialLinkObserver } from '../closed-link/edge-trial-link-observer.ts';
+import { EdgeTrialProbe } from '../closed-link/edge-trial-probe.ts';
 import {
     EDGE_TRIAL_DATA_TOPIC_ID,
     EDGE_TRIAL_DATA_TYPE_ID,
@@ -9,6 +15,8 @@ import {
     EDGE_TRIAL_TTL_MS,
     type EdgeTrialArrivalWay,
     type EdgeTrialCacheCounts,
+    type EdgeTrialConnectionView,
+    type EdgeTrialLinkObservation,
     type EdgeTrialPage,
     type EdgeTrialPageInput,
     type EdgeTrialPayload,
@@ -18,9 +26,9 @@ import {
 } from '../edge-trial-contract.ts';
 import { installConnectionCut } from './connection-cut.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
+import { observeConnectionViews } from './observe-connection-views.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
-import { observeRoomViews } from './observe-room-views.ts';
 import { TodaySendEnds } from './today-send-ends.ts';
 
 /** Longer than a message can stay open, so a stream is never forgotten while its sender still resends. */
@@ -29,17 +37,22 @@ const CACHE_POLICY = { maxAgeMs: 10_000, maxBytes: 3_000_000, maxFramesPerAnswer
 const MAX_OPEN_MESSAGES = 1_000;
 const ROOM_SCOPE = { applicationId: 'edge-trial', workspaceId: 'default' };
 
+interface LinkFaults {
+    readonly control: EdgeTrialLinkControl;
+    readonly probe: EdgeTrialProbe;
+}
+
 type SendTrialMessage = (payload: EdgeTrialPayload, record: EdgeTrialSendRecord) => void;
 
 const peerConnections = observePeerConnections();
 const cost = observePageCost();
 const connection = installConnectionCut();
-const roomViews = observeRoomViews(() => connection.countOpenSockets());
 const todaySendEnds = new TodaySendEnds();
 const sends: EdgeTrialSendRecord[] = [];
 const receipts: EdgeTrialReceiptRecord[] = [];
 const refusals: Record<string, number> = {};
 const errors: string[] = [];
+let connectionViews: readonly EdgeTrialConnectionView[] | undefined;
 const cacheCounts: EdgeTrialCacheCounts = {
     gapRequests: 0,
     newNeighbourRequests: 0,
@@ -54,6 +67,9 @@ let sendTrialMessage: SendTrialMessage | undefined;
 let sending: ReturnType<typeof setTimeout> | undefined;
 let sessionId = '';
 let pageName = '';
+let roomId = '';
+let linkObserver: EdgeTrialLinkObserver | undefined;
+let linkFaults: LinkFaults | undefined;
 
 function deliver({ key }: EdgeTrialPayload, way: EdgeTrialArrivalWay): void {
     receipts.push({ key, atMs: Date.now(), way });
@@ -110,7 +126,8 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
         case 'today-missing-everywhere':
         case 'early-missing':
             return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
-        default:
+        case 'ends-only':
+        case 'ends-and-cache':
             return createEdgeSend(input);
     }
 }
@@ -209,9 +226,34 @@ function sendOne(filler: string): void {
     }
 }
 
+function readLayout(): OverlayInfo | undefined {
+    return readOverlayForGroup(readableAcceptedOverlayCache(), { ...ROOM_SCOPE, groupId: roomId });
+}
+
+function startLinkObserver(): EdgeTrialLinkObserver {
+    const connections = rallar.advanced.middleware().middleware.webRtcConnectionService;
+    const observer = new EdgeTrialLinkObserver({ connections, selfSessionId: sessionId, readLayout });
+    observer.start();
+    return observer;
+}
+
+function startLinkFaults(): LinkFaults {
+    const control = new EdgeTrialLinkControl(rallar.advanced.middleware().middleware.webRtcConnectionService);
+    const probe = new EdgeTrialProbe({ messages: rallar.messages, roomId, reportFailure });
+    control.start();
+    probe.startReceiving();
+    return { control, probe };
+}
+
+function readLinkObservation(): EdgeTrialLinkObservation | undefined {
+    const probed = linkFaults?.probe.readRecord() ?? { probeSends: [], probeReceipts: [] };
+    return linkObserver && { ...linkObserver.readObservation(), ...probed };
+}
+
 const page: EdgeTrialPage = {
     enter: async (input) => {
         pageName = input.pageName;
+        roomId = input.roomId;
         cost.lossShare = input.lossShare;
         peerConnections.startSampling(input.apiBaseUrl);
         rallar.configure({ apiBaseUrl: input.apiBaseUrl });
@@ -233,9 +275,12 @@ const page: EdgeTrialPage = {
         }
         // The listeners stand before the join, so no message to this page finds none.
         sendTrialMessage = createSend(input);
+        linkFaults = input.closesLinks ? startLinkFaults() : undefined;
+        linkObserver = input.observesLinks ? startLinkObserver() : undefined;
         if (!input.createsRoom) {
             await rallar.rooms.join(input.roomId);
         }
+        connectionViews = observeConnectionViews(() => connection.countOpenSockets());
         return sessionId;
     },
     readSessionId: () => sessionId,
@@ -255,9 +300,17 @@ const page: EdgeTrialPage = {
         clearTimeout(sending);
         clearInterval(sending);
     },
+    readLayout: () => readLayout()?.nextHopsBySessionId ?? {},
+    readLinkPorts: async (peerId) => await linkFaults!.control.readPorts(peerId),
+    holdLink: (peerId) => linkFaults!.control.hold(peerId),
+    disconnectLink: (peerId) => linkFaults!.control.disconnect(peerId),
+    releaseLink: async (peerId) => await linkFaults!.control.release(peerId),
+    startProbe: (input) => linkFaults!.probe.startSending(input),
+    stopProbe: () => linkFaults!.probe.stopSending(),
     readRecord: () => {
         todaySendEnds.readOpenHandles();
         return {
+            linkObservation: readLinkObservation(),
             sessionId,
             sends,
             receipts,
@@ -266,7 +319,7 @@ const page: EdgeTrialPage = {
             cache: cacheCounts,
             refusals,
             resends,
-            roomViews,
+            connectionViews,
             longestLedgerDelayMs,
             errors
         };

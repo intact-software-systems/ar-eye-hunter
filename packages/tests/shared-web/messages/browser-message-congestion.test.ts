@@ -19,10 +19,8 @@ import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-c
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALDeliveryLifecycle } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type {
-    ALOutboundCongestionDiagnostic,
-    ALOutboundRuntimeDiagnosticsEvent
-} from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundRuntimeDiagnosticsEvent } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
+import type { ALOutboundCongestionDiagnostic } from '@shared/alm/outbound/congestion/al-outbound-congestion-diagnostic.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import {
@@ -39,11 +37,13 @@ import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts
 
 import { drainUntil } from '../../shared/advance-until.ts';
 import {
+    acknowledgeAtOrigin,
     createOriginSnapshot,
     createRtcOriginOverlayFixture,
     ORIGIN_ROOM,
     type RtcOriginOverlayFixture
 } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+import { ROOM_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 
@@ -51,6 +51,8 @@ import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
 
 const TYPE_ID = 'chat.message.v1';
 
+/** A `patient-hop` receipt waits longer than the three holds of a copy after which its message goes to WS. */
+type CongestionReceipt = 'receiver' | 'patient-hop';
 type CongestionStrategy = 'rtc' | 'ws' | 'rtc-with-ws-fallback';
 
 /**
@@ -62,7 +64,7 @@ interface CongestionFixture {
     readonly faults: ScriptedTransportFaultPort;
     readonly rtc: RtcOriginOverlayFixture;
     readonly socket: TestWebSocket;
-    send(strategy: CongestionStrategy, reliability: 'best-effort' | 'at-least-once', ack?: 'receiver'): RallarMessageHandle;
+    send(strategy: CongestionStrategy, reliability: 'best-effort' | 'at-least-once', ack?: CongestionReceipt): RallarMessageHandle;
     /** The WS client's own ingress, as its socket's message callback admits a frame. */
     acceptOnWs(message: ALMessage): Promise<void>;
     /** The session's congestion diagnostics: the RTC overlay's, then the WS client's and the dispatch's in order. */
@@ -179,7 +181,7 @@ async function openCongestionFixture(): Promise<CongestionFixture> {
     };
 }
 
-function createCongestionMessage(sequence: number, reliability: 'best-effort' | 'at-least-once', ack: 'receiver' | undefined): ALMessage {
+function createCongestionMessage(sequence: number, reliability: 'best-effort' | 'at-least-once', ack: CongestionReceipt | undefined): ALMessage {
     return newALMulticastMessage(
         {
             createdAtEpochMs: Date.now(),
@@ -190,7 +192,13 @@ function createCongestionMessage(sequence: number, reliability: 'best-effort' | 
             resource: { sequence },
             options: ack === undefined
                 ? { reliability, ack: 'none', ttlMs: 30_000, traceId: `trace-congested-${sequence}` }
-                : { reliability, ack, ttlMs: 30_000, qos: { ack: { algo: 'hop' } }, traceId: `trace-congested-${sequence}` }
+                : {
+                    reliability,
+                    ack: 'receiver',
+                    ttlMs: 30_000,
+                    qos: { ack: { algo: 'hop', ...(ack === 'patient-hop' ? { opts: { timeoutMs: 15_000 } } : {}) } },
+                    traceId: `trace-congested-${sequence}`
+                }
         }
     );
 }
@@ -360,5 +368,40 @@ describe('an at-least-once send under backpressure, through the facade\'s admiss
         expect(lifecycle.evidence.attempts.map((attempt) => attempt.outcome)).toEqual(['sent']);
         expect(fixture.socket.sent.map((frame) => JSON.parse(frame).id.msgId)).toEqual([handle.msgId]);
         expect(new Set(fixture.readCongestion().map((event) => event.action))).toEqual(new Set(['defer']));
+    });
+});
+
+describe('a send to an open neighbour and one whose channel is late, through the facade\'s admission over the real carriers', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('holds up no later send to the late neighbour once WS took the send that waited for it', async () => {
+        const fixture = await openCongestionFixture();
+        fixture.rtc.ready.peerIds = ['b'];
+        const waiting = fixture.send('rtc-with-ws-fallback', 'at-least-once', 'patient-hop');
+        await drainUntil(() => fixture.rtc.channels.b!.sent.length === 1);
+        await acknowledgeAtOrigin(fixture.rtc.manager, {
+            msgId: waiting.msgId,
+            fromPeerId: 'b',
+            logicalRecipientPeerId: 'b',
+            status: 'accepted',
+            key: ROOM_PUBLICATION_CRYPTO
+        });
+        await vi.advanceTimersByTimeAsync(12_500);
+        expect(fixture.socket.sent.map((frame) => JSON.parse(frame).id.msgId)).toEqual([waiting.msgId]);
+
+        fixture.rtc.ready.peerIds = ['b', 'c'];
+        const later = fixture.send('rtc-with-ws-fallback', 'best-effort');
+        await drainUntil(() => later.lifecycle().evidence.admittedAtMs !== undefined);
+        await vi.advanceTimersByTimeAsync(200);
+
+        expect(fixture.rtc.channels.c!.sent.map((sent) => sent.id.msgId)).toEqual([later.msgId]);
     });
 });

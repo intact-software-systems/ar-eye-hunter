@@ -4,6 +4,7 @@ import {
     type RelicPublicSnapshot
 } from '@relic-hunters/mod.ts';
 import { readApiBaseUrl } from '@shared-web/browser/api-client-config.ts';
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { newApiRequestHeaders, readApiErrorBody } from '@shared-web/browser/api/send-api-http-request.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -26,7 +27,8 @@ export async function fetchRelicSnapshot(
         return undefined;
     }
 
-    const response = await fetch(`${readApiBaseUrl()}/api/relic/games/${encodeURIComponent(gameId)}`, {
+    const path = `/api/relic/games/${encodeURIComponent(gameId)}`;
+    const response = await fetch(`${readApiBaseUrl()}${path}`, {
         headers: newApiRequestHeaders({ authSession: session }),
         signal
     });
@@ -34,7 +36,9 @@ export async function fetchRelicSnapshot(
         return undefined;
     }
     if (!response.ok) {
-        throw new Error(`Failed to load expedition: ${response.status}`);
+        throw new Error(`Failed to load expedition: ${response.status}`, {
+            cause: new ApiHttpError('GET', path, response.status, '', response.headers)
+        });
     }
 
     return await decodeRelicResponse(response, 'Failed to load expedition');
@@ -87,18 +91,15 @@ export async function sendRelicCommand(
         return undefined;
     }
 
-    const response = await fetch(
-        `${readApiBaseUrl()}/api/relic/games/${encodeURIComponent(gameId)}/commands/requests/${
-            encodeURIComponent(requestId)
-        }`,
-        {
-            method: 'POST',
-            headers: newApiRequestHeaders({ authSession: session }),
-            body: JSON.stringify(command)
-        }
-    );
+    const path = `/api/relic/games/${encodeURIComponent(gameId)}/commands/requests/${encodeURIComponent(requestId)}`;
+    const response = await fetch(`${readApiBaseUrl()}${path}`, {
+        method: 'POST',
+        headers: newApiRequestHeaders({ authSession: session }),
+        body: JSON.stringify(command)
+    });
     if (!response.ok) {
-        throw toRelicCommandError(session, response.status, await readApiErrorBody(response));
+        const body = await readApiErrorBody(response);
+        throw toRelicCommandError(session, new ApiHttpError('POST', path, response.status, body, response.headers));
     }
 
     return await decodeRelicResponse(response, 'Failed to send expedition command');
@@ -123,7 +124,8 @@ async function decodeRelicResponse(response: Response, failure: string): Promise
     return decoded.right;
 }
 
-function toRelicCommandError(session: AuthSession, status: number, body: string): Error {
+function toRelicCommandError(session: AuthSession, answer: ApiHttpError): Error {
+    const { status, bodyText: body } = answer;
     // An unreadable error body cannot establish a durable result.
     const value = Try.compute<ApiJsonValue>(() => JSON.parse(body)).fold(() => null, (parsed) => parsed);
     const error = isApiJsonObject(value) && typeof value.error === 'string' ? value.error : undefined;
@@ -133,6 +135,7 @@ function toRelicCommandError(session: AuthSession, status: number, body: string)
     return new Error(
         status === 400 && error === 'Invalid relic command'
             ? toVersionsDifferText(session)
-            : `Failed to send expedition command: ${status} ${body}`
+            : `Failed to send expedition command: ${status} ${body}`,
+        { cause: answer }
     );
 }

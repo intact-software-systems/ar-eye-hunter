@@ -32,13 +32,13 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
     });
 
     it.each(['hand-over', 'hold'] as const)(
-        'accepts the owned children whose lane is open and refuses the rest (%s leg)',
+        'accepts the owned children whose lane is open, refuses the rest and keeps their copies (%s leg)',
         async (carrierGap: RtcCarrierGapAdmission) => {
             const fixture = createHopFixture(['b', 'c']);
 
             const admitted = await fixture.manager.enqueueLegIfAbsent(createLiveFrame('subset'), carrierGap);
 
-            expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 2 });
+            expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 3 });
             expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['b', 'c'], refusedPeerIds: ['d'] });
         }
     );
@@ -61,13 +61,12 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
         expect(handedOver.hopAcceptance).toEqual({ acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] });
     });
 
-    // With no lane open the fan-out plans every owned child, so the refusal comes from lane readiness, not its drop.
-    it('refuses every owned child on a leg without a fallback carrier when no lane is open', async () => {
+    it('names every owned child refused on a leg without a fallback carrier when no lane is open, and keeps the send', async () => {
         const fixture = createHopFixture([]);
 
         const held = await fixture.manager.enqueueLegIfAbsent(createLiveFrame('held'), 'hold');
 
-        expect(held.verdict).toMatchObject({ kind: 'unroutable', reason: 'no-route' });
+        expect(held.verdict).toMatchObject({ kind: 'admitted' });
         expect(held.hopAcceptance).toEqual({ acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] });
     });
 
@@ -80,7 +79,7 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
         expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: [] });
     });
 
-    it('refuses the closed child that alone leads to one recipient, beside the open child to another', async () => {
+    it('refuses the closed child that alone leads to one recipient and keeps its copy, beside the open child to another', async () => {
         const fixture = createLayoutFixture({
             nextHopsBySessionId: { a: ['b', 'c'], b: ['a', 'x'], c: ['a', 'y'], x: ['b'], y: ['c', 'z'], z: ['y'] },
             readyPeerIds: ['c']
@@ -89,7 +88,7 @@ describe('the hop acceptance an RTC origin room send states at admission', () =>
 
         const admitted = await fixture.manager.enqueueLegIfAbsent(message, 'hand-over');
 
-        expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 1 });
+        expect(admitted.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 2 });
         expect(admitted.hopAcceptance).toEqual({ acceptedPeerIds: ['c'], refusedPeerIds: ['b'] });
     });
 

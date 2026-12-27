@@ -76,7 +76,8 @@ are grouped by the owner that makes each runtime decision:
    `director/rallar-game-director-relay-runtime.ts`. An intent sent with a claim,
    `match.sendIntent(intent, { resourceId, ttlMs })`, is relayed exclusive on
    that resource for `ttlMs`, whatever the director then decides, and returns
-   `held-by-other` when another session holds it (D176); an intent the director
+   `held-by-other` when another session holds it (D176); `{ ttlMs }` alone claims
+   nothing and ends the intent after that time (D1391). An intent the director
    handles locally claims nothing.
 4. Match and presence egress select the required RTC lane, make any explicit
    recovery send, and return the canonical `RallarGameSendResult`. Its `ws` field carries a
@@ -126,3 +127,11 @@ the entire relay, sender, scope, and bounded diagnostic payload before the serve
 read-only request. An application-selected message type does not grant spectator write permission.
 Server-authoritative clients hydrate through their application's authorized read surface; their
 command and peer-publication paths remain disabled while watching.
+
+## Showing the room
+
+The room's snapshot expires after 60 s without news, and `rooms.state().currentRoom` is then empty until the server
+answers. Read `rooms.state().shownRoom` where the game shows the room, and where it resets what it shows because the
+room is gone, so that a short outage does not clear the match from the screen. Read `currentRoom` for everything that
+sends, accepts, appoints or changes (D1363,
+[`docs/decisions/alm/d962-onwards.md`](../../../docs/decisions/alm/d962-onwards.md#d1363)).

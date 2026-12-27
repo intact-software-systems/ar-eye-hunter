@@ -9,7 +9,7 @@ import {
 import type { WebRtcConnectionService } from '../web-rtc-connection-service.ts';
 import type { PeerEntry } from './rtc-service-observations.ts';
 
-interface PeerCreationAdmission {
+export interface PeerCreationAdmission {
     readonly allowed: boolean;
     readonly reason?: string;
     readonly retryInboundSignal?: true;
@@ -47,7 +47,7 @@ export class RtcPeerAdmission {
     // Decides as a delivery would, reuse first, then the peer cap, then the admission, but records no route.
     isHeldSignalAdmittedNow(signal: QRtcSignalingMessage): boolean {
         if (this.context.entries.has(signal.fromId)) {
-            return true;
+            return this.readKnownPeerAdmission(signal).allowed;
         }
         if (this.context.entries.size >= this.context.maxPeerConnections()) {
             return !this.context.attemptBudget.wouldRefuse(signal.fromId) && this.wouldAdmitAtCap(signal);
@@ -75,6 +75,24 @@ export class RtcPeerAdmission {
         });
     }
 
+    /** An offer asks for an answer, so it can wait until one can be sent; every other signal is taken at once. */
+    shouldKnownPeerReceive(message: QRtcSignalingMessage): PeerCreationAdmission {
+        const admission = this.readKnownPeerAdmission(message);
+        if (!admission.allowed) {
+            this.observeSignalRoute(admission.retryInboundSignal ? 'policy-retry' : 'policy-deny', message, undefined);
+        }
+        return admission;
+    }
+
+    private readKnownPeerAdmission(signal: QRtcSignalingMessage): PeerCreationAdmission {
+        return signal.signalType === QRtcSignalingType.Offer
+            ? this.toPeerCreationAdmission(
+                signal.fromId,
+                this.context.dependencies.peerAdmission.decideOfferToKnownPeer(toInboundAdmissionInput(signal))
+            )
+            : { allowed: true };
+    }
+
     shouldCreatePeerFromInboundSignal(
         peerId: PeerId,
         message: QRtcSignalingMessage
@@ -82,6 +100,12 @@ export class RtcPeerAdmission {
         if (message.signalType === QRtcSignalingType.Answer) {
             this.observeSignalRoute('missing-peer-answer', message, undefined);
             return { allowed: false, reason: 'missing-peer-answer' };
+        }
+        // The side that sends the offers makes its own when it connects. A copy can be of a connection to the page as it
+        // was before a reload; taken here it would replace this side's own offer, and both pages would wait (RTC3).
+        if (message.signalType === QRtcSignalingType.Offer && message.repeated && this.context.sessionId > peerId) {
+            this.observeSignalRoute('policy-deny', message, undefined);
+            return { allowed: false, reason: 'repeated-offer' };
         }
         if (this.context.entries.size >= this.context.maxPeerConnections()) {
             return this.shouldCreatePeerAtPeerCap(message);

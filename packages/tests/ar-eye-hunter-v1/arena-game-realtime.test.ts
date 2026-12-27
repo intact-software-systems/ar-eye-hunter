@@ -33,6 +33,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarJsonPayload } from '@shared/api/rallar-validation.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { acceptArenaMatchIntent } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/acceptance/accept-arena-match-intent.ts';
+import { ArenaHeldPlaces } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-held-places.ts';
 import {
     createArenaMatchRuntime,
     type ArenaMatchRuntimeInput
@@ -48,6 +49,7 @@ import type {
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import {
     createInitialArenaState,
+    HIT_MAX_AGE_MS,
     spawnWeaponPickup,
     toArenaSnapshot,
     upsertPlayerPose
@@ -56,6 +58,7 @@ import type { GameRealtimeMessage, PlayerPose } from '../../../apps/ar-eye-hunte
 import { ArenaDirectorOfferAnswers } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-offer-answers.ts';
 import { ArenaDirectorStateRecovery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-director-state-recovery.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 import { createLiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 interface PickupSnapshotFixture {
@@ -160,7 +163,7 @@ describe('arena game realtime acceptance and egress', () => {
         });
         expect(published).toBe(false);
         expect(mockMatch.publishSnapshot).not.toHaveBeenCalled();
-        expect(mockMatch.publishEvent).toHaveBeenCalledWith(expect.objectContaining({ kind: 'director-hand-over-offer' }));
+        expect(mockMatch.publishEvent.mock.calls.map(([event]) => event.kind)).toContain('director-hand-over-offer');
 
         await answerDirectorOfferWithoutArena();
         await waitForState(() => arena.current?.publishArenaSnapshot(scene, undefined) === true);
@@ -203,8 +206,9 @@ describe('arena game realtime acceptance and egress', () => {
                 expect(arena.current?.arenaSnapshot?.match).toMatchObject({ matchId: 'during-recovery', status: 'active' });
             }
             else {
+                await waitForState(() => mockMatch.publishEvent.mock.calls.some(([event]) => event.kind !== 'director-hand-over-offer'));
                 expect(mockMatch.publishEvent.mock.calls.map(([event]) => event.kind)).toContain(
-                    kind === 'hit' ? 'director-player-hit-accepted' : 'director-pickup-accepted'
+                    kind === 'hit' ? 'director-combat-tick' : 'director-pickup-accepted'
                 );
             }
         }
@@ -247,7 +251,7 @@ describe('arena game realtime acceptance and egress', () => {
         await answerDirectorOfferWithoutArena();
         await waitForState(() => mockMatch.publishSnapshot.mock.calls.length > 0);
 
-        expect(mockMatch.publishEvent.mock.calls.map(([event]) => event.kind)).not.toContain('director-player-hit-accepted');
+        expect(mockMatch.publishEvent.mock.calls.map(([event]) => event.kind)).not.toContain('director-combat-tick');
     });
 
     // `acceptArenaMatchIntent` counts an answer only from the session it names.
@@ -457,6 +461,27 @@ describe('arena game realtime acceptance and egress', () => {
         expect(arena.current?.remoteShots).toEqual([]);
     });
 
+    it('sends no accepted shot to its peers by an expired room', async () => {
+        await arena.render();
+        await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
+        const entered = mockRallar.rooms.state();
+        const received: ArenaPeerShotMessage[] = [];
+        mockRallar.realtime.room.mockReturnValue({
+            send: async (payload: ArenaPeerShotMessage) => {
+                received.push(payload);
+                return { status: 'sent', peerIds: ['peer-1'], desiredPeerIds: ['peer-1'], results: [], transport: 'rtc', laneId: 'combat' };
+            }
+        });
+        const message = peerShotMessage(arenaRoomRef);
+        mockRallar.rooms.state.mockReturnValue(toExpiredRoomState(entered));
+        await act(async () => arena.current?.sendShot(message.accepted.shot, message.accepted));
+        expect(received).toEqual([]);
+
+        mockRallar.rooms.state.mockReturnValue(entered);
+        await act(async () => arena.current?.sendShot(message.accepted.shot, message.accepted));
+        expect(received).toMatchObject([{ roomRef: arenaRoomRef, accepted: { shot: { sessionId: session.sessionId, seq: 1 } } }]);
+    });
+
     it('puts current full room identity on the actual accepted-shot fallback payload', async () => {
         await arena.render();
         await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
@@ -481,6 +506,26 @@ describe('arena game realtime acceptance and egress', () => {
                 shot: { ...message.accepted.shot, sessionId: session.sessionId, username: session.username, color: expect.any(String) }
             }
         }]);
+    });
+
+    it.each(['shot', 'hit'] as const)('lets a guest\'s %s to the director live no longer than the director accepts a hit', async (kind) => {
+        await arena.render();
+        await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
+        mockMatch.status.mockReturnValue({ ...localDirectorMatchStatus(), directorPeerId: 'peer-1' });
+        const { accepted } = peerShotMessage(arenaRoomRef);
+
+        await act(async () => {
+            if (kind === 'shot') {
+                arena.current?.sendShot(accepted.shot, accepted);
+                return;
+            }
+            arena.current?.sendPlayerHit({ shot: accepted.shot, targetSessionId: 'peer-1', predictedImpact: [0, 2, 4], sentAtEpochMs: 0 });
+        });
+
+        expect(mockMatch.sendIntent.mock.calls).toEqual([[
+            expect.objectContaining({ kind: kind === 'shot' ? 'director-shot-accepted' : 'player-hit-intent' }),
+            { ttlMs: HIT_MAX_AGE_MS }
+        ]]);
     });
 
     it.each(['hit', 'pickup'] as const)('applies the local director %s intent through its owning receiver', async (kind) => {
@@ -778,11 +823,8 @@ describe('arena game realtime acceptance and egress', () => {
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
         await receiveDirectorSnapshot(arenaSnapshot(1));
         const before = arena.current?.arenaSnapshot;
-        const shot: GameRealtimeMessage = {
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'director-shot-accepted',
-            accepted: peerShotMessage(undefined).accepted
-        };
+        const accepted = peerShotMessage(undefined).accepted;
+        const shot: GameRealtimeMessage = { protocol: 'ar-eye-hunter.v1', kind: 'director-shot-accepted', accepted };
         const intent = createRallarGameEnvelope({
             protocol: 'ar-eye-hunter.v1',
             kind: 'intent',
@@ -812,8 +854,9 @@ describe('arena game realtime acceptance and egress', () => {
         await act(async () => config?.onIntent?.(intent));
         await act(async () => config?.onIntent?.(intent));
 
-        expect(events).toEqual([shot, shot]);
-        expect(arena.current?.remoteShots.map((remote) => remote.shot.sessionId), 'the director is shown the shot')
+        await waitForState(() => events.length > 0);
+        expect(events).toEqual([{ protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [accepted, accepted], hits: [] }]);
+        expect(arena.current?.remoteShots.map((remote) => remote.accepted.shot.sessionId), 'the director is shown the shot')
             .toContain('peer-1');
         expect(snapshots).toEqual([]);
         expect(arena.current?.arenaSnapshot).toEqual(before);
@@ -824,11 +867,7 @@ describe('arena game realtime acceptance and egress', () => {
         await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
         const accepted = peerShotMessage(undefined).accepted;
-        const ownShot: GameRealtimeMessage = {
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'director-shot-accepted',
-            accepted: { ...accepted, shot: { ...accepted.shot, sessionId: 'session-1' } }
-        };
+        const ownShot = { ...accepted, shot: { ...accepted.shot, sessionId: 'session-1' } };
         const events: GameRealtimeMessage[] = [];
         onTestFinished(() => void mockMatch.publishEvent.mockReset());
         mockMatch.publishEvent.mockImplementation(async (event) => {
@@ -846,19 +885,18 @@ describe('arena game realtime acceptance and egress', () => {
                 seq: 1,
                 directorEpoch: 1,
                 sentAtEpochMs: 1_000,
-                payload: ownShot
+                payload: { protocol: 'ar-eye-hunter.v1', kind: 'director-shot-accepted', accepted: ownShot }
             }))
         );
 
-        expect(events).toEqual([ownShot]);
+        await waitForState(() => events.length > 0);
+        expect(events).toEqual([{ protocol: 'ar-eye-hunter.v1', kind: 'director-combat-tick', shots: [ownShot], hits: [] }]);
         expect(arena.current?.remoteShots).toEqual([]);
     });
 
     it.each(
         [
-            { kind: 'hit', end: 'replacement' },
             { kind: 'pickup', end: 'replacement' },
-            { kind: 'hit', end: 'network-end' },
             { kind: 'pickup', end: 'network-end' }
         ] as const
     )('does not publish an accepted $kind snapshot after $end', async ({ kind, end }) => {
@@ -922,6 +960,7 @@ describe('arena game realtime acceptance and egress', () => {
             acceptRematchIntent: async () => {},
             nowMs: Date.now,
             nowMonotonicMs: Date.now,
+            timers: createDefaultTimers(),
             ...createSettledArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...createLiveArenaSnapshotFixture(undefined),
@@ -944,8 +983,7 @@ describe('arena game realtime acceptance and egress', () => {
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1').match;
         const completion = acceptArenaMatchIntent(
-            input,
-            1,
+            { input, generation: 1, heldPlaces: new ArenaHeldPlaces() },
             createRallarGameEnvelope({
                 protocol: 'ar-eye-hunter.v1',
                 kind: 'intent',
@@ -974,8 +1012,8 @@ describe('arena game realtime acceptance and egress', () => {
         expect(accepted).toEqual([change === 'current']);
     });
 
-    it.each(['hit', 'pickup'] as const)('fences accepted %s continuation when its network ends with its match still installed', async (kind) => {
-        const fixture = acceptedIntentFixture(kind, Date.now());
+    it('fences accepted pickup continuation when its network ends with its match still installed', async () => {
+        const fixture = acceptedIntentFixture('pickup', Date.now());
         const eventDone = Promise.withResolvers<void>();
         const eventStarted = Promise.withResolvers<void>();
         const publishedSnapshots: string[] = [];
@@ -996,6 +1034,7 @@ describe('arena game realtime acceptance and egress', () => {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
             nowMonotonicMs: () => fixture.nowEpochMs,
+            timers: createDefaultTimers(),
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...createLiveArenaSnapshotFixture(fixture.snapshot),
@@ -1014,8 +1053,7 @@ describe('arena game realtime acceptance and egress', () => {
         };
         input.arenaMatchRef.current = createArenaMatchRuntime(input, 1, 'arena-1').match;
         const completion = acceptArenaMatchIntent(
-            input,
-            1,
+            { input, generation: 1, heldPlaces: new ArenaHeldPlaces() },
             createRallarGameEnvelope({
                 protocol: 'ar-eye-hunter.v1',
                 kind: 'intent',
@@ -1047,6 +1085,7 @@ describe('arena game realtime acceptance and egress', () => {
             acceptRematchIntent: async () => {},
             nowMs: () => fixture.nowEpochMs,
             nowMonotonicMs: () => fixture.nowEpochMs,
+            timers: createDefaultTimers(),
             ...createArenaOfferState(),
             arenaMatchRef: { current: undefined },
             ...live,

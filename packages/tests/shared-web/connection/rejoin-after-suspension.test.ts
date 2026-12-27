@@ -104,16 +104,131 @@ describe('the way back of a page the platform disconnected', () => {
         expect(told).toEqual(['suspended']);
     });
 
-    it('states the last failure once the attempts are spent, and stays away', async () => {
-        results = Array.from({ length: 20 }, (_, index) => () => Promise.reject(new Error(`attempt ${index + 1}`)));
+    it.each([50, 120, 300])('returns by itself after %i s without a server, though the browser says it is online', async (seconds) => {
+        const endsAtMs = performance.now() + seconds * 1_000;
+        results = Array.from({ length: 1_000 }, () => async () => {
+            if (performance.now() < endsAtMs) {
+                throw new TypeError('Failed to fetch');
+            }
+        });
+        await disconnect(RECONNECT_EXHAUSTED);
+        await vi.advanceTimersByTimeAsync(seconds * 1_000 - 1);
+        expect(told).toEqual(['suspended']);
+        const spent = attempts.length;
+
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(attempts).toHaveLength(spent + 1);
+        expect(told).toEqual(['suspended']);
+    });
+
+    it.each([10, 60, 300])('spreads 100 pages that one server outage of %i s cut off together', async (seconds) => {
+        const startedAtMs: number[] = [];
+        const pages = Array.from({ length: 100 }, () =>
+            startRejoinAfterSuspension({
+                ws: { onLifecycle: () => () => undefined },
+                suspended: () => undefined,
+                rejoin: async () => {
+                    startedAtMs.push(performance.now());
+                    throw new TypeError('Failed to fetch');
+                },
+                failed: () => undefined
+            }));
+        pages.forEach((page) => page.resume());
+        await vi.advanceTimersByTimeAsync(seconds * 1_000);
+        const backAtMs = performance.now();
+        await vi.advanceTimersByTimeAsync(8_000);
+        pages.forEach((page) => page.stop());
+
+        const perSecond = Array.from({ length: 8 }, (_, second) => startedAtMs.filter((atMs) => Math.floor((atMs - backAtMs) / 1_000) === second).length);
+        expect(Math.max(...perSecond), JSON.stringify(perSecond)).toBeLessThanOrEqual(45);
+    });
+
+    it('states the last failure after 15 minutes of trying, and stays away', async () => {
+        results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
         await disconnect(SUSPENDED);
-        await vi.advanceTimersByTimeAsync(15_500);
-        expect(told).toEqual(['suspended', 'failed: attempt 6']);
+        await vi.advanceTimersByTimeAsync(15 * 60_000 - 8_000);
+        expect(told).toEqual(['suspended']);
+        await vi.advanceTimersByTimeAsync(8_000);
+        expect(told).toEqual(['suspended', 'failed: unreachable']);
+        const spent = attempts.length;
 
         await showPage('hidden');
         await showPage('visible');
         await vi.advanceTimersByTimeAsync(60_000);
-        expect(attempts).toHaveLength(6);
+        expect(attempts).toHaveLength(spent);
+    });
+
+    it.each(['hidden', 'offline'])('starts the 15 minutes afresh after 20 minutes %s', async (away) => {
+        results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(14 * 60_000);
+        online = away !== 'offline';
+        await showPage(away === 'hidden' ? 'hidden' : 'visible');
+        await vi.advanceTimersByTimeAsync(20 * 60_000);
+        const spent = attempts.length;
+        online = true;
+        window.dispatchEvent(new Event('online'));
+        await showPage('visible');
+        expect(attempts).toHaveLength(spent + 1);
+        await vi.advanceTimersByTimeAsync(14 * 60_000);
+
+        expect(told).toEqual(['suspended']);
+    });
+
+    it.each(['while hidden within one wait', 'while visible'])('keeps trying after 20 minutes frozen %s', async (frozen) => {
+        results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(60_000);
+        const readClock = performance.now.bind(performance);
+        if (frozen === 'while visible') {
+            vi.spyOn(performance, 'now').mockImplementation(() => readClock() + 20 * 60_000);
+        }
+        else {
+            await showPage('hidden');
+            vi.spyOn(performance, 'now').mockImplementation(() => readClock() + 20 * 60_000);
+            await showPage('visible');
+        }
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(told).toEqual(['suspended']);
+    });
+
+    it('starts with short waits again on a page shown after a long absence', async () => {
+        results = Array.from({ length: 1_000 }, () => () => Promise.reject(new Error('unreachable')));
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(60_000);
+        await showPage('hidden');
+        await vi.advanceTimersByTimeAsync(20 * 60_000);
+        const spent = attempts.length;
+        await showPage('visible');
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(attempts).toHaveLength(spent + 2);
+    });
+
+    it('spreads a first rate limit by up to a second, however long the outage before it was', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        results = Array.from({ length: 10 }, () => () => Promise.reject(new Error('unreachable')));
+        results.push(() => Promise.reject(toRefusal('10')));
+        await disconnect(SUSPENDED);
+        while (results.length > 1) {
+            await vi.advanceTimersByTimeAsync(500);
+        }
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        while (results.length > 0) {
+            await vi.advanceTimersByTimeAsync(1);
+        }
+        await vi.advanceTimersByTimeAsync(10_499);
+        expect(attempts).toHaveLength(11);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(attempts).toHaveLength(12);
+    });
+
+    it('states a rate limit that asks for more than the 15 minutes at once', async () => {
+        results = [() => Promise.reject(toRefusal('3600'))];
+        await disconnect(SUSPENDED);
+
+        expect(told).toEqual(['suspended', expect.stringContaining('failed: API PUT /join failed: 429')]);
     });
 
     it.each([
@@ -213,6 +328,32 @@ describe('the way back of a page the platform disconnected', () => {
         expect(told).toEqual(['suspended', expect.stringContaining(`failed: API GET /groups/arena failed: ${status}`)]);
     });
 
+    it('stops at a final answer that is a cause of the failure', async () => {
+        const refusal = new ApiHttpError('GET', '/groups/arena', 403, 'refused');
+        results = [() => Promise.reject(new Error('Partly in.', { cause: refusal }))];
+        await disconnect(SUSPENDED);
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts).toHaveLength(1);
+        expect(told).toEqual(['suspended', 'failed: Partly in.']);
+    });
+
+    it('attempts nothing when it is stopped at once', async () => {
+        wayBack.resume();
+        wayBack.stop();
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts).toHaveLength(0);
+    });
+
+    it('attempts nothing when another tab takes the connection at once', async () => {
+        void disconnect(SUSPENDED);
+        await disconnect('connection-replaced');
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(attempts).toHaveLength(0);
+    });
+
     it('ends an attempt when another tab takes the connection during it', async () => {
         const attempt = Promise.withResolvers<void>();
         results = [() => attempt.promise];
@@ -245,15 +386,16 @@ describe('the way back of a page the platform disconnected', () => {
         expect(attempts.map((signal) => signal.aborted)).toEqual([true, false]);
     });
 
-    it('gives up an attempt that never ends, and counts it as failed', async () => {
-        results = Array.from({ length: 6 }, () => () => new Promise<never>(() => undefined));
+    it('gives up an attempt that never ends, and tries again', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        results = [() => new Promise<never>(() => undefined)];
         await disconnect(SUSPENDED);
-        await vi.advanceTimersByTimeAsync(30_500);
-        expect(attempts.map((signal) => signal.aborted)).toEqual([true, false]);
+        await vi.advanceTimersByTimeAsync(30_499);
+        expect(attempts.map((signal) => signal.aborted)).toEqual([true]);
+        await vi.advanceTimersByTimeAsync(1);
 
-        await vi.advanceTimersByTimeAsync(5 * 30_000 + 15_000);
-        expect(attempts).toHaveLength(6);
-        expect(told).toEqual(['suspended', 'failed: The page did not rejoin within 30 seconds.']);
+        expect(attempts.map((signal) => signal.aborted)).toEqual([true, false]);
+        expect(told).toEqual(['suspended']);
     });
 
     it('brings back a page whose connect failed because it was hidden, which no event tells', async () => {

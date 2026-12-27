@@ -21,7 +21,7 @@ import {
 
 /**
  * A re-plan gives the receiver `d` a new parent whose channel to `d` is still opening when the parent takes a frame.
- * The channel opens before the frame expires; every session has applied every layout, or all but the sender have.
+ * The channel opens before the frame expires, or never; every session has applied every layout, or all but the sender have.
  */
 
 const SESSION_IDS = ['a', 'b', 'c', 'd', 'g'];
@@ -34,6 +34,9 @@ const L2: RoomLayout = { version: 2, tree: { a: ['b', 'c', 'g'], b: ['a'], c: ['
 const L3_KEEPS_D: RoomLayout = { version: 3, tree: { a: ['b', 'c'], b: ['a', 'g'], c: ['a', 'd'], g: ['b'], d: ['c'] } };
 /** The second change gives `d` a third parent, `g`, whose channel to `d` is still opening too. */
 const L3_MOVES_D: RoomLayout = { version: 3, tree: { a: ['b', 'c', 'g'], b: ['a'], c: ['a'], g: ['a', 'd'], d: ['g'] } };
+
+/** L2 again after the room's revision moved: the same number and edges under a newer stamp. */
+const L2_RESTATED: RoomLayout = { ...L2, groupRevision: 2 };
 
 const PROMOTION_STEP_MS = 1_000;
 /** How long the last layout takes to reach a session after its room named it. */
@@ -112,6 +115,32 @@ async function readChildCopiesBetweenLayouts(layouts: readonly RoomLayout[]): Pr
     return { received: readCopyCountTo(carried, 'd', [frame]), delivered: readCopies(mesh.peers.get('d')!.delivered, frame) };
 }
 
+/** `d` below `c`, over an open channel; then directly below the sender `b`, whose channel to `d` is still opening. */
+const OWN1: RoomLayout = { version: 1, tree: { a: ['b'], b: ['a', 'c'], c: ['b', 'd', 'g'], g: ['c'], d: ['c'] } };
+const OWN2: RoomLayout = { version: 2, tree: { a: ['b'], b: ['a', 'c', 'd'], c: ['b', 'g'], g: ['c'], d: ['b'] } };
+const OWN2_RESTATED: RoomLayout = { ...OWN2, groupRevision: 2 };
+
+/** One frame of `senderPeerId` after the layouts, over a channel from `d`'s new parent that never opens. */
+async function readChildCopiesOverClosedLink(senderPeerId: 'a' | 'b', layouts: readonly RoomLayout[]): Promise<ChildCopies> {
+    const mesh = createLateLinkMesh(layouts, senderPeerId === 'a' ? OPENING_EDGE_PEER_IDS : { b: ['d'], d: ['b'] });
+    for (const layout of layouts.slice(1)) {
+        await vi.advanceTimersByTimeAsync(PROMOTION_STEP_MS);
+        for (const sessionId of SESSION_IDS) {
+            acceptMeshLayout(mesh, sessionId, layout);
+        }
+    }
+    const originFrame = createOriginFrame('best-effort', 'closed-link');
+    const frame = { ...originFrame, id: { ...originFrame.id, senderId: senderPeerId } };
+    if (senderPeerId === 'a') {
+        await enqueueAndDrain(mesh.origin.manager, frame);
+    }
+    else {
+        await mesh.peers.get(senderPeerId)!.enqueue(frame);
+    }
+    const carried = await exchangeOver(mesh, SETTLE_MS);
+    return { received: readCopyCountTo(carried, 'd', [frame]), delivered: readCopies(mesh.peers.get('d')!.delivered, frame) };
+}
+
 describe('a receiver whose new parent\'s channel to it opens after the parent took the frame', () => {
     useFakeClock();
 
@@ -133,5 +162,18 @@ describe('a receiver whose new parent\'s channel to it opens after the parent to
 
     it('gets such a frame once from its newest parent after a second change that leaves it where it is', async () => {
         expect(await readChildCopiesBetweenLayouts([B2, B3])).toEqual({ received: 1, delivered: 1 });
+    });
+});
+
+describe('a receiver whose new parent\'s channel to it never opens', () => {
+    useFakeClock();
+
+    it.each([
+        { sent: 'relayed', senderPeerId: 'a' as const, layouts: [L1, L2] },
+        { sent: 'relayed, the layout restated', senderPeerId: 'a' as const, layouts: [L1, L2, L2_RESTATED] },
+        { sent: 'the parent\'s own', senderPeerId: 'b' as const, layouts: [OWN1, OWN2] },
+        { sent: 'the parent\'s own, the layout restated', senderPeerId: 'b' as const, layouts: [OWN1, OWN2, OWN2_RESTATED] }
+    ])('gets the frame over the replaced layout: $sent', async ({ senderPeerId, layouts }) => {
+        expect(await readChildCopiesOverClosedLink(senderPeerId, layouts)).toEqual({ received: 1, delivered: 1 });
     });
 });

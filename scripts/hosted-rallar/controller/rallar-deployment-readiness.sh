@@ -45,26 +45,22 @@ rallar_deployment_operating_system_version() {
 	)
 }
 
+# The commit a ref names on the remote as the last rollout fetched it: no rollout moves the clone's own branches.
 rallar_deployment_resolved_commit() {
 	local checkout_dir="$1"
 	local deployment_ref="$2"
-	local resolved=""
 
-	resolved="$(git -C "${checkout_dir}" rev-parse "${deployment_ref}^{commit}" 2>/dev/null || true)"
-	if [[ -z "${resolved}" ]]; then
-		printf '%s' "${deployment_ref}"
-		return 0
-	fi
-
-	printf '%s' "${resolved}"
+	git -C "${checkout_dir}" rev-parse --verify --quiet "origin/${deployment_ref}^{commit}" ||
+		git -C "${checkout_dir}" rev-parse --verify --quiet "${deployment_ref}^{commit}"
 }
 
 rallar_deployment_playwright_version() {
 	local checkout_dir="$1"
+	local commit="$2"
 	local version
 
-	version="$(jq -r '.packages["node_modules/playwright"].version // empty' \
-		"${checkout_dir}/package-lock.json")"
+	version="$(git -C "${checkout_dir}" show "${commit}:package-lock.json" |
+		jq -r '.packages["node_modules/playwright"].version // empty')"
 	if [[ -z "${version}" ]]; then
 		rallar_deployment_readiness_fail "package-lock.json does not contain the Playwright version."
 		return 1
@@ -75,7 +71,8 @@ rallar_deployment_playwright_version() {
 
 rallar_deployment_package_lock_sha256() {
 	local checkout_dir="$1"
-	sha256sum "${checkout_dir}/package-lock.json" | awk '{print $1}'
+	local commit="$2"
+	git -C "${checkout_dir}" show "${commit}:package-lock.json" | sha256sum | awk '{print $1}'
 }
 
 write_rallar_deployment_readiness() {
@@ -87,8 +84,8 @@ write_rallar_deployment_readiness() {
 	readiness_path="$(rallar_deployment_readiness_path)"
 	readiness_dir="$(dirname "${readiness_path}")"
 	deployed_commit="$(git -C "${checkout_dir}" rev-parse HEAD)"
-	package_lock_sha="$(rallar_deployment_package_lock_sha256 "${checkout_dir}")"
-	playwright_version="$(rallar_deployment_playwright_version "${checkout_dir}")"
+	package_lock_sha="$(rallar_deployment_package_lock_sha256 "${checkout_dir}" "${deployed_commit}")"
+	playwright_version="$(rallar_deployment_playwright_version "${checkout_dir}" "${deployed_commit}")"
 	browser_engine="${RALLAR_BLACK_BOX_BROWSER_ENGINE:?RALLAR_BLACK_BOX_BROWSER_ENGINE is required}"
 	browser_path="${RALLAR_PLAYWRIGHT_ROOT:-/var/lib/rallar-playwright}/active"
 	browser_status="${RALLAR_DEPLOYMENT_BROWSER_STATUS:?RALLAR_DEPLOYMENT_BROWSER_STATUS is required}"
@@ -146,9 +143,13 @@ validate_rallar_deployment_readiness() {
 		return 1
 	fi
 
-	expected_commit="$(rallar_deployment_resolved_commit "${checkout_dir}" "${deployment_ref}")"
-	package_lock_sha="$(rallar_deployment_package_lock_sha256 "${checkout_dir}")"
-	playwright_version="$(rallar_deployment_playwright_version "${checkout_dir}")"
+	if ! expected_commit="$(rallar_deployment_resolved_commit "${checkout_dir}" "${deployment_ref}")"; then
+		rallar_deployment_readiness_fail \
+			"Deployment readiness stamp does not match: ${checkout_dir} has no commit ${deployment_ref}."
+		return 1
+	fi
+	package_lock_sha="$(rallar_deployment_package_lock_sha256 "${checkout_dir}" "${expected_commit}")"
+	playwright_version="$(rallar_deployment_playwright_version "${checkout_dir}" "${expected_commit}")"
 	browser_engine="${RALLAR_BLACK_BOX_BROWSER_ENGINE:?RALLAR_BLACK_BOX_BROWSER_ENGINE is required}"
 	browser_path="${RALLAR_PLAYWRIGHT_ROOT:-/var/lib/rallar-playwright}/active"
 	operating_system_id="$(rallar_deployment_operating_system_id)"

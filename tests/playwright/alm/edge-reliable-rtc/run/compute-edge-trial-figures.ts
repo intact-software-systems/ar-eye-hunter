@@ -45,7 +45,7 @@ export function computeEdgeTrialFigures(run: EdgeTrialRun): EdgeTrialFigures {
     return {
         messages,
         ...computeDeliveryFigures(computeEdgeTrialMessageOutcomes(run)),
-        ...computeEdgeTrialLoadFigures(participants, messages),
+        ...computeEdgeTrialLoadFigures(run, messages),
         duplicates: participants.reduce((sum, { receipts }) => sum + countRepeats(receipts), 0),
         refusals: sumCounts(participants.map(({ refusals }) => refusals)),
         errors: [...new Set(participants.flatMap(({ errors, consoleErrors }) => [...errors, ...consoleErrors]))],

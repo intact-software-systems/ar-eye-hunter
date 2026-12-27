@@ -70,37 +70,36 @@ export class EdgeRelayCache<TPayload> {
     }
 
     /** The held frames whose audience names `requester` and that its statements do not cover. */
-    readFramesFor(
-        requester: string,
-        { statements, wants }: EdgeCacheRequest,
-        nowMs: number
-    ): readonly EdgeCachedFrame<TPayload>[] {
+    readFramesFor(requester: string, request: EdgeCacheRequest, nowMs: number): readonly EdgeCachedFrame<TPayload>[] {
         this.forgetOld(nowMs);
-        const statementByStream = toStatementByStream(statements);
-        return [...this.held.values()]
-            .map(({ frame }) => frame)
-            .filter(({ audience, stamp: { senderId, stream, position } }) => {
-                const statement = statementByStream.get(`${senderId}/${stream}`);
-                const lastPosition = statement?.ranges.at(-1)?.[1] ?? 0;
-                return audience.includes(requester) && !isCovered(statement, position) &&
-                    (wants === 'everything' || position < lastPosition);
-            })
+        return this.readWantedFrames(request)
+            .filter(({ audience }) => audience.includes(requester))
             .slice(0, this.policy.maxFramesPerAnswer);
     }
 
     /** For a request `readFramesFor` has just answered with nothing. */
-    resolveMissReason(statements: readonly EdgeStreamStatement[]): EdgeCacheMissReason {
-        const statementByStream = toStatementByStream(statements);
-        const holdsUncovered = [...this.held.values()].some(({ frame: { stamp } }) =>
-            !isCovered(statementByStream.get(`${stamp.senderId}/${stamp.stream}`), stamp.position)
-        );
-        if (holdsUncovered) {
+    resolveMissReason(request: EdgeCacheRequest): EdgeCacheMissReason {
+        if (this.readWantedFrames(request).length > 0) {
             return 'held-for-others';
         }
-        const lacksSome = statements.some(({ ranges, lowestOpenPosition }) =>
+        const lacksSome = request.statements.some(({ ranges, lowestOpenPosition }) =>
             hasPositionGap(ranges, lowestOpenPosition)
         );
         return lacksSome ? 'not-held' : 'nothing-missing';
+    }
+
+    /** The held frames that the request asks for, whoever their audience names. */
+    private readWantedFrames({ statements, wants }: EdgeCacheRequest): readonly EdgeCachedFrame<TPayload>[] {
+        const statementByStream = new Map(
+            statements.map((statement) => [`${statement.senderId}/${statement.stream}`, statement])
+        );
+        return [...this.held.values()]
+            .map(({ frame }) => frame)
+            .filter(({ stamp: { senderId, stream, position } }) => {
+                const statement = statementByStream.get(`${senderId}/${stream}`);
+                const lastPosition = statement?.ranges.at(-1)?.[1] ?? 0;
+                return !isCovered(statement, position) && (wants === 'everything' || position < lastPosition);
+            });
     }
 
     private forgetOld(nowMs: number): void {
@@ -117,8 +116,12 @@ export class EdgeRelayCache<TPayload> {
     }
 }
 
-function toStatementByStream(statements: readonly EdgeStreamStatement[]): ReadonlyMap<string, EdgeStreamStatement> {
-    return new Map(statements.map((statement) => [`${statement.senderId}/${statement.stream}`, statement]));
+/** An answer has a lifetime of its own, so a frame in it may come after the deadline of its message: that is no delivery. */
+export function toLiveFrames<TPayload>(
+    frames: readonly EdgeCachedFrame<TPayload>[],
+    nowMs: number
+): readonly EdgeCachedFrame<TPayload>[] {
+    return frames.filter(({ expiresAtMs }) => expiresAtMs > nowMs);
 }
 
 function isCovered(statement: EdgeStreamStatement | undefined, position: number): boolean {

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { observeRtcChannels } from './observe-rtc-channels.ts';
 import {
@@ -23,6 +23,14 @@ export interface MarkedPageFramesInput {
     readonly withheldMarks: readonly string[];
 }
 
+export interface WithheldHandOver {
+    /** Where the page shows the count that the steps wait for. */
+    readonly shownCount: Locator;
+    /** Each hands over the frame that arrived as number `arrival`, from 1, and lasts until the page counts `untilCount`. */
+    readonly steps: readonly { readonly arrival: number; readonly untilCount: number; }[];
+    readonly stepTimeoutMs: number;
+}
+
 /** What the page itself keeps of its marked frames. */
 interface PageFrameLog {
     readonly kept: MarkedPageFrame[];
@@ -30,9 +38,10 @@ interface PageFrameLog {
     withheldMarks: readonly string[];
     /** A frame the page sends on a WebSocket and that holds one of these does not leave the page. */
     withheldSentMarks: readonly string[];
-    withholdsOne: boolean;
-    /** The one frame the page was denied, and how to hand it over; undefined while there is none. */
-    withheld: { readonly frame: MarkedPageFrame; readonly handOver: () => void; } | undefined;
+    /** The received frames the page was denied, and how to hand each over. */
+    withheld: { readonly frame: MarkedPageFrame; readonly handOver: () => void; }[];
+    /** A withheld frame is being handed over now, which no mark withholds again. */
+    handsOver: boolean;
 }
 
 type PageFrameLogWindow = Window & typeof globalThis & { __markedPageFrames: PageFrameLog; };
@@ -68,8 +77,8 @@ function installPageFrameLog({ marks, withheldMarks }: MarkedPageFramesInput): v
         kept: [],
         withheldMarks,
         withheldSentMarks: [],
-        withholdsOne: false,
-        withheld: undefined
+        withheld: [],
+        handsOver: false
     };
     Object.assign(window, { __markedPageFrames: log });
     const recordOver = (carrier: FrameCarrier) =>
@@ -83,14 +92,17 @@ function installPageFrameLog({ marks, withheldMarks }: MarkedPageFramesInput): v
             return;
         }
         const frame: MarkedPageFrame = { carrier, direction, atEpochMs: Date.now(), text };
-        if (direction === 'received' && log.withheldMarks.some((mark) => text.includes(mark))) {
-            if (log.withholdsOne) {
-                log.withheldMarks = [];
-                log.withheld = {
-                    frame,
-                    handOver: () => transport.dispatchEvent(new MessageEvent('message', { data: payload }))
-                };
-            }
+        if (
+            direction === 'received' && !log.handsOver && log.withheldMarks.some((mark) => text.includes(mark))
+        ) {
+            log.withheld.push({
+                frame,
+                handOver: () => {
+                    log.handsOver = true;
+                    transport.dispatchEvent(new MessageEvent('message', { data: payload }));
+                    log.handsOver = false;
+                }
+            });
             return 'withhold';
         }
         if (marks.some((mark) => text.includes(mark))) {
@@ -130,14 +142,13 @@ export class MarkedPageFrames {
         return await this.page.evaluate(() => (window as PageFrameLogWindow).__markedPageFrames.kept);
     }
 
-    /** The page is not handed the next frame that holds `mark`. One withheld before is given up. */
-    public async withholdNext(mark: string): Promise<void> {
-        await this.withhold([mark], true);
-    }
-
-    /** The page is handed no frame that holds one of `marks`, until it is told to withhold none. */
+    /** The page is handed no frame that holds one of `marks`, until it is told to withhold none. Earlier ones are given up. */
     public async withholdEvery(marks: readonly string[]): Promise<void> {
-        await this.withhold(marks, false);
+        await this.page.evaluate((marks) => {
+            const log = (window as PageFrameLogWindow).__markedPageFrames;
+            log.withheldMarks = marks;
+            log.withheld = [];
+        }, marks);
     }
 
     /**
@@ -150,34 +161,42 @@ export class MarkedPageFrames {
         }, marks);
     }
 
-    public async isFrameWithheld(): Promise<boolean> {
-        return await this.page.evaluate(() => (window as PageFrameLogWindow).__markedPageFrames.withheld !== undefined);
-    }
-
-    /** Hands the page the frame `withholdNext` kept from it, as an arrival of this instant. */
-    public async handOverWithheld(): Promise<MarkedPageFrame> {
-        const frame = await this.page.evaluate(() => {
+    /**
+     * Hands the page the frames `withholdEvery` keeps from it, step by step, as arrivals of that instant, and answers when
+     * the last step ended. It all runs in the page, so a frame's life is not spent between the page and the test. When it
+     * ends, or a step takes longer than `stepTimeoutMs`, the page is handed new frames again.
+     */
+    public async handOverWithheld(input: WithheldHandOver): Promise<{ readonly endedAtEpochMs: number; }> {
+        const { shownCount, steps, stepTimeoutMs } = input;
+        return await shownCount.evaluate(async (cell, { steps, stepTimeoutMs }) => {
             const log = (window as PageFrameLogWindow).__markedPageFrames;
-            const withheld = log.withheld;
-            if (withheld === undefined) {
-                return undefined;
+            const reach = async (what: string, isReached: () => boolean): Promise<void> => {
+                const endsAtMs = performance.now() + stepTimeoutMs;
+                while (!isReached()) {
+                    if (performance.now() > endsAtMs) {
+                        throw new Error(`Not within ${stepTimeoutMs} ms: ${what}`);
+                    }
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                }
+            };
+            try {
+                for (const { arrival, untilCount } of steps) {
+                    await reach(`marked frame ${arrival} arrives`, () => log.withheld.length >= arrival);
+                    log.withheld[arrival - 1].handOver();
+                    await reach(`the page counts ${untilCount}`, () => Number(cell.textContent) >= untilCount);
+                }
+                return { endedAtEpochMs: Date.now() };
             }
-            log.withheld = undefined;
-            withheld.handOver();
-            return { ...withheld.frame, atEpochMs: Date.now() };
-        });
-        if (frame === undefined) {
-            throw new Error('No frame was withheld from the page.');
-        }
-        return frame;
+            finally {
+                log.withheldMarks = [];
+            }
+        }, { steps, stepTimeoutMs });
     }
 
-    private async withhold(marks: readonly string[], one: boolean): Promise<void> {
-        await this.page.evaluate(({ marks, one }) => {
-            const log = (window as PageFrameLogWindow).__markedPageFrames;
-            log.withheldMarks = marks;
-            log.withholdsOne = one;
-            log.withheld = undefined;
-        }, { marks, one });
+    /** The frames withheld since `withholdEvery` was last called, in the order they arrived. */
+    public async readWithheld(): Promise<readonly MarkedPageFrame[]> {
+        return await this.page.evaluate(() =>
+            (window as PageFrameLogWindow).__markedPageFrames.withheld.map(({ frame }) => frame)
+        );
     }
 }

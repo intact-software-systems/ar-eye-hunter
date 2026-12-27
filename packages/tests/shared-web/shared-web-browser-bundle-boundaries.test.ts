@@ -10,6 +10,7 @@ import {
     it
 } from 'vitest';
 
+import { pageBundleAlias } from '@shared-web/page-bundle/page-bundle-alias.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 
 interface BundleBoundary {
@@ -316,6 +317,12 @@ describe('shared-web browser bundle boundaries', () => {
         expect(bundled).not.toContain('packages/shared/services/queue-message-reader.ts');
     });
 
+    it('leaves the big integers of the full facade to the browser (D1364)', () => {
+        const bundled = toBundledModulePaths(bundleForBoundary(budgetedEntries[0]).metafile);
+        expect(bundled).toContain('packages/shared-web/page-bundle/native-big-int-jsbi.ts');
+        expect(bundled).not.toContainEqual(expect.stringContaining('node_modules/jsbi/'));
+    });
+
     it('keeps measured browser entry points under their Brotli budgets', () => {
         for (const entry of budgetedEntries) {
             const brotliKiB = computeBrotliKiB(bundleForBoundary(entry).minified);
@@ -372,6 +379,7 @@ function buildBrowserBundle(entry: BundleBoundary): BrowserBundle {
             '--platform=browser',
             '--target=es2022',
             '--tsconfig=packages/shared-web/tsconfig.json',
+            ...Object.entries(pageBundleAlias).map(([name, file]) => `--alias:${name}=${file}`),
             `--outfile=${outputPath}`,
             `--metafile=${metafilePath}`
         ],

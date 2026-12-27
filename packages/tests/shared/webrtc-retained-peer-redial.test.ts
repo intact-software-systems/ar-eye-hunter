@@ -181,6 +181,17 @@ function sentSignalsOfType<T extends typeof QRtcSignalingType.Offer | typeof QRt
     ): signal is Extract<QRtcSignalingMessage, { signalType: T; }> => signal.signalType === signalType);
 }
 
+function findSentOffer(
+    connection: NativeRtcConnectionFixture,
+    offerId: string
+): Extract<QRtcSignalingMessage, { signalType: typeof QRtcSignalingType.Offer; }> {
+    const offer = sentSignalsOfType(connection, QRtcSignalingType.Offer).find((sent) => sent.offerId === offerId);
+    if (!offer) {
+        throw new Error(`No ${offerId} was sent`);
+    }
+    return offer;
+}
+
 /** The simulated offerer writes one SDP for every offer; a distinct SDP shows which offer the answerer applied. */
 function withOfferSdp(
     offer: Extract<QRtcSignalingMessage, { signalType: typeof QRtcSignalingType.Offer; }>,
@@ -273,10 +284,7 @@ describe('WebRtcGroupManager retained peer redial', () => {
             .toBe(2);
 
         await negotiate(redial);
-        const offers = sentSignalsOfType(offerer.connection, QRtcSignalingType.Offer);
-        expect(offers.map((offer) => offer.offerId)).toEqual(['offer-1', 'offer-2']);
-
-        await reloaded.receive(offers[1]);
+        await reloaded.receive(findSentOffer(offerer.connection, 'offer-2'));
         const [answer] = sentSignalsOfType(reloaded, QRtcSignalingType.Answer);
         expect(answer.offerId).toBe('offer-2');
         await offerer.connection.receive(answer);
@@ -301,10 +309,8 @@ describe('WebRtcGroupManager retained peer redial', () => {
         await acceptPresence(offerer, 3, ['z-self', 'a-peer']);
         const redial = offerer.connection.nativePeer('a-peer');
         await negotiate(redial);
-        const [lateOffer, currentOffer] = sentSignalsOfType(
-            offerer.connection,
-            QRtcSignalingType.Offer
-        );
+        const lateOffer = findSentOffer(offerer.connection, 'offer-1');
+        const currentOffer = findSentOffer(offerer.connection, 'offer-2');
 
         await reloaded.receive(lateOffer);
         const answering = reloaded.nativePeer('z-self');
@@ -347,11 +353,8 @@ describe('WebRtcGroupManager retained peer redial', () => {
         await acceptPresence(offerer, 3, ['z-self', 'a-peer']);
         const redial = offerer.connection.nativePeer('a-peer');
         await negotiate(redial);
-        const [retiredOffer, currentOffer] = sentSignalsOfType(
-            offerer.connection,
-            QRtcSignalingType.Offer
-        );
-        expect([retiredOffer.offerId, currentOffer.offerId]).toEqual(['offer-1', 'offer-2']);
+        const retiredOffer = findSentOffer(offerer.connection, 'offer-1');
+        const currentOffer = findSentOffer(offerer.connection, 'offer-2');
         const redialAt = Date.now();
 
         await reloaded.receive(withOfferSdp(currentOffer, 'current-offer-sdp'));
@@ -384,7 +387,8 @@ describe('WebRtcGroupManager retained peer redial', () => {
         await acceptPresence(offerer, 3, ['z-self', 'a-peer']);
         const redial = offerer.connection.nativePeer('a-peer');
         await negotiate(redial);
-        const [retiredOffer, currentOffer] = sentSignalsOfType(offerer.connection, QRtcSignalingType.Offer);
+        const retiredOffer = findSentOffer(offerer.connection, 'offer-1');
+        const currentOffer = findSentOffer(offerer.connection, 'offer-2');
 
         await reloaded.receive(withOfferSdp(retiredOffer, 'retired-offer-sdp'));
         const answering = reloaded.nativePeer('z-self');

@@ -623,7 +623,10 @@ answers holds them: the side that sends the offers drops a refused signal and
 makes its own offer when it connects (D1334). Automatic reconciliation, direct lane requests, and incoming offers
 use the same cached group permission. Signaling
 is decoded before retry-budget consumption or native allocation. Reusable live
-peers can process subsequent signaling even when new-peer admission is denied.
+peers can process subsequent signaling even when new-peer admission is denied;
+an offer waits, under the same reason, while no room of the connection's
+application and workspace allows dialing its peer, because the answer names that
+room.
 Replacement first tears down the unusable owner, then applies current admission
 and attempt accounting. Creation observers run after native allocation and before
 data/media lane startup; deletion observers run after owned teardown. Reentrant
@@ -644,7 +647,10 @@ runtime therefore starts at the earliest the server's time can be when the page
 connects, not at the device's clock, which can go back between two connects
 ([D1298](decisions/alm/d962-onwards.md#d1298)). The two sides' generations are
 never compared with each other: a receiver compares only generations that
-runtimes of the same remote session assigned.
+runtimes of the same remote session assigned. A signal's unicast target also
+names, as `groupRef`, the first room in the connection's application and
+workspace that allows dialing the peer. A peer that no such room allows dialing
+is neither dialed nor sent a signal ([D1256](decisions/alm/d962-onwards.md#d1256)).
 
 A connection keeps one mark, the highest remote generation whose Offer or
 Answer it has applied, for the lifetime of the instance, and refuses every
@@ -653,7 +659,8 @@ handling: no remote description and no answer. Each refusal is a
 `native-signal-decision` row with disposition `offer-superseded` or
 `answer-superseded` carrying the refused signal's `connectionGeneration` and
 the `appliedRemoteGeneration`. An equal generation is the same remote
-connection renegotiating and is applied as before; a higher one is applied and
+connection renegotiating and is applied, unless it is a copy of an offer that
+was already answered; a higher one is applied and
 raises the mark, so a remote connection that answered this side's offer
 outranks an older one whose offer arrives later. An offer of a higher
 generation is answered on a fresh native connection when the current one has
@@ -681,6 +688,18 @@ while it is still dial-allowed and within its attempt budget; on the waiting
 side the new instance waits for the remote's offer. A remote that alternates
 higher offers with lower answers ends `connect-exhausted` with the budget's
 cooldown, so the replacements are bounded.
+
+An Offer or Answer can be lost, and the browser asks for an offer only once.
+The offering connection therefore sends its open offer again after 2 s, then
+after 4, 8, 16 and each further 32 s, until it is answered, rolled back or its
+connection ends ([RTC3](decisions/rtc.md#rtc3)). A copy has the same offer id
+and a new message id, so the receiver's duplicate check lets it through. A
+connection that already answered that offer sends the answer again and applies
+nothing. One whose browser refused the answer takes the copy, polite or not:
+only an open offer of its own collides with an offer. A copy is marked. The side
+that sends the offers drops a copy while it has no connection to that page,
+because the copy can belong to a connection from before a reload. At set-up the
+30 s establishment timeout stays behind this as the last resort.
 
 An offer below the mark stays refused rather than replacing the instance:
 replacing would tear down the instance negotiating with the newest remote

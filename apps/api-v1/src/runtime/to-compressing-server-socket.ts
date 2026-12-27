@@ -1,7 +1,7 @@
 import type { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 /** Below this a frame is a clock reply or a bare signal, never an AL message, and gains little from compression. */
-const MIN_COMPRESSED_FRAME_CHARACTERS = 256;
+export const MIN_COMPRESSED_FRAME_CHARACTERS = 256;
 
 /** Bun's `ServerWebSocket` compresses a frame only when the send asks for it, whatever the connection negotiated. */
 export interface BunServerSocket extends ConnectionContext.Socket {

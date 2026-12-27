@@ -66,6 +66,18 @@ describe('AR Eye Hunter squad link awareness', () => {
         });
     });
 
+    it.each([
+        { roomSelected: true, label: 'Rejoining arena...' },
+        { roomSelected: false, label: 'Reconnecting...' }
+    ])('says $label while a page connects again with an arena selected: $roomSelected', ({ roomSelected, label }) => {
+        const input = { networkEnabled: false, roomSelected, playerCount: 0, rtcLanes: [] };
+        const again = { tone: 'rejoining', label, actionNeeded: false };
+
+        expect(deriveArenaLinkState({ ...input, connectionState: 'rejoining' })).toMatchObject(again);
+        expect(deriveArenaLinkState({ ...input, connectionState: 'connecting', wsTicketBackoffStatus: 'cooldown' }))
+            .toMatchObject(again);
+    });
+
     it('emits friendly notices for joins, leaves, link transitions, and host changes once', () => {
         const previousLink: ArenaLinkState = {
             tone: 'forming',

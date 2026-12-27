@@ -124,12 +124,14 @@ export class TownMatchRound {
         }
         this.simulation?.stop();
         this.simulation = working ? new TownMatchSimulation(working, this.dependencies.timers.nowMs()) : undefined;
-        this.controls = {
-            x: 0,
-            z: 0,
-            dash: working?.players.find((player) => player.id === session.clientId)
-                ?.consumedDash ?? 0
-        };
+        this.resetControls(working);
+    }
+
+    /** Dashes are counted, so the count goes on from the one in this state. */
+    private resetControls(state: TownMatchState | undefined): void {
+        const localId = this.dependencies.browser.session()?.clientId;
+        const dash = state?.players.find((player) => player.id === localId)?.consumedDash ?? 0;
+        this.controls = { x: 0, z: 0, dash };
     }
 
     interruptTransport(): void {
@@ -182,7 +184,45 @@ export class TownMatchRound {
         ) {
             return true;
         }
-        const working = source.phase === 'playing' || source.phase === 'countdown'
+        const working = this.computeWorkingState(source);
+        if (!working) {
+            return false;
+        }
+        this.startSimulation(working);
+        return true;
+    }
+
+    /** As host, goes on from a later confirmed state that a player shows. */
+    adoptShownState(checkpoint: TownCheckpoint, senderId: string): boolean {
+        // The clock cannot always tell yet whether a seat has expired; the player shows the state again.
+        const working = this.computeWorkingState(checkpoint.state);
+        if (!working || !this.checkpoints?.adoptShownState(checkpoint, senderId)) {
+            return false;
+        }
+        this.recovery.restart(checkpoint, this.dependencies.timers.nowMs());
+        this.lastProposal = undefined;
+        this.committedProposal = undefined;
+        this.goOnFrom(working);
+        this.startSimulation(working);
+        return true;
+    }
+
+    /** The host's moment can be earlier than this player's: what was shown and pressed since does not count any more. */
+    followBack(before: TownMatchState | undefined): void {
+        const now = this.checkpoints?.getState().committed?.state;
+        if (before && now && now.matchId === before.matchId && now.tick < before.tick) {
+            this.goOnFrom(now);
+        }
+    }
+
+    private goOnFrom(state: TownMatchState): void {
+        this.generation += 1;
+        this.livePoses.clear();
+        this.resetControls(state);
+    }
+
+    private computeWorkingState(source: TownMatchState): TownMatchState | undefined {
+        return source.phase === 'playing' || source.phase === 'countdown'
             ? computeTownMatchRecovery({
                 state: source,
                 members: this.members,
@@ -190,12 +230,11 @@ export class TownMatchRound {
                 clock: this.dependencies.browser
             }).right
             : computeTownMatchRoster(source, this.members).right;
-        if (!working) {
-            return false;
-        }
+    }
+
+    private startSimulation(working: TownMatchState): void {
         this.simulation?.stop();
         this.simulation = new TownMatchSimulation(working, this.dependencies.timers.nowMs());
-        return true;
     }
 
     confirmReplayedFrames(committed: TownCheckpoint | undefined, localId: string | undefined): void {

@@ -10,9 +10,12 @@ import {
 } from './room-workflow-test-runtime.ts';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar-facade-contract.ts';
+import { isRoomLeftByLastOwner } from '@shared-web/browser/rooms/entry/is-room-left-by-last-owner.ts';
 import { requireRecord } from '@shared/api/exact-object-decoding.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 
@@ -66,6 +69,55 @@ describe('leaving a room whose server keeps the player as its last owner', () =>
 
         expect(named.at(0)).toBe('owned');
         expect(named.at(-1)).toBeUndefined();
+    });
+
+    it('has left the room once the refused leave ended its presence', async () => {
+        const page = await openPageIn('owned');
+
+        const failure = await readLeaveFailure(page);
+
+        expect(isRoomLeftByLastOwner(page.rooms, 'owned', failure)).toBe(true);
+    });
+
+    it('has not left the room it is to return to, although it names none while its presence is away', async () => {
+        const page = await openPageIn('owned');
+        const away = server.snapshot('owned', []);
+        await publishRoomSnapshots([{
+            ...away,
+            causalRevision: { ...away.causalRevision, presenceRevision: away.causalRevision.presenceRevision + 1 },
+            group: { ...away.group, presenceVersion: away.causalRevision.presenceRevision + 1 }
+        }]);
+        server.keepsPresence = true;
+
+        const failure = await readLeaveFailure(page);
+
+        expect(failure).toMatchObject({ status: 403 });
+        expect(page.rooms.current()).toBeUndefined();
+        expect(isRoomLeftByLastOwner(page.rooms, 'owned', failure)).toBe(false);
+    });
+
+    it.each([
+        { answer: 'ended its presence', keepsPresence: false, isLeft: true },
+        { answer: 'still lists its presence', keepsPresence: true, isLeft: false }
+    ])('stops showing a room whose copy expired when it leaves, and has left it: $isLeft, when the server $answer', async ({ keepsPresence, isLeft }) => {
+        const page = await openPageIn('owned');
+        const leftAtMs = Date.now() + 61_000;
+        vi.spyOn(Date, 'now').mockReturnValue(leftAtMs);
+        expect(page.rooms.state()).toMatchObject({ currentRoomId: undefined, shownRoom: { group: { groupId: 'owned' } } });
+        server.keepsPresence = keepsPresence;
+
+        const failure = await readLeaveFailure(page);
+
+        expect(failure).toMatchObject({ status: 403 });
+        expect(page.rooms.state().shownRoom).toBeUndefined();
+        expect(isRoomLeftByLastOwner(page.rooms, 'owned', failure)).toBe(isLeft);
+    });
+
+    it.each([400, 409, 429, 503])('has not left the room when the server answers %i to the leave', async (status) => {
+        const page = await openPageIn('owned');
+        await readLeaveFailure(page);
+
+        expect(isRoomLeftByLastOwner(page.rooms, 'owned', new ApiHttpError('PUT', '/members/owner', status, 'failed'))).toBe(false);
     });
 
     it('is out although another tab of the player is still in the room', async () => {
@@ -228,6 +280,12 @@ describe('leaving a room whose server keeps the player as its last owner', () =>
         expect(page.rooms.selected()).toBeUndefined();
     });
 });
+
+async function readLeaveFailure(page: RallarFacade): Promise<Error> {
+    return await page.rooms.leave().then(() => {
+        throw new Error('The leave was not refused.');
+    }, toError);
+}
 
 /** What the page names from now on, first the room it names already. */
 function recordNamedRooms(page: RallarFacade): readonly (string | undefined)[] {

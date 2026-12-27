@@ -14,12 +14,6 @@ import { keepPointerFree } from './keep-pointer-free.ts';
  */
 const SHOT_SETTLED_MS = 6_000;
 
-/** The life the late shot must have left when it is handed over: time for one more shot to be fired and shown. */
-const LATE_SHOT_MARGIN_MS = 1_000;
-
-/** How often a round looks for a shot: the late one lives 5 s, so slow looking would use up its life. */
-const SHOWN_SHOT_POLL_MS = 100;
-
 /** How long the guest's page may take to draw a count it already holds. */
 const COUNT_DRAWN_MS = 1_000;
 
@@ -86,46 +80,37 @@ async function fireUntilShownOver(exchange: ShotExchange, carrier: DirectorShotA
 }
 
 /**
- * Fires two shots and hands the guest the first one late, once the second is shown; then fires a third, and waits until
- * the first can no longer be shown. Answers the guest's count with the second and the third in it. The late shot goes in
- * only once the newer one is shown because the guest admits each arrival on its own, so two handed over together could
- * change places. The third shows that the guest still took shots while the late one lived: a guest that stalled would
- * drop the late shot for its age, whatever its order. A round whose second or third shot was not shown in time, or
- * whose late one was near the end of its life, says nothing of order: a fresh round is fired.
+ * Fires three shots and hands the guest the second, then the first, then the third. Answers the guest's count with the
+ * second and the third in it, once the first can no longer be shown. The late shot goes in only once the newer one is
+ * shown because the guest admits each arrival on its own, so two handed over together could change places. The third
+ * shows that the guest still took shots while the late one lived: a guest that stalled would drop the late shot for its
+ * age, whatever its order. A round in which that is not so says nothing of order: a fresh round is fired.
  */
 async function handOverShotBetweenNewerOnes(exchange: ShotExchange): Promise<number> {
     const { director, arrivals, shownShots } = exchange;
     let shown = 0;
-    let lateShotEndsAtMs = 0;
+    let remainingMs = 0;
     await expect(async () => {
-        shown = Number(await shownShots.innerText()) + 1;
-        await arrivals.withholdNextShot();
-        await fireShots(director, 2);
-        await expect.poll(() => arrivals.isShotWithheld(), { timeout: SHOT_SETTLED_MS }).toBe(true);
-        await expect.poll(async () => Number(await shownShots.innerText()), {
-            message: 'the newer shot is shown',
-            timeout: SHOT_SETTLED_MS,
-            intervals: [SHOWN_SHOT_POLL_MS]
-        }).toBe(shown);
-        const late = await arrivals.handOverWithheldShot();
-        lateShotEndsAtMs = Date.now() + late.remainingMs;
-        expect(late.remainingMs, 'the late shot is handed over well within its lifetime')
-            .toBeGreaterThan(LATE_SHOT_MARGIN_MS);
-        await fireShots(director, 1);
-        // At least: a guest that wrongly shows the late shot too must fail the caller's count, not this round.
-        await expect.poll(async () => Number(await shownShots.innerText()), {
-            message: 'the guest is shown a third shot while the late one lives',
-            timeout: Math.max(1, lateShotEndsAtMs - Date.now()),
-            intervals: [SHOWN_SHOT_POLL_MS]
-        }).toBeGreaterThan(shown);
+        shown = Number(await shownShots.innerText());
+        await arrivals.withholdShots();
+        // Together: every shot has another output beside it in the director's order, so one kept for long is overtaken too.
+        [{ remainingMs }] = await Promise.all([
+            arrivals.handOverFirstShotLate({ shownShots, shown, stepTimeoutMs: SHOT_SETTLED_MS }),
+            fireShots(director, 3)
+        ]);
+        expect(remainingMs, 'the guest is shown a third shot while the late one lives').toBeGreaterThan(0);
     }).toPass({ timeout: 90_000, intervals: [SHOT_SETTLED_MS] });
-    await director.waitForTimeout(Math.max(0, lateShotEndsAtMs - Date.now()) + COUNT_DRAWN_MS);
-    return shown + 1;
+    const handedOver = (await arrivals.read()).slice(-3).map(({ shotSeq }) => shotSeq);
+    const [first, second, third] = handedOver.toSorted((left, right) => left - right);
+    expect(handedOver, 'the guest is handed the late shot between the newer ones').toEqual([second, first, third]);
+    await director.waitForTimeout(remainingMs + COUNT_DRAWN_MS);
+    return shown + 2;
 }
 
 /**
  * Presses the trigger in the page itself, for every shot in one call. Playwright's own click waits for drawn frames,
- * which on a software-rendered page took up to 9 s, longer than a shot lives. The pause outlasts the weapon's cooldown.
+ * which on a software-rendered page took up to 9 s, longer than a shot lives. The pause outlasts the weapon's cooldown
+ * and the director's tick, so every shot travels in a message of its own.
  */
 async function fireShots(player: Page, count: number): Promise<void> {
     await player.evaluate(async (shots) => {

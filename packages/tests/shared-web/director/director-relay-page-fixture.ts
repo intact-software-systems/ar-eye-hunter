@@ -54,6 +54,7 @@ function createStatusRuntime(session: AuthSession, snapshots: readonly GroupSnap
             onCacheChange: () => () => {},
             readGroupSnapshots: () => snapshots,
             findGroupSnapshotByRef: (roomRef) => snapshots.find((snapshot) => snapshot.group.groupId === roomRef.groupId),
+            findLastGroupSnapshotByRef: (roomRef) => snapshots.find((snapshot) => snapshot.group.groupId === roomRef.groupId),
             wasGroupSnapshotObserved: () => true,
             findFirstGroupRefForSession: () => snapshots[0].group,
             readClientViews: () => [],

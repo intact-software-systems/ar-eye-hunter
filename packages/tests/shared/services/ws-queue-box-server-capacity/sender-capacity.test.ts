@@ -138,7 +138,6 @@ describe('the WS server sender gate', () => {
             ...toSend({ msgId: 'm'.repeat(140) }),
             ordering: { orderingKey: 'k'.repeat(12), seq: 1 },
             qos: {
-                dedup: { algo: 'semantic-key', opts: { semanticKey: 's'.repeat(13), windowMs: 1_000 } },
                 supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'p'.repeat(14), replacesMsgId: 'r'.repeat(15) } }
             }
         } as ALMessage;
@@ -149,7 +148,6 @@ describe('the WS server sender gate', () => {
         expect(counts.getCounts().longestKeys).toEqual({
             messageId: 140,
             orderingKey: 12,
-            semanticKey: 13,
             supersedenceKey: 14,
             replacesMessageId: 15
         });

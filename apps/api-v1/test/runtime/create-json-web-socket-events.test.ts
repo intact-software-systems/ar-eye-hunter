@@ -2,6 +2,7 @@ import { spyOn, test } from 'bun:test';
 import type { WSContext } from 'hono/ws';
 import assert from 'node:assert/strict';
 
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { configureGroupStateSnapshotRepository } from '@shared/repository/group-state-snapshots-repository.ts';
 import { ConnectionContext, JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
@@ -48,8 +49,8 @@ test('a frame arriving after the server closed its socket gets no clock reply an
     };
     const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
     const socketServer = new JsonWebSocketServer().onMessageDo('recorder', {
-        onMessage: (_connection, message) => {
-            dispatched.push(JSON.stringify(message));
+        onMessage: (_connection, decode) => {
+            dispatched.push(JSON.stringify(decode()));
             return Promise.resolve();
         }
     });
@@ -91,7 +92,10 @@ async function observeConnection(
     };
     const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
     const events = createJsonWebSocketEvents(
-        new JsonWebSocketServer(),
+        new JsonWebSocketServer().onMessageDo('limited', {
+            maxMessageBytes: AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes,
+            onMessage: () => Promise.resolve()
+        }),
         { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
         { serverPeerId: 'node-a', nowEpochMs: () => nowEpochMs, build: null, guestSocket }
     );
@@ -137,4 +141,42 @@ test('the tenth message over 128 KiB closes a guest too, whose socket refuses ev
     const messages = Array.from({ length: 11 }, () => ({ data: OVERSIZED_MESSAGE, atEpochMs: 0 }));
 
     assert.deepEqual(await observeConnection(messages, guestSocket), CLOSED_ONCE);
+});
+
+test.each([
+    { sendStatus: 143, expectedCount: 1 },
+    { sendStatus: 0, expectedCount: 0 }
+])('a clock reply counts as a sent frame unless the socket dropped it: %p', async ({ sendStatus, expectedCount }) => {
+    const sent: string[] = [];
+    const socket: ConnectionContext.Socket = {
+        readyState: 1,
+        send: (text) => {
+            sent.push(text);
+            return sendStatus;
+        },
+        close: () => undefined
+    };
+    const ws = { raw: socket } as WSContext<ConnectionContext.Socket>;
+    const reported: JsonWebSocketServer.SentFrame[] = [];
+    const events = createJsonWebSocketEvents(
+        new JsonWebSocketServer().onWebsocketCallbacksDo('sent-frames', {
+            onFrameSent: (frame) => reported.push(frame)
+        }),
+        { id: 'session-1', generationId: 'generation-1', generationStartedAtEpochMs: 1, generationVersion: 1 },
+        { serverPeerId: 'node-å', nowEpochMs: () => 2_000, build: null }
+    );
+
+    events.onOpen?.(new Event('open'), ws);
+    await events.onMessage?.(
+        new MessageEvent('message', { data: socketClockRequest(crypto.randomUUID()) }),
+        ws
+    );
+
+    assert.deepEqual(
+        reported,
+        Array.from({ length: expectedCount }, () => ({
+            topicId: 'rallar.clock.reply.v1',
+            byteLength: Buffer.byteLength(sent[0])
+        }))
+    );
 });

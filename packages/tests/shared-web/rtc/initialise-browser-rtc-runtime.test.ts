@@ -192,6 +192,7 @@ describe('browser RTC runtime composition', () => {
         });
         onTestFinished(() => queueBox.close());
         await expect(initialiseRtcConnectionService({
+            resolveSignalRoom: () => undefined,
             creationEpochMs: Date.now,
             readServerExpiryEpochMs: Date.now,
             webSocketQueueBox: queueBox,
@@ -774,6 +775,7 @@ async function startRtcRuntimeWithStartupOffer(mode: RtcSignalingDiagnostics.Cap
     });
     const groupPeerLedger = createStartupGroupPeerLedger();
     const initializing = initialiseRtcConnectionService({
+        resolveSignalRoom: (peerId) => groupPeerLedger.resolveSignalRoomOfPeer(peerId),
         creationEpochMs: Date.now,
         readServerExpiryEpochMs: Date.now,
         webSocketQueueBox: queueBox,

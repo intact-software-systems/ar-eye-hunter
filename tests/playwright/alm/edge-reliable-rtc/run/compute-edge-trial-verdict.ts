@@ -1,4 +1,5 @@
-import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { CONGESTION_REFUSAL, countFramesOverClosedLink } from '../closed-link/compute-closed-link-figures.ts';
+import { EDGE_TRIAL_PAGE_PORT, type EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialFigures, type EdgeTrialFigures } from './compute-edge-trial-figures.ts';
 import { computeEdgeTrialMessageOutcomes } from './compute-edge-trial-message-outcomes.ts';
 import { computeEdgeTrialRepairs, type EdgeTrialRepairs } from './compute-edge-trial-repairs.ts';
@@ -8,8 +9,6 @@ import type { EdgeTrialRun } from './run-edge-trial.ts';
 const MOST_HOST_BUSY_SHARE = 0.9;
 /** A refusal's text names its reason: `rate-limited` or `ordered-track-rate`. `no-route` voids nothing. */
 const RATE_REFUSAL = /rate/;
-/** Voids a run on the good network alone: on a bad one a full channel is what the run measures. */
-const CONGESTION_REFUSAL = /congest/;
 
 /** One stored run with what the judgement reads of it. */
 export interface JudgedEdgeTrialRun {
@@ -50,14 +49,27 @@ export function toJudgedEdgeTrialRun(directory: string, run: EdgeTrialRun): Judg
     };
 }
 
-function computeVoidReasons({ participants, hostBusyShare, network }: EdgeTrialRun): readonly string[] {
-    const refusals = new Set(participants.flatMap((participant) => Object.keys(participant.refusals)));
+/** A congestion refusal voids a run on the good network alone: on a bad one a full channel is what the run measures. */
+function computeVoidReasons(run: EdgeTrialRun): readonly string[] {
+    const { closedLink, input, participants, hostBusyShare, network } = run;
+    const refusals = new Set(participants.flatMap(({ sessionId, refusals: counts }) =>
+        // A closed link fills its ends' queues: that is measured, not a fault of the run.
+        Object.keys(counts).filter((reason) =>
+            !(CONGESTION_REFUSAL.test(reason) && closedLink?.effect.link.includes(sessionId))
+        )
+    ));
+    const framesOverClosedLink = countFramesOverClosedLink(run);
+    const relayedHosts = [EDGE_TRIAL_PAGE_PORT, input.port].map((port) => `localhost:${port}`);
+    const otherHosts = new Set(participants.flatMap(({ contactedHosts }) => contactedHosts))
+        .difference(new Set(relayedHosts));
     return [
         ...[...refusals].filter((reason) =>
             RATE_REFUSAL.test(reason) || (network.condition === 'good' && CONGESTION_REFUSAL.test(reason))
         ),
         ...(hostBusyShare > MOST_HOST_BUSY_SHARE ? [`host ${(hostBusyShare * 100).toFixed(1)} % busy`] : []),
-        ...network.bypassIssues
+        ...(framesOverClosedLink > 0 ? [`${framesOverClosedLink} frame(s) over the closed link`] : []),
+        ...network.bypassIssues,
+        ...[...otherHosts].map((host) => `a page contacted ${host} past the relay`)
     ];
 }
 

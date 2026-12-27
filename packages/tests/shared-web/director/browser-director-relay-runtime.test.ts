@@ -427,6 +427,48 @@ describe('Rallar director relay', () => {
         expect(result.receipt?.lifecycle().evidence).toMatchObject({ attempts: [], carrierFallback: undefined });
     });
 
+    it('gives an intent that claims nothing the lifetime its caller names, and stops waiting for the director then', async () => {
+        vi.useFakeTimers();
+        vi.setSystemTime(Date.now());
+        const { createRallarFacade } = await import(
+            '@shared-web/browser/rallar.ts'
+        );
+        mockGroupSnapshot(createDirectorGroupSnapshot({
+            sessionId: 'director-session',
+            principalId: 'director-principal',
+            epoch: 2,
+            appointedAtEpochMs: Date.now(),
+            heartbeatTtlMs: 60_000
+        }));
+        mockRtcNoRoute();
+        const facade = createRallarFacade();
+        await facade.connect();
+        const relay = facade.director.createRelay<DirectorMove, DirectorAcknowledgement>({
+            roomId: 'room-1',
+            topicId: 'app.game.director',
+            intentTypeId: 'game.intent',
+            outputTypeId: 'game.output',
+            heartbeatIntervalMs: 60_000
+        });
+
+        const sending = relay.sendIntent({ move: 'left' }, { ttlMs: 1_500 });
+        await vi.advanceTimersByTimeAsync(1_500);
+        const result = await sending;
+        relay.stop();
+
+        const isIntent = (message: ALMessage) => message.payload.typeId === 'game.intent';
+        const rtcIntents = mocks.rtcRxStreamer.enqueueOutboxIfAbsent.mock.calls.map(([message]) => message).filter(isIntent);
+        const wsIntents = mocks.webSocketQueueBox.enqueueOutboxIfAbsent.mock.calls.map(([message]) => message).filter(isIntent);
+        expect(rtcIntents).toHaveLength(1);
+        expect(wsIntents.map((message) => message.id.msgId)).toEqual([rtcIntents[0]?.id.msgId]);
+        for (const intent of [...rtcIntents, ...wsIntents]) {
+            expect(intent.constraints?.expiresAtMs).toBe(intent.id.ts + 1_500);
+            expect(intent.delivery).toMatchObject({ reliability: 'at-least-once', ack: 'group-leader' });
+            expect(intent.delivery?.ownership).not.toBe('exclusive');
+        }
+        expect(result.status).toBe('failed');
+    });
+
     it('delivers RTC director commands to the director\'s handlers', async () => {
         const { createRallarFacade } = await import(
             '@shared-web/browser/rallar.ts'

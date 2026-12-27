@@ -286,6 +286,7 @@ describe('the RTC origin\'s receiver retry through a relay during a layout overl
                 repair: { enabled: true, algo: 'retransmit', maxAttempts: RETRY_BUDGET },
                 failedPeerIds: ['c'],
                 refusedPeerIds: [],
+                confirmedPeerIds: [],
                 completedHopPeerIds: [],
                 missingRanges: []
             },
@@ -1255,6 +1256,7 @@ function planRefusedRetry(input: RefusedRetryInput): RefusedRetry {
             repair: { enabled: true, algo: 'retransmit', maxAttempts: RETRY_BUDGET },
             failedPeerIds: input.failedPeerIds,
             refusedPeerIds: input.refusedPeerIds,
+            confirmedPeerIds: [],
             completedHopPeerIds: [],
             missingRanges: []
         },
@@ -1316,6 +1318,7 @@ function planOverlapRetry(input: OverlapRetryInput): OverlapRetry {
             repair: { enabled: true, algo: 'retransmit', maxAttempts: RETRY_BUDGET },
             failedPeerIds: ['c'],
             refusedPeerIds: input.refusedPeerIds,
+            confirmedPeerIds: [],
             completedHopPeerIds: input.completedHopPeerIds,
             missingRanges: []
         },

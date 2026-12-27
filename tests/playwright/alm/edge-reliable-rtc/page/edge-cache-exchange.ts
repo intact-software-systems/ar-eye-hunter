@@ -14,6 +14,7 @@ import {
 import type { EdgeStreamStatement } from '../ledger/edge-receiver-streams.ts';
 import {
     EdgeRelayCache,
+    toLiveFrames,
     type EdgeCachedFrame,
     type EdgeCacheRequest,
     type EdgeRelayCachePolicy
@@ -94,16 +95,19 @@ export class EdgeCacheExchange<TPayload extends object> {
     private answer(requester: string, request: EdgeCacheRequest): void {
         const frames = this.cache.readFramesFor(requester, request, this.dependencies.nowMs());
         if (frames.length === 0) {
-            this.dependencies.counts.misses[this.cache.resolveMissReason(request.statements)] += 1;
+            this.dependencies.counts.misses[this.cache.resolveMissReason(request)] += 1;
             return;
         }
         this.lend(requester, frames);
     }
 
-    /** Passes first copies on, as a relay forwards any first copy, so the pages below refill too. */
+    /**
+     * Passes first copies on, as a relay forwards any first copy, so the pages below refill too.
+     */
     private acceptAnswer(frames: readonly EdgeCachedFrame<TPayload>[], fromPeerId: string): void {
-        const first = frames.filter((frame) => this.dependencies.acceptFrame(frame, fromPeerId) === 'first');
-        this.dependencies.counts.doubleRepairs += frames.length - first.length;
+        const live = toLiveFrames(frames, this.dependencies.nowMs());
+        const first = live.filter((frame) => this.dependencies.acceptFrame(frame, fromPeerId) === 'first');
+        this.dependencies.counts.doubleRepairs += live.length - first.length;
         for (const neighbourId of this.dependencies.readNeighbourIds()) {
             const owed = first.filter(({ audience }) => audience.includes(neighbourId));
             if (neighbourId !== fromPeerId && owed.length > 0) {

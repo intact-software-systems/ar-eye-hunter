@@ -44,6 +44,13 @@ server facade.
   not an IPv4 UDP host candidate is removed, so a relayed page connects only to another page of the
   same test. `tests/playwright/rallar-black-box/network-impairment-relays/` proves both relays
   against a real Chromium.
+- `wire-meter/` measures what a Rallar product costs in bytes. `BrowserWireRecorder` records the frames and
+  HTTP exchanges between one Playwright context and the API, `WireByteProxy` counts what each WebSocket
+  connection carries on the wire, and `computeWireFigures` and `toWireReport` turn a window into figures
+  that hold no frame. They run in Node and start `bun` to compress what the server sends with the zlib the
+  server uses: `run-compute-deflated-byte-lengths.ts` is that Bun command, and
+  `compute-deflated-byte-lengths.ts` runs in both. The workloads that use them are in
+  `tests/playwright/wire-meter/`, run with `npm run perf:wire`.
 - `create-test-group.ts` is the single construction point for `Group` in tests.
   Its defaults are annotated `Group`, so a new required field on the aggregate
   fails to compile here instead of failing at runtime in every test that omits

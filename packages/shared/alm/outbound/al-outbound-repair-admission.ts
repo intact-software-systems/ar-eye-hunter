@@ -20,8 +20,7 @@ import type {
     ALOutboundSettlementEmitter,
     ALOutboundSettlementFact
 } from './al-outbound-message-runtime.ts';
-import { computeALOutboundAttemptDeadline } from './attempt-deadline/compute-al-outbound-attempt-deadline.ts';
-import { readALOutboundSendAttemptHeld } from './attempt-deadline/read-al-outbound-send-attempt-held.ts';
+import { readALOutboundReceiptDeadline } from './attempt-deadline/read-al-outbound-receipt-deadline.ts';
 import { toALOutboundAckTimeoutRepairHintEffectId } from './attempt-identity/al-outbound-attempt-identity.ts';
 import type { ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import { toALOutboundAdmissionVerdict } from './compute-al-outbound-dispatch.ts';
@@ -53,7 +52,7 @@ import {
     type ALOutboundMessageEndRead
 } from './message-end/to-al-outbound-message-end-bundle.ts';
 import { isALOutboundRelayForwardRow } from './relay-forward/is-al-outbound-relay-forward-row.ts';
-import { toALOutboundLateChildPeerIds } from './relay-forward/to-al-outbound-late-child-peer-ids.ts';
+import { toALOutboundNotInSyncChildPeerIds } from './relay-forward/to-al-outbound-not-in-sync-child-peer-ids.ts';
 import type { ALOutboundNotYetInSyncRetryPolicy } from './repair-budget/compute-al-outbound-not-yet-in-sync-retry.ts';
 import { toALOutboundAckTimeoutEffectId } from './to-al-outbound-effect-id.ts';
 import { isALOutboundReceiptComplete } from './transition-al-outbound-pending-ack.ts';
@@ -64,6 +63,8 @@ export namespace ALOutboundRepairAdmission {
         readonly controlAdmission: ALOutboundControlAdmission<TPrepared>;
         readonly clock: ALOutboundMessageRuntime.Clock;
         readonly planOutgoingMessage: ALOutboundPlanner<TPrepared>;
+        /** How a first dispatch no carrier could take yet planned its copies; undefined where the plan is the same. */
+        readonly planWaitingMessage: ((msg: ALMessage) => ALOutboundDispatchPlan<TPrepared>) | undefined;
         readonly planRepairMessage:
             | ((
                 msg: ALMessage,
@@ -207,20 +208,21 @@ export class ALOutboundRepairAdmission<TPrepared> {
             sessionInvalidation: read.plan?.sessionInvalidation,
             accountView: read.plan?.accountView,
             refusedPeerIds: toALOutboundStandingRefusedPeerIds(read.pendingAck, read.nacks),
+            confirmedPeerIds: [],
             completedHopPeerIds: [],
             repair: read.plan?.repairTracking ?? { enabled: false, algo: 'none', maxAttempts: 0 }
         });
         return planned !== undefined && !planned.dropReason && planned.preparedMessages.length > 0;
     }
 
-    /** The peers a charged window retries: a relay's forward row its late children, any other row the peers it owes. */
+    /** The peers a charged window retries: a relay's forward row the children not in sync, any other row the peers it owes. */
     private toRetriedPeerIds(
         msg: ALMessage,
         read: ALOutboundRepairReadDto<TPrepared>,
         pending: ALOutboundPendingAckSnapshot
     ): readonly string[] | undefined {
         return this.isRelayForwardRow(msg)
-            ? toALOutboundLateChildPeerIds(read, pending)
+            ? toALOutboundNotInSyncChildPeerIds(read, pending)
             : toOwedRetriedPeerIds(read, pending);
     }
 
@@ -296,8 +298,13 @@ export class ALOutboundRepairAdmission<TPrepared> {
             await this.commitRefusedReceipt(msg, read, refusal);
             return;
         }
-        const held = await this.readFirstAttemptHeld(read, pending);
-        const deadline = computeALOutboundAttemptDeadline({ budget: pending, held, nowMs: this.readNowMs() });
+        const deadline = await readALOutboundReceiptDeadline(this.admissionStore, {
+            msg,
+            read,
+            pending,
+            nowMs: this.readNowMs(),
+            planWaitingMessage: this.isRelayForwardRow(msg) ? undefined : this.dependencies.planWaitingMessage
+        });
         if (deadline.kind === 'exhausted') {
             await this.commitReceiptExhausted(msg, read, pending);
             return;
@@ -305,21 +312,6 @@ export class ALOutboundRepairAdmission<TPrepared> {
         await this.commitNextAckWindow({ msg, pending: { ...pending, ...deadline.next }, messageExpiresAtMs }, {
             read,
             retriedPeerIds: deadline.kind === 'retry' ? this.toRetriedPeerIds(msg, read, pending) : undefined
-        });
-    }
-
-    /** Whether the receipt has charged nothing and every copy of the dispatch that opened it is still queued. */
-    private async readFirstAttemptHeld(
-        read: ALOutboundRepairReadDto<TPrepared>,
-        pending: ALOutboundPendingAckSnapshot
-    ): Promise<boolean> {
-        if (pending.attempts !== 0 || pending.firstAttempt === null || read.plan === undefined) {
-            return false;
-        }
-        return await readALOutboundSendAttemptHeld(this.admissionStore, {
-            ...pending.firstAttempt,
-            msgId: pending.msgId,
-            preparedMessages: read.plan.preparedMessages
         });
     }
 

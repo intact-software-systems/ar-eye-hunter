@@ -61,10 +61,11 @@ const CELLS_TIMEOUT_MS = ALM_SEVERE_CELLS_START_LIMIT_MS + ALM_SEVERE_CELL_LONGE
 /** Only a run that names a condition is one of the profile; no other run decodes anything or starts anything. */
 const parameters = process.env.RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION === undefined ? undefined : readParameters();
 
-/** The variables the lane's scripts start the API with to override the product's defaults, which a record must name. */
+/** The API's variables that change what a run measures. A record names each, so runs that differ in one are not joined. */
 const SERVER_SETTING_NAMES = [
     'RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS',
-    'RALLAR_WS_CAPACITY_LIMITS_JSON'
+    'RALLAR_WS_CAPACITY_LIMITS_JSON',
+    'RALLAR_WS_COMPRESSION'
 ];
 /** A decoder names every row it refuses, which can be thousands of one kind. */
 const MAX_REPORTED_ISSUES = 20;

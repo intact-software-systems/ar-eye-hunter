@@ -8,9 +8,11 @@ This is a design with a trial in front of it. The trial is built and its [pilot]
 did the job alone and the cache added little on one machine without network delay or loss. The pass marks are set, and an unreceipted send to a small part of a mesh
 room now takes one path to each recipient, the one product change so far. The [counted runs](#counted-results) are done: the two ends
 lost no sent pair, and pass the marks, one of them as the maintainer ruled it. Against Rallar's default carrier, which
-lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic. The maintainer's go or stop is next.
+lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail and less traffic, on a good network. On a poor one the default is better
+([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. Rooms of 2 to 200 or more have to work, and nothing is measured above 30.
+This design is now one candidate in a [wider search](#the-search-for-the-best-way-proposed), of which step 1 is done.
 
-**Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
+**Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1406). The trial covered `volatile` only. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
 WebSocket receipts stay as they are: the server is a good place to count there. The plan adds no
 database write.
@@ -165,7 +167,7 @@ profiles a real page before anything in the carrier path is changed.
 ### What an application gives up
 
 - **The sender reloads.** The page starts a new stream, and its unconfirmed messages are lost unless they were sent with
-  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again to its whole audience, over the carrier the application asked for, and a receiver that has it must drop the repeat ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again to its whole audience, over the carrier the application asked for, and a receiver that has it must drop the repeat ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)).
   Receivers drop the old stream's record after a time bound.
 - **The receiver reloads.** Its record is gone, so a resend can reach the application again.
 - **The sender leaves during a repair.** Nobody else completes the delivery.
@@ -240,6 +242,7 @@ Means of the three runs. "Busiest" is the one page with the highest figure.
   path and a request to a neighbour with one hop only, so the gain should grow with room and latency. Against that, a room's
   RTC channel resends lost packets itself on each hop, so packet loss arrives as delay, and the cache helps only with frames that were
   refused or lost with a link. None of this is measured. The cache stays in the plan until B and C are compared on a delayed, lossy network.
+- The check on impaired networks has since measured it: see [slice 2](#2-contract-and-cutover-design).
 - **In the pilot the cache paid little.** It saved 28 to 43 % of the resends, but at 7 and 15 pages the median repair stayed
   at 2 s, the sender's first resend. 43 to 72 % of its requests found nothing to lend.
 - **The trial's cache does not carry the sender's proof.** A lent frame is wrapped in the lender's own message, which
@@ -305,10 +308,10 @@ of 4,436 pairs and B 221 of 4,639, and nothing about the design can be read from
 rate of about one every 45 s, or a hosted run.
 
 It costs a spare. A resend takes the same path unless a page on the way knows of a closed link, so it can meet the same
-dead end, and a resend to one recipient always does. In a simulation of the routing alone, on the server's own layouts with one closed link, 7
-of 2,500 sends to one recipient were missed and all 7 again after a resend; with every way used, none. A confirmation to one
+dead end, and a resend to one recipient always does. In a simulation of the routing alone, on recorded layouts of 16 pages with each link closed
+in turn, 226 of 264,480 sends to one recipient were missed; with every way used, none. A confirmation to one
 sender is such a send, so its message would end `failed`. The [limits page](../../docs/rallar-alm-limits.md) states it.
-No browser run had a link that stayed closed. Slice 2 has to give a resend another way.
+Slice 2 has to give a resend another way.
 
 **The shared engine can hold the ledger back.** A pass of `InboxOutboxEngine` ends only when every task has answered
 whether it has work, and a deadline that falls due meanwhile waits for the next pass. In the 30-page rooms the ALM
@@ -398,6 +401,7 @@ of a 30 % faster median repair at 15 pages.
   independent: an exact sign-flip test on A's rate minus B's, over all 7-page rounds.
 - Repair time is the 95th percentile of the pairs later than 500 ms, pooled over a setting's runs.
 - Load at 30 is the busiest page's upload and the busiest page's CPU share, each the mean over the runs.
+- Every upload rate in this plan is up to an eighth too high, in all arms alike: it counted the bytes of the drain but not its time. The judge is repaired, so it prints lower rates for the same runs.
 
 For B against A:
 
@@ -458,7 +462,7 @@ rounds are void because the machine was busier than 90 % under A: one at 15 page
   A's losses. The follow-up runs measured both with it.
 - One machine, no real network between the pages, and four counted rounds at 30 pages: the 30-page figures are the
   weakest.
-- **Which reading holds.** The maintainer ruled that a recipient who left is counted apart, so the mark passes ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+- **Which reading holds.** The maintainer ruled that a recipient who left is counted apart, so the mark passes ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)).
   Slice 2 has to report such a message as what it is, not as a plain failure.
 - **A here is RTC alone, not Rallar's default.** An application that names no carrier gets the WebSocket as a fallback, and
   #1267 missed no pair that way, at the price of repairs 8 to 9.6 s late. So these losses are not what most
@@ -545,7 +549,7 @@ ruled.
 
 ### 2. Contract and cutover design
 
-Two checks come first ([D1372](../../docs/decisions/alm/d962-onwards.md#d1372)), and neither builds new delivery code: item 1 below,
+Two checks come first ([D1407](../../docs/decisions/alm/d962-onwards.md#d1407)), and neither builds new delivery code: item 1 below,
 from the code as it is, and the run of item 4 with a link that stays closed, in a real browser room. If the relay's receipt code
 has to stay, the advice is to stop this plan. If both turn out well, the design is next compared with a smaller change, an improved
 resend in today's path.
@@ -558,16 +562,48 @@ resend in today's path.
 - The ledger must also give what this plan had not listed: the `no-leader` answer, "not subscribed" apart from "missing", the ends that edge
   order reads, and `superseded`. Whether it can was not shown.
 - **Today's 8 s are four waits of 2 s.** In the main case the resends between them cannot help, as a relay whose row is complete forwards nothing.
-  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. This plan is compared with it before a go ([D1374](../../docs/decisions/alm/d962-onwards.md#d1374)).
+  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. It was compared with this plan ([result](alm-edge-reliable-rtc-early-handover.md), [D1409](../../docs/decisions/alm/d962-onwards.md#d1409)):
+  "undecided" by the marks set beforehand. It takes 29 added lines in 2 product files. On the good network no pair took longer than 5.4 s, against 8.5 s at 7 pages and 17.5 s at 15 today; the ends alone stay under 3 s.
+  On the bad networks it was the best of the three. It lowers no traffic: in a mesh of 30 the ends alone send 71 % fewer ACK frames and 42 % fewer RTC bytes than today, with half the CPU on the busiest page (4 rounds).
 
-A third check ([D1373](../../docs/decisions/alm/d962-onwards.md#d1373)) compares Rallar's default, B and C on a good, a mobile-like and
-a poor network, to find out whether the cache pays there and whether the other results hold with network delay.
+**No recommendation stands.** Claude recommended on 2026-12-26 to ship the cheaper fix and park this design, as rooms of 30 looked like a case for later. The maintainer answered that rooms of 2 to 200
+or more matter, that the comparison has to be fair, and that this design is one candidate among others ([D1380](../../docs/decisions/alm/d962-onwards.md#d1380)). See [The search for the best way](#the-search-for-the-best-way-proposed).
+
+**Second check, done: a link that stays closed does defeat a resend in a real mesh room** ([result](alm-edge-reliable-rtc-closed-link-check.md)).
+
+- With one badly placed link closed, the watched pair lost its messages for the whole 50 s in 15 of 15 runs of 16 pages, and for 180 s in two longer
+  runs. The server does not plan a mesh anew for one dead link (D1324), so nothing ends it. The link was chosen for its effect: one closed link, any one, cuts 0.38 % of the pairs.
+- The new design lost no data to it, but told 46 of 400 messages `failed` that everyone had, because their confirmations died. Today's paths told none.
+- Most of these dead ends, 778 of 1,004 calculated, are a fault in D1370's rule: a page that a detour reached takes the copy for one on its
+  normal path. It is corrected (D1370), and 226 remain. The rest needs repeats that go every way, which slice 2 item 4 has to build and prove.
+- Proved in browser rooms of 16, seeds 200 to 204, `ends-only`, a link closed for 50 s that the old rule had a dead end behind and the new rule
+  does not: the watched pair lost 0 of 3,973 messages in five runs of the final code, where each run before lost all of the 50 s. False `failed` fell from 46 to 5 of 400. All 5 are of the one room with a dead end left, and of the one sender that the calculation names.
+- A link that dies in silence is noticed after 6.0 to 7.6 s, later than the ledger's last resend at 6 s. That resend has to move to about 8 s.
+
+**Third check, done: on a bad network Rallar's default is better than the ends alone, and the cache does not change that** ([result](alm-edge-reliable-rtc-cache-network-check.md),
+[D1408](../../docs/decisions/alm/d962-onwards.md#d1408)).
+
+| Network, 7 pages | Missed, default / ends alone | 99th percentile | Slowest         |
+| ---------------- | ---------------------------: | --------------- | --------------- |
+| Good             |                        0 / 0 | 2.1 / 1.0 s     | 8.6 / 2.1 s     |
+| Mobile-like      |                        0 / 0 | 5.2 / 5.1 s     | 9.0 / 9.9 s     |
+| Poor             |              0 / 27 of 3,279 | 12.3 / 27.8 s   | 14.0 s / missed |
+
+- **So the faster delivery of the follow-up runs holds on a good network only.** The ends alone were worse than the default in all six rounds on the poor one. They still
+  send 13 to 26 % fewer RTC bytes.
+- **The default goes round a clogged link over the server, and the trial's ledger has no such way.** With a ledger that may use the server for the missing recipients, slice 2 item 3, this was not
+  measured. That item is therefore no refinement: without it the design must not replace the default. A trace of 21 missed pairs found mixed causes: relays that left, frames lost on a link, and
+  a single resend that in 7 pairs never left the sender. So a resend that the carrier refuses has to be tried again soon, which the trial's ledger does not do. The trial's server path loses no packet, which favours the default.
+- **A fixed resend time does harm.** 2 s in place of 4 s gave 34 missed pairs in place of none on the mobile-like network, and 8 s in place of 15 s gave 136 against 23 on the poor one. The time has to follow the
+  measured round trip. That was not tried.
+- **The cache is not shown to pay in any of eight settings.** On the poor network it did not, by the criteria set beforehand. In deep rooms it repaired more the deeper the recipient, as expected, and the outcome was not better;
+  with 3 to 6 rounds a gain of a fifth or a quarter could hide. It is not built unless new evidence speaks for it.
 
 The rest only after a go. Settle, with the trial's figures and in this order, as the first can still end the plan:
 
 1. **What cannot move.** Whether `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
    receipt code (questions 1 to 3 below). If they keep it, the plan does not delete what it set out to delete.
-2. **A player who leaves, and a page that reloads** ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)): a shorter wait before confirming and an end that names who left;
+2. **A player who leaves, and a page that reloads** ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)): a shorter wait before confirming and an end that names who left;
    and a saved send resumed over RTC, or over the server where the application allows the fallback, with proof that a receiver that has it does not hand it to its application again. Rule 4 names a message by stream and position,
    which a reload replaces, so a saved message also needs an id that stays the same. Limits to state: a receiver that reloaded too,
    or that has forgotten the message, gets it again; it arrives out of order; and what was sent in about the last second before the
@@ -591,6 +627,162 @@ The rest only after a go. Settle, with the trial's figures and in this order, as
 Done when each question is ruled and the change that replaces the relay's receipt state is planned as
 its own slices.
 
+### The search for the best way, proposed
+
+Step 1 is done: [the bench may be used for some things and not for others](alm-edge-reliable-rtc-large-room-bench.md). Step 2 is approved for when the bench can be trusted ("Start step 2 when the bench can be trusted", 2026-12-26). It can be trusted in part only, so the maintainer was asked again and said on 2026-12-26: "start both in separate sub-sessions". **One is [done](alm-edge-reliable-rtc-large-room-today.md):** a smaller step 2, today's way at 50, 100 and 200 pages for traffic and lost messages only, which can name no winner. The other, [why the bench shows too few late messages](alm-edge-reliable-rtc-bench-lateness.md), has its answer. One part of step 3 is approved beside them, "Build the trial" (the same day): a hand-over to the server for the missing recipients only, on `claude/edge-rtc-early-handover`, for measurement. The rest of steps 3 and 4 waits. The question is no longer whether this design should ship. It is which way of reliable delivery is best for rooms of 2 to 200 or more. What Rallar ships today is
+the baseline to beat, and "today's is good enough" is a possible answer. The runs so far cannot settle it:
+
+- **They stop at 30 pages**, with four rounds there.
+- **The new design ran unfinished**: no server for who is still missing, no new try after a refused resend, a fixed wait before a resend.
+- **The earlier hand-over ran unfinished too**: it hands over to the whole room when one player is missing, and that grows with the room. The server sent on 0.34 copies a message at 7 pages and 3.92 at 30 (today 0.28 and 2.37).
+- **The server's path lost no packets**, which favours whoever uses it.
+- **Other ways were left out.**
+
+**What the planner's own layouts say.** Calculated on 2026-12-26 with the server's planner: at most 5 links a page, no measured round trips, one message, each recipient's confirmation on its own shortest path and none combined.
+At 30 pages the runs measured 86 ACK frames for the ends alone, against 75 calculated.
+
+| Room | Confirmations the sender gets | ACK frames, all links | Farthest page | Passed on by the busiest relay |
+| ---: | ----------------------------: | --------------------: | ------------: | -----------------------------: |
+|   16 |                            15 |                    33 |        4 hops |                              7 |
+|   30 |                            29 |                    75 |        5 hops |                             13 |
+|   50 |                            49 |                   145 |        6 hops |                             23 |
+|  100 |                            99 |                   354 |        6 hops |                             47 |
+|  200 |                           199 |                   845 |        8 hops |                             98 |
+
+So one confirmation from each recipient to the sender costs hundreds of frames a message at 200, in the new design too. That is why ways with fewer confirmations are among the candidates. Today's path was not calculated.
+**Above 256 recipients nothing here works yet**: RTC refuses the audience and the server gives no receipt.
+
+**The candidates.** Each is measured in the form that would ship. All get the same rule for the wait before a resend, following the measured round trip, and the same hand-over to the server for the missing recipients only.
+
+| Way | What it is                                                                     | What speaks for it                             | What speaks against it                                                                                                                          |
+| --- | ------------------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| T   | Today, unchanged                                                               | Shipped; missed nothing in any counted run     | Repairs take about 8 s; most ACK frames                                                                                                         |
+| H   | Today, with the earlier hand-over                                              | Small; about 4 s                               | Leans on the server; at 30 pages it sent on 2.6 times today's data and gained nothing; whether it plays a part in collapsed rooms of 15 is open |
+| P   | Today, with a resend that a finished relay passes on (option A of D1215)       | Repairs the main cause itself                  | Relays keep their records; small test only                                                                                                      |
+| E   | The two ends own delivery: this plan                                           | Fast on a good network, simpler relays         | Each recipient still confirms to the sender                                                                                                     |
+| N   | The receiver asks for what it misses, and states what it has only now and then | Few confirmations, so it may suit 100 and more | The sender learns later that all have it; a lost last message needs a signal of its own                                                         |
+| G   | Neighbours compare what they have now and then and fill each other's gaps      | Repair is local, however large the room        | Steady background traffic; the relay cache, a near relative, was not shown to pay                                                               |
+
+N and G are ideas and have not been built or measured. A channel with `order: 'edge'` already asks for gaps, which N could build on. Extra repair data sent beforehand is left out: the losses seen came from players
+who moved, links that closed and full queues, not from single packets, which the channel repairs itself.
+
+**Rooms:** 2, 7, 15, 30, 50, 100 and 200. **Networks:** good, mobile-like and poor, with the server's path impaired as well. **Load:** one sender, and all pages sending. Joins, leaves and a closed link in each.
+
+**In steps, and each can stop the search:**
+
+1. **A test bench for large rooms.** One machine holds 30 browser pages at most, so the real send, relay and receive code runs in one process over simulated links. It gives deliveries, frames, bytes and times, and no browser CPU.
+   It is first checked against the browser runs at 7, 15 and 30. If it does not reproduce them, it is not used.
+   **Result, 2026-12-26:** it reproduces the traffic between pages, and why and by which path a message is late. It does not reproduce how often today's long tail occurs (0.24 to 0.36 % of the pairs at 7 pages, against 0.57 %), nor the delays on a
+   bad network. So it can judge mark 3 for the bytes between pages on the good network, and losses it does find. It cannot judge mark 2, and above 30 pages nothing could be compared with a browser.
+   **Later the same day** the cause was [found and the bench corrected](alm-edge-reliable-rtc-bench-lateness.md). How often pairs are late may now be read from it on the good network at 7 and 15 pages, within a factor of 2: a share under 0.05 % is a pass, one over 0.2 % a fail, and between them it cannot tell.
+   **Checked by the orchestrating session** at 7 pages, on 32 fresh rounds of its own (7000 to 7031). All 52 rounds pooled, as fixed before the last 20: 593 of 132,071 pairs later than 5 s, 0.45 %, 0.39 to 0.51. That is inside the mark, and the browser has 0.51 %, 0.42 to 0.61.
+   The judged rounds alone gave 0.54 % and the fresh ones 0.39 %. One seed gives one run on both machines, so only the rounds differ. **So 20 rounds are too few to tell ways apart by their late share**, and the 15-page figure rests on 8.
+   **Last judgement, 2026-12-27**, with the browser's round trips in the bench and 136 runs with marks set first: today's share later than 5 s is 0.46 % at 7 pages and 0.44 % at 15, inside the marks. Losses, repeats, ACK frames and bytes hold too, for today's way and the two ends.
+   The orchestrating session got 0.41 % at 7 pages on 12 fresh rounds (7040 to 7051, 127 of 30,618 pairs), nothing missed.
+   **What the bench cannot answer:** how long messages take on a bad network, what today's way makes the server send at 15 pages and more, and how often messages are late above 15 pages. This was its last judgement of lateness.
+   **For step 3:** ways are compared on the same seeds, at least 40 rounds at 7 pages and 20 at 15. No difference in the share later than 3 s under 0.14 and 0.16 points is claimed, unless the spread between the ways on the same seeds, measured first, allows it.
+   Found on the way and not repaired: the server throws a measured round trip away when a lease of another peer runs out while it is written (`computeRtcRttMutation`, the same on `main`). The value is missing until the next heartbeat, and no message is touched.
+2. **Today at 50, 100 and 200.** This shows whether today's way has a problem there at all, and which.
+   **Result, 2026-12-27** ([page](alm-edge-reliable-rtc-large-room-today.md), 80 runs on the bench before its last corrections): nothing was missed, given twice or told wrongly by the marks. The weight is the confirmations: 539, 1,354 and 3,047 ACK frames a message at 50, 100 and 200 pages.
+   They pile up when **one** page sends, because one of its neighbours passes on a third to all of them. At one message a second that neighbour would upload 68 to 105 kB a second at 50 pages, 110 to 297 at 100 and 255 to 396 at 200. With all pages sending it is 39 to 48, 58 to 64 and 87 to 140.
+   Claude's line for a problem, set before the runs, is 94 kB a second, a quarter of an upload of 3 Mbit/s. So one sender at 100 and 200 is past it and the rest is heavy. The maintainer has not ruled on that line.
+   **Checked by the orchestrating session** with one sender on fresh rounds, on the corrected bench: 249 and 159 kB a second at 100 pages (rounds 7101 and 7102), 109 at 50 (7103), nothing missed. So 100 pages are past the line in all six rounds, and 50 pages on both sides of it.
+   **Told failed though everybody who stayed had it:** 411 of 8,266 messages on the good network, each with a page of its list gone. Marks 1 to 6 do not count this.
+   Not shown: a collapse, any browser above 30 pages, joins at 200 (the trial room is full there), and the code of `main` since #1399 and #1421.
+3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
+4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
+
+**A room can collapse, and the bench cannot show it.** At 15 pages in browsers, rooms collapsed in 1 of 14 runs of today's way, 2 of 14 with the earlier hand-over, 2 of 7 with no resend and 0 of 7 with the ends alone. The counts are too few to rank the ways.
+In the one that was traced (round 1526) an overloaded page and a page that got no message over RTC for 39 s came first, and then the hand-overs to the whole room. Whether those kept the room down is open. An overloaded processor is left out of the bench,
+so "no problem on the bench" does not rule a collapse out, and step 4 needs rounds with one deliberately slow page.
+
+**Late messages come from joins and leaves.** Today's late pairs were sent before their sender held the layout that places a new player, or within about a second after a player left. So how often players come and go decides the first figure of mark 2, 99.9 % within 3 s, at least as much as the size of the room.
+The trial replaces one of 7 players every 13 s. A mark on lateness needs a stated rate of joins and leaves, which the maintainer has not been asked for yet.
+
+**Every browser figure in this plan shows players who vanish like a crash, not players who close the tab.** The runner closed the leaver's browser context, and Chromium then tells the page nothing: in a check of five closes each, no `pagehide` came with the context and one came every time with the page.
+Lateness after an ordinary close has not been measured in a browser. Step 4 closes some of the leavers each way.
+
+**Rooms of 200 are judged by the heavier case**: all pages send messages that everyone must confirm, one a second or more in the whole room. The maintainer on 2026-12-26: "Both must work", a few senders and everyone.
+
+**The baseline has moved.** Every run so far is of code from before `main` of 2026-12-26. Since then `main` keeps a page's own room message until the link to a new neighbour opens (#1399), and confirms a held message only at its release (#1421).
+Both touch what is measured here. `main` of 2026-12-27 is now in this branch, after the runs, as the maintainer agreed. Today's way is measured again in part, before any verdict. Since #1407 `main` also names a room more briefly in every message, and since #1428 a page catches up after a late room state.
+
+**This is research, so adjustments are looked for all the time**, in today's ALM as much as in the new ways. Each run and each reading of the code may show one. It is noted here with its evidence, and tried on a
+trial branch when it looks worthwhile. An adjusted way is a new candidate with a name of its own and runs again on the same seeds; figures of the version before it are kept. A change of today's path still needs
+its evidence first, and the maintainer's word before it ships.
+
+| Adjustment seen                                                                                | Where                                           | Evidence so far                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hand over to the server for the missing recipients only                                        | Today, and every way with the server            | The server's copies a message rose from 0.28 at 7 pages to 2.37 at 30. In a [collapsed room of 15](alm-edge-reliable-rtc-early-handover.md#handing-over-at-the-first-missed-deadline-in-rotated-rounds) most messages went to the whole room again. **Tried, see [the trial](#the-trial-the-server-gets-only-the-missing-recipients)**                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Hand over with no resend at all                                                                | Today                                           | Slowest 2.6 s against 4.5 s at 7 pages, 1.6 times the server traffic; not run on larger rooms                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Let a resend pass a relay that has finished                                                    | Today                                           | All 126 slow pairs at 7 pages had their resends stop at pages that had the message; on the bench all 266. At 30 pages and more, every resend of 111 of 114 late pairs ended at pages that had it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| A wait before a resend that follows the round trip                                             | All                                             | 2 s in place of 4 s, and 8 s in place of 15 s, each did harm on a bad network                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Try a refused resend again soon                                                                | The two ends                                    | 7 of 21 missed pairs had a resend that never left the sender                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Send again when the layout first places a recipient, not only on the timer                     | Today, and the two ends                         | In browsers 364 of 387 pairs sent while the sender had no layout with the joiner went wrong, and 8 of 111 sent with it. The layout is there after about 0.6 s, the resend after 2 s, the server after 8 s                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Plan the layout sooner when one player joins a settled room                                    | The server, or a room's own settings            | 500 of the 786 ms from a joiner's presence to the layout are a wait on purpose (`formationDebounceMs`). More layouts would be the cost                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Stop sending to a neighbour that the server says has left                                      | Today, and the two ends                         | Neighbours kept the dead link for 5.1 to 8.3 s, the server knew after 0.1 s. What is sent over such a link meanwhile has not been counted                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Send again when a route or link opens, not only on the timer                                   | The two ends                                    | Bench: all 590 late pairs at 7 pages came at about 2 s, the timer; in 274 a page of the pair had just joined                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| No hand-over when all that is missing are players who left                                     | Today                                           | Two browser rounds at 7 pages: 45 of 92 messages sent to the server lacked only a leaver. At 7 to 200 pages 411 of 8,266 messages were told failed because of a leaver                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Another way when the busiest relay leaves                                                      | The two ends                                    | One browser round on mobile-like missed 10 pairs after that; the bench never showed it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| One more try per new layout, for the missing recipients only and within the message's lifetime | Today over `rtc` alone; the two ends to compare | Reported by the Adaptive ALM research on 2026-12-26, not checked here: with a relay's page frozen for 90 s, about 6 of 128 messages never arrived over `rtc` in two browser runs. The tries ended 6 to 8 s after the send, and the new layout came at about 22 s, with a lifetime of 30 s. `rtc-with-ws-fallback` lost none. Open: the sender has read `failed` by then                                                                                                                                                                                                                                                                                                                                                                                   |
+| Keep the messages that open a link from waiting behind other work at the server                | The server, so every way                        | In [four of five collapsed rooms of 15](alm-edge-reliable-rtc-early-handover.md#pages-that-lose-their-only-link) the server passed them on after 1 to 6 s at the median, against 1 ms in calm runs. A cut-off page then stayed without RTC for up to 39 s, where 1.5 s is usual. Not known: whether handed-over messages fill the queue, or the server only lacked processor time, as it shared one overloaded machine with all pages. Its own timing rows (`ws-volatile-worker`) count both kinds of work and could tell; today's collapse showed no such wait. Measured in the trial with one page slowed: both causes are real. 118 of 270 signalling messages waited over 1 s, 114 of them more than twice as long as the server's thread was held up |
+| Send room state in smaller pieces (a hint)                                                     | The server                                      | One bench run at 200 pages: 3.7 MB to each page beside the messages, before compression                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Do not pass on `subtree-complete` when the page's `accepted` was passed on                     | Today                                           | 43, 50 and 55 % of the ACK frames at 30, 50 and 100 pages, the most it can save. It guards against forged and lost confirmations, so a new rule must keep both                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Name the audience in fewer bytes                                                               | Every way with a frozen list                    | At 200 pages the list is about 7 of a data frame's 9 kB                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Combine confirmations on their way to the sender                                               | Today, and the two ends                         | The load on the sender's neighbour at 100 and 200 pages consists of them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+
+#### The trial: the server gets only the missing recipients
+
+Built and measured on `claude/edge-rtc-early-handover`, not in this pull request; its page there is `alm-edge-reliable-rtc-missing-recipients.md`. 63 lines in the sender's page, nothing at the server, in a contract or in the database.
+
+| Server copies a message | Today | Today, missing only |
+| ----------------------- | ----: | ------------------: |
+| 7 pages                 |  0.24 |                0.10 |
+| 15 pages                |  1.03 |                0.19 |
+| 30 pages                |  3.08 |                0.26 |
+| 7 pages on poor         |  4.10 |                3.05 |
+
+- **All four rooms pass the marks set before the runs**, over 25 counted rounds. No pair was missed and nothing was given twice. "Expired" though everybody had it fell from 270 to 27 over both pairs of arms. Delivery is no faster, and 99.9 % within 3 s is still missed.
+- **One page slowed 8 times:** the whole-room arms lost messages between the other pages in 15 of 18 runs, the narrowed arms in none of 12. No mark had been set for that figure.
+- **Repeated by the orchestrating session** in browsers. At 7 pages, rounds 690 to 693, all fit: 0.305 copies against 0.090, 70 % fewer, nothing missed or given twice, and 26 against 0 told undelivered though all had it. At 15 pages, rounds 680 to 682, only 682 counts: 0.74 copies against 0.08, nothing missed. In 680 and 681 the machine was more than 90 % busy.
+  **Void round 680 speaks against a general gain under overload:** at 96 to 98 % busy today's way missed 54 pairs and the narrowed one 80, the narrowed one with a single resend none.
+- **Two wrong reports were found in it and are closed, 2026-12-27.** On a topic that the server stores, a message could end `expired` where today says `acknowledged`, if the last missing page left just after the hand-over. And a page that reloaded within about a second of the hand-over could say `failed` for a stored send that still went out.
+  Now a message that the server or the page stores goes to the whole room, as today. The page knows it from the server's topic policy, and no contract changes. One gap is left: a page that stays connected does not notice a policy that changed meanwhile, as in its other policy checks today.
+  The price is small: on a stored topic the 108 false `expired` of twelve rounds stay as they are today. No application here lets the server store a player's room message; the orchestrating session checked that.
+- **Stored topics with connections that drop and come back** (7 pages, 14 rounds, one page cut off every 17 s, far more than real): narrowed there too, 160 of 3,702 hand-overs ended `expired` where today says `acknowledged`, and in 158 of them a page really never got the message.
+  Messages told wrong either way were 1,041 today and 748 narrowed, **but that is not shown to come from narrowing**: 222 of the 293 are messages that RTC refused at once, which both arms send to the whole room. After a hand-over it is 496 against 425, within chance (p = 0.31). A review of the trial found this.
+  So stored topics keep the whole room, as built: nothing shows a gain there, and no outcome changes. The lost pairs of that cell prove nothing either, since the trial's server was full under today's way.
+  **A limit of today's way:** on a stored topic `acknowledged` does not mean that a page that was cut off got the message. In that cell 612 messages were told so though one never did.
+- **The rule in one sentence:** if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a message that is stored, ordered or on a granted topic goes to the whole room, as today.
+- **Live topic with connections that drop and come back** (7 pages, 14 rounds, none void, one page cut off every 17 s): 11,266 server copies today against 5,019 narrowed, 55 % fewer. After a hand-over, told undelivered though all had it: 108 against 22. Never told `acknowledged` for a page that missed it, nothing given twice, and no difference in lost pairs shown (876 against 821, nearly all of the page that was cut off).
+- **Two separate reviews** of the code and of the fit with the plan found small things only, which are fixed.
+- **Seen in today's way, not traced:** when RTC refuses a message at once just as a page is cut off, the sender can be told `acknowledged` though that page never got it (9 of 715 such messages in both arms). The server's receipt then held five recipients where the sender had named six.
+- **The page that never got a message again** did not come up in 140 drops on the live topic. It was seen on the stored topic only, and its cause is unknown.
+- **Still open:** the runs on the new `main`, the conformance lane, and the maintainer's word. The 3 s limit for 99.9 % is not met by it.
+
+**Marks, agreed with the maintainer on 2026-12-26, before any run of step 2.** A way beats today only when all of this holds:
+
+1. It misses no pair, gives no application a message twice and tells no wrong outcome, on every network and size where today manages that.
+2. Its 99th percentile and slowest delivery are better than today's, beyond the range that chance explains, on the good and the mobile-like network, and no worse on the poor one. And on the good network at least 99.9 % of the pairs arrive within 3 s, at every room size: a way that only beats a bad figure does not pass.
+   The maintainer set the limit on 2026-12-26: "After 3 seconds". The share within 1 s is reported beside it and is no mark. On the poor network: "Not worse is enough".
+3. Its busiest page (frames, bytes, and CPU where measured) and the server's traffic are at most a quarter above today's, and any extra only where mark 2 is met. Agreed by the maintainer on 2026-12-26: "Up to a quarter more".
+   It read "no worse than today's" before, which almost nothing could meet. Where today's figure is near zero, half a server copy a message is allowed on top. Claude proposed that, and the maintainer did not object.
+4. It is better at one or more room sizes and not worse at any other; the maintainer on 2026-12-26: "Better somewhere is fine". Not worse includes the limit of 3 s, no lost message, and extra traffic only at a size where it is clearly faster. If different ways win at different sizes, that is reported as it is, with the cost of keeping two.
+5. **When two ways are close, the simpler one wins.** Close means that chance could explain the difference in marks 2 and 3. A more complex way has to show a gain beyond that. A clear gain on the poor network decides before simplicity does; Claude proposed that too, without objection.
+6. "Undecided" stays a possible answer, and so does "none is good enough at 200".
+
+**How simplicity is judged**, for every way in its finished form and by the same count, today's included:
+
+- What each page has to remember for a message, at the sender, a relay and a receiver, and for how long.
+- How many timers and kinds of control message there are.
+- How many rules exist only for a player who joins, leaves or moves, as most of the known faults came from those.
+- What a change of the way would delete and add, in lines and stored rows, with what must stay for other uses.
+- Whether the promise can be explained in a few sentences, and its limits too.
+
+A count is no verdict by itself, so the reviewer who does not know the figures of marks 1 to 3 also ranks the ways by how easily each can be followed.
+
+Rounds are set from the spread of a pilot. An agent that does not know which way is which judges the figures.
+
 ## After that
 
 The outcome, not yet split into slices: the RTC `receiver` receipt runs on the new ledger, and the
@@ -605,7 +797,7 @@ then.
 
 Each when its slice has the evidence:
 
-1. **Durable sends.** `local-checkpoint` is ruled ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)). Do the preview tiers `local-outbox` and `local-inbox` follow it?
+1. **Durable sends.** `local-checkpoint` is ruled ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)). Do the preview tiers `local-outbox` and `local-inbox` follow it?
 2. **`group-leader` and hop order.** Does a `group-leader` receipt move to the ledger as an audience
    of one? Does hop order over RTC keep its own gap repair?
 3. **`hop` and `subtree` receipts over RTC.** They are preview capabilities that report on hops. Are

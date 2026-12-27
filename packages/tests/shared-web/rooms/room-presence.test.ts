@@ -6,6 +6,7 @@ import {
     vi
 } from 'vitest';
 
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import {
     createRoomSnapshot,
     getRoomWorkflowMocks,
@@ -37,7 +38,7 @@ describe('room presence waits', () => {
             observedCount: 1,
             expectedCount: 1,
             roomId: 'room-1',
-            roomRef: snapshot.group,
+            roomRef: toCanonicalGroupRef(snapshot.group),
             activeSessionIds: ['session-1'],
             timedOut: false
         });
@@ -62,7 +63,7 @@ describe('room presence waits', () => {
             observedCount: 2,
             expectedCount: 2,
             roomId: 'room-1',
-            roomRef: ready.group,
+            roomRef: toCanonicalGroupRef(ready.group),
             activeSessionIds: ['session-1', 'peer-a'],
             timedOut: false
         });
@@ -87,7 +88,7 @@ describe('room presence waits', () => {
             observedSessionIds: ['peer-a', 'session-1'],
             observedCount: 2,
             expectedCount: 2,
-            roomRef: ready.group,
+            roomRef: toCanonicalGroupRef(ready.group),
             activeSessionIds: ['session-1', 'peer-a'],
             timedOut: false
         });
@@ -113,7 +114,7 @@ describe('room presence waits', () => {
             observedCount: 1,
             expectedCount: 2,
             roomId: 'room-1',
-            roomRef: snapshot.group,
+            roomRef: toCanonicalGroupRef(snapshot.group),
             activeSessionIds: ['session-1'],
             timedOut: true
         });
@@ -140,7 +141,7 @@ describe('room presence waits', () => {
             observedCount: 1,
             expectedCount: 2,
             roomId: 'room-1',
-            roomRef: snapshot.group,
+            roomRef: toCanonicalGroupRef(snapshot.group),
             activeSessionIds: ['session-1'],
             timedOut: false
         });

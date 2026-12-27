@@ -3338,6 +3338,9 @@ paths:
         Self-service membership transitions only allow `active` and `left`.
         Role changes are ignored by the route layer, so an existing `owner` or
         `admin` role is preserved across leave/rejoin.
+        Setting `left` requires a membership of the group: a caller without one
+        is refused `403` `member-not-active`, and the group is unchanged.
+        A departed caller's answer holds its own row only (see `GroupSnapshot`).
         A room guest's bearer token is accepted here for one transition only:
         setting its own membership to `left` in its admitted room. Its guest
         credential ends with that departure, so a retry after the leave
@@ -3391,6 +3394,9 @@ paths:
         session in that application and workspace whose close is recorded)
         writes no presence, whatever its `connectedAtEpochMs`, and answers
         `200` with the group's current snapshot.
+        A caller without an active membership is refused `400`
+        `group-mutation-rejected`. When it repeats a connect that was accepted
+        before, it is refused `403` with the code its read of the group answers.
         An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found").
       security:
@@ -3432,7 +3438,8 @@ paths:
       tags: [Group State]
       summary: Heartbeat self group presence session
       description: >
-        An unknown group is refused `400` `group-mutation-rejected`
+        A caller who may not read the group is refused `403` with the code its read of the group
+        answers. An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found"), and a session with no presence row in the group
         `400` `group-mutation-rejected` ("Group presence session not found").
       security:
@@ -3478,7 +3485,8 @@ paths:
         are not neighbours of each other, so a full mesh member is no relay), and any
         other drain writes nothing and queues no re-plan. The first drain sets `drainingAtEpochMs` to the
         server's time; a repeat keeps that instant and writes nothing, and a drain of a session of another
-        generation, or one no longer active, writes nothing. An unknown
+        generation, or one no longer active, writes nothing. A caller who may not read the group is
+        refused `403` with the code its read of the group answers. An unknown
         group is refused `400` `group-mutation-rejected` ("Group not found"), and a session with no
         presence row in the group `400` `group-mutation-rejected` ("Group presence session not found").
       security:
@@ -3518,7 +3526,8 @@ paths:
       tags: [Group State]
       summary: Disconnect self group presence session
       description: >
-        An unknown group is refused `400` `group-mutation-rejected`
+        A caller who is not an active member may still disconnect; its answer holds its own row only (see
+        `GroupSnapshot`). An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found"), and a session with no presence row in the group
         `400` `group-mutation-rejected` ("Group presence session not found").
       security:
@@ -7287,7 +7296,11 @@ components:
             withheld:
               type: integer
               minimum: 0
-              description: Held back by the connection's refusal NACK budget, `limits.connection.refusalNackRate`.
+              description: >-
+                Refused without a reply because the connection had spent a budget: its refusal NACK budget,
+                `limits.connection.refusalNackRate`, or its allowance for refused frames the server still reads, as many
+                bytes as `limits.connection.frameBytes` in a bucket of its own. A frame past that allowance is dropped
+                unparsed and counts here whatever it held.
             unaddressed:
               type: integer
               minimum: 0
@@ -7330,8 +7343,8 @@ components:
         connection:
           type: object
           description: >-
-            What one socket may send, judged on each frame's raw size once the socket has parsed and decoded it, before
-            any authority reads it.
+            What one socket may send, judged on each frame's raw size before anything parses it. `frameBytes` also
+            bounds, in a bucket of its own, the refused frames the server still reads.
           required: [frameRate, frameBytes, framesInFlight, bytesInFlight, refusalNackRate]
           properties:
             frameRate:
@@ -7372,7 +7385,7 @@ components:
             idCharacters:
               type: integer
               minimum: 1
-              description: The longest each of the five sender-chosen keys may be, in characters.
+              description: The longest each of the four sender-chosen keys may be, in characters.
             dataHorizonMs:
               type: integer
               minimum: 1
@@ -7581,7 +7594,7 @@ components:
       description: >-
         The longest of each sender-chosen key, in characters, on a message that is no control and reached the sender
         gate, whether or not it is refused.
-      required: [messageId, orderingKey, semanticKey, supersedenceKey, replacesMessageId]
+      required: [messageId, orderingKey, supersedenceKey, replacesMessageId]
       properties:
         messageId:
           type: integer
@@ -7591,10 +7604,6 @@ components:
           type: integer
           minimum: 0
           description: The ordering key.
-        semanticKey:
-          type: integer
-          minimum: 0
-          description: The semantic dedup key a sender names.
         supersedenceKey:
           type: integer
           minimum: 0
@@ -8152,6 +8161,12 @@ components:
             minimum: 0
         wsEgressBytesByTopicId:
           type: object
+          description: >-
+            The UTF-8 bytes of every frame this process's session WebSockets
+            took since the last reset, by topic. Counted once per recipient,
+            before compression and without the WebSocket frame headers. A clock
+            reply names no topic and counts under rallar.clock.reply.v1. The
+            notices of the guest booking watch are not counted.
           additionalProperties:
             type: integer
             minimum: 0
@@ -10117,6 +10132,15 @@ components:
 
     GroupSnapshot:
       type: object
+      description: >
+        A group mutation answers an active member with the whole group. Any other caller gets the
+        aggregate facts with at most its own row in `members`. `activeSessions`, `publicationGrants` and
+        `group.formationElectorate` are empty, `group.guestInvitation` is absent, and `group.metadata`
+        holds `rallarDirectoryListing` at most. An audit stamp the caller did not write itself keeps
+        `atEpochMs` only: its actor is the service `rallar-server` and its `reason`, `traceId` and
+        `requestId` are null. `invitedByPrincipalId` is null. `group.ownerPrincipalId` stays, because
+        every group names its owner. A repeated accepted mutation returns its original answer; a repeated
+        presence request reads the group again.
       required:
         - causalRevision
         - group

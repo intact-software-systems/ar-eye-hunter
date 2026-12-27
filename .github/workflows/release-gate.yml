@@ -22,6 +22,11 @@ permissions:
   contents: read
   actions: read
 
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   # Every lane runs in parallel on its own runner. A caller waits for all lanes, and any failed lane
   # fails this reusable workflow.
@@ -549,6 +554,14 @@ jobs:
         env:
           RALLAR_POSTGRES_INTEGRATION: '1'
         run: bun test test/db/api-v1-query-planning.test.ts test/db/suspended-transaction.test.ts
+
+      - name: Verify game clocks beside player requests of the same id on PostgreSQL
+        env:
+          RALLAR_POSTGRES_INTEGRATION: '1'
+        run: |
+          (cd apps/api-v1 && bun test test/tournaments/tournament-clock-request-id.test.ts)
+          (cd apps/ar-eye-hunter-server-v1 && bun test test/arena-tournament-clock-request-id.test.ts)
+          (cd apps/relic-hunter-server-v1 && bun test test/relic-tournament-request-id.test.ts)
 
       # Run twice to prove retained outbox rows cannot contaminate a later invocation.
       # Keep this last because other outbox workers would see those fixed-ID rows.

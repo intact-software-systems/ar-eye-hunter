@@ -29,6 +29,8 @@ export const DEFAULT_STATE_HEARTBEAT_TTL_MSECS = 120000;
 export type StateHeartbeatWorkflowValue = ClientSnapshot | GroupSnapshot;
 
 export interface RefreshStateHeartbeatOptions {
+    /** False leaves the client session alone: a room lease can be shorter than the time its session needs no renewal. */
+    readonly isClientRenewalDue: boolean;
     /** The browser's own generation; the group heartbeats fall back to it when a group snapshot lacks the session. */
     readonly generationId: string;
     /** The open socket's generation, which the client session must keep; undefined while no socket is open. */
@@ -46,15 +48,17 @@ export interface RefreshStateHeartbeatOptions {
 }
 
 export interface RoomHeartbeatFailure {
-    readonly groupId: string;
+    /** The room as the page held it when it asked for the renewal. */
+    readonly observed: GroupSnapshot;
     readonly error: Error;
 }
 
 export interface RefreshStateHeartbeatResult {
-    readonly client: ClientSnapshot;
+    /** Undefined when no client renewal was due, so the caller holds nothing newer than it did. */
+    readonly client: ClientSnapshot | undefined;
     /** The renewed rooms only. */
     readonly groups: GroupSnapshot[];
-    /** The rooms the server will not renew, which are left to the page's next room list. */
+    /** The rooms the server will not renew. */
     readonly refusals: readonly RoomHeartbeatFailure[];
     /** The first room failure that another attempt may cure. */
     readonly retryableFailure: Error | undefined;
@@ -81,7 +85,9 @@ export async function refreshStateHeartbeat(
     const joinedGroups = guest ? observedGroups.filter((row) => isSameGroupRef(row.group, guest)) : observedGroups;
     const heartbeatAtEpochMs = options.heartbeatAtEpochMs;
     const expiresAtEpochMs = heartbeatAtEpochMs + (options.ttlMs ?? DEFAULT_STATE_HEARTBEAT_TTL_MSECS);
-    const client = await renewClient({ clientData, options, scope, expiresAtEpochMs });
+    const client = options.isClientRenewalDue
+        ? await renewClient({ clientData, options, scope, expiresAtEpochMs })
+        : undefined;
     const renewals = await Promise.all(joinedGroups.map((snapshot) =>
         renewGroup({
             snapshot,
@@ -97,7 +103,9 @@ export async function refreshStateHeartbeat(
             commandPolicy: options.policies?.command
         })
     ));
-    validateAuthoritativeClientSnapshot(client, scope);
+    if (client) {
+        validateAuthoritativeClientSnapshot(client, scope);
+    }
     const failures = renewals.flatMap((renewal) => renewal.left ?? []);
     return {
         client,
@@ -195,7 +203,7 @@ async function renewGroup(input: RenewGroupInput): Promise<Either<RoomHeartbeatF
         if ((error instanceof ApiHttpError && error.status === 401) || error instanceof CommandCancelledError) {
             throw error;
         }
-        return Either.ofLeft({ groupId, error: toError(error) });
+        return Either.ofLeft({ observed: input.snapshot, error: toError(error) });
     }
 }
 

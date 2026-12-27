@@ -4,9 +4,12 @@ import { parseArgs } from 'node:util';
 
 import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 
+import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
+import { bundleEdgeTrialPage } from './bundle-edge-trial-page.ts';
 import { computeEdgeTrialFigures } from './compute-edge-trial-figures.ts';
-import { bundleEdgeTrialPage, runEdgeTrial } from './run-edge-trial.ts';
+import { resolveEdgeTrialArm } from './resolve-edge-trial-arm.ts';
+import { runEdgeTrial } from './run-edge-trial.ts';
 
 const { values } = parseArgs({
     options: {
@@ -31,6 +34,14 @@ const { values } = parseArgs({
         degree: { type: 'string', default: '5' },
         mesh: { type: 'string', default: '16' },
         interval: { type: 'string', default: '1000' },
+        /** Notes the layouts, links and frames of each page. */
+        observe: { type: 'boolean', default: false },
+        /** `closed` or `silent`: the fault that one link of the layout gets; left out, no link is closed. */
+        fault: { type: 'string' },
+        'close-choice': { type: 'string', default: 'dead-end' },
+        'close-after': { type: 'string', default: '15' },
+        'close-for': { type: 'string', default: '60' },
+        probe: { type: 'string', default: '100' },
         out: { type: 'string', default: 'tmp/edge-reliable-rtc' },
         profile: { type: 'boolean', default: false },
         /** Cuts a page off every so many ms; 0 cuts none. */
@@ -47,7 +58,14 @@ const { values } = parseArgs({
     }
 });
 
-const arms = values.arms.split(',') as EdgeTrialArm[];
+const closedLink = values.fault === undefined ? undefined : toClosedLinkPlan({
+    fault: values.fault,
+    choice: values['close-choice'],
+    closeAfterSeconds: values['close-after'],
+    closeForSeconds: values['close-for'],
+    probeIntervalMs: values.probe
+});
+const arms = values.arms.split(',').map((name) => resolveEdgeTrialArm('--arms', name));
 const scriptByArm = new Map<EdgeTrialArm, string>();
 await mkdir(values.out, { recursive: true });
 for (const arm of arms) {
@@ -84,6 +102,8 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             cacheForgetShare: Number(values.forget),
             degreeLimit: Number(values.degree),
             meshMinSize: Number(values.mesh),
+            closedLink,
+            observesLinks: values.observe,
             port: Number(values.port),
             apiLogPath: join(values.out, `${name}.api.log`),
             profilePathPrefix: values.profile ? join(values.out, name) : undefined,

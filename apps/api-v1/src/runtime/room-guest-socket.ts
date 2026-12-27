@@ -101,22 +101,19 @@ export class RoomGuestSocket {
                     this.controls.remember('outbound', frame);
                 }
                 return written;
-            }
+            },
+            acceptsInbound: (message) => this.allowsInbound(message)
         };
     }
 
-    async allowsInbound(data: string): Promise<boolean> {
-        const frame = readFrame(data);
-        if (!frame) {
-            return false;
-        }
+    async allowsInbound(message: ALMessage): Promise<boolean> {
         if (!this.isLive()) {
             await this.refresh();
         }
-        if (!this.permits(frame, 'inbound')) {
+        if (!this.permits(message, 'inbound')) {
             return false;
         }
-        this.controls.remember('inbound', frame);
+        this.controls.remember('inbound', message);
         return true;
     }
 

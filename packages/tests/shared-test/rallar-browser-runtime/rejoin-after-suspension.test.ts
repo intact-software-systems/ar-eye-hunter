@@ -22,6 +22,7 @@ import {
 
 const CLOCK_ENDED = 'server-clock-ended: Remote clock observation has expired.';
 const START_EPOCH_MS = 1_800_000_000_000;
+const ONE_HOUR_MS = 3_600_000;
 const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-a', groupId: 'room-1' };
 /** What a recipe states; the page's own decoder reads it, as it reads every connect's. */
 const connect = {
@@ -193,6 +194,7 @@ describe('a page whose connect states rejoin after-suspension', () => {
     });
 
     it('names the operation that connected the page before its next attempt', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
         await connectPage('after-suspension');
         facade.behavior.connect.mockRejectedValueOnce(new Error('unreachable'));
         await disconnect(CLOCK_ENDED);
@@ -213,13 +215,14 @@ describe('a page whose connect states rejoin after-suspension', () => {
     });
 
     it('states that it gave up, stays away, and comes back when something outside the page resumes it', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
         const runtime = await connectPage('after-suspension');
         facade.behavior.connect.mockRejectedValue(new Error('unreachable'));
         await disconnect(CLOCK_ENDED);
-        await vi.advanceTimersByTimeAsync(300_000);
+        await vi.advanceTimersByTimeAsync(ONE_HOUR_MS);
 
-        expect(rejoinEvents().filter((event) => 'topic' in event && event.topic === 'attempt_failed')).toHaveLength(6);
-        expect(rejoinEvents().at(-1)).toEqual({ topic: 'gave_up', afterMs: 15_500, attempt: 6, error: 'unreachable' });
+        expect(rejoinEvents().filter((event) => 'topic' in event && event.topic === 'attempt_failed')).toHaveLength(116);
+        expect(rejoinEvents().at(-1)).toEqual({ topic: 'gave_up', afterMs: 895_500, attempt: 116, error: 'unreachable' });
 
         facade.behavior.connect.mockImplementation(async () => tellSocket({ kind: 'connected' }));
         events.length = 0;
@@ -227,10 +230,10 @@ describe('a page whose connect states rejoin after-suspension', () => {
         await vi.advanceTimersByTimeAsync(0);
 
         expect(rejoinEvents()).toEqual([
-            { topic: 'resume_requested', afterMs: 300_000 },
-            { topic: 'attempt_started', afterMs: 300_000, attempt: 7, connectState: 'idle' },
-            { topic: 'connected', afterMs: 300_000, connectedBy: 'rejoin' },
-            { topic: 'completed', afterMs: 300_000, attempt: 7, connectedBy: 'rejoin' }
+            { topic: 'resume_requested', afterMs: ONE_HOUR_MS },
+            { topic: 'attempt_started', afterMs: ONE_HOUR_MS, attempt: 117, connectState: 'idle' },
+            { topic: 'connected', afterMs: ONE_HOUR_MS, connectedBy: 'rejoin' },
+            { topic: 'completed', afterMs: ONE_HOUR_MS, attempt: 117, connectedBy: 'rejoin' }
         ]);
     });
 

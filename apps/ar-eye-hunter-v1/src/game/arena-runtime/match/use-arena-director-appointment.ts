@@ -30,11 +30,12 @@ import { ArenaDirectorAwayWatch } from './arena-director-away-watch.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
 import { ArenaDirectorSuccessionSeat, type ArenaAppointResult } from './arena-director-succession-seat.ts';
+import type { ArenaMatchHandle } from './create-arena-match-handle.ts';
 import { handOverArenaDirector, type ArenaDirectorRelease } from './hand-over-arena-director.ts';
 import { toCapabilityDelivery, toDirectorAttemptState } from './to-director-attempt-state.ts';
 
 interface ArenaDirectorAppointmentInput {
-    readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
+    readonly arenaMatchRef: RefObject<ArenaMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     readonly offerAnswers: ArenaDirectorOfferAnswers;
     readonly stateRecovery: Pick<ArenaDirectorStateRecovery, 'waitForRelease'>;

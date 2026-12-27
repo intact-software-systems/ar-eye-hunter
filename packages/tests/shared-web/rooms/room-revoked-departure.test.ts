@@ -7,6 +7,7 @@ import { toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
 
 import { configureApiClient } from '@shared-web/browser/api-client-config.ts';
+import { createApiMutationDenial } from '../api/create-api-mutation-denial.ts';
 import { installFakeBroadcastChannelPerTest } from '../data/rallar-data-test-runtime.ts';
 import { createRoomSnapshot, getRoomWorkflowMocks, resetRoomWorkflowTestRuntime, seedRoomSnapshots } from './room-workflow-test-runtime.ts';
 
@@ -237,7 +238,7 @@ function respondToDeparture(code: string, status: number): void {
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.includes('/members/')) {
-            return new Response(JSON.stringify({ error: 'forbidden', code }), { status });
+            return Response.json(createApiMutationDenial(code, status), { status });
         }
         if (url.includes('/disconnect/')) {
             return new Response('missing', { status: 404 });

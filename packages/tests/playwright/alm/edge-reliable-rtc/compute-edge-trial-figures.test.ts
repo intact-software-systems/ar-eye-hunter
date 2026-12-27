@@ -177,6 +177,19 @@ describe('the WebSocket figures of an edge trial run', () => {
     });
 });
 
+describe('the busiest page of an edge trial run', () => {
+    it('has its upload counted over the time it was read for, and its CPU over the time the room sent', () => {
+        const toUpload = (bytes: number) => ({ sentFrames: { any: { frames: 1, bytes } }, measuredMs: 20_000 });
+        const run = createTrialRun([
+            createTrialParticipant('left', { ...toUpload(40_000), leftAtMs: TRIAL_STARTED_AT_MS + 30_000, taskMs: 4_000 }),
+            // It stayed, so its frames of the 11 s of drain are counted too.
+            createTrialParticipant('stayed', { ...toUpload(93_000), taskMs: 10_000 })
+        ]);
+
+        expect(computeEdgeTrialFigures(run)).toMatchObject({ busiestPageBytesPerSecond: 3_000, cpuShareMax: 0.5 });
+    });
+});
+
 function toReceipts(arrivedAfterMs: number | undefined): EdgeTrialParticipant['receipts'] {
     return arrivedAfterMs === undefined ? [] : [{ key: 'a-1', atMs: TRIAL_SENT_AT_MS + arrivedAfterMs, way: 'rtc' }];
 }

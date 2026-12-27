@@ -21,6 +21,7 @@ import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { waitForNextTask } from '@shared/resilience/timing/wait-for-next-task.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createDefaultWebRtcRxStreamerService, type WebRtcRxStreamerService } from '@shared/services/web-rtc-rx-streamer-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
@@ -113,6 +114,7 @@ describe('RTC receiver admission of data-channel messages', () => {
         let serverNow = 10_000_000;
         const endpoint = createReceivingEndpoint(() => serverNow, {
             readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => undefined,
             afterInboundAdmission: async ({ acceptance }) => {
                 serverNow = 10_000_100;
                 return acceptance?.kind === 'admitted';
@@ -147,6 +149,7 @@ describe('RTC receiver admission of data-channel messages', () => {
         const waitingPeerIds: string[] = [];
         const endpoint = createReceivingEndpoint(Date.now, {
             readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => undefined,
             afterInboundAdmission: async ({ fromPeerId }) => {
                 waitingPeerIds.push(fromPeerId);
                 return answers.shift()!;
@@ -161,6 +164,28 @@ describe('RTC receiver admission of data-channel messages', () => {
         expect(endpoint.admissionEvents).toHaveLength(3);
     });
 
+    it.each([
+        { isTurnGiven: true, admissions: 1 },
+        { isTurnGiven: false, admissions: 0 }
+    ])('admits a message only once its turn came, $admissions times when the turn is given: $isTurnGiven', async ({ isTurnGiven, admissions }) => {
+        const turn = Promise.withResolvers<boolean>();
+        const endpoint = createReceivingEndpoint(Date.now, {
+            readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => turn.promise,
+            afterInboundAdmission: async () => false,
+            removePeer: () => {},
+            dispose: () => {}
+        });
+
+        const receiving = endpoint.wire.receive(createReceivedMessage());
+        await waitForNextTask();
+        expect(endpoint.admissionEvents).toEqual([]);
+        turn.resolve(isTurnGiven);
+        await receiving;
+
+        expect(endpoint.admissionEvents).toHaveLength(admissions);
+    });
+
     it('names the room authority each admission began with', async () => {
         const changed = { ...ROOM_NOT_READ };
         let held = ROOM_NOT_READ;
@@ -168,6 +193,7 @@ describe('RTC receiver admission of data-channel messages', () => {
         let readClock = (): number => Date.now();
         const endpoint = createReceivingEndpoint(() => readClock(), {
             readRoomAuthority: () => held,
+            beforeInboundAdmission: () => undefined,
             afterInboundAdmission: async ({ authorityBefore }) => {
                 before.push(authorityBefore);
                 return before.length < 2;
@@ -192,19 +218,51 @@ describe('RTC receiver admission of data-channel messages', () => {
         const removedPeerIds: string[] = [];
         const endpoint = createReceivingEndpoint(Date.now, {
             readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => undefined,
             afterInboundAdmission: async () => await answer.promise,
-            removePeer: (peerId) => void removedPeerIds.push(peerId),
+            removePeer: (peerId) => {
+                removedPeerIds.push(peerId);
+                answer.resolve(false);
+            },
             dispose: () => {}
         });
         const receiving = endpoint.wire.receive(createReceivedMessage());
         await expect.poll(() => endpoint.admissionEvents.length).toBe(1);
 
         endpoint.streamer.removePeer(endpoint.peer);
-        answer.resolve(true);
         await receiving;
 
         expect(removedPeerIds).toEqual(['peer-1']);
         expect(endpoint.admissionEvents).toHaveLength(1);
+    });
+
+    it.each([
+        { awaited: 'turn', admissions: 1 },
+        { awaited: 'room', admissions: 2 }
+    ])('admits a copy whose $awaited comes after its peer was removed, and lets it wait no more', async ({ awaited, admissions }) => {
+        const turn = Promise.withResolvers<boolean>();
+        const answer = Promise.withResolvers<boolean>();
+        const waitingPeerIds: string[] = [];
+        const endpoint = createReceivingEndpoint(Date.now, {
+            readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => awaited === 'turn' ? turn.promise : undefined,
+            afterInboundAdmission: async ({ fromPeerId }) => {
+                waitingPeerIds.push(fromPeerId);
+                return await answer.promise;
+            },
+            removePeer: () => {},
+            dispose: () => {}
+        });
+        const receiving = endpoint.wire.receive(createReceivedMessage());
+        await expect.poll(() => endpoint.admissionEvents.length).toBe(admissions - 1);
+
+        endpoint.streamer.removePeer(endpoint.peer);
+        turn.resolve(true);
+        answer.resolve(true);
+        await receiving;
+
+        expect(endpoint.admissionEvents).toHaveLength(admissions);
+        expect(waitingPeerIds).toHaveLength(admissions - 1);
     });
 
     it('lets no copy wait whose peer was removed while it was being refused', async () => {
@@ -212,6 +270,7 @@ describe('RTC receiver admission of data-channel messages', () => {
         let readClock = (): number => Date.now();
         const endpoint = createReceivingEndpoint(() => readClock(), {
             readRoomAuthority: () => ROOM_NOT_READ,
+            beforeInboundAdmission: () => undefined,
             afterInboundAdmission: async ({ fromPeerId }) => {
                 waitingPeerIds.push(fromPeerId);
                 return false;

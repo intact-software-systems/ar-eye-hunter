@@ -522,7 +522,10 @@ describe('QRtcPeerConnection', () => {
                 trackedReceiptAlgo: 'none'
             };
         });
-        const signaler = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+        const signaler = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
         const { native } = createPeerFixture(true, {}, new DeterministicRtcOfferIds(), signaler);
 
         const offer = native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
@@ -1528,7 +1531,10 @@ async function connectReceivingPeer(): Promise<ReceivingPeerFixture> {
     onTestFinished(() => {
         TestWebSocket.instances.length = 0;
     });
-    const signaler = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('self'), 'rtc', Date.now);
+    const signaler = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('self'), 'rtc', {
+        creationEpochMs: Date.now,
+        resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+    });
     const fixture = createPeerFixture(true, {}, new DeterministicRtcOfferIds(), signaler);
     const handed: (string | undefined)[] = [];
     const socket = await openSignalingConnection(

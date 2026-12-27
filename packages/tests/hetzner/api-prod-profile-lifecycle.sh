@@ -25,19 +25,35 @@ if [[ "${1:-}" == --inspect-query ]]; then
 fi
 
 if [[ "${1:-}" != --inside ]]; then
-	for scenario in deploy-success deploy-initial deploy-stop-api-fail deploy-still-active deploy-migration-fail deploy-secret-directory \
+	for scenario in deploy-success deploy-initial deploy-stop-api-fail deploy-still-active deploy-configuration-refused deploy-migration-fail deploy-secret-directory deploy-api-on-control-host \
 		deploy-control-success deploy-games-success \
-		rollout-success rollout-metered-preserve rollout-migration-fail rollout-secret-directory rollout-secret-syntax \
+		rollout-success rollout-metered-preserve rollout-configuration-refused rollout-install-fail rollout-migration-fail rollout-secret-directory rollout-secret-syntax \
 		rollout-public-preserve rollout-public-missing rollout-public-malformed rollout-public-mirror \
 		rollout-public-api-cors rollout-public-control-cors rollout-public-spa-origin rollout-public-syntax; do
 		docker run --rm --network none --user root \
 			--mount "type=bind,src=${repo_root},dst=/repo,readonly" \
 			-e "TEST_SCENARIO=${scenario}" postgres:16 \
-			bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside
+			bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside || {
+				echo "The scenario ${scenario} failed." >&2
+				exit 1
+			}
 	done
 	echo 'deployAndRolloutLifecycle=passed stopFailureFence=passed configPreflight=passed migrationFailureFence=passed publicPreservation=passed'
 	exit 0
 fi
+
+used_build_process=''
+end_scenario() {
+	local status="$1" log
+	[[ -z "${used_build_process}" ]] || kill "${used_build_process}"
+	[[ "${status}" != 0 ]] || return 0
+	for log in /fixture/commands.log /fixture/output.log; do
+		echo "The last lines of ${log}:" >&2
+		tail -n 25 "${log}" >&2 || true
+	done
+}
+trap 'end_scenario "$?"' EXIT
+trap 'echo "${TEST_SCENARIO}, line ${LINENO}: ${BASH_COMMAND}" >&2' ERR
 
 mkdir -p /fixture/bin /fixture/checkout/.git /fixture/checkout/apps/api-v1 /fixture/playwright/active /etc/rallar /etc/systemd/system /var/www/rallar-black-box
 useradd -M rallar
@@ -85,10 +101,14 @@ case "${name}" in
 			elif [[ "$*" == *LoadState* ]]; then printf 'loaded\n';
 			elif [[ "${TEST_SCENARIO}" == deploy-still-active ]]; then printf 'active\n';
 			else printf 'inactive\n'; fi
-		elif [[ "$1" == stop && "${TEST_SCENARIO}" == deploy-stop-api-fail && "$2" == rallar-api-v1.service ]] ||
-			[[ "$1" == stop && "${TEST_SCENARIO}" == deploy-stop-control-fail && "$2" == rallar-black-box-control.service ]]; then
+		elif [[ "$1" == stop && "${TEST_SCENARIO}" == deploy-stop-api-fail && "$2" == rallar-api-v1.service ]]; then
 			exit 1
+		elif [[ "$1" == stop && -e "/etc/systemd/system/$2" ]]; then
+			sed -n "s/^WorkingDirectory=/$2 stopped in /p" "/etc/systemd/system/$2" >>/fixture/commands.log
 		fi
+		;;
+	systemd-run)
+		if [[ "${TEST_SCENARIO}" == *-configuration-refused ]]; then exit 1; fi
 		;;
 	runuser)
 		if [[ "$2" == postgres ]]; then
@@ -99,12 +119,18 @@ case "${name}" in
 				printf 'postgres-sql absent-check\n' >>/fixture/commands.log
 			fi
 			printf '0|0\n'
-		elif [[ "$*" == *'prisma migrate deploy'* && "${TEST_SCENARIO}" == *migration-fail ]]; then
-			exit 37
+		elif [[ "$*" == *'prisma migrate deploy'* ]]; then
+			printf 'migrated in %s\n' "${PWD}" >>/fixture/commands.log
+			if [[ "${TEST_SCENARIO}" == *migration-fail ]]; then exit 37; fi
+		elif [[ "$*" == *' ci' && "${TEST_SCENARIO}" == rollout-install-fail ]]; then
+			exit 38
 		fi
 		;;
 	git)
-		if [[ "$*" == *'rev-parse --short HEAD'* ]]; then printf 'abcdef0\n';
+		if [[ "$*" == *'worktree add '* ]]; then cp -a "$2/." "${@: -2:1}/";
+		elif [[ "$*" == *'worktree remove '* ]]; then rm -r -- "${@: -1:1}";
+		elif [[ "$*" == *'show '*':package-lock.json' ]]; then cat "$2/package-lock.json";
+		elif [[ "$*" == *'rev-parse --short '* ]]; then printf 'abcdef0\n';
 		elif [[ "$*" == *'rev-parse HEAD'* || "$*" == *'rev-parse --verify'* ]]; then printf 'abcdef0123456789abcdef0123456789abcdef01\n';
 		elif [[ "$*" == *'show -s --format=%ct HEAD'* ]]; then printf '1799999000\n';
 		elif [[ "$*" == *'cat-file -e '*'/deno.json' ]]; then exit 1;
@@ -129,13 +155,14 @@ case "${name}" in
 esac
 EOF
 chmod 0755 /fixture/bin/record-command
-for command in systemctl runuser git dpkg-query curl jq npm bun rsync caddy chown free journalctl; do
+for command in systemctl systemd-run runuser git dpkg-query curl jq npm bun rsync caddy chown free journalctl; do
 	ln -s record-command "/fixture/bin/${command}"
 done
 
 export PATH="/fixture/bin:${PATH}"
 export RALLAR_BUN_SELF_TEST_VERSION=1.4.4
 export RALLAR_CHECKOUT_DIR=/fixture/checkout
+export RALLAR_BUILDS_DIR=/fixture/releases
 export RALLAR_API_ENV_FILE=/etc/rallar/api-v1.env
 export RALLAR_API_SECRET_FILE=/etc/rallar/api-v1.secrets.env
 export RALLAR_API_STORE_FAILURE_FILE=/etc/rallar/api-v1.store-failure
@@ -195,11 +222,38 @@ EOF
 	original_spa_environment="$(cat "${RALLAR_BLACK_BOX_SPA_ENV_FILE}")"
 fi
 
+# The units of a build from before each build had a folder: they name the clone.
+if [[ "${TEST_SCENARIO}" == rollout-* || "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == deploy-configuration-refused ]]; then
+	for service in rallar-api-v1.service rallar-api-v1-2.service rallar-api-v1-3.service; do
+		printf '[Service]\nWorkingDirectory=/fixture/checkout/apps/api-v1\n' >"/etc/systemd/system/${service}"
+	done
+fi
+# An API host from before the control server had a host of its own has both units.
+if [[ "${TEST_SCENARIO}" == deploy-success ]]; then
+	printf '[Service]\nWorkingDirectory=/fixture/checkout/apps/rallar-black-box-control-server\n' >/etc/systemd/system/rallar-black-box-control.service
+fi
+
+# A build that nothing uses any more.
+unused_build="/fixture/releases/$(printf 'b%.0s' {1..40})-unused"
+mkdir -p "${unused_build}/apps"
+# A build that only a process still uses: no unit names it.
+used_build="/fixture/releases/$(printf 'c%.0s' {1..40})-in4use"
+mkdir -p "${used_build}/apps"
+(cd "${used_build}/apps" && exec sleep 600) >/dev/null 2>&1 &
+used_build_process=$!
+
 case "${TEST_SCENARIO}" in
 deploy-initial) rm /etc/rallar/api-v1.env ;;
+deploy-api-on-control-host)
+	rm /etc/rallar/api-v1.env
+	printf '[Service]\nWorkingDirectory=/fixture/checkout/apps/rallar-black-box-control-server\n' >/etc/systemd/system/rallar-black-box-control.service
+	;;
 deploy-secret-directory | rollout-secret-directory) mkdir /etc/rallar/api-v1.secrets.env ;;
 rollout-secret-syntax) printf 'export DATABASE_URL=unsupported\n' >/etc/rallar/api-v1.secrets.env ;;
 esac
+
+# The image brings units of its own.
+units_before="$(ls /etc/systemd/system)"
 
 case "${TEST_SCENARIO}" in
 deploy-control-success) export RALLAR_CONTROLLER_ROLE=control ;;
@@ -224,7 +278,7 @@ rollout-public-preserve)
 		exit 1
 	fi
 	for workspace in rallar-black-box rallar-black-box-headless; do
-		grep -F "VITE_RALLAR_API_BASE_URL=https://api.example.test VITE_RALLAR_CONTROL_URL=wss://control.example.test/live VITE_RALLAR_ROOM_ID=public-room VITE_RALLAR_APPLICATION_ID=public-app VITE_RALLAR_WORKSPACE_ID=public-workspace VITE_RALLAR_RUNNER_AGENT_PREFIX=public-agent VITE_RALLAR_RUNNER_AGENT_COUNT=7 RALLAR_BUILD_ID=abcdef0123456789abcdef0123456789abcdef01 RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=1799999000000 npm --prefix /fixture/checkout --workspace ${workspace} run build" /fixture/commands.log >/dev/null
+		[[ "$(grep -F "VITE_RALLAR_API_BASE_URL=https://api.example.test VITE_RALLAR_CONTROL_URL=wss://control.example.test/live VITE_RALLAR_ROOM_ID=public-room VITE_RALLAR_APPLICATION_ID=public-app VITE_RALLAR_WORKSPACE_ID=public-workspace VITE_RALLAR_RUNNER_AGENT_PREFIX=public-agent VITE_RALLAR_RUNNER_AGENT_COUNT=7 RALLAR_BUILD_ID=abcdef0123456789abcdef0123456789abcdef01 RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=1799999000000 npm --prefix /fixture/releases/abcdef0123456789abcdef0123456789abcdef01-" /fixture/commands.log)" == *" --workspace ${workspace} run build"* ]]
 	done
 	[[ "${RALLAR_BLACK_BOX_ROOM_ID}" == worker-room && "${RALLAR_BLACK_BOX_AGENT_PREFIX}" == worker-agent && "${RALLAR_BLACK_BOX_AGENT_COUNT}" == 50 ]]
 	[[ "${RALLAR_BLACK_BOX_APPLICATION_ID}" == worker-app && "${RALLAR_BLACK_BOX_WORKSPACE_ID}" == worker-workspace ]]
@@ -290,13 +344,24 @@ esac
 
 commands="$(cat /fixture/commands.log 2>/dev/null || true)"
 line_of() {
-	printf '%s\n' "${commands}" | grep -n -F "$1" | head -n 1 | cut -d: -f1
+	grep -n -F -m 1 -- "$1" <<<"${commands}" | cut -d: -f1
 }
 assert_before() {
 	local first second
 	first="$(line_of "$1")"
 	second="$(line_of "$2")"
 	[[ -n "${first}" && -n "${second}" && "${first}" -lt "${second}" ]]
+}
+build_folder='/fixture/releases/[0-9a-f]{40}-[A-Za-z0-9]{6}'
+# Every line with the text has the form, and there is at least one.
+assert_every() {
+	local lines
+	lines="$(grep -F -- "$1" <<<"${commands}")"
+	if grep -Evq -- "$2" <<<"${lines}"; then
+		echo "Not as $2:" >&2
+		echo "${lines}" >&2
+		return 1
+	fi
 }
 
 case "${TEST_SCENARIO}" in
@@ -306,6 +371,27 @@ deploy-success | deploy-initial | rollout-success | rollout-metered-preserve | r
 		assert_before 'systemctl show -p ActiveState --value rallar-api-v1.service' 'postgres-sql create-role'
 	else
 		assert_before 'systemctl stop rallar-api-v1.service' 'runuser -u rallar -- bunx prisma migrate deploy'
+	fi
+	assert_before 'systemd-run ' 'runuser -u rallar -- bunx prisma migrate deploy'
+	[[ ! -e "${unused_build}" && -e "${used_build}" ]]
+	assert_every ' ci' "^(runuser -u rallar -- )?npm --prefix ${build_folder} ci$"
+	assert_every 'migrated in' "^migrated in ${build_folder}/apps/api-v1$"
+	for service in rallar-api-v1 rallar-api-v1-2 rallar-api-v1-3; do
+		grep -Eq "^WorkingDirectory=${build_folder}/apps/api-v1$" "/etc/systemd/system/${service}.service"
+	done
+	if [[ "${TEST_SCENARIO}" == deploy-success ]]; then
+		[[ "$(grep -c 'stopped in' <<<"${commands}")" == 3 ]]
+		assert_every 'stopped in' 'stopped in /fixture/checkout/apps/api-v1$'
+		[[ ! -e /etc/systemd/system/rallar-black-box-control.service ]]
+	fi
+	if [[ "${TEST_SCENARIO}" != deploy-initial ]]; then
+		assert_before 'systemd-run ' 'systemctl stop rallar-api-v1.service'
+	fi
+	[[ "$(stat -c '%a %U %G' /etc/rallar/replica-link-ca/ca.key)" == '600 root root' ]]
+	[[ "$(stat -c '%a %U %G' /etc/rallar-replica-link/link.key)" == '640 root rallar' ]]
+	if grep -q 'PRIVATE KEY' /fixture/output.log; then
+		echo 'A private key reached the output.' >&2
+		exit 1
 	fi
 	if [[ "${TEST_SCENARIO}" == deploy-success || "${TEST_SCENARIO}" == deploy-initial ]]; then
 		grep -Fq 'ConditionPathExists=!/etc/rallar/api-v1.store-failure' /etc/systemd/system/rallar-api-v1.service
@@ -323,17 +409,26 @@ deploy-stop-api-fail | deploy-still-active)
 	[[ "${commands}" != *'prisma migrate deploy'* && "${commands}" != *'systemctl enable --now rallar-api-v1.service'* ]]
 	[[ "${commands}" != *'curl -fsS http://127.0.0.1:8080/api/config'* ]]
 	;;
+deploy-configuration-refused)
+	[[ "${commands}" != *'systemctl stop'* && "${commands}" != *'systemctl daemon-reload'* && "${commands}" != *'prisma migrate deploy'* ]]
+	grep -Fqx 'WorkingDirectory=/fixture/checkout/apps/api-v1' /etc/systemd/system/rallar-api-v1.service
+	;;
 deploy-control-success)
 	[[ "${commands}" != *'runuser -u postgres'* && "${commands}" != *'prisma migrate deploy'* ]]
 	[[ "${commands}" != *'apt install -y postgresql'* ]]
 	[[ "${commands}" != *'systemctl enable --now postgresql.service'* ]]
 	grep -Fq 'ExecStart=/usr/local/bin/bun run src/main.ts' /etc/systemd/system/rallar-black-box-control.service
 	grep -Fq 'worker:headless' /etc/systemd/system/rallar-black-box-headless-worker.service
+	grep -Eq "^WorkingDirectory=${build_folder}$" /etc/systemd/system/rallar-black-box-headless-worker.service
+	assert_every ' ci' "^(runuser -u rallar -- )?npm --prefix ${build_folder} ci$"
 	[[ ! -e /etc/systemd/system/rallar-api-v1.service ]]
 	assert_before 'systemctl enable --now rallar-black-box-control.service' 'curl -fsS -H x-forwarded-proto: https http://127.0.0.1:5180/health'
 	;;
 deploy-games-success)
 	[[ "$(grep -c 'postgres-sql create-role' /fixture/commands.log || true)" == 2 ]]
+	assert_before 'systemd-run ' 'postgres-sql create-role'
+	assert_every 'migrated in' "^migrated in ${build_folder}/apps/api-v1$"
+	grep -Fq 'Environment=RALLAR_REPLICA_LINK_LISTEN_PORT=8191' /etc/systemd/system/rallar-ar-eye-hunter-server-v1.service
 	[[ "$(grep -c 'runuser -u rallar -- bunx prisma migrate deploy' /fixture/commands.log || true)" == 2 ]]
 	grep -Fq 'ExecStart=/usr/local/bin/bun run src/main.ts' /etc/systemd/system/rallar-relic-hunter-server-v1.service
 	grep -Fq 'ExecStart=/usr/local/bin/bun run src/main.ts' /etc/systemd/system/rallar-ar-eye-hunter-server-v1.service
@@ -346,6 +441,11 @@ deploy-games-success)
 	assert_before 'systemctl enable --now rallar-relic-hunter-server-v1.service' 'curl -fsS http://127.0.0.1:8090/api/config'
 	[[ ! -e /etc/rallar/relic-hunter-server-v1.store-failure ]]
 	[[ ! -e /etc/rallar/ar-eye-hunter-server-v1.store-failure ]]
+	;;
+deploy-api-on-control-host)
+	[[ "$(ls /etc/systemd/system)" == "${units_before}" ]]
+	[[ -z "${commands}" && -e "${unused_build}" ]]
+	grep -Fq 'Set RALLAR_CONTROLLER_ROLE=control' /fixture/output.log
 	;;
 deploy-migration-fail | rollout-migration-fail)
 	[[ -e /etc/rallar/api-v1.store-failure ]]
@@ -360,7 +460,10 @@ rollout-public-*)
 	grep -Fq 'public settings' /fixture/output.log
 	[[ ! -e /fixture/readiness.json ]]
 	;;
-deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax)
+deploy-secret-directory | rollout-secret-directory | rollout-secret-syntax | rollout-configuration-refused | rollout-install-fail)
+	if [[ "${TEST_SCENARIO}" == rollout-* ]]; then
+		grep -Fqx 'WorkingDirectory=/fixture/checkout/apps/api-v1' /etc/systemd/system/rallar-api-v1.service
+	fi
 	[[ "$(cat /etc/rallar/api-v1.env)" == "${original_api_environment}" ]]
 	[[ "$(cat /etc/rallar/control-server.env)" == "${original_control_environment}" ]]
 	[[ "${commands}" != *'systemctl stop rallar-api-v1.service'* && "${commands}" != *'prisma migrate deploy'* ]]

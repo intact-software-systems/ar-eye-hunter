@@ -212,15 +212,14 @@ the message's own deadline plus the 30 s receipt grace, so a replay inside the d
 (D125). The deadline term is capped at the message-owner lifetime (`msgOwnerTtlMs`,
 60 min by default), the bound a durable message-owner row already has, so a sender's deadline never sets how long
 a receiver keeps the row: a replay after the cap and before a deadline further out is delivered again. A message
-that names no deadline keeps the window. `semantic-key` dedup keeps the window whatever the deadline, since held
-to the deadline it would drop new messages that share the key. Memory, IndexedDB and the WS server's PostgreSQL
+that names no deadline keeps the window. Memory, IndexedDB and the WS server's PostgreSQL
 store write the row through the one mutation.
 
-A copy is also `duplicate` while the message-owner row of its id and sender lives, whatever dedup key it names: another
-`semanticKey`, `msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
+A copy is also `duplicate` while the message-owner row of its id and sender lives, whatever dedup key it names:
+`msg-id+sender` after `msg-id` or the reverse, or its own key past that key's window
 ([`computeALInboundPlanningObservations`](./al-inbound-planner-snapshot.ts), ruled 2026-11-29 and 2026-12-02, S7). So
 a dedup window shorter than the owner row no longer readmits the same id and sender: the windows above decide only how
-long a copy under the same key with another id, or from another sender, is dropped. The owner row lives
+long the dedup row itself is kept. The owner row lives
 `msgOwnerTtlMs` on the durable lane and the receipt grace past the deadline on the volatile lane. There the sweep reclaims
 an unreceipted message's owner row early, so the admission also writes a live-id marker of its id and sender
 ([`al-inbound-live-id-marker.ts`](./lane/al-inbound-live-id-marker.ts), ruled 2026-12-02, "Keep a small id marker"): a
@@ -667,13 +666,20 @@ message is answered from it
   for the recorded parent's copy (D1161). The origin is nobody's child, so
   its copy never comes from a sibling; a retried copy is forwarded as planned
   against the peer that sent it, not the first arrival. A former parent that
-  is still present gets the sibling answer at once: it no longer waits on this
+  is still present gets the sibling answer: it no longer waits on this
   peer, so its own row completes and, under `receiver`, its own delivery is
   still confirmed by its terminal ACK (R-S2c-ii-14);
 - from a sibling, a sender that does not own this peer while the recorded
-  parent is still present, the relay answers with its own terminal ACK at
-  once, so the sibling's row completes whatever the visited exclusion missed
-  (R-S2c-ii-8c). The real terminal still reaches the recorded parent;
+  parent is still present, the relay answers with its own terminal ACK
+  without waiting for its subtree, so the sibling's row completes whatever the
+  visited exclusion missed (R-S2c-ii-8c). The real terminal still reaches the
+  recorded parent. While the relay holds the message behind a gap it answers
+  neither a sibling nor a former parent: the slot records each, and the release
+  answers it with `delivered`, apart from the one that is the recorded parent by
+  then, which the row answers. A relay that will not deliver the held message,
+  since a newer one of its supersedence key replaced it or since it no longer
+  subscribes, answers them at once with the ACK that ends the hop and, under
+  `receiver` and `leader`, confirms nobody (D1372);
 - a peer with no relay row sends its own ACK again, unless its track still holds the copy's sequence buffered
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
   for the first copy. Under a `receiver` or `leader` receipt, it opens a row on the copy of the peer it first admitted
@@ -682,6 +688,8 @@ message is answered from it
   hop; any other peer sends its own ACK again, and the row ends with that status (D1126, D1161,
   [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
   readiness already.
+
+A receipt is given only for a message this peer took in (D1390).
 
 A copy on the other carrier than the message's first admission is answered as
 well, whatever next hops it names: a sender that hands a message from RTC to
@@ -692,9 +700,12 @@ other carrier sends its own ACK again over the carrier the copy came in on
 delivery is what the other carrier's receipt counts; the ACKs it relayed stay
 on the first carrier (R-S3b-21). One rule holds on both carriers: a copy whose sequence its track still holds buffered
 draws no answer on either, nor does one whose held slot outlives the gap until its release completes, which may
-deliver nothing, so no `delivered` confirms a message before its release. Answering one would complete the
+deliver nothing, so no `delivered` confirms a message before its release. Answering a
+held copy would complete the
 recipient's statement at its relay and its origin, which then refuse every renewal of the gap that holds the
-message back. The buffered slot records instead every carrier and peer pair that brought a copy (`copyCarriers`: each
+message back. Only a session that may no longer deliver the held message, one whose subscription ended for example,
+answers at once: `subtree-complete-not-subscribed` under a `receiver` or `leader` receipt, which confirms nobody, and
+`subtree-complete` under `hop` and `subtree`, which count the hop and not its delivery (D1372). The buffered slot records instead every carrier and peer pair that brought a copy (`copyCarriers`: each
 carrier with the peer its copy acknowledges to, the slot's own pair first, each pair once): a copy from a pair the slot
 does not record yet adds it, and the release sends `delivered` to each recorded pair once. A sender that handed the
 message over (D56) holds its receipt on the carrier it moved to, and a parent a reshape gave this peer while the gap
@@ -786,8 +797,9 @@ names fewer than half of the sessions its layout places takes one shortest path 
 is. The rules below keep each neighbour with any route to a recipient, which in a mesh is nearly the whole room. Every
 page derives the same tree of shortest paths from the origin's place in the layout, and sends only to its children in
 that tree that lead to a recipient ([`resolveALAudiencePathPeerIds`](../../al-contracts/owned-children/resolve-al-audience-path-peer-ids.ts)).
-A copy goes around a closed link where its carrier knows of an open way, and a relay it reaches off the tree carries it
-on. The accepted layout decides this. A replaced
+A copy goes around a closed link where its carrier knows of an open way. A visited session that is on no path to a
+recipient shows a relay that the copy left the tree, and the relay carries it on, as long as an open way avoids the
+sessions it visited. The accepted layout decides this. A replaced
 layout that is still sent over only adds its own path, which may lead through a session that left. Where no open neighbour
 leads to a recipient, the rules below apply. In a tree the paths are the ones those rules give. A receipted send, and
 one to half of the room or more, keep every way.
@@ -817,9 +829,10 @@ check is defensive. A layout
 without an adjacency keeps every child. A peer that is the only recipient keeps no
 child. A child of the accepted layout whose channel to the relay is still closed is owned too, for a relayed
 frame whose fan-out is `all`: the relay keeps its copy until the channel opens, does not name the child in
-`visitedPeerIds`, and does not confirm the subtree before the child has. Past 128 kept copies the child is
-left out, and the receipt does not expect it
-([the outbound README](../outbound/README.md#a-relays-copies-for-a-late-child)) (D1353).
+`visitedPeerIds`, and does not confirm the subtree before the child has. Past the bound on kept copies (128) the child is
+left out, and the relay's receipt does not expect it
+([the outbound README](../outbound/README.md#copies-for-a-late-child)) (D1353). The origin keeps its own send for such a
+child in the same way, and its `hop` or `subtree` receipt expects also a child left out (D1359).
 A relay that is no recipient, whose adjacency places a recipient and leads
 none of its children to one, reads its layout as disagreeing with its sender's (the
 recipient is behind its sender, or outside its tree), so it keeps every neighbour,
@@ -859,6 +872,9 @@ record stays, from the same instant, when a newer layout of the room arrives in
 the named one's place; an older or incomparable layout, another room's, a removal
 and a tombstone clear it
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
+A layout that arrives with the number and the adjacency of the one it takes over
+from is that layout stated again, not a replacement: the layout replaced before
+it stays the newest one, from its own instant (D1369).
 A newer layout can also arrive before the snapshot that names the one before it.
 Beside the planned layout, the session therefore keeps up to four that newer ones
 overtook, whichever arrived first, and accepts one of them when a snapshot names it
@@ -1011,6 +1027,12 @@ is the message's own TTL, or `bufferedMessageTtlMs` (the repository TTL of 60 mi
 Until the sweep runs, every admission on that ordered track, which reads every buffered slot of the track, stalls on
 `ALAdmissionCorruptionError`; other tracks and every other row are untouched. Memory pairs start empty after a reload or
 a restart, so they hold no such row. Nothing is migrated.
+
+**The dedup-key window.** The effective policy's `semanticKey` option is gone (D1388). An older build wrote it into
+the plan of every buffered slot, as the default key, asked or not. `decodeALInboundPlan` therefore still reads the
+option in a stored plan and ignores it, so an update stalls no track. Remove `FORMER_DEDUP_OPTIONS` once no such build
+runs and the rows it wrote are gone, each at its message's deadline or after 60 minutes when it names none. An envelope that asks the removed mode or names the option is refused `malformed`.
+Nothing is migrated and `AL_ADMISSION_SCHEMA_ID` is not bumped.
 
 **The envelope-version window.** PostgreSQL rows carry no schema identity, so the roster-fence bump
 (D147) made older browser schemas incompatible, which current opening refuses without resetting them.
@@ -1586,13 +1608,38 @@ once when either is another, also when that admission was rejected because the r
 Each refusal NACKs the hop, so a copy that lacks both the snapshot and the layout is NACKed at its arrival and again
 when its own read leaves it without the layout; a copy that waits sends nothing, however often leases are renewed or
 sessions come and go before the layout is there. A sender that re-sends on its receipt schedule meanwhile hands over
-copies that wait too; the first is admitted and the others are duplicates of it, each acknowledged. The copies are let
-in in the order they were refused, and an ordered lane delivers its messages in the order of their sequence, those that
-waited before those that came after the layout.
+further copies. Each is refused and NACKed at its arrival and then dropped, as long as the first from that neighbour
+waits; once the room's copies are being let in, a further one is dropped unanswered. The first is admitted and
+acknowledged once. Another neighbour's copy waits beside it. An ordered lane delivers its messages in the order of their
+sequence, those that waited before those that came after the layout.
+
+A copy that comes straight from its author needs no layout to be admitted, so a page that lacks the layout its room names
+delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
+judges it again: the app gets it once, and the duplicate that was never forwarded gets its first forward, which also waits
+for a neighbour whose channel opens late. The copy waits again while the room names yet another layout, and it stays when
+its author's connection ends, to be judged once more. When its author has left the room it is not passed on. A page whose
+own presence drains still routes over the layout it holds and keeps nothing.
+Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
+only acknowledged again and never passed on.
+
+The copies are let in in the order they were first refused, at most eight in each browser task, so the page draws and
+takes input between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before
+the last of them is let in takes its turn behind them, whichever neighbour it comes from, and takes no share of the
+bounds below; one that states no expiry is judged at once, and one that its neighbour sent before and that still waits
+is dropped. A task lets in either copies that waited for the room or copies that queued at their arrival, never both:
+the former go on later within the task, so a newer message would pass an older one of its stream. A copy that queued at
+its arrival and expires before its turn is judged at its expiry and refused as `expired`; one that had waited for its
+room is given up at its expiry without a judgement.
+
+Under a steady load above the rate the page judges at, the turns do not run out (D1373 has the measurements). Judged all
+at once, such copies wait in the browser's own queue instead; in turns they wait here, and the page keeps drawing. No
+bound applies to them: their number grows by the arrival rate less the judging rate, up to the arrival rate times the
+copies' time to live.
 
 A copy waits ([`rtc-room-frame-waits.ts`](../../../shared-web/browser/state-read/rtc-room-frame-waits.ts)) until its own
-expiry at most, and one that states none does not wait. The copies of a peer whose connection ends or is replaced are
-given up with it, and all of them when the session ends. A room that the page removes, or whose snapshot says that this
+expiry at most, and one that states none does not wait. The copies of a peer that still wait for their room when its
+connection ends or is replaced are given up with it; those whose room is there are still judged, each in its turn. All
+of them are given up when the session ends. A room that the page removes, or whose snapshot says that this
 session's principal left it, neither lets its copies in nor gives them up, because their own read or a later change can
 bring the room back; without either they stay to their expiry. A copy that arrives after this page left the room waits
 until its expiry at most.
@@ -1605,8 +1652,9 @@ longer than that loses the copies past it.
 
 A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
 ordered lane keeps the unbroken run it already holds. The room's bound leaves a second neighbour its whole share. A copy
-that is judged again gives up its place and takes one anew if it is refused again, so after a change a copy that arrived
-later can hold the place, and the earlier one is then the one dropped.
+that is judged again gives up its share of the bounds, though not its place in the order, and takes a share anew if it
+is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is then the one
+dropped.
 
 **Room-bounded audiences.** A principal or fixed-list send is a room send whose audience is narrowed
 to the principal's sessions or the listed sessions in the room (D156, D159). Over RTC the origin

@@ -39,7 +39,6 @@ import type {
     RtcLaneStatus
 } from '../../arena-contracts.ts';
 import type { AvatarProfile } from '../../avatarProfile.ts';
-import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type {
     ArenaLinkState,
     ArenaPresenceNotice,
@@ -54,6 +53,7 @@ import type {
     DirectorAttemptState,
     PlayerHitRefusals
 } from '../arena-connection-contracts.ts';
+import type { ArenaMatchHandle } from '../match/create-arena-match-handle.ts';
 
 export function useArenaRuntimeState() {
     const state = useArenaStateOwners();
@@ -117,8 +117,9 @@ function useArenaAuthenticationLifecycle(
 ) {
     const { auth, rooms, directory, network, director, diagnostics, ai, simulation } = state;
     const resetForSignedOutAuth = useCallback(() => {
-        network.bumpNetworkGeneration();
+        // The match sends the director's open tick as it stops, which the next generation would refuse.
         network.arenaMatchRef.current?.stop();
+        network.bumpNetworkGeneration();
         network.arenaMatchRef.current = undefined;
         network.activeMatchRoomIdRef.current = undefined;
         auth.setSession(undefined);
@@ -395,7 +396,7 @@ function useArenaNetworkState(
     roomIdRef: RefObject<string | undefined>,
     resetReliableArenaSnapshotScheduler: () => void
 ) {
-    const arenaMatchRef = useRef<ArenaRallarGameMatchHandle | undefined>(undefined);
+    const arenaMatchRef = useRef<ArenaMatchHandle | undefined>(undefined);
     const activeMatchRoomIdRef = useRef<string | undefined>(undefined);
     const networkGenerationRef = useRef(0);
     const networkAbortRef = useRef<AbortController>(new AbortController());

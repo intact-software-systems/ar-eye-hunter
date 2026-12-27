@@ -21,22 +21,23 @@ import {
 import { readRallarGameParticipants } from '@shared/rallar-game/read-rallar-game-participants.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
-import { GAME_PROTOCOL, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import { GAME_PROTOCOL, type ArenaSnapshot, type ShotAccepted } from '@ar-eye-hunter/arena-contracts.ts';
 import { finishArenaMatchIfDue, startArenaMatch } from '@ar-eye-hunter/arena-match.ts';
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import { applyArenaRematchCommand, type ArenaRematchCommand } from '@ar-eye-hunter/arena-rematch.ts';
 import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
 import { createInitialArenaState, hydrateArenaSnapshot, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
+import type { ArenaMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-handle.ts';
 import type { ArenaDirectorRelease } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/hand-over-arena-director.ts';
 import type { ArenaMatchStartRefusal } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/state/use-arena-match-start-state.ts';
-import type { ArenaRallarGameMatchHandle } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 import { createDefaultTestSession } from '../shared-web/api-middleware-test-double.ts';
 import { toDirectorAppointment } from '../shared-web/director-group-snapshot-fixture.ts';
 import { createDirectorRelayPage, type DirectorRelayPage } from '../shared-web/director/director-relay-page-fixture.ts';
 import { settleTurns } from '../shared-web/messages/edge-order/edge-order-page-fixture.ts';
 import { createGameRoomStateFixture } from '../shared-web/rallar-game-room-state-fixture.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 import { createLiveArenaSnapshotFixture, type LiveArenaSnapshotFixture } from './live-arena-snapshot-fixture.ts';
 
 /**
@@ -59,6 +60,26 @@ const HAND_OVER_BOUND_MS = 2 * HEARTBEAT_TTL_MS;
 /** A new director waits one player-hosted reconnect window for its players' state (`PLAYER_HOSTED_ROOM_DIRECTOR_POLICY`). */
 const RECONNECT_WINDOW_MS = 5_000;
 const COMPLETED_MATCH_ID = 'completed-match';
+const ACCEPTED_SHOT: ShotAccepted = {
+    shot: {
+        sessionId: DIRECTOR_SESSION_ID,
+        username: 'director',
+        color: '#00ffaa',
+        origin: [0, 2, 0],
+        direction: [0, 0, 1],
+        seq: 1,
+        sentAtEpochMs: 1_000_000,
+        weaponKind: 'pulse-rifle'
+    },
+    hit: false,
+    impact: [0, 2, 4],
+    scoreDelta: 0,
+    combo: 0,
+    multiplier: 1,
+    overdrive: 0,
+    revision: 1,
+    acceptedAtEpochMs: 1_000_000
+};
 
 interface ArenaRoom {
     /** The latest server time every page can prove; undefined while the pages hold none. */
@@ -73,7 +94,7 @@ interface ArenaRoom {
 
 interface ArenaPage extends LiveArenaSnapshotFixture {
     readonly relay: DirectorRelayPage;
-    readonly match: ArenaRallarGameMatchHandle;
+    readonly match: ArenaMatchHandle;
     /** How many of the messages this page sent on each carrier the test has already delivered. */
     readonly delivered: Record<ALDeliveryCarrier, number>;
     readonly roomIdRef: { current: string | undefined; };
@@ -149,6 +170,26 @@ describe('an AR Eye director that reloads at Play again', () => {
             { sessionId: DIRECTOR_SESSION_ID, ready: false },
             { sessionId: PEER_SESSION_ID, ready: false }
         ]);
+    });
+
+    it('sends a shot of the tick that was open when it appointed its successor', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+        const handingOver = director.handOver();
+        await settleTurns();
+        await deliverSent(director, peer);
+        await deliverSent(peer, director);
+        // The hand-over reads the players' answers each quarter of a second, and appoints at the next read.
+        await vi.advanceTimersByTimeAsync(200);
+        expect(readAppointedSessionId(room)).toBe(DIRECTOR_SESSION_ID);
+        director.match.combatTick.addShot(ACCEPTED_SHOT);
+        await vi.advanceTimersByTimeAsync(50);
+        expect(readAppointedSessionId(room)).toBe(PEER_SESSION_ID);
+
+        expect(JSON.stringify([director.relay.page.sent.rtc, director.relay.page.sent.ws])).toContain('director-combat-tick');
+        await deliverUntilSettled(handingOver, [[director, peer], [peer, director]]);
     });
 
     // The election ranks a page by its last capability report, and a page reports when it attempts an appointment, so
@@ -333,6 +374,23 @@ describe('an AR Eye director that reloads at Play again', () => {
         director.roomIdRef.current = 'another-arena';
 
         expect(await director.handOver()).toBe('kept');
+        expect(room.commands).toEqual([]);
+    });
+
+    it('appoints no successor by a room that expired after its player answered the offer', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        await playCompletedMatch(room, director, peer);
+
+        const handingOver = director.handOver();
+        await settleTurns();
+        await deliverSent(director, peer);
+        await deliverSent(peer, director);
+        room.roomState = toExpiredRoomState(room.roomState);
+        await deliverFor(HAND_OVER_BOUND_MS + 1_000, [[director, peer], [peer, director]]);
+
+        expect(await handingOver).toBe('kept');
         expect(room.commands).toEqual([]);
     });
 
@@ -554,6 +612,44 @@ describe('an AR Eye page that becomes its room\'s director', () => {
         expect(late.holdsArena()).toBe(false);
     });
 
+    it('ends its hold once the room expired while it asks, since it takes no player\'s answer by that room', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const routes: ArenaRoutes = [[director, peer]];
+        await deliverFor(1_000, routes);
+        expect(director.holdsArena()).toBe(true);
+
+        room.roomState = toExpiredRoomState(room.roomState);
+        await deliverFor(500, routes);
+
+        expect(director.holdsArena()).toBe(false);
+    });
+
+    it('keeps the players of its arena when the room expires after only one of them answered', async () => {
+        const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
+        const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
+        const peer = await startArenaPage(PEER_SESSION_ID, room);
+        const late = await startArenaPage(LATE_SESSION_ID, room);
+        await settleDirectorRecovery(director, [peer, late]);
+        await playReadyVoteOnlyPeerHolds(room, director, peer, late);
+        const readPlayerIds = () => late.arenaSnapshotRef.current?.players.map((player) => player.sessionId);
+        const before = readPlayerIds();
+        expect(before).toHaveLength(2);
+        await director.stop();
+        appointSession(room, LATE_SESSION_ID);
+        const routes: ArenaRoutes = [[late, peer], [peer, late]];
+        await deliverUntil(() => late.holdsArena(), routes);
+        await deliverFor(1_000, routes);
+        expect(late.holdsArena()).toBe(true);
+
+        room.roomState = toExpiredRoomState(room.roomState);
+        await deliverFor(500, routes);
+
+        expect(late.holdsArena()).toBe(false);
+        expect(readPlayerIds()).toEqual(before);
+    });
+
     it('does not take itself to be alone while its page holds no server time, and asks its players once it does', async () => {
         const room = createArenaRoom({ role: 'owner', sessionIds: [DIRECTOR_SESSION_ID, PEER_SESSION_ID, LATE_SESSION_ID] });
         const director = await startArenaPage(DIRECTOR_SESSION_ID, room);
@@ -651,7 +747,7 @@ function createArenaRoom(input: ArenaRoomInput): ArenaRoom {
     };
     return {
         readLatestServerEpochMs: () => Date.now(),
-        roomState: { ...roomState, currentRoom: snapshot },
+        roomState: { ...roomState, currentRoom: snapshot, shownRoom: snapshot },
         snapshots: [snapshot],
         commands: []
     };
@@ -659,7 +755,7 @@ function createArenaRoom(input: ArenaRoomInput): ArenaRoom {
 
 /** The room every page holds after a change the server made. */
 function replaceRoom(room: ArenaRoom, snapshot: GroupSnapshot): void {
-    room.roomState = { ...room.roomState, currentRoom: snapshot };
+    room.roomState = { ...room.roomState, currentRoom: snapshot, shownRoom: snapshot };
     room.snapshots[0] = snapshot;
 }
 
@@ -955,7 +1051,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     );
     vi.doUnmock('@shared-web/browser/rallar.ts');
     const live = createLiveArenaSnapshotFixture(undefined);
-    const arenaMatchRef: { current: ArenaRallarGameMatchHandle | undefined; } = { current: undefined };
+    const arenaMatchRef: { current: ArenaMatchHandle | undefined; } = { current: undefined };
     const roomIdRef = { current: ROOM_REF.groupId as string | undefined };
     const network = new AbortController();
     const directorStatuses: RallarDirectorStatus[] = [];
@@ -1009,6 +1105,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
             acceptDirectorOutput: ignore,
             nowMs: () => Date.now(),
             nowMonotonicMs: () => performance.now(),
+            timers,
             arenaMatchRef,
             ...live,
             offerAnswers,

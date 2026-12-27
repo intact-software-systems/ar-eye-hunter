@@ -32,7 +32,6 @@ browser_log_level: warning         # warning | info | debug
 headless_entry: headless           # operator-spa keeps the rollback route
 browser_engine: chromium           # chromium | firefox | webkit
 install_playwright: true
-npm_ci: false
 wait_for_agents: true
 ready_timeout_seconds: 120
 terminal_timeout_seconds: <blank uses metadata.recommendedTerminalTimeoutSeconds, else 300>
@@ -86,6 +85,7 @@ green order:
 | `apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json`                                              |       15 | Manifest 28's point under the same seeded loss.                                                |
 | `apps/rallar-black-box/manifests/hetzner/32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json`                                                      |       15 | Manifest 26's point while one of three API replicas is stopped for 30 s.                       |
 | `apps/rallar-black-box/manifests/hetzner/33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json`                                     |       15 | Manifest 28's point under the same stop.                                                       |
+| `apps/rallar-black-box/manifests/hetzner/34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json`                                                         |       50 | Manifest 26's point in five rooms of ten agents at once, one publisher in each room.           |
 
 Manifests 26 to 33 are the first rung of the first hosted ALM campaign
 (decision D1144). None has run hosted. They carry no topology key, so they need
@@ -95,7 +95,13 @@ key another run left fails them at the owner's first assert until a rollout
 clears it): each room's owner reads the room's effective topology config and its
 accepted layout, and its run fails unless they are the API's defaults and a
 tree. `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`
-describes the family, and manifest 25 with it.
+describes the family, and manifest 25 with it. Its section
+"Whether two runs agree" gives the command that compares the two runs of a point.
+
+Manifest 34 is the campaign's stretch rung (decision D643): 50 agents as five
+rooms of ten over `rtc`, one publisher in each room, no loss and no fault. It
+has not run hosted. Like the first rung it carries no topology key, and the owner
+of each room checks its own room.
 
 Manifest 23 is the workload of the local ALM growth proof. It streams for 78
 minutes so traffic covers the proof's whole 75-minute window, at 2 Hz because
@@ -210,6 +216,24 @@ unique to the workflow run attempt, so spawned runs never share a room. A
 non-empty `room_id` pins an explicit stable group; `external` and `mixed` runs
 and the `prepare` phase keep the manifest group.
 
+A manifest of several rooms (34 is the only one) gives the ids of the rooms after
+its `group` in `metadata.furtherRooms`. All its rooms share the group's
+application and workspace, and each recipe names exactly one of them. The
+materialized copy names the second room `<group id>-2`, the third
+`<group id>-3` and so on, and writes these ids back into `metadata.furtherRooms`,
+where the verdict reads them. A run that keeps the manifest group keeps the
+authored ids of all rooms. The runner refuses a manifest with a recipe in no
+declared room or in more than one, a declared room without a recipe, a room
+declared twice, or a list that is not an array of one room id or more. A manifest
+of one room has no `metadata.furtherRooms`. Every agent still registers with the
+control server under the manifest's `group`, whatever room its recipe is in.
+
+Give each run of such a manifest a `room_id` that is not another run's with `-2`
+to `-5` after it: `stretch-<date>-a` and `stretch-<date>-b`, not `stretch` and
+`stretch-2`. The second run would otherwise meet the first run's full room and
+fail. The default `room_id` of the GitHub workflow is one fixed room, so two runs
+need their own.
+
 The checked-in Hetzner manifests are generated from shared-test recipe builders
 and shared distributed-run manifest contracts, and write every author setting
 explicitly (a disabled barrier is `{ "enabled": false }`, empty variables and
@@ -302,8 +326,8 @@ fails an `operator-spa` agent at start with the refusal text; the default
 `headless` entry registers at the recipe's first connection, where a refused
 registration still reports the following login's 401.
 
-For faster iteration after a successful deploy of the same ref, skip rollout,
-Playwright install, and `npm ci`:
+For faster iteration after a successful deploy of the same ref, skip the rollout
+and the Playwright install:
 
 ```sh
 scripts/hosted-rallar/dispatch-distributed-recipe.sh \
@@ -321,7 +345,6 @@ scripts/hosted-rallar/dispatch-distributed-recipe.sh \
   --ref main \
   --rollout-before-run false \
   --install-playwright true \
-  --npm-ci false \
   --register-before-login true
 ```
 
@@ -343,7 +366,7 @@ manifest file name plus a UTC timestamp (or `--run-id`), uses the manifest's
 `gh workflow run`. It preflights the required repository or `production`
 environment secrets and refuses diagnostic manifests unless `--allow-diagnostic`
 is supplied. The `--fast` flag maps to `rollout_before_run=false`,
-`install_playwright=false`, `npm_ci=false`, `wait_for_agents=true`,
+`install_playwright=false`, `wait_for_agents=true`,
 and `ready_timeout_seconds=60`; it skips setup, not the run, so the manifest's
 recommended terminal timeout still bounds it, and `terminal_timeout_seconds=180`
 applies only to a manifest that recommends none. The helper also
@@ -419,7 +442,6 @@ gh workflow run hetzner-distributed-recipe.yml \
   -f ref=main \
   -f rollout_before_run=false \
   -f install_playwright=false \
-  -f npm_ci=false \
   -f wait_for_agents=true \
   -f ready_timeout_seconds=60 \
   -f stop_after_run=true
@@ -467,9 +489,22 @@ runs:
 14-run-distributed-recipe.sh   # creates, stages, starts, polls, exports
 ```
 
-`operator_phase=prepare` stops after the rollout and writes the marker
+`operator_phase=prepare` stops after the rollout. It first asks the control server
+to resolve the run's targets (`POST /distributed-runs/resolve-targets`), which
+decodes the manifest as creating the run does and creates nothing. When the control
+server refuses the manifest or does not answer, the phase fails with that answer in
+the log and the stage `manifest-acceptance`, before any agent starts. Agents that are
+not connected yet do not fail it. Then the phase writes the marker
 `/tmp/rallar-distributed-prepare-<distributedRunId>.json`; it runs no recipe and
-uploads no distributed artifacts. `operator_phase=run` skips rollout, checks
+uploads no distributed artifacts. The control server is on a host of its own, which
+this rollout does not touch: when it does not know a property of the manifest, it runs
+an older build than the run and needs its own rollout (role `control`).
+
+The check covers the manifest the `prepare` phase was given. A `full` run has no such
+phase, the supported-manifests workflow prepares once with its first manifest, and a
+run id that is already in use is refused only when the run is created.
+
+`operator_phase=run` skips rollout, checks
 `/var/lib/rallar-black-box-control/deployment-readiness.json` against the ref
 for non-external agents, and checks the prepare marker when the manifest sets
 `metadata.rtcTopologyEnv`. Outside the `run` phase such a manifest requires
@@ -575,18 +610,22 @@ request failure and writes `analysis/analysis.json`, `analysis/summary.md` and
 `analysis/fix-proposal.md` naming the failed request, its status and the error
 body. It writes no `performance.md`, because no run exists to measure.
 
+`Unexpected property` in that error usually means that the control server's build is
+older than the manifest. `build.id` in its `/health` names the build; the workflow
+**Deploy Hetzner Control Server** updates it.
+
 ## Failure Handling
 
 The recipe step is allowed to fail while the workflow continues long enough to
 copy artifacts and run analysis. The final workflow step fails the job if the
 distributed run did not pass.
 
-A manifest of the publication workload family (25 to 33) is judged once more, by the
+A manifest of the publication workload family (25 to 34) is judged once more, by the
 `Judge publication workload run` step. Its recipes pass a subscriber that got 95 % of the
 frames; the step fails the job unless every admitted frame reached every subscriber
 exactly once or is proven overtaken by a newer one, and also when the artifacts are
 missing or cut. The proof needs subscribers that connect with `almDiagnostics` `true` or
-`"admissions"`: manifests 26 to 33 state `"admissions"`; 25 states `false`, so every missing
+`"admissions"`: manifests 26 to 34 state `"admissions"`; 25 states `false`, so every missing
 frame fails it. A run that itself failed is judged failed, with what its logs lack so far
 and who was not compared. A run that has not ended is unusable evidence.
 A run of manifest 32 or 33 also fails if a session the stop dropped is not back in time or the

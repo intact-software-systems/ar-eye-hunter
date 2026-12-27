@@ -165,21 +165,19 @@ The command bundles `browser/rallar.ts`, the narrow browser entry points, and
 sizes. The measurement command is reporting-only; the check command fails when
 an entry exceeds its Brotli budget.
 
-The full facade has a 338 KiB Brotli ceiling. Edge-ordered room sends beside
-the durable receipt record measure 337.133 KiB against the previous 337 KiB
-ceiling, which edge order had set when it measured 336.3 KiB.
+The budgets are in `bundle-budgets.json`; D1323 set the one of the full facade.
 
-Current measured sizes and budgets:
+Sizes measured on 2026-12-25:
 
 | Entry                           |   Minified |      Gzip |    Brotli |      Budget |
 | ------------------------------- | ---------: | --------: | --------: | ----------: |
-| `browser/rallar.ts`             | 1571.0 KiB | 417.7 KiB | 337.1 KiB | < 338.0 KiB |
-| `browser/rallar-core.ts`        |    0.5 KiB |   0.3 KiB |   0.3 KiB | < 100.0 KiB |
-| `browser/rallar-realtime.ts`    |    0.5 KiB |   0.3 KiB |   0.3 KiB | < 100.0 KiB |
-| `browser/rallar-data.ts`        |   30.1 KiB |   7.1 KiB |   6.4 KiB |  < 20.0 KiB |
-| `browser/rallar-crdt.ts`        |   79.1 KiB |  18.3 KiB |  16.4 KiB |  < 30.0 KiB |
+| `browser/rallar.ts`             | 1743.4 KiB | 468.1 KiB | 376.4 KiB | < 390.0 KiB |
+| `browser/rallar-core.ts`        |    6.5 KiB |   2.4 KiB |   2.1 KiB | < 100.0 KiB |
+| `browser/rallar-realtime.ts`    |    7.5 KiB |   2.9 KiB |   2.6 KiB | < 100.0 KiB |
+| `browser/rallar-data.ts`        |   34.7 KiB |   9.1 KiB |   8.2 KiB |  < 20.0 KiB |
+| `browser/rallar-crdt.ts`        |   87.1 KiB |  20.9 KiB |  18.8 KiB |  < 30.0 KiB |
 | `browser/rallar-media-calls.ts` |    0.0 KiB |   0.0 KiB |   0.0 KiB |  < 10.0 KiB |
-| `shared-web/mod.ts`             |  831.7 KiB | 210.0 KiB | 172.5 KiB |           - |
+| `shared-web/mod.ts`             | 1813.0 KiB | 485.2 KiB | 390.0 KiB |           - |
 
 ## Dependency Boundaries
 
@@ -192,3 +190,6 @@ Current measured sizes and budgets:
   queue/runtime modules consumed by the full facade still import Temporal
   directly. Moving that dependency behind app-level dependency policy is a
   separate shared queuebox/resilience refactor.
+- A page build takes `page-bundle/native-big-int-jsbi.ts` in place of `jsbi`, the big-integer package of
+  `@js-temporal/polyfill` (D1364). `page-bundle/page-bundle-alias.ts` is the one list of such replacements; every
+  build that puts Rallar in a page takes it as its aliases. Servers keep `jsbi`.

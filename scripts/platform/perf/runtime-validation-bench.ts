@@ -830,19 +830,8 @@ async function benchSerialization(results: BenchResult[]): Promise<void> {
         for (const payloadBytes of payloadSizes) {
             const connectionIds = Array.from({ length: recipients }, (_, index) => `conn-${index}`);
             const server = makeWsServer(connectionIds);
-            const payload = { type: 'payload', body: 'x'.repeat(payloadBytes) };
+            const message = { route: { topicId: 'benchmark.payload' }, body: 'x'.repeat(payloadBytes) };
             for (let run = 1; run <= RUNS; run++) {
-                results.push(
-                    await measure({
-                        name: 'ws.broadcast-encode-once',
-                        sizeLabel: `${recipients} recipients/${payloadBytes} bytes`,
-                        run: run,
-                        details: { recipients, payloadBytes },
-                        action: () => {
-                            server.broadcast(payload);
-                        }
-                    })
-                );
                 results.push(
                     await measure({
                         name: 'ws.direct-send-stringify-per-recipient',
@@ -855,7 +844,7 @@ async function benchSerialization(results: BenchResult[]): Promise<void> {
                                 if (!ctx) {
                                     throw new Error('missing ctx');
                                 }
-                                ctx.socket.send(JSON.stringify(payload));
+                                ctx.socket.send(JSON.stringify(message));
                             }
                         }
                     })
@@ -867,7 +856,7 @@ async function benchSerialization(results: BenchResult[]): Promise<void> {
                         run: run,
                         details: { recipients, payloadBytes },
                         action: () => {
-                            const encoded = server.encode(payload);
+                            const encoded = server.encode(message);
                             for (const id of connectionIds) {
                                 server.sendEncoded(id, encoded);
                             }

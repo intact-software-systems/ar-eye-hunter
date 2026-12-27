@@ -6,11 +6,11 @@ import {
     type EdgeTrialCacheCounts,
     type EdgeTrialWebSocketDirection
 } from '../edge-trial-contract.ts';
-import type { EdgeTrialParticipant } from './run-edge-trial.ts';
+import type { EdgeTrialParticipant, EdgeTrialRun } from './run-edge-trial.ts';
 
 /** A page measured for less than this says little about a rate. */
 const LEAST_MEASURED_MS = 10_000;
-const CONTROL_ACK_TYPE = /^al\.control\.ack\./;
+export const CONTROL_ACK_TYPE = /^al\.control\.ack\./;
 
 /** One direction of the WebSockets of all pages together, joining the room included. */
 export interface EdgeTrialWebSocketFigures {
@@ -28,6 +28,7 @@ export interface EdgeTrialLoadFigures {
     readonly ackFramesPerMessage: number;
     readonly bytesPerMessage: number;
     /** What the busiest page put on its data channels. */
+    readonly busiestPageFramesPerSecond: number;
     readonly busiestPageBytesPerSecond: number;
     /** Undefined for a run recorded before the trial counted it. */
     readonly webSocket: Readonly<Record<'sent' | 'received', EdgeTrialWebSocketFigures>> | undefined;
@@ -45,14 +46,17 @@ export interface EdgeTrialLoadFigures {
 }
 
 export function computeEdgeTrialLoadFigures(
-    participants: readonly EdgeTrialParticipant[],
+    { participants, input: { drainMs } }: EdgeTrialRun,
     messages: number
 ): EdgeTrialLoadFigures {
     const measured = participants.filter(({ measuredMs }) => measuredMs > LEAST_MEASURED_MS);
     const cpuShares = measured.map(({ taskMs, measuredMs }) => taskMs / measuredMs);
-    const bytesPerSecond = measured.map((participant) =>
-        sumFrames([participant], () => true, 'bytes') / participant.measuredMs * 1_000
-    );
+    // A page that stayed was read after the drain, and its frames were counted until then.
+    const toBusiestRate = (unit: 'frames' | 'bytes') =>
+        Math.max(...measured.map((participant) => {
+            const countedMs = participant.measuredMs + (participant.leftAtMs === undefined ? drainMs : 0);
+            return sumFrames([participant], () => true, unit) / countedMs * 1_000;
+        }));
     const sum = (field: 'signatures' | 'verifications' | 'lostFrames') =>
         participants.reduce((total, participant) => total + participant[field], 0);
     return {
@@ -61,7 +65,8 @@ export function computeEdgeTrialLoadFigures(
         bytesPerMessage: Math.round(
             sumFrames(participants, (typeId) => isDataType(typeId) || isAckType(typeId), 'bytes') / messages
         ),
-        busiestPageBytesPerSecond: Math.round(Math.max(...bytesPerSecond)),
+        busiestPageFramesPerSecond: toHundredths(toBusiestRate('frames')),
+        busiestPageBytesPerSecond: Math.round(toBusiestRate('bytes')),
         webSocket: computeWebSocketFigures(participants, messages),
         cpuShareMean: toHundredths(cpuShares.reduce((total, share) => total + share, 0) / cpuShares.length),
         cpuShareMax: toHundredths(Math.max(...cpuShares)),

@@ -7,16 +7,19 @@ import type { EdgeCacheMissReason } from './ledger/edge-relay-cache.ts';
  * `today-missing-everywhere` is `today-missing` on topics the server stores as well.
  * `today-missing` and `early-missing` are the first two with a copy for the unconfirmed recipients alone.
  */
-export type EdgeTrialArm =
-    | 'today'
-    | 'today-fallback'
-    | 'early-fallback'
-    | 'deadline-fallback'
-    | 'today-missing'
-    | 'today-missing-everywhere'
-    | 'early-missing'
-    | 'ends-only'
-    | 'ends-and-cache';
+export const EDGE_TRIAL_ARMS = [
+    'today',
+    'today-fallback',
+    'early-fallback',
+    'deadline-fallback',
+    'today-missing',
+    'today-missing-everywhere',
+    'early-missing',
+    'ends-only',
+    'ends-and-cache'
+] as const;
+
+export type EdgeTrialArm = typeof EDGE_TRIAL_ARMS[number];
 
 /** The topic of today's arms. */
 export const EDGE_TRIAL_DATA_TOPIC_ID = 'room.edge.data';
@@ -24,7 +27,11 @@ export const EDGE_TRIAL_DATA_TYPE_ID = 'edge.trial.data.v1';
 export const EDGE_TRIAL_CONFIRMATION_TYPE_ID = 'edge.trial.confirmation.v1';
 export const EDGE_TRIAL_CACHE_REQUEST_TYPE_ID = 'edge.trial.cache-request.v1';
 export const EDGE_TRIAL_CACHED_TYPE_ID = 'edge.trial.cached.v1';
+/** One page's position to one other, as AR Eye Hunter relays it to its director; no arm of the trial carries it. */
+export const EDGE_TRIAL_PROBE_TYPE_ID = 'edge.trial.probe.v1';
 export const EDGE_TRIAL_GLOBAL = 'edgeTrialPage';
+/** Where the trial's own server serves the page. */
+export const EDGE_TRIAL_PAGE_PORT = 5_199;
 export const EDGE_TRIAL_TTL_MS = 30_000;
 
 export interface EdgeTrialPageInput {
@@ -44,6 +51,10 @@ export interface EdgeTrialPageInput {
     /** The share of data and confirmation frames each hop loses on purpose; 0 in every measured run. */
     readonly lossShare: number;
     readonly cacheForgetShare: number;
+    /** Notes each layout and link of the page, and each trial frame on its data channels. */
+    readonly observesLinks: boolean;
+    /** Lets the run hold and close links of the page, and send probes over them. */
+    readonly closesLinks: boolean;
 }
 
 export interface EdgeTrialPayload {
@@ -162,7 +173,7 @@ export interface EdgeTrialCacheCounts {
 }
 
 /** How one page saw the room from `atMs` on: whom it lists, whom it has a link to, and the layout it holds. */
-export interface EdgeTrialRoomView {
+export interface EdgeTrialConnectionView {
     readonly atMs: number;
     readonly openSockets: number;
     readonly listedSessionIds: readonly string[];
@@ -171,9 +182,61 @@ export interface EdgeTrialRoomView {
     readonly nextHopIds: readonly string[];
 }
 
+/** What a page held of the room at one time, noted when it changes. */
+export interface EdgeTrialRoomView {
+    readonly atMs: number;
+    /** Undefined while the page holds no accepted layout. */
+    readonly layoutVersion: number | undefined;
+    /** Each session's neighbours in that layout. */
+    readonly nextHopsBySessionId: Readonly<Record<string, readonly string[]>>;
+    /** The peers the platform would send to now. */
+    readonly readyPeerIds: readonly string[];
+}
+
+/** One trial frame on one data channel of the page. */
+export interface EdgeTrialHop {
+    readonly atMs: number;
+    readonly direction: 'sent' | 'received';
+    readonly typeId: string;
+    /** The same on every link that the message crosses. */
+    readonly messageId: string;
+    readonly originSessionId: string;
+    readonly fromSessionId: string;
+    readonly toSessionId: string;
+    /** Undefined for a message to several. */
+    readonly onlyRecipient: string | undefined;
+    /** The trial message that a data frame carries; undefined for any other frame. */
+    readonly key: string | undefined;
+}
+
+export interface EdgeTrialProbeRecord {
+    readonly number: number;
+    readonly atMs: number;
+}
+
+export interface EdgeTrialProbeSend extends EdgeTrialProbeRecord {
+    readonly toSessionId: string;
+}
+
+/** The probe's two records are empty in a run that closes no link. */
+export interface EdgeTrialLinkObservation {
+    readonly roomViews: readonly EdgeTrialRoomView[];
+    readonly hops: readonly EdgeTrialHop[];
+    readonly deadLinkReportsAtMs: readonly number[];
+    readonly probeSends: readonly EdgeTrialProbeSend[];
+    readonly probeReceipts: readonly EdgeTrialProbeRecord[];
+}
+
+export interface EdgeTrialLinkPorts {
+    readonly localPort: number;
+    readonly remotePort: number;
+}
+
 export interface EdgeTrialPageRecord {
+    /** Undefined in a run that did not ask for it; one that closes a link always does. */
+    readonly linkObservation: EdgeTrialLinkObservation | undefined;
     /** Undefined in a run recorded before the trial kept them. */
-    readonly roomViews: readonly EdgeTrialRoomView[] | undefined;
+    readonly connectionViews: readonly EdgeTrialConnectionView[] | undefined;
     readonly cache: EdgeTrialCacheCounts;
     readonly sessionId: string;
     readonly sends: readonly EdgeTrialSendRecord[];
@@ -212,5 +275,14 @@ export interface EdgeTrialPage {
         input: { readonly delayMs: number; readonly intervalMs: number; readonly payloadBytes: number; }
     ): void;
     stopSending(): void;
+    readLayout(): Readonly<Record<string, readonly string[]>>;
+    readLinkPorts(peerId: string): Promise<EdgeTrialLinkPorts>;
+    /** From now on no connection to the peer can come up, however often the platform dials, until `releaseLink`. */
+    holdLink(peerId: string): void;
+    /** Ends the page's connection to the peer as the platform itself does, and the peer hears of it. */
+    disconnectLink(peerId: string): void;
+    releaseLink(peerId: string): Promise<void>;
+    startProbe(input: { readonly toSessionId: string; readonly intervalMs: number; }): void;
+    stopProbe(): void;
     readRecord(): EdgeTrialPageRecord;
 }

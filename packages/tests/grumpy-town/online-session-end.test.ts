@@ -133,7 +133,7 @@ describe('a server that no longer accepts the session of an online page', () => 
         await online.start();
         vi.spyOn(rallar.rooms, 'selected').mockReturnValue({ ...GRUMPY_TOWN_SCOPE, groupId: 'market' });
         for (const [listener] of rooms.mock.calls) {
-            listener({ rooms: [], members: [] });
+            listener({ rooms: [], shownRoom: undefined, members: [] });
         }
         vi.stubGlobal('fetch', async () => Response.json({ error: 'Unauthorized' }, { status: 401 }));
 

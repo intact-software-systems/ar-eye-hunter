@@ -1,3 +1,5 @@
+import { fnv1a32 } from '../encoding/fnv1a32.ts';
+import { toMixedBits } from '../encoding/to-mixed-bits.ts';
 import type { ALMessage, ALTargets } from './al-contract.ts';
 import { isALFrozenMulticastRecipient } from './al-frozen-multicast-audience.ts';
 
@@ -8,7 +10,7 @@ import { resolveALMessageExpireAtMs } from './expiry/resolve-al-message-expire-a
 import {
     normalizeALQosPolicy,
     toALDedupKey,
-    toDefaultALSemanticKey
+    toDefaultALSupersedenceKey
 } from './normalize-al-qos-policy.ts';
 import { resolveALOwnedChildPeerIds, type ALOverlayLayout } from './owned-children/resolve-al-owned-child-peer-ids.ts';
 
@@ -46,7 +48,7 @@ export type ALExpiryAlgo = 'ttl-only' | 'expires-at' | 'fresh-until';
 
 export type ALRetryAlgo = 'none' | 'exp-backoff';
 
-export type ALDedupAlgo = 'msg-id' | 'msg-id+sender' | 'semantic-key';
+export type ALDedupAlgo = 'msg-id' | 'msg-id+sender';
 
 export type ALSupersedenceAlgo = 'none' | 'latest-wins';
 
@@ -82,7 +84,6 @@ export interface ALRetryOptions {
 
 export interface ALDedupOptions {
     readonly windowMs: number;
-    readonly semanticKey?: string;
 }
 
 export interface ALSupersedenceOptions {
@@ -238,7 +239,7 @@ export interface ALMessagePlanningContext extends ALMessagePlanningObservations 
     readonly fromPeerId?: string;
     readonly connectedPeerIds?: readonly string[];
     /**
-     * The accepted layout's children a relayed RTC copy is planned to while their channel is still closed; the relay
+     * The layout's children an RTC copy, relayed or own, is planned to while their channel is still closed; the session
      * sends it once the channel opens. Absent for every other plan, and always on the WS carrier.
      */
     readonly awaitedChildPeerIds?: readonly string[];
@@ -493,7 +494,7 @@ export function resolveSupersedenceKey(
         return undefined;
     }
 
-    return effective.supersedence.opts.supersedenceKey ?? toDefaultALSemanticKey(msg);
+    return effective.supersedence.opts.supersedenceKey ?? toDefaultALSupersedenceKey(msg);
 }
 
 function computeMessageHandlingDecision(
@@ -743,9 +744,10 @@ function resolveNextHopPeerIds(
     context: ALMessagePlanningContext
 ): readonly string[] {
     const connectedPeerIds = new Set(context.connectedPeerIds ?? []);
+    const awaitedPeerIds = context.awaitedChildPeerIds ?? [];
     const reachablePeerIds = resolveALOwnedChildPeerIds(msg, context).filter((peerId) =>
-        connectedPeerIds.size === 0 || connectedPeerIds.has(peerId) ||
-        context.awaitedChildPeerIds?.includes(peerId) === true
+        connectedPeerIds.has(peerId) || awaitedPeerIds.includes(peerId) ||
+        connectedPeerIds.size === 0 && awaitedPeerIds.length === 0
     );
     return msg.targets?.mode === 'unicast'
         ? reachablePeerIds
@@ -816,12 +818,7 @@ function isExpired(
     return expiresAtMs !== undefined && nowMs >= expiresAtMs;
 }
 
+/** The same rank for one message and peer on every plan, and no lasting preference among a message's peers. */
 function stableRank(input: string): number {
-    let value = 0;
-
-    for (let i = 0; i < input.length; i += 1) {
-        value = (value * 31 + input.charCodeAt(i)) >>> 0;
-    }
-
-    return value;
+    return toMixedBits(fnv1a32(input));
 }

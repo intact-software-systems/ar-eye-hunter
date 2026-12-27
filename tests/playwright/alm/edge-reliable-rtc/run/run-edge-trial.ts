@@ -1,30 +1,35 @@
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from '@playwright/test';
-import { build } from 'esbuild';
 import { once } from 'node:events';
 import { writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { cpus } from 'node:os';
-import { join, resolve } from 'node:path';
 
 import type { AlmSevereConditionName } from '@shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import {
+    runClosedLink,
+    type ClosedLinkPage,
+    type ClosedLinkPlan,
+    type ClosedLinkRecord
+} from '../closed-link/run-closed-link.ts';
+import { UdpLinkCut } from '../closed-link/udp-link-cut.ts';
+import {
     EDGE_TRIAL_GLOBAL,
+    EDGE_TRIAL_PAGE_PORT,
     type EdgeTrialArm,
-    type EdgeTrialPage,
     type EdgeTrialPageRecord
 } from '../edge-trial-contract.ts';
 import { startEdgeTrialApiServer, type EdgeTrialApiServer } from './edge-trial-api-server.ts';
-import { EdgeTrialNetwork, type EdgeTrialNetworkEvidence } from './edge-trial-network.ts';
-import { createFallbackArmPlugin, resolveFallbackArm } from './fallback-arm-plugin.ts';
+import { EdgeTrialNetwork } from './edge-trial-network.ts';
+import { evaluateTrialPage } from './evaluate-trial-page.ts';
 import { resolveMostReliedPage, type EdgeTrialLinks, type EdgeTrialReliedPage } from './resolve-most-relied-page.ts';
+import { runEdgeTrialChurn } from './run-edge-trial-churn.ts';
+import type { EdgeTrialNetworkEvidence } from './to-edge-trial-network-evidence.ts';
 import { UdpPortBlock } from './udp-port-block.ts';
 
-const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
-const PAGE_PORT = 5_199;
-const PAGE_ORIGIN = `http://localhost:${PAGE_PORT}`;
+const PAGE_ORIGIN = `http://localhost:${EDGE_TRIAL_PAGE_PORT}`;
 const ROOM_READY_TIMEOUT_MS = 60_000;
 const DROP_ORDER: readonly EdgeTrialDropKind[] = ['fading', 'short', 'fading', 'long', 'fading'];
 const DROP_MS: Readonly<Record<EdgeTrialDropKind, { readonly beforeSocket: number; readonly socket: number; }>> = {
@@ -65,6 +70,10 @@ export interface EdgeTrialRunInput {
     /** The pages reach the API here, through a relay; the API itself listens on the port after it. */
     readonly port: number;
     readonly meshMinSize: number;
+    /** Undefined for a run that closes no link. */
+    readonly closedLink: ClosedLinkPlan | undefined;
+    /** Whether each page notes its layouts, links and frames; a run that closes a link does so anyway. */
+    readonly observesLinks: boolean;
     /** The most links the server gives one page; fewer make a deeper tree. Its own default is 5. */
     readonly degreeLimit: number;
     readonly apiLogPath: string;
@@ -151,10 +160,13 @@ export interface EdgeTrialRun {
     /** Undefined when no page was slowed. */
     readonly slowPage: EdgeTrialSlowPage | undefined;
     readonly drops: readonly EdgeTrialDrop[];
+    /** Undefined in a run that closed no link. */
+    readonly closedLink: ClosedLinkRecord | undefined;
 }
 
 interface OpenParticipant {
     readonly name: string;
+    readonly sessionId: string;
     readonly page: Page;
     readonly cdp: CDPSession;
     readonly joinedAtMs: number;
@@ -162,23 +174,6 @@ interface OpenParticipant {
     readonly taskMsAtStart: number;
     readonly consoleErrors: readonly string[];
     readonly contactedHosts: ReadonlySet<string>;
-}
-
-export async function bundleEdgeTrialPage(arm: EdgeTrialArm): Promise<string> {
-    const fallbackArm = resolveFallbackArm(arm);
-    const result = await build({
-        absWorkingDir: REPOSITORY_ROOT,
-        entryPoints: ['tests/playwright/alm/edge-reliable-rtc/page/edge-trial-page.ts'],
-        tsconfig: join(REPOSITORY_ROOT, 'tsconfig.json'),
-        bundle: true,
-        format: 'esm',
-        platform: 'browser',
-        target: 'es2022',
-        write: false,
-        plugins: fallbackArm === undefined ? [] : [createFallbackArmPlugin(fallbackArm)],
-        logLevel: 'error'
-    });
-    return result.outputFiles[0]!.text;
 }
 
 export async function runEdgeTrial(input: EdgeTrialRunInput, script: string): Promise<EdgeTrialRun> {
@@ -240,7 +235,7 @@ async function startPageServer(script: string): Promise<Server> {
         response.setHeader('content-type', isScript ? 'text/javascript' : 'text/html');
         response.end(isScript ? script : '<!doctype html><script type="module" src="/page.js"></script>');
     });
-    server.listen(PAGE_PORT, 'localhost');
+    server.listen(EDGE_TRIAL_PAGE_PORT, 'localhost');
     await once(server, 'listening');
     return server;
 }
@@ -264,6 +259,8 @@ class EdgeTrialRoom {
     private present: OpenParticipant[] = [];
     private opened = 0;
     private slowPage: EdgeTrialSlowPage | undefined;
+    /** Sessions that no churn closes. */
+    private keptSessionIds: readonly string[] = [];
 
     constructor({ input, network, browser, api }: EdgeTrialRoomInput) {
         this.input = input;
@@ -298,11 +295,16 @@ class EdgeTrialRoom {
             await Promise.all(this.present.map(({ cdp }) => startProfile(cdp)));
         }
         await Promise.all(this.present.map((participant) => this.startSending(participant)));
-        const slowed = this.slowDown(startedAtMs);
-        const dropped = this.dropUntil(startedAtMs + durationMs);
-        await this.churnUntil(startedAtMs + durationMs);
-        await Promise.all([slowed, dropped]);
+        const [closedLink] = await Promise.all([
+            this.closeLink(startedAtMs),
+            this.churnUntil(startedAtMs + durationMs),
+            this.slowDown(startedAtMs),
+            this.dropUntil(startedAtMs + durationMs)
+        ]);
         await Promise.all(this.present.map(({ page }) => evaluateTrialPage(page, 'stopSending')));
+        if (closedLink !== undefined) {
+            await evaluateTrialPage(this.readPage(closedLink.probePair.from), 'stopProbe');
+        }
         const stoppedAtMs = Date.now();
         const hostAtStop = readHostCpuTimes();
         const serverCpuMs = await this.api.readCpuMs() - serverAtStartMs;
@@ -326,7 +328,8 @@ class EdgeTrialRoom {
             hostBusyShare: (hostAtStop.busy - hostAtStart.busy) / (hostAtStop.total - hostAtStart.total),
             server: { cpuMs: serverCpuMs, measuredMs: stoppedAtMs - startedAtMs, samples: serverSamples },
             slowPage: this.slowPage,
-            drops: this.drops
+            drops: this.drops,
+            closedLink
         };
     }
 
@@ -362,6 +365,25 @@ class EdgeTrialRoom {
         this.slowPage = { ...relied, linksBefore, linksAfter: await this.readLinks(), slowedAtMs, freedAtMs };
     }
 
+    private async closeLink(startedAtMs: number): Promise<ClosedLinkRecord | undefined> {
+        const plan = this.input.closedLink;
+        return plan && await runClosedLink({
+            plan,
+            startedAtMs,
+            nowMs: () => Date.now(),
+            waitUntil: async (atMs) => await delay(atMs - Date.now()),
+            getPage: (sessionId) => toClosedLinkPage(this.readPage(sessionId)),
+            readLayout: async () => await evaluateTrialPage(this.present[0]!.page, 'readLayout'),
+            prepareCut: async ({ from, to }) =>
+                new UdpLinkCut(await evaluateTrialPage(this.readPage(from), 'readLinkPorts', to)),
+            keepPresent: (sessionIds) => this.keptSessionIds = sessionIds
+        });
+    }
+
+    private readPage(sessionId: string): Page {
+        return this.present.find((participant) => participant.sessionId === sessionId)!.page;
+    }
+
     private async writeProfiles(): Promise<void> {
         const prefix = this.input.profilePathPrefix;
         if (prefix === undefined) {
@@ -374,14 +396,17 @@ class EdgeTrialRoom {
     }
 
     private async churnUntil(endAtMs: number): Promise<void> {
-        let leaves = true;
-        while (this.input.churnEveryMs > 0 && Date.now() + this.input.churnEveryMs < endAtMs) {
-            const nextAtMs = Date.now() + this.input.churnEveryMs;
-            await (leaves ? this.leave() : this.joinRunningRoom());
-            leaves = !leaves;
-            await delay(nextAtMs - Date.now());
-        }
-        await delay(endAtMs - Date.now());
+        await runEdgeTrialChurn({
+            churnEveryMs: this.input.churnEveryMs,
+            endAtMs,
+            random: this.random,
+            nowMs: Date.now,
+            waitUntil: async (atMs) => await delay(atMs - Date.now()),
+            // Any but the first, whose player owns the room.
+            getLeavers: () => this.present.slice(1).filter(({ sessionId }) => !this.keptSessionIds.includes(sessionId)),
+            leave: async (participant) => await this.leave(participant),
+            join: async () => await this.joinRunningRoom()
+        });
     }
 
     /** One page at a time, any but the first; the last comes back in time for its messages to end. */
@@ -395,14 +420,13 @@ class EdgeTrialRoom {
         }
     }
 
-    /** Closes a random tab but the first, whose player owns the room. */
-    private async leave(): Promise<void> {
-        const [participant] = this.present.splice(1 + Math.floor(this.random() * (this.present.length - 1)), 1);
+    private async leave(participant: OpenParticipant): Promise<void> {
+        this.present = this.present.filter((stayer) => stayer !== participant);
         const leftAtMs = Date.now();
         this.ended.push(
-            await toEnded(participant!, { leftAtMs, endedAtMs: leftAtMs, taskMs: await readTaskMs(participant!.cdp) })
+            await toEnded(participant, { leftAtMs, endedAtMs: leftAtMs, taskMs: await readTaskMs(participant.cdp) })
         );
-        await participant!.page.context().close();
+        await participant.page.context().close();
     }
 
     /** On a bad network a page may fail to connect; the room then goes on without it. */
@@ -450,7 +474,7 @@ class EdgeTrialRoom {
             lossShare,
             cacheForgetShare
         } = this.input;
-        await evaluateTrialPage(page, 'enter', {
+        const sessionId = await evaluateTrialPage(page, 'enter', {
             arm,
             ackDelayMs,
             confirmationTtlMs,
@@ -459,6 +483,8 @@ class EdgeTrialRoom {
             gapWaitMs,
             lossShare,
             cacheForgetShare,
+            observesLinks: this.input.observesLinks || this.input.closedLink !== undefined,
+            closesLinks: this.input.closedLink !== undefined,
             apiBaseUrl: toAdvertisedBaseUrl(this.input),
             pageName: name,
             roomId: 'trial',
@@ -468,6 +494,7 @@ class EdgeTrialRoom {
         await cdp.send('Performance.enable');
         return {
             name,
+            sessionId,
             page,
             cdp,
             joinedAtMs: Date.now(),
@@ -520,6 +547,16 @@ async function dropConnections({ name, page }: OpenParticipant, kind: EdgeTrialD
     }
 }
 
+function toClosedLinkPage(page: Page): ClosedLinkPage {
+    return {
+        holdLink: async (peerId) => await evaluateTrialPage(page, 'holdLink', peerId),
+        disconnectLink: async (peerId) => await evaluateTrialPage(page, 'disconnectLink', peerId),
+        releaseLink: async (peerId) => await evaluateTrialPage(page, 'releaseLink', peerId),
+        startProbe: async (input) => await evaluateTrialPage(page, 'startProbe', input),
+        stopProbe: async () => await evaluateTrialPage(page, 'stopProbe')
+    };
+}
+
 function readHostCpuTimes(): { readonly busy: number; readonly total: number; } {
     const times = cpus().map((cpu) => cpu.times);
     const idle = times.reduce((sum, time) => sum + time.idle, 0);
@@ -543,17 +580,6 @@ async function toEnded(
         consoleErrors,
         contactedHosts: [...contactedHosts]
     };
-}
-
-async function evaluateTrialPage<TKey extends keyof EdgeTrialPage>(
-    page: Page,
-    operation: TKey,
-    ...input: Parameters<EdgeTrialPage[TKey]>
-): Promise<Awaited<ReturnType<EdgeTrialPage[TKey]>>> {
-    return await page.evaluate(async ({ key, name, args }) => {
-        const trialPage = Reflect.get(globalThis, key);
-        return await trialPage[name](...args);
-    }, { key: EDGE_TRIAL_GLOBAL, name: operation as string, args: [...input] });
 }
 
 async function startProfile(cdp: CDPSession): Promise<void> {

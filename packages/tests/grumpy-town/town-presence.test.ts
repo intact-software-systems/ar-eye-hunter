@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
 
+import type { RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { canIssueGroupPresenceLease } from '@shared-web/browser/session/group-presence-policy.ts';
 import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -17,6 +18,7 @@ import { townHostPolicy } from '../../../apps/grumpy-town/src/match/town-host-po
 import { TownMatchRoom } from '../../../apps/grumpy-town/src/match/town-match-room.ts';
 import { townGroupPresence } from '../../../apps/grumpy-town/src/online/town-server.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
+import { toExpiredRoomState } from '../shared-web/rooms/to-expired-room-state.ts';
 
 function decideTownHost(
     room: GroupSnapshot,
@@ -48,7 +50,7 @@ function rejectUnexpectedCall(): never {
     throw new Error('Reading the wait text uses no room command.');
 }
 
-function readHostWaitReason(room: GroupSnapshot, seat: RoomDirectorSuccessionSeat): string | undefined {
+function readTownRoomView(room: GroupSnapshot, seat: RoomDirectorSuccessionSeat, rooms: RallarRoomState): TownMatchRoom.View {
     const status = () => ({
         role: 'none',
         state: 'none',
@@ -70,8 +72,8 @@ function readHostWaitReason(room: GroupSnapshot, seat: RoomDirectorSuccessionSea
             expiresAtEpochMs: 60_000
         }),
         rooms: {
-            current: () => room,
-            state: () => ({ rooms: [], members: [] }),
+            current: () => rooms.currentRoom,
+            state: () => rooms,
             changeDirector: rejectUnexpectedCall,
             session: rejectUnexpectedCall
         },
@@ -89,7 +91,15 @@ function readHostWaitReason(room: GroupSnapshot, seat: RoomDirectorSuccessionSea
         },
         rtc: { disconnectPeer: rejectUnexpectedCall }
     };
-    return new TownMatchRoom({ browser, timers: createDefaultTimers() }, room.group).getView().appointmentEligibility.reason;
+    return new TownMatchRoom({ browser, timers: createDefaultTimers() }, room.group).getView();
+}
+
+function toEnteredTown(currentRoom: GroupSnapshot): RallarRoomState {
+    return { rooms: [], currentRoom, shownRoom: currentRoom, members: [] };
+}
+
+function readHostWaitReason(room: GroupSnapshot, seat: RoomDirectorSuccessionSeat): string | undefined {
+    return readTownRoomView(room, seat, toEnteredTown(room)).appointmentEligibility.reason;
 }
 
 it('can complete a renewal spanning three WAN operations before its whole-attempt deadline', () => {
@@ -122,6 +132,17 @@ it('lets a survivor claim a silent host inside the 30-second recovery budget, wi
     expect(readHostWaitReason(hosted, { ...friend, sessionId: 'unconfirmed' })).toBe('Waiting for the host or the next eligible player.');
     const claimed = acceptTownHost(hosted, friend, 11_500);
     expect(readRallarGroupDirectorAppointment(claimed.group.metadata)).toMatchObject({ principalId: 'friend', epoch: 2 });
+});
+
+it('finds nobody in an expired town, and no host for it', () => {
+    const town = createGroupSnapshotFixture({ applicationId: 'grumpy-town', workspaceId: 'test', groupId: 'market', sessionIds: ['owner', 'friend'] });
+    const owner = { principalId: 'owner', sessionId: 'owner', role: 'owner' as const };
+    expect(readTownRoomView(town, owner, toEnteredTown(town))).toMatchObject({
+        members: [{ id: 'friend' }, { id: 'owner' }],
+        appointmentEligibility: { allowed: true }
+    });
+
+    expect(readTownRoomView(town, owner, toExpiredRoomState(toEnteredTown(town)))).toMatchObject({ members: [], appointmentEligibility: { allowed: false } });
 });
 
 it('tells a member of a town that never had a host that an organizer must start the first match', () => {

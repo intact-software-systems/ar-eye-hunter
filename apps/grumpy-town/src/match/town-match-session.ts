@@ -57,6 +57,8 @@ export namespace TownMatchSession {
         readonly error: string;
         readonly appointmentEligibility: RallarGroupDirectorAppointmentEligibility;
         readonly appointing: boolean;
+        /** This host does not confirm its new lobby yet, because the others may still bring a match. */
+        readonly holdsLobby: boolean;
         readonly livePoses: TownMatchLivePoses.Sample | undefined;
         readonly liveSend: TownMatchTransport.LiveSend;
         /** Carrier of the last authenticated control frame received by this host, not an acknowledgement. */
@@ -258,6 +260,7 @@ export class TownMatchSession {
             }
             const checkpoints = this.round.checkpoints;
             if (!this.connection.getView().available || !checkpoints) {
+                checkpoints?.interruptWait();
                 this.pauseRound(this.dependencies.timers.nowMs());
                 this.changes.publishLatest(undefined);
                 return;

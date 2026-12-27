@@ -1,4 +1,4 @@
-import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { test } from 'bun:test';
@@ -64,14 +64,14 @@ test('movement bursts use the live room authorization and refresh once it ages o
         now: () => now,
         serverPeerId: 'server'
     });
-    const frame = JSON.stringify(newALMulticastMessage({
+    const frame = newALMulticastMessage({
         createdAtEpochMs: 100,
         senderId: guest.sessionId,
         groupRef: guest.roomRef,
         route: { topicId: 'events', resourceId: 'input', contextId: 'market' },
         typeId: 'input',
         resource: {}
-    }));
+    });
     assert.equal(await socket.authorizeUpgrade(), true);
     for (let i = 0; i < 60; i++) {
         now += 16;
@@ -100,7 +100,7 @@ test('guest reliability controls can acknowledge only messages delivered on this
         options: { reliability: 'at-least-once', ack: 'receiver' }
     });
     const ack = (subject: string, target: string) =>
-        JSON.stringify(newALAckControlMessage(
+        newALAckControlMessage(
             { ...source.id, senderId: guest.sessionId, msgId: 'ack' },
             {
                 ackedMsgId: subject,
@@ -113,7 +113,7 @@ test('guest reliability controls can acknowledge only messages delivered on this
                 observedAtEpochMs: 100,
                 proof: null
             }
-        ));
+        );
     assert.equal(await socket.authorizeUpgrade(), true);
     const { configureGroupStateSnapshotRepository } = await import('@shared/repository/group-state-snapshots-repository.ts');
     configureGroupStateSnapshotRepository({ ttlMs: 10000 });
@@ -166,7 +166,7 @@ test('a guest reads its own admitted', async () => {
     configureGroupStateSnapshotRepository({ ttlMs: 10000 });
     const transport = socket.wrap({ readyState: 1, send: () => 1, close: () => {} });
     try {
-        assert.equal(await socket.allowsInbound(JSON.stringify(submission)), true);
+        assert.equal(await socket.allowsInbound(submission), true);
         assert.equal(transport.acceptsOutbound?.(admitted(submission.id.msgId)), true);
         assert.equal(transport.acceptsOutbound?.(admitted('never-submitted')), false);
     }
@@ -209,15 +209,15 @@ async function writeGuestRoomChange(snapshot: GroupSnapshot): Promise<void> {
 
 const MARKET_GUEST = { roomRef: { ...TEST_GROUP_SCOPE, groupId: 'market' }, clientId: 'guest', sessionId: 'guest-session' };
 
-function createGuestInputFrame(): string {
-    return JSON.stringify(newALMulticastMessage({
+function createGuestInput(): ALMessage {
+    return newALMulticastMessage({
         createdAtEpochMs: 100,
         senderId: MARKET_GUEST.sessionId,
         groupRef: MARKET_GUEST.roomRef,
         route: { topicId: 'events', resourceId: 'input', contextId: 'market' },
         typeId: 'input',
         resource: {}
-    }));
+    });
 }
 
 function createRoomEventFrame(): string {
@@ -249,7 +249,7 @@ test('room changes during a read run one follow-up read after it, and a waiting 
     const transport = socket.wrap({ readyState: 1, send: () => 1, close: (code) => void closes.push(code) });
     try {
         now = 2_200;
-        const inbound = socket.allowsInbound(createGuestInputFrame());
+        const inbound = socket.allowsInbound(createGuestInput());
         assert.equal(scripted.reads.length, 2);
         await writeGuestRoomChange(createLeasedGuestRoom(2));
         await writeGuestRoomChange(createLeasedGuestRoom(3));
@@ -284,19 +284,19 @@ test('a failed room read keeps the guest socket open and fails frames closed unt
     const transport = socket.wrap({ readyState: 1, send: () => 1, close: (code) => void closes.push(code) });
     try {
         now = 2_200;
-        const refused = socket.allowsInbound(createGuestInputFrame());
+        const refused = socket.allowsInbound(createGuestInput());
         scripted.reads[1].reject(new Error('database unavailable'));
         assert.equal(await refused, false);
         assert.equal(transport.send(createRoomEventFrame()), 0);
         assert.deepEqual(closes, [], 'a read error says nothing about the seat');
 
-        const admitted = socket.allowsInbound(createGuestInputFrame());
+        const admitted = socket.allowsInbound(createGuestInput());
         scripted.reads[2].resolve(createLeasedGuestRoom(1));
         assert.equal(await admitted, true);
         assert.equal(transport.send(createRoomEventFrame()), 1);
 
         now = 4_400;
-        const ended = socket.allowsInbound(createGuestInputFrame());
+        const ended = socket.allowsInbound(createGuestInput());
         scripted.reads[3].resolve({ ...createLeasedGuestRoom(2), members: [] });
         assert.equal(await ended, false);
         assert.deepEqual(closes, [1008], 'a successful read that withdraws the seat closes with a policy code');
@@ -315,7 +315,7 @@ test('a failed upgrade read refuses the guest without a cached authorization', a
         serverPeerId: 'server'
     });
     assert.equal(await socket.authorizeUpgrade(), false);
-    assert.equal(await socket.allowsInbound(createGuestInputFrame()), false);
+    assert.equal(await socket.allowsInbound(createGuestInput()), false);
 });
 
 test('room labels alone do not authorize a withdrawn unicast recipient or a principal broadcast', async () => {

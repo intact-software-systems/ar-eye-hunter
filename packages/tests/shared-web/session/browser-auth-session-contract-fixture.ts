@@ -175,7 +175,10 @@ vi.mock(
     (): Partial<ContractModules.GroupStateSnapshotsRepository> => ({
         findFirstGroupStateSnapshotRefSessionIdIsIn: mocks.findFirstGroupStateSnapshotRefSessionIdIsIn,
         findGroupStateSnapshotByRef: mocks.findGroupStateSnapshotByRef,
-        getAllGroupStateSnapshots: mocks.getAllGroupStateSnapshots
+        findLastGroupStateSnapshotByRef: mocks.findGroupStateSnapshotByRef,
+        wasGroupStateSnapshotObservedByRef: (ref) => mocks.findGroupStateSnapshotByRef(ref) !== undefined,
+        getAllGroupStateSnapshots: mocks.getAllGroupStateSnapshots,
+        setGroupStateSnapshots: () => true
     })
 );
 

@@ -211,6 +211,11 @@ awards.onRtc(applyAward);
 awards.onWs(applyAward);
 ```
 
+On a page, a set like this mostly repeats what the tab does itself ("At most once per tab"): it
+helps only for a message the tab forgot. What no layer can decide for you is a repeat you send
+yourself, an older value of your own state that arrives after a newer one from another source, and
+a rule of your game, such as one pick-up for each item.
+
 A set in memory does not survive a reload, which is one of the repeat paths above. Where a repeat
 after a reload would do harm, keep the applied ids where the effect itself is kept, or make the
 effect a value that a second write leaves the same: set the score to a total the message carries
@@ -268,6 +273,9 @@ What the sender reads, on the handle's `lifecycle()`
   (`expectedRecipientPeerIds`, [`ALReceiptPayload`](../packages/shared/al-contracts/al-control.ts)).
   It ends the page's wait for its first hop; the handle is not done.
 - **`complete`.** Every expected recipient confirmed, or answered that it is outside the audience.
+  A member outside the audience said that it does not take the message: it does not subscribe, or it
+  joined after the ordered stream's start. `lifecycle().evidence.outsideAudienceRecipientPeerIds` lists these members, so
+  read it before you tell a user that everybody has the message.
   The handle reads `acknowledged`
   ([`compute-al-delivery-lifecycle.ts`](../packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts),
   `isAcknowledged`).
@@ -292,6 +300,8 @@ application can be told `gave-up` for the range it missed; otherwise nothing tel
 ([Carriers](./rallar-alm-limits.md#carriers), D1221, D1242). Read the current state again after every
 reconnect: `rallar.ws.onLifecycle` delivers `close` when the connection drops and `open` when it is
 back.
+Wait for the room event `restored` (`rallar.rooms.onPresenceRestore`) before you send something that must arrive at once:
+sent earlier, it can take about 9 to 12 s ([Delivery and repeats](./rallar-alm-limits.md#delivery-and-repeats), D1366).
 
 `timed-out` does not prove the recipient lacks the message. A recipient whose ACK was lost still
 has it, and a message whose publishing server stopped is not sent again and reads `timed-out` at
@@ -392,7 +402,8 @@ The two orders are different promises
   track: 42 of 45 sends at a 2 s outage, which leaves the page without a socket for about 15 s
   ([limits page](rallar-alm-limits.md#delivery-and-repeats)). Do not use hop order over WebSocket for anything that must
   survive an outage: send without order, ask a `receiver` receipt, and send again what is reported as failed
-  ([D1220](decisions/alm/d962-onwards.md#d1220)).
+  ([D1220](decisions/alm/d962-onwards.md#d1220)). Give such messages an id of your own in the payload:
+  one reported as failed may still arrive.
 
   Values that replace each other (`supersedenceKey`) leave their sequences behind on any hop-ordered
   track: the receiving app is told `gave-up` for replaced values it was never sent, and the newest

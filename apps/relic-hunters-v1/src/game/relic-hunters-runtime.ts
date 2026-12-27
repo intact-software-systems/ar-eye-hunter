@@ -42,6 +42,7 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     createInitialRelicRuntimeDiagnostics,
+    LEAVE_IN_FLIGHT,
     toAcceptedRelicSnapshotDiagnostics,
     toDisconnectedRelicDiagnostics,
     toIgnoredRelicSnapshotDiagnostics,
@@ -62,6 +63,7 @@ import {
     type RelicCommandDraft,
     type RelicRematchDraft
 } from './runtime/relic-command-draft.ts';
+import { RelicDeparture } from './runtime/relic-departure.ts';
 import { acceptsRelicPlayer, RelicExpeditionParticipation } from './runtime/relic-expedition-participation.ts';
 import {
     acceptRelicHunterFeedback,
@@ -74,11 +76,11 @@ import { subscribeRelicRoom, type RelicRoomSubscription } from './runtime/subscr
 import { toCreatedRelicRoomSnapshot } from './runtime/to-created-relic-room-snapshot.ts';
 import { toRelicRoomConnection } from './runtime/to-relic-room-connection.ts';
 import { NO_EXPEDITION, toSignedOutRelicConnection } from './runtime/to-signed-out-relic-connection.ts';
+import { UntoldRelicLeave } from './runtime/untold-relic-leave.ts';
 import type { RelicWsCommandDelivery } from './send-relic-ws-command.ts';
 import { toFailedRelicCommandPhase, toRelicCommandPhase, type RelicCommandResult } from './to-relic-command-phase.ts';
 
 const SNAPSHOT_REPAIR_INTERVAL_MS = 2_000;
-const LEAVE_IN_FLIGHT = 'leave-expedition';
 
 interface RelicAuthentication {
     readonly mode: 'login' | 'register';
@@ -94,6 +96,7 @@ export namespace RelicHuntersRuntime {
         extends
             RelicExpeditionParticipation.Dependencies,
             RelicTabReturn.Dependencies,
+            RelicDeparture.Dependencies,
             RelicRoomSubscription.Dependencies {
         readonly serverClock: RelicServerClock;
         readonly roomMove: RallarRoomMove;
@@ -122,7 +125,6 @@ export namespace RelicHuntersRuntime {
             directoryListing?: GroupDirectoryListing
         ): Promise<GroupSnapshot>;
         joinRoom(roomId: string, participation: 'preserve' | 'player' | 'spectator'): Promise<void>;
-        leaveRoom(roomId: string): Promise<void>;
         initializeGame(roomId: string): Promise<RelicPublicSnapshot | undefined>;
         sendWsCommand(roomId: string, command: RelicCommand): Promise<RelicWsCommandDelivery | undefined>;
         resetGame(roomId: string): Promise<RelicPublicSnapshot | undefined>;
@@ -203,15 +205,16 @@ export class RelicHuntersRuntime {
     private generation = 0;
     private roomGeneration = 0;
     private readonly connectionStarts = new SingleFlight<string, void>();
-    private readonly departures = new SingleFlight<string, void>();
     private bootstrap: AbortController | undefined;
     private lifecycle: RallarSubscriptionScope | undefined;
     private readonly tabReturn: RelicTabReturn;
-    private leavingRoomId: string | undefined;
+    private readonly untoldLeave: UntoldRelicLeave;
+    private readonly departure: RelicDeparture;
     private transport: RallarSubscriptionScope | undefined;
     private roomListeners: RallarSubscriptionScope | undefined;
     private snapshotRequest = 0;
     private roomRefreshRequest = 0;
+    private isRoomOnlyShown = false;
     private stopSnapshotRepair: (() => void) | undefined;
     private readonly admission: RelicExpeditionParticipation;
     private readonly roundRepair: RelicRoundDeadlineRepair;
@@ -219,7 +222,22 @@ export class RelicHuntersRuntime {
     public constructor(deps: RelicHuntersRuntime.Dependencies) {
         this.deps = deps;
         this.admission = new RelicExpeditionParticipation(deps);
-        this.tabReturn = new RelicTabReturn(deps, this.returnPage());
+        this.untoldLeave = new UntoldRelicLeave({
+            deps,
+            participation: this.admission,
+            isCurrent: (attempt) => this.current(attempt)
+        });
+        this.departure = new RelicDeparture({
+            deps,
+            participation: this.admission,
+            untoldLeave: this.untoldLeave,
+            page: this.departurePage()
+        });
+        this.tabReturn = new RelicTabReturn(deps, {
+            page: this.returnPage(),
+            departure: this.departure,
+            untoldLeave: this.untoldLeave
+        });
         this.roundRepair = new RelicRoundDeadlineRepair({
             timers: deps.timers,
             serverClock: deps.serverClock,
@@ -307,8 +325,8 @@ export class RelicHuntersRuntime {
             joinRoom: (roomId) => this.joinRoom(roomId, 'preserve'),
             watchRoom: (roomId) => this.joinRoom(roomId, 'spectator'),
             joinAsPlayer: () => this.joinAsPlayer(),
-            leaveRoom: () => this.depart(true),
-            leaveExpedition: () => this.depart(false),
+            leaveRoom: () => this.departure.leaveRoom(),
+            leaveExpedition: () => this.departure.leaveExpedition(),
             closeResults: () => this.publish(NO_EXPEDITION),
             takeKeeper: () => this.sendCommand({ kind: 'take-keeper' }),
             joinExpedition: (characterId) => this.sendCommand({ kind: 'join-expedition', characterId }),
@@ -419,13 +437,14 @@ export class RelicHuntersRuntime {
     private signedOut(ended?: RallarAuthState): void {
         this.invalidateConnection();
         this.publish(toSignedOutRelicConnection(this.connection, ended));
+        this.untoldLeave.forget();
         // An ended connection stopped it; it captures the invitations opened while signed out.
         this.deps.roomEntry.start();
     }
 
     private invalidateConnection(): void {
         this.generation++;
-        this.leavingRoomId = undefined;
+        this.departure.connectionEnded();
         this.snapshotRequest++;
         this.roomRefreshRequest++;
         this.bootstrap?.abort();
@@ -558,7 +577,7 @@ export class RelicHuntersRuntime {
         const roomState = entry.status === 'entered'
             ? this.deps.roomState()
             : entry.status !== 'idle' && entry.destination?.intent !== 'preview-session'
-            ? { rooms: [], currentRoomId: undefined, members: [] }
+            ? { rooms: [], currentRoomId: undefined, shownRoom: undefined, members: [] }
             : started.roomState ?? await this.deps.refreshRooms();
         if (!this.current(attempt)) {
             return;
@@ -573,7 +592,6 @@ export class RelicHuntersRuntime {
     private returnPage(): RelicTabReturn.Page {
         return {
             connection: () => this.connection,
-            leavingRoomId: () => this.leavingRoomId,
             showDisconnected: (disconnection) => this.showDisconnected(disconnection),
             open: (session) => {
                 this.publish({ session });
@@ -587,6 +605,24 @@ export class RelicHuntersRuntime {
                 await this.showConnection(attempt, started);
             },
             blocksEntry: (state) => this.blocksEntry(state)
+        };
+    }
+
+    private departurePage(): RelicDeparture.Page {
+        return {
+            connection: () => this.connection,
+            connectedAttempt: () => this.connectedAttempt(),
+            isCurrent: (attempt) => this.current(attempt),
+            isInRoom: (attempt) => this.current(attempt, true),
+            startReturn: () => this.tabReturn.resume(),
+            showLeft: () => this.showDisconnected({ phase: 'rejoining', error: undefined, leftRoom: true }),
+            showCommand: (commandInFlight) => this.diagnose({ commandInFlight }),
+            showFailure: (error) => this.operationFailed(error),
+            showWithdrawn: () =>
+                this.phase('ready', { snapshotReady: true, lastError: undefined }, { error: undefined }),
+            acceptWithdrawal: (snapshot, roomId) => this.acceptSnapshot(snapshot, 'rest-command', roomId),
+            adoptRoom: () => this.adoptRoom(this.deps.roomState(), false),
+            applyEntry: () => this.entryChanged(this.deps.roomEntry.getState())
         };
     }
 
@@ -663,15 +699,23 @@ export class RelicHuntersRuntime {
             this.snapshotRequest++;
             this.roundRepair.clear();
         }
+        // The page took no snapshot of the expedition while its room was only shown.
+        const isBack = this.isRoomOnlyShown && state.currentRoom !== undefined;
+        this.isRoomOnlyShown = state.shownRoom !== undefined && !state.currentRoom;
+        if (this.isRoomOnlyShown) {
+            // A read under way could still create the game.
+            this.snapshotRequest++;
+        }
         this.publish(connection);
+        const roomId = state.shownRoom?.group.groupId;
         if (
-            !this.current(attempt) || this.connection.roomId !== state.currentRoomId ||
-            change === 'none' || !this.connection.diagnostics.middlewareConnected
+            !this.current(attempt) || this.connection.roomId !== roomId || (change === 'none' && !isBack) ||
+            !this.connection.diagnostics.middlewareConnected
         ) {
             return;
         }
         this.installRoomListeners();
-        if (hydrate && state.currentRoomId && this.current(attempt) && this.connection.roomId === state.currentRoomId) {
+        if (hydrate && roomId && this.current(attempt) && this.connection.roomId === roomId) {
             void this.hydrateRoom('room-hydration');
         }
     }
@@ -793,7 +837,7 @@ export class RelicHuntersRuntime {
 
     private async hydrateRoom(source: RelicSnapshotSource): Promise<void> {
         const attempt = this.attempt();
-        if (!attempt?.roomId) {
+        if (!attempt?.roomId || this.isRoomOnlyShown) {
             return;
         }
         const { roomId, session } = attempt;
@@ -1031,82 +1075,6 @@ export class RelicHuntersRuntime {
         }
     }
 
-    private depart(leaveRoom: boolean): Promise<void> {
-        const attempt = this.connectedAttempt();
-        if (!attempt?.roomId) {
-            return Promise.resolve();
-        }
-        return this.departures.run(
-            `${attempt.generation}:${attempt.roomGeneration}`,
-            () => this.finishDeparture(attempt, leaveRoom)
-        );
-    }
-
-    private async finishDeparture(attempt: RelicHuntersRuntime.Attempt, leaveRoom: boolean): Promise<void> {
-        if (this.connection.diagnostics.commandInFlight) {
-            this.operationFailed(new Error('Wait for the current expedition command before leaving.'));
-            return;
-        }
-        this.leavingRoomId = leaveRoom ? attempt.roomId : undefined;
-        this.diagnose({ commandInFlight: LEAVE_IN_FLIGHT });
-        try {
-            await this.deps.withParticipationLock(attempt.roomId ?? '', attempt.session.sessionId, async () => {
-                if (!this.current(attempt, true)) {
-                    return;
-                }
-                await this.withdrawExpedition(attempt);
-                if (leaveRoom && attempt.roomId && this.current(attempt, true)) {
-                    await this.deps.leaveRoom(attempt.roomId);
-                    if (this.current(attempt)) {
-                        this.adoptRoom(this.deps.roomState(), false);
-                    }
-                }
-            });
-        }
-        catch (error) {
-            if (this.current(attempt, true)) {
-                this.operationFailed(toError(error));
-            }
-        }
-        finally {
-            if (this.current(attempt, true) && this.connection.diagnostics.commandInFlight === LEAVE_IN_FLIGHT) {
-                this.diagnose({ commandInFlight: undefined });
-            }
-            if (this.current(attempt)) {
-                this.leavingRoomId = this.leavingRoomId === attempt.roomId ? undefined : this.leavingRoomId;
-                this.entryChanged(this.deps.roomEntry.getState());
-            }
-        }
-    }
-
-    /** Membership may be removed only after the game authority confirms withdrawal, not after WS admission. */
-    private async withdrawExpedition(attempt: RelicHuntersRuntime.Attempt): Promise<void> {
-        if (!attempt.roomId || this.connection.participation !== 'player') {
-            return;
-        }
-        if (!this.connection.snapshot) {
-            throw new Error('Expedition state is not ready. Refresh before leaving.');
-        }
-        const snapshot = await this.admission.withdraw(
-            { roomId: attempt.roomId, session: attempt.session },
-            () => this.current(attempt, true)
-        );
-        if (!this.current(attempt, true)) {
-            return;
-        }
-        if (!snapshot) {
-            throw new Error('Expedition state is not ready. Refresh before leaving.');
-        }
-        this.acceptSnapshot(snapshot, 'rest-command', attempt.roomId);
-        if (
-            this.connection.snapshot?.createdAtEpochMs !== snapshot.createdAtEpochMs ||
-            hasUnfinishedRelicParticipation(this.connection.snapshot, this.connection.playerId)
-        ) {
-            throw new Error('Expedition changed while leaving. Stay in the room and try again.');
-        }
-        this.phase('ready', { snapshotReady: true, lastError: undefined }, { error: undefined });
-    }
-
     private async finishRoomChange(attempt: RelicHuntersRuntime.Attempt, roomId: string): Promise<boolean> {
         if (!this.current(attempt)) {
             return false;
@@ -1168,7 +1136,10 @@ export class RelicHuntersRuntime {
 
     private async sendCommand(input: RelicCommandDraft): Promise<RelicCommandResult> {
         const connected = this.connectedAttempt();
-        if (!connected?.roomId || !this.admission.accepts(input.kind, this.connection)) {
+        if (
+            !connected?.roomId || this.isRoomOnlyShown ||
+            !this.admission.accepts(input.kind, this.connection)
+        ) {
             return 'interrupted';
         }
         const attempt = { ...connected, roomId: connected.roomId };

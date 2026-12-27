@@ -13,7 +13,7 @@ import { computeEdgeTrialRounds, computeSignFlipPValue, toJudgedEdgeTrialRun } f
 import type { EdgeTrialParticipant, EdgeTrialRun } from './run-edge-trial.ts';
 
 /**
- * Compares the arms of one directory of stored runs by what D1374 asks: `compare-edge-trial-hand-overs.ts --arms
+ * Compares the arms of one directory of stored runs by what D1409 asks: `compare-edge-trial-hand-overs.ts --arms
  * today-fallback,early-fallback,ends-only <directory>`. Each figure is over all counted rounds, with the range that 95 %
  * of 4,000 draws of as many rounds, with repeats, give. The test is by round, the first arm minus each other one.
  */

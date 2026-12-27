@@ -5,10 +5,6 @@ import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 import { UNIMPAIRED_NETWORK } from '../../../../../packages/shared-test/network-impairment/network-impairment.ts';
 import { initRelayedPeerConnections } from '../../../../../packages/shared-test/network-impairment/relayed-peer-connections/init-relayed-peer-connections.ts';
 import { AlmLaneNetworkRelays } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/alm-lane-network-relays.ts';
-import {
-    validateAlmLaneNetworkRelayTraffic,
-    type AlmLaneNetworkRelayTraffic
-} from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/lane-network-relays/validate-alm-lane-network-relay-traffic.ts';
 import { AlmSevereImpairmentRun } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/alm-severe-impairment-run.ts';
 import { computeAlmSevereImpairmentTimeline } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/compute-alm-severe-impairment-timeline.ts';
 import {
@@ -16,11 +12,7 @@ import {
     type AlmSevereConditionName
 } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/create-alm-severe-conditions.ts';
 import { getAlmSevereEntryLimitOfBuild } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/get-alm-severe-entry-limit-of-build.ts';
-import type { AlmSevereTimeSpan } from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/measures/alm-severe-run-record.ts';
-import {
-    toAlmSevereImpairedTraffic,
-    toAlmSevereStalls
-} from '../../../../../packages/shared-test/rallar-bb-test/conformance/alm/severe-environment/run/alm-severe-applied-changes.ts';
+import { toEdgeTrialNetworkEvidence, type EdgeTrialNetworkEvidence } from './to-edge-trial-network-evidence.ts';
 
 export interface EdgeTrialNetworkInput {
     /** The port the pages are given as the API's. */
@@ -28,23 +20,6 @@ export interface EdgeTrialNetworkInput {
     readonly apiListenPort: number;
     readonly condition: AlmSevereConditionName;
     readonly seed: number;
-}
-
-/** What the relays carried from one start of the impairment to the next, the stall between them included. */
-export interface EdgeTrialRelayStretch {
-    readonly datagramsOffered: number;
-    readonly datagramsLost: number;
-    readonly datagramsStallDropped: number;
-    readonly streamBytesReleased: number;
-}
-
-export interface EdgeTrialNetworkEvidence {
-    readonly condition: AlmSevereConditionName;
-    /** Each period in which both relays passed nothing. */
-    readonly stalls: readonly AlmSevereTimeSpan[];
-    readonly stretches: readonly EdgeTrialRelayStretch[];
-    /** Every reason to think that some traffic went beside the relays; empty for a run that counts. */
-    readonly bypassIssues: readonly string[];
 }
 
 /**
@@ -103,27 +78,14 @@ export class EdgeTrialNetwork {
         if (outcome.kind === 'refused') {
             throw new Error(`The relays refused the condition: ${outcome.issues.join('; ')}`);
         }
-        const { applied } = outcome;
-        // The good condition makes no change, so all the relays carried is its one stretch.
-        const stretches = applied.length === 0 ? [lastTraffic] : toAlmSevereImpairedTraffic(applied);
-        return {
+        return toEdgeTrialNetworkEvidence({
             condition: this.input.condition,
-            stalls: toAlmSevereStalls(applied),
-            stretches: stretches.map(toRelayStretch),
-            bypassIssues: validateAlmLaneNetworkRelayTraffic(lastTraffic, 'rtc')
-        };
+            applied: outcome.applied,
+            lastTraffic
+        });
     }
 
     async close(): Promise<void> {
         await this.relays.close();
     }
-}
-
-function toRelayStretch({ datagram, stream }: AlmLaneNetworkRelayTraffic): EdgeTrialRelayStretch {
-    return {
-        datagramsOffered: datagram.total.offered.units,
-        datagramsLost: datagram.total.lost.units,
-        datagramsStallDropped: datagram.stallDropped.units,
-        streamBytesReleased: stream.total.released.bytes
-    };
 }

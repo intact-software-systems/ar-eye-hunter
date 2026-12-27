@@ -148,7 +148,14 @@ describe('recent room navigation history', () => {
         const roomRef = { ...SCOPE, groupId: 'created-room' };
         const currentRoom = createGroupSnapshotFixture({ ...roomRef, sessionIds: ['alice-session'] });
         for (const listener of browser.roomListeners) {
-            void listener({ rooms: [], members: [], currentRoom, currentRoomId: roomRef.groupId, currentRoomRef: currentRoom.group });
+            void listener({
+                rooms: [],
+                members: [],
+                currentRoom,
+                currentRoomId: roomRef.groupId,
+                currentRoomRef: currentRoom.group,
+                shownRoom: currentRoom
+            });
         }
         await history.whenIdle();
 
@@ -320,13 +327,15 @@ describe('recent room navigation history', () => {
         history.onChange((state) => {
             if (state.status === 'loading') {
                 const currentRoomRef = { ...SCOPE, groupId: 'created-room' };
+                const currentRoom = createGroupSnapshotFixture({ ...currentRoomRef, sessionIds: ['alice'] });
                 for (const listener of browser.roomListeners) {
                     void listener({
                         rooms: [],
                         members: [],
                         currentRoomRef,
                         currentRoomId: 'created-room',
-                        currentRoom: createGroupSnapshotFixture({ ...currentRoomRef, sessionIds: ['alice'] })
+                        currentRoom,
+                        shownRoom: currentRoom
                     });
                 }
             }

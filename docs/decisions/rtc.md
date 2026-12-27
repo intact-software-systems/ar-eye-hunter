@@ -1,9 +1,10 @@
 # WebRTC decisions
 
-| Id            | Decision                                                                                | Status   |
-| ------------- | --------------------------------------------------------------------------------------- | -------- |
-| [RTC1](#rtc1) | Renew establishment once when answering a replacement offer                             | In force |
-| [RTC2](#rtc2) | Release a setup whose offer never reached admission, back off, and wake at cooldown end | In force |
+| Id            | Decision                                                                                | Status                    |
+| ------------- | --------------------------------------------------------------------------------------- | ------------------------- |
+| [RTC1](#rtc1) | Renew establishment once when answering a replacement offer                             | In force                  |
+| [RTC2](#rtc2) | Release a setup whose offer never reached admission, back off, and wake at cooldown end | In force; amended by RTC3 |
+| [RTC3](#rtc3) | Send an unanswered offer again after 2 s, then at doubling waits up to 32 s             | In force                  |
 
 ### RTC1
 
@@ -19,7 +20,7 @@
 ### RTC2
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by [RTC3](#rtc3): an offer the transport rejected is sent again and no longer waits for the establishment timeout.
 - Question: Who restarts a setup whose own offer failed, and how bounded? Chromium refused the offering page's
   `setLocalDescription` ("Fingerprint provided but no identity available"), or the transport never took the offer or
   refused to admit it; the peer then has no offer outstanding and `onnegotiationneeded` does not fire again, so it
@@ -57,3 +58,134 @@
   `tests/playwright/rallar-black-box/full-stack-rtc-refused-local-offer.spec.ts`
 - Source: [PR #1204](https://github.com/intact-software-systems/ar-eye-hunter/pull/1204);
   `plans/active/alm-v1-production-readiness.md`, the refused local offer note.
+
+### RTC3
+
+- Date: 2026-12-25
+- Status: In force
+- Other entries: amends RTC2 (an offer the transport rejected) and [D1310](alm/d962-onwards.md#d1310) (its limit)
+- Decided by the orchestrating session under delegation, and open to being overturned by the maintainer.
+- Question: who repairs an offer or an answer that is lost on its way, and how fast? The browser fires
+  `onnegotiationneeded` once for an open offer. A lost offer or answer at set-up waited for the 30 s establishment
+  timeout. In a later renegotiation nothing repaired it, and the connection could not negotiate again.
+- Evidence: two pages in Chromium, from the first offer to an open lane, or to the settled negotiation. Five runs a
+  cell; three in the one marked.
+
+  | One signal lost               | Before, in one page | Now, in one page | Before, two API processes          | Now, two API processes |
+  | ----------------------------- | ------------------- | ---------------- | ---------------------------------- | ---------------------- |
+  | Set-up, the offer             | 30.2 s              | 2.08 to 2.10 s   | 30.1 to 30.4 s; 2 of 5 not in 44 s | 2.05 to 2.19 s         |
+  | Set-up, the answer            | 30.1 s              | 2.06 to 2.07 s   | 30.1 to 30.3 s                     | 2.03 to 2.10 s         |
+  | Later negotiation, the offer  | never (in 60 s)     | 2.04 to 2.07 s   | never (in 60 s), three runs        | 2.05 to 2.09 s         |
+  | Later negotiation, the answer | never (in 60 s)     | 2.03 to 2.06 s   | never (in 60 s)                    | 2.03 to 2.12 s         |
+
+  | Answers refused by force, in one page                      | Without the rule for a refused answer | Now            |
+  | ---------------------------------------------------------- | ------------------------------------- | -------------- |
+  | Set-up, the polite page refuses four                       | 2.11 to 2.14 s                        | 2.11 to 2.14 s |
+  | Set-up, the impolite page refuses one                      | 30.1 s                                | 2.17 to 2.19 s |
+  | Later negotiation, the polite page refuses one             | 2.05 to 2.06 s                        | 2.07 to 2.08 s |
+  | Later negotiation, the impolite page refuses one           | never (in 60 s)                       | 2.05 to 2.08 s |
+  | Later negotiation, both pages change, and each refuses one | never (in 60 s)                       | 4.07 to 4.11 s |
+
+  | Nothing lost, every signal late by | Extra offers and answers for one set-up |
+  | ---------------------------------- | --------------------------------------- |
+  | 300 ms                             | none                                    |
+  | 1 s                                | 1 and 1                                 |
+  | 2.5 s                              | 1 and 1                                 |
+  | 5 s                                | 2 and 2                                 |
+
+  With delays drawn from 1 to 5 s per signal and signals out of order, 40 of 40 pairs settled where both sides change once,
+  at the same moment. Without the change it was 11 of 20. Limits has the figures for many changes.
+  One page of a pair reopened, the page that sends the offers. The other page had an offer open on its old connection.
+  The reopened page learns the room layout after 1 s and connects after 5 s. "Links again" is counted from the reopening.
+  [PR #1370](https://github.com/intact-software-systems/ar-eye-hunter/pull/1370), merged on 2026-12-25, makes the
+  reopened page drop the outdated offer itself.
+
+  | Build                              | Links again    |
+  | ---------------------------------- | -------------- |
+  | Before                             | 13.2 to 31.2 s |
+  | This decision, without PR #1370    | 18.2 to 31.2 s |
+  | PR #1370 alone                     | 5.2 s          |
+  | PR #1370 and copies without a mark | 19.2 to 32.2 s |
+  | PR #1370 and this decision         | 5.1 to 5.2 s   |
+
+  The gain in this case needs PR #1370. Without it the first offer, which has no mark, is still taken. The mark alone
+  keeps the copies from making a reopening slower: when the page learned the layout and connected after 3 s, it linked
+  again after 3.1 to 3.2 s, and after up to 20.3 s with copies that had no mark.
+- Options for the first wait, at delays drawn from 1 to 5 s: 1 s repairs in 1.2 s and costs 2.3 extra offers a set-up;
+  2 s repairs in 2.1 s and costs 1.6; 3 s repairs in 3.2 s and costs 1.0.
+- Decision: 2 s. The connection sends its open offer again, with the same offer id, after 2 s, then after 4, 8, 16 and
+  each further 32 s. This is the schedule its ICE restarts have. A wait starts with a send. It ends when the offer is
+  answered or rolled back, or the connection is reset, replaced or closed. It has no count limit, because an open offer
+  blocks every later negotiation of that connection.
+  - A connection that receives a copy of an offer it has answered sends that answer again and changes nothing else. When
+    it has since had an offer of its own answered, it sends nothing: the other side is no longer waiting. An offer counts
+    as answered once the answer is applied, before it is sent. When only the send failed, the copy is not applied again,
+    which would roll back an open offer of the answering side.
+  - A page whose browser refused the answer (D1310) takes the copy, on either side of a pair. Only an open offer of its
+    own collides with an offer. Before, the impolite page took an offer it had not answered for a collision and ignored
+    every copy.
+  - A copy says that it is one (`repeated`). The side that sends the offers, the higher session id, drops a copy while it
+    has no connection to that page, and makes its own offer when it connects. Without this, a page that was reopened took
+    the copy for a first offer. The copy belonged to the other page's old connection, so both pages waited.
+  - The establishment timeout and its attempt budget stay as the last resort at set-up. At most three copies (after 2,
+    6 and 14 s) come before it.
+- Reason: an answer takes one round trip, so nothing extra is sent on a path with a round trip below 2 s, and the repair ends well
+  before the 10 s after which a lane that does not open is reported as dead (D1225). Applying a copied offer anew
+  makes the answering side roll back an offer of its own that is still open; that was seen in the tests.
+- Cost: one copy per open offer and wait. A page has 10 connections at most unless its app raises
+  `rtc.maxPeerConnections`, and no app of this repository does. So a page that nobody answers sends 10 copies after 2 s,
+  30 up to 14 s, and then 10 every 32 s.
+  - The server does not count a signal of up to 6,976 bytes against its sender. An offer for camera and microphone is
+    about that large, one with a second video track is 11 to 12 KB. With 10 such offers open for an hour, the server's
+    own gate refused nothing.
+  - An app that allows more connections meets the limit of 40 counted messages at once. With 40 offers of 9 KB open, 5 of
+    12 other messages sent at the same moment were refused without a copy, and 5 of 12 again at each round of copies.
+    Below 6,976 bytes, 75 open offers cost nothing. An offer that the server refused is not repeated by the transport;
+    the next copy repairs it.
+  - Not chosen: to spread the copies of many connections, or to wait longer after the first ones. Both help only from
+    about 40 large offers on, four times the connections a page has.
+  - While the socket is closed, copies wait in the page's outbox: at most four per offer, because a signal expires after
+    30 s. All are written when the socket is open again. With 10 offers of 9 KB that is 40 messages at once, and 5 of 12
+    other messages of that moment were refused.
+  - Not chosen: to let a newer copy replace the unwritten one in the outbox (`latest-wins`). It works, but it compares the
+    page's clock times. After the clock was set back by 10 s the outbox refused the copy, and the loss stayed unrepaired.
+- Limits:
+  - A page or an API of the version before this decision refuses a copy, so a loss is repaired as before until both are
+    new. [Upgrade skew](../rallar-alm-limits.md#upgrade-skew) has the figures.
+  - An offer that the room admission refuses is not what this decision repairs; that is PR #1370. That one does not repair
+    an answer that the browser refuses.
+  - The side that sends the offers has no connection yet, the other page offers first because it sends media, and that
+    offer and its candidates are lost: the copies are dropped until the first side connects. When it connected after 5 s,
+    the pair linked at 5.1 to 5.2 s, and when it never did, never. Both are as before.
+  - Signals carry no order. A copy of an offer that was rolled back can still arrive later and be answered, as the
+    first copy could before. The browser can also refuse it with an error in the log.
+  - A pair can stay unsettled when signals are late and both pages change several times. In Chromium both pages made
+    random changes (a new track or an ICE restart) for 15 s, with nothing lost. These pairs had not settled 70 s after the
+    last change, one page in `have-local-offer` and the other `stable`:
+
+    | Every signal late by    | Before   | Now      |
+    | ----------------------- | -------- | -------- |
+    | 1 to 4 s, in any order  | 8 of 80  | 4 of 160 |
+    | 0.2 to 2.5 s, any order | 12 of 40 | 2 of 80  |
+    | 1 to 4 s, in order      | 1 of 40  | 2 of 80  |
+
+    40 of the 160 pairs also had PR #1370. The cause is not known, and this decision does not repair it.
+  - An answer that the browser rejects when it is applied leaves the offer open. The copies go on, one offer and one
+    answer every 32 s, until the browser takes one, or at set-up until the establishment timeout.
+  - A connection that Chromium really refuses never gets an identity (D1310). The polite page tries on fresh connections.
+    The impolite page has a data channel of its own and keeps its connection, so at set-up the establishment timeout
+    stays its repair for such a refusal.
+  - Two pages that both offer at set-up, the polite one because it sends camera or microphone, can complete every
+    negotiation and still not connect before the establishment timeout: 18 of 20 pairs with this decision and 18 of 20
+    without it, nothing lost and nothing refused. The cause:
+    Chromium 159 may never start to gather on a connection whose first offer was rolled back within its first
+    milliseconds (plain Chromium, 0 of 40 connected; on a fresh connection 40 of 40). This decision does not repair it.
+- Code and tests: `packages/shared/webrtc/qrtc-peer-connection.ts`,
+  `packages/shared/services/rtc-connection/rtc-peer-admission.ts`;
+  `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`,
+  `packages/tests/shared/webrtc/rtc-refused-answer.test.ts`,
+  `packages/tests/shared/webrtc/decode-rtc-signaling-message.test.ts`,
+  `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`
+- Database writes outside AppInbox: none.
+- Source: [#1382](https://github.com/intact-software-systems/ar-eye-hunter/pull/1382), chosen by the live delivery
+  orchestrating session, 2026-12-24.

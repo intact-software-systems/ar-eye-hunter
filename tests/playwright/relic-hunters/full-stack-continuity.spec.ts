@@ -463,13 +463,16 @@ async function withdrawFromSharedSessionTab(other: Page): Promise<void> {
     }
 }
 
-/** The server ends the second tab's presence, but the answer is lost, so that tab still shows the room. */
+/**
+ * The server ends the second tab's presence, but something before it answers in its place, so that tab still shows the
+ * room. A leave whose request failed on the network would stand on the tab (D1205).
+ */
 async function withdrawWithoutHearingOfIt(other: Page): Promise<void> {
     await expect(other.locator('.lobby-party-row')).toHaveCount(1);
     const isDisconnect = (url: URL) => /\/sessions\/[^/]+\/disconnect\/requests\//.test(url.pathname);
     await other.route(isDisconnect, async (route) => {
         expect((await route.fetch()).ok()).toBe(true);
-        await route.abort('connectionreset');
+        await route.fulfill({ status: 503, body: 'unavailable' });
     });
     const leave = other.getByRole('button', { name: 'Leave room', exact: true });
     await leave.click();

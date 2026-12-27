@@ -436,7 +436,10 @@ async function observeRtcControlTraffic(
         observations.controlStatuses.push(...result.map((entry) => entry.verdict.kind));
         return result;
     });
-    const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', Date.now);
+    const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+        creationEpochMs: Date.now,
+        resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+    });
     await transport.connect({
         sessionId: 'self',
         token: 'test-token',

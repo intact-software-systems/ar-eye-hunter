@@ -47,9 +47,18 @@ describe('the repairs of an edge trial run, in a room where a reaches c through 
         });
 
         expect(repairs.repairs).toEqual([
-            { key: 'a-2', recipientId: 'c', way: 'cache', arrivedAfterMs: 540, hops: 2, firstCopy: 'lost-on-a-link' }
+            { key: 'a-2', recipientId: 'c', way: 'cache', arrivedAfterMs: 540, hops: 2, firstCopy: 'lost-on-its-last-link' }
         ]);
         expect(repairs.hopFramesLost).toBe(1);
+    });
+
+    it('do not blame a link beside the way for a first copy that stopped before its last link', () => {
+        const repairs = computeRepairs([
+            { frameId: 'f1', key: 'a-1', hop: 'a>b', sentAfterMs: 0, arrivedAfterMs: undefined },
+            { frameId: 'lent', key: 'a-1', hop: 'b>c', sentAfterMs: 500, arrivedAfterMs: 540 }
+        ], { b: [], c: [['a-1', 540, 'cache']] });
+
+        expect(repairs.repairs).toMatchObject([{ recipientId: 'c', firstCopy: 'stopped-before-its-last-link' }]);
     });
 
     it('tell a first copy no carrier took from one that stopped at a page on the way', () => {
@@ -65,7 +74,7 @@ describe('the repairs of an edge trial run, in a room where a reaches c through 
         }, [{ key: 'a-2', afterMs: 3_000, owed: ['c'] }, { key: 'a-3', afterMs: 4_000, owed: ['b', 'c'] }]);
 
         expect(repairs.repairs).toEqual([
-            { key: 'a-2', recipientId: 'c', way: 'resend', arrivedAfterMs: 2_090, hops: 2, firstCopy: 'stopped-at-a-page' },
+            { key: 'a-2', recipientId: 'c', way: 'resend', arrivedAfterMs: 2_090, hops: 2, firstCopy: 'stopped-before-its-last-link' },
             { key: 'a-3', recipientId: 'b', way: 'resend', arrivedAfterMs: 2_040, hops: 1, firstCopy: 'never-left' }
         ]);
     });

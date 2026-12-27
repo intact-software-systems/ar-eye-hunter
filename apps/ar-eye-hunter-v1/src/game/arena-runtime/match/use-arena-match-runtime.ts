@@ -19,6 +19,7 @@ import {
 } from '../../arena-contracts.ts';
 import { GAME_SNAPSHOT_LANE_ID } from '../../rallar-game-match-adapter.ts';
 import type { ArenaConnectionState, DirectorAttemptSource } from '../arena-connection-contracts.ts';
+import { arenaRoomEntry } from '../arena-room-entry.ts';
 import type { ArenaPeerShotMessage } from '../messages/use-arena-peer-message-acceptance.ts';
 import { openArenaPoseChannel } from './arena-pose-relay.ts';
 import {
@@ -97,6 +98,7 @@ function startArenaMatchSession(
     input.activeMatchRoomIdRef.current = session.roomId;
     const unsubscribePeerShots = subscribeArenaPeerShots(session);
     const unsubscribeRelayedPoses = subscribeArenaRelayedPoses(session);
+    const stopFollowingRoomEntry = suspendCombatTickWhileJoining(session.match);
     const unsubscribe = session.match.onStatus(() => {
         input.setDirectorStatus(rallar.director.status(session.roomId));
         input.setGameDiagnostics(session.match.diagnostics());
@@ -111,10 +113,24 @@ function startArenaMatchSession(
         unsubscribe();
         unsubscribePeerShots();
         unsubscribeRelayedPoses();
+        stopFollowingRoomEntry();
         session.match.stop();
         if (input.arenaMatchRef.current === session.match) {
             input.arenaMatchRef.current = undefined;
         }
+    };
+}
+
+/** Entering another room leaves this one, where the director's page can send no tick any more. */
+function suspendCombatTickWhileJoining({ combatTick }: ArenaMatchRuntime['match']): () => void {
+    let collectAgain = () => {};
+    const unsubscribe = arenaRoomEntry.onChange(({ status }) => {
+        collectAgain();
+        collectAgain = status === 'joining' ? combatTick.suspend() : () => {};
+    });
+    return () => {
+        unsubscribe();
+        collectAgain();
     };
 }
 
