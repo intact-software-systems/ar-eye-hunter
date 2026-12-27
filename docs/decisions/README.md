@@ -107,10 +107,11 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 - A decision that changes an earlier one is a new entry; the earlier entry keeps its text, and its
   status line names the new id. Only that line changes, not the closed index.
 - `npm run check:decision-records` holds this, as a phase of the Governance Gate: a new entry outside
-  its own file or without a title, a changed index line, and an id with two entries in the branch or in the tree that merging
-  it into `origin/main` gives, all fail. It reads commits, not uncommitted edits. With `-- --move` it
-  moves the branch's new entries into their own files, titles and links included, and undoes its edits
-  of the index. A new area may start with all its first entries in one file.
+  its own file, without a title or with more than its id in the heading, an added or changed index line, and an id with two
+  entries in the branch or in the tree that merging it into `origin/main` gives, all fail. It reads commits, not uncommitted
+  edits. With `-- --move` it moves the branch's new entries into their own files, titles and links included, and undoes its
+  edits of the index. Where that could lose text it writes nothing and says what to do by hand. A branch from before this
+  rule follows the steps in [TOOL6](tooling/tool6.md#tool6). A new area may start with all its first entries in one file.
 - Carry decisions only: architecture, contracts and design. One-off process rulings (merge
   approvals, budget raises, scheduling, rounds that ask a question again) stay in their pull
   requests.

@@ -60,6 +60,24 @@ describe('npm run check:decision-records', () => {
         expect(runCheck(root).stderr).toContain(`${indexFile} changes the line of D1`);
     });
 
+    it.each([
+        ['a heading after the entry', '### D3\n\n- Status: In force\n\n# Later\n'],
+        ['no entry heading', '# D3: third\n\n- Status: In force\n']
+    ])('fails an own file with %s', (_name, text) => {
+        const root = createTopic();
+        commitFiles(root, { 'docs/decisions/sample/d3.md': text });
+
+        expect(runCheck(root).status).toBe(1);
+        expect(runCheck(root).stderr).toContain('docs/decisions/sample/d3.md has no');
+    });
+
+    it('lets a new area link the decisions of another one', () => {
+        const root = createTopic();
+        commitFiles(root, { 'docs/decisions/rooms.md': '# Rooms\n\n- [D1](sample/d1-onwards.md#d1) the first\n\n### RM1\n\n- Status: In force\n' });
+
+        expect(runCheck(root)).toMatchObject({ status: 0, stderr: '' });
+    });
+
     it('lets a new area start with several entries in one file', () => {
         const root = createTopic();
         commitFiles(root, { 'docs/decisions/rooms.md': '# Rooms\n\n### RM1\n\n- Status: In force\n\n### RM2\n\n- Status: In force\n' });
@@ -111,7 +129,7 @@ describe('npm run check:decision-records', () => {
         expect(runCheck(root)).toMatchObject({ status: 0, stderr: '' });
     });
 
-    it.each(['### D3\r', '### D3 ', '### D3: Third'])('fails the heading %j, which no search for the id finds', (heading) => {
+    it.each(['### D3\r', '### D3 ', '### D3: Third', '## D3', '#### D3'])('fails the heading %j, which no search for the id finds', (heading) => {
         const root = createTopic();
         commitFiles(root, { 'docs/decisions/sample/d3.md': `# Third.\n\n${heading}\n\n- Status: In force\n` });
 
@@ -223,17 +241,55 @@ describe('npm run check:decision-records -- --move', () => {
         expect(readFixture(root, 'docs/decisions/sample/d3.md')).toMatch(`# ${title}\n`);
     });
 
-    it('leaves a following section in the shared file, and code and absolute links as they are', () => {
-        const root = createTopic({ [rangeFile]: `${baseRangeText}\n## Later\n\nText.\n` });
+    it('leaves code and absolute links of the entry as they are', () => {
+        const root = createTopic();
         commitFiles(root, {
             ...toOldLayoutEntry('D3', 'Third.'),
-            [rangeFile]: `${baseRangeText}\n### D3\n\n- \`m[0]()\`, [x](/docs/x.md)\n\n## Later\n\nText.\n`
+            [rangeFile]: `${baseRangeText}\n### D3\n\n- \`m[0]()\`, [x](/docs/x.md)\n`
         });
 
         runCheck(root, ['--move']);
 
         expect(readFixture(root, 'docs/decisions/sample/d3.md')).toBe('# Third.\n\n### D3\n\n- `m[0]()`, [x](/docs/x.md)\n');
-        expect(runGit(root, ['diff', '--name-only', 'main', '--', rangeFile])).toBe('');
+    });
+
+    it.each([
+        [
+            'its own file is there with another text',
+            { ...toOldLayoutEntry('D3', 'Third.'), 'docs/decisions/sample/d3.md': '# Notes\n\nText.\n' },
+            'docs/decisions/sample/d3.md is there already'
+        ],
+        [
+            'a section heading leaves its end unclear',
+            { ...toOldLayoutEntry('D3', 'Third.'), [rangeFile]: `${baseRangeText}\n### D3\n\n- One\n\n## Why\n\nText.\n` },
+            'D3 is followed by the section "## Why"'
+        ],
+        [
+            'an index line has no entry',
+            { [indexFile]: `${baseIndexText}- [D3](sample/d3.md#d3): Third. Status: In force.\n` },
+            `${indexFile} lists D3, which has no entry`
+        ]
+    ])('writes nothing when %s', (_name, files, message) => {
+        const root = createTopic();
+        commitFiles(root, files);
+
+        const moved = runCheck(root, ['--move']);
+
+        expect(moved.status).toBe(1);
+        expect(moved.stderr).toContain(message);
+        expect(runGit(root, ['status', '--porcelain'])).toBe('');
+    });
+
+    it('prints each index line it takes out, resolves the links in a title, and says what comes next', () => {
+        const root = createTopic();
+        const indexLine = '- [D3](sample/d1-onwards.md#d3): Third, after [D1](sample/d1-onwards.md#d1). Status: In force; one clause dropped.';
+        commitFiles(root, { ...toOldLayoutEntry('D3', 'Third.'), [indexFile]: `${baseIndexText}${indexLine}\n` });
+
+        const moved = runCheck(root, ['--move']);
+
+        expect(moved.stdout).toContain(indexLine);
+        expect(moved.stdout).toContain('format and commit');
+        expect(readFixture(root, 'docs/decisions/sample/d3.md')).toMatch('# Third, after [D1](d1-onwards.md#d1).\n');
     });
 
     it('says so when there is nothing to move', () => {

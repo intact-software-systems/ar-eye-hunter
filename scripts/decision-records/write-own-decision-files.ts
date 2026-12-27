@@ -13,7 +13,9 @@ interface EntryParts {
 
 /** Everything that keeps the new entries of the branch from being moved without a loss. */
 export function validateMove(repoRoot: string, change: DecisionRecordChange): readonly string[] {
+    const texts = new Map(readMarkdownTexts(repoRoot));
     const titleById = toTitles(change.changedIndexLines);
+    const entryIds = new Set(change.joinedEntries.map(({ id }) => id));
     const withoutTitle = [...toMisplaced(change), ...toUntitled(change)].filter(({ id }) => !titleById.has(id));
     const repeated = [...Map.groupBy(change.newEntries, ({ id }) => id)].filter(([, entries]) => entries.length > 1);
     return [
@@ -22,7 +24,19 @@ export function validateMove(repoRoot: string, change: DecisionRecordChange): re
         ...repeated.map(([id, entries]) =>
             `${id} is there more than once: ${entries.map((entry) => entry.path).join(', ')}. Keep one`
         ),
-        ...withoutTitle.map(({ id }) => `no index line to take the title from: ${id}. Write its own file by hand`)
+        ...withoutTitle.map(({ id }) => `no index line to take the title from: ${id}. Write its own file by hand`),
+        ...change.changedIndexLines.filter(({ id }) => !entryIds.has(id)).map(({ id, path: file }) =>
+            `${file} lists ${id}, which has no entry. Write the entry, or take the line out`
+        ),
+        ...toMisplaced(change).filter(({ ownFilePath }) => texts.has(ownFilePath)).map(({ id, ownFilePath }) =>
+            `${ownFilePath} is there already; put ${id} into it by hand`
+        ),
+        ...toMisplaced(change).flatMap((entry) => {
+            const section = /^## .*$/mu.exec(toEntryParts(texts.get(entry.path) ?? '', entry.id).block)?.[0];
+            return section === undefined
+                ? []
+                : [`${entry.id} is followed by the section "${section}" in ${entry.path}; move it to ${entry.ownFilePath} by hand`];
+        })
     ];
 }
 
@@ -57,7 +71,10 @@ function computeMovedTexts(
     for (const entry of moved) {
         const { block, rest } = toEntryParts(getText(entry.path), entry.id);
         texts.set(entry.path, rest);
-        texts.set(entry.ownFilePath, `# ${titleById.get(entry.id)}\n\n${toMovedLinks(block, entry)}`);
+        texts.set(
+            entry.ownFilePath,
+            `# ${titleById.get(entry.id)}\n\n${toMovedLinks(block, entry.path, entry.ownFilePath)}`
+        );
     }
     for (const entry of toUntitled(change)) {
         texts.set(entry.path, `# ${titleById.get(entry.id)}\n\n${getText(entry.path)}`);
@@ -79,7 +96,10 @@ function toUntitled({ newEntries }: DecisionRecordChange): readonly NewDecisionE
 
 function toTitles(changedIndexLines: readonly ChangedIndexLine[]): ReadonlyMap<string, string> {
     return new Map(
-        changedIndexLines.filter(({ baseLine }) => baseLine === undefined).map(({ id, line }) => [id, toTitle(line)])
+        changedIndexLines.filter(({ baseLine }) => baseLine === undefined).map(({ id, line, path: indexPath }) => [
+            id,
+            toMovedLinks(toTitle(line), indexPath, `${indexPath.replace(/\.md$/u, '')}/${id}.md`)
+        ])
     );
 }
 
@@ -99,11 +119,10 @@ function toTitle(indexLine: string): string {
     return (end === -1 ? title : title.slice(0, end)).trim();
 }
 
-/** An entry ends at the next entry, or at the next section of the file. */
 function toEntryParts(text: string, id: string): EntryParts {
     const start = text.search(new RegExp(`^### ${id}$`, 'mu'));
     const afterMarker = start + '### '.length;
-    const next = text.slice(afterMarker).search(/^(?:### [A-Z]+\d+$|## )/mu);
+    const next = text.slice(afterMarker).search(/^### [A-Z]+\d+$/mu);
     const end = next === -1 ? text.length : afterMarker + next;
     return {
         block: `${text.slice(start, end).trimEnd()}\n`,
@@ -113,11 +132,11 @@ function toEntryParts(text: string, id: string): EntryParts {
 
 const relativeLink = /\]\((?!\)|\/|[a-z]+:)([^)#\s]*)(#[^)\s]*)?\)/gu;
 
-/** The entry's relative links, resolved from the file it leaves and written from the file it goes to. */
-function toMovedLinks(block: string, entry: NewDecisionEntry): string {
-    return block.replace(relativeLink, (_link, target: string, anchor = '') => {
-        const file = target === '' ? entry.path : path.posix.join(path.posix.dirname(entry.path), target);
-        return `](${path.posix.relative(path.posix.dirname(entry.ownFilePath), file)}${anchor})`;
+/** The relative links of a text, resolved from the file it leaves and written from the file it goes to. */
+function toMovedLinks(text: string, fromPath: string, toPath: string): string {
+    return text.replace(relativeLink, (_link, target: string, anchor = '') => {
+        const file = target === '' ? fromPath : path.posix.join(path.posix.dirname(fromPath), target);
+        return `](${path.posix.relative(path.posix.dirname(toPath), file)}${anchor})`;
     });
 }
 

@@ -5,6 +5,7 @@ import {
     readDecisionEntries,
     readDecisionIndexLines,
     readInexactHeadings,
+    readOwnFilePaths,
     readTitledPaths,
     toDecisionArea,
     toOwnFilePath,
@@ -27,6 +28,8 @@ export interface DecisionRecordChange {
     readonly newEntries: readonly NewDecisionEntry[];
     /** Headings of new entries that hold more than the id. */
     readonly inexactHeadings: readonly DecisionEntry[];
+    /** Files named for an entry that do not hold its heading. */
+    readonly filesWithoutEntry: readonly DecisionEntry[];
     /** Lines of an existing area's index that this branch adds or changes. */
     readonly changedIndexLines: readonly ChangedIndexLine[];
     /** Entry headings of the tree that merging this branch into the base gives. */
@@ -50,9 +53,8 @@ export function readDecisionRecordChange(repoRoot: string, base: string): Decisi
         inexactHeadings: readInexactHeadings(repoRoot, 'HEAD').filter(({ id }) =>
             !baseIds.has(id) && areaByPrefix.has(toIdPrefix(id))
         ),
-        changedIndexLines: readChangedIndexLines(repoRoot, mergeBase).filter(({ id }) =>
-            areaByPrefix.has(toIdPrefix(id))
-        ),
+        filesWithoutEntry: readFilesWithoutEntry(repoRoot).filter(({ id }) => areaByPrefix.has(toIdPrefix(id))),
+        changedIndexLines: readChangedIndexLines(repoRoot, mergeBase),
         joinedEntries: readDecisionEntries(repoRoot, joined.tree),
         conflictsWithBase: joined.conflicts
     };
@@ -72,16 +74,23 @@ function readNewEntries(
     });
 }
 
+function readFilesWithoutEntry(repoRoot: string): readonly DecisionEntry[] {
+    const held = new Set(readDecisionEntries(repoRoot, 'HEAD').map(toEntryKey));
+    return readOwnFilePaths(repoRoot, 'HEAD').filter((file) => !held.has(toEntryKey(file)));
+}
+
+/** Only a file that lists entries at the merge base is a closed index; a new area may write what it likes. */
 function readChangedIndexLines(repoRoot: string, mergeBase: string): readonly ChangedIndexLine[] {
-    const baseLineByKey = new Map(
-        readDecisionIndexLines(repoRoot, mergeBase).map((indexLine) => [toIndexKey(indexLine), indexLine.line])
-    );
+    const baseLines = readDecisionIndexLines(repoRoot, mergeBase);
+    const indexPaths = new Set(baseLines.map((indexLine) => indexLine.path));
+    const baseLineByKey = new Map(baseLines.map((indexLine) => [toEntryKey(indexLine), indexLine.line]));
     return readDecisionIndexLines(repoRoot, 'HEAD')
-        .map((indexLine) => ({ ...indexLine, baseLine: baseLineByKey.get(toIndexKey(indexLine)) }))
+        .filter((indexLine) => indexPaths.has(indexLine.path))
+        .map((indexLine) => ({ ...indexLine, baseLine: baseLineByKey.get(toEntryKey(indexLine)) }))
         .filter(({ line, baseLine }) => baseLine === undefined || toUnpadded(line) !== toUnpadded(baseLine));
 }
 
-function toIndexKey({ path, id }: DecisionEntry): string {
+function toEntryKey({ path, id }: DecisionEntry): string {
     return `${path}#${id}`;
 }
 

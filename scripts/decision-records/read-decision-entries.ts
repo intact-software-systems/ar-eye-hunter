@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 
 import { commandOutputMaxBuffer } from '../command-output-max-buffer.mjs';
@@ -27,7 +27,7 @@ export function readDecisionEntries(repoRoot: string, revision: string): readonl
 
 /** Headings that start with an id and go on, so that `grep '^### D515$'` does not find them. */
 export function readInexactHeadings(repoRoot: string, revision: string): readonly DecisionEntry[] {
-    return readMatchingLines(repoRoot, revision, '^### +[A-Z]+[0-9]+([^A-Za-z0-9].*)?$')
+    return readMatchingLines(repoRoot, revision, '^##+ *[A-Z]+[0-9]+([^A-Za-z0-9].*)?$')
         .filter(({ line }) => !/^### [A-Z]+\d+$/u.test(line))
         .map(({ path: entryPath, line }) => ({ id: /[A-Z]+\d+/u.exec(line)![0], path: entryPath }));
 }
@@ -43,9 +43,34 @@ export function readDecisionIndexLines(repoRoot: string, revision: string): read
         }));
 }
 
-/** The files of the record whose text has a title, a level-1 heading. */
+/** The files of the record that have a title, a level-1 heading above their first entry. */
 export function readTitledPaths(repoRoot: string, revision: string): ReadonlySet<string> {
-    return new Set(readMatchingLines(repoRoot, revision, '^# ').map((match) => match.path));
+    const firstHeadings = Map.groupBy(
+        readMatchingLines(repoRoot, revision, '^(# |### [A-Z]+[0-9]+$)'),
+        (match) => match.path
+    );
+    return new Set([...firstHeadings].filter(([, [first]]) => first.line.startsWith('# ')).map(([file]) => file));
+}
+
+/** The files named like an entry's own file, `alm/d1432.md`, whether or not they hold the entry. */
+export function readOwnFilePaths(repoRoot: string, revision: string): readonly DecisionEntry[] {
+    return execFileSync('git', [
+        'ls-tree',
+        '-r',
+        '-z',
+        '--name-only',
+        '--full-tree',
+        revision,
+        '--',
+        `${decisionRecordRoot}/`
+    ], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        maxBuffer: commandOutputMaxBuffer
+    }).split('\0').flatMap((file) => {
+        const id = /^docs\/decisions\/[^/]+\/([a-z]+\d+)\.md$/u.exec(file)?.[1];
+        return id === undefined ? [] : [{ id: id.toUpperCase(), path: file }];
+    });
 }
 
 /** `docs/decisions/alm/d962-onwards.md` and `docs/decisions/alm.md` both belong to the area `alm`. */

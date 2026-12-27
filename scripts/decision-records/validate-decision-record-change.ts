@@ -1,7 +1,13 @@
 import type { DecisionRecordChange } from './read-decision-record-change.ts';
 
 export interface DecisionRecordIssue {
-    readonly code: 'entry-without-own-file' | 'entry-without-title' | 'inexact-heading' | 'index-line' | 'duplicate-id';
+    readonly code:
+        | 'entry-without-own-file'
+        | 'entry-without-title'
+        | 'inexact-heading'
+        | 'file-without-entry'
+        | 'index-line'
+        | 'duplicate-id';
     readonly message: string;
 }
 
@@ -23,6 +29,10 @@ export function validateDecisionRecordChange(change: DecisionRecordChange): read
         ...change.inexactHeadings.map(({ id, path }) => ({
             code: 'inexact-heading' as const,
             message: `${path}: the heading of ${id} is "### ${id}" and nothing else, so that a search finds it`
+        })),
+        ...change.filesWithoutEntry.map(({ id, path }) => ({
+            code: 'file-without-entry' as const,
+            message: `${path} has no line "### ${id}", so a search does not find the decision`
         })),
         ...change.changedIndexLines.map(({ id, path, baseLine }) => ({
             code: 'index-line' as const,

@@ -57,12 +57,16 @@ function moveNewEntries(repoRoot: string, change: DecisionRecordChange): void {
         return;
     }
     const written = writeOwnDecisionFiles(repoRoot, change);
-    console.log(
-        written.length === 0
-            ? 'Decision record: nothing to move.'
-            : ['Decision record: wrote', ...written.map((file) => `  ${file}`)].join('\n')
-    );
-    printRestoredIndexLines(change.changedIndexLines);
+    if (written.length === 0) {
+        console.log('Decision record: nothing to move.');
+        return;
+    }
+    console.log([
+        'Decision record: wrote',
+        ...written.map((file) => `  ${file}`),
+        ...toIndexLineReport(change.changedIndexLines),
+        'Now format and commit these files; the check reads commits.'
+    ].join('\n'));
 }
 
 function printFailure(messages: readonly string[], summary: readonly string[]): void {
@@ -70,10 +74,11 @@ function printFailure(messages: readonly string[], summary: readonly string[]): 
     process.exitCode = 1;
 }
 
-function printRestoredIndexLines(changedIndexLines: readonly ChangedIndexLine[]): void {
-    const restored = changedIndexLines.filter(({ baseLine }) => baseLine !== undefined);
-    if (restored.length > 0) {
-        console.log('The index is closed, so these edits of it are undone. Check that each entry itself says it:');
-        console.log(restored.map(({ line }) => `  ${line}`).join('\n'));
-    }
+function toIndexLineReport(changedIndexLines: readonly ChangedIndexLine[]): readonly string[] {
+    return changedIndexLines.length === 0
+        ? []
+        : [
+            'The index is closed, so these edits of it are undone. Check that each entry itself says it:',
+            ...changedIndexLines.map(({ line }) => `  ${line}`)
+        ];
 }
