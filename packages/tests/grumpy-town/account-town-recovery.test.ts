@@ -5,12 +5,15 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarFacade, RallarRoomState, RallarWsLifecycleListener } from '@shared-web/browser/rallar.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { CommandCancelledError } from '@shared/cache/Command.ts';
 
 import type { TownConnection } from '../../../apps/grumpy-town/src/online/connection/town-connection.ts';
 import { trackAccountTownRecovery } from '../../../apps/grumpy-town/src/online/connection/track-account-town-recovery.ts';
 import { SwitchableWsStatus, WS_STATUS } from '../shared-react/disconnection/switchable-ws-status.ts';
 
 const ANNA: AuthSession = { clientId: 'anna', accessToken: 'token', username: 'anna', sessionId: 'first', expiresAtEpochMs: Infinity };
+const CLOSING = JSON.stringify({ error: 'The town is closing.', code: 'room-closing', message: 'The town is closing.' });
+const NOT_A_MEMBER = JSON.stringify({ error: 'Forbidden: Only active group members can read full group state.', code: 'group-policy-denied' });
 const MARKET: GroupRef = { applicationId: 'grumpy-town', workspaceId: 'default', groupId: 'market' };
 
 /** A registered player's page, with what it asks of the platform in order. */
@@ -28,6 +31,8 @@ function openAccountPage() {
         connect: async (): Promise<void> => {},
         join: async (): Promise<void> => {},
         leave: async (): Promise<void> => {},
+        /** Rejects as the server refuses a town to one who is no member. */
+        refresh: async (): Promise<void> => {},
         refused: [] as string[],
         told: [] as TownConnection.State['kind'][]
     };
@@ -36,12 +41,13 @@ function openAccountPage() {
         start: async () => {
             asked.push('connect');
             await page.connect();
+            page.socket = WS_STATUS.open;
         },
         rooms: {
             selected: () => page.room,
             state: () => ({ currentRoomRef: page.room }),
             session: (room: GroupRef) => ({
-                refresh: async () => {},
+                refresh: () => page.refresh(),
                 snapshot: () => ({ group: { ...room, ownerPrincipalId: 'bert' }, members: [] })
             }),
             leave: async ({ roomRef }: { readonly roomRef: GroupRef; }) => {
@@ -76,14 +82,16 @@ function openAccountPage() {
         changed: () => page.told.push(recovery.getState().kind),
         leaveRefused: (error) => page.refused.push(error.message)
     });
+    const publishRooms = (state: RallarRoomState) => roomListeners.forEach((listener) => listener(state));
     return {
         page,
         asked,
         recovery,
         enter: (room: GroupRef) => {
             page.room = room;
-            roomListeners.forEach((listener) => listener({ rooms: [], shownRoom: undefined, members: [] }));
+            publishRooms({ rooms: [], currentRoomRef: room, shownRoom: undefined, members: [] });
         },
+        publishRooms,
         loseConnection: (reason = 'reconnect-exhausted') =>
             lifecycle.forEach((listener) => void listener({ kind: 'disconnected', reason, atEpochMs: 0, status: WS_STATUS.open }))
     };
@@ -185,8 +193,10 @@ describe('a player who leaves the town without a connection', () => {
         return opened;
     }
 
-    it('is out of it at once, and the server is told instead of the town entered', async () => {
+    it('is out of it at once for the page and for room entry, and the server is told instead of the town entered', async () => {
         const { asked, recovery, enter } = openPageInMarket();
+        const seen: (GroupRef | undefined)[] = [];
+        recovery.entryRooms.onChange((rooms) => seen.push(rooms.currentRoomRef), { emitCurrent: false });
         await recovery.leaveTown();
         expect(recovery.selectedTown()).toBeUndefined();
         const rooms = { rooms: [], currentRoomRef: MARKET, shownRoom: undefined, members: [] };
@@ -194,6 +204,7 @@ describe('a player who leaves the town without a connection', () => {
         // The platform still names the town while the server has not been told.
         enter(MARKET);
         expect(recovery.selectedTown()).toBeUndefined();
+        expect(seen).toEqual([undefined]);
         await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market']));
     });
 
@@ -210,91 +221,184 @@ describe('a player who leaves the town without a connection', () => {
         expect(page.refused).toEqual([]);
     });
 
-    it('is out of it too when the request fails while the socket still counts as open', async () => {
+    it('stays out when the server took the leave and only its answer was lost', async () => {
         const { page, asked, recovery } = openPageInMarket();
         page.socket = WS_STATUS.open;
         page.leave = async () => {
-            page.leave = async () => {};
+            page.leave = async () => {
+                // The platform forgets the town with its presence, before the server refuses the rest.
+                page.room = undefined;
+                throw new ApiHttpError('POST', '/leave', 403, NOT_A_MEMBER);
+            };
+            page.refresh = async () => {
+                throw new ApiHttpError('GET', '/groups/market', 403, NOT_A_MEMBER);
+            };
             throw new TypeError('Failed to fetch');
         };
         await recovery.leaveTown();
         expect(recovery.selectedTown()).toBeUndefined();
         await vi.waitFor(() => expect(asked).toEqual(['leave market', 'connect', 'leave market']));
+        await vi.waitFor(() => expect(page.told.at(-1)).toBe('steady'));
+        expect(recovery.selectedTown()).toBeUndefined();
+        expect(page.refused).toEqual([]);
+    });
+
+    it.each(['while the page leaves', 'while the server is told later'])('stays out when the connection ends %s', async (when) => {
+        const { page, asked, recovery, enter, loseConnection } = openPageInMarket();
+        page.socket = when === 'while the page leaves' ? WS_STATUS.open : WS_STATUS.dropped;
+        page.leave = async () => {
+            page.leave = async () => {};
+            enter(MARKET);
+            page.socket = WS_STATUS.notConnected;
+            loseConnection();
+            throw new CommandCancelledError();
+        };
+        await recovery.leaveTown();
+        await vi.waitFor(() => expect(asked.filter((request) => request === 'leave market')).toHaveLength(2), { timeout: 3_000 });
+        await vi.waitFor(() => expect(page.told.at(-1)).toBe('steady'));
+        expect(asked).not.toContain('enter market');
+        expect(page.refused).toEqual([]);
+        expect(recovery.selectedTown()).toBeUndefined();
+    });
+
+    it('stays out when the connection ends while the page is about to enter another town', async () => {
+        const { page, recovery } = openPageInMarket();
+        page.connect = () => Promise.withResolvers<void>().promise;
+        await recovery.leaveTown();
+        page.leave = async () => {
+            throw new CommandCancelledError();
+        };
+        const harbour = { ...MARKET, groupId: 'harbour' };
+        await expect(recovery.entryRooms.join(harbour, { signal: new AbortController().signal })).rejects.toThrow(CommandCancelledError);
+        expect(recovery.selectedTown()).toBeUndefined();
+    });
+
+    it('leaves the connection to another tab that takes it while the page leaves', async () => {
+        const { page, asked, recovery, loseConnection } = openPageInMarket();
+        page.socket = WS_STATUS.open;
+        page.leave = async () => {
+            page.socket = WS_STATUS.notConnected;
+            loseConnection('connection-replaced');
+            throw new CommandCancelledError();
+        };
+        await recovery.leaveTown();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(asked).toEqual(['leave market']);
+        expect(recovery.getState().kind).toBe('replaced');
+        expect(recovery.selectedTown()).toEqual(MARKET);
     });
 
     it('sees the town again with the reason when the server refuses', async () => {
         const { page, asked, recovery } = openPageInMarket();
         page.leave = async () => {
-            throw new ApiHttpError('POST', '/leave', 409, 'The town is closing.');
+            throw new ApiHttpError('POST', '/leave', 409, CLOSING);
         };
         await recovery.leaveTown();
-        await vi.waitFor(() => expect(page.refused).toHaveLength(1));
-        expect(page.refused[0]).toContain('The town is closing.');
+        await vi.waitFor(() => expect(page.refused).toEqual(['The town is closing.']));
         expect(recovery.selectedTown()).toEqual(MARKET);
         await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market', 'enter market']));
     });
 
     it('has left a town that no longer exists', async () => {
         const { page, recovery } = openPageInMarket();
-        page.leave = async () => {
-            throw new ApiHttpError('POST', '/leave', 404, 'Gone');
+        page.refresh = async () => {
+            throw new ApiHttpError('GET', '/groups/market', 404, 'Gone');
         };
         await recovery.leaveTown();
         await vi.waitFor(() => expect(page.told.at(-1)).toBe('steady'));
         expect(page.refused).toEqual([]);
     });
 
-    it.each(['chooses the town again', 'signs out', 'opens another tab'])('is not taken out of it later when the player %s', async (choice) => {
-        const { page, asked, recovery, loseConnection } = openPageInMarket();
-        page.connect = async () => {
-            throw new TypeError('Failed to fetch');
+    it('enters another town only after the server knows of the leave', async () => {
+        const { page, asked, recovery } = openPageInMarket();
+        page.connect = () => Promise.withResolvers<void>().promise;
+        await recovery.leaveTown();
+        await recovery.entryRooms.join({ ...MARKET, groupId: 'harbour' }, { signal: new AbortController().signal });
+        expect(asked).toEqual(['connect', 'leave market', 'enter harbour']);
+    });
+
+    it('reads why it may not leave when it chooses another town, and is in the first one again', async () => {
+        const { page, asked, recovery } = openPageInMarket();
+        const connected = Promise.withResolvers<void>();
+        page.connect = () => connected.promise;
+        await recovery.leaveTown();
+        page.socket = WS_STATUS.open;
+        page.leave = async () => {
+            throw new ApiHttpError('POST', '/leave', 409, CLOSING);
         };
-        await recovery.leaveTown();
-        if (choice === 'chooses the town again') {
-            recovery.keepTown(MARKET);
-        }
-        else if (choice === 'signs out') {
-            recovery.endSession();
-        }
-        else {
-            loseConnection('connection-replaced');
-        }
+        const harbour = { ...MARKET, groupId: 'harbour' };
+        await expect(recovery.entryRooms.join(harbour, { signal: new AbortController().signal })).rejects.toThrow('The town is closing.');
         expect(recovery.selectedTown()).toEqual(MARKET);
-        await recovery.tellLeave(new AbortController().signal);
-        expect(asked).not.toContain('leave market');
+        connected.resolve();
+        await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market', 'enter market']));
     });
 
-    it('leaves the connection to the other tab that took it', async () => {
-        const { asked, recovery, loseConnection } = openPageInMarket();
-        loseConnection('connection-replaced');
-        await recovery.leaveTown();
-        expect(asked).toEqual(['leave market']);
-    });
-
-    it('enters the town again only after a leave that already runs', async () => {
+    it('enters the town again when the player chooses it, and only after a leave that already runs', async () => {
         const { page, asked, recovery } = openPageInMarket();
         const left = Promise.withResolvers<void>();
         page.leave = () => left.promise;
         await recovery.leaveTown();
         await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market']));
-        recovery.keepTown(MARKET);
-        let mayEnter = false;
-        const waiting = recovery.tellLeave(new AbortController().signal).then(() => {
-            mayEnter = true;
-        });
+        const entered = recovery.entryRooms.join(MARKET, { signal: new AbortController().signal });
+        expect(recovery.selectedTown()).toEqual(MARKET);
         await new Promise((resolve) => setTimeout(resolve, 20));
-        expect(mayEnter).toBe(false);
-        left.resolve();
-        await waiting;
         expect(asked).toEqual(['connect', 'leave market']);
+        left.resolve();
+        await entered;
+        expect(asked).toEqual(['connect', 'leave market', 'enter market']);
     });
+
+    it.each(['chooses the town again', 'signs out', 'opens another tab', 'is another one'])(
+        'is not taken out of it later when the player %s',
+        async (choice) => {
+            const { page, asked, recovery, loseConnection } = openPageInMarket();
+            page.connect = async () => {
+                throw new TypeError('Failed to fetch');
+            };
+            await recovery.leaveTown();
+            if (choice === 'chooses the town again') {
+                await recovery.entryRooms.join(MARKET, { signal: new AbortController().signal });
+            }
+            else if (choice === 'signs out') {
+                recovery.endSession();
+            }
+            else if (choice === 'opens another tab') {
+                loseConnection('connection-replaced');
+            }
+            else {
+                page.session = { ...ANNA, clientId: 'bert', sessionId: 'second' };
+            }
+            await recovery.tellLeave(new AbortController().signal);
+            expect(asked).not.toContain('leave market');
+            expect(recovery.selectedTown()).toEqual(MARKET);
+        }
+    );
+});
+
+it('is told to leave the town in the other tab that took the connection', async () => {
+    const { asked, recovery, enter, loseConnection } = openAccountPage();
+    enter(MARKET);
+    loseConnection('connection-replaced');
+    await expect(recovery.leaveTown()).rejects.toThrow('Your town is open in another tab. Leave it there.');
+    expect(asked).toEqual([]);
+});
+
+it('does not return to a town it left, though the platform named it once more meanwhile', async () => {
+    const { page, asked, recovery, enter, loseConnection } = openAccountPage();
+    enter(MARKET);
+    page.leave = async () => enter(MARKET);
+    await recovery.leaveTown();
+    loseConnection();
+    await vi.waitFor(() => expect(asked).toEqual(['leave market', 'connect']));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(asked).toEqual(['leave market', 'connect']);
 });
 
 it('reads the refusal of a leave on an open connection and stays in the town', async () => {
     const { page, recovery, enter } = openAccountPage();
     enter(MARKET);
     page.leave = async () => {
-        throw new ApiHttpError('POST', '/leave', 409, 'The town is closing.');
+        throw new ApiHttpError('POST', '/leave', 409, CLOSING);
     };
     await expect(recovery.leaveTown()).rejects.toThrow('The town is closing.');
     expect(recovery.selectedTown()).toEqual(MARKET);

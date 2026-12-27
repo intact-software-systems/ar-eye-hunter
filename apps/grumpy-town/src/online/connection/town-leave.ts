@@ -1,6 +1,6 @@
-import { isApiAnswer, isApiUnreachable, isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
+import { isApiUnreachable, isTemporaryApiFailure } from '@shared-web/browser/api/read-api-view.ts';
+import { toApiFailureMessage } from '@shared-web/browser/api/to-api-failure-message.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
-import { isRoomLeftByLastOwner } from '@shared-web/browser/rooms/entry/is-room-left-by-last-owner.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -41,20 +41,26 @@ export class TownLeave {
             this.untold = { town, clientId };
             return 'untold';
         }
+        let hasEnded = false;
+        const stopWatching = this.browser.ws.onLifecycle(({ kind }) => {
+            hasEnded ||= kind === 'disconnected';
+        }, { emitCurrent: false });
         try {
             await leaveTown(this.browser, town, this.lifetime);
             return 'told';
         }
         catch (error) {
             const failure = toError(error);
-            // A socket can count as open for a while after the network was lost.
-            const isLost = isTemporaryApiFailure(failure) &&
-                (!this.browser.ws.status().isOpen || isApiUnreachable(failure));
+            // The end of the connection cancels the request. A socket can count as open for a while after the network is lost.
+            const isLost = hasEnded || !this.browser.ws.status().isOpen || isApiUnreachable(failure);
             if (!clientId || this.lifetime.aborted || !isLost) {
                 throw failure;
             }
             this.untold = { town, clientId };
             return 'untold';
+        }
+        finally {
+            stopWatching();
         }
     }
 
@@ -83,16 +89,11 @@ export class TownLeave {
         }
         catch (error) {
             const failure = toError(error);
-            if (signal.aborted || isTemporaryApiFailure(failure)) {
+            if (signal.aborted || !this.browser.ws.status().isOpen || isTemporaryApiFailure(failure)) {
                 throw failure;
             }
-            if (
-                !isApiAnswer(failure, [404]) &&
-                !isRoomLeftByLastOwner(this.browser.rooms, leave.town.groupId, failure)
-            ) {
-                this.settle(leave);
-                throw new TownLeaveRefusedError(failure);
-            }
+            this.settle(leave);
+            throw new TownLeaveRefusedError(failure);
         }
     }
 
@@ -106,6 +107,6 @@ export class TownLeave {
 /** The server's refusal of a leave, whose reason its player reads. */
 export class TownLeaveRefusedError extends Error {
     constructor(cause: Error) {
-        super(cause.message, { cause });
+        super(toApiFailureMessage(cause), { cause });
     }
 }

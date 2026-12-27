@@ -1,7 +1,10 @@
+import { isApiAnswer } from '@shared-web/browser/api/read-api-view.ts';
 import type { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+import { isRoomLeftByLastOwner } from '@shared-web/browser/rooms/entry/is-room-left-by-last-owner.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { GRUMPY_TOWN_SCOPE } from './town-server.ts';
 
 export async function leaveCurrentTown(browser: RallarFacade, signal: AbortSignal): Promise<void> {
@@ -11,15 +14,39 @@ export async function leaveCurrentTown(browser: RallarFacade, signal: AbortSigna
     }
 }
 
+/** Resolves also for a town that the server says its player is out of already. */
 export async function leaveTown(browser: RallarFacade, current: GroupRef, signal: AbortSignal): Promise<void> {
+    try {
+        await leaveTownAsMember(browser, current, signal);
+    }
+    catch (error) {
+        const failure = toError(error);
+        if (!isApiAnswer(failure, [404]) && !isRoomLeftByLastOwner(browser.rooms, current.groupId, failure)) {
+            throw failure;
+        }
+    }
+}
+
+async function leaveTownAsMember(browser: RallarFacade, current: GroupRef, signal: AbortSignal): Promise<void> {
     const options = { signal };
-    await browser.rooms.session(current).refresh(options);
+    const roomRef = { ...GRUMPY_TOWN_SCOPE, groupId: current.groupId };
+    try {
+        await browser.rooms.session(current).refresh(options);
+    }
+    catch (error) {
+        if (!isApiAnswer(toError(error), [403])) {
+            throw error;
+        }
+        // The server took an earlier leave, whose answer was lost, and shows the town only to members. The platform
+        // forgets the town with a leave of its own.
+        await browser.rooms.leave({ roomRef, ...options });
+        return;
+    }
     const snapshot = browser.rooms.session(current).snapshot();
     const principalId = browser.session()?.clientId;
     if (!snapshot || !isSameGroupRef(snapshot.group, current)) {
         return;
     }
-    const roomRef = { ...GRUMPY_TOWN_SCOPE, groupId: current.groupId };
     if (snapshot.group.ownerPrincipalId === principalId) {
         const successor = snapshot.members.filter((member) =>
             member.status === 'active' && !member.guestLease && member.principalId !== principalId

@@ -64,9 +64,6 @@ export class OnlineSession {
     constructor(browser: RallarFacade, apiBaseUrl: string) {
         this.browser = browser;
         this.apiBaseUrl = apiBaseUrl;
-        this.entry = RallarRoomEntry.createBrowser(browser, { scope: GRUMPY_TOWN_SCOPE });
-        this.friends = RallarFriends.createBrowser(browser, this.entry, { scope: GRUMPY_TOWN_SCOPE });
-        this.matchmaking = RallarMatchmaking.createBrowser(browser, this.entry, { scope: GRUMPY_TOWN_SCOPE });
         this.recovery = trackAccountTownRecovery({
             browser,
             lifetime: this.lifetime.signal,
@@ -76,6 +73,13 @@ export class OnlineSession {
                 this.publish();
             }
         });
+        this.entry = RallarRoomEntry.createBrowser({
+            auth: browser.auth,
+            session: () => browser.session(),
+            rooms: this.recovery.entryRooms
+        }, { scope: GRUMPY_TOWN_SCOPE });
+        this.friends = RallarFriends.createBrowser(browser, this.entry, { scope: GRUMPY_TOWN_SCOPE });
+        this.matchmaking = RallarMatchmaking.createBrowser(browser, this.entry, { scope: GRUMPY_TOWN_SCOPE });
     }
 
     onChange(listener: () => void): () => void {
@@ -368,11 +372,7 @@ export class OnlineSession {
             return;
         }
         const destination = this.entry.getState().destination;
-        if (destination) {
-            this.recovery.keepTown(destination.roomRef);
-        }
-        await this.recovery.tellLeave(this.lifetime.signal);
-        const current = this.browser.rooms.state().currentRoomRef;
+        const current = this.recovery.toShownRooms(this.browser.rooms.state()).currentRoomRef;
         if (destination && current && !isSameGroupRef(destination.roomRef, current)) {
             await leaveCurrentTown(this.browser, this.lifetime.signal);
             this.entry.enter(destination);
