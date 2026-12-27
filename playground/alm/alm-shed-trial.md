@@ -465,6 +465,21 @@ handed to the server after its third refused try, and with the repair the tries 
 - Relic's commands and the match messages of Dropworks and Grumpy Town go over `ws`. All four games send their fast motion over `realtime` lanes, data channels of their own that do not pass through ALM.
 - **So for the games the rows with fallback count most, and mainly for AR Eye.** The gain shown so far is over `rtc` alone.
 
+**What is expected of the four arms on a returned link, 2026-12-27, 18:35 UTC, written before any run of way 1 in a browser and before any result of the running block of `main` against the ceiling was known here.** The coordinating session's rule judges; these are only the expectations, so that the runs can refute them. The cells: 5 s of silence with fallback, 60 s over `rtc` alone, 7 pages, the same seeds.
+
+A try costs about 0.75 ms of the lane (measured without browsers), so the lane is full at about 1,300 a second. A page makes up to 54 confirmations a second that differ in content (calculated for 9 receipted messages a second and 5 neighbours).
+
+| Arm                             | Held at most, expected               | Tries a second they ask for           | Expected result                                                      |
+| ------------------------------- | ------------------------------------ | ------------------------------------- | -------------------------------------------------------------------- |
+| `main`                          | 1,300 and more, as seen              | 20 for each held one, far too many    | Fails in nearly every run, as seen                                   |
+| Way 1: life of 8 s              | 400 to 600                           | 8,000 and more, still far too many    | **Fails** in most runs: the jam is there within 8 s, before any ends |
+| Ceiling: no turn over 1 s ahead | A few hundred; if it grows, no bound | 50 to 60 up to 50 held, then one each | Passes in most runs; a run with about 1,000 held would fail          |
+| Both                            | 400 to 600                           | 400 to 600, under half the lane       | **Passes** in every run, and no slower than the ceiling alone        |
+
+- **What would refute it:** way 1 alone passes; both together fail in any run; or a page with way 1 holds clearly more than 600 confirmations. The last would mean that repeats weigh more than taken here, or that senders repeat longer than 8 s.
+- **What the recorder should show on `main`:** most held confirmations differ in content, at least two of three; and most of those held at 30 s after the return are older than 8 s.
+- **Least sure:** the 60 s over `rtc` alone. There a page's own messages have no fallback, wait up to 30 s and are not touched by way 1.
+
 **A restart, 2026-12-27, 03:18 UTC.** The container restarted after 7 harm sessions. Today's session of pair 4 was cut off without a result and is made again. The database was started again with the same settings, and nothing else changed.
 
 ## Results so far
