@@ -429,6 +429,23 @@ handed to the server after its third refused try, and with the repair the tries 
 - **Nothing is tuned after a cost.** It goes to the coordinating session first.
 - Five sessions of each find only large differences. What is not found is not called absent.
 
+**Handing over by age, 2026-12-27, written before any browser run of it.** With fallback P+R handed over too late. The coordinating session chose the next form as a local trial, called P+R+H here. If it fails, P+R is kept for `rtc` alone and copies with fallback keep today's three tries.
+
+- **H:** when a copy of a message with fallback is refused, a clock of 0.15 s starts for that copy. If the copy has not left by then, the message goes to the server. The count of three tries in a row ends. A try that sends another copy of the same message, or a receipt from another neighbour, no longer starts the count again.
+- **0.15 s is fixed now and is not changed after the runs.** Today half of the three tries took 0.16 s in the browser and 0.1 s without one.
+- **Over `rtc` alone nothing changes** against P+R: only messages with fallback have the clock. So those 130 sessions stay valid.
+- **Runs:** 36 pairs of today and P+R+H with the weak player and 3 pairs in a healthy room, all new, set up as "The lane repair with fallback", the order alternating, about 3.7 hours. No outcome is read before the last. Void as before, repeated once and listed. If the container stops, what is complete is counted and that is said.
+- **Why 36:** from the spread of the five pairs, a gain of 10 points in healthy `live` is seen four times in five with 12 pairs. The messages to the weak player need 42 pairs to rule out a loss of 5 points as often. 36 is what fits into four hours with the healthy room.
+- **The interval** is the difference of the means plus and minus 2.0 times the root of the sum of the two squared standard errors.
+- **It fails** if one of these holds:
+  - the 95 % value of the hand-over, over all sessions and measured as before, is more than 1 s above today's;
+  - one of three is 5 points or more below today, clear or not: the weak player's `command`s, its `notification`s (each to and from it), and the `command`s and `notification`s of the two healthy senders to it, taken together;
+  - healthy `command`s or `notification`s are 5 points or more below today;
+  - in the healthy room a purpose is below 99 % in a run of P+R+H and not in one of today.
+- **"No loss" is said only** where the whole interval lies above -5 points. Otherwise the largest loss not ruled out is given. A smaller loss that is clear is named.
+- **Gain for healthy `live`:** at least 5 points and the whole interval above 0. The rule before asked for 10. Even a true gain of 10 would miss that every second time, however many pairs there are; so the size that counts as a loss counts as a gain here. Whether 10 is reached is said too.
+- **Without that gain** P+R+H is not proposed for messages with fallback, even if it does not fail.
+
 **Which games use the repaired code,** read in the code of `main` at `1ee562edc`, not run. It sends ALM messages over `rtc`, alone or with fallback.
 
 | Game          | ALM messages with fallback                                                                              | ALM messages over `rtc` alone                                                                  | Touched  |
