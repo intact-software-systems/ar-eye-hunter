@@ -217,6 +217,19 @@ and it has no status list.
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`)
   are candidates for `packages/shared/al-contracts` once a second runtime
   validates a channel.
+- A page that sends more than about 20 messages a second loses most of its sends
+  over `rtc` alone. The peer links' limit of 20 a second counts every kind of
+  message together, and what it refuses has no other way. With 3 players, a full
+  upload and 37 messages a second, 838 of 900 such copies never arrived in the
+  five runs. Sends with a fallback went over the server. Seen on 2026-12-26 on
+  `main` 49f0f46690 (row X2 of `playground/alm/alm-server-path-hold-comparison.md`).
+  Open: whether the limit should count by kind, and how an app learns that it is
+  over it.
+- A page on an upload too narrow for any path loses its session, and its `live`
+  sends then throw "Rallar is not connected". At 8.4 kB/s, 0.7 of what the page's
+  messages need over the server, the error came in all 30 runs, and sends threw in
+  14 of them. Same report, row C5. Open: whether what keeps the session alive
+  should go first on a full link; #1415 did not try that either.
 - ALM congestion beyond V1b: relay fanout reduction, rerouting around a backpressured
   peer, RTC unicast congestion, server-side WS backpressure and a rotating claim order.
 - The browser wrapper `BrowserPublicationStages.readLane` has no product
