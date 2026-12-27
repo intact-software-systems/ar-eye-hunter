@@ -32,7 +32,8 @@
   check that `main` added has not seen this pull request until the run on `main`. This includes the version of Bun, which the
   workflows name. 27 of the 207 commits on `main` since 20 December change a workflow, so a fallback for them would undo the
   rule on most days; one changed `package-lock.json`, and that does fall back, because every suite then runs on other packages.
-- What counts as build-affecting: a document stays on the list in `build-affecting-tree.mjs` when a build, a checker or a test
+- What counts as build-affecting: every file except Markdown and `performance-observations/`, so 3D assets, configuration and
+  any new kind of file count without being named. A document stays on the list in `build-affecting-tree.mjs` when a build, a checker or a test
   outside the lane reads it, or when it binds agents (`AGENTS.md`, `CLAUDE.md`). What only the lane reads is off the list,
   because the lane runs either way. `build-affecting-markdown-coverage.test.ts` holds this for documents that a test names.
 - A gap this closes: a pull request that changed only documents after a green run already reused it, and then no test of

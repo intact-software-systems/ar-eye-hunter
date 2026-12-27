@@ -58,6 +58,7 @@ describe('reuse after main was merged into the pull request', () => {
 
     it.each([
         ['code', sharedCode],
+        ['an asset', 'assets/3d/example/asset.json'],
         ['a build-affecting document', contractDocument]
     ])('runs the broad gate after a conflict in %s', (_name, conflicted) => {
         const pullRequest = createPullRequest();
@@ -87,6 +88,14 @@ describe('reuse after main was merged into the pull request', () => {
     it('runs the broad gate when main changed the installed dependencies', () => {
         const pullRequest = createPullRequest();
         commitOnMain(pullRequest.root, { 'package-lock.json': '{"lockfileVersion":3,"changed":true}\n' });
+        const candidate = mergeMain(pullRequest, { 'docs/list.md': 'both\n' });
+
+        expect(select(pullRequest, candidate)).toMatchObject({ reuse: false, reason: 'main-merge-changes-dependencies' });
+    });
+
+    it('runs the broad gate when main changed only the declared Node version', () => {
+        const pullRequest = createPullRequest();
+        commitOnMain(pullRequest.root, { '.nvmrc': '27\n' });
         const candidate = mergeMain(pullRequest, { 'docs/list.md': 'both\n' });
 
         expect(select(pullRequest, candidate)).toMatchObject({ reuse: false, reason: 'main-merge-changes-dependencies' });
@@ -133,14 +142,16 @@ function createPullRequest(): PullRequestFixture {
         'docs/list.md': 'base\n',
         [code]: 'export const value = 1;\n',
         [contractDocument]: lines('first', 'last'),
-        [sharedCode]: lines('first', 'last')
+        [sharedCode]: lines('first', 'last'),
+        'assets/3d/example/asset.json': lines('first', 'last')
     });
     runGit(root, ['switch', '--quiet', '-c', 'feature']);
     const greenHead = commit(root, {
         'docs/list.md': 'ours\n',
         [code]: 'export const value = 2;\n',
         [contractDocument]: lines('changed by the pull request', 'last'),
-        [sharedCode]: lines('changed by the pull request', 'last')
+        [sharedCode]: lines('changed by the pull request', 'last'),
+        'assets/3d/example/asset.json': lines('changed by the pull request', 'last')
     });
     commitOnMain(root, { 'docs/list.md': 'theirs\n', [sharedCode]: lines('first', 'changed on main') });
     return { root, greenHead };
