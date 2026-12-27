@@ -3,6 +3,7 @@ import {
     type BrowserALStorageAvailability
 } from '@shared-web/browser/al-runtime/browser-al-storage-availability.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
+import { toRoomStays } from '@shared-web/browser/rooms/to-room-stays.ts';
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import { toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
@@ -31,7 +32,7 @@ import {
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALStorageUnavailable } from '@shared/alm/storage/al-storage-unavailable.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
@@ -119,6 +120,8 @@ export namespace BrowserRallarMessageDispatch {
         readonly publicationStages: BrowserPublicationStages;
         /** The session principal's effective permissions on a topic in the room's cached snapshot; none cached, undefined. */
         readPublicationPermissions(roomRef: GroupRef, topicId: string): GroupPublicationTopicPermissions | undefined;
+        /** The active sessions of the room's cached snapshot; none cached, empty. */
+        readRoomSessions(roomRef: GroupRef): readonly GroupPresenceSession[];
     }
 }
 
@@ -504,31 +507,51 @@ export class BrowserRallarMessageDispatch {
             canFallback: false,
             admittedCopy: true
         };
+        const staysAtSend = this.readTargetRoomStays(result.message);
         this.input.deliveries.watchFallback({
             message: result.message,
             context: delivery.context,
             readmit: async (turn) => {
-                const missing = { ...wsLeg, message: this.readMissingRecipientsCopy(delivery.context, result.message) };
+                const missing = {
+                    ...wsLeg,
+                    message: this.readMissingRecipientsCopy(delivery.context, result.message, staysAtSend)
+                };
                 await this.writeTurnLeg(missing, { lifetime, turn }, this.readAdmissionRefusal(missing));
             }
         });
     }
 
     /**
-     * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender.
+     * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender, and
+     * for those that confirmed and are in the room under another stay than at the send. The page that confirmed may be
+     * gone with all it had in memory; one that only connected again drops the copy as a repeat and confirms again.
      * One that the server does not send live only, or that this page stores, keeps its whole room. A receipt of the server's
      * store may record a recipient outside, and then completes only by another's confirmation; a page that dies between the
      * saves of its two carriers hands the message over again whole, which its WS store refuses beside a copy that differs.
      * The topic policy is the one read at connect: this page does not notice when the server's changes.
      */
-    private readMissingRecipientsCopy({ middleware }: ApiMiddleware, message: ALMessage): ALMessage {
+    private readMissingRecipientsCopy(
+        { middleware }: ApiMiddleware,
+        message: ALMessage,
+        staysAtSend: ReadonlyMap<string, string>
+    ): ALMessage {
         const { wsTopicPolicy, webSocketQueueBox } = middleware;
         const isLiveOnly = toRequestedDurability(message) === 'volatile' &&
             isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '');
         const evidence = this.input.deliveries.getHandle(message.id.msgId)?.lifecycle().evidence;
-        return isLiveOnly && evidence?.receiptMode !== undefined && isALLogicalReceiptMode(evidence.receiptMode)
-            ? toALMissingRecipientsMessage(message, evidence.confirmedRecipientPeerIds)
-            : message;
+        if (!isLiveOnly || evidence?.receiptMode === undefined || !isALLogicalReceiptMode(evidence.receiptMode)) {
+            return message;
+        }
+        const stays = this.readTargetRoomStays(message);
+        const confirmedPeerIds = evidence.confirmedRecipientPeerIds.filter((peerId) =>
+            !stays.has(peerId) || stays.get(peerId) === staysAtSend.get(peerId)
+        );
+        return toALMissingRecipientsMessage(message, confirmedPeerIds);
+    }
+
+    private readTargetRoomStays(message: ALMessage): ReadonlyMap<string, string> {
+        const roomRef = readALTargetGroupRef(message);
+        return toRoomStays(roomRef === undefined ? [] : this.input.readRoomSessions(roomRef));
     }
 
     private readAdmissionRefusal(

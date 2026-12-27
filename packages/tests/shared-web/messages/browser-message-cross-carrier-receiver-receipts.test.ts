@@ -160,6 +160,8 @@ interface ReceiptLoopOrigin {
     readonly delivery: BrowserRallarMessageDispatch.Delivery;
     readonly handle: RallarMessageHandle;
     readonly rtcAdmissions: readonly ALMessage[];
+    /** Whom the origin sees in the room, under which stay. */
+    readonly roomView: { activeSessions: GroupSnapshot['activeSessions']; };
 }
 
 interface ReceiptLoop {
@@ -167,7 +169,8 @@ interface ReceiptLoop {
     readonly expectation: ReceiptLoopExpectation;
     readonly server: ReceiptLoopServer;
     readonly origin: ReceiptLoopOrigin;
-    readonly receivers: Readonly<Record<'b' | 'c', ReceiptLoopReceiver>>;
+    /** Each receiver's page as it is now: a page loaded again takes the place of the one before it. */
+    readonly receivers: Record<'b' | 'c', ReceiptLoopReceiver>;
     readonly submission: {
         holdFinalAck: boolean;
         readonly heldFinalAcks: ALMessage[];
@@ -506,6 +509,31 @@ describe('cross-carrier receipts', () => {
         });
         expect(loop.receivers.b.delivered).toEqual([]);
         expect(loop.server.sockets.b.sent).toEqual([]);
+    });
+
+    // The page that confirmed is gone, and what it had in memory with it: only the server's copy reaches the page after it.
+    it('delivers to a page loaded again after it confirmed over RTC, by asking the server for it too', async () => {
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, handedOverPeerIds: ['b', 'c'] });
+        const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        await reloadReceiver(loop, 'b');
+        await handOverToServer(loop);
+        const isCopy = (frame: string) => decodePersistedALMessage(frame).id.msgId === loop.origin.handle.msgId;
+        for (const peerId of ['b', 'c'] as const) {
+            const receiver = loop.receivers[peerId];
+            await loop.clock.advanceUntil(() => loop.server.sockets[peerId].sent.some(isCopy));
+            await receiver.ws.acceptIncomingMessage(decodePersistedALMessage(loop.server.sockets[peerId].sent.find(isCopy)!));
+            await loop.clock.advanceUntil(() => readSubmittedAcks(receiver).length > 0);
+            await returnAckToServer(loop, peerId, readSubmittedAck(receiver, peerId));
+        }
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'complete');
+
+        expect(loop.receivers.b.delivered).toEqual(['{"start":true}']);
+        expect(await ended).toMatchObject({
+            status: 'settled',
+            lifecycle: { state: 'acknowledged', evidence: { confirmedRecipientPeerIds: ['b', 'c'], unconfirmedRecipientPeerIds: [] } }
+        });
     });
 
     // The server stores this topic's copies, and may then record c outside: only a copy that names b too can complete.
@@ -923,6 +951,7 @@ function createReceiptLoopOrigin(
     expectation: ReceiptLoopExpectation
 ): ReceiptLoopOrigin {
     const rtcAdmissions: ALMessage[] = [];
+    const roomView: ReceiptLoopOrigin['roomView'] = { activeSessions: createOriginSnapshot(['a', 'b', 'c'], 4).activeSessions };
     const middleware = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: 'a' },
         middleware: {
@@ -951,6 +980,7 @@ function createReceiptLoopOrigin(
         deliveries: owners.registry,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => roomView.activeSessions,
         readPublicationPermissions: () => undefined
     });
     const message = createReceiptLoopMessage(expectation);
@@ -972,7 +1002,8 @@ function createReceiptLoopOrigin(
         dispatch,
         delivery,
         handle: owners.registry.open({ message: delivery.message, carrier: 'rtc', readDeadlineEpochMs: Date.now }),
-        rtcAdmissions
+        rtcAdmissions,
+        roomView
     };
 }
 
@@ -1013,6 +1044,22 @@ function createReceiptLoopInboundStores(peerId: string): ALInboundRuntimeStores 
         }),
         workQueue: backend.workQueue
     };
+}
+
+/** The page of `peerId` loads again: the same session with empty stores, which the origin sees in the room under a new stay. */
+async function reloadReceiver(loop: ReceiptLoop, peerId: 'b' | 'c'): Promise<void> {
+    const { roomView } = loop.origin;
+    roomView.activeSessions = roomView.activeSessions.map((session) =>
+        session.sessionId === peerId ? { ...session, generationId: 'after-reload', generationVersion: session.generationVersion + 1 } : session
+    );
+    loop.receivers[peerId] = await createReceiptLoopReceiver({
+        peerId,
+        snapshot: createOriginSnapshot(['a', 'b', 'c'], 4),
+        gapDraw: LATE_GIVE_UP_DRAW,
+        receiptProofs: RECEIVER_RECEIPT_PROOFS,
+        closesBeforeDelivery: false,
+        readSubmissionIneligibility: () => undefined
+    });
 }
 
 async function deliverRtcThenWs(loop: ReceiptLoop): Promise<void> {

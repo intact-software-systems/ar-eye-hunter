@@ -39,10 +39,10 @@ import { BrowserPublicationStages } from '@shared-web/browser/messages/publicati
 import { BrowserChannelRecoveryOwners } from '@shared-web/browser/messages/tab-inbound/browser-channel-recovery-owners.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
-import { AL_DELIVERY_ADMITTED_STATES, type ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+import { AL_DELIVERY_ADMITTED_STATES, type ALDeliveryAdmissionVerdict, type ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
 import type { ALOutboundDispatchPlan, ALOutboundEnqueueResult, ALOutboundMessageRuntime } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
@@ -201,22 +201,7 @@ describe('typed message fallback identity', () => {
         });
         const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
         await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
-        fixture.settlements.rtc({
-            kind: 'acknowledgement',
-            msgId: handle.msgId,
-            traceId: handle.traceId,
-            carrier: 'rtc',
-            atMs: Date.now(),
-            mode: 'receiver',
-            confirmedHopPeerIds: ['b'],
-            unconfirmedHopPeerIds: ['c'],
-            expectedRecipientPeerIds: ['b', 'c'],
-            confirmedRecipientPeerIds: ['b'],
-            unconfirmedRecipientPeerIds: ['c'],
-            refusedRecipientPeerIds: [],
-            outsideAudienceRecipientPeerIds: [],
-            complete: false
-        });
+        fixture.settlements.rtc(toReceiptOfB(handle));
         for (const attemptId of ['1', '2', '3']) {
             fixture.settlements.rtc({ ...toNotReady(handle.msgId, attemptId), traceId: handle.traceId });
         }
@@ -224,6 +209,37 @@ describe('typed message fallback identity', () => {
 
         expect(handle.lifecycle().evidence.carrierFallback).toMatchObject({ reason: 'not-ready' });
         expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: ['c'] });
+    });
+
+    // A page loaded again keeps its session and loses what it had in memory, so what the page before it confirmed says nothing.
+    it.each([
+        { page: 'is the one of the send', atSend: ['b@1', 'c@1'], atHandOver: ['b@1', 'c@1'], named: ['c'] },
+        { page: 'came back under a new stay', atSend: ['b@1', 'c@1'], atHandOver: ['b@2', 'c@1'], named: ['b', 'c'] },
+        { page: 'left and is not back', atSend: ['b@1', 'c@1'], atHandOver: ['c@1'], named: ['c'] },
+        { page: 'was not known to the sender at the send', atSend: ['c@1'], atHandOver: ['b@1', 'c@1'], named: ['b', 'c'] },
+        { page: 'is in a room the page holds no more', atSend: ['b@1', 'c@1'], atHandOver: [], named: ['c'] }
+    ])('hands WS a send that b confirmed for $named when the page of b $page', async ({ atSend, atHandOver, named }) => {
+        let stays: readonly string[] = atSend;
+        const fixture = createChannel({
+            firstVerdict: ADMITTED_VERDICT,
+            firstPlanner: (msg) => ({
+                msg: toALFrozenMulticastMessage(msg, { recipientPeerIds: ['b', 'c'], snapshotVersion: 4 }),
+                lane: 'volatile',
+                preparedMessages: [],
+                dropReasonCode: undefined
+            }),
+            readRoomSessions: () => stays.map(toPresenceSession)
+        });
+        const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
+        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        fixture.settlements.rtc(toReceiptOfB(handle));
+        stays = atHandOver;
+        for (const attemptId of ['1', '2', '3']) {
+            fixture.settlements.rtc({ ...toNotReady(handle.msgId, attemptId), traceId: handle.traceId });
+        }
+        await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
+
+        expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: named });
     });
 
     it.each(['rtc-with-ws-fallback', 'ws-then-rtc'] as const)(
@@ -743,6 +759,8 @@ interface ChannelInput {
     readonly durability?: ALDurabilityAlgo;
     readonly onStorageUnavailable?: RallarStorageUnavailablePolicy;
     readonly firstDurationMs?: number;
+    /** The room as the page sees it; absent, it holds no snapshot. */
+    readonly readRoomSessions?: () => readonly GroupPresenceSession[];
     readonly selectedLifetimeMs?: number;
     readonly firstPlanner?: (message: ALMessage) => ALOutboundDispatchPlan<never>;
     /** The first carrier's signer of a first admission; absent, it commits the frame as read. */
@@ -764,6 +782,49 @@ interface ChannelFixture {
     readonly attempts: readonly ChannelAttempt[];
     readonly settlements: BrowserDeliverySettlements.Carriers;
     readonly channel: RallarTypedMessageChannel<{ action: string; }>;
+}
+
+/** RTC's receipt over b and c, of which b has confirmed. */
+function toReceiptOfB({ msgId, traceId }: { readonly msgId: string; readonly traceId: string; }): ALDeliverySettlement {
+    return {
+        kind: 'acknowledgement',
+        msgId,
+        traceId,
+        carrier: 'rtc',
+        atMs: Date.now(),
+        mode: 'receiver',
+        confirmedHopPeerIds: ['b'],
+        unconfirmedHopPeerIds: ['c'],
+        expectedRecipientPeerIds: ['b', 'c'],
+        confirmedRecipientPeerIds: ['b'],
+        unconfirmedRecipientPeerIds: ['c'],
+        refusedRecipientPeerIds: [],
+        outsideAudienceRecipientPeerIds: [],
+        complete: false
+    };
+}
+
+/** The presence `session@stay` names. */
+function toPresenceSession(presence: string): GroupPresenceSession {
+    const [sessionId, stay] = presence.split('@') as [string, string];
+    return {
+        applicationId: 'app',
+        workspaceId: 'workspace',
+        groupId: 'room-1',
+        sessionId,
+        principalId: sessionId,
+        generationId: `page-${stay}`,
+        generationVersion: Number(stay),
+        connectionGenerationId: `socket-${stay}`,
+        publicationKey: null,
+        drainingAtEpochMs: null,
+        connectedAtEpochMs: Number(stay),
+        lastHeartbeatAtEpochMs: Number(stay),
+        expiresAtEpochMs: Number.MAX_SAFE_INTEGER,
+        status: 'active',
+        disconnectedAtEpochMs: null,
+        disconnectReason: null
+    };
 }
 
 function createChannel(input: ChannelInput): ChannelFixture {
@@ -810,6 +871,7 @@ function createChannel(input: ChannelInput): ChannelFixture {
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
+            readRoomSessions: input.readRoomSessions ?? (() => []),
             readPublicationPermissions: () => undefined
         }),
         inputValidator,
