@@ -1,7 +1,11 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import { isPresenceTimestampWithinSkew } from '../../../presence/presence-lease.ts';
+import {
+    computeGroupPresenceExpiresAtEpochMs,
+    isPresenceTimestampWithinSkew,
+    MAX_GROUP_PRESENCE_LEASE_MS
+} from '../../../presence/presence-lease.ts';
 import { requirePositiveSafeInteger } from '../../group-state-validation-primitives.ts';
 import {
     compareGenerationOrder,
@@ -24,8 +28,6 @@ import { GroupMutationRejectedError } from '../group-mutation-contracts.ts';
 import { noOp, rejectedByGroupPolicy, requireGroup } from '../group-mutation-result.ts';
 import { computeConnectPresenceAdmission } from './compute-group-presence-admission.ts';
 import { computeGroupPresenceWrite } from './compute-group-presence-write.ts';
-
-const DEFAULT_GROUP_SESSION_TTL_MS = 24 * 60 * 60 * 1_000;
 
 export function computeConnectGroupPresence(
     command: Extract<GroupMutationCommand, { operation: 'connectPresence'; }>,
@@ -129,9 +131,10 @@ function createConnectedPresenceSession({
             lastHeartbeatAtEpochMs: existingSession
                 ? Math.max(existingSession.lastHeartbeatAtEpochMs, timing.heartbeatAt)
                 : timing.heartbeatAt,
-            expiresAtEpochMs: existingSession
-                ? Math.max(existingSession.expiresAtEpochMs, timing.expiresAt)
-                : timing.expiresAt,
+            expiresAtEpochMs: computeGroupPresenceExpiresAtEpochMs(
+                existingSession ? Math.max(existingSession.expiresAtEpochMs, timing.expiresAt) : timing.expiresAt,
+                facts.attemptAtEpochMs
+            ),
             status: 'active',
             disconnectedAtEpochMs: null,
             disconnectReason: null
@@ -176,7 +179,7 @@ function resolvePresenceConnectionTiming({
             'Group presence lastHeartbeatAtEpochMs is too far in the future.'
         );
     }
-    const expiresAt = command.input.expiresAtEpochMs ?? facts.attemptAtEpochMs + DEFAULT_GROUP_SESSION_TTL_MS;
+    const expiresAt = command.input.expiresAtEpochMs ?? facts.attemptAtEpochMs + MAX_GROUP_PRESENCE_LEASE_MS;
     if (heartbeatAt < connectedAt || expiresAt < heartbeatAt) {
         throw new GroupMutationRejectedError(
             'Presence connection timestamps are causally inconsistent.'

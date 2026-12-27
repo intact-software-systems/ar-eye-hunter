@@ -553,8 +553,8 @@ reconnects before that stays present throughout, and a player who does not come
 back leaves the room then. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
 the lost server accepted but never upgraded ends after detection plus the time to
-run one close. Presence declared without a socket ends by the lease its client
-named, 24 h when it named none. See "WebSocket connection holders" in
+run one close. Room presence declared without a socket ends by the lease its client
+named, 24 h when it named none and never later than that. See "WebSocket connection holders" in
 `packages/shared-server/docs/persistence-and-replay.md` for the bound's parts
 and the stated limits.
 
@@ -854,7 +854,9 @@ any automatic re-plan is.
 Join-code rotation is currently exposed through lower-level API integration and
 workflow helpers. The plaintext code is returned only by the rotation response;
 the group snapshot stores verifier metadata. Codes are reusable until expiry,
-and rotation invalidates the previous code.
+and rotation invalidates the previous code. A custom code needs at least 12
+letters A-Z or digits, and the room keeps the first 12; a shorter one is refused
+`400`. A code that was set earlier admits until it expires or is replaced.
 
 Set `RALLAR_STATE_STRICT_READ_AUTH` to `1` or `true` (`0` or `false` turns it off; any other value is a configuration error) on API-v1 to
 align authenticated list/snapshot/event reads with full-state group read
