@@ -83,13 +83,15 @@ What the sender hears when the only missing page has left, by the server's real 
 | After the server got the copy, live topic                          | `expired`      | `expired` | Code read                                |
 
 Topics that are sent live only, the router's default and the one this trial uses, never record anybody outside. There both ways end `expired`,
-and **no figure below can show this case**. For shipping it fails the first mark, "tells no wrong outcome". A repair before the deadline needs
+and only the part on a topic in the outbox, below, could have shown this case. For shipping it fails the first mark, "tells no wrong outcome". A repair before the deadline needs
 the server to know that others confirmed. That changes the contract, so it is not built.
 
-**2. A `failed` diagnostic after a reload in the middle of a hand-over.** The new page hands the whole-room message over again. If the
-narrowed copy is already in the page's store for the server, the store refuses the second as different content, where it reads two equal
-copies as one. Nothing is lost, since the first copy still goes out, and no caller holds that message's handle. The refusal was run by the
-reviewer; that a real reload reaches it is read from the code.
+**2. A `failed` diagnostic after a page dies in the middle of a hand-over.** A checkpoint send is saved on both sides, RTC and WebSocket, each on its own
+timer a second after its oldest unsaved change. If the page dies after the WebSocket side saved the narrowed copy and before the RTC side saved the end
+of its leg, the next page restores both and hands the whole-room message over again. The store refuses it as different content, where it reads two equal
+copies as one. A test goes through the real restore path with saved stores for both sides (`browser-message-resumed-checkpoint-hand-over.test.ts`): the
+diagnostic says `failed` for the narrowed copy and nothing for a whole-room one. Nothing is lost, since the saved copy goes out, and no caller holds that
+message's handle. The gap is at most about a second.
 
 ## The settings and marks, set before the counted runs
 
@@ -297,6 +299,41 @@ a pilot with Today alone: 29 hand-overs after RTC, and none of the server's rece
   many hand-overs as the arm made; the tests above show it either way.
 - Beside it, as before: pairs missed, messages given twice, false `expired`, server copies.
 
+**Results.** All twelve rounds count.
+
+| 7 pages, topic in the outbox                                | Today               | Today, narrowed     |
+| ----------------------------------------------------------- | ------------------- | ------------------- |
+| Hand-overs after RTC                                        | 338                 | 329                 |
+| Wrong end: undelivered, though each missing one was outside | 0                   | 0                   |
+| The same case, told `acknowledged`                          | 0                   | 0                   |
+| Told undelivered though all had it                          | 108                 | 0                   |
+| Missed, given twice                                         | 0, 0                | 0, 0                |
+| Server copies a message                                     | 0.36 (0.29 to 0.42) | 0.15 (0.13 to 0.18) |
+| Server process, % of a processor                            | 59.5                | 51.4                |
+
+**The new wrong end did not come up in 329 hand-overs**, so in a room like this it is rarer than about 1 in 110. No receipt in either arm named anybody
+outside. In none of these hand-overs did the last missing page leave in the second after it: the pages had left before (then both ways say `expired`) or left
+after they had the copy. In the same rounds the narrowed way ended all 108 false `expired` of Today. So here it told fewer wrong ends, not more. The
+case is still real, by the tests, and these rooms do not have what makes it likely: connections that drop and come back. In the trial a page leaves for good.
+
+## A repair in the sender alone
+
+Asked: when the server's receipt ends with every named recipient outside, and RTC confirmed another, can the sender say `acknowledged` by itself?
+**It is the right place, but the sender learns it too late. Not built.** The facts, in one test with the server's and the sender's own code
+(`browser-message-cross-carrier-receiver-receipts.test.ts`):
+
+1. **The receipt comes after the end.** The server ends an open receipt at the message's deadline and then sends it. At that same deadline the sender has
+   ended the message `expired`, has answered whoever waits for it, and never reopens an ended message. The late receipt only adds that the recipient was outside.
+2. **An earlier answer exists, but nobody asks for it.** A second copy of the message makes the server answer at once with an `admitted` receipt, which names
+   the recipient outside. The sender's timer for asking again stops at the first `admitted`. To ask later it would need a new timer, one more frame a
+   hand-over, and a new rule in the sender's runtime that every WebSocket send uses. That is more than the narrowing itself.
+3. **It would be no more wrong than today.** One recipient confirmed and the other outside is `acknowledged` today at once, also when the one outside comes
+   back a moment later and never gets the message.
+4. **The delay.** Today the sender hears within about 2 s, at the next resend. At the deadline it would be 22 s after the hand-over, or 26 s with one resend.
+
+**Another way without the server, not built and not measured:** name one confirmed recipient beside the missing ones. It confirms again, so the receipt can complete
+as today, for one more copy a hand-over. But when that one leaves, the false `expired` of today comes back in part. So it does not keep both ends true.
+
 ## The check of these figures
 
 An agent that saw the arms as letters only recomputed the figures from the stored runs with scripts of its own. It found the same falls in server
@@ -345,5 +382,6 @@ for the sender, `fallback: 'per-recipient'`, and this trial has none; and that p
 
 - The ALM conformance lane, the Bun and PostgreSQL suites, and any hosted run. The lane's cells `no-fallback-after-deadline` and `hand-over-reload` would need
   rework for one resend, as said in the earlier comparison.
-- Topics kept in the server's outbox, durable sends, a real reload in the middle of a hand-over, and more than 30 pages.
+- In a browser: durable sends, a page that dies in the middle of a hand-over, connections that drop and come back, a topic in the outbox at more than 7
+  pages, and any room of more than 30 pages.
 - The changed-range style check, since this clone has no `origin/main`.
