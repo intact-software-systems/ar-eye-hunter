@@ -1,3 +1,4 @@
+import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 
 import { NetworkImpairmentHeldUnits } from '../../../../../packages/shared-test/network-impairment/network-impairment-held-units.ts';
@@ -15,6 +16,32 @@ import type { VirtualClock } from './virtual-clock.ts';
 
 /** What a path between two programs of one machine takes, in one direction. */
 const LOOPBACK_MS = 0.1;
+/**
+ * The round trips that the pages' own heartbeats measured in four browser runs of 7 pages: twenty equal shares of 486.
+ * The server refuses one that rounds to 0, so without them its planner weighs no link. Part of each is the pages' own work, on one machine.
+ */
+const PAGE_ROUND_TRIPS_MS = [
+    1,
+    1.2,
+    1.3,
+    1.4,
+    1.5,
+    1.6,
+    1.7,
+    1.8,
+    1.8,
+    1.9,
+    1.9,
+    2,
+    2.1,
+    2.2,
+    2.5,
+    2.8,
+    3.8,
+    6.2,
+    10.8,
+    18.7
+];
 /** A link is named by its two connections, as `p1/3>p2/7`: the pages without them. */
 const CONNECTION_NUMBERS = /\/\d+/g;
 
@@ -68,14 +95,23 @@ export class SimulatedNetwork {
     private isImpaired = false;
     /** Raised by each stall: a datagram under way then is lost. */
     private stallCount = 0;
+    private drawRoundTrip: (() => number) | undefined;
+    private readonly lastArrivalAtMs = new Map<string, number>();
+    private readonly heldDatagrams: NetworkImpairmentHeldUnits<() => void>;
 
     constructor(clock: VirtualClock) {
         this.clock = clock;
         this.timers = { nowMs: () => clock.nowMs(), schedule: (run, delayMs) => clock.schedule(delayMs, run) };
+        this.heldDatagrams = new NetworkImpairmentHeldUnits(this.timers, (arrive) => arrive());
     }
 
     getIsImpaired(): boolean {
         return this.isImpaired || this.cutWays.size > 0;
+    }
+
+    /** While nothing is impaired, a datagram and its answer take together what the pages of the browser runs measured. */
+    takeMeasuredRoundTrips(seed: number): void {
+        this.drawRoundTrip = createSeededRandom(seed);
     }
 
     startCondition(name: AlmSevereConditionName, seed: number, longestMs: number): void {
@@ -125,7 +161,12 @@ export class SimulatedNetwork {
             return;
         }
         if (!this.isImpaired) {
-            this.clock.schedule(LOOPBACK_MS, arrive);
+            if (this.drawRoundTrip === undefined) {
+                this.clock.schedule(LOOPBACK_MS, arrive);
+            }
+            else {
+                this.holdForRoundTrip(linkName, arrive, this.drawRoundTrip);
+            }
             return;
         }
         const arrivalMs = this.clock.nowMs();
@@ -138,6 +179,18 @@ export class SimulatedNetwork {
                 }
             });
         }
+    }
+
+    /** None overtakes another of its link. */
+    private holdForRoundTrip(linkName: string, arrive: () => void, drawRoundTrip: () => number): void {
+        const [from, to] = linkName.split('>');
+        // Wholly on one of the two ways: the sum of two draws would have another spread.
+        const wayMs = from! < to!
+            ? PAGE_ROUND_TRIPS_MS[Math.floor(drawRoundTrip() * PAGE_ROUND_TRIPS_MS.length)]! - LOOPBACK_MS
+            : LOOPBACK_MS;
+        const arrivalAtMs = Math.max(this.clock.nowMs() + wayMs, this.lastArrivalAtMs.get(linkName) ?? 0);
+        this.lastArrivalAtMs.set(linkName, arrivalAtMs);
+        this.heldDatagrams.hold(arrive, arrivalAtMs);
     }
 
     openTcpConnection(): SimulatedTcpConnection {
