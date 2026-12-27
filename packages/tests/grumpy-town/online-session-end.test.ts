@@ -244,7 +244,7 @@ describe('a registered player who leaves the town without a connection', () => {
             throw new ApiHttpError('GET', '/groups/market', 404, 'Gone');
         });
         vi.spyOn(rallar.rooms, 'join').mockImplementation(async (room) => {
-            requested.push(`enter ${typeof room === 'string' ? room : room.groupId}`);
+            requested.push(`enter ${typeof room === 'object' && 'groupId' in room ? room.groupId : ''}`);
             throw new TypeError('Failed to fetch');
         });
         vi.spyOn(rallar.rooms, 'createAndSwitch').mockImplementation(async () => {

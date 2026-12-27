@@ -196,7 +196,9 @@ describe('a player who leaves the town without a connection', () => {
     it('is out of it at once for the page and for room entry, and the server is told instead of the town entered', async () => {
         const { asked, recovery, enter } = openPageInMarket();
         const seen: (GroupRef | undefined)[] = [];
-        recovery.entryRooms.onChange((rooms) => seen.push(rooms.currentRoomRef), { emitCurrent: false });
+        recovery.entryRooms.onChange((rooms) => {
+            seen.push(rooms.currentRoomRef);
+        }, { emitCurrent: false });
         await recovery.leaveTown();
         expect(recovery.selectedTown()).toBeUndefined();
         const rooms = { rooms: [], currentRoomRef: MARKET, shownRoom: undefined, members: [] };
