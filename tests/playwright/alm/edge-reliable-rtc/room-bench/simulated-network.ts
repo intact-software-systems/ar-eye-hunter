@@ -53,7 +53,7 @@ const TO_SERVER_SEQUENCE_NAME = 'client>upstream';
 const TO_PAGE_SEQUENCE_NAME = 'upstream>client';
 
 export interface SimulatedDatagram {
-    /** The direction it belongs to; each has a seeded sequence of its own, as on the trial's relay. */
+    /** The direction it belongs to; on an impaired network each has a seeded sequence of its own, as on the trial's relay. */
     readonly linkName: string;
     readonly sizeBytes: number;
     readonly arrive: () => void;
@@ -97,12 +97,10 @@ export class SimulatedNetwork {
     private stallCount = 0;
     private drawRoundTrip: (() => number) | undefined;
     private readonly lastArrivalAtMs = new Map<string, number>();
-    private readonly heldDatagrams: NetworkImpairmentHeldUnits<() => void>;
 
     constructor(clock: VirtualClock) {
         this.clock = clock;
         this.timers = { nowMs: () => clock.nowMs(), schedule: (run, delayMs) => clock.schedule(delayMs, run) };
-        this.heldDatagrams = new NetworkImpairmentHeldUnits(this.timers, (arrive) => arrive());
     }
 
     getIsImpaired(): boolean {
@@ -165,7 +163,7 @@ export class SimulatedNetwork {
                 this.clock.schedule(LOOPBACK_MS, arrive);
             }
             else {
-                this.holdForRoundTrip(linkName, arrive, this.drawRoundTrip);
+                this.sendWithRoundTrip(linkName, arrive, this.drawRoundTrip);
             }
             return;
         }
@@ -182,7 +180,7 @@ export class SimulatedNetwork {
     }
 
     /** None overtakes another of its link. */
-    private holdForRoundTrip(linkName: string, arrive: () => void, drawRoundTrip: () => number): void {
+    private sendWithRoundTrip(linkName: string, arrive: () => void, drawRoundTrip: () => number): void {
         const [from, to] = linkName.split('>');
         // Wholly on one of the two ways: the sum of two draws would have another spread.
         const wayMs = from! < to!
@@ -190,7 +188,7 @@ export class SimulatedNetwork {
             : LOOPBACK_MS;
         const arrivalAtMs = Math.max(this.clock.nowMs() + wayMs, this.lastArrivalAtMs.get(linkName) ?? 0);
         this.lastArrivalAtMs.set(linkName, arrivalAtMs);
-        this.heldDatagrams.hold(arrive, arrivalAtMs);
+        this.clock.scheduleAt(arrivalAtMs, arrive);
     }
 
     openTcpConnection(): SimulatedTcpConnection {

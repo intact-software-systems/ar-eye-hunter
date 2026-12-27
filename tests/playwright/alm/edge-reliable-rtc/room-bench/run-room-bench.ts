@@ -125,7 +125,7 @@ export class SimulatedRoom {
         this.server = host.server;
         this.programs = host.programs;
         this.network = new SimulatedNetwork(host.clock);
-        // The other networks have delays of their own.
+        // The other networks have delays of their own once the room has formed.
         if (input.condition === 'good') {
             this.network.takeMeasuredRoundTrips(input.seed);
         }

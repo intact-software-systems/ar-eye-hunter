@@ -13,14 +13,14 @@ interface Arrival {
     readonly afterMs: number;
 }
 
-function openChannel(clock: VirtualClock, network: SimulatedNetwork) {
+function openChannel(clock: VirtualClock, network: SimulatedNetwork, [from, to]: readonly [string, string] = ['a', 'b']) {
     const arrivals: Arrival[] = [];
     const sentAtMs = new Map<string, number>();
     const channel = new SimulatedOrderedChannel<string>({
         clock,
         network,
-        linkName: 'a>b',
-        answerLinkName: 'b>a',
+        linkName: `${from}>${to}`,
+        answerLinkName: `${to}>${from}`,
         canReceive: () => true,
         deliver: (text) => arrivals.push({ text, afterMs: clock.nowMs() - sentAtMs.get(text)! }),
         onQueueDrained: () => undefined,
@@ -67,6 +67,19 @@ describe('a data channel on the simulated network', () => {
 
         expect(arrivals).toHaveLength(20);
         expect(Math.max(...arrivals.map(({ afterMs }) => afterMs))).toBeLessThan(1);
+    });
+
+    it.each([['a', 'b'], ['b', 'a']] as const)('passes on in order what %s sends %s at one instant, with the measured round trips', async (from, to) => {
+        const clock = new VirtualClock(0);
+        const network = new SimulatedNetwork(clock);
+        network.takeMeasuredRoundTrips(1);
+        const { arrivals, send } = openChannel(clock, network, [from, to]);
+        const texts = ['1', '2', '3', '4', '5'];
+
+        texts.forEach(send);
+        await clock.runUntil(1_000);
+
+        expect(arrivals.map(({ text }) => text)).toEqual(texts);
     });
 
     it('fills its queue when more is sent than its window lets out', async () => {
