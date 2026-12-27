@@ -103,5 +103,29 @@ has none; a higher 99th percentile or slowest delivery, beyond chance; a sender 
 **The maintainer's marks** then judge Early, narrowed against Today: slowest and 99th percentile better on good, no worse on poor, at least
 99.9 % of the pairs within 3 s on good, and the server's copies at most a quarter above Today's or, where Today is near zero, half a copy a message.
 
-**The overloaded page** gets a pilot and settings of its own after these runs. The first design did not hold: with a page four or eight times
-slower for 20 to 30 s, it never caught up again and nearly every message went to the server in any arm.
+## The overloaded page: settings and marks, set before its counted runs
+
+The first design did not hold. Pages left and joined during it, so the tree had changed before the page was slowed, and at 15 pages the
+machine passed the limit. The pilots since then, with 10 pages and nobody leaving, one run each:
+
+| The slow page runs   | What happened                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------ |
+| 2, 3, 5 times slower | Nothing: no late pair, no hand-over                                                              |
+| 8 times slower       | 52 to 60 % of the others' pairs later than 3 s, also after the page was freed; machine 76 % busy |
+
+**Settings.** 10 pages, one message a page every 1.5 s for 90 s, good network, nobody leaves. After 20 s the page that most pairs of others
+rely on runs 8 times slower for 20 s; the browser may take longer to free it, and the real time is given. Half-way one page joins, so that
+the server has signalling to hand on. Rounds 701 to 706. Each round has the four arms, and Early a second time.
+
+**A round starts alike** when, in all five runs before the slowing, nothing is handed over and no pair is later than 3 s; the slow page is on
+the way of a share of the others' pairs that differs by at most 0.15 between the runs; and the machine stays below 90 % busy. Whichever page has
+that place is slowed: the seed does not fix the tree, so it is the same place and not the same name.
+
+**What is compared:** the share of the pairs between the other pages that is later than 3 s, while the page is slow and after it is freed.
+The narrowed copy changes what the room does when that share after the freeing is lower in the one-sided test by round, p ≤ 0.05, for Early
+or for Today, and the mean difference is larger than the mean difference between the two runs of Early. With fewer than five rounds that
+started alike, the answer is "undecided".
+
+**Waiting or lack of processor time** is told by the server's own rows: signalling that waits far longer than the thread was held up in that
+time waits behind other work; about as long, it waits for the processor. The trial's server keeps its database in its own process, so its
+processor time includes work that a server with PostgreSQL gives to another process.

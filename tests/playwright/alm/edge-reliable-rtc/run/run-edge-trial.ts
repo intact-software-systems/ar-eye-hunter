@@ -72,7 +72,8 @@ export interface EdgeTrialRunInput {
 
 /**
  * The page the most others rely on, chosen as the stretch begins, runs this many times slower for a while: the browser
- * holds its thread back. Only for a room that nobody joins or leaves.
+ * holds its thread back. For a room that nobody leaves; one page joins half-way, so that the server has signalling to
+ * hand on while the room is at its worst.
  */
 export interface EdgeTrialSlowStretch {
     readonly timesSlower: number;
@@ -321,9 +322,12 @@ class EdgeTrialRoom {
         const { cdp } = this.present.find(({ name }) => name === relied.name)!;
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: slowStretch.timesSlower });
         const slowedAtMs = Date.now();
-        await delay(slowStretch.forMs);
+        await delay(slowStretch.forMs / 2);
+        const joined = this.joinRunningRoom();
+        await delay(slowedAtMs + slowStretch.forMs - Date.now());
         await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
         const freedAtMs = Date.now();
+        await joined;
         this.slowPage = { ...relied, linksBefore, linksAfter: await this.readLinks(), slowedAtMs, freedAtMs };
     }
 
