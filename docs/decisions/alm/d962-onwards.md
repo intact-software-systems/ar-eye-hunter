@@ -18190,6 +18190,9 @@ Card G, a dead tab's message, asked on its own after the six:
   - An answer to the small query never extends the lease: a refused renewal stops the server at once, and the lease
     deadline stops it whatever the query answers.
   - Lost connections are tried again after at most 1 s.
+  - The readers of the AppInbox and APP_OUTBOX queues look again 1 s after a failed look and then every 2 s, instead of
+    1, 2, 4, 8 and 16 s, because a wait that has begun is not cut short and holds every new command. A reader still has
+    one look open at a time and does not look at every pass (D196).
 - Reason: a short outage of the database is to stop no server, and a slow, locked or overloaded database none either; a
   server whose database stays unreachable stops, so that its players move to one that can reach it.
 - Consequences:
@@ -18220,9 +18223,20 @@ Card G, a dead tab's message, asked on its own after the six:
     10 s after the return (6 runs), and 26 and 37 s after it when the stop was still bounded by 60 s (2 runs). Before
     this decision one server stopped in one of 2 runs, and its players were back after 6 s; in the other run nobody was
     disconnected. A database that hung for 75 s: 0.6 s after its return (1 run).
-  - After packets were dropped for 30 s, the first sign-in often worked only 21 to 27 s after the return, with this
-    decision and without it: it does not change how soon the pool's connections recover.
+  - The first WebSocket ticket after a refused database, asked every 0.5 s (3 runs per length). With the readers' old
+    wait of up to 16 s it came 7.2 to 7.4 s after the return of 8 s, 3.2 to 5.9 s of 12 s, 13.3 to 13.5 s of 18 s, 10.3
+    to 13.2 s of 21 s, 7.3 to 10.1 s of 24 s and 1.1 to 1.3 s of 30 s; with the wait of 2 s, 0.2 to 2.2 s for every
+    length.
+  - The readers' shorter wait on a slow database, before and after (3 runs each): PostgreSQL overloaded by 40 heavy
+    queries for 30 s and `resource_inbox` locked for 30 s, with room reads, new rooms and logins, showed no difference.
+    With `resource_inbox` locked for 150 s and room reads alone, the server held 3.7 to 4.3 connections waiting for that
+    table on average before and 3.5 to 3.6 after, and the reads were not slower.
+  - After dropped packets the readers' wait changes nothing: the first ticket came 7 to 10 s after the return of 20 s and
+    24 to 26 s of 30 s, with either wait (3 runs each). A sign-in after 30 s often worked only after 21 to 27 s, with
+    this decision and without it: it does not change how soon the pool's connections recover.
 - Code and tests: `packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts`,
+  `packages/shared-server/rallar-system/middleware/rallar-middleware-queue-registration.ts`,
+  `packages/tests/shared-server/rallar-system/middleware/rallar-middleware-queue-task-scheduling.test.ts`,
   `apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-startup.ts`,
   `apps/api-v1/src/db/postgres-reachability.ts`, `apps/api-v1/src/db/api-v1-database-lifecycle.ts`,
   `packages/tests/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.test.ts`,
