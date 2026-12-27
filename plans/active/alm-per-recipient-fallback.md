@@ -330,18 +330,11 @@ link open. The figures are in the limits page, under Carriers. In AR Eye Hunter 
 
 **Its writes were never put.** Ruling 1's question did not say that they are outside AppInbox.
 
-### The questions, not yet asked
+### The question, not yet asked
 
-**Question 1, the match in AR Eye Hunter.** "This writes outside AppInbox. It departs from "AppInbox is mandatory for incoming database mutations". A player without any direct connection
-never sees that a match runs: the arena's state reaches the page only over direct links. The page asks the director for that state when it enters. May the director's answer go to
-that one player through the server? Each answer inserts about 5 rows, updates 3 and deletes 2 or 3, in the transport stores already approved for WebSocket frames (`alm-inbound-admission` and work rows in
-`resource_inbox`). The ALM store writes them in its own transaction, first the message's fences, on condition that they are new or unchanged. What AppInbox would cost: not measured. The player then sees the match, its clock and its result, and still nobody moving, as you decided on 24 December."
+It waits until 1.0's own work is done, unless another app of ours is shown to be hit today.
 
-- "**A (recommended): yes.** An answer only when a page asks, no stream."
-- "**B: only through AppInbox.** Nothing is built until its cost is measured."
-- "**C: no.** The limits page says that such a player does not see the match."
-
-**Question 2, slice 2 for `live` channels.** "This writes outside AppInbox. It departs from "AppInbox is mandatory for incoming database mutations". On 8 December you decided that a `live` channel can send a copy
+**Slice 2 for `live` channels.** "This writes outside AppInbox. It departs from "AppInbox is mandatory for incoming database mutations". On 8 December you decided that a `live` channel can send a copy
 through the server to only the players its direct links do not reach. On 24 December you kept the limit for AR Eye. Should the first be built for other apps? An app would have to ask for it. For one such player and a sender of 5 messages a second the server then
 inserts about 25 rows a second, updates 15 and deletes 12, for as long as that player is in the room, in the same approved stores and the same transaction. For a player who has vanished it would do that for up to about 104 s for nobody; so it stops for a link that was open and
 closed more than 10 s ago. What AppInbox would cost: not measured."
@@ -371,3 +364,52 @@ One pull request of its own, from `main`; not #1413.
 
 **What it does not give.** In a room of 5 or more the closed link is often a relay's, and a relay cannot hand over a message that is not its own; the sender does not see it. That needs the layout to say
 "this player is reached through the server", which nothing does today. It also covers `live` channels only, not sends without a receipt on others, such as AR Eye Hunter's snapshots.
+
+## 13. AR Eye Hunter: the match that a guest without links never sees (2026-12-27)
+
+**Cause, proven.** The match start does reach the page, over the server and 8 to 9 s late. `acceptArenaDirectorMatchUpdate` drops it because the page holds no arena snapshot. A small test fails there
+and passes when a snapshot came first; two traced browser runs show the same. The snapshot never comes, because the director sends it to the whole room by the rule of section 12.
+
+**Two steps, smallest first.** Neither is built.
+
+| Step | What it does                                                                                                                                   | Messages through the server                                                             | What it covers                                                                          |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| 1    | A page that holds no snapshot takes the match start anyway, on a fresh arena. The next snapshot replaces it, as it does today                  | None. The match start and the match end go to that player over the server today already | A guest who is in the room when the match starts: the match, its clock and its result   |
+| 2    | The director answers a request for the arena's state that came to it over the server with one snapshot over the server, to the page that asked | One for each such request                                                               | A guest who enters while a match runs, and the arena's targets and score at that moment |
+
+**Step 1 writes no rows and needs no question.** Its risk is a guest whose snapshot is only late: for that moment the page shows a fresh arena with the right match, where today it shows none. That is to be tested.
+
+**How often step 2 would send,** counted in the code, not yet run:
+
+| Who                              | Requests a page makes today                                                       | Snapshots over the server with step 2                                                              |
+| -------------------------------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| A healthy guest, room of 3       | 1 on entering, and 1 each time its count of ready snapshot links changes: up to 2 | At most 1: the request made before its first link is open                                          |
+| The same, 7 or 15 players        | The same, up to 5, the most neighbours a tree gives                               | At most 1                                                                                          |
+| A guest without links, any size  | 1 on entering                                                                     | 1                                                                                                  |
+| A page that asks again and again | Each request                                                                      | 1 for all requests within 250 ms, by the window that exists: at most 4 a second for the whole room |
+
+- So it does not grow with the room, only with the number of players who enter. One answer is about 5 rows inserted, 3 updated and 2 or 3 deleted. The worst case of 4 a second is about 20 rows inserted a second; a limit of one answer
+  in 5 s for one player would make that 1 a second.
+- That a request came over the server tells the director that no link of that page was open. No other sign is needed.
+- Step 2 sends more messages into the transport stores outside AppInbox, so it needs its own question. Step 1 may make it unnecessary; that is to be judged first.
+
+**Tests first, for step 1:** a match start without a snapshot shows the match (fails today); a snapshot that comes after it replaces the arena and keeps the match; an older start after a newer one changes nothing;
+a match end without a snapshot shows the result. Then the three-page browser run with a guest without links, before and after.
+
+## 14. Does TURN reach such a player on the live system? (what a measurement needs)
+
+Nothing here was run. The live system is not to be touched by a session, so this is for the maintainer to do or to hand out.
+
+- **Why:** two rulings lean on TURN (D1325, and the wait for slice 2), and the limits page says that no evidence covers it.
+- **Who and with what:** one person, three browsers on one computer, one of them forced to do without UDP. About 30 minutes. No change to the server and no new account beyond three guests.
+- **Page:** the live AR Eye Hunter, a private room, three guests, one match.
+- **Steps:**
+  1. In a normal browser open `chrome://webrtc-internals`, then the game in two windows with separate profiles. Start a match. Both players see each other move.
+  2. Start a third browser that may not use UDP, and enter the same room. In Chrome the start option `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` is meant for that; it is to be tried on a local page first.
+     A firewall rule that blocks outgoing UDP for that browser is the surer way.
+  3. Look for one minute: does the third player see the others move, and do they see the third?
+  4. In the third browser's `chrome://webrtc-internals` read the chosen candidate pair of each connection: its type and its relay protocol.
+- **What it proves:** a pair of type `relay` over `tcp` or `tls`, with movement both ways, means that TURN carries a player without UDP. No pair at all means it does not, or that the server gives no TURN addresses;
+  the answer of `/api/webrtc/ice` in the network tab tells which (an empty list, or `turn:`/`turns:` addresses).
+- **What it does not prove:** how many real players need it, how well it holds under load, what it costs at the provider, or how a network behaves that also inspects or blocks TLS.
+- **To repeat it:** three times, since one connection can fail by chance, and once with a phone on a mobile network as the third player.
