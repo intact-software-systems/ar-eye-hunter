@@ -18097,19 +18097,27 @@ Card G, a dead tab's message, asked on its own after the six:
     itself.
   - B: it is dropped, and the host reads so.
   - C: only "Ready" is kept.
-- Decision: "Ready" is kept, and B. The player's own page sends the choice again when a confirmed lobby of the same match and
-  host has forgotten it. The host reads "The round did not start, because the town lost sight of Alice for a moment. Press
-  Start round again once everyone is ready.", or without a name when only a request had no answer.
-- The sentence shows only to the host, not while the start may still take effect, and ends with the next start. There is no
-  timer.
-- A player who left stays gone, one who took "Ready" back is not ready again, and one who loaded the page again chooses
-  again.
-- What it rests on: traces of the lobby, in which "1/2 ready" became "2/2 ready" within 0.4 s without a press. That players
-  meet this less often was not shown. With five stalls of the server of 1.8 s, 30 runs each: "Ready" had to be pressed
-  again in 0 with the change and 1 without, and "Start round" in 5 and 2.
+- Decision: "Ready" is kept, and B. The player's own page remembers whether it last chose "Ready" or "Not ready" in the
+  lobby of this match, and chooses it again when a confirmed lobby shows something else, also after a change of host.
+- The host reads "The round did not start, because the town lost sight of Alice. Press Start round again once everyone is
+  ready.", or without a name when nobody was missing, as when a request had no answer.
+- The sentence shows once the start can no longer take effect, which the host's own lobby knows: not while the others still
+  have to confirm it, nor while the host's own connection drops for a moment. It names only whom the lobby lost sight of
+  between the press and that. It ends with the next start, in another lobby, or when another player hosts. There is no timer.
+- A player who left stays gone, and one who loaded the page again chooses again.
+- A start that the host's own lobby refuses, because somebody took "Ready" back in the same moment, is given up. Before, the
+  page sent it on without end, to no effect. So it was with a "Not ready" that came too late for the start.
+- Counted in a simulated town, 480 random lobbies of three players with short losses, also of the host, and lost messages:
+  before, 143 choices were lost and 18 came back against the player's last choice; now none of either. With pages loaded
+  again in between, a player who had been ready can still be shown so without having chosen again, as before (57 times now,
+  62 before).
+- In the browser a gain was not shown. With five server stalls of 1.8 s in a row, 30 runs each with a first version of this
+  change and without: "Ready" had to be pressed again in 0 and 1, and "Start round" in 5 and 2. The traces do show the
+  choice come back by itself within 0.4 s.
 - The other games: Dropworks keeps such a vote ("does not lose a vote the host already counted", `workshop-host.ts`). In
   AR Eye Hunter and Relic Hunters the confirmation of a rematch is stored by session, read in code and not run.
 - Database writes outside AppInbox: none.
 - Code and tests: `apps/grumpy-town/src/match/pending-choice.ts`, `apps/grumpy-town/src/match/lost-start.ts`,
+  `apps/grumpy-town/src/online/lost-start-notice.ts`, `packages/tests/grumpy-town/online-match-lost-start.test.ts`,
   `packages/tests/grumpy-town/ready-player-lost-from-sight.test.ts`.
 - Source: the coordinating session's messages of 2026-12-27 to the working session.

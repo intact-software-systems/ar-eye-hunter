@@ -9,8 +9,10 @@ import type { TownMatchSeatObservation } from './match-seats.ts';
 import {
     canOutliveConnection,
     isChoiceStillPossible,
-    settleTownChoices,
-    type PendingTownChoice
+    isReadyChoiceForgotten,
+    resolvePendingChoice,
+    type PendingTownChoice,
+    type TownReadyChoice
 } from './pending-choice.ts';
 import { TownMatchLivePoses } from './realtime/town-match-live-poses.ts';
 import type { TownMatchRoom } from './town-match-room.ts';
@@ -46,7 +48,9 @@ export class TownMatchRound {
     private readonly room: Pick<TownMatchRoom, 'getView'>;
     private readonly signal: AbortSignal;
     intent: PendingTownChoice | undefined;
-    private shownReady: PendingTownChoice | undefined;
+    /** The local player's last one, kept after it was confirmed. */
+    readyChoice: TownReadyChoice | undefined;
+    isReadyForgotten = false;
     lastProposal: TownMatchFrame | undefined;
     committedProposal: TownMatchFrame | undefined;
 
@@ -135,8 +139,17 @@ export class TownMatchRound {
         this.controls = { x: 0, z: 0, dash };
     }
 
+    /** The host's own lobby takes a start at once or not at all; sent again, a refused one would be ignored. */
+    dropRefusedStart(frame: TownMatchFrame): void {
+        if (this.intent?.frame === frame && frame.action.kind === 'start' && !this.isStartPending()) {
+            this.intent = undefined;
+        }
+    }
+
     isStartPending(): boolean {
-        return this.intent?.frame.action.kind === 'start';
+        const phase = this.simulation?.getState().phase;
+        return phase !== undefined && phase !== 'lobby' &&
+            this.checkpoints?.getState().committed?.state.phase === 'lobby';
     }
 
     interruptTransport(): void {
@@ -250,12 +263,8 @@ export class TownMatchRound {
             this.committedProposal = this.lastProposal;
             this.lastProposal = undefined;
         }
-        const { intent, shownReady } = settleTownChoices(
-            { intent: this.intent, shownReady: this.shownReady },
-            committed,
-            localId
-        );
-        this.intent = intent;
-        this.shownReady = shownReady;
+        this.intent = resolvePendingChoice(this.intent, committed.state, localId);
+        this.isReadyForgotten = this.intent === undefined &&
+            isReadyChoiceForgotten(this.readyChoice, committed.state, localId);
     }
 }

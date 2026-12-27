@@ -72,6 +72,7 @@ export class TownMatchConnection {
             ),
             waitingForLobbyPeers: director.isDirector && isWaitingForLobbyPeers(checkpoint, members),
             isStartPending: this.round.isStartPending(),
+            presentIds: members.map((member) => member.id),
             recovering,
             interruption,
             inputGeneration: this.round.generation,

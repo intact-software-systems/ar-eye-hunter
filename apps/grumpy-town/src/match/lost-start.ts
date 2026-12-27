@@ -1,29 +1,29 @@
 import type { TownMatchSession } from './town-match-session.ts';
-import type { TownMatchState } from './town-match.ts';
+import type { TownMatchMember, TownMatchState } from './town-match.ts';
 
 interface PressedStart {
-    readonly match: TownMatchState;
+    readonly matchId: string;
+    readonly members: readonly TownMatchMember[];
+    /** Whom the lobby lost sight of between the press and the loss of the start. */
+    readonly away: Set<string>;
     /** Everything the press asked for is sent, or was given up. */
     isSent: boolean;
-    /** Who was in the lobby at the press and has been missing from it since. */
-    readonly away: Set<string>;
+    isLost: boolean;
 }
-
-type StartView = Pick<TownMatchSession.View, 'isDirector' | 'match' | 'isStartPending'>;
 
 /**
  * Whether the host's press on "Start round" was lost, with a player the lobby lost sight of or with a request that got no
- * answer. A start does not wait: a round that starts by itself later would surprise everyone.
+ * answer. A start does not wait: a round that starts by itself later would surprise everyone (D1411).
  */
 export class LostStart {
     private pressed: PressedStart | undefined;
 
     /** A second press while the first is still being sent does nothing, as its start does. */
-    async press(match: TownMatchState, start: () => Promise<void>): Promise<void> {
-        if (this.pressed?.match.matchId === match.matchId && !this.pressed.isSent) {
+    async press({ matchId, members }: TownMatchState, start: () => Promise<void>): Promise<void> {
+        if (this.pressed?.matchId === matchId && !this.pressed.isSent) {
             return;
         }
-        const pressed: PressedStart = { match, isSent: false, away: new Set() };
+        const pressed: PressedStart = { matchId, members, away: new Set(), isSent: false, isLost: false };
         this.pressed = pressed;
         try {
             await start();
@@ -33,27 +33,30 @@ export class LostStart {
         }
     }
 
-    /** What the host reads; empty unless a pressed start did not take effect. */
-    describe({ isDirector, match, isStartPending }: StartView): string {
-        if (match && (match.phase !== 'lobby' || match.matchId !== this.pressed?.match.matchId)) {
-            this.pressed = undefined;
+    /** Called for each view of the match. A host whose own connection is lost still hosts, as far as the page knows. */
+    observe({ available, isDirector, isStartPending, match, presentIds }: TownMatchSession.View): void {
+        const pressed = this.pressed;
+        if (!pressed || !match) {
+            return;
         }
-        if (!this.pressed || !match || !isDirector) {
+        if (match.matchId !== pressed.matchId || match.phase !== 'lobby' || (available && !isDirector)) {
+            this.pressed = undefined;
+            return;
+        }
+        if (!pressed.isLost) {
+            pressed.members.filter(({ id }) => !presentIds.includes(id)).forEach(({ id }) => pressed.away.add(id));
+            pressed.isLost = pressed.isSent && !isStartPending;
+        }
+    }
+
+    /** What the host reads; empty unless a pressed start did not take effect. */
+    toText(): string {
+        if (!this.pressed?.isLost) {
             return '';
         }
-        const { match: { members }, away, isSent } = this.pressed;
-        for (const { id } of members.filter((member) => !match.members.some((present) => present.id === member.id))) {
-            away.add(id);
-        }
-        return !isSent || isStartPending
-            ? ''
-            : toLostStartText(members.filter(({ id }) => away.has(id)).map(({ displayName }) => displayName));
+        const { away, members } = this.pressed;
+        const names = members.filter(({ id }) => away.has(id)).map(({ displayName }) => displayName);
+        const reason = names.length === 0 ? '' : `, because the town lost sight of ${names.join(' and ')}`;
+        return `The round did not start${reason}. Press Start round again once everyone is ready.`;
     }
-}
-
-function toLostStartText(away: readonly string[]): string {
-    const reason = away.length === 0
-        ? 'The round did not start.'
-        : `The round did not start, because the town lost sight of ${away.join(' and ')} for a moment.`;
-    return `${reason} Press Start round again once everyone is ready.`;
 }

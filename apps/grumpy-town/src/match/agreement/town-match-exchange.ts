@@ -1,4 +1,5 @@
 import type { TownMatchFrame } from '../match-protocol.ts';
+import { resolveReadyChoice } from '../pending-choice.ts';
 import type { TownMatchConnection } from '../realtime/town-match-connection.ts';
 import type { TownMatchFrames } from '../realtime/town-match-frames.ts';
 import type { TownMatchRound } from '../town-match-round.ts';
@@ -52,7 +53,9 @@ export class TownMatchExchange {
         ) {
             this.round.intent = { frame, sessionId: session.sessionId };
         }
+        this.round.readyChoice = resolveReadyChoice(frame, this.round.readyChoice);
         await this.frames.write(frame);
+        this.round.dropRefusedStart(frame);
     }
 
     async exchangeCheckpoints(confirmationStalled: boolean): Promise<void> {
@@ -73,7 +76,11 @@ export class TownMatchExchange {
                 committed: report.committed
             }));
         }
-        if (this.round.intent && this.round.intent.sessionId === this.dependencies.browser.session()?.sessionId) {
+        const { isReadyForgotten, readyChoice } = this.round;
+        if (isReadyForgotten && readyChoice) {
+            await this.act({ kind: 'ready', ready: readyChoice.ready });
+        }
+        else if (this.round.intent && this.round.intent.sessionId === this.dependencies.browser.session()?.sessionId) {
             await this.frames.write(this.round.intent.frame);
         }
         const shown = this.round.checkpoints.readStateToShowHost(confirmationStalled);

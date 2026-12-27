@@ -8,6 +8,7 @@ import { TownMatchGame } from '../match/presentation/town-match-game.ts';
 import { TownMatchSession } from '../match/town-match-session.ts';
 import type { TownMatchState } from '../match/town-match.ts';
 import type { GuestConnectionDiagnostics } from './guest-connection-diagnostics.ts';
+import { LostStartNotice } from './lost-start-notice.ts';
 
 /** Owns the current room's match lifetime independently of social-panel rerenders. */
 export namespace OnlineMatch {
@@ -51,6 +52,7 @@ export class OnlineMatch {
     private unsubscribe: (() => void) | undefined;
     private game: TownMatchGame | undefined;
     private lostStart = new LostStart();
+    private readonly lostStartNotice = new LostStartNotice();
 
     private readonly root: HTMLElement;
     private readonly browser: RallarFacade;
@@ -97,6 +99,7 @@ export class OnlineMatch {
         this.game = undefined;
         this.session = undefined;
         this.lostStart = new LostStart();
+        this.lostStartNotice.remove();
         this.renderKey = '';
         this.root.querySelector('#online-game')?.remove();
         const lobby = this.root.querySelector<HTMLElement>('.online');
@@ -118,6 +121,8 @@ export class OnlineMatch {
             return;
         }
         const view = session.getView();
+        this.lostStart.observe(view);
+        this.lostStartNotice.show(controls, this.lostStart.toText());
         const match = view.match;
         this.completedRound = resolveCompletedRound(this.completedRound, match);
         this.renderGame(view);
@@ -128,7 +133,6 @@ export class OnlineMatch {
             view.available,
             view.isDirector,
             view.waitingForLobbyPeers,
-            this.lostStart.describe(view),
             view.error,
             view.appointmentEligibility,
             view.appointing,
@@ -162,10 +166,7 @@ export class OnlineMatch {
                 : view.appointmentEligibility.allowed
                 ? 'Appoint a player to direct this match.'
                 : view.appointmentEligibility.reason ?? 'Waiting for an eligible host.');
-        const lostStart = document.createElement('p');
-        lostStart.setAttribute('role', 'status');
-        lostStart.textContent = this.lostStart.describe(view);
-        controls.append(status, lostStart);
+        controls.append(status);
         if (!match || !view.available) {
             this.addButton(controls, {
                 label: 'Host match',
