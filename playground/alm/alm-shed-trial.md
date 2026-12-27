@@ -142,6 +142,11 @@ The judged mix, everybody sends: 8 `live` of 2,600 bytes, one `notification` and
 - O looks at the oldest unanswered send once for each message over `ws`, whatever the size of the room, and holds one entry for each `command` and `notification` that waits: about 60 here (two a second, 30 s). S reads one number for each copy.
 - **Nothing is shown for 50 to 200 players**, and 30 only without browsers.
 
+### What is kept
+
+As text, so that nothing of it is built or shipped: [the switches with the browser harness](alm-shed-trial-patches/trial-switches-and-harness.patch) and [the lane repair](alm-shed-trial-patches/lane-repair.patch) alone (P+R).
+Both apply to `edc4ba15d`. The raw files of the runs are not kept: they stay in the session's container and go with it.
+
 ### Follow-ups, not started
 
 - Slice 1 keeps the share of resends for each carrier, not for each peer; its latency over `rtc` is for each peer. A rule for one weak peer needs the first for each peer too.

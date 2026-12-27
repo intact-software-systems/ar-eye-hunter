@@ -1,0 +1,1405 @@
+diff --git a/apps/api-v1/src/runtime/to-compressing-server-socket.ts b/apps/api-v1/src/runtime/to-compressing-server-socket.ts
+index 76431f7ed..2999dfddf 100644
+--- a/apps/api-v1/src/runtime/to-compressing-server-socket.ts
++++ b/apps/api-v1/src/runtime/to-compressing-server-socket.ts
+@@ -6,14 +6,20 @@ export const MIN_COMPRESSED_FRAME_CHARACTERS = 256;
+ /** Bun's `ServerWebSocket` compresses a frame only when the send asks for it, whatever the connection negotiated. */
+ export interface BunServerSocket extends ConnectionContext.Socket {
+     send(text: string, compress?: boolean): number;
++    getBufferedAmount?(): number;
+ }
+ 
++/** Throwaway: a `live` copy is not written to a socket that holds this much unsent; no part of the product. */
++const SHED_LIVE_FROM_BYTES = Number(process.env.SHED_SERVER_LIVE_BYTES ?? Infinity);
++
+ /** On a connection that negotiated no compression, Bun ignores the request and sends the frame as it is. */
+ export function toCompressingServerSocket(socket: BunServerSocket): ConnectionContext.Socket {
+     return {
+         get readyState() {
+             return socket.readyState;
+         },
++        acceptsOutbound: (text) =>
++            !text.includes('"typeId":"shed.live.v1"') || (socket.getBufferedAmount?.() ?? 0) < SHED_LIVE_FROM_BYTES,
+         close: (code, reason) => socket.close(code, reason),
+         send: (text) => socket.send(text, text.length >= MIN_COMPRESSED_FRAME_CHARACTERS)
+     };
+diff --git a/packages/shared-server/rallar-system/rtc-rtt/topic/rtc-rtt-refinement-service.ts b/packages/shared-server/rallar-system/rtc-rtt/topic/rtc-rtt-refinement-service.ts
+index e4c413fbe..42f3d4134 100644
+--- a/packages/shared-server/rallar-system/rtc-rtt/topic/rtc-rtt-refinement-service.ts
++++ b/packages/shared-server/rallar-system/rtc-rtt/topic/rtc-rtt-refinement-service.ts
+@@ -69,6 +69,7 @@ export class RtcRttRefinementService {
+             predictedDeltaMs,
+             nowEpochMs
+         });
++        console.log('[shed] ' + JSON.stringify({ kind: 'rtt', at: nowEpochMs, from: input.rtt.sessionIdFrom, to: input.rtt.sessionIdTo, ms: input.rtt.rttMs, delta: Math.round(predictedDeltaMs), claimed }));
+         this.decisions.acceptAt({
+             key: input.workId,
+             value: claimed,
+diff --git a/packages/shared-server/rallar-system/topology/planning/resolve-rtt-refinement-next-hops.ts b/packages/shared-server/rallar-system/topology/planning/resolve-rtt-refinement-next-hops.ts
+index efb889d67..a7aa031f5 100644
+--- a/packages/shared-server/rallar-system/topology/planning/resolve-rtt-refinement-next-hops.ts
++++ b/packages/shared-server/rallar-system/topology/planning/resolve-rtt-refinement-next-hops.ts
+@@ -54,6 +54,7 @@ export function resolveRttRefinementNextHops(
+     const gainMs = keptPathMs - rebuiltPathMs;
+     const worthRebuilding = gainMs >= RTT_REFINEMENT_MIN_ABSOLUTE_GAIN_MS &&
+         gainMs >= keptPathMs * RTT_REFINEMENT_MIN_RELATIVE_GAIN;
++    console.log('[shed] ' + JSON.stringify({ kind: 'refine', at: Date.now(), leader: leaderSessionId, keptPathMs, rebuiltPathMs, worthRebuilding, weights: [...weights.rttMsByPair], kept: evolved.nextHopsBySessionId, rebuilt }));
+     return worthRebuilding
+         ? { nextHopsBySessionId: rebuilt, derivation: { method: 'rebuilt', reason: 'refinement' } }
+         : { nextHopsBySessionId: evolved.nextHopsBySessionId, derivation: { method: 'incremental' } };
+diff --git a/packages/shared-server/rallar-system/topology/replay/work/compute-rtc-topology-work.ts b/packages/shared-server/rallar-system/topology/replay/work/compute-rtc-topology-work.ts
+index 6ae7aa54e..8e26580c8 100644
+--- a/packages/shared-server/rallar-system/topology/replay/work/compute-rtc-topology-work.ts
++++ b/packages/shared-server/rallar-system/topology/replay/work/compute-rtc-topology-work.ts
+@@ -410,6 +410,7 @@ function computeRttReplan(
+         rttReplanMinimumLayoutAgeMs: authority.rttReplanMinimumLayoutAgeMs,
+         nowEpochMs: authority.nowEpochMs
+     });
++    console.log('[shed] ' + JSON.stringify({ kind: 'age', at: Date.now(), ...promotion }));
+     return promotion.decision === 'hold' ? toHeldTopologyWork(input, promotion, stored) : promotion;
+ }
+ 
+diff --git a/packages/shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts b/packages/shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts
+index 59d54241d..1212a85ac 100644
+--- a/packages/shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts
++++ b/packages/shared-web/browser/connection/link-estimate/browser-outbound-link-estimates-sink.ts
+@@ -9,6 +9,7 @@ import {
+     AL_LINK_ESTIMATE_OPEN_MESSAGE_MAX_AGE_MS,
+     ALOutboundLinkEstimates
+ } from '@shared/alm/outbound/link-estimate/al-outbound-link-estimates.ts';
++import { recordTrialAnswer, resetTrialQueue } from '@shared/alm/shed-trial-rule.ts';
+ import { toError } from '@shared/resilience/to-error.ts';
+ 
+ export namespace BrowserOutboundLinkEstimatesSink {
+@@ -43,6 +44,16 @@ export class BrowserOutboundLinkEstimatesSink {
+ 
+     public constructor(input: BrowserOutboundLinkEstimatesSink.Input) {
+         this.nowMonotonicMs = input.nowMonotonicMs;
++        resetTrialQueue();
++        (globalThis as { __shedLatencyMs?: (carrier: 'ws' | 'rtc') => number; }).__shedLatencyMs = (carrier) => {
++            const figures = this.readReport();
++            // Past the 2 s receipt wait a send gives no latency, only a resend: most sends resent reads as that wait.
++            const censoredMs = (figures[carrier].loss.retransmittedShare?.mean ?? 0) > 0.5 ? 2_000 : 0;
++            const latencyMs = carrier === 'ws'
++                ? figures.ws.firstAnswerLatency?.meanMs ?? 0
++                : Math.max(0, ...figures.rtc.receiptLatency.map(({ meanMs }) => meanMs));
++            return Math.max(censoredMs, latencyMs);
++        };
+         this.diagnostics = (event) => {
+             this.observe(() => this.estimates.recordDiagnostic(event));
+             input.diagnostics(event);
+@@ -65,6 +76,9 @@ export class BrowserOutboundLinkEstimatesSink {
+     }
+ 
+     private recordSettlement(settlement: ALDeliverySettlement): void {
++        if (settlement.kind === 'acknowledgement' && settlement.carrier === 'ws') {
++            recordTrialAnswer(settlement.msgId);
++        }
+         const atMonotonicMs = this.readFiniteMonotonicMs();
+         if (atMonotonicMs === undefined) {
+             this.reportRecordingFailure(new Error('The monotonic clock stated no finite instant'));
+diff --git a/packages/shared/alm/shed-trial-rule.ts b/packages/shared/alm/shed-trial-rule.ts
+new file mode 100644
+index 000000000..d2866814a
+--- /dev/null
++++ b/packages/shared/alm/shed-trial-rule.ts
+@@ -0,0 +1,110 @@
++/** Throwaway: the shed trial's rule, set by the trial's page as `globalThis.__shed`. No part of the product. */
++export interface ShedTrialRule {
++    /** A send of a purpose is held or refused while its channel or socket has this many bytes unsent, per carrier. */
++    readonly limits?: Partial<Record<'ws' | 'rtc', Partial<Record<ShedTrialPurpose, number>>>>;
++    /**
++     * On `ws`, the limits count the bytes sent after the newest message the server has answered, not those the browser
++     * reports unsent: a WebSocket is one queue, so an answer shows that everything before it has left the queue.
++     */
++    readonly countsUnanswered?: boolean;
++    /** On `ws`: from how long the oldest receipted send has waited for the server's first answer a purpose is refused. */
++    readonly unansweredMs?: Partial<Record<ShedTrialPurpose, number>>;
++    /** Refuses `live` from the first latency on, and `notification` from the second, by the page's link estimate. */
++    /** Over `rtc`: how long a copy held back by a full channel waits for its next try; today 50 ms. */
++    readonly heldRetryMs?: number;
++    /** Over `rtc`: the copies held for one full channel take turns, 50 ms apart, and wait 500 ms at most. */
++    readonly heldTurns?: boolean;
++    /** Over `rtc`: a `live` copy for a full channel ends there, and is not held and tried again. */
++    readonly dropsLiveAtFullHop?: boolean;
++    readonly estimate?: Readonly<{ liveFromMs: number; notificationFromMs: number; }>;
++}
++
++type ShedTrialPurpose = 'live' | 'notification' | 'command';
++
++interface ShedTrialGlobal {
++    readonly __shed?: ShedTrialRule;
++    __shedLatencyMs?: (carrier: 'ws' | 'rtc') => number;
++}
++
++const trial = globalThis as ShedTrialGlobal;
++
++let sentBytes = 0;
++let answeredBytes = 0;
++const sentThroughByMsgId = new Map<string, number>();
++/** In the order sent; the first is the oldest without an answer. */
++const receiptedSentAtMs = new Map<string, number>();
++
++/** Each connection starts with an empty queue. */
++export function resetTrialQueue(): void {
++    sentBytes = 0;
++    answeredBytes = 0;
++    sentThroughByMsgId.clear();
++    receiptedSentAtMs.clear();
++}
++
++export function recordTrialSend(msgId: string, bytes: number, typeId: string): void {
++    if (/^shed\.(notification|command)\./.test(typeId) && !receiptedSentAtMs.has(msgId)) {
++        receiptedSentAtMs.set(msgId, performance.now());
++    }
++    sentBytes += bytes;
++    if (!sentThroughByMsgId.has(msgId)) {
++        sentThroughByMsgId.set(msgId, sentBytes);
++    }
++}
++
++export function recordTrialAnswer(msgId: string): void {
++    if (receiptedSentAtMs.has(msgId)) {
++        for (const sent of [...receiptedSentAtMs.keys()]) {
++            receiptedSentAtMs.delete(sent);
++            if (sent === msgId) {
++                break;
++            }
++        }
++    }
++    const through = sentThroughByMsgId.get(msgId);
++    if (through === undefined) {
++        return;
++    }
++    answeredBytes = Math.max(answeredBytes, through);
++    for (const [sent, end] of sentThroughByMsgId) {
++        if (end <= answeredBytes) {
++            sentThroughByMsgId.delete(sent);
++        }
++    }
++}
++
++export function isShedByTrial(carrier: 'ws' | 'rtc', typeId: string, unsentBytes: number): boolean {
++    const purpose = /^shed\.(live|notification|command)\./.exec(typeId)?.[1] as ShedTrialPurpose | undefined;
++    const rule = trial.__shed;
++    if (purpose === undefined || rule === undefined) {
++        return false;
++    }
++    const queuedBytes = rule.countsUnanswered && carrier === 'ws' ? sentBytes - answeredBytes : unsentBytes;
++    if (queuedBytes >= (rule.limits?.[carrier]?.[purpose] ?? Infinity)) {
++        return true;
++    }
++    const oldestMs = receiptedSentAtMs.values().next().value;
++    if (
++        carrier === 'ws' && oldestMs !== undefined &&
++        performance.now() - oldestMs >= (rule.unansweredMs?.[purpose] ?? Infinity)
++    ) {
++        return true;
++    }
++    if (rule.estimate === undefined || purpose === 'command') {
++        return false;
++    }
++    const from = purpose === 'live' ? rule.estimate.liveFromMs : rule.estimate.notificationFromMs;
++    return (trial.__shedLatencyMs?.(carrier) ?? 0) >= from;
++}
++
++export function readTrialHeldRetryMs(): number | undefined {
++    return trial.__shed?.heldRetryMs;
++}
++
++export function isDroppedAtFullHopByTrial(typeId: string): boolean {
++    return trial.__shed?.dropsLiveAtFullHop === true && typeId.startsWith('shed.live.');
++}
++
++export function hasTrialHeldTurns(): boolean {
++    return trial.__shed?.heldTurns === true;
++}
+diff --git a/packages/shared/multicast/dispatch-plan/rtc-origin-dispatch-planner.ts b/packages/shared/multicast/dispatch-plan/rtc-origin-dispatch-planner.ts
+index 646638f87..121ed4a54 100644
+--- a/packages/shared/multicast/dispatch-plan/rtc-origin-dispatch-planner.ts
++++ b/packages/shared/multicast/dispatch-plan/rtc-origin-dispatch-planner.ts
+@@ -17,6 +17,7 @@ import { readGroupMemberSessionIds } from '../../api/group-client-views.ts';
+ import { NotReadyException } from '../../queuebox/resource-inbox/not-ready-exception.ts';
+ import type { TransportFaultPort } from '../../transport-faults/transport-fault-port.ts';
+ import type { RtcDataChannelHealth } from '../../webrtc/qrtc-data-channel.ts';
++import { isShedByTrial } from '../../alm/shed-trial-rule.ts';
+ import { computeRtcBackpressure } from '../compute-rtc-backpressure.ts';
+ import {
+     computeRtcOriginHopAcceptance,
+@@ -232,15 +233,15 @@ export class RtcOriginDispatchPlanner {
+         if (faultPort.decideBackpressure('rtc', msg)) {
+             return true;
+         }
+-        return computeRtcBackpressure(
+-            plan.transportMessages.flatMap((copy) => {
+-                const peerId = copy.forwarding?.nextHopPeerIds?.[0];
+-                const health = peerId === undefined
+-                    ? undefined
+-                    : connectionService.readPeer(peerId)?.channel?.readHealth();
+-                return health?.readyState === 'open' ? [health] : [];
+-            })
+-        );
++        const open = plan.transportMessages.flatMap((copy) => {
++            const peerId = copy.forwarding?.nextHopPeerIds?.[0];
++            const health = peerId === undefined
++                ? undefined
++                : connectionService.readPeer(peerId)?.channel?.readHealth();
++            return health?.readyState === 'open' ? [health] : [];
++        });
++        return computeRtcBackpressure(open) ||
++            open.length > 0 && open.every((health) => isShedByTrial('rtc', msg.payload.typeId, health.bufferedAmount));
+     }
+ 
+     private planOutbound(
+diff --git a/packages/shared/multicast/rtc-outbound-submission.ts b/packages/shared/multicast/rtc-outbound-submission.ts
+index b5bb99c82..d87babfd4 100644
+--- a/packages/shared/multicast/rtc-outbound-submission.ts
++++ b/packages/shared/multicast/rtc-outbound-submission.ts
+@@ -14,6 +14,7 @@ import { writeALOutboundCongestionDeferral } from '../alm/outbound/congestion/wr
+ import { toError } from '../resilience/to-error.ts';
+ import type { TransportFaultPort } from '../transport-faults/transport-fault-port.ts';
+ import type { QRtcDataChannel, RtcDataChannelHealth } from '../webrtc/qrtc-data-channel.ts';
++import { hasTrialHeldTurns, isDroppedAtFullHopByTrial, isShedByTrial, readTrialHeldRetryMs } from '../alm/shed-trial-rule.ts';
+ import { computeRtcBackpressure } from './compute-rtc-backpressure.ts';
+ import type { WebRtcOverlayMulticastManager } from './web-rtc-overlay-multicast-manager.ts';
+ 
+@@ -48,6 +49,7 @@ export namespace RtcOutboundSubmission {
+ export class RtcOutboundSubmission {
+     private readonly dependencies: RtcOutboundSubmission.Dependencies;
+     private queuedBytesHighWater = 0;
++    private readonly lastRetryAtMsByChannel = new WeakMap<WebRtcOverlayMulticastManager.Channel, number>();
+ 
+     constructor(dependencies: RtcOutboundSubmission.Dependencies) {
+         this.dependencies = dependencies;
+@@ -86,8 +88,11 @@ export class RtcOutboundSubmission {
+                 retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
+             };
+         }
+-        if (this.dependencies.faultPort.decideBackpressure('rtc', msg)) {
+-            return this.deferBackpressuredSend(msg, peerId);
++        if (
++            this.dependencies.faultPort.decideBackpressure('rtc', msg) ||
++            isShedByTrial('rtc', msg.payload.typeId, health.bufferedAmount)
++        ) {
++            return this.deferBackpressuredSend(msg, peerId, peer.channel);
+         }
+ 
+         return this.submitPreparedMessage(
+@@ -113,7 +118,10 @@ export class RtcOutboundSubmission {
+      * A send the channel cannot take now, which its `drop-new` overflow drops at the high watermark, waits for its
+      * next attempt and reports the deferral (D186).
+      */
+-    private deferBackpressuredSend(msg: ALMessage, peerId: string): ALOutboundPreparedSendResult {
++    private deferBackpressuredSend(msg: ALMessage, peerId: string, channel: WebRtcOverlayMulticastManager.Channel): ALOutboundPreparedSendResult {
++        if (isDroppedAtFullHopByTrial(msg.payload.typeId)) {
++            return { status: 'expired', submissionAttempted: false, reason: `RTC channel for peer ${peerId} is full` };
++        }
+         writeALOutboundCongestionDeferral({
+             diagnostics: this.dependencies.diagnostics,
+             carrier: 'rtc',
+@@ -126,10 +134,24 @@ export class RtcOutboundSubmission {
+             status: 'not-ready',
+             submissionAttempted: false,
+             reason: `RTC channel for peer ${peerId} is backpressured`,
+-            retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
++            retryAfterMs: readTrialHeldRetryMs() ?? this.takeTrialTurnMs(channel)
+         };
+     }
+ 
++    /** Throwaway: the copies held for one full channel take turns 50 ms apart, at most 500 ms ahead. */
++    private takeTrialTurnMs(channel: WebRtcOverlayMulticastManager.Channel): number {
++        if (!hasTrialHeldTurns()) {
++            return AL_SUBMISSION_NOT_READY_RETRY_MS;
++        }
++        const nowMs = this.dependencies.clock.nowMs();
++        const retryAtMs = Math.min(
++            Math.max(nowMs, this.lastRetryAtMsByChannel.get(channel) ?? nowMs) + AL_SUBMISSION_NOT_READY_RETRY_MS,
++            nowMs + 500
++        );
++        this.lastRetryAtMsByChannel.set(channel, retryAtMs);
++        return retryAtMs - nowMs;
++    }
++
+     private async submitPreparedMessage(
+         hop: RtcSubmissionHop,
+         msg: ALMessage,
+@@ -166,7 +188,7 @@ export class RtcOutboundSubmission {
+                 };
+             }
+             if (result.status === 'dropped' && computeRtcBackpressure([{ ...result, flowControl: hop.flowControl }])) {
+-                return this.deferBackpressuredSend(msg, hop.peerId);
++                return this.deferBackpressuredSend(msg, hop.peerId, hop.channel);
+             }
+             disposition = {
+                 status: result.status,
+diff --git a/packages/shared/services/ws-queue-box-client-service.ts b/packages/shared/services/ws-queue-box-client-service.ts
+index aa20ea533..48f069c77 100644
+--- a/packages/shared/services/ws-queue-box-client-service.ts
++++ b/packages/shared/services/ws-queue-box-client-service.ts
+@@ -64,6 +64,7 @@ import {
+     createDefaultALOutboundDequeueResilience,
+     createDefaultALOutboundRuntimeResources
+ } from '../alm/outbound/create-default-al-outbound-runtime-resources.ts';
++import { isShedByTrial, recordTrialSend } from '../alm/shed-trial-rule.ts';
+ import type { ALDurableWorkOwnership } from '../alm/work/al-durable-work-ownership.ts';
+ import { AppTopics, EnqueuedType } from '../api/api-config.ts';
+ import { decodeViewInvalidationMessage } from '../api/views/view-invalidation.ts';
+@@ -793,6 +794,7 @@ export class WsQueueBoxClientService {
+         if (this.decideBackpressure(lifecycle.canonicalMessage)) {
+             return this.deferBackpressuredSend(lifecycle.canonicalMessage);
+         }
++        recordTrialSend(lifecycle.canonicalMessage.id.msgId, entry.resource.length, lifecycle.canonicalMessage.payload.typeId);
+         if (this.onOutboxMessageCallbacks.size === 0) {
+             this.socket.sendAsJsonString(entry.resource);
+             return { status: 'sent', submissionAttempted: true };
+@@ -811,7 +813,8 @@ export class WsQueueBoxClientService {
+     /** A scripted fault holds the socket backpressured, or it holds at or above its watermark (D184). */
+     private decideBackpressure(message: ALMessage): boolean {
+         return this.socket.decideBackpressureFault(message) ||
+-            (this.socket.ws?.bufferedAmount ?? 0) >= AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES;
++            (this.socket.ws?.bufferedAmount ?? 0) >= AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES ||
++            isShedByTrial('ws', message.payload.typeId, this.socket.ws?.bufferedAmount ?? 0);
+     }
+ 
+     private deferBackpressuredSend(message: ALMessage): ALOutboundSettledSendResult {
+diff --git a/packages/shared/webrtc/qrtc-data-channel.ts b/packages/shared/webrtc/qrtc-data-channel.ts
+index 8ac569cc7..1f73e6f4a 100644
+--- a/packages/shared/webrtc/qrtc-data-channel.ts
++++ b/packages/shared/webrtc/qrtc-data-channel.ts
+@@ -597,6 +597,8 @@ export class QRtcDataChannel {
+         dataChannel: RTCDataChannel,
+         onOpen: (dataChannel: RTCDataChannel) => Promise<void>
+     ): void {
++        // Trial instrument only: names the neighbour behind this channel.
++        (dataChannel as RTCDataChannel & { shedPeer?: string; }).shedPeer = this.input.peerId;
+         this.configureDataChannel(dataChannel);
+         dataChannel.onopen = () => onOpen(dataChannel);
+         dataChannel.onmessage = (event) => this.dispatchDataChannelMessage(dataChannel, event);
+diff --git a/playground/alm/shed-trial/bytes-shed-trial.ts b/playground/alm/shed-trial/bytes-shed-trial.ts
+new file mode 100644
+index 000000000..01ad77f86
+--- /dev/null
++++ b/playground/alm/shed-trial/bytes-shed-trial.ts
+@@ -0,0 +1,26 @@
++import { readFileSync } from 'node:fs';
++
++/** What the weak player's page handed over and took in during the bad time, by class, and its clock answers. */
++for (const file of process.argv.slice(2)) {
++    const { run, logs, badStartedAt, badEndedAt } = JSON.parse(readFileSync(file, 'utf8'));
++    const log = logs[run.weak[0]];
++    const seconds = Object.entries(log.frames as Record<string, Record<string, number>>)
++        .filter(([second]) => Number(second) * 1000 >= badStartedAt && Number(second) * 1000 < badEndedAt);
++    console.log(`\n${file.split('/').slice(-2).join('/')}`);
++    for (const direction of ['out', 'in']) {
++        const sums: Record<string, number> = {};
++        for (const [, counts] of seconds) {
++            for (const [label, bytes] of Object.entries(counts)) {
++                const [, way, name] = label.split('/');
++                if (way === direction) sums[name!] = (sums[name!] ?? 0) + bytes;
++            }
++        }
++        const total = Object.values(sums).reduce((sum, bytes) => sum + bytes, 0);
++        const shares = Object.entries(sums).sort((left, right) => right[1] - left[1]).map(([name, bytes]) => `${name} ${Math.round(bytes / total * 100)}%`);
++        console.log(`  ${direction}: ${Math.round(total / 1000)} kB: ${shares.join(', ')}`);
++    }
++    const at = (epochMs: number) => Math.round((epochMs - badStartedAt) / 1000);
++    console.log(`  clock, asked at s -> answered after ms: ${log.clock.filter(([asked]: any) => asked >= badStartedAt - 16_000 && asked < badEndedAt).map(([asked, wait]: any) => `${at(asked)}:${wait ?? '-'}`).join(' ')}`);
++    console.log(`  away: ${log.lifecycle.filter(([moment]: any) => moment >= badStartedAt).map(([moment, kind]: any) => `${at(moment)}:${kind}`).join(' ')}`);
++    console.log(`  http over 1 s: ${log.http.filter(([, asked, wait]: any) => asked >= badStartedAt && wait > 1000).map(([path, asked, wait]: any) => `${at(asked)}:${path.replace(/\/api\//, '').slice(0, 40)}=${(wait / 1000).toFixed(1)}s`).join(' ')}`);
++}
+diff --git a/playground/alm/shed-trial/in-namespace.sh b/playground/alm/shed-trial/in-namespace.sh
+new file mode 100755
+index 000000000..211d03e95
+--- /dev/null
++++ b/playground/alm/shed-trial/in-namespace.sh
+@@ -0,0 +1,3 @@
++#!/bin/sh
++# Playwright starts this in place of the browser; the namespace is named in SHED_NAMESPACE.
++exec ip netns exec "$SHED_NAMESPACE" "$SHED_BROWSER" "$@"
+diff --git a/playground/alm/shed-trial/index.html b/playground/alm/shed-trial/index.html
+new file mode 100644
+index 000000000..08483a663
+--- /dev/null
++++ b/playground/alm/shed-trial/index.html
+@@ -0,0 +1 @@
++<!doctype html><html><head><meta charset="utf-8"><title>shed trial</title></head><body><script type="module" src="./page.ts"></script></body></html>
+diff --git a/playground/alm/shed-trial/judge-shed-trial.ts b/playground/alm/shed-trial/judge-shed-trial.ts
+new file mode 100644
+index 000000000..84fdc9942
+--- /dev/null
++++ b/playground/alm/shed-trial/judge-shed-trial.ts
+@@ -0,0 +1,72 @@
++import { globSync } from 'node:fs';
++import path from 'node:path';
++
++import { readTrial } from './read-shed-trial.ts';
++
++/**
++ * Tables of the measures of a directory of runs named `<carrier>-<way>-<block>.json`, and each way against A, block by
++ * block. Usage: tsx judge-shed-trial.ts <directory> [way to compare against]
++ */
++const [directory, against = 'A'] = process.argv.slice(2);
++type Read = ReturnType<typeof readTrial>;
++
++const both = (read: Read, kind: string, directions: readonly string[]): number => {
++    const cells = directions.flatMap((direction) => read.delivery[`${kind}/${direction}`] ?? []);
++    const due = cells.reduce((sum, cell) => sum + cell.due, 0);
++    return cells.reduce((sum, cell) => sum + cell.due * cell.onTime, 0) / due * 100;
++};
++const WEAK = ['out', 'in'];
++const ALL = ['out', 'in', 'good'];
++const MEASURES: Readonly<Record<string, (read: Read) => number>> = {
++    'command %': (read) => both(read, 'command', read.uplinkUsed.length > 0 ? WEAK : ALL),
++    'connected %': (read) => {
++        const judged = read.floor.filter((floor) => floor.weak || read.uplinkUsed.length === 0);
++        return judged.reduce((sum, floor) => sum + 100 - floor.awaySeconds / read.badSeconds * 100, 0) / judged.length;
++    },
++    'notification %': (read) => both(read, 'notification', read.uplinkUsed.length > 0 ? WEAK : ALL),
++    'live %': (read) => both(read, 'live', read.uplinkUsed.length > 0 ? WEAK : ALL),
++    'healthy live %': (read) => both(read, 'live', ['good']),
++    'live p50 ms': (read) => read.delivery['live/good']?.p50 ?? NaN,
++    'wrongly failed': (read) => read.endedWronglyFailed,
++    'clock failures': (read) => read.floor.reduce((sum, floor) => sum + floor.clockFailures, 0),
++    'live refused %': (read) => read.liveRefused / read.liveOffered * 100,
++    'good again s': (read) => read.goodAgainAfterS,
++    'uplink %': (read) => (read.uplinkUsed[0] ?? NaN) * 100,
++    'cpu %': (read) => read.processorBusy * 100
++};
++
++const runs = globSync(path.join(directory!, '*.json')).map((file) => {
++    const [, carrier, way, block] = /^(ws|rtc-with-ws-fallback|rtc)-(.+?)-?(\d*)\.json$/.exec(path.basename(file))!;
++    return { carrier: carrier!, way: way!, block: Number(block || 1), read: readTrial(file) };
++});
++for (const carrier of ['ws', 'rtc', 'rtc-with-ws-fallback']) {
++    const ways = [...new Set(runs.filter((run) => run.carrier === carrier).map(({ way }) => way))].sort();
++    if (ways.length === 0) continue;
++    console.log(`\n### ${carrier}\n\n| Way | ${Object.keys(MEASURES).join(' | ')} |\n| --- |${' --- |'.repeat(Object.keys(MEASURES).length)}`);
++    for (const way of ways) {
++        const own = runs.filter((run) => run.carrier === carrier && run.way === way);
++        const cells = Object.values(MEASURES).map((measure) => toRange(own.map(({ read }) => measure(read))));
++        console.log(`| ${way} (${own.length}) | ${cells.join(' | ')} |`);
++    }
++    for (const way of ways.filter((one) => one !== against)) {
++        const texts = Object.entries(MEASURES).flatMap(([name, measure]) => {
++            const differences = runs.filter((run) => run.carrier === carrier && run.way === way).flatMap((run) => {
++                const base = runs.find((one) => one.carrier === carrier && one.way === against && one.block === run.block);
++                return base === undefined ? [] : [measure(run.read) - measure(base.read)];
++            });
++            if (differences.length < 5 || differences.some(Number.isNaN)) return [];
++            const mean = differences.reduce((sum, one) => sum + one, 0) / differences.length;
++            const spread = Math.sqrt(differences.reduce((sum, one) => sum + (one - mean) ** 2, 0) / (differences.length - 1));
++            // Student's t for the 95 % interval; only sets of five are judged.
++            const half = 2.78 * spread / Math.sqrt(differences.length);
++            return [`${name} ${mean.toFixed(1)} ± ${half.toFixed(1)}${Math.abs(mean) > half ? ' CLEAR' : ''}`];
++        });
++        if (texts.length > 0) console.log(`\n${way} less ${against}: ${texts.join('; ')}`);
++    }
++}
++
++function toRange(values: readonly number[]): string {
++    const low = Math.round(Math.min(...values));
++    const high = Math.round(Math.max(...values));
++    return Number.isNaN(low) ? '-' : low === high ? `${low}` : `${low} to ${high}`;
++}
+diff --git a/playground/alm/shed-trial/page.ts b/playground/alm/shed-trial/page.ts
+new file mode 100644
+index 000000000..4e023c8bd
+--- /dev/null
++++ b/playground/alm/shed-trial/page.ts
+@@ -0,0 +1,342 @@
++import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
++import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
++import { rallar } from '@shared-web/browser/rallar.ts';
++
++/** One player of the shed trial: offers three streams by the clock, and keeps in memory everything it sees. */
++export type Kind = 'live' | 'notification' | 'command';
++export type Carrier = 'ws' | 'rtc' | 'rtc-with-ws-fallback';
++
++export interface PlayerConfig {
++    readonly apiBaseUrl: string;
++    readonly name: string;
++    readonly groupId: string;
++    readonly role: 'owner' | 'member';
++    readonly carrier: Carrier;
++}
++
++export interface Stream {
++    readonly kind: Kind;
++    readonly intervalMs: number;
++    readonly bytes: number;
++}
++
++interface Payload {
++    readonly kind: Kind;
++    readonly from: string;
++    readonly seq: number;
++    readonly at: number;
++    readonly filler: string;
++}
++
++const KINDS: readonly Kind[] = ['live', 'notification', 'command'];
++const APP = 'shed-trial';
++const WORKSPACE = 'default';
++const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
++
++const log = {
++    /** kind, seq, due at, offered at (0: not offered, the page was away), handle's index */
++    sends: [] as [Kind, number, number, number, number][],
++    /** kind, sender, seq, sent at, arrived at, carrier */
++    arrivals: [] as [Kind, string, number, number, number, string][],
++    lifecycle: [] as [number, string, string][],
++    clockFailures: [] as unknown[],
++    /** Each second: at, unsent on ws, unsent on each rtc channel, rtc peers ready, who they are, and the neighbour of each channel with unsent bytes */
++    seconds: [] as [number, number, number[], number, readonly string[], string[]][],
++    /** By ten seconds, then `<in|out>/<neighbour>/<first sender>/<kind>`: first copies of application messages over rtc. */
++    hops: {} as Record<number, Record<string, number>>,
++    /** Round-trip probes on the rtc channels: at, out or in, ping or pong, neighbour, and a pong's round trip. */
++    pings: [] as [number, string, string, string, number | null][],
++    congestion: {} as Record<string, number>,
++    errors: [] as [number, string][],
++    /** By second, then `<carrier>/<direction>/<class>`: the bytes handed over at the page's sockets and channels. */
++    frames: {} as Record<number, Record<string, number>>,
++    /** By ten seconds, then `<carrier>/<direction>`: how many frames were ALM's controls, receipts nearly all. */
++    receiptFrames: {} as Record<number, Record<string, number>>,
++    /** Asked at, and the wait for the answer however late; an unanswered one has none. */
++    clock: [] as [number, number | null][],
++    /** Path, asked at, milliseconds. */
++    http: [] as [string, number, number][]
++};
++const clockAsked = new Map<string, [number, number | null]>();
++const seenFrames = new Set<string>();
++
++/** The class of a frame: a clock frame, ALM's controls, a copy sent before, an application message, or the platform's. */
++function recordFrame(carrier: 'ws' | 'rtc', direction: 'out' | 'in', data: unknown, channel: string, peer = ''): void {
++    if (typeof data !== 'string') {
++        return;
++    }
++    const clock = /^rallar\.clock\.(request|reply)\.v1 ([0-9a-f-]{36})/.exec(data);
++    if (clock !== null) {
++        const asked = clockAsked.get(clock[2]!);
++        if (clock[1] === 'request') {
++            const row: [number, number | null] = [Date.now(), null];
++            clockAsked.set(clock[2]!, row);
++            log.clock.push(row);
++        }
++        else if (asked !== undefined) {
++            asked[1] = Date.now() - asked[0];
++        }
++    }
++    const ping = carrier === 'rtc' ? /"pingType":"(ping|pong)","ts":([\d.]+)/.exec(data) : null;
++    if (ping !== null) {
++        const roundTripMs = direction === 'in' && ping[1] === 'pong' ? Math.round(performance.now() - Number(ping[2])) : null;
++        log.pings.push([Date.now(), direction, ping[1]!, peer, roundTripMs]);
++    }
++    const typeId = /"typeId":"([^"]+)"/.exec(data)?.[1] ?? '';
++    const msgId = /"msgId":"([^"]+)"/.exec(data)?.[1];
++    const key = `${carrier}/${direction}/${channel}/${msgId}`;
++    const isApplication = typeId.startsWith('shed.');
++    const name = clock !== null
++        ? 'clock'
++        : typeId.startsWith('al.control.')
++        ? 'receipts'
++        : isApplication && seenFrames.has(key)
++        ? 'sent again'
++        : isApplication
++        ? typeId.split('.')[1]!
++        : 'platform';
++    if (name === 'receipts') {
++        const counts = log.receiptFrames[Math.floor(Date.now() / 10_000) * 10_000] ??= {};
++        counts[`${carrier}/${direction}`] = (counts[`${carrier}/${direction}`] ?? 0) + 1;
++    }
++    if (carrier === 'rtc' && isApplication && !seenFrames.has(key)) {
++        const origin = /\\?"from\\?":\\?"(p\d+)-/.exec(data)?.[1] ?? '?';
++        const hops = log.hops[Math.floor(Date.now() / 10_000) * 10_000] ??= {};
++        const hop = `${direction}/${peer}/${origin}/${typeId.split('.')[1]!}`;
++        hops[hop] = (hops[hop] ?? 0) + 1;
++    }
++    seenFrames.add(key);
++    const second = log.frames[Math.floor(Date.now() / 1000)] ??= {};
++    const label = `${carrier}/${direction}/${name}`;
++    second[label] = (second[label] ?? 0) + data.length;
++}
++const handles: RallarMessageHandle[] = [];
++const ends: Record<number, [number, string]> = {};
++const sockets: WebSocket[] = [];
++const channels: RTCDataChannel[] = [];
++let away = false;
++let stopped = false;
++let config: PlayerConfig;
++
++const NativeWebSocket = window.WebSocket;
++window.WebSocket = class extends NativeWebSocket {
++    constructor(url: string | URL, protocols?: string | string[]) {
++        super(url, protocols);
++        sockets.push(this);
++        this.addEventListener('message', (event) => recordFrame('ws', 'in', event.data, 'ws'));
++    }
++    override send(data: Parameters<WebSocket['send']>[0]): void {
++        recordFrame('ws', 'out', data, 'ws');
++        super.send(data);
++    }
++};
++const createDataChannel = RTCPeerConnection.prototype.createDataChannel;
++const channelNames = new WeakMap<RTCDataChannel, string>();
++const nameOf = (channel: RTCDataChannel): string => {
++    const name = channelNames.get(channel) ?? crypto.randomUUID();
++    channelNames.set(channel, name);
++    return name;
++};
++const peerOf = (channel: RTCDataChannel): string => (channel as RTCDataChannel & { shedPeer?: string; }).shedPeer ?? '?';
++const nativeSend = RTCDataChannel.prototype.send;
++RTCDataChannel.prototype.send = function(this: RTCDataChannel, data: never) {
++    recordFrame('rtc', 'out', data, nameOf(this), peerOf(this));
++    if (!channels.includes(this)) {
++        channels.push(this);
++    }
++    nativeSend.call(this, data);
++};
++const listen = (channel: RTCDataChannel) =>
++    channel.addEventListener('message', (event) => recordFrame('rtc', 'in', event.data, nameOf(channel), peerOf(channel)));
++const NativePeerConnection = window.RTCPeerConnection;
++window.RTCPeerConnection = class extends NativePeerConnection {
++    constructor(configuration?: RTCConfiguration) {
++        super(configuration);
++        this.addEventListener('datachannel', (event) => listen(event.channel));
++    }
++};
++new PerformanceObserver((entries) => {
++    for (const { name, startTime, duration } of entries.getEntries()) {
++        log.http.push([new URL(name).pathname, performance.timeOrigin + startTime, duration]);
++    }
++}).observe({ type: 'resource', buffered: true });
++RTCPeerConnection.prototype.createDataChannel = function(label, options) {
++    const channel = createDataChannel.call(this, label, options);
++    channels.push(channel);
++    listen(channel);
++    return channel;
++};
++
++function filler(bytes: number): string {
++    // Random letters: they compress to three quarters at best, where a repeated letter vanishes.
++    const values = crypto.getRandomValues(new Uint8Array(bytes));
++    return Array.from(values, (value) => ALPHABET[value & 63]).join('');
++}
++
++const channelOf = Object.fromEntries(KINDS.map((kind) => [
++    kind,
++    rallar.messages.room<Payload>({
++        topicId: `room.shed`,
++        typeId: `shed.${kind}.v1`,
++        purpose: kind,
++        access: 'members',
++        ...(kind === 'live' ? { publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } } } : {})
++    })
++])) as Record<Kind, ReturnType<typeof rallar.messages.room<Payload>>>;
++
++function roomRef() {
++    return { applicationId: APP, workspaceId: WORKSPACE, groupId: config.groupId };
++}
++
++async function enter(): Promise<void> {
++    await rallar.connect();
++    await rallar.rooms.join({ roomRef: roomRef() });
++}
++
++const trial = {
++    async join(input: PlayerConfig) {
++        config = input;
++        rallar.configure({ apiBaseUrl: input.apiBaseUrl });
++        rallar.setDefaults({
++            applicationId: APP,
++            workspaceId: WORKSPACE,
++            diagnosticsPorts: {
++                serverClockDiagnostics: (failure) => log.clockFailures.push([Date.now(), failure.code, failure.roundTripMs]),
++                outboundDiagnostics: (event) => {
++                    if (event.kind === 'congestion') {
++                        const key = `${event.carrier}/${event.action}/${event.priority}`;
++                        log.congestion[key] = (log.congestion[key] ?? 0) + 1;
++                    }
++                }
++            }
++        });
++        rallar.ws.onLifecycle((event) => void log.lifecycle.push([Date.now(), event.kind, event.reason ?? '']));
++        for (const kind of KINDS) {
++            const onArrival = (carrier: string) => (payload: Payload) =>
++                void log.arrivals.push([payload.kind, payload.from, payload.seq, payload.at, Date.now(), carrier]);
++            channelOf[kind].onWs(onArrival('ws'));
++            channelOf[kind].onRtc(onArrival('rtc'));
++        }
++        await rallar.auth.registerAndLogin({ username: input.name, password: 'shed-trial-secret-1', displayName: input.name });
++        await rallar.connect();
++        if (input.role === 'owner') {
++            await rallar.rooms.create({ groupId: input.groupId, displayName: input.groupId, joinMode: 'open', maxMembers: 64 });
++        }
++        else {
++            await rallar.rooms.join({ roomRef: roomRef() });
++        }
++        startRejoinAfterSuspension({
++            ws: rallar.ws,
++            suspended: () => {
++                away = true;
++                log.lifecycle.push([Date.now(), 'app-away', '']);
++            },
++            rejoin: async (signal) => {
++                await enter();
++                signal.throwIfAborted();
++                away = false;
++                log.lifecycle.push([Date.now(), 'app-back', '']);
++            },
++            failed: (error) => void log.lifecycle.push([Date.now(), 'app-gave-up', error.message])
++        });
++        const session = rallar.auth.restore()!;
++        return { sessionId: session.sessionId, clientId: session.clientId, accessToken: session.accessToken };
++    },
++    readyPeers: () => rallar.rtc.readyPeerIds().length,
++    async openRoom() {
++        await rallar.rtc.openRoom(roomRef()).catch((error) => void log.errors.push([Date.now(), String(error)]));
++    },
++    /** Every stream runs by the clock from `startAt`, whatever became of its earlier sends. */
++    stream(streams: readonly Stream[], startAt: number, endAt: number) {
++        for (const { kind, intervalMs, bytes } of streams) {
++            const phase = Math.random() * intervalMs;
++            let seq = 0;
++            const next = (): void => {
++                const due = startAt + phase + seq * intervalMs;
++                if (due >= endAt || stopped) {
++                    return;
++                }
++                setTimeout(() => {
++                    offer(kind, seq, due, bytes);
++                    seq += 1;
++                    next();
++                }, Math.max(0, due - Date.now()));
++            };
++            next();
++        }
++        setInterval(() => {
++            const socket = sockets.findLast((candidate) => candidate.readyState === 1);
++            const open = channels.filter((channel) => channel.readyState === 'open' && channel.bufferedAmount > 0);
++            log.seconds.push([
++                Date.now(),
++                socket?.bufferedAmount ?? -1,
++                open.map((channel) => channel.bufferedAmount),
++                rallar.rtc.readyPeerIds().length,
++                [...rallar.rtc.readyPeerIds()],
++                open.map(peerOf)
++            ]);
++        }, 1000);
++    },
++    read() {
++        stopped = true;
++        return {
++            ...log,
++            states: handles.map((handle, index) => {
++                const lifecycle = handle.lifecycle();
++                return [lifecycle.state, JSON.stringify(lifecycle.evidence.failure ?? null), ends[index]?.[0] ?? 0];
++            }),
++            usage: (() => {
++                try {
++                    return rallar.messages.readUsage();
++                }
++                catch (error) {
++                    return String(error);
++                }
++            })()
++        };
++    }
++};
++
++/** Under a rule a notification past its limit is refused at the call, and a receipt is awaited for the rule's time. */
++function toQos(kind: Kind) {
++    const rule = (globalThis as { __shed?: { refuseNotifications?: boolean; ackTimeoutMs?: number; }; }).__shed ?? {};
++    return {
++        ...(kind === 'notification' && rule.refuseNotifications
++            ? { congestion: { algo: 'reject' as const, opts: { priority: 5 } } }
++            : {}),
++        ...(rule.ackTimeoutMs === undefined
++            ? {}
++            : { ack: { algo: 'receiver' as const, opts: { timeoutMs: rule.ackTimeoutMs } } })
++    };
++}
++
++function offer(kind: Kind, seq: number, due: number, bytes: number): void {
++    if (away) {
++        log.sends.push([kind, seq, due, 0, -1]);
++        return;
++    }
++    const at = Date.now();
++    const row: [Kind, number, number, number, number] = [kind, seq, due, at, -1];
++    log.sends.push(row);
++    channelOf[kind].send({ kind, from: config.name, seq, at, filler: filler(bytes) }, {
++        roomRef: roomRef(),
++        scope: 'room',
++        strategy: config.carrier,
++        ...(kind === 'live' ? { resourceId: 'pose' } : {}),
++        ...(kind === 'command' ? { ack: 'all-logical-recipients' as const } : {}),
++        ...(kind === 'live' ? {} : { qos: toQos(kind) })
++    }).then((handle) => {
++        const index = handles.push(handle) - 1;
++        row[4] = index;
++        handle.onEvent((event) => {
++            ends[index] = [Date.now(), JSON.stringify(event).slice(0, 60)];
++        });
++    }, (error) => void log.errors.push([Date.now(), `${kind}: ${String(error)}`]));
++}
++
++declare global {
++    interface Window {
++        trial: typeof trial;
++    }
++}
++window.trial = trial;
+diff --git a/playground/alm/shed-trial/player-networks.ts b/playground/alm/shed-trial/player-networks.ts
+new file mode 100644
+index 000000000..99bc7db49
+--- /dev/null
++++ b/playground/alm/shed-trial/player-networks.ts
+@@ -0,0 +1,89 @@
++import { execFileSync } from 'node:child_process';
++
++/**
++ * A network namespace for each player. All of a player's traffic, its peer connections, its WebSocket and its HTTP
++ * requests, leaves through one interface and arrives through its other end, so that one shaped queue holds it all.
++ */
++export const HOST_ADDRESS = '10.77.0.1';
++
++export interface WeakPath {
++    readonly bytesPerSecond: number;
++    /** How much traffic the path holds before it drops a packet. */
++    readonly queueMs: number;
++}
++
++/** Runs of two lanes at a time must not share a namespace. */
++export function toNamespace(lane: number, player: number): string {
++    return `shed${lane}p${player}`;
++}
++
++export function openPlayerNetworks(lane: number, count: number): void {
++    run('sysctl', '-qw', 'net.ipv4.ip_forward=1', 'net.ipv4.tcp_congestion_control=cubic');
++    run('ip', 'addr', 'replace', `${HOST_ADDRESS}/32`, 'dev', 'lo');
++    for (let player = 0; player < count; player += 1) {
++        const namespace = toNamespace(lane, player);
++        const subnet = `10.77.${1 + lane * 64 + player}`;
++        closeNamespace(namespace);
++        run('ip', 'netns', 'add', namespace);
++        run('ip', 'link', 'add', `${namespace}h`, 'type', 'veth', 'peer', 'name', 'path', 'netns', namespace);
++        run('ip', 'addr', 'add', `${subnet}.1/24`, 'dev', `${namespace}h`);
++        run('ip', 'link', 'set', `${namespace}h`, 'up');
++        inside(namespace, 'ip', 'addr', 'add', `${subnet}.2/24`, 'dev', 'path');
++        inside(namespace, 'ip', 'link', 'set', 'dev', 'path', 'up');
++        inside(namespace, 'ip', 'link', 'set', 'dev', 'lo', 'up');
++        inside(namespace, 'ip', 'route', 'add', 'default', 'via', `${subnet}.1`);
++        inside(namespace, 'sysctl', '-qw', 'net.ipv4.tcp_congestion_control=cubic');
++    }
++}
++
++export function closePlayerNetworks(lane: number, count: number): void {
++    for (let player = 0; player < count; player += 1) {
++        closeNamespace(toNamespace(lane, player));
++    }
++}
++
++/** Both directions of the player's path get the same rate and queue; every flow of the player shares each queue. */
++export function weakenPath(namespace: string, { bytesPerSecond, queueMs }: WeakPath): void {
++    const shape = [
++        'root', 'tbf', 'rate', `${bytesPerSecond * 8}bit`, 'burst', '3200', 'limit',
++        String(Math.round(3200 + bytesPerSecond * queueMs / 1000))
++    ];
++    inside(namespace, 'tc', 'qdisc', 'replace', 'dev', 'path', ...shape);
++    run('tc', 'qdisc', 'replace', 'dev', `${namespace}h`, ...shape);
++}
++
++export function restorePath(namespace: string): void {
++    inside(namespace, 'tc', 'qdisc', 'del', 'dev', 'path', 'root');
++    run('tc', 'qdisc', 'del', 'dev', `${namespace}h`, 'root');
++}
++
++export interface PathBytes {
++    readonly up: number;
++    readonly down: number;
++}
++
++export function readPathBytes(namespace: string): PathBytes {
++    const [link] = JSON.parse(run('ip', '-s', '-j', 'link', 'show', `${namespace}h`)) as {
++        stats64: { rx: { bytes: number; }; tx: { bytes: number; }; };
++    }[];
++    return { up: link!.stats64.rx.bytes, down: link!.stats64.tx.bytes };
++}
++
++function closeNamespace(namespace: string): void {
++    try {
++        execFileSync('ip', ['netns', 'del', namespace], { stdio: 'ignore' });
++    }
++    catch { /* It was not there. */ }
++    try {
++        execFileSync('ip', ['link', 'del', `${namespace}h`], { stdio: 'ignore' });
++    }
++    catch { /* It went with its namespace. */ }
++}
++
++function inside(namespace: string, ...command: readonly string[]): string {
++    return run('ip', 'netns', 'exec', namespace, ...command);
++}
++
++function run(program: string, ...args: readonly string[]): string {
++    return execFileSync(program, args, { encoding: 'utf8' });
++}
+diff --git a/playground/alm/shed-trial/read-shed-trial.ts b/playground/alm/shed-trial/read-shed-trial.ts
+new file mode 100644
+index 000000000..063802afb
+--- /dev/null
++++ b/playground/alm/shed-trial/read-shed-trial.ts
+@@ -0,0 +1,140 @@
++import { readFileSync } from 'node:fs';
++
++import type { Kind } from './page.ts';
++
++/** Prints one line of figures for each run file it is given; every figure is of the bad phase unless named otherwise. */
++type Direction = 'out' | 'in' | 'good';
++const LIFETIME_MS: Record<Kind, number> = { live: 1000, notification: 30_000, command: 30_000 };
++const KINDS: readonly Kind[] = ['live', 'notification', 'command'];
++
++export function readTrial(file: string) {
++    const trial = JSON.parse(readFileSync(file, 'utf8'));
++    const { run, names, sessionIds, logs, badStartedAt, badEndedAt } = trial;
++    const inBad = (at: number) => at >= badStartedAt && at < badEndedAt;
++    const arrivedAt = new Map<string, number>();
++    let copiesTwice = 0;
++    for (const [receiver, log] of logs.entries()) {
++        for (const [kind, from, seq, , at] of log.arrivals) {
++            const key = `${kind}/${from}/${seq}/${receiver}`;
++            copiesTwice += arrivedAt.has(key) ? 1 : 0;
++            arrivedAt.set(key, Math.min(at, arrivedAt.get(key) ?? Infinity));
++        }
++    }
++    const cells: Record<string, { due: number; onTime: number; ages: number[]; }> = {};
++    const states: Record<string, number> = {};
++    let endedWronglyFailed = 0;
++    let commandsOffered = 0;
++    for (const [sender, log] of logs.entries()) {
++        for (const [kind, seq, due, at, handle] of log.sends as [Kind, number, number, number, number][]) {
++            if (!inBad(due)) {
++                continue;
++            }
++            const receivers = names.map((_: string, index: number) => index).filter((index: number) => index !== sender);
++            const reached = receivers.map((receiver: number) => arrivedAt.get(`${kind}/${names[sender]}/${seq}/${receiver}`));
++            for (const [index, receiver] of receivers.entries()) {
++                const direction: Direction = run.weak.includes(sender) ? 'out' : run.weak.includes(receiver) ? 'in' : 'good';
++                const cell = cells[`${kind}/${direction}`] ??= { due: 0, onTime: 0, ages: [] };
++                const age = reached[index] === undefined ? Infinity : reached[index] - due;
++                cell.due += 1;
++                cell.onTime += age <= LIFETIME_MS[kind] ? 1 : 0;
++                cell.ages.push(age);
++            }
++            const state = at === 0 ? 'not-offered' : handle < 0 ? 'no-handle' : log.states[handle][0];
++            const failure = handle < 0 ? null : JSON.parse(log.states[handle][1]);
++            const reason = failure === null ? '' : `:${failure.reason ?? failure.kind}`;
++            if (run.weak.includes(sender)) {
++                states[`${kind}/${state}${reason}`] = (states[`${kind}/${state}${reason}`] ?? 0) + 1;
++            }
++            if (kind === 'command') {
++                commandsOffered += 1;
++                endedWronglyFailed += ['failed', 'expired', 'rejected'].includes(state) && reached.every((one: number | undefined) => one !== undefined) ? 1 : 0;
++            }
++        }
++    }
++    const floor = logs.map((log: any, player: number) => {
++        const listed = trial.roster.filter(([at, ids]: any) => inBad(at) && ids !== null);
++        const events = log.lifecycle.filter(([at]: any) => inBad(at));
++        let awayMs = 0;
++        let awaySince: number | undefined;
++        for (const [at, kind] of log.lifecycle) {
++            if (kind === 'app-away') awaySince ??= at;
++            if (kind === 'app-back' && awaySince !== undefined) {
++                awayMs += Math.max(0, Math.min(at, badEndedAt) - Math.max(awaySince, badStartedAt));
++                awaySince = undefined;
++            }
++        }
++        if (awaySince !== undefined) awayMs += Math.max(0, badEndedAt - Math.max(awaySince, badStartedAt));
++        const seconds = log.seconds.filter(([at]: any) => inBad(at));
++        return {
++            weak: run.weak.includes(player),
++            connectionsLost: events.filter(([, kind]: any) => kind === 'app-away').length,
++            socketsLost: events.filter(([, kind]: any) => kind === 'close' || kind === 'closed').length,
++            reasons: [...new Set(events.filter(([, kind]: any) => kind === 'disconnected').map(([, , reason]: any) => reason.slice(0, 70)))],
++            awaySeconds: Math.round(awayMs / 1000),
++            listedReadings: listed.length,
++            unlistedSeconds: listed.filter(([, ids]: any) => !ids.includes(sessionIds[player])).length,
++            missingPeerSeconds: seconds.filter(([, , , ready]: any) => ready < names.length - 1 && names.length <= 4).length,
++            clockFailures: log.clockFailures.filter(([at]: any) => inBad(at)).length,
++            wsUnsentKiB: toMedian(seconds.map(([, unsent]: any) => Math.max(0, unsent) / 1024)),
++            rtcUnsentKiB: toMedian(seconds.map(([, , unsent]: any) => Math.max(0, ...unsent) / 1024)),
++            backAfterMs: awayMs > 0 && awaySince !== undefined ? 'still away' : 0
++        };
++    });
++    const goodAgain = new Map<number, { copies: number; late: number; }>();
++    for (const [sender, log] of logs.entries()) {
++        for (const [kind, seq, due] of log.sends) {
++            for (const receiver of names.keys()) {
++                const touchesWeak = run.weak.includes(sender) || run.weak.includes(receiver);
++                if (receiver === sender || due < badEndedAt || !touchesWeak || kind === 'notification') continue;
++                const slot = Math.floor((due - badEndedAt) / 1000);
++                const age = (arrivedAt.get(`${kind}/${names[sender]}/${seq}/${receiver}`) ?? Infinity) - due;
++                const count = goodAgain.get(slot) ?? { copies: 0, late: 0 };
++                goodAgain.set(slot, { copies: count.copies + 1, late: count.late + (age > 1000 ? 1 : 0) });
++            }
++        }
++    }
++    // The first second after which at most one copy in twenty of every later second is late or missing.
++    const lastBadSlot = Math.max(-1, ...[...goodAgain].filter(([, { copies, late }]) => late > copies / 20).map(([slot]) => slot));
++    const badSeconds = (badEndedAt - badStartedAt) / 1000;
++    return {
++        label: run.label, carrier: run.carrier, badSeconds: Math.round(badSeconds),
++        delivery: Object.fromEntries(Object.entries(cells).map(([name, { due, onTime, ages }]) => [name, {
++            due, onTime: onTime / due, p50: toQuantile(ages, 0.5), p95: toQuantile(ages, 0.95)
++        }])),
++        floor, states, endedWronglyFailed, commandsOffered, copiesTwice,
++        uplinkUsed: run.weak.map((player: number) => trial.bytes[player].up / badSeconds / run.bytesPerSecond),
++        downlinkUsed: run.weak.map((player: number) => trial.bytes[player].down / badSeconds / run.bytesPerSecond),
++        goodAgainAfterS: lastBadSlot + 1,
++        liveOffered: logs.flatMap((log: any) => log.sends).filter(([kind, , due, at]: any) => kind === 'live' && at > 0 && inBad(due)).length,
++        liveRefused: logs.reduce((sum: number, log: any) => sum + log.sends.filter(([kind, , due, at, handle]: any) => kind === 'live' && at > 0 && inBad(due) && handle >= 0 && log.states[handle][0] === 'rejected').length, 0),
++        processorBusy: trial.processorBusy
++    };
++}
++
++export function toQuantile(values: readonly number[], share: number): number {
++    const sorted = values.toSorted((left, right) => left - right);
++    return sorted[Math.min(sorted.length - 1, Math.floor(share * sorted.length))] ?? NaN;
++}
++
++function toMedian(values: readonly number[]): number {
++    return Math.round(toQuantile(values, 0.5));
++}
++
++if (import.meta.main) {
++    const percent = (value: number | undefined) => value === undefined ? '-' : `${Math.round(value * 100)}`;
++    for (const file of process.argv.slice(2)) {
++        const read = readTrial(file);
++        console.log(`\n${read.label} [${read.carrier}] cpu ${percent(read.processorBusy)}% up ${read.uplinkUsed.map(percent)}% down ${read.downlinkUsed.map(percent)}% twice ${read.copiesTwice} wrongly failed ${read.endedWronglyFailed}/${read.commandsOffered}`);
++        for (const direction of ['out', 'in', 'good']) {
++            const cells = KINDS.map((kind) => {
++                const cell = read.delivery[`${kind}/${direction}`];
++                return cell === undefined ? '' : `${kind} ${percent(cell.onTime)}% p50 ${Math.round(cell.p50)} p95 ${Math.round(cell.p95)}`;
++            });
++            console.log(`  ${direction}: ${cells.join(' | ')}`);
++        }
++        for (const [player, floor] of read.floor.entries()) {
++            console.log(`  p${player}${floor.weak ? ' weak' : ''}: lost ${floor.connectionsLost} away ${floor.awaySeconds}s unlisted ${floor.unlistedSeconds}s peerless ${floor.missingPeerSeconds}s clockfail ${floor.clockFailures} ws ${floor.wsUnsentKiB}K rtc ${floor.rtcUnsentKiB}K ${floor.backAfterMs || ''} ${floor.reasons.join(';')}`);
++        }
++        console.log(`  weak's own: ${Object.entries(read.states).map(([state, count]) => `${state}=${count}`).join(' ')}`);
++    }
++}
+diff --git a/playground/alm/shed-trial/run-shed-trial.ts b/playground/alm/shed-trial/run-shed-trial.ts
+new file mode 100644
+index 000000000..e08ead4ae
+--- /dev/null
++++ b/playground/alm/shed-trial/run-shed-trial.ts
+@@ -0,0 +1,280 @@
++import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
++import { createReadStream, existsSync, mkdirSync, openSync, writeFileSync } from 'node:fs';
++import { createServer } from 'node:http';
++import { cpus } from 'node:os';
++import path from 'node:path';
++
++import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
++
++import type { Carrier, Stream } from './page.ts';
++import {
++    closePlayerNetworks,
++    HOST_ADDRESS,
++    openPlayerNetworks,
++    readPathBytes,
++    restorePath,
++    toNamespace,
++    weakenPath
++} from './player-networks.ts';
++
++/**
++ * One run of the shed trial: players settle on a good network, then the weak ones' whole paths are capped, then freed.
++ * Usage: tsx run-shed-trial.ts <output file> '<run as JSON>'
++ */
++interface TrialRun {
++    readonly lane: number;
++    readonly players: number;
++    /** The players whose whole path is weak in the bad phase. */
++    readonly weak: readonly number[];
++    readonly bytesPerSecond: number;
++    readonly queueMs: number;
++    readonly carrier: Carrier;
++    readonly streams: readonly Stream[];
++    /** The players that send; every player receives. */
++    readonly senders: readonly number[];
++    readonly settledMs: number;
++    readonly badMs: number;
++    readonly recoveryMs: number;
++    /** The trial's rule, put on every page as `__shed`. */
++    readonly rule: Readonly<Record<string, unknown>>;
++    readonly label: string;
++    /** How long a layout stands before a changed round-trip time may replace it; the product default is 15000. */
++    readonly replanAgeMs?: number;
++    /** Smallest room laid out as a mesh; the server's own default, 16, without it. */
++    readonly meshMinSize?: number;
++    /** A page whose processor is slowed this many times in the bad phase. */
++    readonly slowPage?: Readonly<{ player: number; times: number; }>;
++}
++
++const REPOSITORY = path.resolve(import.meta.dirname, '../../..');
++const DIST = process.env.SHED_TRIAL_DIST!;
++const DATABASE = 'postgresql://app:app@localhost:5432';
++const BROWSER = '/opt/pw-browsers/chromium_headless_shell';
++
++const [output, text] = process.argv.slice(2);
++const run = JSON.parse(text!) as TrialRun;
++const { lane } = run;
++const apiPort = 18100 + lane;
++const pagePort = 5200 + lane;
++const apiBaseUrl = `http://localhost:${apiPort}`;
++const pageBaseUrl = `http://localhost:${pagePort}`;
++const runId = `${lane}-${Date.now().toString(36)}`;
++const databaseName = `shed_${lane}_${Date.now()}`;
++
++mkdirSync(path.dirname(output!), { recursive: true });
++psql(`create database ${databaseName} template shed_template`);
++openPlayerNetworks(lane, run.players);
++// The server's sockets are the machine's; the players' browsers have settings of their own in their namespaces.
++execFileSync('sysctl', ['-qw', `net.ipv4.tcp_notsent_lowat=${run.rule.notsentLowatBytes ?? 4_294_967_295}`]);
++const pageServer = servePages();
++const api = startApi();
++const browsers: Browser[] = [];
++let slowSession: CDPSession | undefined;
++try {
++    await waitForApi();
++    const pages: Page[] = [];
++    for (let player = 0; player < run.players; player += 1) {
++        const page = await openPlayer(player);
++        pages.push(page);
++    }
++    const sessions: { sessionId: string; clientId: string; accessToken: string; }[] = [];
++    const groupId = `shed-${runId}`;
++    for (const [player, page] of pages.entries()) {
++        sessions.push(
++            await page.evaluate((input) => window.trial.join(input), {
++                apiBaseUrl,
++                name: `p${player}-${runId}`,
++                groupId,
++                role: player === 0 ? 'owner' as const : 'member' as const,
++                carrier: run.carrier
++            })
++        );
++    }
++    await Promise.all(pages.map((page) => page.evaluate(() => window.trial.openRoom())));
++    await sleep(4000);
++    const readyPeers = await Promise.all(pages.map((page) => page.evaluate(() => window.trial.readyPeers())));
++
++    const startAt = Date.now() + 1000;
++    const badAt = startAt + run.settledMs;
++    const goodAt = badAt + run.badMs;
++    const endAt = goodAt + run.recoveryMs;
++    await Promise.all(pages.map((page, player) =>
++        page.evaluate(({ streams, startAt, endAt }) => window.trial.stream(streams, startAt, endAt), {
++            streams: run.senders.includes(player) ? run.streams : [],
++            startAt,
++            endAt
++        })
++    ));
++    const observer = [...pages.keys()].find((player) => !run.weak.includes(player)) ?? 0;
++    const readings = startRosterReadings(groupId, sessions[observer]!);
++    const processorBefore = readProcessor();
++    await sleepUntil(badAt);
++    const weakPath = { bytesPerSecond: run.bytesPerSecond, queueMs: run.queueMs };
++    run.weak.forEach((player) => weakenPath(toNamespace(lane, player), weakPath));
++    const bytesBefore = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
++    const badStartedAt = Date.now();
++    await slowPage(run.slowPage?.times ?? 1);
++    await sleepUntil(goodAt);
++    const bytesAfter = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
++    const badEndedAt = Date.now();
++    await slowPage(1);
++    run.weak.forEach((player) => restorePath(toNamespace(lane, player)));
++    // The last commands get their time to end.
++    await sleepUntil(endAt + 5000);
++    const processorAfter = readProcessor();
++    const logs = await Promise.all(pages.map((page) => page.evaluate(() => window.trial.read())));
++    writeFileSync(output!, JSON.stringify({
++        run,
++        commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPOSITORY, encoding: 'utf8' }).trim(),
++        startAt, badStartedAt, badEndedAt, endAt, readyPeers,
++        names: pages.map((_, player) => `p${player}-${runId}`),
++        sessionIds: sessions.map(({ sessionId }) => sessionId),
++        roster: readings.stop(),
++        bytes: bytesAfter.map((after, player) => ({
++            up: after.up - bytesBefore[player]!.up,
++            down: after.down - bytesBefore[player]!.down
++        })),
++        processorBusy: 1 - (processorAfter.idle - processorBefore.idle) / (processorAfter.total - processorBefore.total),
++        logs
++    }));
++    console.log(`recorded ${output} peers=${readyPeers}`);
++}
++finally {
++    await Promise.allSettled(browsers.map((browser) => browser.close()));
++    api.kill('SIGTERM');
++    pageServer.close();
++    await new Promise((resolve) => api.exitCode === null ? api.once('exit', resolve) : resolve(undefined));
++    closePlayerNetworks(lane, run.players);
++    psql(`drop database ${databaseName} with (force)`);
++}
++process.exit(process.exitCode ?? 0);
++
++async function slowPage(times: number): Promise<void> {
++    if (run.slowPage !== undefined) {
++        const page = browsers[run.slowPage.player]!.contexts()[0]!.pages()[0]!;
++        slowSession ??= await page.context().newCDPSession(page);
++        await slowSession.send('Emulation.setCPUThrottlingRate', { rate: times });
++    }
++}
++
++async function openPlayer(player: number): Promise<Page> {
++    const { HTTPS_PROXY: _a, HTTP_PROXY: _b, https_proxy: _c, http_proxy: _d, ...environment } = process.env;
++    const browser = await chromium.launch({
++        executablePath: path.join(import.meta.dirname, 'in-namespace.sh'),
++        env: { ...environment as Record<string, string>, SHED_NAMESPACE: toNamespace(lane, player), SHED_BROWSER: BROWSER },
++        args: [
++            // `localhost` is a secure context by its name, and reaches the host through the player's own path.
++            `--host-resolver-rules=MAP localhost ${HOST_ADDRESS}`,
++            '--proxy-server=direct://',
++            '--no-sandbox',
++            '--disable-features=WebRtcHideLocalIpsWithMdns',
++            '--disable-background-timer-throttling',
++            '--disable-renderer-backgrounding'
++        ]
++    });
++    browsers.push(browser);
++    const page = await browser.newPage();
++    page.on('pageerror', (error) => console.log(`p${player} error: ${error.message}`));
++    await page.addInitScript((rule) => {
++        (globalThis as { __shed?: unknown; }).__shed = rule;
++    }, run.rule);
++    await page.goto(`${pageBaseUrl}/index.html`);
++    await page.waitForFunction(() => 'trial' in window);
++    return page;
++}
++
++function startApi(): ChildProcess {
++    const logFile = openSync(`${output}.api.log`, 'w');
++    return spawn('bun', ['--no-env-file', 'run', 'apps/api-v1/src/main.ts'], {
++        cwd: REPOSITORY,
++        stdio: ['ignore', logFile, logFile],
++        env: {
++            ...process.env,
++            PORT: String(apiPort),
++            RALLAR_TIMING_LOGS: 'false',
++            ...(run.rule.serverLiveBytes === undefined
++                ? {}
++                : { SHED_SERVER_LIVE_BYTES: String(run.rule.serverLiveBytes) }),
++            DATABASE_URL: `${DATABASE}/${databaseName}`,
++            CORS_ORIGINS: pageBaseUrl,
++            RALLAR_API_BASE_URL: apiBaseUrl,
++            RALLAR_WS_BASE_URL: apiBaseUrl.replace('http', 'ws'),
++            RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
++            RALLAR_SQL_BACKEND: 'postgres',
++            RALLAR_PGLITE_SCHEMA_INIT: 'disabled',
++            RALLAR_DB_PUBSUB: 'postgres',
++            RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON: '[]',
++            RALLAR_LOGIN_USER_RATE_LIMIT: '1000',
++            RALLAR_REGISTRATION_IP_RATE_LIMIT: '1000',
++            RALLAR_LOGIN_IP_RATE_LIMIT: '1000',
++            RALLAR_ICE_RATE_LIMIT_REQUESTS: '1000',
++            RALLAR_AUTH_CREDENTIAL_SECRET: 'local-shed-trial-auth-credential-secret-v1',
++            RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: 'local-shed-trial-operator-secret-v1',
++            RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS: String(run.replanAgeMs ?? 120_000),
++            ...(run.meshMinSize === undefined ? {} : { RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: String(run.meshMinSize) })
++        }
++    });
++}
++
++async function waitForApi(): Promise<void> {
++    for (let attempt = 0; attempt < 120; attempt += 1) {
++        const ready = await fetch(`http://127.0.0.1:${apiPort}/api/config`).then((answer) => answer.ok, () => false);
++        if (ready) {
++            return;
++        }
++        await sleep(250);
++    }
++    throw new Error(`The API did not answer; see ${output}.api.log`);
++}
++
++function servePages() {
++    const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript' };
++    return createServer((request, response) => {
++        const file = path.join(DIST, path.normalize(new URL(request.url!, pageBaseUrl).pathname));
++        if (!file.startsWith(DIST) || !existsSync(file)) {
++            response.writeHead(404).end();
++            return;
++        }
++        response.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' });
++        createReadStream(file).pipe(response);
++    }).listen(pagePort, '0.0.0.0');
++}
++
++/** The server's list of the room's sessions, read once a second past every weak path. */
++function startRosterReadings(groupId: string, session: { clientId: string; accessToken: string; }) {
++    const readings: [number, readonly string[] | null][] = [];
++    const url = `http://127.0.0.1:${apiPort}/api/state/apps/shed-trial/workspaces/default/groups/${groupId}`;
++    const headers = { authorization: `Bearer ${session.accessToken}`, 'x-client-id': session.clientId };
++    const timer = setInterval(async () => {
++        const at = Date.now();
++        const listed = await fetch(url, { headers, signal: AbortSignal.timeout(1000) })
++            .then(async (answer) => answer.ok ? await answer.json() as { activeSessions: { sessionId: string; }[]; } : null)
++            .catch(() => null);
++        readings.push([at, listed?.activeSessions.map(({ sessionId }) => sessionId) ?? null]);
++    }, 1000);
++    return {
++        stop: () => {
++            clearInterval(timer);
++            return readings;
++        }
++    };
++}
++
++function readProcessor(): { idle: number; total: number; } {
++    return cpus().reduce((sum, { times }) => ({
++        idle: sum.idle + times.idle,
++        total: sum.total + times.idle + times.user + times.sys + times.nice + times.irq
++    }), { idle: 0, total: 0 });
++}
++
++function psql(statement: string): void {
++    execFileSync('psql', [`${DATABASE}/appdb`, '-qc', statement], { stdio: ['ignore', 'ignore', 'inherit'] });
++}
++
++function sleep(ms: number): Promise<void> {
++    return new Promise((resolve) => setTimeout(resolve, ms));
++}
++
++function sleepUntil(epochMs: number): Promise<void> {
++    return sleep(Math.max(0, epochMs - Date.now()));
++}
+diff --git a/playground/alm/shed-trial/vite.config.ts b/playground/alm/shed-trial/vite.config.ts
+new file mode 100644
+index 000000000..d1665f86e
+--- /dev/null
++++ b/playground/alm/shed-trial/vite.config.ts
+@@ -0,0 +1,21 @@
++import path from 'node:path';
++import { defineConfig } from 'vite';
++
++import { toPageBuildDefine } from '../../../packages/shared-web/browser/page-reload/page-build.ts';
++import { pageBundleAlias } from '../../../packages/shared-web/page-bundle/page-bundle-alias.ts';
++
++const packages = path.resolve(import.meta.dirname, '../../../packages');
++
++export default defineConfig({
++    root: import.meta.dirname,
++    define: toPageBuildDefine(process.env),
++    resolve: {
++        alias: {
++            ...pageBundleAlias,
++            '@shared-web': `${packages}/shared-web`,
++            '@shared-graph': `${packages}/shared-graph`,
++            '@shared': `${packages}/shared`
++        }
++    },
++    build: { outDir: process.env.SHED_TRIAL_DIST, emptyOutDir: true, target: 'es2023', minify: false }
++});
