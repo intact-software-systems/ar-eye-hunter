@@ -18215,6 +18215,9 @@ Card G, a dead tab's message, asked on its own after the six:
     0, the shortest limit there is (5 with packets dropped, 2 refused).
   - A locked lease table, an overloaded database and a reached connection limit, 75 s each (2 runs each), and a lock of
     75 s followed by a restart of PostgreSQL (3 runs): no server stopped and no player was disconnected.
+  - The table of the room states locked for 150 s under load: the server stopped at the lease deadline of 120 s, before
+    this decision (2 runs) and after it (2 runs). The waiting requests held every connection of the pool, so no renewal
+    was answered.
   - One server cut off for 75 s: it alone stopped, after 41 to 48 s when refused (3 runs) and after 38 and 48 s with
     packets dropped (2 runs). Its players were on another server 0.1 s later.
   - The database refused to all servers for 60 s (2 runs): all stopped after 37 to 49 s, and the players were connected
