@@ -5,7 +5,8 @@ import { decodeALInboundMessageReference } from './al-inbound-canonical-message.
 import { toALInboundPendingAdmissionId, toALInboundPendingControlId } from './al-inbound-pending-admission.ts';
 import { decodeALInboundSource } from './al-inbound-source-validation.ts';
 
-import { decodeALControlMessage } from '../../al-contracts/al-control.ts';
+import type { ALMessage } from '../../al-contracts/al-contract.ts';
+import { decodeALControlMessage, parseALControlMessage } from '../../al-contracts/al-control.ts';
 import {
     decodePersistedALMessageValue,
     type ALMessageRejection
@@ -15,6 +16,7 @@ import {
     requirePersistedALFields,
     type PersistedALValue
 } from '../../al-contracts/al-message-persistence/persisted-al-value-validation.ts';
+import { isALOwnWord } from '../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { fnv1a64, toAppQueueKey } from '../../queuebox/AppQueueIdentity.ts';
 import {
     EntityStatus,
@@ -40,6 +42,8 @@ import type { ALInboundDurableEffect, ALInboundGapRenewalEffect } from './al-inb
 import { decodeALDeadlinedMessage } from './al-inbound-message-deadline.ts';
 
 export const AL_INBOUND_WORK_LEASE_MS = 10_000;
+/** At most this long an ACK waits at each relay on its way. */
+const AL_INBOUND_RTC_ACK_MARK_MS = 25;
 
 /**
  * The batch age at which an inbound batch stops handing a completed delivery's place on: half its lease, so that the
@@ -115,6 +119,22 @@ export function toALInboundWorkKey(namespace: string, effectId: string): Key {
     });
 }
 
+/**
+ * An RTC ACK that a relay sends waits for the next mark of the clock, so all that one stretch made leave in one round,
+ * and those of one message to one neighbour in one frame (`al-ack-bundle.ts`). Every other work is ready at once.
+ */
+function computeALInboundReadyAtMs({ payload, carrier, observedAtMs }: ALInboundWorkEntryInput): number {
+    return carrier === 'rtc' && payload.kind === 'send-control' && isALRelayAck(payload.msg)
+        ? Math.ceil(observedAtMs / AL_INBOUND_RTC_ACK_MARK_MS) * AL_INBOUND_RTC_ACK_MARK_MS
+        : observedAtMs;
+}
+
+/** Any ACK but a leaf's own `delivered`, which has nobody below it whose ACK could come along. */
+function isALRelayAck(msg: ALMessage): boolean {
+    const control = parseALControlMessage(msg);
+    return control?.type === 'ack' && !(control.payload.status === 'delivered' && isALOwnWord(control.payload));
+}
+
 /** Completes the encoded QueueBox value before admission enters its conditional write. */
 export function computeALInboundWorkEntry(input: ALInboundWorkEntryInput): ALInboundDurableEffectWrite {
     return {
@@ -134,7 +154,7 @@ export function computeALInboundWorkEntry(input: ALInboundWorkEntryInput): ALInb
                 ...(input.deliverableUntilMs === undefined ? {} : { deliverableUntilMs: input.deliverableUntilMs })
             }),
             observedAtMs: input.observedAtMs,
-            readyAtMs: input.observedAtMs,
+            readyAtMs: computeALInboundReadyAtMs(input),
             expireAtTimestamp: input.expireAtTimestamp
         })
     };
