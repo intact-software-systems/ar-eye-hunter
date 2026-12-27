@@ -740,7 +740,7 @@ Built and measured on `claude/edge-rtc-early-handover`, not in this pull request
 
 - **All four rooms pass the marks set before the runs**, over 25 counted rounds. No pair was missed and nothing was given twice. "Expired" though everybody had it fell from 270 to 27 over both pairs of arms. Delivery is no faster, and 99.9 % within 3 s is still missed.
 - **One page slowed 8 times:** the whole-room arms lost messages between the other pages in 15 of 18 runs, the narrowed arms in none of 12. No mark had been set for that figure.
-- **Repeated by the orchestrating session** in browsers at 15 pages, rounds 680 to 682. Only 682 counts: 0.74 copies against 0.08, nothing missed. In 680 and 681 the machine was more than 90 % busy.
+- **Repeated by the orchestrating session** in browsers. At 7 pages, rounds 690 to 693, all fit: 0.305 copies against 0.090, 70 % fewer, nothing missed or given twice, and 26 against 0 told undelivered though all had it. At 15 pages, rounds 680 to 682, only 682 counts: 0.74 copies against 0.08, nothing missed. In 680 and 681 the machine was more than 90 % busy.
   **Void round 680 speaks against a general gain under overload:** at 96 to 98 % busy today's way missed 54 pairs and the narrowed one 80, the narrowed one with a single resend none.
 - **It fails mark 1 as built.** On a topic that the server keeps in its outbox, a message ends `expired` where today says `acknowledged`, if the last missing page leaves just after the hand-over. Tests show it. The sender cannot repair it alone, since the server's receipt ends too late.
   Being looked at: keep the whole room on such topics, which the page may know from the server's topic policy.
