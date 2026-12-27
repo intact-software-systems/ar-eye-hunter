@@ -21,7 +21,7 @@ const MISSING_RECIPIENTS =
     'const recipientPeerIds = frozen.recipientPeerIds.filter((peerId) => !confirmedPeerIds.includes(peerId));';
 
 const LIVE_ONLY_PATH = /is-rallar-server-ws-live-only-message\.ts$/;
-const LIVE_ONLY = 'return fanouts.length > 0 && fanouts.every((fanout) => fanout === \'live-only\');';
+const LIVE_ONLY = 'return fanouts.includes(\'live-only\') && !fanouts.includes(\'outbox\');';
 
 export function resolveFallbackArm(arm: EdgeTrialArm): FallbackArm | undefined {
     switch (arm) {

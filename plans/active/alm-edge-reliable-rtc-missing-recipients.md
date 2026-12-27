@@ -136,7 +136,7 @@ To narrow stored topics too, the server would have to know that others have conf
 
 - **In a browser:** sends that the page stores, a page that dies in the middle of a hand-over, edge-ordered channels, a stored topic above 7 pages, connections that drop above 7 pages, more than 30 pages, and a server whose policy changes.
 - **On other set-ups:** any hosted run, and a server with PostgreSQL beside it.
-- **Suites:** the ALM conformance lane, the Bun suites and the PostgreSQL suites.
+- **Suites:** the ALM conformance lane, the Bun suites and the PostgreSQL suites. The full unit suites of `shared` and `shared-web`, the bundle check and the direct-write check passed on the last code.
 - **On today's `main`:** no browser run. In a copy of `main`, 51 commits ahead, the change applied with one small conflict, and 2,052 tests of the affected folders and both type checks passed. That was before stored topics and stored
   sends were excepted. #1399 on `main` probably makes hand-overs more frequent. The figures here do not measure that.
 - **The style check over the changed range** did not finish. The style and format checks of the changed files passed.
