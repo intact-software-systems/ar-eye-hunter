@@ -508,6 +508,16 @@ The largest joint clock uncertainty was 133 and 142 ms (26), 178 and 120 (27), 1
 the same level for all four points, 1,000 ms: each 95th percentile lies in the bucket up to 500, and any uncertainty then passes it. It is what the
 proposed rule gives, not a ruled level. Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
 
+**Runs 9 to 13, 2026-12-27**, the same build, read on GitHub: manifest 29 twice (52075492116, 52076589362) and manifest 31 twice (52077687945,
+52078828577) are green; their figures are not in the tables yet. **Run 13, manifest 32 (`rtc`, one of three API processes stopped), failed**
+(52079974317): the judge's step says "The run does not meet every condition of a pass". No run has started since, as of 12:00 UTC; run 14 (32 again)
+and 33 twice are left.
+
+Told by #1452 (D1401, open): one of 600 live frames did not reach 11 of 14 receivers. A page that had reconnected took a layout its room state did
+not name yet, so it took frames in and passed none on for 0.9 s. The server's answer was not recorded in run 13; the cause is inferred from the
+order of events, and the same gap was then seen in local runs. The maintainer decided to repair it before the remaining runs. #1452 also names a
+second way a frame can be lost, not repaired and not ruled: the room state names a layout before the page has it.
+
 - **The level:** take the upper bound of the 95 % bucket in the slower of the two runs, add the largest joint clock uncertainty of the publisher
   and a subscriber in that run, and round up to the next bucket bound. An example with made-up figures: a bucket of 50 to 100 ms and 120 ms of
   uncertainty give 220, so the level is 500 ms.
