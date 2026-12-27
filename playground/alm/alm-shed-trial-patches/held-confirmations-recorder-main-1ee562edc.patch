@@ -1,0 +1,42 @@
+diff --git a/packages/shared/multicast/rtc-outbound-submission.ts b/packages/shared/multicast/rtc-outbound-submission.ts
+index b5bb99c..645a1a7 100644
+--- a/packages/shared/multicast/rtc-outbound-submission.ts
++++ b/packages/shared/multicast/rtc-outbound-submission.ts
+@@ -1,5 +1,6 @@
+ import type { ALMessage } from '../al-contracts/al-contract.ts';
+ import { AL_CONTROL_ACK_TYPE_ID } from '../al-contracts/al-control-type-ids.ts';
++import { parseALControlMessage } from '../al-contracts/al-control.ts';
+ import type { ALQosInputProvider } from '../al-contracts/al-policy.ts';
+ import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
+ import {
+@@ -114,6 +115,7 @@ export class RtcOutboundSubmission {
+      * next attempt and reports the deferral (D186).
+      */
+     private deferBackpressuredSend(msg: ALMessage, peerId: string): ALOutboundPreparedSendResult {
++        recordHeldControl(msg, peerId, this.dependencies.clock.nowMs());
+         writeALOutboundCongestionDeferral({
+             diagnostics: this.dependencies.diagnostics,
+             carrier: 'rtc',
+@@ -226,6 +228,22 @@ export class RtcOutboundSubmission {
+     }
+ }
+ 
++/** Trial recorder: each held control once, `[firstHeldAtMs, peerId, type, msgId acked, recipient, status, expiresAtMs]`. */
++function recordHeldControl(msg: ALMessage, peerId: string, nowMs: number): void {
++    const held = ((globalThis as { heldControls?: Map<string, readonly unknown[]>; }).heldControls ??= new Map());
++    if (held.has(msg.id.msgId)) {
++        return;
++    }
++    const control = parseALControlMessage(msg);
++    if (control?.type === 'ack') {
++        const { ackedMsgId, logicalRecipientPeerId, status } = control.payload;
++        held.set(msg.id.msgId, [nowMs, peerId, 'ack', ackedMsgId, logicalRecipientPeerId, status, msg.constraints?.expiresAtMs]);
++    }
++    else if (control !== undefined) {
++        held.set(msg.id.msgId, [nowMs, peerId, control.type, undefined, undefined, undefined, msg.constraints?.expiresAtMs]);
++    }
++}
++
+ function toALOutboundRtcSettlement(input: ALOutboundRtcSettlementInput): ALOutboundSettledSendResult {
+     const { status, submissionAttempted, reason, messageExpiresAtMs, observedAtMs } = input;
+     if (status === 'expired' && (messageExpiresAtMs === undefined || observedAtMs < messageExpiresAtMs)) {

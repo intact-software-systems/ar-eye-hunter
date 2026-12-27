@@ -626,6 +626,31 @@ An independent review of the code on 2026-12-27 found faults that the browser se
 - **Checks of the ceiling's patch on 1ee562edc:** 35,388 tests of the shared, browser and black-box trees pass; 15 of the black-box runner fail, the same 15 as on unchanged `main` in this container. Types, style and changed format are clean. The ALM lane's smoke scope passes in browsers over `ws`, `rtc` and fallback.
   Not run: the full scope of that lane, PostgreSQL, and the other browser suites.
 
+### Why a page holds so many confirmations
+
+Asked for by the coordinating session: on `main` one page held 1,300 to 1,400 copies in one second after a silent link returned, nearly all confirmations. Read in the code of `main` at 1ee562edc and shown in tests without browsers. Nothing is built.
+
+- **A relay answers its parent in full, and again for every repeat.** With L neighbours below it, it sends L+2 confirmations for a message and L+1 more for each of up to 3 repeats, each with a new id, also while the same ones are still held. From a child it takes each statement only once.
+
+  | 20 messages in 5 s, no confirmation gets through for 5 s | 3 neighbours | 4 neighbours | 5 neighbours |
+  | -------------------------------------------------------- | ------------ | ------------ | ------------ |
+  | Confirmations made                                       | 215          | 288          | 365          |
+  | Different in content                                     | 80           | 100          | 120          |
+
+- **Each is about 1 kB,** so about 62 fill a channel to its limit of 64 KiB.
+- **Each may be held for 30 s from its own making.** The sender gives a message up after its first copy and 3 repeats, 2 s apart, about 8 s. A confirmation after that is refused.
+- **What weighs most in the jam is not counted yet.** With 9 receipted messages a second a relay with 5 neighbours makes up to 54 different confirmations a second, and up to 189 with all repeats (calculated). Seen in the jam: 25 to 45 a second more held, and about 30 a second leaving. That is near the 54, so there the long life seems to weigh more than the repeats (inferred).
+  A [recorder](alm-shed-trial-patches/held-confirmations-recorder-main-1ee562edc.patch) is ready that counts it.
+- **Rulings:** a confirmation stands only for the same statement, neighbour and carrier (D596, D601, D606), and each stays signed by its author (D582). None on the life of a confirmation over `rtc` was found. #1373, not merged, plans to send several in one frame, not for today's path.
+
+| Way to hold fewer                                                   | Held at most, calculated for the case above | What it costs                                                                    |
+| ------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| Today                                                               | 1,620 different, 5,670 with all repeats     |                                                                                  |
+| 1. A confirmation ends when its message's sender must have given up | 432 different, 1,512 with all repeats       | One that would still have counted after a delay at the sender is lost            |
+| 2. None is added while the same statement is held for the neighbour | 1,620                                       | A list of what is held; nothing is lost                                          |
+| 1 and 2                                                             | 432                                         | Both                                                                             |
+| 3. All of one answer in one frame                                   | about a sixth of each                       | A new form on the wire, with every signature; the largest change; overlaps #1373 |
+
 ### A room of 3, judged
 
 "Mostly `live`", one player with 160 kbit/s each way, five blocks, 55 valid runs, processor at most 62 %.
