@@ -18167,7 +18167,9 @@ Card G, a dead tab's message, asked on its own after the six:
   ticket first, and 401, 403 or 404 there ends the way back at once; anything else ends with its 15 minutes.
 - Two tabs of one session that open in the same moment: the server refuses the socket with the older ticket. That tab now
   tries again, takes the connection, and the other one says that the game is open in another tab. Before, the refused tab
-  stayed without a connection. It happens once, as `connection-replaced` starts no way back. Reproduced in unit tests.
+  stayed without a connection. It happens once, as `connection-replaced` starts no way back.
+  Shown in Chromium with two tabs that reload together and a late answer to the older ticket, one run each in Grumpy Town and
+  Relic Hunters: 409, one more attempt, and then no change until the end of the 60 s watched.
 - An answer 401, 403 or 404 to `/api/time` is not named as a cause: that request carries no account, so it says nothing about
   a session or a seat.
 - "Your connection is too slow to play" is still told at once.
