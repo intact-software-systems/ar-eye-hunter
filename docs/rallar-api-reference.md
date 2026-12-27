@@ -1398,7 +1398,7 @@ left, and a retry whose own copy is held is charged as any retry. At submission 
 holds every message, controls included.
 
 **A hand-over to WS (`rtc-with-ws-fallback`).** An RTC leg admitted and then
-handed over keeps its msgId, its deadline, its frozen audience and the
+handed over keeps its msgId, its deadline and the
 sequence its admission fixed, and its handle's `evidence.carrierFallback`
 names `from: 'rtc'`, `to: 'ws'` and the reason: `not-ready` (three consecutive
 attempts), `receipt-exhausted`, `not-yet-in-sync-exhausted`, or `track-order`
@@ -1412,14 +1412,16 @@ keeps the track's order (Ordering, Repair And Resynchronization, below).
 **Whom the server's copy names.** The recipients that have not confirmed to the
 sender when the hand-over runs (D1421). The handle still lists the whole frozen
 audience: who confirmed over RTC stays confirmed, beside those the server
-answers for. The copy names the whole room, as RTC admitted it, when the server
+answers for. The copy names the whole frozen audience when the server
 stores the topic (`outbox`) or fans it out to nobody, when the sending page
 stores the message (`local-checkpoint`, `local-outbox`, `local-inbox`), when the
 message has a hop order (`orderingKey`), on a granted topic, under a `hop` or
-`subtree` receipt, and when nobody has confirmed, so also when RTC refused the
-message at once. An edge-ordered message is narrowed. The page reads the topic
-policy when it connects, so a topic that a restarted server newly stores is
-still taken for live until the page connects anew.
+`subtree` receipt, and when nobody has confirmed. A message that RTC refused at
+once names no recipients at all: the server takes who is in the room at that
+moment. An edge-ordered message is narrowed. The page reads the topic policy
+once, when it connects; a WebSocket that reopens does not read it again. So a
+topic that a restarted server newly stores is still taken for live until the
+page is loaded again or calls connect again.
 
 Each decision, a drop, a deferral or a hand-over, is stated as a `congestion`
 outbound diagnostic naming its carrier, cause, action, priority and message
@@ -2460,8 +2462,9 @@ addressee is the server before it is checked; its payload is still fixed, and on
 an edge-ordered channel its position in the peer's stream taken, at the call, so
 a later `ws` or `rtc` send to that peer comes after it. A send to any other peer then takes the RTC peer checks (ruled 2026-12-09). Either route addresses the room, and the room's reference, that the page gave at the call, even if the page's rooms changed during the connect: a send to another peer called in no room is refused `missing-room`, and one whose room had no reference at the call is refused `missing-room-ref`. A `world` send on `rtc` is
 admitted on RTC, refused there, and its handle ends `rejected` with refusal
-`unsupported`. An RTC leg handed to WS keeps its audience (D80): once the RTC
-origin has frozen it, WS carries the frozen multicast verbatim; handed over
+`unsupported`. An RTC leg handed to WS never reaches beyond its audience (D80): once
+the RTC origin has frozen it, WS carries the frozen multicast, whole or less the
+recipients that have confirmed (D1421, A hand-over to WS, above); handed over
 before its freeze, it goes as the principal broadcast naming its room or the
 listed room broadcast it was sent as.
 

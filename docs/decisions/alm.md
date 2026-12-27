@@ -111,7 +111,7 @@ sentence, or the question); its status.
 - [D53](alm/d1-d476.md#d53): S3: `receiver` on a WS unicast addressed to a session is supported — the logical audience is that one … Status: In force.
 - [D54](alm/d1-d476.md#d54): S3: each outbound carrier runtime holds a memory and an IndexedDB store pair and routes each admission by its … Status: In force.
 - [D55](alm/d1-d476.md#d55): S3: the zero-IndexedDB volatile pin is zero `al-admission` operations and zero non-probe `al-work` operations … Status: In force.
-- [D56](alm/d1-d476.md#d56): S3: delivery-level fallback for `rtc-with-ws-fallback` triggers on the declared retryable outcomes — an RTC … Status: In force.
+- [D56](alm/d1-d476.md#d56): S3: delivery-level fallback for `rtc-with-ws-fallback` triggers on the declared retryable outcomes — an RTC … Status: In force; amended by D1421.
 - [D57](alm/d1-d476.md#d57): S3: Relic commands move to a `command` channel addressed to the server through a new `server` target kind … Status: In force.
 - [D58](alm/d1-d476.md#d58): S3: server-originated outbox publishes freeze the room's current sessions at publish, carry the server peer … Status: In force; amended by D104.
 - [D59](alm/d1-d476.md#d59): S3 owns the volatile store's per-session count and byte bound, a typed `refused/capacity` admission verdict … Status: In force.
@@ -135,7 +135,7 @@ sentence, or the question); its status.
 - [D77](alm/d1-d476.md#d77): S3c-i: Relic snapshots gain `groupRef`, the server peer id as sender and `receiver` at-least-once receipts … Status: In force.
 - [D78](alm/d1-d476.md#d78): S3c-ii: a new refusal reason `capacity` and drop code `refused/capacity` end a send over the bound as … Status: In force.
 - [D79](alm/d1-d476.md#d79): D57 continued (S3c-i). Status: In force.
-- [D80](alm/d1-d476.md#d80): D66 continued (S3c-i). Status: In force.
+- [D80](alm/d1-d476.md#d80): D66 continued (S3c-i). Status: In force; amended by D1421.
 - [D81](alm/d1-d476.md#d81): D71 continued (S3c-i). Status: In force.
 - [D82](alm/d1-d476.md#d82): S3c-i: the router refuses a room unicast whose `route.contextId` names another room than its … Status: In force; amended by D788.
 - [D83](alm/d1-d476.md#d83): The persistence and performance QoS plan (alm-qos-product-plan.md) is part of ALM. Status: In force.
@@ -1407,6 +1407,7 @@ sentence, or the question); its status.
 - [D1399](alm/d962-onwards.md#d1399): One extra hosted run with Firefox after the campaign's 16? "One run with Firefox", reported only. Status: In force.
 - [D1401](alm/d962-onwards.md#d1401): A page that came back read a newer layout before its room state named it, and passed nothing on meanwhile: repair or limit? "A: Repair it first": it keeps the layout it holds until the room state names the new one. Status: In force.
 - [D1416](alm/d962-onwards.md#d1416): Should the test allow 50 players more time to sign in? "A: Allow the test about 2 minutes": every start limit that waits behind the other pages grows with the number of all pages; 15 pages keep theirs. The limits after the sign-in were decided by the orchestrating session under delegation. Status: In force.
+- [D1421](alm/d962-onwards.md#d1421): When RTC does not get every confirmation in time, whom does the server send the message to? Those who have not confirmed; a stored, ordered or granted message goes to the whole room. "Finish it in a draft PR"; a page that confirmed and closed before its application had the message counts as delivered: "Accept it as a limit". Status: In force.
 - [D1389](alm/d962-onwards.md#d1389): The game reads the RTC status at almost every message, about 10 % of a busy page's time; where is that repaired? The connection keeps the one expensive value and reads it once after each applied description; the status has the same content. Decided by the orchestrating session under delegation. Status: In force.
 - [D1385](alm/d962-onwards.md#d1385): Grumpy Town: who hosts when the host's page is loaded again and its player comes first in the order? That page, in its turn, like every page without a round; it gets the round back from the others and opens no lobby while it is alone. Decided by the coordinating session under delegation. Status: In force.
 - [D1386](alm/d962-onwards.md#d1386): Grumpy Town: a host's page is loaded again and another player takes over; how long does the new host wait for a report the reloaded page cannot give? "A: Continue after 4.5 s", from the last state it knows all had confirmed, and only if everyone who shared that state is there. Widens D1375, corrects D1360. Status: In force.

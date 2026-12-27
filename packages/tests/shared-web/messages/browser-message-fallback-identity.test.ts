@@ -46,6 +46,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+import { toNotReady } from './browser-message-resumed-hand-over-fixture.ts';
 
 beforeEach(() => {
     vi.useFakeTimers();
@@ -185,6 +186,44 @@ describe('typed message fallback identity', () => {
         await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
 
         expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: named });
+    });
+
+    // The rule asks who has confirmed, and not why the RTC leg ended.
+    it('hands WS a send whose attempts were not ready three times for the recipient that has not confirmed', async () => {
+        const fixture = createChannel({
+            firstVerdict: ADMITTED_VERDICT,
+            firstPlanner: (msg) => ({
+                msg: toALFrozenMulticastMessage(msg, { recipientPeerIds: ['b', 'c'], snapshotVersion: 4 }),
+                lane: 'volatile',
+                preparedMessages: [],
+                dropReasonCode: undefined
+            })
+        });
+        const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
+        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
+        fixture.settlements.rtc({
+            kind: 'acknowledgement',
+            msgId: handle.msgId,
+            traceId: handle.traceId,
+            carrier: 'rtc',
+            atMs: Date.now(),
+            mode: 'receiver',
+            confirmedHopPeerIds: ['b'],
+            unconfirmedHopPeerIds: ['c'],
+            expectedRecipientPeerIds: ['b', 'c'],
+            confirmedRecipientPeerIds: ['b'],
+            unconfirmedRecipientPeerIds: ['c'],
+            refusedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: [],
+            complete: false
+        });
+        for (const attemptId of ['1', '2', '3']) {
+            fixture.settlements.rtc({ ...toNotReady(handle.msgId, attemptId), traceId: handle.traceId });
+        }
+        await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
+
+        expect(handle.lifecycle().evidence.carrierFallback).toMatchObject({ reason: 'not-ready' });
+        expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: ['c'] });
     });
 
     it.each(['rtc-with-ws-fallback', 'ws-then-rtc'] as const)(

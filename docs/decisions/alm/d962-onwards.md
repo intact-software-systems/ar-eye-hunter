@@ -18247,3 +18247,39 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/bun-server-units-script.test.ts`
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
+
+### D1421
+
+- Date: 2026-12-27
+- Status: In force
+- Other entries: amends D56 (the message handed over is no longer always the same envelope) and D80 (the server's copy no
+  longer always carries the whole frozen audience)
+- Question: "Shall I have "missing players only" finished in its own draft PR, with nothing merged?"
+- Options: not recorded
+- Decision: "Finish it in a draft PR". This approves the work and the draft pull request, and not the shipping.
+- Rule: if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a
+  message that is stored, ordered or on a granted topic goes to the whole room, as before. It holds for the carrier
+  `rtc-with-ws-fallback`. Built beside it, and stated in the API reference: the whole audience is also named under a `hop`
+  or `subtree` receipt, on a topic the server sends to nobody, and when nobody has confirmed.
+- Reason: a page that has the message is not asked again, so the server sends fewer copies, and a page that confirmed and
+  left no longer makes a message read undelivered that everybody had.
+- Kept: the RTC leg's three resends. With one, three tests of #1399 fail.
+- Second question, 2026-12-27: "Is it acceptable that such a message counts as delivered?" The case is a player's page
+  that confirms a message and closes before its application has it, while somebody else was missing and the server took over.
+- Options: "Accept it as a limit"; "Don't accept it".
+- Decision: "Accept it as a limit". `docs/rallar-alm-limits.md` states it.
+- What it does not do: delivery gets no faster, 99.9 % of the pairs within 3 s is not reached, and the confirmations that
+  load a page in large rooms stay as they are.
+- Measured by the trial on `claude/edge-rtc-early-handover` with `main` of 2026-12-27: server copies a message fell from 0.27
+  to 0.09 at 7 pages (10 rounds) and from 0.94 to 0.16 at 15 (7 rounds). Messages told undelivered though everybody had
+  them fell from 67 to 0 and from 78 to 0. No counted pair was missed and nothing was given twice.
+- Code and tests: `packages/shared/al-contracts/al-frozen-multicast-audience.ts`,
+  `packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts`,
+  `packages/shared/api/ws-topic-policy/is-rallar-server-ws-live-only-message.ts`,
+  `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`,
+  `packages/tests/shared-web/messages/browser-message-cross-carrier-receiver-receipts.test.ts`,
+  `packages/tests/shared-web/messages/browser-message-fallback-identity.test.ts`,
+  `packages/tests/shared/alm/delivery/compute-al-delivery-lifecycle.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answers of 2026-12-27, relayed by the orchestrating session of
+  [PR #1373](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373), whose branch holds the plan and the trial's page.
