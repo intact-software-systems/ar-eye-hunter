@@ -83,7 +83,7 @@ it('keeps every application payload out of the publication staging and opportuni
         taskId: 'al-outbound-publication-stage',
         queueEngine: engine,
         clock: { nowMs: Date.now },
-        submit: async () => {},
+        submit: async () => [],
         settle: () => {},
         diagnostics: outbound,
         limits: { ...AL_PUBLICATION_STAGE_LIMITS, maxStagedValues: 1 }

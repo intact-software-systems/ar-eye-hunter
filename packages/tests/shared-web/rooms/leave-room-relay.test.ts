@@ -9,6 +9,7 @@ import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layo
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { computeReplacedLayoutForwardingMs } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
 
+import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { toDrainingGroupSnapshot } from '../../shared-server/rallar-system/topology/rtc-topology-test-fixtures.ts';
 import { createDefaultApiMiddlewareTestDouble, createDefaultTestSession } from '../api-middleware-test-double.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
@@ -68,6 +69,7 @@ interface LeaveRoomHarnessInput {
 describe('a room leave that drains a relay first', () => {
     beforeEach(() => {
         vi.useFakeTimers();
+        configureTestCacheRepositories();
         configureApiClient({ apiBaseUrl: '' });
         vi.stubGlobal('localStorage', { getItem: vi.fn(() => null), setItem: vi.fn(), removeItem: vi.fn() });
     });

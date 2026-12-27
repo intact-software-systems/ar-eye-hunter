@@ -10,6 +10,7 @@ import {
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { readSession } from '@shared/api/auth.ts';
 import { toClientCoMemberView } from '@shared/api/client-types.ts';
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import { ObservableValueEventType } from '@shared/cache/RepositoryInterfaces.ts';
 import { setClientStateSnapshots } from '@shared/repository/client-state-snapshots-repository.ts';
 import { createPassThroughGroupStateSnapshotChangeSink } from '@shared/repository/group-state-snapshot-change-sink.ts';
@@ -78,13 +79,13 @@ describe('Rallar state store', () => {
         try {
             if (superseded) {
                 await expect(adoption).rejects.toThrow('Entry session superseded');
-                expect(roomStateStore.resolveCurrentRoomRef()).toEqual(previous.group);
+                expect(roomStateStore.resolveCurrentRoomRef()).toEqual(toCanonicalGroupRef(previous.group));
                 expect(observed.length).toBeGreaterThan(0);
                 expect(observed.every((groupId) => groupId === 'previous')).toBe(true);
             }
             else {
                 await adoption;
-                expect(roomStateStore.resolveCurrentRoomRef()).toEqual(selected.group);
+                expect(roomStateStore.resolveCurrentRoomRef()).toEqual(toCanonicalGroupRef(selected.group));
                 expect(observed.at(-1)).toBe('selected');
                 expect(observed.slice(0, -1).every((groupId) => groupId === 'previous')).toBe(true);
             }

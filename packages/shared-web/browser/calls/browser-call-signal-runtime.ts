@@ -16,7 +16,7 @@ import type {
 import type { RallarMediaSourceKind, RallarMediaSourceStatus } from '@shared-web/browser/rallar-media-facade.ts';
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
 import {
     validateRallarGroupRef,
     validateRallarNonNegativeInteger,
@@ -108,8 +108,12 @@ export class BrowserCallSignalRuntime {
         input: BrowserCallSignalRuntime.SignalPayloadInput
     ): RallarCallSignalPayload {
         const fromPeerId = this.input.requireSession().sessionId;
-        const roomRef = input.invite.roomRef ??
-            (input.invite.roomId ? this.input.resolveRoomRef(input.invite.roomId) : undefined);
+        const { roomId, roomRef: invitedRoom } = input.invite;
+        const roomRef = invitedRoom
+            ? toCanonicalGroupRef(invitedRoom)
+            : roomId
+            ? this.input.resolveRoomRef(roomId)
+            : undefined;
         const screenOpen = this.input.readSourceStatus('screen')?.state === 'open';
         const occurredAtEpochMs = this.input.nowMs();
         return toSignalPayload({ input, fromPeerId, roomRef, screenOpen, occurredAtEpochMs });

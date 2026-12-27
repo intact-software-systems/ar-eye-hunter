@@ -1,8 +1,10 @@
 import type { BrowserTypedChannelPolicy } from '@shared-web/browser/messages/to-browser-message-send-defaults.ts';
+import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALPublicationPolicy } from '@shared/al-contracts/publication/al-publication-policy.ts';
 import { toALPublicationStreamKey } from '@shared/al-contracts/publication/to-al-publication-stream-key.ts';
 import { AL_LIVE_CHANNEL_TTL_MS } from '@shared/al-contracts/resolve-al-channel-send-defaults.ts';
+import type { ALDeliveryAdmissionVerdict } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { validateWsQueueBoxServerMessageKeys } from '@shared/services/ws-queue-box-server/capacity/validate-ws-queue-box-server-message-keys.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
@@ -20,6 +22,7 @@ const NEXT_BOUNDARY_POLICY: ALPublicationPolicy = { ...LIVE_POLICY, cadenceMs: 5
 
 interface LiveSendFixture extends ReturnType<typeof createBrowserMessageSenderFixture> {
     readonly engine: InboxOutboxEngine;
+    readonly middleware: ApiMiddleware;
     /** Every envelope the RTC carrier admitted, in admission order. */
     readonly admitted: ALMessage[];
 }
@@ -45,7 +48,7 @@ function createLiveSendFixture(): LiveSendFixture {
         admitted.push(message);
         return await Promise.resolve(toQueuedMessageAdmission(message));
     };
-    return { ...fixture, engine, admitted };
+    return { ...fixture, engine, middleware, admitted };
 }
 
 function toLiveChannel(publication: ALPublicationPolicy): BrowserTypedChannelPolicy {
@@ -193,4 +196,94 @@ describe('a live channel send', () => {
         });
         expect(fixture.admitted).toEqual([]);
     });
+
+    it('gives each stream its turn on a carrier whose rate limit takes one value an opportunity', async () => {
+        const fixture = createLiveSendFixture();
+        const resourceIds = ['entity-1', 'entity-2', 'entity-3'];
+        const admitted = await publishRounds(fixture, resourceIds, {
+            strategy: 'rtc',
+            policy: NEXT_BOUNDARY_POLICY,
+            refuse: (_, admittedThisRound) => admittedThisRound === 0 ? undefined : { kind: 'unroutable', reason: 'rate-limited', detail: 'over the rate' }
+        });
+
+        // The first refusal is still to come at the second opportunity, which therefore starts at another stream.
+        expect(admitted).toEqual(['entity-1', 'entity-3', 'entity-2', 'entity-1', 'entity-3', 'entity-2']);
+    });
+
+    it('ends the turn of a stream whose value is refused for its own sake, so it holds up no other', async () => {
+        const fixture = createLiveSendFixture();
+        const admitted = await publishRounds(fixture, ['refused', 'entity-1', 'entity-2'], {
+            strategy: 'rtc',
+            policy: { ...NEXT_BOUNDARY_POLICY, drain: { messages: 1, bytes: 65_536 } },
+            refuse: (resourceId) => resourceId === 'refused' ? { kind: 'refused', reason: 'unsupported', detail: 'not on this carrier' } : undefined
+        });
+
+        expect(admitted).toEqual(['entity-1', 'entity-2', 'entity-1', 'entity-2']);
+    });
+
+    it('keeps the turn of a stream a congested WS socket refused, since it would have refused any other', async () => {
+        const fixture = createLiveSendFixture();
+        const admitted = await publishRounds(fixture, ['map', 'pose'], {
+            strategy: 'ws',
+            policy: { ...NEXT_BOUNDARY_POLICY, drain: { messages: 1, bytes: 65_536 } },
+            refuse: (_, __, round) => round % 2 === 0 ? undefined : { kind: 'refused', reason: 'congested', detail: 'the socket is full' }
+        });
+
+        expect(admitted).toEqual(['map', 'pose', 'map']);
+    });
+
+    it('ends the turn of a stream whose value WS admitted after the RTC rate limit refused it', async () => {
+        const fixture = createLiveSendFixture();
+        const admittedOnWs: string[] = [];
+        fixture.middleware.middleware.webSocketQueueBox.enqueueOutboxIfAbsent = async (message: ALMessage) => {
+            admittedOnWs.push(message.route.resourceId);
+            return await Promise.resolve(toQueuedMessageAdmission(message));
+        };
+        const admittedOnRtc = await publishRounds(fixture, ['entity-1', 'entity-2'], {
+            strategy: 'rtc-with-ws-fallback',
+            policy: { ...NEXT_BOUNDARY_POLICY, drain: { messages: 1, bytes: 65_536 } },
+            refuse: () => ({ kind: 'unroutable', reason: 'rate-limited', detail: 'over the rate' })
+        });
+
+        expect(admittedOnRtc).toEqual([]);
+        expect(admittedOnWs).toEqual(['entity-1', 'entity-2', 'entity-1', 'entity-2', 'entity-1', 'entity-2']);
+    });
 });
+
+interface PublishRounds {
+    readonly strategy: 'ws' | 'rtc' | 'rtc-with-ws-fallback';
+    readonly policy: ALPublicationPolicy;
+    /** The first carrier's refusal, given how many values it admitted at this round's opportunity; undefined, it admits. */
+    refuse(resourceId: string, admittedThisRound: number, round: number): ALDeliveryAdmissionVerdict | undefined;
+}
+
+/** Publishes one value of every stream before each of six opportunities; answers the streams the first carrier admitted, in order. */
+async function publishRounds(
+    fixture: LiveSendFixture,
+    resourceIds: readonly string[],
+    rounds: PublishRounds
+): Promise<readonly string[]> {
+    const admitted: string[] = [];
+    let admittedThisRound = 0;
+    let round = 0;
+    const { rtcRxStreamer, webSocketQueueBox } = fixture.middleware.middleware;
+    (rounds.strategy === 'ws' ? webSocketQueueBox : rtcRxStreamer).enqueueOutboxIfAbsent = async (message: ALMessage) => {
+        const queued = toQueuedMessageAdmission(message);
+        const refusal = rounds.refuse(message.route.resourceId, admittedThisRound, round);
+        if (refusal !== undefined) {
+            return await Promise.resolve({ ...queued, entries: [], verdict: refusal });
+        }
+        admittedThisRound += 1;
+        admitted.push(message.route.resourceId);
+        return await Promise.resolve(queued);
+    };
+    for (; round < 6; round += 1) {
+        vi.setSystemTime(START_MS + round * rounds.policy.cadenceMs);
+        admittedThisRound = 0;
+        for (const resourceId of resourceIds) {
+            await fixture.sender.sendTyped({ ...toPoseSend(resourceId, round), topicId: 'app.arena', strategy: rounds.strategy }, toLiveChannel(rounds.policy));
+        }
+        await runEnginePass(fixture.engine);
+    }
+    return admitted;
+}

@@ -5,10 +5,12 @@ import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 
 import {
     GAME_PROTOCOL,
+    type ArenaSnapshot,
     type MatchStartIntent,
     type PickupIntent,
     type PlayerHitIntent,
-    type ShotAccepted
+    type ShotAccepted,
+    type Vec3Tuple
 } from '@ar-eye-hunter/arena-contracts.ts';
 import {
     hydrateArenaSnapshot,
@@ -25,19 +27,18 @@ import {
 } from '../../../rallar-game-match-adapter.ts';
 import { isCurrentArenaPlayerSession } from '../../arena-participation.ts';
 import type { ArenaMatchHandle } from '../create-arena-match-handle.ts';
-import type { ArenaMatchRuntimeInput } from '../create-arena-match-runtime.ts';
+import type { ArenaMatchInputOwner } from './accept-arena-match-input.ts';
 import { sendHeldArenaSnapshot } from './send-held-arena-snapshot.ts';
 
-interface ArenaIntentOwner {
-    readonly input: ArenaMatchRuntimeInput;
-    readonly generation: number;
+type ArenaMatchIntentOwner = Pick<ArenaMatchInputOwner, 'input' | 'generation' | 'heldPlaces'>;
+
+interface ArenaIntentOwner extends ArenaMatchIntentOwner {
     readonly roomId: string;
     readonly match: ArenaMatchHandle;
 }
 
 export async function acceptArenaMatchIntent(
-    input: ArenaMatchRuntimeInput,
-    generation: number,
+    { input, generation, heldPlaces }: ArenaMatchIntentOwner,
     envelope: RallarGameEnvelope<GameRealtimeMessage>
 ): Promise<void> {
     if (
@@ -51,7 +52,7 @@ export async function acceptArenaMatchIntent(
     if (!match || !roomId || !roomRef || !isSameGroupRef(envelope.roomRef, roomRef)) {
         return;
     }
-    const owner: ArenaIntentOwner = { input, generation, roomId, match };
+    const owner: ArenaIntentOwner = { input, generation, heldPlaces, roomId, match };
     const message = envelope.payload;
     if (message.protocol === GAME_PROTOCOL && message.kind === 'player-hand-over-answer') {
         if (message.sessionId === envelope.senderId) {
@@ -157,11 +158,12 @@ function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: PlayerHitIn
     if (!previous || (previous.roomId !== undefined && previous.roomId !== roomId)) {
         return;
     }
-    const result = resolvePlayerHitIntent(
-        hydrateArenaSnapshot(previous),
+    const result = resolvePlayerHitIntent({
+        state: hydrateArenaSnapshot(previous),
         intent,
-        nowEpochMs
-    );
+        nowEpochMs,
+        shownTargetPosition: getShownTargetPosition(owner, previous, intent)
+    });
     if (!result.accepted) {
         input.countPlayerHitRefusal(result.reason);
         return;
@@ -175,6 +177,21 @@ function acceptArenaPlayerHitIntent(owner: ArenaIntentOwner, intent: PlayerHitIn
     input.acceptPlayerHit(result.acceptedHit, () => isCurrentArenaIntentOwner(owner));
     match.combatTick.addHit(result.acceptedHit);
     sendHeldArenaSnapshot(owner);
+}
+
+/** The director's own page fires at the arena it holds itself, so its shots name no other place. */
+function getShownTargetPosition(
+    { input, match, heldPlaces }: ArenaIntentOwner,
+    held: ArenaSnapshot,
+    { shot, targetSessionId, targetSeq }: PlayerHitIntent
+): Vec3Tuple | undefined {
+    const target = held.players.find((player) => player.sessionId === targetSessionId);
+    return !target || shot.sessionId === rallar.session()?.sessionId ? undefined : heldPlaces.getShown({
+        target,
+        shownSeq: targetSeq,
+        directorEpoch: match.status().directorEpoch,
+        nowMonotonicMs: input.nowMonotonicMs()
+    });
 }
 
 async function acceptArenaPickupIntent(owner: ArenaIntentOwner, intent: PickupIntent): Promise<void> {

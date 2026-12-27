@@ -236,21 +236,25 @@ describe('AR Eye Hunter simulation', () => {
             now
         );
 
-        const first = resolvePlayerHitIntent(stateWithPlayers, {
-            shot: {
-                sessionId: 'attacker',
-                username: 'attacker',
-                color: '#00e5ff',
-                origin: [0, 1.72, 0],
-                direction: [0, 0, 1],
-                weaponKind: 'rail-lance',
-                seq: 1,
+        const first = resolvePlayerHitIntent({
+            state: stateWithPlayers,
+            nowEpochMs: now,
+            intent: {
+                shot: {
+                    sessionId: 'attacker',
+                    username: 'attacker',
+                    color: '#00e5ff',
+                    origin: [0, 1.72, 0],
+                    direction: [0, 0, 1],
+                    weaponKind: 'rail-lance',
+                    seq: 1,
+                    sentAtEpochMs: now
+                },
+                targetSessionId: 'target',
+                predictedImpact: [0, 1.72, 9],
                 sentAtEpochMs: now
-            },
-            targetSessionId: 'target',
-            predictedImpact: [0, 1.72, 9],
-            sentAtEpochMs: now
-        }, now);
+            }
+        });
         expect(first.accepted).toBe(true);
         if (!first.accepted) {
             return;
@@ -259,22 +263,26 @@ describe('AR Eye Hunter simulation', () => {
         expect(first.acceptedHit.target.vitals.health).toBe(93.1);
         expect(first.acceptedHit.eliminated).toBe(false);
 
-        const second = resolvePlayerHitIntent(first.state, {
-            shot: {
-                sessionId: 'attacker',
-                username: 'attacker',
-                color: '#00e5ff',
-                origin: [0, 1.72, 0],
-                direction: [0, 0, 1],
-                weaponKind: 'rail-lance',
-                overdrive: true,
-                seq: 2,
+        const second = resolvePlayerHitIntent({
+            state: first.state,
+            nowEpochMs: now + 200,
+            intent: {
+                shot: {
+                    sessionId: 'attacker',
+                    username: 'attacker',
+                    color: '#00e5ff',
+                    origin: [0, 1.72, 0],
+                    direction: [0, 0, 1],
+                    weaponKind: 'rail-lance',
+                    overdrive: true,
+                    seq: 2,
+                    sentAtEpochMs: now + 200
+                },
+                targetSessionId: 'target',
+                predictedImpact: [0, 1.72, 9],
                 sentAtEpochMs: now + 200
-            },
-            targetSessionId: 'target',
-            predictedImpact: [0, 1.72, 9],
-            sentAtEpochMs: now + 200
-        }, now + 200);
+            }
+        });
 
         expect(second.accepted).toBe(true);
         if (!second.accepted) {
@@ -287,21 +295,25 @@ describe('AR Eye Hunter simulation', () => {
         expect(second.acceptedHit.attacker.vitals.kills).toBe(0);
         expect(applyPlayerHitAccepted(second.state, first.acceptedHit)).toEqual(second.state);
 
-        const returned = resolvePlayerHitIntent(first.state, {
-            shot: {
-                sessionId: 'target',
-                username: 'target',
-                color: '#ff3df2',
-                origin: [0, 1.72, 9],
-                direction: [0, 0, -1],
-                weaponKind: 'pulse-rifle',
-                seq: 1,
+        const returned = resolvePlayerHitIntent({
+            state: first.state,
+            nowEpochMs: now + 100,
+            intent: {
+                shot: {
+                    sessionId: 'target',
+                    username: 'target',
+                    color: '#ff3df2',
+                    origin: [0, 1.72, 9],
+                    direction: [0, 0, -1],
+                    weaponKind: 'pulse-rifle',
+                    seq: 1,
+                    sentAtEpochMs: now + 100
+                },
+                targetSessionId: 'attacker',
+                predictedImpact: [0, 1.72, 0],
                 sentAtEpochMs: now + 100
-            },
-            targetSessionId: 'attacker',
-            predictedImpact: [0, 1.72, 0],
-            sentAtEpochMs: now + 100
-        }, now + 100);
+            }
+        });
         expect(returned.accepted).toBe(true);
         const heldTarget = returned.state.players.find((player) => player.sessionId === 'target')!;
         const erased = upsertPlayerPose(returned.state, { ...heldTarget, vitals: targetVitals, seq: 2, sentAtEpochMs: now + 150 }, now + 150);
@@ -315,21 +327,25 @@ describe('AR Eye Hunter simulation', () => {
         let current = second.state;
         let finalHit = second.acceptedHit;
         for (let seq = 3; seq <= 15; seq += 1) {
-            const next = resolvePlayerHitIntent(current, {
-                shot: {
-                    sessionId: 'attacker',
-                    username: 'attacker',
-                    color: '#00e5ff',
-                    origin: [0, 1.72, 0],
-                    direction: [0, 0, 1],
-                    weaponKind: 'rail-lance',
-                    seq,
+            const next = resolvePlayerHitIntent({
+                state: current,
+                nowEpochMs: now + seq * 200,
+                intent: {
+                    shot: {
+                        sessionId: 'attacker',
+                        username: 'attacker',
+                        color: '#00e5ff',
+                        origin: [0, 1.72, 0],
+                        direction: [0, 0, 1],
+                        weaponKind: 'rail-lance',
+                        seq,
+                        sentAtEpochMs: now + seq * 200
+                    },
+                    targetSessionId: 'target',
+                    predictedImpact: [0, 1.72, 9],
                     sentAtEpochMs: now + seq * 200
-                },
-                targetSessionId: 'target',
-                predictedImpact: [0, 1.72, 9],
-                sentAtEpochMs: now + seq * 200
-            }, now + seq * 200);
+                }
+            });
             expect(next.accepted).toBe(true);
             if (!next.accepted) {
                 return;
@@ -341,21 +357,25 @@ describe('AR Eye Hunter simulation', () => {
         expect(finalHit.target.vitals.deaths).toBe(1);
         expect(finalHit.attacker.vitals.kills).toBe(1);
 
-        const blockedWhileDead = resolvePlayerHitIntent(current, {
-            shot: {
-                sessionId: 'attacker',
-                username: 'attacker',
-                color: '#00e5ff',
-                origin: [0, 1.72, 0],
-                direction: [0, 0, 1],
-                weaponKind: 'rail-lance',
-                seq: 3,
+        const blockedWhileDead = resolvePlayerHitIntent({
+            state: current,
+            nowEpochMs: now + 300,
+            intent: {
+                shot: {
+                    sessionId: 'attacker',
+                    username: 'attacker',
+                    color: '#00e5ff',
+                    origin: [0, 1.72, 0],
+                    direction: [0, 0, 1],
+                    weaponKind: 'rail-lance',
+                    seq: 3,
+                    sentAtEpochMs: now + 300
+                },
+                targetSessionId: 'target',
+                predictedImpact: [0, 1.72, 9],
                 sentAtEpochMs: now + 300
-            },
-            targetSessionId: 'target',
-            predictedImpact: [0, 1.72, 9],
-            sentAtEpochMs: now + 300
-        }, now + 300);
+            }
+        });
         expect(blockedWhileDead.accepted).toBe(false);
 
         const respawned = stepArenaDirectorState(current, now + 5_000);

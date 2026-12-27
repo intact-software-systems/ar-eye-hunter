@@ -130,7 +130,7 @@ async function createInspectConfiguration(fixture: string) {
 }
 
 async function createInspectSourceFixture(fixture: string) {
-    await mkdir(path.join(fixture, '.git'));
+    await writeFile(path.join(fixture, 'rallar-api-v1.service'), `[Service]\nWorkingDirectory=${fixture}/apps/api-v1\n`);
     await mkdir(path.join(fixture, 'apps/api-v1/prisma/migrations/20261018000000_fixture'), { recursive: true });
     await writeFile(path.join(fixture, 'apps/api-v1/prisma/migrations/20261018000000_fixture/migration.sql'), 'SELECT 1;\n');
     await writeFile(path.join(fixture, 'apps/api-v1/prisma/schema.prisma'), 'datasource db {}\n');
@@ -152,10 +152,8 @@ async function inspect(context: TestContext, overrides: Record<string, string> =
     const { bin, commands } = await createInspectCommandPorts(fixture);
     const { envFile, secretFile, controlFile, spaFile } = await createInspectConfiguration(fixture);
     await createInspectSourceFixture(fixture);
-    const stream = `${await readFile(path.join(controllerDir, 'rallar-api-effective-env.sh'), 'utf8')}\n${await readFile(
-        path.join(controllerDir, 'rallar-public-spa-env.sh'),
-        'utf8'
-    )}\n${await readFile(path.join(controllerDir, '07-status-controller.sh'), 'utf8')}`;
+    const streamed = ['rallar-api-effective-env.sh', 'rallar-public-spa-env.sh', 'rallar-build-folders.sh', '07-status-controller.sh'];
+    const stream = (await Promise.all(streamed.map((name) => readFile(path.join(controllerDir, name), 'utf8')))).join('\n');
     const script = path.join(fixture, 'stream.sh');
     await writeFile(script, stream);
     const environment = {
@@ -169,7 +167,7 @@ async function inspect(context: TestContext, overrides: Record<string, string> =
         RALLAR_API_SECRET_FILE: secretFile,
         RALLAR_CONTROL_ENV_FILE: controlFile,
         RALLAR_BLACK_BOX_SPA_ENV_FILE: spaFile,
-        RALLAR_CHECKOUT_DIR: fixture,
+        RALLAR_SYSTEMD_UNIT_DIR: fixture,
         RALLAR_DEPLOYMENT_READINESS_PATH: path.join(fixture, 'readiness.json'),
         RALLAR_API_STORE_FAILURE_FILE: path.join(fixture, 'failure'),
         ...overrides

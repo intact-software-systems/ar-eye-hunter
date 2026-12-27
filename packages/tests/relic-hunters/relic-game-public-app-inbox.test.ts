@@ -30,9 +30,7 @@ describe('Relic public application AppInbox', () => {
             const command = captureRelicGameCommand(fixture.command);
             const enqueue = {
                 type: 'app:relic-hunters:mutate' as const,
-                topicId: 'app:relic-hunters:mutate',
-                contextId: fixture.ref.groupId,
-                resourceId: fixture.command.requestId,
+                ...toRelicInboxTestKey(fixture),
                 senderId: fixture.owner.sessionId,
                 traceId: 'trace-relic-retained-row',
                 data: encodeJsonWireValue(command, 'Retained Relic command'),

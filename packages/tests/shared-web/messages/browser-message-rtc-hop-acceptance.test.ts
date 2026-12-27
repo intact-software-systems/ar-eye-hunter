@@ -80,13 +80,13 @@ describe('the hop acceptance a room send\'s RTC leg states on its handle', () =>
         ]);
     });
 
-    it('states every hop refused on an RTC leg alone that no open lane can carry, and no late settlement', async () => {
+    it('states every hop refused on an RTC leg alone that waits for the first lane to open, and no late settlement', async () => {
         const fixture = createHopAcceptanceFixture([]);
 
         const handle = await fixture.send(createLiveFrame('alone'), false);
 
         expect(handle.lifecycle()).toMatchObject({
-            state: 'failed',
+            state: 'queued',
             lateSettlementCount: 0,
             evidence: { rtcHopAcceptance: { acceptedPeerIds: [], refusedPeerIds: ['b', 'c', 'd'] } }
         });

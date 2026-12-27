@@ -5,13 +5,15 @@ import type { ALOutboundDispatchPlan } from '../../alm/outbound/al-outbound-mess
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayInfo } from '../../api/api-config.ts';
 import type { OverlayMulticastDispatchPlan } from '../overlay-multicast-contracts.ts';
-import type { RtcOutgoingPlanStage } from './rtc-outgoing-plan-stage.ts';
+import { isRtcAdmissionStage, type RtcOutgoingPlanStage } from './rtc-outgoing-plan-stage.ts';
 import { toRtcCarrierGapHeldDispatchPlan } from './to-rtc-planned-outbound-dispatch.ts';
 
 export interface ResolveRtcUnplacedAudienceHoldInput {
     /** The origin's own frozen room send. */
     readonly msg: ALMessage;
     readonly plan: OverlayMulticastDispatchPlan;
+    /** The hops of the plan whose channel is closed still. */
+    readonly awaitedPeerIds: readonly string[];
     /** The accepted layout; its adjacency is absent when it carries none. */
     readonly overlay: Pick<OverlayInfo, 'nextHopsBySessionId'>;
     readonly stage: RtcOutgoingPlanStage;
@@ -31,7 +33,7 @@ export type RtcUnplacedAudienceHold =
  * send has no hold to wait in, and a re-plan or a hand-over ends as before.
  */
 export function resolveRtcUnplacedAudienceHold(input: ResolveRtcUnplacedAudienceHoldInput): RtcUnplacedAudienceHold {
-    if ((input.stage !== 'admission' && input.stage !== 'dequeue') || !isRtcUnplacedAudienceHeld(input)) {
+    if ((!isRtcAdmissionStage(input.stage) && input.stage !== 'dequeue') || !isRtcUnplacedAudienceHeld(input)) {
         return { kind: 'not-held' };
     }
     return input.stage === 'dequeue'
@@ -40,10 +42,13 @@ export function resolveRtcUnplacedAudienceHold(input: ResolveRtcUnplacedAudience
 }
 
 function isRtcUnplacedAudienceHeld(input: ResolveRtcUnplacedAudienceHoldInput): boolean {
-    const { dropReason, forwarding } = input.plan.handlingPlan;
+    const { dropReason, effective, forwarding } = input.plan.handlingPlan;
+    // No dequeue plans a held `local-checkpoint` send again, so its copies wait for the hops it has.
+    const isPlannedAgain = effective.durability.algo !== 'local-checkpoint';
     const { nextHopsBySessionId } = input.overlay;
     const recipientPeerIds = resolveALFrozenMulticastAudience(input.msg.targets)?.recipientPeerIds ?? [];
-    return !dropReason && forwarding.persist && forwarding.nextHopPeerIds.length === 0 &&
+    return !dropReason && forwarding.persist &&
+        forwarding.nextHopPeerIds.every((peerId) => isPlannedAgain && input.awaitedPeerIds.includes(peerId)) &&
         nextHopsBySessionId !== undefined &&
         recipientPeerIds.some((peerId) => !isALSessionPlaced(nextHopsBySessionId, peerId));
 }

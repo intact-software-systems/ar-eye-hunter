@@ -1,6 +1,5 @@
 import { serveApiApplication } from '@api-v1/src/runtime/serve-api-application.ts';
 import { Hono } from 'hono';
-import { readFile } from 'node:fs/promises';
 
 import { createDefaultRallarServer } from '@api-v1/src/composition/create-default-rallar-server.ts';
 import { reportApiV1Configuration } from '@api-v1/src/configuration/report-api-v1-configuration.ts';
@@ -11,33 +10,16 @@ import { createApiTimingSink } from '@api-v1/src/services/timing-service.ts';
 import type { ApiConfigResponse } from '@shared/api/api-config.ts';
 
 import { createRelicGameServices } from './create-relic-game-services.ts';
+import { readRelicHunterProcessConfiguration } from './read-relic-hunter-process-configuration.ts';
 import { initRelicDocsLandingRoute } from './relic-docs-landing-route.ts';
 import { createRelicExpeditionInitialStateFactory } from './relic-expedition-ai.ts';
 import { initRelicGameRoutes } from './relic-game-routes.ts';
 import { installRelicHunterGame } from './relic-game-service.ts';
-import { readRelicHunterServerConfiguration } from './relic-hunter-server-configuration.ts';
 import { installRelicPlanningAiTopic } from './relic-planning-ai-topic.ts';
 import { initRelicSwaggerRoutes } from './relic-swagger-routes.ts';
 
 const app: Hono = new Hono();
-const configuration = await readRelicHunterServerConfiguration({
-    environment: process.env,
-    hardwareConcurrency: navigator.hardwareConcurrency,
-    readTextFile: (url) => readFile(url, 'utf8'),
-    defaultsUrl: new URL('../../api-v1/resources/configuration/defaults-config.json', import.meta.url),
-    profileUrls: {
-        dev: new URL('../../api-v1/resources/configuration/dev-config.json', import.meta.url),
-        prod: new URL('../../api-v1/resources/configuration/prod-config.json', import.meta.url),
-        'prod-hardened': new URL('../../api-v1/resources/configuration/prod-hardened-config.json', import.meta.url),
-        'prod-in-memory': new URL('../../api-v1/resources/configuration/prod-in-memory-config.json', import.meta.url)
-    },
-    staticClientsUrl: new URL('../../api-v1/resources/authorised-clients.json', import.meta.url),
-    relicDefaultsUrl: new URL('../resources/configuration/defaults-config.json', import.meta.url),
-    relicProfileUrls: {
-        prod: new URL('../resources/configuration/prod-config.json', import.meta.url),
-        'prod-hardened': new URL('../resources/configuration/prod-hardened-config.json', import.meta.url)
-    }
-});
+const configuration = await readRelicHunterProcessConfiguration();
 reportApiV1Configuration(configuration.apiV1, console);
 const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
     database: configuration.apiV1.database,

@@ -72,7 +72,7 @@ export interface PublicationWorkloadJudgedVerdict {
     readonly outcome: 'passed' | 'failed';
     readonly evidence: 'whole';
     readonly runState: ControlDistributedRunSnapshot['state'];
-    /** Why the run failed, one sentence each; none for a pass. */
+    /** Why the run failed, one sentence each, after its room's id in a run of several rooms; none for a pass. */
     readonly failures: readonly string[];
     readonly rooms: readonly PublicationWorkloadRoomVerdict[];
     /** Reported, never judged. */
@@ -175,10 +175,12 @@ function computeJudgedVerdict(run: JudgedRun): Either<readonly string[], Publica
     const judgedRooms = EitherCollectors.toListFoldRights(rooms);
     const failures = [
         ...toPublicationWorkloadRunStateFailures(runState),
-        ...figures.measured.rooms.flatMap((room) => computeLossFailures(room)),
-        ...judgedRooms.flatMap((room) => computeAdmissionFailures(room)),
-        ...judgedRooms.flatMap((room) => room.deliveries.flatMap(toDeliveryFailure)),
-        ...figures.measured.rooms.flatMap((room) => room.subscribers.flatMap(toDuplicateFailure))
+        ...figures.measured.rooms.flatMap((room, index) => {
+            const roomFailures = computeRoomFailures(room, judgedRooms[index]);
+            return judgedRooms.length === 1
+                ? roomFailures
+                : roomFailures.map((failure) => `${judgedRooms[index].group.groupId}: ${failure}`);
+        })
     ];
     return Either.ofRight({
         outcome: failures.length === 0 ? 'passed' : 'failed',
@@ -191,6 +193,18 @@ function computeJudgedVerdict(run: JudgedRun): Either<readonly string[], Publica
         recordings: run.recordings,
         figures
     });
+}
+
+function computeRoomFailures(
+    figures: PublicationWorkloadRoomFigures,
+    verdict: PublicationWorkloadRoomVerdict
+): readonly string[] {
+    return [
+        ...computeLossFailures(figures),
+        ...computeAdmissionFailures(verdict),
+        ...verdict.deliveries.flatMap(toDeliveryFailure),
+        ...figures.subscribers.flatMap(toDuplicateFailure)
+    ];
 }
 
 /** A seeded loss that dropped nothing measured no loss. A point with none has no count. */

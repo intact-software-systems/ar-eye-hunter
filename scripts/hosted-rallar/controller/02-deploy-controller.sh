@@ -10,13 +10,23 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-controller-lock.sh"
 rallar_lock_controller
 source "${SCRIPT_DIR}/rallar-bun-runtime.sh"
+source "${SCRIPT_DIR}/rallar-build-folders.sh"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
 source "${SCRIPT_DIR}/rallar-public-spa-env.sh"
 source "${SCRIPT_DIR}/rallar-playwright-install.sh"
 source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-headless-worker-env.sh"
 source "${SCRIPT_DIR}/rallar-games-prod-profile.sh"
+source "${SCRIPT_DIR}/rallar-configuration-check.sh"
 apply_rallar_controller_role
+
+# The api role is the default, and installing it removes the control server's unit. An API host that still has that unit
+# from before the two had hosts of their own has its own units too.
+unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
+if [[ "${RALLAR_CONTROLLER_ROLE}" == api && -e "${unit_dir}/rallar-black-box-control.service" && ! -e "${unit_dir}/rallar-api-v1.service" ]]; then
+	echo "This is the control server's host; refusing to install the role api. Set RALLAR_CONTROLLER_ROLE=control." >&2
+	exit 1
+fi
 
 RALLAR_REPO_URL="${RALLAR_REPO_URL:-https://github.com/intact-software-systems/ar-eye-hunter.git}"
 RALLAR_REPO_REF="${RALLAR_REPO_REF:-main}"
@@ -70,21 +80,23 @@ stop_controller_service_for_store_change() {
 }
 
 echo "==> Deploying ${RALLAR_REPO_URL} ref ${RALLAR_REPO_REF} for role ${RALLAR_CONTROLLER_ROLE}"
-# Re-runs operate on a checkout the first deploy chowned to the rallar user; allow git to trust it.
+# The clone belongs to the rallar user. The scripts of a commit from before each build had a folder run git on it
+# as root with only this setting.
 git config --global --add safe.directory "${RALLAR_CHECKOUT_DIR}"
 if [[ ! -d "${RALLAR_CHECKOUT_DIR}/.git" ]]; then
 	install -d -m 0755 -o rallar -g rallar "$(dirname "${RALLAR_CHECKOUT_DIR}")"
 	git clone "${RALLAR_REPO_URL}" "${RALLAR_CHECKOUT_DIR}"
 fi
-update_rallar_bun_checkout "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}"
-chown -R rallar:rallar "${RALLAR_CHECKOUT_DIR}"
+new_commit="$(resolve_rallar_bun_runnable_commit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_REPO_REF}")"
+remove_unused_rallar_builds "${RALLAR_CHECKOUT_DIR}"
+create_rallar_build_dir "${RALLAR_CHECKOUT_DIR}" "${new_commit}"
 
 echo "==> Installing npm dependencies"
-runuser -u rallar -- npm --prefix "${RALLAR_CHECKOUT_DIR}" ci
+runuser -u rallar -- npm --prefix "${RALLAR_BUILD_DIR}" ci
 
 if [[ "${RALLAR_CONTROLLER_ROLE}" == "api" || "${RALLAR_CONTROLLER_ROLE}" == "control" ]] &&
 	{ [[ "${RALLAR_INSTALL_PLAYWRIGHT}" == "1" || "${RALLAR_INSTALL_PLAYWRIGHT}" == "true" ]]; }; then
-	install_rallar_playwright_browser "${RALLAR_CHECKOUT_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE:-chromium}"
+	install_rallar_playwright_browser "${RALLAR_BUILD_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE:-chromium}"
 fi
 
 case "${RALLAR_CONTROLLER_ROLE}" in
@@ -102,16 +114,16 @@ api)
 	fi
 
 	echo "==> Building rallar-black-box SPA"
-	build_rallar_black_box_spa "${RALLAR_CHECKOUT_DIR}"
+	build_rallar_black_box_spa "${RALLAR_BUILD_DIR}"
 
 	echo "==> Publishing SPA static files"
 	rm -rf /var/www/rallar-black-box/*
 	rsync -a --delete \
-		"${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box/dist/" \
+		"${RALLAR_BUILD_DIR}/apps/rallar-black-box/dist/" \
 		/var/www/rallar-black-box/
 	install -d -m 0755 -o caddy -g caddy /var/www/rallar-black-box/headless
 	rsync -a --delete \
-		"${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box-headless/dist/" \
+		"${RALLAR_BUILD_DIR}/apps/rallar-black-box-headless/dist/" \
 		/var/www/rallar-black-box/headless/
 	chown -R caddy:caddy /var/www/rallar-black-box
 
@@ -172,21 +184,24 @@ EOF
 	chmod 0600 /etc/rallar/api-v1.env
 	echo "API-v1 uses the prod profile on this VM's Postgres store ${RALLAR_API_DATABASE_NAME}; deploy and rollout preserve existing data."
 
-	echo "==> Writing systemd services"
-	write_rallar_api_replica_units
+	echo "==> Ensuring the replica link certificates"
+	ensure_rallar_replica_link_certificates
+
+	echo "==> Checking the configuration"
+	check_rallar_new_build
 
 	echo "==> Writing Caddyfile"
 	write_rallar_role_caddyfile
 
 	echo "==> Preparing the API-v1 Postgres store"
-	systemctl daemon-reload
 	for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 		stop_controller_service_for_store_change "${api_replica_service}" "$(systemctl show -p LoadState --value "${api_replica_service}")"
 	done
+	install_rallar_role_units "${RALLAR_ROLE_APP_SERVICES[@]}"
 	if [[ "${RALLAR_API_EXISTING_STORE}" == "1" ]]; then
-		migrate_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "${RALLAR_API_DATABASE_URL}"
+		migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "${RALLAR_API_DATABASE_URL}"
 	else
-		provision_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "${RALLAR_API_DATABASE_URL}"
+		provision_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "${RALLAR_API_DATABASE_URL}"
 	fi
 
 	echo "==> Starting services"
@@ -252,11 +267,11 @@ EOF
 	chmod 0600 /etc/rallar/control-server.env
 
 	echo "==> Writing systemd services"
-	write_rallar_control_server_unit "${RALLAR_CHECKOUT_DIR}" "${RALLAR_CONTROL_STORAGE_DIR}"
+	install_rallar_role_units "${RALLAR_ROLE_APP_SERVICES[@]}"
 	write_rallar_headless_worker_unit \
 		"rallar-black-box-headless-worker.service" \
 		"${RALLAR_HEADLESS_ENV_FILE:-/etc/rallar/headless-worker.env}" \
-		"${RALLAR_CHECKOUT_DIR}"
+		"${RALLAR_BUILD_DIR}"
 
 	echo "==> Writing Caddyfile"
 	write_rallar_role_caddyfile
@@ -279,18 +294,24 @@ games)
 	[[ -e "${RALLAR_RELIC_ENV_FILE}" || -L "${RALLAR_RELIC_ENV_FILE}" ]] && relic_store_existing=1
 	[[ -e "${RALLAR_AR_EYE_ENV_FILE}" || -L "${RALLAR_AR_EYE_ENV_FILE}" ]] && ar_eye_store_existing=1
 
-	echo "==> Writing environment files and systemd services"
+	echo "==> Writing environment files"
 	install -d -m 0700 -o root -g root /etc/rallar
-	write_rallar_game_server_surface \
-		"${RALLAR_RELIC_APP_DIR}" "${RALLAR_RELIC_SERVICE}" "${RALLAR_RELIC_ENV_FILE}" "${RALLAR_RELIC_STORE_FAILURE_FILE}" \
+	write_rallar_game_server_environment \
+		"${RALLAR_RELIC_SERVICE}" "${RALLAR_RELIC_ENV_FILE}" "${RALLAR_RELIC_STORE_FAILURE_FILE}" \
 		"${RALLAR_RELIC_HOST}" "${RALLAR_RELIC_PORT}" "${RALLAR_RELIC_DATABASE_ROLE}" "${RALLAR_RELIC_DATABASE_NAME}" \
 		"${RALLAR_RELIC_CORS_ORIGINS}" \
 		'[{"applicationId":"rallar-server","workspaceId":"default","namespace":"relic-hunter-v1","storeName":"relic-hunter-games"}]'
-	write_rallar_game_server_surface \
-		"${RALLAR_AR_EYE_APP_DIR}" "${RALLAR_AR_EYE_SERVICE}" "${RALLAR_AR_EYE_ENV_FILE}" "${RALLAR_AR_EYE_STORE_FAILURE_FILE}" \
+	write_rallar_game_server_environment \
+		"${RALLAR_AR_EYE_SERVICE}" "${RALLAR_AR_EYE_ENV_FILE}" "${RALLAR_AR_EYE_STORE_FAILURE_FILE}" \
 		"${RALLAR_AR_EYE_HOST}" "${RALLAR_AR_EYE_PORT}" "${RALLAR_AR_EYE_DATABASE_ROLE}" "${RALLAR_AR_EYE_DATABASE_NAME}" \
 		"${RALLAR_AR_EYE_CORS_ORIGINS}" \
 		'[{"applicationId":"ar-eye-hunter","workspaceId":"default","namespace":"app:ar-eye","storeName":"tournament-arenas"}]'
+
+	echo "==> Ensuring the replica link certificates"
+	ensure_rallar_replica_link_certificates
+
+	echo "==> Checking the configuration"
+	check_rallar_new_build
 
 	echo "==> Writing Caddyfile"
 	write_rallar_role_caddyfile
@@ -298,22 +319,23 @@ games)
 	echo "==> Preparing the game Postgres stores"
 	relic_load_state="$(systemctl show -p LoadState --value "${RALLAR_RELIC_SERVICE}")"
 	ar_eye_load_state="$(systemctl show -p LoadState --value "${RALLAR_AR_EYE_SERVICE}")"
-	systemctl daemon-reload
 	stop_controller_service_for_store_change "${RALLAR_RELIC_SERVICE}" "${relic_load_state}"
 	stop_controller_service_for_store_change "${RALLAR_AR_EYE_SERVICE}" "${ar_eye_load_state}"
 
+	install_rallar_role_units "${RALLAR_RELIC_SERVICE}"
 	select_rallar_postgres_store "${RALLAR_RELIC_DATABASE_ROLE}" "${RALLAR_RELIC_DATABASE_NAME}" "${RALLAR_RELIC_STORE_FAILURE_FILE}"
 	if [[ "${relic_store_existing}" == "1" ]]; then
-		migrate_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "$(read_rallar_api_database_url "${RALLAR_RELIC_ENV_FILE}")"
+		migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_RELIC_ENV_FILE}")"
 	else
-		provision_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "$(read_rallar_api_database_url "${RALLAR_RELIC_ENV_FILE}")"
+		provision_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_RELIC_ENV_FILE}")"
 	fi
 
+	install_rallar_role_units "${RALLAR_AR_EYE_SERVICE}"
 	select_rallar_postgres_store "${RALLAR_AR_EYE_DATABASE_ROLE}" "${RALLAR_AR_EYE_DATABASE_NAME}" "${RALLAR_AR_EYE_STORE_FAILURE_FILE}"
 	if [[ "${ar_eye_store_existing}" == "1" ]]; then
-		migrate_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "$(read_rallar_api_database_url "${RALLAR_AR_EYE_ENV_FILE}")"
+		migrate_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_AR_EYE_ENV_FILE}")"
 	else
-		provision_rallar_api_postgres_store "${RALLAR_CHECKOUT_DIR}" "$(read_rallar_api_database_url "${RALLAR_AR_EYE_ENV_FILE}")"
+		provision_rallar_api_postgres_store "${RALLAR_BUILD_DIR}" "$(read_rallar_api_database_url "${RALLAR_AR_EYE_ENV_FILE}")"
 	fi
 
 	echo "==> Starting services"

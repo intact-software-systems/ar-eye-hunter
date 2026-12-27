@@ -276,6 +276,7 @@ describe('Hetzner artifacts contracts and effects', () => {
         const cases = [
             ['manifest-materialization', 'manifest-scope', false],
             ['manifest-scope-validation', 'manifest-scope', false],
+            ['manifest-acceptance', 'manifest-acceptance', false],
             ['playwright-system-dependencies', 'browser-dependencies', false],
             ['playwright-browser-install', 'browser-installation', false],
             ['playwright-browser-smoke', 'browser-verification', false],

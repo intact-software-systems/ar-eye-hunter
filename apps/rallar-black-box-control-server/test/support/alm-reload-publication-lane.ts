@@ -206,7 +206,10 @@ export class AlmReloadPublicationLane {
             taskId: PUBLICATION_STAGE_TASK_ID,
             queueEngine: engine,
             clock: { nowMs: this.input.clock.nowMs },
-            submit: (selected) => Promise.resolve(this.input.submit(selected.map(({ context }) => context))),
+            submit: async (selected) => {
+                this.input.submit(selected.map(({ context }) => context));
+                return [];
+            },
             settle: this.input.settle,
             diagnostics: this.input.diagnostics,
             limits: this.limits

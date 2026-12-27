@@ -15,6 +15,7 @@ import {
     type RallarUnsubscribe
 } from '@shared-web/browser/rallar.ts';
 import { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/rallar-room-directory.ts';
+import { isRoomLeftByLastOwner } from '@shared-web/browser/rooms/entry/is-room-left-by-last-owner.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
@@ -29,6 +30,7 @@ import type {
 } from '@shared/api/group-types.ts';
 import { createRallarAiRoomNameSeed } from '@shared/rallar-ai/rallar-ai-room-names.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     fetchRelicSnapshot,
@@ -209,12 +211,15 @@ function createDefaultRelicRoomChangeDependencies(
     };
 }
 
-/** Its error is a sentence for the player; the runtime shows none once the page is out of the room. */
+/** Every leave of the room. Its error is a sentence for the player, who is then still in it. */
 async function leaveRelicRoom(roomId: string): Promise<void> {
     try {
         await rallar.rooms.leave({ roomRef: { ...RELIC_ROOM_SCOPE, groupId: roomId } });
     }
     catch (error) {
+        if (isRoomLeftByLastOwner(rallar.rooms, roomId, toError(error))) {
+            return;
+        }
         throw new Error('The server did not confirm that you left the room. Try again.', { cause: error });
     }
 }

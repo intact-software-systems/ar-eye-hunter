@@ -3,7 +3,6 @@ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-code
 import { decodeALControlMessage, type ALNackPayload, type ALReceiptPayload } from '../../al-contracts/al-control.ts';
 import {
     type ALAckAlgo,
-    type ALCongestionCause,
     type ALReceiptMode,
     type ALRepairAlgo,
     type ALStoreDurability,
@@ -38,6 +37,7 @@ import type { ALWorkReadinessProbeCause } from '../work/al-work-readiness-memory
 import type {
     ALOutboundAdmissionStore,
     ALOutboundPlanner,
+    ALOutboundPlanningAuthority,
     ALOutboundPreparedMessageDecoder
 } from './admission/al-outbound-admission-store.ts';
 import type { ALOutboundCapturedPolicy } from './admission/al-outbound-admission-validation.ts';
@@ -48,7 +48,9 @@ import type { ALOrderedTrackRate, ALOrderedTrackRateLimit } from './admission/se
 import type { ALOutboundDispatchAdmission } from './al-outbound-dispatch-admission.ts';
 import { controlTargetMsgId, type ALOutboundControlSource } from './compute-al-outbound-control-admission.ts';
 import type { ALOutboundComputedDto } from './compute-al-outbound-dispatch.ts';
+import type { ALOutboundCongestionDiagnostic } from './congestion/al-outbound-congestion-diagnostic.ts';
 import type { ALOutboundCongestionDrop } from './congestion/to-al-outbound-congestion-drop.ts';
+import type { ALOutboundLateChildLeftOutDiagnostic } from './congestion/write-al-outbound-late-child-left-out-diagnostics.ts';
 import type {
     ALOutboundControlAdmissionResult,
     ALOutboundRecipientAuthentication
@@ -71,7 +73,6 @@ import type { ALOrderingBatchSequences } from './lane/compute-al-outbound-group-
 import { createALOutboundStoreLanes } from './lane/create-al-outbound-store-lanes.ts';
 import type { ALOutboundEffectDrainDiagnostic } from './lane/to-al-outbound-work-diagnostic.ts';
 import { ALOutboundPageMessageEnds } from './message-end/al-outbound-page-message-ends.ts';
-import type { ALOutboundRelayChildLeftOutDiagnostic } from './relay-forward/write-al-outbound-relay-child-left-out-diagnostics.ts';
 
 export type { ALOutboundControlAdmission } from './control/al-outbound-control-admission.ts';
 export type { ALOutboundControlAdmissionResult } from './control/read-al-outbound-recipient-proof.ts';
@@ -182,6 +183,8 @@ export interface ALOutboundRepairRequest {
     readonly failedPeerIds: readonly string[];
     /** Peers a terminal NACK refused for good: a retry or repair sends them nothing and routes nothing through them. */
     readonly refusedPeerIds: readonly string[];
+    /** The peers the receipt counts confirmed; empty for a retry no receipt timed out. */
+    readonly confirmedPeerIds: readonly string[];
     /** The next hops whose subtree the receipt saw complete; empty for a retry no receipt timed out. */
     readonly completedHopPeerIds: readonly string[];
     readonly orderingTrackKey?: string;
@@ -306,21 +309,6 @@ export interface ALVolatileOutboundRuntimeStores<TPrepared> extends ALOutboundRu
 export interface ALCheckpointOutboundRuntimeStores<TPrepared> extends ALOutboundRuntimeStores<TPrepared> {
     evictExpired(): void;
     readonly checkpoint: ALCheckpointPort;
-}
-
-/**
- * One congestion decision: `drop` at the admission of this session's own send, `defer` at a submission its
- * channel or socket could not take, of any message the page holds there, relay forwards and controls included, and
- * `hand-over` by a fallback strategy that moved a congested leg of its own send to the other carrier.
- */
-export interface ALOutboundCongestionDiagnostic extends ALMessageTrace {
-    readonly kind: 'congestion';
-    readonly carrier: ALDeliveryCarrier;
-    readonly cause: ALCongestionCause;
-    readonly action: 'drop' | 'defer' | 'hand-over';
-    readonly priority: number;
-    readonly msgId: string;
-    readonly atMs: number;
 }
 
 /**
@@ -495,7 +483,7 @@ export type ALOutboundRuntimeDiagnosticsEvent =
         & ALMessageTrace
     )
     | ALOutboundRelayForwardDiagnostic
-    | ALOutboundRelayChildLeftOutDiagnostic
+    | ALOutboundLateChildLeftOutDiagnostic
     | ALOutboundHeldSendExpiredDiagnostic
     | ALOutboundResumedSendDiagnostic
     | ALOutboundEffectDrainDiagnostic
@@ -733,8 +721,18 @@ export namespace ALOutboundMessageRuntime {
         ) => Promise<DequeuedAdmissionAuthority>;
         readonly toOutboxEntry: (msg: ALMessage) => ResourceEntry;
         readonly readMessageFromEntry: (entry: ResourceEntry) => ALMessage;
-        readonly planOutgoingMessage: ALOutboundPlanner<TPrepared>;
+        /** Plans a message; an admission's own plan is told the carrier that takes the message if this one has no route. */
+        readonly planOutgoingMessage: (
+            msg: ALMessage,
+            authority: ALOutboundPlanningAuthority | undefined,
+            fallbackCarrier?: 'ws'
+        ) => ALOutboundDispatchPlan<TPrepared>;
         readonly planDequeuedMessage: ALOutboundPlanner<TPrepared>;
+        /**
+         * The stored message's copies as a first dispatch planned them that no channel was open for; a receipt reads by
+         * them whether they all still wait. Absent for a carrier whose copies do not state which channels were open.
+         */
+        readonly planWaitingMessage?: (msg: ALMessage) => ALOutboundDispatchPlan<TPrepared>;
         /**
          * Signs a first admission's frame after its read stamped it, once: every later stage resends the stored signed
          * canonical. Left: why it could not, which drops the frame `unsupported`. Absent (WS client and server), the
@@ -928,7 +926,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return ALOutboundMessageRuntime.toDisposedEnqueueResult(msg);
         }
         const admission = dispatchPlan === undefined
-            ? this.planAdmission(msg)
+            ? this.planAdmission(msg, null)
             : { lane: this.resolveLaneForPlan(dispatchPlan), planner: () => dispatchPlan };
         await admission.lane.ready();
         if (this.disposed) {
@@ -986,7 +984,7 @@ export class ALOutboundMessageRuntime<TPrepared> {
             return msgs.map((msg) => ALOutboundMessageRuntime.toDisposedEnqueueResult(msg));
         }
         const planned = msgs.map((msg) => {
-            const { lane, planner } = this.planAdmission(msg);
+            const { lane, planner } = this.planAdmission(msg, fallbackCarrier);
             const carried = toALOutboundFallbackCarrierPlanner(planner, fallbackCarrier);
             return { lane, dispatch: this.toEnqueueDispatch(msg, carried, false) };
         });
@@ -1051,8 +1049,9 @@ export class ALOutboundMessageRuntime<TPrepared> {
      * commits nowhere, and states a congestion drop of that plan. A planner that throws is left to the durable lane's
      * admission, which plans it again and states that failure where a single send always has.
      */
-    private planAdmission(msg: ALMessage): ALOutboundPlannedAdmission<TPrepared> {
-        const planOutgoingMessage = this.dependencies.planOutgoingMessage;
+    private planAdmission(msg: ALMessage, fallbackCarrier: 'ws' | null): ALOutboundPlannedAdmission<TPrepared> {
+        const planOutgoingMessage: ALOutboundPlanner<TPrepared> = (planned, authority) =>
+            this.dependencies.planOutgoingMessage(planned, authority, fallbackCarrier ?? undefined);
         let plan: ALOutboundDispatchPlan<TPrepared>;
         try {
             plan = planOutgoingMessage(msg, undefined);
@@ -1124,6 +1123,11 @@ export class ALOutboundMessageRuntime<TPrepared> {
     private async readLaneForControl(control: ALMessage): Promise<ALOutboundStoreLane<TPrepared>> {
         const decoded = decodeALControlMessage(control).right;
         return decoded === undefined ? this.durable : await this.readLaneForMessage(controlTargetMsgId(decoded));
+    }
+
+    /** The store that holds the message: the one its controls reach and its repairs run from. */
+    async readAdmissionStoreForMessage(msgId: string): Promise<ALOutboundAdmissionStore<TPrepared>> {
+        return (await this.readLaneForMessage(msgId)).admissionStore;
     }
 
     private toEnqueueDispatch(

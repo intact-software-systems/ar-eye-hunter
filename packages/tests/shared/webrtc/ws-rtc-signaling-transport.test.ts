@@ -20,6 +20,7 @@ import { isPendingALOutboundWork } from '@shared/alm/outbound/al-outbound-work-e
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createScriptedTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { toQRtcSignalingAdmission } from '@shared/webrtc/qrtc-signaling-admission.ts';
 import {
     QRtcSignalingChannel,
     QRtcSignalingMsgType,
@@ -109,7 +110,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
     it('hands a signal that was sent twice to its receiver twice, and one frame that arrives twice once', async () => {
         const sender = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-1'), 'rtc', {
             creationEpochMs: Date.now,
-            resolveSignalRoom: () => undefined
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
         });
         const sending = await openSignalingConnection(sender, createSignalingObservations().callbacks, {
             sessionId: 'peer-1'
@@ -117,7 +118,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const observations = createSignalingObservations();
         const receiver = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-2'), 'rtc', {
             creationEpochMs: Date.now,
-            resolveSignalRoom: () => undefined
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
         });
         const receiving = await openSignalingConnection(receiver, observations.callbacks, { sessionId: 'peer-2' });
 
@@ -144,7 +145,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const service = createSignalingQueueBox('peer-1');
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
             creationEpochMs: Date.now,
-            resolveSignalRoom: () => undefined
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
         });
         const { callbacks } = createSignalingObservations();
         const socket = await openSignalingConnection(transport, callbacks, { sessionId: 'peer-1' });
@@ -422,25 +423,38 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(wakes).toBe(0);
     });
 
-    it.each<{ readonly names: string; readonly room: GroupRef | undefined; }>([
-        { names: 'the room that asks for the connection', room: { applicationId: 'app', workspaceId: 'workspace', groupId: 'shared-room' } },
-        { names: 'no room when none asks for it', room: undefined }
-    ])('sends a signal that names $names', async ({ room }) => {
+    it('sends a signal that names the room that asks for the connection', async () => {
         const service = createSignalingQueueBox();
+        const room: GroupRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'shared-room' };
+        const asked: string[] = [];
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
             creationEpochMs: Date.now,
-            resolveSignalRoom: (peerId) => peerId === 'peer-2' ? room : undefined
+            resolveSignalRoom: (peerId) => {
+                asked.push(peerId);
+                return room;
+            }
         });
         const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
 
         await transport.send(createSignalingPayload());
 
         await vi.waitFor(() => expect(socket.sent).toHaveLength(1));
-        expect(decodePersistedALMessage(socket.sent[0]!).targets).toEqual({
-            mode: 'unicast',
-            toPeerId: 'peer-2',
-            ...(room === undefined ? {} : { groupRef: room })
+        expect(asked).toEqual(['peer-2']);
+        expect(decodePersistedALMessage(socket.sent[0]!).targets).toEqual({ mode: 'unicast', toPeerId: 'peer-2', groupRef: room });
+    });
+
+    it('sends no signal for a peer none of its rooms allows dialing, as a signal that was never admitted', async () => {
+        const service = createSignalingQueueBox();
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => undefined
         });
+
+        const failure = await transport.send(createSignalingPayload()).catch((caught: Error) => caught);
+
+        expect(failure).toBeInstanceOf(Error);
+        expect(toQRtcSignalingAdmission(failure as Error)).toEqual({ outcome: 'never-admitted' });
+        expect(await service.outbox.getAllKeys()).toEqual([]);
     });
 
     it('queues signaling while disconnected as volatile work without waking the outbox, and refuses a closed service', async () => {

@@ -437,8 +437,7 @@ describe.each(workflowPorts)('$step Actions transport', ({ file, step, output })
             RALLAR_BLACK_BOX_AGENT_PREFIX: 'actions-agent',
             RALLAR_BLACK_BOX_AGENT_COUNT: '2',
             RALLAR_BLACK_BOX_BROWSER_ENGINE: 'firefox',
-            RALLAR_REPO_REF: 'synthetic-ref',
-            RALLAR_NPM_CI: 'false'
+            RALLAR_REPO_REF: 'synthetic-ref'
         });
         expect((await stat(remotePath)).mode & 0o777).toBe(0o600);
         if (file === 'hetzner-distributed-recipe-runner.yml') {
@@ -696,7 +695,6 @@ function toSyntheticActionsContext(mode: string | undefined): Readonly<Record<st
         'inputs.control_url': 'wss://control.synthetic.invalid/control',
         'inputs.control_http_url': 'https://control.synthetic.invalid',
         'inputs.install_playwright': 'false',
-        'inputs.npm_ci': 'false',
         'inputs.wait_for_agents': 'true',
         'inputs.ready_timeout_seconds': '77',
         'inputs.spa_url': 'https://spa.synthetic.invalid',

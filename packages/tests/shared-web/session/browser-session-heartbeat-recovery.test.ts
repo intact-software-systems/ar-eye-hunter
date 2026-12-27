@@ -15,9 +15,11 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { isApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import * as clientSnapshots from '@shared/repository/client-state-snapshots-repository.ts';
 import * as groupSnapshots from '@shared/repository/group-state-snapshots-repository.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
+import { createApiMutationDenial } from '../api/create-api-mutation-denial.ts';
 import {
     createActiveClientInstanceFixture,
     createActiveClientSessionFixture,
@@ -54,6 +56,8 @@ class HeartbeatServer {
     readGroups: () => Response | Promise<Response> = () => Response.json(this.groups);
     /** How the server answers each heartbeat of the room `other-room` instead of renewing it. */
     otherRoomAnswer: { readonly status: number; readonly code: string; } | undefined;
+    /** The status that answers each client heartbeat instead of a renewal. */
+    refusedClientStatus: number | undefined;
     readClient: () => ClientSnapshot = () => createClientSnapshotFixture({ ...scope, principalId: 'alice' });
 
     install(): void {
@@ -64,13 +68,26 @@ class HeartbeatServer {
             if (method === 'GET' && path === groupsPath) {
                 return await this.readGroups();
             }
+            if (method === 'GET' && path.endsWith('/clients/alice')) {
+                const snapshot = this.readClient();
+                return Response.json(snapshot, {
+                    headers: {
+                        'cache-control': 'no-store',
+                        'rallar-state-source': 'durable',
+                        'rallar-state-revision': String(snapshot.stateRevision)
+                    }
+                });
+            }
             if (method === 'POST' && path.includes('/clients/alice/')) {
                 this.clientHeartbeats.push(decodeJsonWireText(String(init?.body)));
+                if (this.refusedClientStatus !== undefined) {
+                    return new Response('Not renewed.', { status: this.refusedClientStatus });
+                }
                 return Response.json(this.readClient());
             }
             if (this.otherRoomAnswer && path.includes('/groups/other-room/')) {
                 const { status, code } = this.otherRoomAnswer;
-                return Response.json({ code, message: 'Not renewed.' }, { status });
+                return Response.json(createApiMutationDenial(code, status), { status });
             }
             const group = this.groups.find((snapshot) => path.includes(`/groups/${snapshot.group.groupId}/`));
             if (method === 'POST' && path.includes('/heartbeat/requests/') && group) {
@@ -628,6 +645,79 @@ describe('heartbeat group recovery', () => {
         expect(server.groupHeartbeats).toHaveLength(renewals);
     });
 
+    it.each(['group-policy-denied', 'member-removed', 'member-banned', 'group-deleted'])(
+        'forgets a room at once when its renewal is refused %s, and renews the room beside it',
+        async (code) => {
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const server = new HeartbeatServer();
+            const kept = createJoinedRoomFixture('private-room', 15_000);
+            const refused = createJoinedRoomFixture('other-room', 15_000);
+            server.groups = [kept, refused];
+            server.otherRoomAnswer = { status: 403, code };
+            server.install();
+            groupSnapshots.setGroupStateSnapshots(server.groups);
+            await initHeartbeat(client, {
+                ...serverTime,
+                publicationKey: null,
+                authSession: session,
+                scope,
+                groupPresence: { leaseMs: 15_000, renewalIntervalMs: 2_500, requestTimeoutMs: 2_500, retryMs: 300 }
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(groupSnapshots.findGroupStateSnapshotByRef(refused.group)).toBeUndefined();
+            expect(server.requests.filter((request) => request.path.includes('/groups/other-room/'))).toHaveLength(1);
+            expect(groupSnapshots.findGroupStateSnapshotByRef(kept.group)?.activeSessions[0]?.lastHeartbeatAtEpochMs)
+                .toBe(START + 10_000);
+            expect(server.groupHeartbeats).toHaveLength(4);
+        }
+    );
+
+    it('keeps a room rejoined while the refusal of its earlier renewal was in flight', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        const refused = createJoinedRoomFixture('other-room');
+        const rejoined: GroupSnapshot = {
+            ...refused,
+            group: { ...refused.group, snapshotVersion: 2, presenceVersion: 2 },
+            causalRevision: { groupRevision: 2, presenceRevision: 2 }
+        };
+        server.groups = [refused];
+        server.otherRoomAnswer = { status: 403, code: 'member-removed' };
+        server.install();
+        const respond = globalThis.fetch;
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+            if (String(input).includes('/groups/other-room/')) {
+                groupSnapshots.setGroupStateSnapshot(rejoined);
+            }
+            return await respond(input, init);
+        });
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
+        await vi.advanceTimersByTimeAsync(51_000);
+        expect(server.requests.filter((request) => request.path.includes('/groups/other-room/'))).toHaveLength(1);
+        expect(groupSnapshots.findGroupStateSnapshotByRef(refused.group)).toBe(rejoined);
+    });
+
+    it('forgets a refused room although the renewal of the room beside it is to be retried', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        const refused = createJoinedRoomFixture('other-room');
+        const unavailable = createJoinedRoomFixture('private-room');
+        server.groups = [refused, unavailable];
+        server.otherRoomAnswer = { status: 403, code: 'member-removed' };
+        server.install();
+        const respond = globalThis.fetch;
+        vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+            String(input).includes('/groups/private-room/')
+                ? Response.json(createApiMutationDenial('unavailable', 503), { status: 503 })
+                : await respond(input, init));
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, { ...serverTime, publicationKey: null, authSession: session, scope });
+        await vi.advanceTimersByTimeAsync(51_000);
+        expect(groupSnapshots.findGroupStateSnapshotByRef(refused.group)).toBeUndefined();
+        expect(groupSnapshots.findGroupStateSnapshotByRef(unavailable.group)).toBeDefined();
+    });
+
     it.each([
         ['names a refused room once a round', 403, 'group-archived', false, 1],
         ['reports a round to retry once', 503, 'unavailable', false, 1],
@@ -668,6 +758,7 @@ describe('heartbeat group recovery', () => {
         await vi.advanceTimersByTimeAsync(10_000);
         expect(groupSnapshots.findGroupStateSnapshotByRef(server.groups[0].group)?.activeSessions[0])
             .toMatchObject({ lastHeartbeatAtEpochMs: START + 55_000 });
+        expect(server.clientHeartbeats).toEqual([expect.objectContaining({ lastHeartbeatAtEpochMs: START + 50_000 })]);
     });
 
     it('stops and invalidates authentication on a recovery 401', async () => {
@@ -705,6 +796,167 @@ describe('heartbeat group recovery', () => {
         await deliverDelayedFirstHeartbeat();
         expect(server.requests).toEqual([{ method: 'GET', path: groupsPath, authorization: 'Bearer test-token' }]);
         expect(groupSnapshots.getAllGroupStateSnapshots()).toEqual([]);
+    });
+});
+
+describe('a short room lease', () => {
+    const groupPresence = { leaseMs: 8_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 500 };
+    const options = { ...serverTime, publicationKey: null, authSession: session, scope, groupPresence };
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(START);
+        configureTestCacheRepositories();
+        configureApiClient({ apiBaseUrl: '' });
+    });
+    afterEach(() => {
+        stopHeartbeat();
+        vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+    });
+
+    function installServer(): HeartbeatServer {
+        const server = new HeartbeatServer();
+        server.groups = [createJoinedRoomFixture('private-room', groupPresence.leaseMs)];
+        server.readClient = createRenewedClientSnapshot;
+        server.install();
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        return server;
+    }
+
+    it('renews the room each round and the client session once per session interval', async () => {
+        const server = installServer();
+        await initHeartbeat(client, options);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(server.groupHeartbeats).toHaveLength(5);
+        expect(server.clientHeartbeats).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(15_999);
+        expect(server.clientHeartbeats).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(server.groupHeartbeats).toHaveLength(21);
+        expect(server.clientHeartbeats).toEqual([
+            expect.objectContaining({ lastHeartbeatAtEpochMs: START + 1_000 }),
+            expect.objectContaining({ lastHeartbeatAtEpochMs: START + 21_000 })
+        ]);
+    });
+
+    it('renews only the client session, once per session interval, while no room is joined', async () => {
+        const server = installServer();
+        groupSnapshots.setGroupStateSnapshots(server.groups.map((group) => ({
+            ...group,
+            group: { ...group.group, snapshotVersion: 2, presenceVersion: 2 },
+            causalRevision: { groupRevision: 2, presenceRevision: 2 },
+            activeSessions: [],
+            onlineMemberCount: 0
+        })));
+        await initHeartbeat(client, options);
+        await vi.advanceTimersByTimeAsync(21_000);
+        expect(server.clientHeartbeats).toHaveLength(2);
+        expect(server.requests).toHaveLength(2);
+    });
+
+    it('leaves the client session alone while it retries a room', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = new HeartbeatServer();
+        server.groups = [createJoinedRoomFixture('other-room')];
+        server.otherRoomAnswer = { status: 503, code: 'unavailable' };
+        server.readClient = createRenewedClientSnapshot;
+        server.install();
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await initHeartbeat(client, options);
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect(server.requests.filter((request) => request.path.includes('/groups/other-room/'))).toHaveLength(5);
+        expect(server.clientHeartbeats).toHaveLength(1);
+    });
+
+    it('retries a client session it could not renew at the pace of the room lease', async () => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const server = installServer();
+        server.refusedClientStatus = 503;
+        await initHeartbeat(client, options);
+        await vi.advanceTimersByTimeAsync(1_499);
+        expect(server.clientHeartbeats).toHaveLength(1);
+        server.refusedClientStatus = undefined;
+        await vi.advanceTimersByTimeAsync(1);
+        expect(server.clientHeartbeats).toHaveLength(2);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(server.clientHeartbeats).toHaveLength(2);
+        expect(server.groupHeartbeats).toHaveLength(6);
+    });
+
+    it('lets the held client snapshot lapse on the time of its last renewal', async () => {
+        installServer();
+        await initHeartbeat(client, options);
+        await vi.advanceTimersByTimeAsync(15_000);
+        stopHeartbeat();
+        await vi.advanceTimersByTimeAsync(45_999);
+        expect(clientSnapshots.findClientStateSnapshotByPrincipalId('alice')).toBeDefined();
+        await vi.advanceTimersByTimeAsync(2);
+        expect(clientSnapshots.findClientStateSnapshotByPrincipalId('alice')).toBeUndefined();
+    });
+
+    it('ends the session on a 401 to a room renewal between two client renewals', async () => {
+        const server = installServer();
+        const authFailures: Error[] = [];
+        await initHeartbeat(client, {
+            ...options,
+            onAuthInvalid: (error) => {
+                authFailures.push(error);
+            }
+        });
+        await vi.advanceTimersByTimeAsync(1_000);
+        server.groups = [createJoinedRoomFixture('other-room')];
+        server.otherRoomAnswer = { status: 401, code: 'unauthorized' };
+        groupSnapshots.setGroupStateSnapshots(server.groups);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(authFailures).toHaveLength(1);
+        expect(server.clientHeartbeats).toHaveLength(1);
+        expect(server.requests.filter((request) => request.path.includes('/groups/other-room/'))).toHaveLength(1);
+    });
+
+    it('learns a replaced socket\'s generation in the next round, between two client renewals', async () => {
+        const server = installServer();
+        const socket = { ws: { readyState: WebSocket.OPEN } };
+        let generationId = 'socket-alice';
+        const ownWsConnectionGeneration = new BrowserOwnWsConnectionGeneration({
+            socket,
+            sessionId: session.sessionId,
+            readOwnClientSnapshot: async () => {
+                const snapshot = createSocketClientSnapshot();
+                return {
+                    ...snapshot,
+                    activeSessions: snapshot.activeSessions.map((active) => ({
+                        ...active,
+                        generationId,
+                        connectionId: generationId
+                    }))
+                };
+            }
+        });
+        await initHeartbeat(client, { ...options, ownWsConnectionGeneration });
+        await vi.advanceTimersByTimeAsync(2_000);
+        expect(ownWsConnectionGeneration.readKnown()).toBe('socket-alice');
+        socket.ws = { readyState: WebSocket.OPEN };
+        generationId = 'socket-alice-2';
+        expect(ownWsConnectionGeneration.readKnown()).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(ownWsConnectionGeneration.readKnown()).toBe('socket-alice-2');
+        expect(server.clientHeartbeats).toHaveLength(1);
+    });
+
+    it('keeps an invited guest\'s client snapshot and room without a client renewal', async () => {
+        const server = installServer();
+        clientSnapshots.setClientStateSnapshotByPrincipalId('alice', createRenewedClientSnapshot());
+        const { applicationId, workspaceId, groupId } = server.groups[0].group;
+        await initHeartbeat(client, {
+            ...options,
+            authSession: { ...session, guestRoom: { applicationId, workspaceId, groupId } }
+        });
+        await vi.advanceTimersByTimeAsync(130_000);
+        expect(server.clientHeartbeats).toEqual([]);
+        expect(server.groupHeartbeats).toHaveLength(130);
+        expect(clientSnapshots.findClientStateSnapshotByPrincipalId('alice')).toBeDefined();
     });
 });
 

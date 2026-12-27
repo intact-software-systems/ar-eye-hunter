@@ -277,7 +277,7 @@ it.each([
     const intent = createHitIntent({ attackerSessionId: ATTACKER, target: initial.players.find(({ sessionId }) => sessionId === session.sessionId)!, seq: 1 });
     const [enemyAt, playerAt] = first === 'enemy' ? [now, now + apartMs] : [now + apartMs, now];
     const judgeEnemy = (state: ArenaSimulationState) => resolveEyeAttackCue(state, cue, enemyAt);
-    const judgePlayer = (state: ArenaSimulationState) => resolvePlayerHitIntent(state, intent, playerAt);
+    const judgePlayer = (state: ArenaSimulationState) => resolvePlayerHitIntent({ state, intent, nowEpochMs: playerAt });
     const eye = judgeEnemy(first === 'enemy' ? start : judgePlayer(start).state);
     const hit = judgePlayer(first === 'enemy' ? eye.state : start);
     if (!eye.accepted || !hit.accepted) {

@@ -5,5 +5,6 @@ export const UNGATED_TEST_PEER_ADMISSION: WebRtcConnectionService.PeerAdmission 
     decideInbound: () => 'allow',
     decideInboundAtCap: () => 'deny',
     wouldAdmitInboundAtCap: () => false,
+    decideOfferToKnownPeer: () => 'allow',
     decideOutbound: () => 'allow'
 };

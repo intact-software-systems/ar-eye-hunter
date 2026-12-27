@@ -44,6 +44,8 @@ const WAVE_ACTIVE_MS = 34_000;
 const WAVE_REWARD_MS = 5_500;
 export const PLAYER_RESPAWN_MS = 1_650;
 export const PLAYER_PVP_DAMAGE_MULTIPLIER = 0.15;
+/** The director refuses an older hit, so a guest's shots and hits to the director live no longer than this. */
+export const HIT_MAX_AGE_MS = 1_500;
 export const PICKUP_RADIUS = 1.45;
 export const PICKUP_TTL_MS = 12_000;
 /** A pickup intent's claim, and so its lifetime: a claimant the director refuses blocks the pickup no longer. */
@@ -396,10 +398,16 @@ export type PlayerHitResolution =
     | Readonly<{ accepted: false; state: ArenaSimulationState; reason: PlayerHitRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedHit: PlayerHitAccepted; }>;
 
+export interface ResolvePlayerHitIntentInput {
+    readonly state: ArenaSimulationState;
+    readonly intent: PlayerHitIntent;
+    readonly nowEpochMs: number;
+    /** Where the target was for the page that fired. Without it the shot is judged where the target is now. */
+    readonly shownTargetPosition?: Vec3Tuple;
+}
+
 export function resolvePlayerHitIntent(
-    state: ArenaSimulationState,
-    intent: PlayerHitIntent,
-    nowEpochMs: number
+    { state, intent, nowEpochMs, shownTargetPosition }: ResolvePlayerHitIntentInput
 ): PlayerHitResolution {
     const attacker = state.players.find((player) => player.sessionId === intent.shot.sessionId);
     const target = state.players.find((player) => player.sessionId === intent.targetSessionId);
@@ -412,12 +420,17 @@ export function resolvePlayerHitIntent(
     if (isPlayerDead(attacker, nowEpochMs) || isPlayerDead(target, nowEpochMs)) {
         return { accepted: false, state, reason: 'dead-player' };
     }
-    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > 1_500) {
+    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > HIT_MAX_AGE_MS) {
         return { accepted: false, state, reason: 'stale-hit' };
     }
 
     const weapon = getWeaponStats(attacker.loadout.weaponKind);
-    const hit = findPlayerHit({ target, origin: intent.shot.origin, direction: intent.shot.direction, weapon });
+    const hit = findPlayerHit({
+        targetPosition: shownTargetPosition ?? target.position,
+        origin: intent.shot.origin,
+        direction: intent.shot.direction,
+        weapon
+    });
     if (!hit || blocksShot(state.layout, intent.shot.origin, hit.point)) {
         return { accepted: false, state, reason: 'missed-player' };
     }
@@ -870,24 +883,24 @@ function ensureTargetBudget({ targets, seed, wave, nowEpochMs }: EnsureTargetBud
 }
 
 interface FindPlayerHitInput {
-    readonly target: PlayerArenaState;
+    readonly targetPosition: Vec3Tuple;
     readonly origin: Vec3Tuple;
     readonly direction: Vec3Tuple;
     readonly weapon: WeaponStats;
 }
 
 function findPlayerHit(
-    { target, origin, direction, weapon }: FindPlayerHitInput
+    { targetPosition, origin, direction, weapon }: FindPlayerHitInput
 ): Readonly<{ distance: number; point: Vec3Tuple; }> | undefined {
     const ray = normalize3(direction);
-    const toTarget = sub3(target.position, origin);
+    const toTarget = sub3(targetPosition, origin);
     const along = dot3(toTarget, ray);
     if (along < 0 || along > weapon.range) {
         return undefined;
     }
     const closestPoint = add3(origin, scale3(ray, along));
     const targetRadius = 0.78 + weapon.spreadRadians * 4;
-    const miss = distance3(closestPoint, target.position);
+    const miss = distance3(closestPoint, targetPosition);
     if (miss > targetRadius) {
         return undefined;
     }

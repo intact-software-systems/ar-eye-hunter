@@ -6,7 +6,7 @@ import { RoomStateStore } from '@shared-web/browser/rooms/room-state-store.ts';
 import { createRallarStateCacheReadPort } from '@shared-web/browser/state-cache/rallar-state-store.ts';
 import { readSession } from '@shared/api/auth.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createTestGroup } from '../../create-test-group.ts';
 import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
@@ -123,20 +123,11 @@ describe('room state store summaries', () => {
         facade.setDefaults({ applicationId: 'app-1', workspaceId: 'workspace-1' });
 
         expect(facade.rooms.state().rooms.map((room) => room.roomId)).toEqual(['selected-room']);
-        expect(facade.rooms.state().currentRoomRef).toEqual(createTestGroup({
+        expect(facade.rooms.state().currentRoomRef).toEqual({
             applicationId: 'app-1',
             workspaceId: 'workspace-1',
-            groupId: 'selected-room',
-            displayName: 'Selected Room',
-            activeMemberCount: 1,
-            ownerPrincipalId: 'session-1',
-            snapshotVersion: 1,
-            metadataVersion: 1,
-            rosterVersion: 1,
-            presenceVersion: 1,
-            created: selected.group.created,
-            updated: selected.group.updated
-        }));
+            groupId: 'selected-room'
+        });
     });
 
     it('shares the browser session and cache repositories across facade instances', async () => {
@@ -196,7 +187,7 @@ describe('room state store summaries', () => {
             { roomId: 'z-room', name: 'Beta Room', isJoined: true, isCurrent: true }
         ]);
         expect(state.currentRoomId).toBe('z-room');
-        expect(state.currentRoomRef).toEqual(current.group);
+        expect(state.currentRoomRef).toEqual(toCanonicalGroupRef(current.group));
         expect(state.currentRoom).toEqual(current);
     });
 
@@ -212,7 +203,7 @@ describe('room state store summaries', () => {
             rooms: [
                 {
                     roomId: 'z-room',
-                    roomRef: current.group,
+                    roomRef: toCanonicalGroupRef(current.group),
                     name: 'Beta Room',
                     status: 'active',
                     kind: 'room',
@@ -225,7 +216,7 @@ describe('room state store summaries', () => {
                 }
             ],
             currentRoomId: 'z-room',
-            currentRoomRef: current.group,
+            currentRoomRef: toCanonicalGroupRef(current.group),
             currentRoom: current,
             shownRoom: current,
             members: [

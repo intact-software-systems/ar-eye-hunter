@@ -39,7 +39,7 @@ export interface PlatformBuildIssue extends RallarValidationIssue {
 }
 
 /**
- * The first rule both readers of a build apply, the API process and each page's build: it states both its commit id
+ * The first rule every reader of a build applies, a server process or a page's build: it states both its commit id
  * and its commit time, or neither. An issue names the field that is missing.
  */
 export function validatePlatformBuildCompleteness(
@@ -52,7 +52,7 @@ export function validatePlatformBuildCompleteness(
     }];
 }
 
-/** The rule a build stated by the API process and baked into a page both meet. */
+/** The rule a build stated by a server process and one baked into a page both meet. */
 export function validatePlatformBuild(build: PlatformBuild): readonly PlatformBuildIssue[] {
     const { id, committedAtEpochMs } = build;
     // What `git rev-parse HEAD` prints: a SHA-1 or a SHA-256 object name. A page compares ids for equality.

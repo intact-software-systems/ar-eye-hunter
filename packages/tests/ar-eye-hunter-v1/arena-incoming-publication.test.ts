@@ -667,21 +667,25 @@ function attackerDirectorStatus(): RallarGameMatchStatus {
 }
 
 function incomingCombatMessages(state: ArenaSimulationState, now: number): Pick<IncomingMessages, 'hit' | 'pickup' | 'eye'> {
-    const hit = resolvePlayerHitIntent(state, {
-        shot: {
-            sessionId: 'attacker',
-            username: 'attacker',
-            color: '#00ffaa',
-            origin: [0, 1.72, 0],
-            direction: [0, 0, 1],
-            seq: 1,
-            sentAtEpochMs: now,
-            weaponKind: 'pulse-rifle' as const
-        },
-        targetSessionId: 'target',
-        predictedImpact: [0, 1.72, 9],
-        sentAtEpochMs: now
-    }, now);
+    const hit = resolvePlayerHitIntent({
+        state,
+        nowEpochMs: now,
+        intent: {
+            shot: {
+                sessionId: 'attacker',
+                username: 'attacker',
+                color: '#00ffaa',
+                origin: [0, 1.72, 0],
+                direction: [0, 0, 1],
+                seq: 1,
+                sentAtEpochMs: now,
+                weaponKind: 'pulse-rifle' as const
+            },
+            targetSessionId: 'target',
+            predictedImpact: [0, 1.72, 9],
+            sentAtEpochMs: now
+        }
+    });
     const picked = resolvePickupIntent(state, {
         pickupId: state.pickups[0].id,
         sessionId: 'picker',

@@ -91,9 +91,7 @@ export class BrowserDirectorStatusRuntime {
         room: string | GroupRef | undefined,
         snapshot?: GroupSnapshot
     ): GroupRef | undefined {
-        return typeof room === 'object'
-            ? room
-            : snapshot?.group ?? this.input.roomStateStore.resolveRoomRef(room);
+        return this.input.roomStateStore.resolveRoomRef(typeof room === 'object' ? room : snapshot?.group ?? room);
     }
 
     public recordHeartbeat(

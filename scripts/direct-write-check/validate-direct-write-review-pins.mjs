@@ -90,7 +90,7 @@ function validateSurfaces(found, pinnedSurfaces) {
     return [...issues, ...missing];
 }
 
-/** A transport-direct surface belongs to a store under review, so what it computes is pinned as well as its class. */
+/** A transport-direct surface belongs to an ALM transport store, so what it computes is pinned as well as its class. */
 function validatePinnedAttributes(label, entry, pinned) {
     if (entry.class !== 'transport-direct') {
         return [];

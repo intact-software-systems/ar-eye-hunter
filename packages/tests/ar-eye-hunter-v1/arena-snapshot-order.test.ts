@@ -110,21 +110,25 @@ function createArena(): ArenaSimulationState {
 }
 
 function acceptHit(before: ArenaSimulationState): Accepted {
-    const result = resolvePlayerHitIntent(before, {
-        shot: {
-            sessionId: DIRECTOR,
-            username: DIRECTOR,
-            color: '#00ffaa',
-            origin: [0, 1.72, 0],
-            direction: [0, 0, 1],
-            weaponKind: 'pulse-rifle',
-            seq: 1,
+    const result = resolvePlayerHitIntent({
+        state: before,
+        intent: {
+            shot: {
+                sessionId: DIRECTOR,
+                username: DIRECTOR,
+                color: '#00ffaa',
+                origin: [0, 1.72, 0],
+                direction: [0, 0, 1],
+                weaponKind: 'pulse-rifle',
+                seq: 1,
+                sentAtEpochMs: nowEpochMs
+            },
+            targetSessionId: GUEST,
+            predictedImpact: GUEST_POSITION,
             sentAtEpochMs: nowEpochMs
         },
-        targetSessionId: GUEST,
-        predictedImpact: GUEST_POSITION,
-        sentAtEpochMs: nowEpochMs
-    }, nowEpochMs);
+        nowEpochMs
+    });
     if (!result.accepted) {
         throw new Error(`The hit was refused: ${result.reason}`);
     }

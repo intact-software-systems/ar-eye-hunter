@@ -15,7 +15,9 @@ compatibility window"; "no legacy is retained").
 ## The rule
 
 1. **No wire freeze, no compatibility window.** A change to the wire or to a stored shape may land
-   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. A
+   in any release. A release keeps no decoder for a shape it changed, and no row is migrated. Two
+   exceptions stand: the `admittedConnections` field (below), and a stored plan may still name the
+   dedup option that [D1388](decisions/alm/d962-onwards.md#d1388) removed. A
    decoder refuses what it does not know: a stored envelope of another version is refused
    `unsupported`
    ([`al-message-persistence-validation.ts`](../packages/shared/al-contracts/al-message-persistence-validation.ts),
@@ -29,7 +31,7 @@ compatibility window"; "no legacy is retained").
      workflow is dispatched by hand with a ref
      ([`deploy-hetzner-controller.yml`](../.github/workflows/deploy-hetzner-controller.yml),
      `on: workflow_dispatch`). On the api server its rollout builds the SPA, stops every API
-     replica, publishes the SPA, and starts every replica on the one checkout
+     replica, publishes the SPA, and starts every replica from the folder of the new build
      ([`08-rollout-controller.sh`](../scripts/hosted-rallar/controller/08-rollout-controller.sh),
      "Stopping services for publish/start"; steps 4, 6, 7 and 11 of "Controlled Rollout" in the
      [controller README](../scripts/hosted-rallar/controller/README.md#controlled-rollout)). So
