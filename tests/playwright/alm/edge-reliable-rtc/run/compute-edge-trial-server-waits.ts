@@ -3,41 +3,51 @@ export interface EdgeTrialServerTimingRow {
     readonly component: string;
     readonly operation: string;
     readonly atEpochMs: number;
+    readonly durationMs: number;
     readonly details: Readonly<Record<string, string | number | boolean | null>>;
 }
 
-export interface EdgeTrialServerSecond {
-    /** The longest wait before a batch that held a signalling message was taken up. */
-    readonly signalWaitMs: number;
-    readonly signalDispatches: number;
-    /** Everything else the same worker handed on: room messages, their ACKs. */
+export interface EdgeTrialServerWork {
+    /** How long each signalling message waited before the worker took it up. */
+    readonly signalWaitsMs: readonly number[];
+    /** The longest the server's one thread was held up, in each sample of about a second. */
+    readonly threadHoldUpsMs: readonly number[];
+    /** What the worker that hands on signalling handed on besides: room messages, their ACKs. */
     readonly otherDispatches: number;
-    /** Of one processor; more than one thread can pass 1. */
-    readonly cpuShare: number;
+    readonly workerBusyMs: number;
+    /** Of one processor; more than one thread can pass 1. Undefined without two samples in the stretch. */
+    readonly cpuShare: number | undefined;
+}
+
+export interface EdgeTrialServerWorkInput {
+    readonly rows: readonly EdgeTrialServerTimingRow[];
+    readonly cpuSamples: readonly { readonly atMs: number; readonly cpuMs: number; }[];
+    readonly fromMs: number;
+    readonly untilMs: number;
 }
 
 /**
- * What the server's worker did in each second it was sampled, with the processor time of that second beside it: a wait
- * with processor time to spare comes from the order of the work, and one without may come from the processor alone.
+ * What the server did in one stretch of a run. Signalling that waits far longer than the thread is held up waits in
+ * the queue, behind other work; signalling that waits about as long as that waits for the processor.
  */
-export function computeEdgeTrialServerSeconds(
-    rows: readonly EdgeTrialServerTimingRow[],
-    samples: readonly { readonly atMs: number; readonly cpuMs: number; }[]
-): readonly EdgeTrialServerSecond[] {
-    const drains = rows.filter(({ component }) => component === 'ws-volatile-worker');
-    return samples.slice(1).map((sample, index) => {
-        const from = samples[index]!;
-        const inSecond = drains.filter(({ atEpochMs }) => atEpochMs > from.atMs && atEpochMs <= sample.atMs);
-        const sum = (field: string) => inSecond.reduce((total, { details }) => total + Number(details[field]), 0);
-        const signalWaits = inSecond.filter(({ details }) => Number(details.signalDispatches) > 0)
-            .map(({ details }) => Number(details.queueWaitMs));
-        return {
-            signalWaitMs: Math.max(0, ...signalWaits),
-            signalDispatches: sum('signalDispatches'),
-            otherDispatches: sum('otherDispatches'),
-            cpuShare: (sample.cpuMs - from.cpuMs) / (sample.atMs - from.atMs)
-        };
-    });
+export function computeEdgeTrialServerWork(
+    { rows, cpuSamples, fromMs, untilMs }: EdgeTrialServerWorkInput
+): EdgeTrialServerWork {
+    const inside = rows.filter(({ atEpochMs }) => atEpochMs >= fromMs && atEpochMs < untilMs);
+    const of = (component: string, operation: string) =>
+        inside.filter((row) => row.component === component && row.operation === operation);
+    const drains = of('ws-volatile-worker', 'effect-drain');
+    const samples = cpuSamples.filter(({ atMs }) => atMs >= fromMs && atMs < untilMs);
+    const [first, last] = [samples[0], samples.at(-1)];
+    return {
+        signalWaitsMs: of('rtc-signaling-queue', 'dequeued').map(({ details }) => Number(details.queueAgeMs)),
+        threadHoldUpsMs: of('runtime', 'event-loop-lag').map(({ details }) => Number(details.maxLagMs)),
+        otherDispatches: drains.reduce((sum, { details }) => sum + Number(details.otherDispatches), 0),
+        workerBusyMs: drains.reduce((sum, { durationMs }) => sum + durationMs, 0),
+        cpuShare: first === undefined || last === undefined || last === first
+            ? undefined
+            : (last.cpuMs - first.cpuMs) / (last.atMs - first.atMs)
+    };
 }
 
 /** The timing rows among the lines of a server log, which holds other lines too. */

@@ -1,29 +1,35 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-    computeEdgeTrialServerSeconds,
+    computeEdgeTrialServerWork,
     toEdgeTrialServerTimingRows
 } from '../../../../../tests/playwright/alm/edge-reliable-rtc/run/compute-edge-trial-server-waits.ts';
 
-const toDrain = (atEpochMs: number, queueWaitMs: number, signalDispatches: number, otherDispatches: number) =>
-    JSON.stringify({
-        type: 'rallar.timing',
-        component: 'ws-volatile-worker',
-        operation: 'effect-drain',
-        atEpochMs,
-        details: { queueWaitMs, signalDispatches, otherDispatches }
-    });
+const toLine = (component: string, operation: string, atEpochMs: number, details: object) =>
+    JSON.stringify({ type: 'rallar.timing', component, operation, atEpochMs, durationMs: 30, details });
 
-describe('the seconds of a server log', () => {
-    it('hold the longest wait of a batch with signalling, what was handed on, and the processor time beside it', () => {
+describe('what the server did in a stretch of a run', () => {
+    it('counts the rows and the processor time inside it alone', () => {
         const rows = toEdgeTrialServerTimingRows(
-            ['Server started', toDrain(1_100, 40, 1, 2), toDrain(1_900, 700, 0, 5), toDrain(2_500, 90, 3, 0), '{"other":1}'].join('\n')
+            [
+                'Server started',
+                '{"other":1}',
+                toLine('rtc-signaling-queue', 'queued', 1_100, { queueAgeMs: 0 }),
+                toLine('rtc-signaling-queue', 'dequeued', 1_800, { queueAgeMs: 700 }),
+                toLine('rtc-signaling-queue', 'dequeued', 3_500, { queueAgeMs: 9_000 }),
+                toLine('runtime', 'event-loop-lag', 1_900, { maxLagMs: 40, p50LagMs: 1 }),
+                toLine('ws-volatile-worker', 'effect-drain', 1_700, { signalDispatches: 0, otherDispatches: 5 }),
+                toLine('ws-volatile-worker', 'effect-drain', 1_800, { signalDispatches: 1, otherDispatches: 2 })
+            ].join('\n')
         );
-        const samples = [{ atMs: 1_000, cpuMs: 0 }, { atMs: 2_000, cpuMs: 900 }, { atMs: 3_000, cpuMs: 1_000 }];
+        const cpuSamples = [{ atMs: 1_000, cpuMs: 0 }, { atMs: 2_000, cpuMs: 900 }, { atMs: 3_000, cpuMs: 1_000 }];
 
-        expect(computeEdgeTrialServerSeconds(rows, samples)).toEqual([
-            { signalWaitMs: 40, signalDispatches: 1, otherDispatches: 7, cpuShare: 0.9 },
-            { signalWaitMs: 90, signalDispatches: 3, otherDispatches: 0, cpuShare: 0.1 }
-        ]);
+        expect(computeEdgeTrialServerWork({ rows, cpuSamples, fromMs: 1_000, untilMs: 3_000 })).toEqual({
+            signalWaitsMs: [700],
+            threadHoldUpsMs: [40],
+            otherDispatches: 7,
+            workerBusyMs: 60,
+            cpuShare: 0.9
+        });
     });
 });
