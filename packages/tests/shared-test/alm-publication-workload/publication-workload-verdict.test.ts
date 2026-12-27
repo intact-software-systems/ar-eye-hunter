@@ -106,7 +106,7 @@ describe('publication workload verdict', () => {
                 subscriberAgentId,
                 arrivedFrames: 59,
                 overtakenFrames: 1,
-                overtaken: [{ seq: 31, sentAtEpochMs: toSentAtApiEpochMs(31), refusedByAgentId: 'agent-2' }],
+                overtaken: [{ seq: 31, sentAtEpochMs: toSentAtApiEpochMs(31), skippedByAgentId: 'agent-2' }],
                 lostFrames: 0
             })));
             const markdown = toPublicationWorkloadVerdictMarkdown(verdict);
