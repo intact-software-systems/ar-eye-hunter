@@ -7,6 +7,28 @@ sends the server's copy to many recipients that already have the message.
 **What it does.** When the RTC leg of a room send ends without every confirmation, the server gets the message for the recipients that have
 not confirmed, and not for the whole room. The sender's own record of who confirmed decides.
 
+## Conclusions
+
+**Handing over to the missing recipients alone does what it was meant to: far fewer server copies at every size, nothing lost, nothing given twice.**
+
+1. **The server's copies fall by 57 to 93 % on the good network and by 26 to 32 % on poor.** Every room passes the mark set before. With one
+   resend the narrowed way also sends fewer copies than Today: 0.10 against 0.24 a message at 7 pages, 0.19 against 1.03 at 15, 0.28 against 3.08
+   at 30, and 3.08 against 4.10 on poor. So the cost that spoke against an earlier hand-over is gone.
+2. **It ends most of today's false "expired".** In the counted rounds the whole-room arms told the sender 270 times that a message had expired
+   though every recipient had it. In 208 of these the page that then left had confirmed over RTC before the hand-over: the server asked it
+   again, and it was gone. The narrowed arms have none of that kind, and 27 false ends in all.
+3. **Delivery is as fast as with the whole room,** beyond what chance explains neither better nor worse. The gain in speed comes from the earlier
+   hand-over, as before: the slowest pair on good is 4.2 to 6.7 s with one resend and 8.3 to 10.5 s with three.
+4. **It does not reach the maintainer's 3 s for 99.9 % of the pairs.** With one resend 99.5 to 99.7 % arrive in time, since the server gets the
+   message only after 4 s.
+5. **With one overloaded page, no page that stayed lost a message in the 12 narrowed runs; in 15 of the 18 whole-room runs pages did,** 2 to 268 pairs
+   a run. The server's queue explains it: whole-room copies and their confirmations held it up for as long as a message lives. **Whether the
+   room recovers better is not shown:** the share of late pairs fell, and chance could explain it.
+6. **It adds two wrong reports in rare cases** (below), one of which needs a change in the server before this could ship.
+
+**What I would do:** not ship it as it is, but take it as the better base for any earlier hand-over. The server's rule "nobody confirmed" has to
+learn that others did. That is the maintainer's to decide.
+
 ## What had to change, and where
 
 **The server did not change, nor any contract, and no database write is touched.** The server already takes a room message that names some
@@ -129,3 +151,119 @@ started alike, the answer is "undecided".
 **Waiting or lack of processor time** is told by the server's own rows: signalling that waits far longer than the thread was held up in that
 time waits behind other work; about as long, it waits for the processor. The trial's server keeps its database in its own process, so its
 processor time includes work that a server with PostgreSQL gives to another process.
+
+## Results: server copies, delivery and reports
+
+Counted rounds: 6 at 7 pages, 7 at 15, 6 at 30 and 6 on poor. Round 627 at 15 pages is void, since the machine was 91.8 % busy under Early. The
+ranges are what 95 % of redraws of the rounds give.
+
+| 7 pages                               | Today               | Early               | Today, narrowed     | Early, narrowed     |
+| ------------------------------------- | ------------------- | ------------------- | ------------------- | ------------------- |
+| Server copies a message               | 0.24 (0.20 to 0.27) | 0.27 (0.20 to 0.33) | 0.10 (0.08 to 0.12) | 0.10 (0.08 to 0.12) |
+| Busiest page, server copies a minute  | 18.7                | 23.6                | 12.8                | 13.8                |
+| Server's bytes received a message     | 448                 | 498                 | 230                 | 232                 |
+| Later than 3 s, of about 15,070 pairs | 70                  | 74                  | 59                  | 61                  |
+| 99th percentile, slowest, ms          | 2,064, 8,414        | 2,071, 4,206        | 2,062, 8,262        | 2,040, 4,154        |
+| Told undelivered though all had it    | 51                  | 0                   | 0                   | 0                   |
+
+| 15 pages                              | Today               | Early               | Today, narrowed     | Early, narrowed     |
+| ------------------------------------- | ------------------- | ------------------- | ------------------- | ------------------- |
+| Server copies a message               | 1.03 (0.95 to 1.09) | 1.08 (0.98 to 1.18) | 0.19 (0.15 to 0.24) | 0.19 (0.16 to 0.24) |
+| Busiest page, server copies a minute  | 30.4                | 35.0                | 15.3                | 13.5                |
+| Server's bytes received a message     | 2,024               | 2,133               | 468                 | 471                 |
+| Later than 3 s, of about 44,030 pairs | 243                 | 188                 | 232                 | 206                 |
+| 99th percentile, slowest, ms          | 2,120, 8,980        | 1,283, 4,915        | 2,117, 8,629        | 2,131, 4,394        |
+| Told undelivered though all had it    | 90                  | 16                  | 0                   | 0                   |
+
+| 30 pages                             | Today               | Early               | Today, narrowed     | Early, narrowed     |
+| ------------------------------------ | ------------------- | ------------------- | ------------------- | ------------------- |
+| Server copies a message              | 3.08 (2.39 to 4.01) | 3.89 (2.68 to 5.10) | 0.26 (0.09 to 0.43) | 0.28 (0.11 to 0.46) |
+| Busiest page, server copies a minute | 8.1                 | 11.6                | 2.3                 | 3.6                 |
+| Server's bytes received a message    | 7,499               | 9,481               | 773                 | 822                 |
+| Later than 3 s, of about 9,470 pairs | 25                  | 18                  | 19                  | 28                  |
+| 99th percentile, slowest, ms         | 1,930, 10,544       | 1,956, 5,360        | 1,784, 8,779        | 2,107, 6,699        |
+| Told undelivered though all had it   | 13                  | 6                   | 0                   | 2                   |
+
+| 7 pages on poor                      | Today               | Early               | Today, narrowed     | Early, narrowed     |
+| ------------------------------------ | ------------------- | ------------------- | ------------------- | ------------------- |
+| Server copies a message              | 4.10 (3.83 to 4.39) | 4.51 (4.31 to 4.70) | 3.05 (2.70 to 3.37) | 3.08 (2.83 to 3.30) |
+| Busiest page, server copies a minute | 76.4                | 72.7                | 62.5                | 59.7                |
+| Server's bytes received a message    | 7,962               | 8,760               | 6,274               | 6,368               |
+| Later than 3 s, of about 3,300 pairs | 1,591               | 1,513               | 1,582               | 1,403               |
+| 99th percentile, slowest, ms         | 12,051, 13,783      | 8,430, 9,636        | 12,035, 13,655      | 8,025, 10,010       |
+| Told undelivered though all had it   | 51                  | 43                  | 16                  | 9                   |
+
+**In every arm and room:** no pair missed, no message given twice, no message told `acknowledged` that a counted pair missed.
+
+| The mark                                   | 7 pages     | 15 pages    | 30 pages    | Poor        |
+| ------------------------------------------ | ----------- | ----------- | ----------- | ----------- |
+| Copies fall by at least                    | 50 %        | 60 %        | 60 %        | 20 %        |
+| Three resends: fall, p                     | 57 %, 0.016 | 81 %, 0.008 | 92 %, 0.016 | 26 %, 0.016 |
+| One resend: fall, p                        | 63 %, 0.016 | 82 %, 0.008 | 93 %, 0.016 | 32 %, 0.016 |
+| One resend narrowed against Today: fall, p | 58 %, 0.016 | 81 %, 0.008 | 91 %, 0.016 | 25 %, 0.016 |
+
+These p are the lowest that six or seven rounds can give: every round points the same way.
+
+**Why poor falls least.** There 3.6 to 3.9 recipients of 6 have not confirmed when the RTC leg ends, but on good 1.0 to 1.5 (2.5 at 30 pages). About
+900 of the 2,300 to 2,500 unconfirmed on poor had the message, and only the confirmation was late or lost. Messages that RTC refused at once,
+49 to 69 there, still go to the whole room.
+
+**Two rows looked wrong and are not.** Senders were told in 0 to 15 cases an arm that a page confirmed whose record lacks the message. All of
+those pages left within 0.4 s of the send; the trial read their record just before it closed them. And 0 to 11 messages an arm ended
+`acknowledged` without naming everybody of the sender's list. All of those had gone to the server at once, for a page that had left before the send.
+Both are alike in every arm.
+
+**The server's processor** did not notice at 7 to 30 pages: 41, 47 to 50 and 60 to 63 %, in every arm.
+
+## Results: one overloaded page
+
+In rounds 701 to 706, 30 runs, one page slowed as said above. **The room starts alike in five rounds.** In 702 the slow page's share differs by 0.17
+between the runs, 0.02 too much.
+
+| The other pages' pairs                     | Today                   | Early                 | Early again           | Today, narrowed       | Early, narrowed      |
+| ------------------------------------------ | ----------------------- | --------------------- | --------------------- | --------------------- | -------------------- |
+| Never delivered, by round 701 to 706       | 16, 90, 112, 268, 0, 29 | 13, 135, 130, 0, 7, 9 | 52, 2, 0, 8, 5, 18    | 0 in all six          | 0 in all six         |
+| Later than 3 s after the freeing, %        | 75, 82, 71, 81, 97, 74  | 52, 50, 74, 3, 60, 32 | 53, 47, 0, 65, 61, 31 | 62, 87, 0, 68, 18, 79 | 58, 55, 0, 0, 22, 43 |
+| Server's queue, longest wait of a batch, s | 15 to 21                | 24 to 26              | 24 to 29              | 3 to 18               | 1 to 17              |
+| The same, 95th percentile, s               | 0.4 to 10.8             | 1.9 to 15.8           | 4.5 to 18.8           | 0.0 to 0.8            | 0.0 to 1.1           |
+
+**Late pairs: not shown.** In the rounds that started alike the narrowed arms were late less often in three or four of five, p = 0.06 for Today
+and more for Early. The two runs of Early on one seed differ by up to 65 points: chance alone does that. By the mark the answer is no.
+
+**Lost messages: shown, though I had not set a mark for this figure in this part.** The worst whole-room runs lost up to 1 in 13 of the other
+pages' pairs. Neither narrowed arm lost one, in any round (p = 0.03 each over all six rounds, 0.06 over the five that started alike). All senders were told `expired` or `failed`, so nobody was told
+wrong. The reason fits in the figures: a message handed over after 4 s has 26 s left to live, and after 8 s it has 22. The longest waits in the
+whole-room arms are 24 to 29 s and 15 to 21 s. There messages died in the server's queue. In the narrowed arms every wait ended at least 4 s sooner.
+The slow page itself lost about 80 to 210 messages in every run; nothing here helps it.
+
+**Does signalling wait, or does the server lack processor time? Both, and the queue makes it worse.** In every arm the server's one processor
+was full after the freeing (95 to 107 %), and its thread was held up for as long as 7.5 s at once. But signalling waited longer than that explains. Under Early
+118 of 270 signalling messages waited more than 1 s, and 114 of these more than twice as long as the thread was held up meanwhile, up to
+23 s; four were dropped unread. Narrowed that is 9 of 96, of which 5. One worker hands on both kinds. So a full
+processor makes the queue grow, and then signalling stands behind handed-over messages. That was only inferred before.
+
+**One limit weighs here.** The trial's server keeps its database in its own process. Ended receipts, one write each, were a large part of its work.
+With PostgreSQL beside it the same room may stay clear of this, or not; it was not run.
+
+## Size and simplicity
+
+- **Product code: 63 lines added and 10 removed, in three files; tests: 244 added and 29 removed.** No timer, stored row, control message or setting is added.
+- **Slightly more complex than today's way.** Two rules come on top: which messages still go to the whole room, and how the final receipt joins two
+  carriers. One rule gets harder to explain: who counts as "nobody confirmed" at the server.
+- In a sentence: "If RTC does not get every confirmation in time, the server gets the message for those who have not confirmed."
+
+## Adjustments worth a look, none built
+
+1. **Let the server take signalling first.** It shares one queue with room messages, and waited behind them in most of the overloaded whole-room
+   runs that had signalling to hand on. This is today's way, whatever becomes of the hand-over.
+2. **Tell the server that others have confirmed,** so that a receipt with only outside recipients can complete. Needed before narrowing ships.
+3. **No hand-over when the only missing pages have left.** With one resend 24 to 44 % of the hand-overs at 7 and 15 pages lack nobody else, and about 60 % at 30. Narrowed they cost no copy, but still a message to the server and an `expired` after 30 s.
+4. **Try the hand-over at the first missed deadline again, narrowed.** Its cost was the whole-room copy. It is the one setting tried so far that could bring
+   the late pairs under 3 s.
+
+## What was not run
+
+- The ALM conformance lane, the Bun and PostgreSQL suites, and any hosted run. The lane's cells `no-fallback-after-deadline` and `hand-over-reload` would need
+  rework for one resend, as said in the earlier comparison.
+- Topics kept in the server's outbox, durable sends, a real reload in the middle of a hand-over, and more than 30 pages.
+- The changed-range style check, since this clone has no `origin/main`.
