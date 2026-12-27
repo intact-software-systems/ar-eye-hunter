@@ -262,6 +262,8 @@ describe('an RTC relay whose recorded parent left (R-S2c-ii-12)', () => {
         for (const control of await d.readSent('c')) {
             await c.receive(control, 'd');
         }
+        // A relay's ACKs leave at the next 25 ms mark.
+        await vi.advanceTimersByTimeAsync(25);
         expect(readAckTuples((await c.readSent('s')).slice(2)).toSorted())
             .toEqual([['c', 'subtree-complete'], ['d', 'delivered']]);
         expect(readAckTuples(await c.readSent('r'))).toEqual([['c', 'accepted']]);
