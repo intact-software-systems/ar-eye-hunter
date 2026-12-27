@@ -91,7 +91,6 @@ export function createTrialRun(
             writesServerTiming: false,
             keepsInOutbox: false,
             dropEveryMs: 0,
-            dropForMs: [],
             slowStretch: undefined
         },
         startedAtMs: TRIAL_STARTED_AT_MS,

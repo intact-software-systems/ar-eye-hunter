@@ -33,9 +33,8 @@ const { values } = parseArgs({
         interval: { type: 'string', default: '1000' },
         out: { type: 'string', default: 'tmp/edge-reliable-rtc' },
         profile: { type: 'boolean', default: false },
-        /** Cuts a page off every so many ms, for the first and the second length in turn; 0 cuts none. */
+        /** Cuts a page off every so many ms; 0 cuts none. */
         'drop-every': { type: 'string', default: '0' },
-        'drop-for': { type: 'string', default: '10000,4000' },
         /** Keeps the server's copies of today's arms in its outbox. */
         outbox: { type: 'boolean', default: false },
         'server-timing': { type: 'boolean', default: false },
@@ -92,7 +91,6 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             writesServerTiming: values['server-timing'],
             keepsInOutbox: values.outbox,
             dropEveryMs: Number(values['drop-every']),
-            dropForMs: values['drop-for'].split(',').map(Number),
             slowStretch: Number(values.slow) === 1 ? undefined : {
                 timesSlower: Number(values.slow),
                 fromMs: Number(values['slow-from']) * 1_000,

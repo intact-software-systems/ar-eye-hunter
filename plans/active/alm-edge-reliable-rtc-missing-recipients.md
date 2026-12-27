@@ -374,6 +374,34 @@ Asked: when the server's receipt ends with every named recipient outside, and RT
 **Another way without the server, not built and not measured:** name one confirmed recipient beside the missing ones. It confirms again, so the receipt can complete
 as today, for one more copy a hand-over. But when that one leaves, the false `expired` of today comes back in part. So it does not keep both ends true.
 
+## Connections that drop and come back
+
+Asked for a fair choice on topics that the server stores: keep the whole room there, or narrow there too. Two arms at 7 pages with the topic in the
+server's outbox. **Today** is also what "narrowed except on stored topics" sends there. **Narrowed everywhere** has that condition taken out in the trial.
+
+**Settings and marks, set before the counted runs.** Rounds 770 to 783. One message a page a second for 90 s, good network, nobody joins or leaves. Every 17 s one page
+but the first loses its connections, five times a run, in this order: fading, short, fading, long, fading.
+
+| Drop     | RTC packets lost for | WebSocket closed for  | What it stands for                                                                        |
+| -------- | -------------------- | --------------------- | ----------------------------------------------------------------------------------------- |
+| `fading` | 13 s                 | The last 4 s of these | A wireless network that fades, where UDP fails first, until the device changes to another |
+| `short`  | 4 s                  | The same 4 s          | A change of network                                                                       |
+| `long`   | 10 s                 | The same 10 s         | A lift or a tunnel                                                                        |
+
+The fading drop is aimed: RTC gives a message up after 8 s, so the hand-overs for the page fall just around the closing of its WebSocket. One page cut off every 17 s is far more
+than people see; it is there to reach the case, not to say how often it happens. The page closes its own socket, so the server knows at once. A server that
+does not notice records nobody outside, and both ways end alike.
+
+Two pilots led to this: with both connections lost together the case hardly came up, since the room forgets a page within two seconds of its socket.
+
+**Counted, by message, over the whole run and near each kind of drop:**
+
+- **The disputed end:** `expired` or `failed` with each missing page outside, against `acknowledged` beside a page outside. For both, whether a page never got the message.
+- **Told wrong:** `acknowledged` though a page of the sender's list never got it; undelivered though all had it. The way with fewer wrong ends of both
+  kinds together tells the sender more truly, at p ≤ 0.05 in the one-sided test by round.
+- Pairs never delivered, messages given twice, server copies. An arm that loses more pairs at p ≤ 0.05 is worse, whatever it tells.
+- A round with a machine busier than 90 % is void.
+
 ## The check of these figures
 
 An agent that saw the arms as letters only recomputed the figures from the stored runs with scripts of its own. It found the same falls in server

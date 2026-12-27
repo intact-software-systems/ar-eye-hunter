@@ -237,11 +237,8 @@ const page: EdgeTrialPage = {
         return sessionId;
     },
     readSessionId: () => sessionId,
-    cutConnection: async () => {
-        const ports = await peerConnections.readLocalPorts();
-        connection.cut();
-        return ports;
-    },
+    readPeerPorts: () => peerConnections.readLocalPorts(),
+    cutConnection: () => connection.cut(),
     restoreConnection: () => connection.restore(),
     readNeighbourIds: () => rallar.rtc.activePeerIds(),
     readActiveSessionCount: () => rallar.rooms.current()?.activeSessions.length ?? 0,

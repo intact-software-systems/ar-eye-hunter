@@ -26,6 +26,12 @@ const REPOSITORY_ROOT = resolve(import.meta.dirname, '../../../../..');
 const PAGE_PORT = 5_199;
 const PAGE_ORIGIN = `http://localhost:${PAGE_PORT}`;
 const ROOM_READY_TIMEOUT_MS = 60_000;
+const DROP_ORDER: readonly EdgeTrialDropKind[] = ['fading', 'short', 'fading', 'long', 'fading'];
+const DROP_MS: Readonly<Record<EdgeTrialDropKind, { readonly beforeSocket: number; readonly socket: number; }>> = {
+    fading: { beforeSocket: 9_000, socket: 4_000 },
+    short: { beforeSocket: 0, socket: 4_000 },
+    long: { beforeSocket: 0, socket: 10_000 }
+};
 const SERVER_SAMPLE_MS = 1_000;
 /** Longer than a room takes to end its sends, leave and be read after the drain, so the network stays bad to the end. */
 const CONDITION_MARGIN_MS = 60_000;
@@ -70,8 +76,6 @@ export interface EdgeTrialRunInput {
     readonly keepsInOutbox: boolean;
     /** 0 cuts no page off. */
     readonly dropEveryMs: number;
-    /** How long each drop lasts, taken in turn. */
-    readonly dropForMs: readonly number[];
     /** Undefined when every page keeps its speed. */
     readonly slowStretch: EdgeTrialSlowStretch | undefined;
 }
@@ -95,9 +99,18 @@ export interface EdgeTrialServerCpu {
     readonly samples: readonly { readonly atMs: number; readonly cpuMs: number; }[];
 }
 
+/**
+ * How a page loses its connections: `fading` loses RTC first and the WebSocket 9 s later, as a network that fades until
+ * the device changes to another one; `short` and `long` lose both at once. All come back together.
+ */
+export type EdgeTrialDropKind = 'fading' | 'short' | 'long';
+
 /** A page that lost its WebSocket and its RTC packets, and got both back. */
 export interface EdgeTrialDrop {
     readonly name: string;
+    readonly kind: EdgeTrialDropKind;
+    /** When the WebSocket closed; the RTC packets stopped at `fromMs`. */
+    readonly socketFromMs: number;
     readonly fromMs: number;
     readonly untilMs: number;
 }
@@ -373,16 +386,11 @@ class EdgeTrialRoom {
 
     /** One page at a time, any but the first; the last comes back in time for its messages to end. */
     private async dropUntil(endAtMs: number): Promise<void> {
-        const { dropEveryMs, dropForMs } = this.input;
+        const { dropEveryMs } = this.input;
         for (let count = 0; dropEveryMs > 0 && Date.now() + dropEveryMs < endAtMs; count += 1) {
             const nextAtMs = Date.now() + dropEveryMs;
-            const { name, page } = this.present[1 + Math.floor(this.random() * (this.present.length - 1))]!;
-            const block = await UdpPortBlock.open(await evaluateTrialPage(page, 'cutConnection'));
-            const fromMs = Date.now();
-            await delay(dropForMs[count % dropForMs.length]!);
-            await block.lift();
-            await evaluateTrialPage(page, 'restoreConnection');
-            this.drops.push({ name, fromMs, untilMs: Date.now() });
+            const participant = this.present[1 + Math.floor(this.random() * (this.present.length - 1))]!;
+            this.drops.push(await dropConnections(participant, DROP_ORDER[count % DROP_ORDER.length]!));
             await delay(nextAtMs - Date.now());
         }
     }
@@ -492,6 +500,23 @@ class EdgeTrialRoom {
             }
             await delay(250);
         }
+    }
+}
+
+async function dropConnections({ name, page }: OpenParticipant, kind: EdgeTrialDropKind): Promise<EdgeTrialDrop> {
+    const { beforeSocket, socket } = DROP_MS[kind];
+    const block = await UdpPortBlock.open(await evaluateTrialPage(page, 'readPeerPorts'));
+    const fromMs = Date.now();
+    try {
+        await delay(beforeSocket);
+        await evaluateTrialPage(page, 'cutConnection');
+        const socketFromMs = Date.now();
+        await delay(socket);
+        await evaluateTrialPage(page, 'restoreConnection');
+        return { name, kind, fromMs, socketFromMs, untilMs: Date.now() };
+    }
+    finally {
+        await block.lift();
     }
 }
 

@@ -188,8 +188,10 @@ export interface EdgeTrialPageRecord {
 export interface EdgeTrialPage {
     enter(input: EdgeTrialPageInput): Promise<string>;
     readSessionId(): string;
-    /** Closes the page's WebSocket and lets it reach no server; answers the UDP ports whose packets the runner must drop. */
-    cutConnection(): Promise<readonly number[]>;
+    /** The UDP ports the page's peer connections send from. */
+    readPeerPorts(): Promise<readonly number[]>;
+    /** Closes the page's WebSocket and lets it reach no server. */
+    cutConnection(): void;
     restoreConnection(): void;
     readActiveSessionCount(): number;
     /** The sessions this page has an open link to. */
