@@ -1,7 +1,7 @@
 # Does a closed link defeat a resend in a real mesh room?
 
 A check for [the plan](alm-edge-reliable-rtc.md), item 4 of its slice 2, ordered in
-[D1372](../../docs/decisions/alm/d962-onwards.md#d1372). Under D1370 an RTC room send without a receipt to fewer than
+[D1407](../../docs/decisions/alm/d962-onwards.md#d1407). Under D1370 an RTC room send without a receipt to fewer than
 half of the room takes one shortest path to each recipient.
 
 ## Conclusions

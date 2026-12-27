@@ -1,7 +1,7 @@
 # Is an earlier hand-over to the server enough?
 
 A comparison for [reliable RTC delivery owned by the two ends](alm-edge-reliable-rtc.md), ruled in
-[D1374](../../docs/decisions/alm/d962-onwards.md#d1374). Three arms run in the trial's browser rooms:
+[D1409](../../docs/decisions/alm/d962-onwards.md#d1409). Three arms run in the trial's browser rooms:
 
 - **Today**, Rallar's default (`today-fallback`): RTC with the WebSocket as its fallback, three resends 2 s apart, then the server.
 - **Early** (`early-fallback`): the same, but the RTC leg of a send that has a fallback resends once and then hands over.

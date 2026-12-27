@@ -12,7 +12,7 @@ lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail a
 ([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. Rooms of 2 to 200 or more have to work, and nothing is measured above 30.
 This design is now one candidate in a [wider search](#the-search-for-the-best-way-proposed), of which step 1 is done.
 
-**Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1371). The trial covered `volatile` only. It is a track after ALM
+**Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1406). The trial covered `volatile` only. It is a track after ALM
 1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
 WebSocket receipts stay as they are: the server is a good place to count there. The plan adds no
 database write.
@@ -167,7 +167,7 @@ profiles a real page before anything in the carrier path is changed.
 ### What an application gives up
 
 - **The sender reloads.** The page starts a new stream, and its unconfirmed messages are lost unless they were sent with
-  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again to its whole audience, over the carrier the application asked for, and a receiver that has it must drop the repeat ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+  `local-checkpoint`. Such a message is saved, the ledger is not: after the reload the page sends it again to its whole audience, over the carrier the application asked for, and a receiver that has it must drop the repeat ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)).
   Receivers drop the old stream's record after a time bound.
 - **The receiver reloads.** Its record is gone, so a resend can reach the application again.
 - **The sender leaves during a repair.** Nobody else completes the delivery.
@@ -462,7 +462,7 @@ rounds are void because the machine was busier than 90 % under A: one at 15 page
   A's losses. The follow-up runs measured both with it.
 - One machine, no real network between the pages, and four counted rounds at 30 pages: the 30-page figures are the
   weakest.
-- **Which reading holds.** The maintainer ruled that a recipient who left is counted apart, so the mark passes ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)).
+- **Which reading holds.** The maintainer ruled that a recipient who left is counted apart, so the mark passes ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)).
   Slice 2 has to report such a message as what it is, not as a plain failure.
 - **A here is RTC alone, not Rallar's default.** An application that names no carrier gets the WebSocket as a fallback, and
   #1267 missed no pair that way, at the price of repairs 8 to 9.6 s late. So these losses are not what most
@@ -549,7 +549,7 @@ ruled.
 
 ### 2. Contract and cutover design
 
-Two checks come first ([D1372](../../docs/decisions/alm/d962-onwards.md#d1372)), and neither builds new delivery code: item 1 below,
+Two checks come first ([D1407](../../docs/decisions/alm/d962-onwards.md#d1407)), and neither builds new delivery code: item 1 below,
 from the code as it is, and the run of item 4 with a link that stays closed, in a real browser room. If the relay's receipt code
 has to stay, the advice is to stop this plan. If both turn out well, the design is next compared with a smaller change, an improved
 resend in today's path.
@@ -562,7 +562,7 @@ resend in today's path.
 - The ledger must also give what this plan had not listed: the `no-leader` answer, "not subscribed" apart from "missing", the ends that edge
   order reads, and `superseded`. Whether it can was not shown.
 - **Today's 8 s are four waits of 2 s.** In the main case the resends between them cannot help, as a relay whose row is complete forwards nothing.
-  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. It was compared with this plan ([result](alm-edge-reliable-rtc-early-handover.md), [D1374](../../docs/decisions/alm/d962-onwards.md#d1374)):
+  Handing over to the server after one resend would end RTC's part at 4 s. It looks small. It was compared with this plan ([result](alm-edge-reliable-rtc-early-handover.md), [D1409](../../docs/decisions/alm/d962-onwards.md#d1409)):
   "undecided" by the marks set beforehand. It takes 29 added lines in 2 product files. On the good network no pair took longer than 5.4 s, against 8.5 s at 7 pages and 17.5 s at 15 today; the ends alone stay under 3 s.
   On the bad networks it was the best of the three. It lowers no traffic: in a mesh of 30 the ends alone send 71 % fewer ACK frames and 42 % fewer RTC bytes than today, with half the CPU on the busiest page (4 rounds).
 
@@ -581,7 +581,7 @@ or more matter, that the comparison has to be fair, and that this design is one 
 - A link that dies in silence is noticed after 6.0 to 7.6 s, later than the ledger's last resend at 6 s. That resend has to move to about 8 s.
 
 **Third check, done: on a bad network Rallar's default is better than the ends alone, and the cache does not change that** ([result](alm-edge-reliable-rtc-cache-network-check.md),
-[D1373](../../docs/decisions/alm/d962-onwards.md#d1373)).
+[D1408](../../docs/decisions/alm/d962-onwards.md#d1408)).
 
 | Network, 7 pages | Missed, default / ends alone | 99th percentile | Slowest         |
 | ---------------- | ---------------------------: | --------------- | --------------- |
@@ -603,7 +603,7 @@ The rest only after a go. Settle, with the trial's figures and in this order, as
 
 1. **What cannot move.** Whether `group-leader`, hop order and the `hop` and `subtree` receipts leave the relay's
    receipt code (questions 1 to 3 below). If they keep it, the plan does not delete what it set out to delete.
-2. **A player who leaves, and a page that reloads** ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)): a shorter wait before confirming and an end that names who left;
+2. **A player who leaves, and a page that reloads** ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)): a shorter wait before confirming and an end that names who left;
    and a saved send resumed over RTC, or over the server where the application allows the fallback, with proof that a receiver that has it does not hand it to its application again. Rule 4 names a message by stream and position,
    which a reload replaces, so a saved message also needs an id that stays the same. Limits to state: a receiver that reloaded too,
    or that has forgotten the message, gets it again; it arrives out of order; and what was sent in about the last second before the
@@ -793,7 +793,7 @@ then.
 
 Each when its slice has the evidence:
 
-1. **Durable sends.** `local-checkpoint` is ruled ([D1371](../../docs/decisions/alm/d962-onwards.md#d1371)). Do the preview tiers `local-outbox` and `local-inbox` follow it?
+1. **Durable sends.** `local-checkpoint` is ruled ([D1406](../../docs/decisions/alm/d962-onwards.md#d1406)). Do the preview tiers `local-outbox` and `local-inbox` follow it?
 2. **`group-leader` and hop order.** Does a `group-leader` receipt move to the ledger as an audience
    of one? Does hop order over RTC keep its own gap repair?
 3. **`hop` and `subtree` receipts over RTC.** They are preview capabilities that report on hops. Are
