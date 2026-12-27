@@ -74,4 +74,7 @@ B passes when all of this holds:
 4. **Signatures.** Made and checked for each message, within 10 % of T's.
 5. **The sender's news.** The median time to `acknowledged` on the good network is at most 150 ms later than T's: six relays, 25 ms each.
 
+**Added after 40 of the 44 runs, before these ran:** in no good-network run so far did T or B lose, repeat or misreport anything, and the reviewer had warned that the bench's server is fast, so that nothing against nothing says little.
+One more pair at each 50-page cell gets a server twice as slow (`--server-statement-ms 1.74` in place of 0.87): rounds 21032 (every page) and 21043 (one page). Mark 1 applies; the rest is only reported.
+
 Reported without a mark: the busiest page's upload at one message a second against 94 kB, late pairs, messages told failed because a page had left, and everything on the poor network but its losses.
