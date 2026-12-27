@@ -281,3 +281,22 @@ The bench's files, its settings and the packages are the same in both. Between t
 
 **Seen before the counted runs, in the two old rounds.** At 7 pages both versions give the same traffic. At 50 pages (round 5060) "main" missed 4 pairs and "before" none, and 46 of 101 messages against 9 ended as `expired`. On "main" the RTC signals waited up to 30 s in the server's queue, against 1 s, and 35 expired there, so links opened late.
 The likely cause is #1423, which reads the room from the database for each signal, one after another. It is not proven yet, and the bench may exaggerate it: its database runs one statement at a time.
+
+### The cause of the misses on "main", and the bench's part in it
+
+**Shown in twelve uncounted runs**: rounds 5060 to 5062 at 50 pages, good network, the same bench.
+
+| Code                                                     | Pairs missed | Messages ended `expired`, of about 100 | Signals expired in the server | Mean time to pass a signal on |
+| -------------------------------------------------------- | -----------: | -------------------------------------: | ----------------------------: | ----------------------------: |
+| before                                                   |      0, 0, 0 |                                9, 8, 9 |                             0 |                          0 ms |
+| main                                                     |    4, 12, 53 |                             46, 74, 57 |                    35, 81, 66 |                   31 to 40 ms |
+| main, only the room read of #1423 taken out (never kept) |      0, 0, 0 |                                9, 8, 8 |                             0 |                          0 ms |
+| main, the bench's database taking no time                |      0, 0, 0 |                                6, 9, 1 |                             0 |                          0 ms |
+
+Without that read, "main" gives the traffic of "before", to the rounding in two rounds of three. So the read is the cause, together with the time that the bench's database takes for it.
+[D1256](../../docs/decisions/alm/d962-onwards.md) has the read's real cost, measured with PostgreSQL 16 when all members of a room come back at once: 241 to 301 signals a second at 50 members and none expired, so 3.3 to 4.1 ms each. The maintainer approved the read knowing that.
+**The bench is about ten times slower**, since its database answers one statement at a time and takes 0.87 ms for each. So it exaggerates, and the counted runs on "main" at 50 and 100 pages are spoiled for losses, failures and traffic. They stay in the table below as such.
+
+**The rule for another statement time, set before any was tried.** Rounds 5060 to 5062 on "main" are run with 0.71, 0.3, 0.2 and 0.1 ms. The rate is 1,000 divided by the mean time in ms to pass on a signal that had to wait. A setting fits the server when its rate over the three rounds lies in 241 to 301 a second;
+when the range lies between two of the four, one more value between them is tried and no other. It fits the timing at 7 pages when it lies in 0.71 to 1.02 ms, the range that the browser runs measured. A setting that fits both is used to repeat A50, S50, A100 and S100. If none does, that is the result, and nothing more is tuned.
+The two void rounds at 100 pages, where the room did not form, are not replaced on the spoiled setting.
