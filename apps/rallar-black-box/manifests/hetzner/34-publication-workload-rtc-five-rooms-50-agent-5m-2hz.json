@@ -38,7 +38,7 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "http.request",
@@ -115,13 +115,13 @@
               "groupId": "hetzner-headless-room"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "rallar": {
               "username": "{auth.username}",
               "password": "",
               "restoreSession": true,
               "almDiagnostics": false,
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -167,13 +167,13 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-publisher-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -193,9 +193,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-publisher-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -427,13 +427,13 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "rtc.connect",
@@ -449,10 +449,10 @@
               "groupId": "hetzner-headless-room"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "readiness": {
               "minReadyPeers": 1,
-              "timeoutMs": 51500,
+              "timeoutMs": 182500,
               "intervalMs": 100
             },
             "rallar": {
@@ -460,7 +460,7 @@
               "password": "",
               "restoreSession": true,
               "almDiagnostics": "admissions",
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -469,7 +469,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -489,9 +489,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-subscriber-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -650,7 +650,7 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "http.request",
@@ -727,13 +727,13 @@
               "groupId": "hetzner-headless-room-2"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "rallar": {
               "username": "{auth.username}",
               "password": "",
               "restoreSession": true,
               "almDiagnostics": false,
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -779,13 +779,13 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-publisher-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -805,9 +805,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-publisher-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -1039,13 +1039,13 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "rtc.connect",
@@ -1061,10 +1061,10 @@
               "groupId": "hetzner-headless-room-2"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "readiness": {
               "minReadyPeers": 1,
-              "timeoutMs": 51500,
+              "timeoutMs": 182500,
               "intervalMs": 100
             },
             "rallar": {
@@ -1072,7 +1072,7 @@
               "password": "",
               "restoreSession": true,
               "almDiagnostics": "admissions",
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -1081,7 +1081,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -1101,9 +1101,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-subscriber-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -1262,7 +1262,7 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "http.request",
@@ -1339,13 +1339,13 @@
               "groupId": "hetzner-headless-room-3"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "rallar": {
               "username": "{auth.username}",
               "password": "",
               "restoreSession": true,
               "almDiagnostics": false,
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -1391,13 +1391,13 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-publisher-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -1417,9 +1417,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-publisher-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -1651,13 +1651,13 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "rtc.connect",
@@ -1673,10 +1673,10 @@
               "groupId": "hetzner-headless-room-3"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "readiness": {
               "minReadyPeers": 1,
-              "timeoutMs": 51500,
+              "timeoutMs": 182500,
               "intervalMs": 100
             },
             "rallar": {
@@ -1684,7 +1684,7 @@
               "password": "",
               "restoreSession": true,
               "almDiagnostics": "admissions",
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -1693,7 +1693,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -1713,9 +1713,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-subscriber-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -1874,7 +1874,7 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "http.request",
@@ -1951,13 +1951,13 @@
               "groupId": "hetzner-headless-room-4"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "rallar": {
               "username": "{auth.username}",
               "password": "",
               "restoreSession": true,
               "almDiagnostics": false,
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -2003,13 +2003,13 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-publisher-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -2029,9 +2029,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-publisher-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -2263,13 +2263,13 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "rtc.connect",
@@ -2285,10 +2285,10 @@
               "groupId": "hetzner-headless-room-4"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "readiness": {
               "minReadyPeers": 1,
-              "timeoutMs": 51500,
+              "timeoutMs": 182500,
               "intervalMs": 100
             },
             "rallar": {
@@ -2296,7 +2296,7 @@
               "password": "",
               "restoreSession": true,
               "almDiagnostics": "admissions",
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -2305,7 +2305,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -2325,9 +2325,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-subscriber-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -2486,7 +2486,7 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "http.request",
@@ -2563,13 +2563,13 @@
               "groupId": "hetzner-headless-room-5"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "rallar": {
               "username": "{auth.username}",
               "password": "",
               "restoreSession": true,
               "almDiagnostics": false,
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -2615,13 +2615,13 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-publisher-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -2641,9 +2641,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-publisher-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -2875,13 +2875,13 @@
                 200
               ]
             },
-            "timeoutMs": 45000
+            "timeoutMs": 120000
           },
           {
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 67500
+            "timeoutMs": 142500
           },
           {
             "kind": "rtc.connect",
@@ -2897,10 +2897,10 @@
               "groupId": "hetzner-headless-room-5"
             },
             "transport": "messages.rtc",
-            "timeoutMs": 95000,
+            "timeoutMs": 245000,
             "readiness": {
               "minReadyPeers": 1,
-              "timeoutMs": 51500,
+              "timeoutMs": 182500,
               "intervalMs": 100
             },
             "rallar": {
@@ -2908,7 +2908,7 @@
               "password": "",
               "restoreSession": true,
               "almDiagnostics": "admissions",
-              "timeoutMs": 45000,
+              "timeoutMs": 120000,
               "typeId": "room.publication-workload.frame.v1",
               "topicId": "room.publication-workload"
             }
@@ -2917,7 +2917,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-connected",
             "barrierId": "publication-workload-connected",
-            "timeoutMs": 146500
+            "timeoutMs": 427500
           },
           {
             "kind": "wait",
@@ -2937,9 +2937,9 @@
           {
             "kind": "loop",
             "commandId": "publication-workload-subscriber-layout-accepted",
-            "count": 10,
+            "count": 33,
             "intervalMs": 500,
-            "timeoutMs": 10000,
+            "timeoutMs": 21500,
             "until": "first-success",
             "commands": [
               {
@@ -3169,7 +3169,7 @@
       "hetzner-headless-room-4",
       "hetzner-headless-room-5"
     ],
-    "recommendedTerminalTimeoutSeconds": 1948
+    "recommendedTerminalTimeoutSeconds": 2541
   },
   "description": "The first hosted campaign's stretch rung on rtc, in steady state: five rooms of ten on the API's default topology, which each room's owner checks before the first frame."
 }

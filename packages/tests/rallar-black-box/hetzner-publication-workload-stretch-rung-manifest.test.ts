@@ -102,6 +102,43 @@ describe('the stretch rung\'s hosted manifest', () => {
         expect(several.map(({ filePath }) => filePath)).toEqual([STRETCH.filePath]);
     });
 
+    // D1416. All 50 agents start at once over one API, so the waits that queue there count them all, not one room's ten.
+    it('gives every start wait that queues on the API the time 50 agents starting at once may take', () => {
+        const owner = {
+            'sign-in': 120_000,
+            // The sign-in, the clock measurement (15 s) and the owner's topology read (7.5 s).
+            'group-created': 142_500,
+            // Twice the request for the SDK connect and the room join, and 5 s.
+            connect: 245_000,
+            // The member's connect and its first peer.
+            connected: 427_500,
+            // The gate (16.5 s) and one layout read (5 s).
+            'layout-accepted': 21_500
+        };
+
+        expect(ENTRY.manifest.recipes.map(readStartTimeouts)).toEqual(
+            Array.from({ length: 5 }, () => [owner, { ...owner, 'first peer': 182_500 }]).flat()
+        );
+    });
+
+    it('leaves the 15-agent points the waits their hosted runs had', () => {
+        const fifteenAgents = createHetznerDistributedManifestCatalog().filter(({ manifest, agentCount }) =>
+            manifest.metadata.family === 'publication-workload' && agentCount === 15
+        );
+
+        expect(fifteenAgents).toHaveLength(8);
+        for (const { manifest } of fifteenAgents) {
+            const owner = {
+                'sign-in': 45_000,
+                'group-created': 68_750,
+                connect: 95_000,
+                connected: 149_750,
+                'layout-accepted': 10_000
+            };
+            expect(manifest.recipes.map(readStartTimeouts)).toEqual([owner, { ...owner, 'first peer': 54_750 }]);
+        }
+    });
+
     // `.github/workflows/github-free-distributed-recipe.yml` gives the job that runs the agents `timeout-minutes: 75`.
     it('recommends a terminal timeout inside the 75-minute agent job of the GitHub Free flow', () => {
         expect(ENTRY.manifest.metadata.recommendedTerminalTimeoutSeconds).toBeLessThan(75 * 60);
@@ -130,3 +167,16 @@ describe('the stretch rung\'s hosted manifest', () => {
         }
     });
 });
+
+/** The limits of a recipe's waits for the whole run, by the step that waits. */
+function readStartTimeouts({ recipe }: (typeof ENTRY)['manifest']['recipes'][number]): Readonly<Record<string, number | undefined>> {
+    return Object.fromEntries((recipe?.commands ?? []).flatMap((command) => {
+        const step = ['sign-in', 'group-created', 'connect', 'connected', 'layout-accepted'].find((name) => command.commandId?.endsWith(`-${name}`));
+        return [
+            ...(step === undefined ? [] : [[step, command.timeoutMs]]),
+            ...(command.kind === 'rtc.connect' && command.readiness !== undefined
+                ? [['first peer', command.readiness.timeoutMs]]
+                : [])
+        ];
+    }));
+}
