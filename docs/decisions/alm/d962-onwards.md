@@ -18162,3 +18162,39 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/bun-server-units-script.test.ts`
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
+
+### D1408
+
+- Date: 2026-12-27
+- Status: In force. Decided by the coordinating session under delegation; the maintainer was asked for the pull request.
+- Question: may a page end a presence that the server has ended already?
+- Fault: a phone loses its network and the server hears nothing of it. The server deletes the player's presence when its
+  lease ends. A leave that the page kept meanwhile (D1205) first ends the presence, was refused with `400` "Group presence
+  session not found", and never got to the membership. The player stayed a member, and the page did not say so.
+- Options:
+  - A: the server answers that it is done, since the presence is gone, which is what the request asks for.
+  - B: the page goes on to the membership when the server says that the presence is gone. It would have to match the text,
+    because the answer has no code of its own.
+- Decision: A, for a caller with a stored membership in the group. Any other is refused as before: the answer holds facts
+  of the group, and a stranger who names a session of their own would read them (the rule of
+  [PR #1448](https://github.com/intact-software-systems/ar-eye-hunter/pull/1448)).
+- Unchanged: whose session it is is judged first. Heartbeat and drain of a presence that is gone keep their refusal. A
+  presence that came back has a generation of its own, and a request that names the old one changes nothing.
+- An old leave does not take a player out of a room they entered since: each page tells the leave before it enters a room
+  (AR Eye Hunter D1318, Relic Hunters `relic-tab-return.ts`).
+- Measured in Chromium, two players, one without a network for 200 s, who left after 20 s and then locked the phone; the
+  server heard nothing of the loss. Runs in which they were still a member 45 s after they looked again:
+
+  | Game          | Before | With the change |
+  | ------------- | ------ | --------------- |
+  | AR Eye Hunter | 2 of 2 | 0 of 2          |
+  | Relic Hunters | 2 of 2 | 0 of 2          |
+
+  On a page that stayed visible the leave worked before too (1 run each), because the page's presence was restored first.
+- Database writes outside AppInbox: none. Inside it, only the receipt of the request, as for every request that changes
+  nothing: no event, no outbox row.
+- Code and tests: `packages/shared-server/rallar-system/group-state/mutation/presence/compute-disconnect-group-presence.ts`,
+  `apps/api-v1/test/group-state/group-mutation-answer-visibility.test.ts`,
+  `apps/relic-hunters-v1/tests/relic-tab-return.test.ts`, and the recipes `api-v1-read-your-writes-presence` and
+  `api-v1-group-ban-governance`.
+- Source: the coordinating session's messages of 2026-12-27 to the working session.
