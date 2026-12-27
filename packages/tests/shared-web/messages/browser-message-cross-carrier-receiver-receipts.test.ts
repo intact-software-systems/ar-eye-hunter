@@ -107,6 +107,8 @@ interface ReceiptLoopExpectation {
     readonly delivered: Readonly<Record<'b' | 'c', readonly string[]>>;
     /** What the server does with a room topic's copy; absent, it sends it live. */
     readonly fanout?: 'outbox';
+    /** The fan-out of the policy the page read when it connected; absent, the server's own. */
+    readonly readFanout?: 'live-only';
     /** The sequence the message takes on the origin's ordered track; absent, the message is unordered. */
     readonly orderedSeq?: number;
 }
@@ -494,10 +496,36 @@ describe('cross-carrier receipts', () => {
         });
     });
 
-    // The receipt that names c outside comes only after the message has ended for its sender. A second copy asks the server
+    // The server stores this topic's copies, and may then record c outside: only a copy that names b too can complete.
+    it('hands the whole room over on a topic the server keeps in its outbox, and ends acknowledged when c is outside', async () => {
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, fanout: 'outbox', handedOverPeerIds: ['b', 'c'] });
+        const completed = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        loop.server.disconnect('c');
+        const submitted = await handOverToServer(loop);
+        const isCopy = (frame: string) => decodePersistedALMessage(frame).id.msgId === submitted.id.msgId;
+        await loop.clock.advanceUntil(() => loop.server.sockets.b.sent.some(isCopy));
+        await loop.receivers.b.ws.acceptIncomingMessage(decodePersistedALMessage(loop.server.sockets.b.sent.find(isCopy)!));
+        await loop.clock.advanceBy(100);
+        await returnAckToServer(loop, 'b', readSubmittedAck(loop.receivers.b, 'b'));
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'complete');
+
+        expect(submitted.proof).toBeDefined();
+        expect(await completed).toMatchObject({
+            status: 'settled',
+            lifecycle: {
+                state: 'acknowledged',
+                evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: [], outsideAudienceRecipientPeerIds: ['c'] }
+            }
+        });
+    });
+
+    // A page keeps the policy it read when it connected, so one that read the topic as live before the server stored it
+    // still narrows. The receipt that names c outside comes only after the message has ended for its sender. A second copy asks the server
     // for the same before the deadline, and its answer, an `admitted` receipt, already names c outside.
     it('hears of the only missing recipient outside the audience at the deadline, too late, or sooner when it asks again', async () => {
-        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, fanout: 'outbox' });
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, fanout: 'outbox', readFanout: 'live-only' });
         const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
         await deliverOriginalRtcMessage(loop);
         loop.server.disconnect('c');
@@ -867,6 +895,7 @@ function createReceiptLoopOrigin(
     const middleware = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: 'a' },
         middleware: {
+            wsTopicPolicy: { defaultFanout: expectation.readFanout ?? expectation.fanout ?? 'live-only' },
             qboxEngine: { wake: () => owners.ws.engine.wake() },
             webSocketQueueBox: { enqueueOutboxIfAbsent: (message) => owners.ws.ws.enqueueOutboxIfAbsent(message) },
             rtcRxStreamer: {
@@ -1098,11 +1127,11 @@ async function expectServerForwards(loop: ReceiptLoop, submitted: ALMessage): Pr
 
 /**
  * The copy the origin hands to WS: a message with confirmed recipients names the rest and carries no publisher proof,
- * which signed the whole audience; one nobody confirmed goes as RTC admitted it.
+ * which signed the whole audience; one that names the whole room goes as RTC admitted it.
  */
 function toHandedOverCopy(loop: ReceiptLoop): ALMessage {
     const admitted = decodePersistedALMessage(JSON.stringify(loop.origin.rtcAdmissions[0]));
-    if (loop.expectation.initialConfirmedPeerIds.length === 0) {
+    if (loop.expectation.handedOverPeerIds.length === loop.expectation.expectedRecipientPeerIds.length) {
         return admitted;
     }
     const { proof, ...unsigned } = admitted;

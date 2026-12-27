@@ -35,6 +35,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { isRallarServerWsLiveOnlyMessage } from '@shared/api/ws-topic-policy/is-rallar-server-ws-live-only-message.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import { isRallarServerWsRoomlessRoomTopicSend } from '@shared/api/ws-topic-policy/is-rallar-server-ws-roomless-room-topic-send.ts';
@@ -504,16 +505,22 @@ export class BrowserRallarMessageDispatch {
             message: result.message,
             context: delivery.context,
             readmit: (turn) => {
-                const missing = { ...wsLeg, message: this.toMissingRecipientsCopy(result.message) };
+                const missing = { ...wsLeg, message: this.toMissingRecipientsCopy(delivery.context, result.message) };
                 return this.writeTurnLeg(missing, { lifetime, turn }, this.readAdmissionRefusal(missing));
             }
         });
     }
 
-    /** What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender. */
-    private toMissingRecipientsCopy(message: ALMessage): ALMessage {
+    /**
+     * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender. A
+     * message the server stores keeps its whole room: its receipt may record a recipient outside, and then completes only
+     * by another's confirmation.
+     */
+    private toMissingRecipientsCopy({ middleware }: ApiMiddleware, message: ALMessage): ALMessage {
+        const { wsTopicPolicy, webSocketQueueBox } = middleware;
         const evidence = this.input.deliveries.getHandle(message.id.msgId)?.lifecycle().evidence;
-        return evidence?.receiptMode !== undefined && isALLogicalReceiptMode(evidence.receiptMode)
+        return evidence?.receiptMode !== undefined && isALLogicalReceiptMode(evidence.receiptMode) &&
+                isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '')
             ? toALMissingRecipientsMessage(message, evidence.confirmedRecipientPeerIds)
             : message;
     }
