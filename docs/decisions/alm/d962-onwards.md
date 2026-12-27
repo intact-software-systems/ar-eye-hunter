@@ -18175,13 +18175,17 @@ Card G, a dead tab's message, asked on its own after the six:
   - A: the server answers that it is done, since the presence is gone, which is what the request asks for.
   - B: the page goes on to the membership when the server says that the presence is gone. It would have to match the text,
     because the answer has no code of its own.
-- Decision: A, for a caller with a stored membership in the group. Any other is refused as before, and their answer
-  names no fact of the group (the rule of
+- Decision: A, for a member and for one who has left. Any other, also one who was removed or banned or whose membership
+  is pending or invited, is refused as before, and their answer names no fact of the group (the rule of
   [PR #1448](https://github.com/intact-software-systems/ar-eye-hunter/pull/1448)).
 - Unchanged: whose session it is is judged first. Heartbeat and drain of a presence that is gone keep their refusal. A
   presence that came back has a generation of its own, and a request that names the old one changes nothing.
-- An old leave does not take a player out of a room they entered since: each page tells the leave before it enters a room
-  (AR Eye Hunter D1318, Relic Hunters `relic-tab-return.ts`).
+- Within one page an old leave does not take a player out of a room they entered since: the page tells the leave before it
+  enters a room (AR Eye Hunter D1318, Relic Hunters `relic-tab-return.ts`).
+- Limit: a leave belongs to the account, not to the device. An account that left on a device without a network and plays in
+  the same room on another device is taken out of it when the first one tells its leave. This was so while the presence
+  of the first device still stood; before this change the refusal then stopped it. A guard needs the leave to say which
+  stay in the room it means.
 - Measured in Chromium, two players, one without a network for 200 s, who left after 20 s and then locked the phone; the
   server heard nothing of the loss. Runs in which they were still a member 45 s after they looked again:
 

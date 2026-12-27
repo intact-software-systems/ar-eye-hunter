@@ -354,7 +354,7 @@ describe('presence drain', () => {
     });
 
     describe('a disconnect of a presence that is gone', () => {
-        const disconnect = (input: Partial<Extract<GroupMutationCommand, { operation: 'disconnectPresence'; }>['input']> = {}) =>
+        const disconnect = () =>
             createMutationCommand({
                 operation: 'disconnectPresence',
                 sessionId: 'alice-session',
@@ -368,8 +368,7 @@ describe('presence drain', () => {
                     observedExpiresAtEpochMs: null,
                     disconnectedAtEpochMs: null,
                     lastHeartbeatAtEpochMs: null,
-                    expiresAtEpochMs: null,
-                    ...input
+                    expiresAtEpochMs: null
                 }
             });
         const gone = (): GroupMutationRead => ({ ...createHeartbeatRead(), targetPresence: null });
@@ -383,12 +382,9 @@ describe('presence drain', () => {
         it('is refused as before for one who has no membership', () => {
             const read: GroupMutationRead = { ...gone(), actorMember: null, actorMemberEntry: null, targetMember: null, targetMemberEntry: null };
 
-            expect(() => computeGroupMutation({ command: disconnect(), read, facts: createMutationFacts() })).toThrow(/not found|not active|member/i);
-        });
-
-        it('is refused for the presence of another principal', () => {
-            expect(() => computeGroupMutation({ command: disconnect({ principalId: 'bob' }), read: gone(), facts: createMutationFacts() }))
-                .toThrow(/principal|command slot identity/i);
+            expect(() => computeGroupMutation({ command: disconnect(), read, facts: createMutationFacts() })).toThrow(
+                'Group presence session not found: alice-session'
+            );
         });
 
         it('leaves a presence alone that came back since, under its own generation', () => {

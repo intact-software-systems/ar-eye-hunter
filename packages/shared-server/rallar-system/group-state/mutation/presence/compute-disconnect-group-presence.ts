@@ -21,7 +21,7 @@ export function computeDisconnectGroupPresence(
     const group = requireGroup(read, command.aggregateRef).value;
     const existing = read.targetPresence;
     if (!existing) {
-        if (facts.internalAuthority === 'expiry' || isOwnPresenceGone(command, read, facts)) {
+        if (facts.internalAuthority === 'expiry' || isOwnPresenceGone(read, facts)) {
             return noOp(command, read, facts);
         }
         throw new GroupMutationRejectedError(`Group presence session not found: ${command.sessionId}`);
@@ -79,17 +79,9 @@ export function computeDisconnectGroupPresence(
 }
 
 /**
- * A member's presence whose lease ended is gone, which is what its disconnect asks for (D1408). One
- * without a stored membership is refused as before, and the answer names no fact of the group.
+ * The presence of a member, or of one who left, is gone once its lease has ended, which is what its disconnect asks for
+ * (D1408). Any other caller is refused as before, and that answer names no fact of the group.
  */
-function isOwnPresenceGone(
-    command: Extract<GroupMutationCommand, { operation: 'disconnectPresence'; }>,
-    read: GroupMutationRead,
-    facts: GroupMutationFacts
-): boolean {
-    if (facts.internalAuthority !== 'none' || !read.actorMember) {
-        return false;
-    }
-    validateGroupPresenceMutationAuthority(command, command.input.principalId ?? read.actorMember.principalId, facts);
-    return true;
+function isOwnPresenceGone({ actorMember }: GroupMutationRead, { internalAuthority }: GroupMutationFacts): boolean {
+    return internalAuthority === 'none' && (actorMember?.status === 'active' || actorMember?.status === 'left');
 }

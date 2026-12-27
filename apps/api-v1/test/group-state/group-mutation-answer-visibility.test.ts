@@ -113,12 +113,27 @@ describe('a group mutation answer shows a caller only what the caller may read',
             assert.deepEqual(await room.readStored(), before);
         });
 
-        test.each(['left', 'removed', 'banned'] as const)('answers a caller whose membership is %s with its own row', async (status) => {
+        test('answers one who has left with their own row, as a repeated leave does', async () => {
             const room = await createAnswerRoom('open');
             await requireOk(postGroupStateMutation(room.player, `${ROOM_PATH}/join`, { requestId: 'answer-visibility-join' }));
-            await endMembership(room, status);
+            await endMembership(room, 'left');
 
-            assertOwnRowAnswer(await requireOk(requestDisconnect(room, PRESENCE_PATH)), await room.readStored(), status);
+            assertOwnRowAnswer(await requireOk(requestDisconnect(room, PRESENCE_PATH)), await room.readStored(), 'left');
+        });
+
+        test.each(['removed', 'banned', 'pending', 'invited'] as const)('tells one whose membership is %s nothing of the room', async (status) => {
+            const room = await createAnswerRoom(status === 'pending' ? 'manager-approval' : 'open');
+            if (status === 'invited') {
+                await requireOk(postGroupStateMutation(room.owner, `${ROOM_PATH}/invites/player`, { requestId: 'answer-visibility-invite' }));
+            }
+            else {
+                await requireOk(postGroupStateMutation(room.player, `${ROOM_PATH}/join`, { requestId: 'answer-visibility-join' }));
+            }
+            if (status === 'removed' || status === 'banned') {
+                await endMembership(room, status);
+            }
+
+            await assertAbsentPresenceRefused(room);
         });
 
         test.each(['is in no room', 'is a member of another room'])('tells a stranger who %s nothing of the room', async (where) => {
@@ -132,14 +147,7 @@ describe('a group mutation answer shows a caller only what the caller may read',
                     requestId: 'answer-visibility-other-room'
                 }));
             }
-            const before = await room.readStored();
-
-            const refused = await requestDisconnect(room, PRESENCE_PATH);
-            const answer = await refused.text();
-            assert.equal(refused.status, 400, answer);
-            assert.match(answer, /"group-mutation-rejected".*Group presence session not found: player-session/u);
-            assert.doesNotMatch(answer, /owner|Answers/u);
-            assert.deepEqual(await room.readStored(), before);
+            await assertAbsentPresenceRefused(room);
         });
 
         test('refuses the session of another, present or not', async () => {
@@ -266,6 +274,17 @@ function requestDisconnect(room: AnswerRoom, presencePath: string): Promise<Resp
         ...PRESENCE_BODY,
         requestId: 'answer-visibility-disconnect-gone'
     });
+}
+
+/** The refusal names no fact of the room, and changes none. */
+async function assertAbsentPresenceRefused(room: AnswerRoom): Promise<void> {
+    const before = await room.readStored();
+    const refused = await requestDisconnect(room, PRESENCE_PATH);
+    const answer = await refused.text();
+    assert.equal(refused.status, 400, answer);
+    assert.match(answer, /"group-mutation-rejected".*Group presence session not found: player-session/u);
+    assert.doesNotMatch(answer, /owner|Answers/u);
+    assert.deepEqual(await room.readStored(), before);
 }
 
 async function endMembership(room: AnswerRoom, status: 'left' | 'removed' | 'banned'): Promise<void> {
