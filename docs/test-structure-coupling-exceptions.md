@@ -86,6 +86,66 @@ moved or changed test.
   "version": 1,
   "contracts": [
     {
+      "id": "invitation-replay-clock",
+      "domain": "Room invitations and admission",
+      "owner": "Rallar room maintainers",
+      "summary": "Neither delivery may sample a new invitation deadline.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/room-events/invitations/account-event-invitation.test.ts#resolves retained invitation receipts and conflicts before sampling a new invitation clock",
+      "coverageRelation": "An exact replay returns the stored receipt and a changed request returns a conflict.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Invitation command clock",
+        "observableEffect": "An exact replay returns the stored receipt and a changed request returns a conflict.",
+        "requiredConstraint": "Neither delivery may sample a new invitation deadline.",
+        "failureRationale": "Resampling would bind a retained command to a later decision time and could reopen expired access."
+      }
+    },
+    {
+      "id": "invitation-stop-deadline",
+      "domain": "Room invitations and admission",
+      "owner": "Rallar room maintainers",
+      "summary": "Stopping must suppress the scheduled HTTP refresh.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/events/event-invitations.test.ts#rechecks a pending invitation at its deadline and cancels the next deadline on stop",
+      "coverageRelation": "The owner stops before the replacement invitation expires.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Invitation HTTP client",
+        "observableEffect": "The owner stops before the replacement invitation expires.",
+        "requiredConstraint": "Stopping must suppress the scheduled HTTP refresh.",
+        "failureRationale": "An expired timer could fetch a private invitation after its organizer left."
+      }
+    },
+    {
+      "id": "nearby-cross-workspace-selection",
+      "domain": "Room invitations and admission",
+      "owner": "Rallar room maintainers",
+      "summary": "Only the initial selection request may leave the browser.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts#refuses selection outside the requested scope before creating guest proof",
+      "coverageRelation": "The handle resolves to a room in another workspace.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Nearby selection and admission HTTP client",
+        "observableEffect": "The handle resolves to a room in another workspace.",
+        "requiredConstraint": "Only the initial selection request may leave the browser.",
+        "failureRationale": "Another request could disclose guest proof to the wrong workspace."
+      }
+    },
+    {
+      "id": "nearby-ended-admission",
+      "domain": "Room invitations and admission",
+      "owner": "Rallar room maintainers",
+      "summary": "Send exactly two status requests across the retry and two further polling intervals.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts#retries a temporary failure but stops watching when approved access has ended",
+      "coverageRelation": "The first poll receives a temporary failure and the retry observes an ended visit.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Nearby status HTTP client",
+        "observableEffect": "The first poll receives a temporary failure and the retry observes an ended visit.",
+        "requiredConstraint": "Send exactly two status requests across the retry and two further polling intervals.",
+        "failureRationale": "Stopping early loses the retry and polling after the terminal state keeps a revoked visit active on the network."
+      }
+    },
+    {
       "id": "explorer-held-material-release",
       "domain": "Character material lifecycle",
       "owner": "Rallar game asset maintainers",
@@ -6944,6 +7004,50 @@ moved or changed test.
     }
   ],
   "entries": [
+    {
+      "id": "test-structure-coupling-991db362423bc672",
+      "path": "packages/tests/shared-server/rallar-system/room-events/invitations/account-event-invitation.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "invitation-replay-clock",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Resampling would bind a retained command to a later decision time and could reopen expired access.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/room-events/invitations/account-event-invitation.test.ts#resolves retained invitation receipts and conflicts before sampling a new invitation clock"
+    },
+    {
+      "id": "test-structure-coupling-4acc72351c25b30a",
+      "path": "packages/tests/shared-web/rooms/events/event-invitations.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "invitation-stop-deadline",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "An expired timer could fetch a private invitation after its organizer left.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/events/event-invitations.test.ts#rechecks a pending invitation at its deadline and cancels the next deadline on stop"
+    },
+    {
+      "id": "test-structure-coupling-1a388ca80ab5eaec",
+      "path": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "nearby-cross-workspace-selection",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Another request could disclose guest proof to the wrong workspace.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts#refuses selection outside the requested scope before creating guest proof"
+    },
+    {
+      "id": "test-structure-coupling-4525266d98f9f15a",
+      "path": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "nearby-ended-admission",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Stopping early loses the retry and polling after the terminal state keeps a revoked visit active on the network.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts#retries a temporary failure but stops watching when approved access has ended"
+    },
     {
       "id": "test-structure-coupling-b46af45432ac0036",
       "path": "packages/tests/game-assets/adaptive-models.test.ts",
