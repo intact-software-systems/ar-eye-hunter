@@ -498,5 +498,5 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
   failed ones; `main` 1,466 to 1,669, shorter life alone 1,375 to 1,536.
 - The expectation written down before (shorter life alone fails in most runs, both pass in every run) holds for the first half only.
 - The layout changed during the silence in 30 of 30 runs. In 28 the returning player had another parent afterwards; in two (`main` seed 9, both seed 7) it had no open link yet 12 s after the return, and the jam came later. The page that
-  jammed was the new parent in 16 of 30.
+  jammed was the new parent in 17 of 30.
 - The queue was paused for two minutes between two runs. A merge and a push ran for some seconds beside the end of one `main` run and one run of the shorter life (seed 2 of each).
