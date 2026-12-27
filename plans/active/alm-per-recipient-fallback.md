@@ -317,3 +317,57 @@ for word.
    - Recommended: "Hop-level at admission".
    - Answer: "Hop-level at admission (Recommended)"
    - Section 5.2 is corrected by section 8's "Slice 1 as built".
+
+## 12. Before slice 2 is built (2026-12-27)
+
+Slice 2 is ruled (D1013 to D1015) and not built. Three things found since then come first.
+
+**What the gap does,** measured on `main` 1ee562edc: a player whose peer links never open gets none of the `live` messages of a page that has another
+link open. The figures are in the limits page, under Carriers. In AR Eye Hunter such a guest gets no arena snapshot either, and so never sees the match.
+
+**A later ruling points the other way for AR Eye Hunter.** D1325, 2026-12-24: for "players who can't get any direct connection" the maintainer chose
+"Keep it as a limit". Whether slice 2 still stands for other apps is the maintainer's to say.
+
+**Its writes were never put.** Ruling 1's question did not say that they are outside AppInbox.
+
+### The questions, not yet asked
+
+**Question 1, the match in AR Eye Hunter.** "This writes outside AppInbox. It departs from "AppInbox is mandatory for incoming database mutations". A player without any direct connection
+never sees that a match runs: the arena's state reaches the page only over direct links. The page asks the director for that state when it enters. May the director's answer go to
+that one player through the server? Each answer inserts about 5 rows, updates 3 and deletes 2 or 3, in the transport stores already approved for WebSocket frames (`alm-inbound-admission` and work rows in
+`resource_inbox`). The ALM store writes them in its own transaction, first the message's fences, on condition that they are new or unchanged. What AppInbox would cost: not measured. The player then sees the match, its clock and its result, and still nobody moving, as you decided on 24 December."
+
+- "**A (recommended): yes.** An answer only when a page asks, no stream."
+- "**B: only through AppInbox.** Nothing is built until its cost is measured."
+- "**C: no.** The limits page says that such a player does not see the match."
+
+**Question 2, slice 2 for `live` channels.** "This writes outside AppInbox. It departs from "AppInbox is mandatory for incoming database mutations". On 8 December you decided that a `live` channel can send a copy
+through the server to only the players its direct links do not reach. On 24 December you kept the limit for AR Eye. Should the first be built for other apps? An app would have to ask for it. For one such player and a sender of 5 messages a second the server then
+inserts about 25 rows a second, updates 15 and deletes 12, for as long as that player is in the room, in the same approved stores and the same transaction. For a player who has vanished it would do that for up to about 104 s for nobody; so it stops for a link that was open and
+closed more than 10 s ago. What AppInbox would cost: not measured."
+
+- "**A (recommended): not before 1.0.** First we measure on the live server whether the relay service already helps these players."
+- "**B: build it now,** for rooms of 2 to 4. In rooms of 5 or more it helps only a sender that is directly linked to that player."
+- "**C: only through AppInbox.** Nothing is built until its cost is measured."
+- "**D: drop it.** The limits page keeps the case."
+
+The 5, 3 and 2 to 3 rows a message are measured (row X4 of the comparison of the server path hold, at 3 and 7 players); the rows for one player are calculated from them.
+The 104 s are measured (3 runs of 3 players: 103 to 104 s until the member list dropped the player). The 10 s are a proposal and not tried. They have a price: a link that closed and stays closed
+is then the limit again after 10 s. Telling the two apart needs a sign of life of the member that peers do not get today.
+
+### Slice 2, if it is wanted
+
+One pull request of its own, from `main`; not #1413.
+
+1. **Failing tests first**, in `packages/tests/shared-web/messages/`: with one next hop open and one closed, exactly the closed one is named on the server leg; with all open
+   there is none; with all closed it is the whole audience, as today; a closed hop that passes the message on to others hands over the whole audience (ruling 3); a receiver of both copies hands
+   its application one; an own link that was open and closed more than 10 s ago hands over nothing; a send without the modifier does what it does today.
+2. **The change:** the modifier `fallback: 'per-recipient'` for `live` channels, and a second leg beside the RTC leg. It must not call the whole-message hand-over, which ends the RTC work, and the server
+   copy is a room send with narrowed recipients.
+3. **Before and after in real browsers,** the same seeds in turn: 3 players, links that never open, links silent for 60 s, a player who vanishes, and a good network, with the rows counted. Pass
+   marks to be written before the runs. With links that never open: `live` to that player at least 95 % in time. With silent links: the same from the moment the page notices, until the stated 10 s are over. On a good
+   network no row more, for a vanished player no row after the 10 s, and nothing twice anywhere.
+4. **The lane cells** of section 7, and the public API snapshot.
+
+**What it does not give.** In a room of 5 or more the closed link is often a relay's, and a relay cannot hand over a message that is not its own; the sender does not see it. That needs the layout to say
+"this player is reached through the server", which nothing does today. It also covers `live` channels only, not sends without a receipt on others, such as AR Eye Hunter's snapshots.
