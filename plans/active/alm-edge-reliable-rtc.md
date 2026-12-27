@@ -756,9 +756,21 @@ Built and measured on `claude/edge-rtc-early-handover`, not in this pull request
 - **The rule in one sentence:** if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a message that is stored, ordered or on a granted topic goes to the whole room, as today.
 - **Live topic with connections that drop and come back** (7 pages, 14 rounds, none void, one page cut off every 17 s): 11,266 server copies today against 5,019 narrowed, 55 % fewer. After a hand-over, told undelivered though all had it: 108 against 22. Never told `acknowledged` for a page that missed it, nothing given twice, and no difference in lost pairs shown (876 against 821, nearly all of the page that was cut off).
 - **Two separate reviews** of the code and of the fit with the plan found small things only, which are fixed.
-- **Seen in today's way, not traced:** when RTC refuses a message at once just as a page is cut off, the sender can be told `acknowledged` though that page never got it (9 of 715 such messages in both arms). The server's receipt then held five recipients where the sender had named six.
+- **A known limit of today's way, met in both arms:** when RTC refuses a message at once just as a page is cut off, the sender can be told `acknowledged` though that page never got it (9 of 715 such messages). The message then goes to the server without a list of recipients, and the server takes who is in the room at that moment. `docs/rallar-alm-limits.md` states it (D1221, D1242), but not as run over RTC with the server as fallback.
 - **The page that never got a message again** did not come up in 140 drops on the live topic. It was seen on the stored topic only, and its cause is unknown.
-- **Still open:** the runs on the new `main`, the conformance lane, and the maintainer's word. The 3 s limit for 99.9 % is not met by it.
+- **On `main` of 2026-12-27** (`41f7076f`), half of the leavers closing the tab and half as in a crash, all marks set before the runs pass again. In the table, "told wrong" is told undelivered though all had it, in messages over all rounds.
+
+  | Today / missing only       | Server copies a message | Later than 3 s | Told wrong | Missed, given twice |
+  | -------------------------- | ----------------------: | -------------: | ---------: | ------------------: |
+  | 7 pages, 10 rounds         |             0.27 / 0.09 |      109 / 108 |     67 / 0 |                   0 |
+  | 15 pages, 7 of 8 rounds    |             0.94 / 0.16 |      177 / 198 |     78 / 0 |                   0 |
+  | 7 pages, 4 rounds repeated |             0.32 / 0.09 |        65 / 69 |     41 / 0 |                   0 |
+
+  The last row is the orchestrating session's own repeat, rounds 960 to 963. The late pairs are within chance in all three. One row without a mark looks worse at 15 pages: told confirmed though the page's record lacks the message, 6 against 17 (p = 0.03), all of pages that left within 0.15 s of the send. The repeat had 5 and 5.
+- **A hand-over beside a held copy (#1399)** can happen. Tests show that the waiting copy then never leaves, and that a page which gets both drops the second.
+- **Three resends, not one.** With one resend three of #1399's tests fail, because the RTC leg ends before a late link opens; the orchestrating session ran them. So only the narrowing is proposed, with today's three resends. The tests written for one resend have to be adapted.
+- **The conformance lane** passes in its smoke scope over all three carriers, in memory, on both branches. Its full scope, the Bun and PostgreSQL suites, and on the new `main` 30 pages, the poor network and dropping connections were not run.
+- **What it is and is not.** It lightens the server and ends wrong reports. It is no faster, does not meet the 3 s limit and does not touch the confirmations that load a page in large rooms. So by the marks it is no winner of the search but an adjustment of today's way. **Still open:** the maintainer's word.
 
 **Marks, agreed with the maintainer on 2026-12-26, before any run of step 2.** A way beats today only when all of this holds:
 

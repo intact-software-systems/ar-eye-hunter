@@ -16863,6 +16863,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Asked the same day: in a room of 200, who sends messages that everyone must confirm? Options: "A few, now and then"; "Everyone, regularly"; "Both must work"; "Don't know yet".
   Decision: "Both must work". As the option said, every way is judged by the heavier case: all pages send such messages, one a second or more in the whole room.
 - Result of the trial for the missing recipients, 2026-12-27: the server sends on 57 to 92 % fewer copies on the good network and 26 % fewer on the poor one, and nothing was lost. Messages that the server or the page stores keep the whole room, since a narrowed copy could tell a wrong outcome there. Whether it ships is not decided.
+- The same trial on `main` of 2026-12-27: 68 % fewer server copies at 7 pages and 83 % fewer at 15, nothing lost or given twice, not faster. Proposed with today's three resends, since one resend fails three tests of #1399.
 - Asked the same day: may the newest `main` come into the research branch, with nothing going into `main`? Decision: "Yes, after the runs". Today's figures are then measured again in part.
 - Asked on 2026-12-27: "Is a quarter of a 3 Mbit/s upload the right limit for the busiest player?" Options: "Use a quarter"; "Make it stricter", for example a tenth. Decision: "Use a quarter", that is 94 kB a second.
   It says when a way is too heavy. It does not change how the ways are compared, and nothing ships because of it.
