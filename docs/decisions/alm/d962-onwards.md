@@ -17666,6 +17666,47 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-26.
 
+### D1391
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: D167 (an intent asks the director alone for a receipt) and D176 (a claim has a lifetime) are unchanged;
+  D892 (adaptive retry timing changes only after 1.0) is kept: no retry timing changes; D1353 (a relay keeps copies)
+- Question: "Should shots and hits in AR Eye expire after 1.5 seconds, built for 1.0?" When the host's device is too slow,
+  a match of four stops for everybody: shots and hits are repeated every 2 s, up to three times, although the director
+  refuses a hit older than 1.5 s.
+- Options:
+  - "Build it for 1.0": about 25 lines plus tests and a review; Rallar gets a small addition so that a game can set this
+    time itself, other games stay unchanged; touches no earlier decision.
+  - "State it as a limit": no more code before 1.0; a host that is too slow keeps stopping the match, the repair comes later.
+- Decision: the maintainer, 2026-12-26: "Build it for 1.0". Told before the answer: the figures at half and full speed
+  below, the shots that are no longer drawn, that a slow host stays slow, and what is not measured.
+- What it means: `sendIntent(intent, { ttlMs })` gives an intent a lifetime without a claim. AR Eye Hunter's shots and hits
+  use it with `HIT_MAX_AGE_MS`, the director's own limit. All other intents keep 30 s, or their claim.
+- Why 1.5 s: a repeat leaves after 2 s at the earliest, so it always came too late for a hit. With 1.9 s, also below the
+  first repeat, the slow director spent its time on hits it had to refuse.
+- Measured, four players, 60 s, no drawing, all pages on one four-core machine, two matches a row; the director's page
+  slowed by the browser's processor throttle:
+
+  | Director's page | Lifetime | Longest silence | Updates a second | Repeats among the messages that reached it |
+  | --------------- | -------- | --------------- | ---------------- | ------------------------------------------ |
+  | half speed      | 30 s     | 45 / 56 s       | 0.4 / 0.3        | 72 / 73 %                                  |
+  | half speed      | 1.5 s    | 1.4 / 1.4 s     | 4.0 / 5.6        | none                                       |
+  | half speed      | 1.9 s    | 1.9 / 1.8 s     | 3.8 / 3.2        | none                                       |
+  | full speed      | 30 s     | 0.3 / 0.3 s     | 9.3 / 9.3        | none                                       |
+  | full speed      | 1.5 s    | 0.3 / 0.3 s     | 9.2 / 9.2        | none                                       |
+
+- What it costs: a shot whose message is lost is not drawn on the other pages. No hit that counts is lost, because a hit
+  that arrives after 1.5 s is refused as too old.
+  - With 5 % of the frames lost on purpose, about 5 % of the shots are not drawn; before, about 2 s late. The maintainer
+    had accepted before that a lost shot stays not drawn.
+  - While a direct link is dead but still reads as open, a shot or hit no longer goes to the server, because that starts
+    only after about 8 s without a receipt. One guest's link silent for 15 s, four matches each way: all 300 shots of that
+    time were not drawn; before, all 312 arrived, 2 to 17 s late. All 124 hits of that time were too old before as well.
+  - A link that is closed still hands over to the server at once: 12 of 12 hits.
+- Not measured: six players, a real phone, a real network, matches with drawing.
+- Database writes outside AppInbox: none.
+
 ### D1373
 
 - Date: 2026-12-26
@@ -17737,6 +17778,43 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/state-read/`. The page fixture
   (`connected-rtc-page-fixture.ts`) ends WebCrypto calls in the order they were made, as Chromium does (0 of 7,800 out of
   order; Node 2,330 of 7,800).
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's order of 2026-12-26.
+
+### D1389
+
+- Date: 2026-12-26
+- Status: In force
+- Question: the game reads the RTC status of all neighbours at almost every message it sends or receives. That took
+  about 10 % of the time of a busy page's main thread at four players. Where is it repaired?
+- Options: (a) the connection keeps the one expensive value, (b) the game reads the status less often, (c) the value leaves
+  the public status.
+- Decision, taken by the orchestrating session under delegation: (a). The connection reads `canTrickleIceCandidates` from
+  the browser once after each description it applies, and the status shows that value. The status has the same content for
+  its callers once a description is applied, and every caller gains; code that reads it inside the browser's own event
+  for that description (a new track, for example) can still see the value before. (b) changes when an application is told
+  of a status, which is a separate question. (c) breaks a public type.
+- Why that value: in Chromium 159 on an idle machine one read of it took 28 µs, because the browser asks another thread
+  for it. Every other value of the connection took 0.03 to 0.3 µs.
+- When it changes, in Chromium 159: 5,176 reads between applied descriptions, none different from the last one after a
+  description. The run covered a first connect, an ICE restart, a renegotiation from the other end, an offer without
+  trickle, a rolled back offer and 8 s after the other end closed. It changed once after a page's own answer was applied,
+  so it is read after a local description too. Firefox and Safari were not run.
+- Before and after, matches of AR Eye Hunter without drawing, all pages on one machine with four cores, two matches a row,
+  share of the time of the director page's main thread over 26 s:
+
+  | Players | Status read before | After         | Idle before     | Idle after      |
+  | ------- | ------------------ | ------------- | --------------- | --------------- |
+  | 2       | 1.6 % / 2.1 %      | 0.0 % / 0.0 % | 66.2 % / 61.5 % | 67.9 % / 60.5 % |
+  | 3       | 4.5 % / 5.6 %      | 0.1 % / 0.1 % | 51.2 % / 41.1 % | 40.5 % / 44.2 % |
+  | 4       | 10.1 % / 10.4 %    | 0.1 % / 0.2 % | 11.6 % / 14.0 % | 15.7 % / 15.5 % |
+
+  At two and three players the gain is smaller than the difference between two matches. At four the read fell by about 10
+  points and the idle time rose by only 1.5 to 4: the busy page used the rest for other work.
+- What it does not do: it does not stop the overload of a page that is too slow. With the director's page at half speed and
+  four players the updates stopped in 2 of 2 matches before and in 2 of 2 after.
+- Code and tests: `QRtcPeerConnection.applyDescription`; `browser-rtc-status-runtime.ts`;
+  `browser-rtc-status-runtime.test.ts`, whose count of reads failed before the change (10 for 10 reads, now 0).
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's order of 2026-12-26.
 
@@ -17848,6 +17926,85 @@ Card G, a dead tab's message, asked on its own after the six:
   turn) and ended `expired` without an attempt. Of the 6 that were sent and reached nobody, 4 had waited 979 to 991 ms of
   their second. On the busy page's 15, the other pages stayed at the value before the last, published 3 to 57 ms earlier. Not covered: hidden pages, slow storage, real slow devices. The harness is not kept.
 - Code and tests: none; `docs/rallar-alm-limits.md`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1392
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should the larger run with 50 players in five rooms be built and run twice before 1.0?"
+- Options: "Build it and run twice (my recommendation)": first a trial on one machine with three small rooms, then two
+  runs on the real servers over direct connections; `ws` and `rtc-with-ws-fallback` are not tested at this size and that
+  is said openly (all three carriers would be six runs). "1.0 without this run": dropped from criterion 5 and stated
+  openly as not tested.
+- Told before the answer: about 100 to 165 lines plus tests, in the test tools only; 11 to 13 minutes a run with almost
+  all parallel jobs taken; 0 to 61 MB of relay allowance a run, up to twice that; about 27,000 rows a run.
+- Decision: "Build it and run twice".
+- Reason: D643 rules the stretch rung as 50 agents in five rooms of ten, and the materialiser refused every room but the
+  manifest's own.
+- Consequence: a manifest of several rooms names the others in `metadata.furtherRooms`. Each recipe lies in exactly one
+  declared room; a stray room is refused as before. Manifest 34 is the stretch rung over `rtc`. The two hosted runs wait
+  until enough relay allowance is left after the campaign's 16 runs, and are reported whatever they show. One-room
+  manifests materialise byte for byte as before.
+- Code and tests: `scripts/hosted-rallar/actions/hetzner-run-manifest-rooms.mjs`,
+  `scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs`,
+  `apps/rallar-black-box/src/hetzner/resolve-publication-workload-manifest-point.ts`,
+  `packages/tests/hetzner/several-room-manifest-materialization.test.ts`,
+  `packages/tests/rallar-black-box/hetzner-publication-workload-stretch-rung-manifest.test.ts`,
+  `packages/tests/rallar-black-box/write-publication-workload-verdict.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
+### D1397
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should the proposed tolerance for two identical runs apply (100 ms typical, 150 ms slow)?"
+- Options: "Use this tolerance (my recommendation)": fixed before anyone knows the figures. "Set it after the runs": as
+  the plan worded it; fits the real network better, weaker as evidence.
+- Decision: "Use this tolerance".
+- Rule: two runs of one point and one build agree when the medians of their delivery ages differ by at most 100 ms and
+  the 95th percentiles by at most 150 ms, each age corrected by the measured clock offset of its receiving page. Of `n`
+  ages in order, counted from 0, the two are those at places `0.5 n` and `0.95 n`, rounded down. A run partly through
+  the relay makes the pair "not comparable", not failed: a pair of pages relayed at its last reading, or more than 0.1
+  MB relayed in a run. A pair too far apart without such a reason is followed by one new pair, both are reported, and if
+  that is outside again the maintainer decides. Each run still passes its own judge.
+- Applied: a `ws` run's frames take no browser route, so its relayed browser pairs do not count. A route or a build the
+  artifacts do not record is reported beside the outcome and does not change it. What follows a pair that is not
+  comparable is not ruled: both runs are reported.
+- Changed after the freeze: the script was frozen on 2026-12-26 at 21:17 UTC, before any of the 16 runs. It counted only
+  the copies that arrived over `rtc`, so it found no age on a `ws` point and would have left out the copies the fallback
+  brings. The version of this pull request counts both. It also leaves relayed browser pairs out for a `ws` point, and
+  refuses one run given twice, two points, several builds, a run that did not pass its judge and a missing clock
+  reading. All of this was done the same evening, before any of the 16 runs, and changed no limit; on 20 of 20 real runs
+  over `rtc` both versions give the same figures.
+- Reason: a band taken from the two runs it judges can always be drawn wide enough.
+- Told before the answer: 28 local pairs of one build differed by at most 13 ms in the median and 27 ms in the 95th
+  percentile; no hosted pair existed; clocks were uncertain by up to about 119 ms a run. A repeated pair comes on top of
+  the 16 runs.
+- Consequence: corrects the campaign document's "agree within a band declared from those two runs". The rule holds for
+  the campaign's 16 runs.
+- Code and tests: `apps/rallar-black-box/scripts/publication-workload-verdict/compare-publication-workload-runs.ts`,
+  `packages/tests/rallar-black-box/compare-publication-workload-runs.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-run-agreement.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
+### D1399
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should there be one extra run with Firefox after the 16 runs?"
+- Options: "One run with Firefox (my recommendation)": the steady `rtc` point (manifest 26), 15 pages all in Firefox,
+  about 11 minutes after the 16, reported only, cannot fail criterion 5; a fault comes to the maintainer with figures
+  before anything changes. "1.0 without a Firefox run": dropped from the plan and stated openly.
+- Decision: "One run with Firefox".
+- Consequence: one hosted run with `browser_engine` set to `firefox` and no code change. It shows neither Firefox with
+  Chrome nor Safari. Not tried locally before: the machine at hand has Chromium only. Where a browser does not name the
+  path in use, the reader takes the first pair marked selected, nominated or succeeded, so the run's relay figures may
+  be wrong; its delivery verdict does not read them.
+- Code and tests: none.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
 

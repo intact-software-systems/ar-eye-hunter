@@ -49,6 +49,7 @@ import type {
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import {
     createInitialArenaState,
+    HIT_MAX_AGE_MS,
     spawnWeaponPickup,
     toArenaSnapshot,
     upsertPlayerPose
@@ -505,6 +506,26 @@ describe('arena game realtime acceptance and egress', () => {
                 shot: { ...message.accepted.shot, sessionId: session.sessionId, username: session.username, color: expect.any(String) }
             }
         }]);
+    });
+
+    it.each(['shot', 'hit'] as const)('lets a guest\'s %s to the director live no longer than the director accepts a hit', async (kind) => {
+        await arena.render();
+        await waitForState(() => arena.current?.directorAttempt.status === 'not-elected');
+        mockMatch.status.mockReturnValue({ ...localDirectorMatchStatus(), directorPeerId: 'peer-1' });
+        const { accepted } = peerShotMessage(arenaRoomRef);
+
+        await act(async () => {
+            if (kind === 'shot') {
+                arena.current?.sendShot(accepted.shot, accepted);
+                return;
+            }
+            arena.current?.sendPlayerHit({ shot: accepted.shot, targetSessionId: 'peer-1', predictedImpact: [0, 2, 4], sentAtEpochMs: 0 });
+        });
+
+        expect(mockMatch.sendIntent.mock.calls).toEqual([[
+            expect.objectContaining({ kind: kind === 'shot' ? 'director-shot-accepted' : 'player-hit-intent' }),
+            { ttlMs: HIT_MAX_AGE_MS }
+        ]]);
     });
 
     it.each(['hit', 'pickup'] as const)('applies the local director %s intent through its owning receiver', async (kind) => {

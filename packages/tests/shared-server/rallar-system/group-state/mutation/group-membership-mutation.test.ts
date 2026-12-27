@@ -196,6 +196,52 @@ describe('group membership mutation computation', () => {
         expect(await memberStatus(runtime, 'ordinary-leave-room', 'bob')).toBe('active');
     });
 
+    it('requires a membership to leave and still admits the principal afterwards', async () => {
+        const runtime = new GroupBarrierRepository();
+        await seedOpenGroup(runtime, 'membership-required-room');
+        const service = createService(runtime, 2_000);
+        const before = await requireSnapshot(runtime, 'membership-required-room');
+
+        await expect(
+            service.upsertMember(SCOPE, 'membership-required-room', 'bob', {
+                status: 'left',
+                reason: 'not-a-member',
+                actorPrincipalId: 'bob',
+                requestId: 'leave-without-membership'
+            })
+        ).rejects.toMatchObject({ denial: { code: 'member-not-active' } });
+        expect(await requireSnapshot(runtime, 'membership-required-room')).toEqual(before);
+
+        await service.joinGroup(SCOPE, 'membership-required-room', {
+            actorPrincipalId: 'bob',
+            requestId: 'join-after-refusal'
+        });
+        expect(await memberStatus(runtime, 'membership-required-room', 'bob')).toBe('active');
+    });
+
+    it('lets an invited principal leave and accepts a repeated leave without a second write', async () => {
+        const runtime = new GroupBarrierRepository();
+        await seedOpenGroup(runtime, 'repeated-leave-room');
+        const service = createService(runtime, 2_000);
+        await service.upsertMember(SCOPE, 'repeated-leave-room', 'bob', {
+            status: 'invited',
+            actorPrincipalId: 'alice',
+            requestId: 'invite-bob'
+        });
+        const leave = (requestId: string) =>
+            service.upsertMember(SCOPE, 'repeated-leave-room', 'bob', {
+                status: 'left',
+                actorPrincipalId: 'bob',
+                requestId
+            });
+
+        await leave('leave-bob');
+        const departed = await requireSnapshot(runtime, 'repeated-leave-room');
+        expect(departed.members.find((member) => member.principalId === 'bob')?.status).toBe('left');
+        await leave('leave-bob-again');
+        expect(await requireSnapshot(runtime, 'repeated-leave-room')).toEqual(departed);
+    });
+
     it('leave adds the target grant delete with its expectedRevision', async () => {
         const runtime = new GroupBarrierRepository();
         await seedOpenGroup(runtime, 'grant-leave-room');
