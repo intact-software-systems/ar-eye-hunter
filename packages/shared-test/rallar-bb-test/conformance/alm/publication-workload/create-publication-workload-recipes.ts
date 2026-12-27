@@ -8,13 +8,16 @@ import type {
     RallarBlackBoxTestRecipe
 } from '../../../rallar-black-box-test-contracts.ts';
 
+import { computeRtcConnectOwnTimeoutMs } from '../../../fixtures/live-rtc-setup.ts';
 import { RESPONSE_MARGIN_MS, STATS_TIMEOUT_MS } from '../alm-conformance-budgets.ts';
 import { computeCommandsTimeoutMs } from '../cell/compute-commands-timeout-ms.ts';
 import { createAlmCohortBarrier } from '../cohort/create-alm-cohort-barrier.ts';
 import {
     computeAlmCohortGroupRequestTimeoutMs,
+    computeAlmCohortQueuedTimeouts,
     createAlmCohortSetupCommands,
     type AlmCohortChannel,
+    type AlmCohortQueuedTimeouts,
     type AlmCohortRole,
     type AlmCohortSetupInput
 } from '../cohort/create-alm-cohort-setup-commands.ts';
@@ -145,6 +148,16 @@ interface PublicationWorkloadRoleRecipeInput {
 }
 
 const SCOPE = 'publication-workload';
+/**
+ * The agents of all a point's rooms start at once over one API, so each wait that would grow past its limit there counts all of them
+ * (D1416). A request gets two minutes at the 50 agents of the stretch rung. The other two get for each agent what a
+ * room of 15 has: 54.75 s for the first peer and 5 s for the first layout.
+ */
+const QUEUED_TIMEOUTS_PER_RUN_AGENT: AlmCohortQueuedTimeouts = {
+    requestMs: 2_400,
+    memberReadinessMs: 3_650,
+    acceptedLayoutMs: 330
+};
 const RECIPE_ROLES: Readonly<Record<PublicationWorkloadRecipeRole, PublicationWorkloadRecipeRoleShape>> = {
     publisher: { kind: 'publisher', cohortRole: 'owner', title: 'publisher', grant: 'publish' },
     'joining-publisher': { kind: 'publisher', cohortRole: 'member', title: 'joining publisher', grant: 'publish' },
@@ -521,6 +534,36 @@ function createSetupCommands(
 }
 
 /**
+ * What the last owner may need beside its sign-in. The wait opens at the run's first arrival. A run large enough to
+ * raise the limit of a request also covers the owner's two group requests and its connect (D1416); a smaller one leaves
+ * those uncovered.
+ */
+function computeGroupCreatedExtraWaitMs(
+    room: PublicationWorkloadRoom,
+    memberKind: PublicationWorkloadRoleKind
+): number {
+    const { parameters } = room;
+    const { requestMs } = computeRunQueuedTimeouts(room);
+    const setupStepsMs = room.topologyCommands.readTimeoutMs +
+        toClockCommands(parameters, memberKind).measureTimeoutMs;
+    return requestMs === parameters.readyTimeoutMs
+        ? setupStepsMs
+        : setupStepsMs + 2 * computeAlmCohortGroupRequestTimeoutMs(parameters) +
+            computeRtcConnectOwnTimeoutMs({ sdkTimeoutMs: requestMs, joinsRoom: true });
+}
+
+/** Never less than what the room would have alone. */
+function computeRunQueuedTimeouts({ parameters, plan }: PublicationWorkloadRoom): AlmCohortQueuedTimeouts {
+    const alone = computeAlmCohortQueuedTimeouts(parameters);
+    const perAgent = QUEUED_TIMEOUTS_PER_RUN_AGENT;
+    return {
+        requestMs: Math.max(alone.requestMs, perAgent.requestMs * plan.agentCount),
+        memberReadinessMs: Math.max(alone.memberReadinessMs, perAgent.memberReadinessMs * plan.agentCount),
+        acceptedLayoutMs: Math.max(alone.acceptedLayoutMs, perAgent.acceptedLayoutMs * plan.agentCount)
+    };
+}
+
+/**
  * The room's cohort, its member named by the kind whose commands and connection it runs. A page's ALM diagnostics put
  * several events per send and per arrival on the page, so only a page whose diagnostics are read records them: an
  * excluded member's, which its gates read, a publisher's of a point that measures its lateness, which the record reads,
@@ -531,8 +574,8 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
         group: room.group,
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
-        groupCreatedExtraWaitMs: room.topologyCommands.readTimeoutMs +
-            toClockCommands(room.parameters, memberKind).measureTimeoutMs,
+        queuedTimeouts: computeRunQueuedTimeouts(room),
+        groupCreatedExtraWaitMs: computeGroupCreatedExtraWaitMs(room, memberKind),
         almDiagnostics: memberKind === 'subscriber'
             ? room.parameters.subscriberAlmDiagnostics
             : memberKind === 'excluded' || room.parameters.lateness.kind === 'measured',
