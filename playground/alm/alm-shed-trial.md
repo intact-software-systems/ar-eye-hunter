@@ -547,6 +547,8 @@ Room of 8 with fallback, 78 sessions on 2026-12-27 from 10:00 to 13:42 UTC: 36 p
 - **"No loss" for the weak player cannot be said.** Its `command`s and `notification`s are 3 points lower on average; a loss of up to 7 points is not ruled out.
 - **The gain asked for is missed, both parts by a little:** healthy `live` +4.83 where 5 was asked for, and the interval reaches from -0.1 to +9.7. So by the rule written before the runs **P+R+H is not proposed for messages with fallback.**
 - **Next, as laid down before the runs:** P+R only for messages over `rtc` alone. Copies with fallback keep today's three tries.
+- **That form is written and not measured in a room with fallback** (`alm-shed-trial-patches/lane-repair-rtc-alone-main-1ee562edc.patch`). There two kinds of copies still take turns, shown in the code and for confirmations in a test: a relay's copies for others, because it does not know the sender's fallback, and every page's confirmations.
+  Confirmations that wait longer may be why P+R sent more messages to the server for a missing receipt (1,206 to 1,873, above). That is a supposition. So 36 pairs with fallback are to decide on it, with their rule written first, once the code is final.
 
 | Held, then handed over | How many | Half within | 95 % within | Longest |
 | ---------------------- | -------- | ----------- | ----------- | ------- |
