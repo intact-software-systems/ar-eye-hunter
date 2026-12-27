@@ -444,7 +444,9 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
 | Five pages, artificial load, 71 to 73 %      | 0 of 5 | 5, 5, 5, 10 and 15 s      | 139 to 168                     |
 | Seven pages, 65 to 67 %, with 120 s watched  | 3 of 3 | 70, 80 and 90 s           | 1,307 to 1,407                 |
 
-- With seven pages the jammed page's main thread ran 83 to 90 % of a core for more than a minute and waited for a free one 10 to 16 % of the time; the other pages were nearly idle. So the jam is for the larger part the product's.
+- With seven pages the jammed page's main thread ran 83 to 90 % of a core for more than a minute and waited for a free one 10 to 16 % of the time; the other pages ran 8 to 26 % of one. So the jam is for the larger part the product's.
+- Direct check, three runs on `main` with the jammed page's browser put first, so that it waited for a core only 0 to 3 % of the time: two of three jammed all the same (80 and 75 s, 1,561 and 1,479 copies held), one was well after 10 s with 199
+  held. The counted block below was set to start only if this check did not clear all three.
 - The amount of copies held is the likely condition. Whether the size of the room or the relay's number of neighbours (3 against 4 or 5) makes it is open, and so is every real phone.
 
 **Then the rule for the repair, set by the orchestrating session before any run of it in these cells:**
@@ -462,18 +464,20 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
   five seeds.
 - No outcome is looked at before a cell is complete. The most copies held at once is recorded for each run.
 
-**Outcome of these two cells (40 runs, none void or repeated; own scripts, not reviewed yet): the ceiling alone does not pass.**
+**Outcome of these two cells (40 runs, none void or repeated): the ceiling alone does not pass.** An independent reviewer computed the figures of this section from here on, and the load check above, with other scripts; the corrections are in the text.
 
-| Cell                        | Form    | Bad for more than 15 s | Well again after                                           | Runs in which a page left | Lost commands, notifications |
-| --------------------------- | ------- | ---------------------- | ---------------------------------------------------------- | ------------------------- | ---------------------------- |
-| 5 s, with fallback          | `main`  | 10 of 10               | 35 to 85 s                                                 | 8                         | 71, 71                       |
-| 5 s, with fallback          | Ceiling | 0 of 10                | 5 s for the returning player, at most 15 s for the others  | 0                         | 0, 0                         |
-| 60 s, everything over `rtc` | `main`  | 10 of 10               | 60 to 85 s in four; not within the 120 s watched in six    | 8                         | 6,004, 6,115                 |
-| 60 s, everything over `rtc` | Ceiling | 9 of 10                | 10, 20, 45, 95 and 110 s in five; not within 120 s in five | 6                         | 5,762, 5,946                 |
+| Cell                        | Form    | Bad for more than 15 s | Well again after                                                                          | Runs in which a page left | Lost commands, notifications |
+| --------------------------- | ------- | ---------------------- | ----------------------------------------------------------------------------------------- | ------------------------- | ---------------------------- |
+| 5 s, with fallback          | `main`  | 10 of 10               | 35 to 85 s                                                                                | 8                         | 71, 71                       |
+| 5 s, with fallback          | Ceiling | 0 of 10                | 5 s for the returning player, at most 15 s for the others                                 | 0                         | 0, 0                         |
+| 60 s, everything over `rtc` | `main`  | 10 of 10               | 60 to 85 s in four; one page never again in six, the rest of the room after 70 to 80 s    | 8                         | 6,004, 6,115                 |
+| 60 s, everything over `rtc` | Ceiling | 9 of 10                | 10, 20, 45, 95 and 110 s in five; one page never again in five, the rest after 60 to 90 s | 6                         | 5,762, 5,946                 |
 
-- Losses in the second cell include what was sent during the silence. Before the silence every run of it had 100 % in time.
+- A page that left and did not come back counts as not reached to the end. In the test only the three pages that send come back, about 1 s later, since a later send reconnects them; a game rejoins by itself (`startRejoinAfterSuspension`).
+- Losses in the second cell include what was sent during the silence. Of what was sent after the return to pages still there, the ceiling lost more than `main`: about 3,700 against 2,900. Its lower total comes from the silence and from
+  fewer sends to absent pages. Before the silence every run of it had 100 % in time.
 - In the first cell the ceiling's pages held 81 to 282 copies at most, in the second 731 to 1,525 in the nine runs that failed and 362 in the one that did not. 91 to 97 % of them were confirmations in the eight worst. The ceiling lets each
-  held copy try once a second, so that many copies still make 1,008 to 1,266 tries a second (`main`: 1,073 to 1,439).
+  held copy try once a second, so that many copies still make 1,008 to 1,266 tries a second on average from 5 to 30 s after the return (`main`: 1,073 to 1,439).
 - During 60 s of silence the layout changes. In 15 of the 20 runs of the second cell the page that jammed had one neighbour before the silence, so it was not the relay of that time.
 - In the first 5 s after the return the jammed page of the second cell waited for a core more than 25 % of the time in 6 runs of `main` and 9 of the ceiling, later rarely; in one run of `main` (seed 10) it waited 24 to 39 % throughout.
 
@@ -484,7 +488,7 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
 - For each run it is written down whether the layout changed during the silence, which page became the returning player's parent, and whether that page is the one that jammed.
 - The session that made the forms wrote down its expectation before any run: the shorter life alone fails in most runs, both together pass in every run (770ded4dd).
 
-**Outcome of the 60 s cell (30 runs, none void or repeated; own scripts, not reviewed yet): neither form passes, so the 5 s cell was not run.**
+**Outcome of the 60 s cell (30 runs, none void or repeated): neither form passes, so the 5 s cell was not run.**
 
 | Form                             | In time within 15 s | Well again after, seeds 1 to 10                       | Runs in which a page left | Lost commands, notifications | Most copies held in one second |
 | -------------------------------- | ------------------- | ----------------------------------------------------- | ------------------------- | ---------------------------- | ------------------------------ |
@@ -492,11 +496,19 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
 | Shorter life                     | 0 of 10             | 120+, 80, 120+, 65, 120+, 75, 120+, 70, 45, 65 s      | 7                         | 5,341, 5,491                 | 500 to 943                     |
 | Both, shorter life after ceiling | 5 of 10             | 25, 15, 10, 10, 120+, 10, 90, 15, 25, 35 s            | 1                         | 3,904, 4,029                 | 147 to 1,269                   |
 
-- 120+: not in time to the end of the 120 s watched. Before the silence every run had 100 % in time.
-- Both together are clearly better than `main` and than either alone, and fail the rule: 9 of 10 within 15 s, and nobody leaves. Three runs were bad for more than 30 s, one of them to the end.
-- In the five runs of both that passed, 147 to 597 copies were held at most; in the five that failed 1,052 to 1,269. 79 to 97 % of them were confirmations. The most tries a second over 5 s: 93 to 531 in the good, 979 to 1,303 in the
+- 120+: not everyone in time to the end of the 120 s watched. In `main` seeds 3, 6, 10, shorter life seeds 1, 7 and both seed 5 only a page that left for good was missing; the rest of the room was in time again after 70 to 80 s. In `main`
+  seeds 4, 5, 9 and shorter life seeds 3, 5 others were not in time to the end either.
+- Before the silence every run had 100 % in time.
+- Both together are clearly better than `main` and the shorter life beside them, and probably than the ceiling, which ran in the earlier block. They fail the rule: 9 of 10 within 15 s, and nobody leaves. Three runs were bad for more than
+  30 s; in one of them a page left for good and the rest was in time after 80 s.
+- Lost after the return to pages still there: about 3,000 on `main`, 3,000 with the shorter life, 570 with both.
+- In the five runs of both that passed, 147 to 597 copies were held at most; in the five that failed 1,052 to 1,269. 79 to 97 % of them were confirmations. The most tries a second in any 5 s (another measure than above): 93 to 531 in the good, 979 to 1,303 in the
   failed ones; `main` 1,466 to 1,669, shorter life alone 1,375 to 1,536.
 - The expectation written down before (shorter life alone fails in most runs, both pass in every run) holds for the first half only.
 - The layout changed during the silence in 30 of 30 runs. In 28 the returning player had another parent afterwards; in two (`main` seed 9, both seed 7) it had no open link yet 12 s after the return, and the jam came later. The page that
-  jammed was the new parent in 17 of 30.
-- The queue was paused for two minutes between two runs. A merge and a push ran for some seconds beside the end of one `main` run and one run of the shorter life (seed 2 of each).
+  tried most over the whole watch was the new parent in 17 of 30; the new parent made more than 500 tries a second in 25 of 30, at times beside a second page. (Reviewer's count.)
+- So the condition of a claim from the 60 s cell is another one than of the 5 s cell: a new parent with mostly 2 or 3 neighbours, in a room of seven on one machine.
+- The verdicts of all forms in both cells stay the same with 90 % instead of 95 %, with the steps shifted by 2.5 s, and however a page that left is counted.
+- `main` was slower here than in the earlier 60 s block, with the same code and settings (70 to 115 s or never, against 60 to 85 s without pages gone for good). Why is not known, so single figures are not compared across blocks.
+- No run waited for a core more than 20 % of the first 60 s after the return.
+- The queue stood still for 71 s between two runs, for a type check. A merge and a push ran for some seconds beside seed 2 of `main` and of the shorter life.
