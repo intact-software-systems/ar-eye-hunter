@@ -18040,9 +18040,15 @@ Card G, a dead tab's message, asked on its own after the six:
   the page has the new one; a page whose room state names a layout it has not received passes nothing on
   until it has it; a page accepts what it reads when its room state names that layout or none; a read that states no
   accepted layout removes the held one. The limit of D1228 stays.
-- Changed for a first join: when the read is ahead of the room state, the layout waits as planned. It carried no frame
-  before the room state named it before this change either. In a room that is reconfiguring, its peers are now dialled
-  only then.
+- Changed for a first join and a return: when the read is ahead of the room state, the layout waits as planned. Before
+  this change too it carried no frame until the room state named it. In a room that is reconfiguring, its peers are now
+  dialled only then.
+- Not repaired and not ruled: the room state can name a layout before the page has it. The page then waits for the push of
+  that layout, and a live frame that waits can be replaced by a newer one. In local runs of manifest 32 with 15 pages and
+  server pushes 0.9 s late, 4 frames were lost by this alone in 529 returns, all in the runs before the repair; with
+  pushes 0.25 s late, none in 367.
+- Measured in the same runs: without the repair 7 frames were lost in 177 returns by a layout read ahead of the room
+  state; with it none in 352.
 - Database writes outside AppInbox: none.
 - Code and tests: `packages/shared-web/browser/state-read/hydrate-group-topology-overlays.ts`
   (`isAcceptedLayoutAwaitingRoomState`), `packages/tests/shared-web/state-read/rtc-relay-during-layout-read.test.ts`,

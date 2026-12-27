@@ -163,13 +163,11 @@ function hydrateCurrentTopologyRoles(
     { view, room, sessionId, observations }: HydrateCurrentTopologyRolesInput
 ): CurrentTopologyRoleHydration {
     const current = readCurrentTopologyRoleObservations(view.overlayId);
-    const isPlannedUnchanged = current.planned === observations.planned;
     const awaitsRoomState = isAcceptedLayoutAwaitingRoomState(view.acceptedSnapshot, room);
     const removed = removeAbsentTopologyRoles(view, observations, awaitsRoomState);
-    const setPlanned = isPlannedUnchanged
+    const setAccepted = awaitsRoomState
         ? overlaysRepository.setCurrentPlannedServerOverlayById
-        : overlaysRepository.setPlannedOverlayById;
-    const setAccepted = awaitsRoomState ? setPlanned : overlaysRepository.setCurrentAcceptedServerOverlayById;
+        : overlaysRepository.setCurrentAcceptedServerOverlayById;
     const acceptedOutcome = view.acceptedSnapshot === null
         ? undefined
         : current.accepted !== observations.accepted
@@ -178,9 +176,12 @@ function hydrateCurrentTopologyRoles(
     // Set after an awaited accepted layout: a planned one that overtakes it keeps it for the room state to name.
     const plannedOutcome = view.snapshot === null
         ? undefined
-        : !isPlannedUnchanged
+        : current.planned !== observations.planned
         ? 'incomparable-conflict'
-        : setPlanned(view.overlayId, toOverlayInfoForSession(view.snapshot, sessionId));
+        : overlaysRepository.setCurrentPlannedServerOverlayById(
+            view.overlayId,
+            toOverlayInfoForSession(view.snapshot, sessionId)
+        );
 
     return {
         changed: (plannedOutcome !== undefined && overlaysRepository.didOverlayAdoptionChange(plannedOutcome)) ||
