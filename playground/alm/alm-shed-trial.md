@@ -741,7 +741,7 @@ Asked for by the coordinating session: "The maintainer should hear only what is 
 | Diagnostics, and the test itself                                             | under 1 %   | not split   |
 
 - **The repeats are by design, not by accident:** the store hands out no row unchecked, whatever the store (`al-admission-decoder.ts`), and one decoder serves memory, IndexedDB and PostgreSQL. No ruling was found that rows in memory need it, and none against it. **So whether memory needs it is an open question for the maintainer, not a fault.** Part of the share is reading the stored text, which is needed.
-- **What it could give:** with only the repeated count of a message's size left out, one part of these checks, the case with 7 publishers went from 3 to 3.5 s behind to 0.4 s, 418 a second and not 350 (Chromium, throwaway copy). Nothing of this is built.
+- **What it could give:** about a tenth more confirmations a second, not more. An earlier single run gave a better figure (0.4 s behind and not 3 to 3.5 s); three runs each did not repeat it. See "Checking a message once, a design on paper".
 
 **Who meets it today,** read in the code, not played. Of our games only AR Eye asks for receipts over `rtc` in a room.
 
@@ -751,7 +751,70 @@ Asked for by the coordinating session: "The maintainer should hear only what is 
 - Relic, Dropworks and Grumpy Town ask for none over `rtc`.
 - **An app on the platform meets it sooner:** `room.message('name')` opens a `notification` channel, and a plain send on it asks every player of the room for a receipt.
 
-**A possible fault beside it, found by the reviewer in Node only:** when copies of one message reach a page from two relays while its admission is retained, the page can throw `ALAdmissionCorruptionError`. The two copies are compared with the list of the pages they passed (`diagnostics.visitedPeerIds`), which differs by path (`al-inbound-message-admission.ts`, `retainPending`). It can only happen in a mesh, from 16 players on. Not seen in Chromium. It needs a test of its own before anyone changes it.
+### Copies of one message from two relays: a fault, and a player loses nothing
+
+A page keeps a message for later ("retains" it) when all three tries to write it were lost to other writes. If a second relay then brings the same message, the page compares the two copies whole. The list of the pages a copy has passed (`diagnostics.visitedPeerIds`) differs by path, so the page takes the second copy for a damaged record and throws `ALAdmissionCorruptionError` (`retainPending` in `al-inbound-message-admission.ts`).
+
+- **Shown by failing tests on `main` 46c9f3b51** (`alm-shed-trial-patches/retained-copy-from-two-relays-tests-main-46c9f3b51.patch`): at the runtime with the memory store and with IndexedDB, and at a whole page in a mesh. So it is no matter of the store.
+- **What a player loses: nothing.** The message is delivered once and passed on, and its receipt completes. What is left is one error on the console, and no confirmation at once to the second relay; it gets none at once either when the two paths are equal and nothing is thrown.
+- **In Chromium, by replay in rooms of 30 and 50:** none in 2,340 messages. Writes were lost 4,140 times, never three times in a row for one message.
+- **With 30 % of the tries lost on purpose** (room of 30, 300 messages): 111 copies retained or met as retained, 20 refused. Four runs with the refusal and four without it: all 300 messages delivered in each of the eight; 251 to 262 receipts complete with it, 244 to 267 without. The receipts that are missing come from the lost tries, not from the refusal.
+- It needs a mesh with paths of different length. No repair is made. A repair would leave the passed pages out of the comparison, as an earlier ruling did for the origin's word to the server; everything else must still be equal.
+
+### Checking a message once, a design on paper
+
+Nothing of this is built. The figures come from throwaway copies in Chromium: page `n3` in a room of 30.
+
+**What is repeated.** For each frame in or out a page checks a whole message about 18 times (205,740 checks, 5 publishers, 20 s).
+
+| What is checked                                                            | Share | Is it needed?                 |
+| -------------------------------------------------------------------------- | ----- | ----------------------------- |
+| The very same object, checked a moment before                              | 52 %  | No, if it cannot have changed |
+| A new object with the same text, mostly the page's own work row read again | 33 %  | Once for each row read        |
+| A text not seen before: from the network, or just built                    | 15 %  | Yes                           |
+
+**The size is not all the walk checks.** The same walk alone refuses a payload that is not JSON, a route name over 128 characters, more than 64 hops, more than 64 passed pages, lists over 256 entries, and fields that run code when read. So "leave out the size count" would leave out those too.
+
+**What each way gives** (7 publishers, 429 confirmations a second due; three runs each, today's form six):
+
+| Way                                                                             | Confirmations a second | Weakens a check? |
+| ------------------------------------------------------------------------------- | ---------------------- | ---------------- |
+| Today                                                                           | 326 to 343, mean 334   |                  |
+| 1. Remember the checked object                                                  | 340 to 373, mean 354   | No               |
+| 2. The same, and remember a work row's content while the row is the same object | 364 to 374, mean 370   | No               |
+| 3. The same count, computed more cheaply                                        | 327 to 339, mean 333   | No, and no gain  |
+| 4. No count anywhere (an upper limit, not a proposal)                           | 341 to 404, mean 378   | Yes, everywhere  |
+
+So checking less gives about a tenth at best, and the page still falls behind at 429 a second. Runs differ by up to 10 %, so 1 is a small gain and 2 a likely one.
+
+**Where the size is known already:** at a frame from the network, before it is parsed (`validateSerializedALMessageSize`), and at a row, whose text is there to be measured. Neither replaces the walk, for the reason above.
+
+**The way I would take, if any: 1, and 2 with it.**
+
+- A message the page has checked in full and frozen is remembered by the object itself. Asked again about that object, the check answers at once. Any other object, also a copy with one field changed, is checked in full.
+- Only objects the decoder made itself, from a text, may be remembered. An object handed in by a caller would have to be frozen, and that is not the decoder's to do. The throwaway copy froze every checked object: all 12,828 tests of `packages/tests/shared` pass with it. The stricter form was not measured and can give less.
+- The code has this for queue rows already: "one row object decodes once" (`decodedMessageRows`, #670, D287). Way 2 uses it for inbound work rows.
+- **What still gets the full check once:** each frame from another page or the server, each row at each read that gives a new object, each message just built.
+
+**What the stores keep.**
+
+- IndexedDB gives a new object at each read, so each read is checked as today. The gain there is only the repeats after the read. Not measured with IndexedDB rows alone.
+- PostgreSQL the same: each row read is a new object and gets the full check. The column `ri_resource` is a `text` without a limit, so this check is the only bound there.
+- The memory store may hand out the same row object; that is where way 2 helps.
+
+**What an untrusted row could do if the check were left out on reading.** Any script of the same site, or a page of another build, can write to IndexedDB. Read in the code, not run: a row over the limits would then be worked on, held in memory and sent, and the receiver would refuse it at its own boundary; a payload that is not JSON would fail later, inside an app's handler. So I would not leave it out.
+
+**Rulings and tests that name it.**
+
+- D361 (ruling R4): "the read-side JSON-safety walk is dropped on stored rows; wire decodes and the write side keep it." That was another walk, over values that `JSON.parse` had made, and it could refuse almost nothing (D353). It does not cover this one, which can refuse much.
+- D287: a queue row is decoded once and passed on. D351, D362: no copies in decoders.
+- `al-admission-decoder.ts`: "Called once for each present record before it leaves the storage boundary."
+- Tests: `al-message-resource-limits.test.ts` holds each limit and that a caller's values are not changed; `al-inbound-admission-preparation.test.ts` holds that a message which grows over the limit by its deadline is refused before it is written. The grown message is a new object, so way 1 keeps this.
+- No ruling found that asks for the count to be repeated on the same object.
+
+**Tests it would need first:** a changed copy of a remembered message is checked again; a remembered message cannot be changed; a caller's object is never frozen; a damaged row is refused at each new read.
+
+**My advice:** do not build it for the size of rooms. Confirmations that end with their sender's wait, and one frame for all confirmations of an answer, remove work and not only make it cheaper. It is worth doing only as a tidy-up.
 
 ### A room of 3, judged
 

@@ -1,0 +1,84 @@
+diff --git a/packages/tests/shared/alm/al-inbound-pending-admission.test.ts b/packages/tests/shared/alm/al-inbound-pending-admission.test.ts
+index 2989f19ef..b58e3c03e 100644
+--- a/packages/tests/shared/alm/al-inbound-pending-admission.test.ts
++++ b/packages/tests/shared/alm/al-inbound-pending-admission.test.ts
+@@ -519,6 +519,34 @@ it('answers a re-sent copy that differs from the kept one only by the origin\'s
+     expect(await stores.workQueue.getAllKeys()).toEqual(before);
+ });
+ 
++it.each(['memory', 'indexeddb'] as const)('answers the copy of a second relay as retained: only the pages it passed differ (%s)', async (backend) => {
++    const options = { dbName: `pending-relays-${crypto.randomUUID()}`, namespace: 'pending-inbound' };
++    const stores = backend === 'memory' ? createDefaultInMemoryALInboundRuntimeStores(options) : createDefaultIndexedDbALInboundRuntimeStores(options);
++    const delivered: ALMessage[] = [];
++    const runtime = new ALInboundMessageRuntime(runtimeDependencies(stores, delivered, []));
++    onTestFinished(() => runtime.dispose());
++    const message = newALUnicastMessage({
++        createdAtEpochMs: Date.now(),
++        senderId: 'sender',
++        route: { topicId: 'chat', resourceId: 'message', contextId: 'room' },
++        toPeerId: 'receiver',
++        typeId: 'chat',
++        resource: {},
++        options: { ttlMs: 60_000 }
++    });
++    const restoreWrites = loseInboundWritesFromNowOn(stores.admissionStore);
++    const overFirst = { ...message, diagnostics: { visitedPeerIds: ['sender', 'first-relay'] } };
++    const overSecond = { ...message, diagnostics: { visitedPeerIds: ['sender', 'other', 'second-relay'] } };
++
++    const first = await runtime.admitIncomingMessage(overFirst, PENDING_SOURCE);
++    expect(first.right).toEqual({ kind: 'pending-admission' });
++
++    const second = await runtime.admitIncomingMessage(overSecond, PENDING_SOURCE);
++    restoreWrites();
++
++    expect(second.right).toEqual({ kind: 'pending-admission' });
++});
++
+ it('never retains malformed, forged, unknown-control or planner-rejected ingress', async () => {
+     const stores = createDefaultInMemoryALInboundRuntimeStores();
+     const delivered: ALMessage[] = [];
+diff --git a/packages/tests/shared/multicast/rtc-retained-copy-from-two-relays.test.ts b/packages/tests/shared/multicast/rtc-retained-copy-from-two-relays.test.ts
+new file mode 100644
+index 000000000..667425941
+--- /dev/null
++++ b/packages/tests/shared/multicast/rtc-retained-copy-from-two-relays.test.ts
+@@ -0,0 +1,39 @@
++import { describe, expect, it, vi } from 'vitest';
++
++import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
++
++import { loseInboundWritesFromNowOn } from '../alm/inbound-runtime-test-fixture.ts';
++import { createLayoutMesh, exchangeUntilQuiet, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
++import { createOriginReceiverMulticast, createOriginSnapshot, useFakeClock } from './rtc-origin-overlay-fixture.ts';
++
++/** `y` gets a copy over `b`, and one over `c` and `g`: a longer way, so the copies name other pages they passed. */
++const MESH: SessionNextHops = { a: ['b', 'c'], b: ['a', 'y'], c: ['a', 'g'], g: ['c', 'y'], y: ['b', 'g', 'd'], d: ['y'] };
++
++describe('two copies of one message whose admission a page has to retain', () => {
++    useFakeClock();
++
++    it('are one admission, also when they passed different pages', async () => {
++        const failures = vi.spyOn(console, 'error').mockImplementation(() => {});
++        const stores = createDefaultInMemoryALInboundRuntimeStores();
++        const mesh = createLayoutMesh({
++            snapshot: createOriginSnapshot(Object.keys(MESH), 4),
++            initialTree: MESH,
++            sessionIds: Object.keys(MESH),
++            openEdgePeerIds: (sessionId) => MESH[sessionId]!,
++            copyBudget: 1_000,
++            inboundStoresBySessionId: { y: stores }
++        });
++        const restoreWrites = loseInboundWritesFromNowOn(stores.admissionStore);
++        setTimeout(restoreWrites, 1_000);
++
++        await mesh.origin.manager.enqueueIfAbsent(createOriginReceiverMulticast('message'));
++        for (let elapsedMs = 0; elapsedMs < 2_000; elapsedMs += 100) {
++            await vi.advanceTimersByTimeAsync(100);
++            await exchangeUntilQuiet(mesh);
++        }
++
++        expect(mesh.peers.get('y')!.delivered).toHaveLength(1);
++        expect(mesh.peers.get('d')!.delivered).toHaveLength(1);
++        expect(failures.mock.calls.map(String)).toEqual([]);
++    });
++});
