@@ -67,6 +67,7 @@ describe('createRoomSendInstance', () => {
                 endingReadDatabase: database.sql,
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
+                isReachable: undefined,
                 close: async () => undefined
             },
             clock: CLOCK
@@ -87,6 +88,7 @@ describe('createRoomSendInstance', () => {
                 endingReadDatabase: createCountingSql().sql,
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
+                isReachable: undefined,
                 close: async () => undefined
             },
             clock: CLOCK
@@ -114,6 +116,7 @@ describe('createRoomSendInstance', () => {
                 endingReadDatabase: createCountingSql().sql,
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
+                isReachable: undefined,
                 close: async () => undefined
             },
             clock: CLOCK
@@ -133,6 +136,7 @@ describe('createRoomSendInstance', () => {
             endingReadDatabase: createUnusedSql(),
             notification: null,
             readiness: Promise.resolve(),
+            isReachable: undefined,
             close: async () => {
                 closes += 1;
             }

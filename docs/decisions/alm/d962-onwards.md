@@ -5601,7 +5601,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1115
 
 - Date: 2026-12-19
-- Status: In force
+- Status: In force; amended by D1404
 - Other entries: amends D1114
 - Question: What happens when a PostgreSQL renewal statement times out?
 - Options: wait for the next scheduled heartbeat within the confirmed lease or fence immediately.
@@ -18162,3 +18162,73 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/bun-server-units-script.test.ts`
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
+
+### D1404
+
+- Date: 2026-12-26
+- Status: In force
+- Other entries: amends D1115 (a renewal that fails because the database cannot be reached no longer fences at once)
+- Question: "Should the servers ride out database outages of up to 30 seconds without stopping?"
+- Options: ride out outages, with a limit of 40 s plus a random 0 to 15 s from the last confirmed renewal and a small
+  query on a connection of its own; or keep today's rule, which stops a server at the first broken connection
+- Decision, by the maintainer: "A: Ride out outages". The rules below carry it out. The option counted the limit from
+  the last confirmed renewal; the coordinating session took the last answer of the database instead, because a renewal
+  can also fail on a slow database, and a short outage after that would then stop the server.
+  - A renewal that fails on its connection keeps the confirmed lease. Only a confirmed renewal moves the deadline.
+  - A server stops 40 to 55 s after its database last answered, a confirmed renewal or the small query, when it still
+    cannot be reached. It asks once more before it stops. In a silent outage that question adds up to 5 s, so the stop
+    can come 60 s after the last answer.
+  - The limit is one heartbeat (10 s) plus 30 s, because the last answer is up to one heartbeat old when an outage
+    begins. The random part keeps servers that lost the database together from stopping at one moment.
+  - The query tells an unreachable database from a slow one. No connection within 4 s, or no answer within 5 s, is
+    unreachable; any answer of the database, a refusal at its connection limit included, is reachable.
+  - Every question opens a connection of its own and closes it, by force when no answer came. A connection that lost
+    its packets can stay silent for up to a minute after the network is back; a new one is answered at once.
+  - A failure of the disk, the memory or the I/O of the database (SQLSTATE classes 53 and 58) keeps the server running
+    as well, up to the lease deadline 120 s after the last confirmed renewal was sent. The warning names the error's
+    code. Such a database answers the small query, so only the lease deadline stops the server.
+  - An answer to the small query never extends the lease: a refused renewal stops the server at once, and the lease
+    deadline stops it whatever the query answers.
+  - Lost connections are tried again after at most 1 s.
+- Reason: a short outage of the database is to stop no server, and a slow, locked or overloaded database none either; a
+  server whose database stays unreachable stops, so that its players move to one that can reach it.
+- Consequences:
+  - The players of a server that alone lost the database move 30 to 60 s after it did.
+  - The stop of a server whose database cannot be reached is bounded by 5 s instead of 60 s, because no step that needs
+    the database can finish while it stays away. It is then restarted until the database answers.
+  - A database that returns between 5 and 60 s after such a stop began finds the server gone. Work it had claimed waits
+    until its reservation ends, and a player who does not come back stays listed until the server's lease has ended.
+    Nothing committed is lost, as after any process that ends abruptly.
+  - A server cannot tell whether the others lost the database too. When all of them did, for longer than the limit,
+    every player is disconnected until it returns. Without this decision a server often kept its sockets until its lease
+    ended after 120 s, though nothing that needs the database worked.
+  - Each API server opens one more connection to PostgreSQL only while a question is open, at every heartbeat and once
+    at the limit; two can be open for a moment when these fall together.
+- Condition: the routes answer 503, which a client retries, while the database cannot be reached.
+- Database writes outside AppInbox: none.
+- Measured on three API servers with one local PostgreSQL, players connected throughout:
+  - Packets dropped for 25 s (3 runs) or 30 s (10 runs), the database refused for 30 s (3 runs) or hanging for 30 s (2
+    runs): no server stopped and no player was disconnected. The same in 7 more runs of 30 s with the random part set to
+    0, the shortest limit there is (5 with packets dropped, 2 refused).
+  - A locked lease table, an overloaded database and a reached connection limit, 75 s each (2 runs each), and a lock of
+    75 s followed by a restart of PostgreSQL (3 runs): no server stopped and no player was disconnected.
+  - One server cut off for 75 s: it alone stopped, after 41 to 48 s when refused (3 runs) and after 38 and 48 s with
+    packets dropped (2 runs). Its players were on another server 0.1 s later.
+  - The database refused to all servers for 60 s (2 runs): all stopped after 37 to 49 s, and the players were connected
+    again 2 and 5 s after its return.
+  - Packets dropped between all servers and the database for 75 s: all stopped. The players were connected again 0.5 to
+    10 s after the return (6 runs), and 26 and 37 s after it when the stop was still bounded by 60 s (2 runs). Before
+    this decision one server stopped in one of 2 runs, and its players were back after 6 s; in the other run nobody was
+    disconnected. A database that hung for 75 s: 0.6 s after its return (1 run).
+  - After packets were dropped for 30 s, the first sign-in often worked only 21 to 27 s after the return, with this
+    decision and without it: it does not change how soon the pool's connections recover.
+- Code and tests: `packages/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.ts`,
+  `apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-startup.ts`,
+  `apps/api-v1/src/db/postgres-reachability.ts`, `apps/api-v1/src/db/api-v1-database-lifecycle.ts`,
+  `packages/tests/shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-stream-service.test.ts`,
+  `apps/api-v1/test/services/rtc-topology-delivery-startup.test.ts`, `apps/api-v1/test/db/postgres-reachability.test.ts`,
+  `apps/api-v1/test/composition/create-default-rallar-server.test.ts`,
+  `apps/api-v1/test/runtime/serve-api-application-health-stop.test.ts`,
+  `apps/api-v1/test/services/rtc-topology-delivery-health-shutdown.test.ts`,
+  `packages/tests/shared-server/integration/postgres/app-inbox-server-lost-mid-command.test.ts`
+- Source: the maintainer's answer of 2026-12-26 in the coordinating session

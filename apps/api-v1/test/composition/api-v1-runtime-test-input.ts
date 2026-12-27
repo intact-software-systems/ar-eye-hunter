@@ -55,6 +55,7 @@ export function createApiV1RuntimeTestInput(
     return {
         database,
         endingReadDatabase: database,
+        isDatabaseReachable: undefined,
         backgroundTasks,
         serviceId: `api-${identity}`,
         publisherStreamId: crypto.randomUUID(),

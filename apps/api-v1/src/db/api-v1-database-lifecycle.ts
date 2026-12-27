@@ -17,6 +17,7 @@ import {
     type PGliteBlackBoxSnapshotPublisher
 } from './pglite-black-box-evidence-snapshot.ts';
 import { createPGliteSqlClient } from './pglite-sql-adapter.ts';
+import { PostgresReachability } from './postgres-reachability.ts';
 import { createPostgresSqlClient, type PostgresSqlClientSource } from './postgres-sql-adapter.ts';
 import { PostgresStatementCensus, startPostgresStatementCensusTiming } from './postgres-statement-census.ts';
 
@@ -29,6 +30,11 @@ export interface ApiV1DatabaseLifecycle {
     readonly endingReadDatabase: PSqlSql;
     readonly notification: ApiV1DatabaseNotificationPort | null;
     readonly readiness: Promise<void>;
+    /**
+     * Whether the database answers at all, asked on a connection of its own; undefined for one inside this process.
+     * Never rejects and always settles, within 5 s.
+     */
+    readonly isReachable: (() => Promise<boolean>) | undefined;
     close(): Promise<void>;
 }
 
@@ -96,6 +102,8 @@ export interface CreateApiV1DatabaseLifecycleInput {
 
 const STATEMENT_CENSUS_INTERVAL_MS = 5_000;
 
+const MAX_RECONNECT_DELAY_SECONDS = 1;
+
 /** The end of a read that must end while the configuration gives PostgreSQL no statement timeout. */
 const UNLIMITED_STATEMENT_READ_END_MS = 20_000;
 
@@ -152,6 +160,10 @@ async function createPostgresLifecycle(
         throw error;
     }
     const { application, listener } = pools;
+    const reachability = new PostgresReachability({
+        connectionUrl: toPostgresJsConnectionUrl(configuration.url),
+        timers: operations.timers
+    });
     let closing: Promise<void> | undefined;
     return {
         database: application,
@@ -160,8 +172,10 @@ async function createPostgresLifecycle(
         ),
         notification: createPostgresNotificationPort(application, listener),
         readiness: Promise.resolve(),
+        isReachable: async () => await reachability.isReachable(),
         close: () => {
             census.stop();
+            reachability.close();
             closing ??= closePostgresClients(listener, application);
             return closing;
         }
@@ -252,6 +266,7 @@ async function createPGliteLifecycle(
             endingReadDatabase: database,
             notification: null,
             readiness: Promise.resolve(),
+            isReachable: undefined,
             close: () => {
                 closing ??= closePGliteResources(resource, evidence);
                 return closing;
@@ -341,12 +356,18 @@ async function closePGliteResources(
     }
 }
 
+/** The driver's own waits grow to 20 s, which a server would add to every outage; the random share spreads the servers. */
+function toPostgresReconnectDelaySeconds(failedAttempts: number, randomShare: number): number {
+    return (0.5 + randomShare / 2) * Math.min(3 ** failedAttempts / 100, MAX_RECONNECT_DELAY_SECONDS);
+}
+
 const PRODUCTION_OPERATIONS: ApiV1DatabaseLifecycleOperations = {
     createPostgresClient: (input) =>
         toApiV1PostgresClient(
             postgres(input.connectionUrl, {
                 max: input.max,
                 idle_timeout: input.idleTimeoutSeconds,
+                backoff: (failedAttempts) => toPostgresReconnectDelaySeconds(failedAttempts, Math.random()),
                 // These pools serve short API and queue operations. Retained history can inflate plan
                 // estimates enough to trigger JIT, whose compilation costs more than these indexed reads.
                 connection: { jit: 'off' },

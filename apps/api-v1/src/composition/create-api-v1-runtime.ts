@@ -164,6 +164,8 @@ export interface CreateApiV1RuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
     readonly database: PSqlSql;
     readonly endingReadDatabase: CreateApiV1MutationRuntimeInput['endingReadDatabase'];
+    /** Undefined for a database inside this process. */
+    readonly isDatabaseReachable: (() => Promise<boolean>) | undefined;
     readonly serviceId: string;
     readonly publisherStreamId: string;
     readonly queuePubSubPublisherId: string;
@@ -574,6 +576,7 @@ function createRuntimeTopology(
         },
         replay: input.topologyReplay,
         delivery: input.topologyDelivery,
+        isDatabaseReachable: input.isDatabaseReachable,
         linkAddress: replicaLinks.advertisedAddress,
         streamRetirement: API_V1_RTC_TOPOLOGY_STREAM_RETIREMENT,
         readHydrationIdentity: readAuthorisedWsConnectionIdentity

@@ -1,5 +1,6 @@
 import { createDefaultBackgroundTimers, type Timers } from '@shared/resilience/timers.ts';
 
+import { resolvePostgresServerFailureCode } from '../../../../postgres/postgres-failure.ts';
 import type {
     RtcTopologyReplayCursorRetirementInput,
     RtcTopologyReplayCursorRetirementResult,
@@ -67,12 +68,37 @@ export class RtcTopologyDeliveryLeaseLostError extends Error {
     }
 }
 
+/** The process gave up: past its limit since the database last answered it still could not be reached. */
+export class RtcTopologyDeliveryDatabaseUnreachableError extends Error {
+    readonly code = 'rtc-topology-delivery-database-unreachable';
+
+    constructor(message: string) {
+        super(message);
+        this.name = 'RtcTopologyDeliveryDatabaseUnreachableError';
+    }
+}
+
+/**
+ * Tells a database that cannot be reached from a slow one. A renewal cannot: it shares the pool, so on a busy database
+ * it can wait as long as on a silent network. Absent for a database inside the process.
+ */
+export interface RtcTopologyDeliveryReachability {
+    /**
+     * Asks the database on a connection of its own; any answer, a refusal included, counts as reachable. The promise
+     * never rejects and always settles: silence settles it with false.
+     */
+    isReachable(): Promise<boolean>;
+    /** How long a process keeps running after its database last answered, by a confirmed renewal or by this question. */
+    readonly limitMs: number;
+}
+
 interface RtcTopologyDeliveryStreamServiceOptions {
     readonly streamId: string;
     readonly repository: RtcTopologyDeliveryStreamMaintenancePort;
     readonly policy: RtcTopologyDeliveryStreamPolicy;
     readonly scheduler?: RtcTopologyDeliveryStreamScheduler;
     readonly timers?: Timers;
+    readonly reachability?: RtcTopologyDeliveryReachability;
     readonly onHealthFailure: (error: Error) => void;
     readonly onCompactionFailure?: (error: Error) => void;
 }
@@ -83,12 +109,16 @@ export class RtcTopologyDeliveryStreamService {
     readonly #policy: RtcTopologyDeliveryStreamPolicy;
     readonly #scheduler: RtcTopologyDeliveryStreamScheduler;
     readonly #timers: Timers;
+    readonly #reachability: RtcTopologyDeliveryReachability | undefined;
     readonly #onHealthFailure: (error: Error) => void;
     readonly #onCompactionFailure: (error: Error) => void;
     #startPromise: Promise<void> | undefined;
     #stops: Array<() => void> = [];
     #cancelLeaseDeadline: () => void = () => undefined;
     #leaseDeadlineMs = 0;
+    #databaseAnsweredAtMs = 0;
+    #cancelUnreachableLimit: (() => void) | undefined;
+    #reachabilityRunning = false;
     #stopped = false;
     #heartbeatRunning = false;
     #compactionRunning = false;
@@ -100,6 +130,7 @@ export class RtcTopologyDeliveryStreamService {
         this.#policy = options.policy;
         this.#scheduler = options.scheduler ?? intervalScheduler;
         this.#timers = options.timers ?? createMonotonicBackgroundTimers();
+        this.#reachability = options.reachability;
         this.#onHealthFailure = options.onHealthFailure;
         this.#onCompactionFailure = options.onCompactionFailure ?? (() => undefined);
     }
@@ -115,6 +146,7 @@ export class RtcTopologyDeliveryStreamService {
         }
         this.#stopped = true;
         this.#cancelLeaseDeadline();
+        this.#clearUnreachableLimit();
         const stops = this.#stops;
         this.#stops = [];
         for (const stop of stops) {
@@ -146,6 +178,7 @@ export class RtcTopologyDeliveryStreamService {
         }
 
         this.#armLeaseDeadline(sentAtMs);
+        this.#noteDatabaseAnswer();
         this.#stops.push(
             this.#scheduler.repeat(
                 async () => await this.#runHeartbeat(),
@@ -159,6 +192,7 @@ export class RtcTopologyDeliveryStreamService {
     }
 
     async #runHeartbeat(): Promise<void> {
+        void this.#observeReachability();
         if (this.#stopped || this.#heartbeatRunning || this.#fenceIfExpired()) {
             return;
         }
@@ -174,6 +208,7 @@ export class RtcTopologyDeliveryStreamService {
             }
             if (renewal.status === 'renewed') {
                 this.#armLeaseDeadline(sentAtMs);
+                this.#noteDatabaseAnswer();
             }
             else {
                 const error = new RtcTopologyDeliveryLeaseLostError(
@@ -187,23 +222,75 @@ export class RtcTopologyDeliveryStreamService {
             if (this.#stopped || this.#fenceIfExpired()) {
                 return;
             }
-            // The cancelled UPDATE granted no extra time. The existing heartbeat and deadline stay armed.
-            if (error instanceof Error && isRtcTopologyDeliveryStatementTimeout(error)) {
+            const failure = error instanceof Error
+                ? error
+                : new Error('RTC topology delivery heartbeat failed', { cause: error });
+            const keptLeaseReason = resolveKeptLeaseReason(failure, this.#reachability !== undefined);
+            if (keptLeaseReason !== undefined) {
                 console.warn(
-                    'RTC topology delivery heartbeat timed out. Keeping the confirmed lease until its deadline'
+                    `RTC topology delivery heartbeat ${keptLeaseReason}. Keeping the confirmed lease until its deadline`
                 );
                 return;
             }
             this.stop();
-            this.#onHealthFailure(
-                error instanceof Error
-                    ? error
-                    : new Error('RTC topology delivery heartbeat failed', { cause: error })
-            );
+            this.#onHealthFailure(failure);
         }
         finally {
             this.#heartbeatRunning = false;
         }
+    }
+
+    async #observeReachability(): Promise<void> {
+        if (this.#reachability === undefined || this.#stopped || this.#reachabilityRunning) {
+            return;
+        }
+        this.#reachabilityRunning = true;
+        const isReachable = await this.#reachability.isReachable();
+        this.#reachabilityRunning = false;
+        if (isReachable) {
+            this.#noteDatabaseAnswer();
+        }
+        else if (!this.#stopped) {
+            this.#armUnreachableLimit(this.#reachability.limitMs);
+        }
+    }
+
+    #noteDatabaseAnswer(): void {
+        this.#databaseAnsweredAtMs = this.#timers.nowMs();
+        this.#clearUnreachableLimit();
+    }
+
+    #armUnreachableLimit(limitMs: number): void {
+        if (this.#cancelUnreachableLimit !== undefined) {
+            return;
+        }
+        this.#cancelUnreachableLimit = this.#timers.schedule(
+            () => void this.#stopIfStillUnreachable(),
+            Math.max(0, this.#databaseAnsweredAtMs + limitMs - this.#timers.nowMs())
+        );
+    }
+
+    #clearUnreachableLimit(): void {
+        this.#cancelUnreachableLimit?.();
+        this.#cancelUnreachableLimit = undefined;
+    }
+
+    /** The database may be back since the last heartbeat asked, so the limit asks once more. */
+    async #stopIfStillUnreachable(): Promise<void> {
+        const answeredAtMs = this.#databaseAnsweredAtMs;
+        if (await this.#reachability?.isReachable()) {
+            this.#noteDatabaseAnswer();
+            return;
+        }
+        if (this.#stopped || this.#databaseAnsweredAtMs !== answeredAtMs) {
+            return;
+        }
+        this.stop();
+        this.#onHealthFailure(
+            new RtcTopologyDeliveryDatabaseUnreachableError(
+                `RTC topology delivery stream ${this.#streamId} could not reach its database within its limit`
+            )
+        );
     }
 
     /**
@@ -270,6 +357,18 @@ export class RtcTopologyDeliveryStreamService {
             this.#compactionRunning = false;
         }
     }
+}
+
+/**
+ * What a failed renewal that leaves the confirmed lease in force ran into; undefined for a failure that ends the
+ * process. The expiry in the database is unchanged, or later when only the answer was lost, so the deadline stands.
+ */
+function resolveKeptLeaseReason(error: Error, canAskReachability: boolean): string | undefined {
+    if (isRtcTopologyDeliveryStatementTimeout(error)) {
+        return 'timed out';
+    }
+    const code = canAskReachability ? resolvePostgresServerFailureCode(error) : undefined;
+    return code && `failed with ${code}`;
 }
 
 const intervalScheduler: RtcTopologyDeliveryStreamScheduler = {
