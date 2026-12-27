@@ -18093,6 +18093,58 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
 
+### D1417
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer. Amends the attempt budget that RTC1 and D1321 build on: when its record of a
+  peer begins again. The six attempts, the 180 s, the 30 s pause and every other window stay.
+- Question: "Should this bug be repaired for 1.0?"
+- Options: "A: Repair it for 1.0 (my recommendation). The time when nobody needs the connection no longer counts. It's a
+  small change in one place, and the test that shows the bug already exists. Then come release tests, rollout and new
+  runs with 50 players, probably tomorrow." "B: State it as a limit. Players would then sometimes see the others
+  standing still for around 10 seconds or more, and another run with 50 players could fail in the same way."
+- Decision: "A".
+- Found by: hosted run 52144329329 of manifest 34, five rooms of ten pages. 135 of 27,000 deliveries were missed, 132 of
+  them by this. The other 3 have another cause, which this does not change.
+- Cause: a page counts its failed attempts to reach a peer and refuses more for 30 s after six of them, or after 180 s.
+  The 180 s ran from the first attempt, also while no layout wanted the peer and nobody tried. A link that failed once at
+  the start and was wanted again more than 3 minutes later was refused at its first new attempt, by both pages. The
+  route it was to replace ended after 7.5 s, and the players behind it stood still until the next layout.
+- Consequence: when no attempt to a peer has run for a whole pause (30 s), the next one begins a new record. The peer has
+  then already had the pause that the limit would order. The page notes when an attempt ends, at the one place where it
+  gives up a connection.
+- Not chosen: a new record as soon as no layout wants the peer. A layout that names a peer on and off would then end the
+  record each time, and the six attempts would never be reached.
+- Effect on the number of attempts, simulated over one hour:
+
+  | The page                                               | Before | Now |
+  | ------------------------------------------------------ | ------ | --- |
+  | keeps trying, each attempt lasts 30 s                  | 103    | 103 |
+  | keeps trying, each attempt fails at once               | 720    | 720 |
+  | one attempt that fails at once, then 30 s without one  | 103    | 120 |
+  | one attempt of 30 s, then 30 s without one             | 52     | 60  |
+  | five attempts that fail at once, then 30 s without one | 360    | 600 |
+
+  A peer that is wanted on and off can get more attempts than before, but not more than the 720 possible before.
+- Evidence, hosted: in the 20 hosted runs that sent frames, 259 newly wanted links without an old failure were all tried
+  within a second. The 8 attempts with a failure 199 to 210 s earlier were all missing, and all in this run.
+- Evidence, replayed: one page's recorded layouts of that run through the page's own connection code. Without the change
+  it leaves out the same three links as in the run; with it, it tries all three as soon as they are named.
+- Evidence, Chromium with the real server, three pages, three runs each: one link cannot open and one of its players
+  leaves, then comes back 200 s after the first attempt.
+
+  | Build  | The link opened after the player came back | Attempts refused for the limit |
+  | ------ | ------------------------------------------ | ------------------------------ |
+  | before | 32.0, 32.0 and 35.3 s                      | in every run, by both pages    |
+  | now    | 3.1, 7.0 and 6.2 s                         | none                           |
+- Not repaired: a time without an attempt that is shorter than 30 s still counts toward the 180 s.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared/services/rtc-peer-connection-attempt-budget.ts`,
+  `packages/shared/services/web-rtc-connection-service.ts`,
+  `packages/tests/shared/services/rtc-peer-connection-attempt-budget.test.ts`,
+  `packages/tests/shared/webrtc-retained-peer-redial.test.ts`.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
 ### D1385
 
 - Date: 2026-12-26

@@ -3690,7 +3690,8 @@ if (readiness.status === 'open' || readiness.status === 'partial') {
 ```
 
 Browser RTC enables a bounded initial-establishment budget by default: six
-attempts, 180 seconds total, and a 30 second cooldown after exhaustion. The
+attempts, 180 seconds total, and a 30 second cooldown after exhaustion. After 30
+seconds without an attempt, the next one starts a new budget. The
 shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'` and
 `WebRtcConnectionService.PeerConnectionLeft.kind: 'connect-exhausted'`; the browser facade keeps
 `RallarWaitForOpenStatus` compatible by returning `status: 'failed'` with reason
