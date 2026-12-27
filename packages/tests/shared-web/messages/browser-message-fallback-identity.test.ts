@@ -188,38 +188,16 @@ describe('typed message fallback identity', () => {
         expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: named });
     });
 
-    // The rule asks who has confirmed, and not why the RTC leg ended.
-    it('hands WS a send whose attempts were not ready three times for the recipient that has not confirmed', async () => {
-        const fixture = createChannel({
-            firstVerdict: ADMITTED_VERDICT,
-            firstPlanner: (msg) => ({
-                msg: toALFrozenMulticastMessage(msg, { recipientPeerIds: ['b', 'c'], snapshotVersion: 4 }),
-                lane: 'volatile',
-                preparedMessages: [],
-                dropReasonCode: undefined
-            })
-        });
-        const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
-        await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
-        fixture.settlements.rtc(toReceiptOfB(handle));
-        for (const attemptId of ['1', '2', '3']) {
-            fixture.settlements.rtc({ ...toNotReady(handle.msgId, attemptId), traceId: handle.traceId });
-        }
-        await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
-
-        expect(handle.lifecycle().evidence.carrierFallback).toMatchObject({ reason: 'not-ready' });
-        expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: ['c'] });
-    });
-
+    // The rule asks who has confirmed, and not why the RTC leg ended: here three attempts were not ready.
     // A page loaded again keeps its session and loses what it had in memory, so what the page before it confirmed says nothing.
     it.each([
         { page: 'is the one of the send', atSend: ['b@1', 'c@1'], atHandOver: ['b@1', 'c@1'], named: ['c'] },
         { page: 'came back under a new stay', atSend: ['b@1', 'c@1'], atHandOver: ['b@2', 'c@1'], named: ['b', 'c'] },
         { page: 'left and is not back', atSend: ['b@1', 'c@1'], atHandOver: ['c@1'], named: ['c'] },
         { page: 'was not known to the sender at the send', atSend: ['c@1'], atHandOver: ['b@1', 'c@1'], named: ['b', 'c'] },
-        { page: 'is in a room the page holds no more', atSend: ['b@1', 'c@1'], atHandOver: [], named: ['c'] }
+        { page: 'is in a room this page holds no more', atSend: ['b@1', 'c@1'], atHandOver: undefined, named: ['b', 'c'] }
     ])('hands WS a send that b confirmed for $named when the page of b $page', async ({ atSend, atHandOver, named }) => {
-        let stays: readonly string[] = atSend;
+        let presences: readonly string[] | undefined = atSend;
         const fixture = createChannel({
             firstVerdict: ADMITTED_VERDICT,
             firstPlanner: (msg) => ({
@@ -228,17 +206,18 @@ describe('typed message fallback identity', () => {
                 preparedMessages: [],
                 dropReasonCode: undefined
             }),
-            readRoomSessions: () => stays.map(toPresenceSession)
+            readRoomSessions: () => presences?.map(toPresenceSession)
         });
         const handle = await fixture.channel.send({ action: 'ready' }, { ack: 'receiver' });
         await handle.wait({ until: AL_DELIVERY_ADMITTED_STATES });
         fixture.settlements.rtc(toReceiptOfB(handle));
-        stays = atHandOver;
+        presences = atHandOver;
         for (const attemptId of ['1', '2', '3']) {
             fixture.settlements.rtc({ ...toNotReady(handle.msgId, attemptId), traceId: handle.traceId });
         }
         await vi.waitFor(() => expect(fixture.attempts.map((attempt) => attempt.carrier)).toEqual(['rtc', 'ws']));
 
+        expect(handle.lifecycle().evidence.carrierFallback).toMatchObject({ reason: 'not-ready' });
         expect(fixture.attempts[1]!.message.targets).toMatchObject({ recipientPeerIds: named });
     });
 
@@ -759,8 +738,8 @@ interface ChannelInput {
     readonly durability?: ALDurabilityAlgo;
     readonly onStorageUnavailable?: RallarStorageUnavailablePolicy;
     readonly firstDurationMs?: number;
-    /** The room as the page sees it; absent, it holds no snapshot. */
-    readonly readRoomSessions?: () => readonly GroupPresenceSession[];
+    /** The room as the page sees it; absent, nobody is in it. */
+    readonly readRoomSessions?: () => readonly GroupPresenceSession[] | undefined;
     readonly selectedLifetimeMs?: number;
     readonly firstPlanner?: (message: ALMessage) => ALOutboundDispatchPlan<never>;
     /** The first carrier's signer of a first admission; absent, it commits the frame as read. */

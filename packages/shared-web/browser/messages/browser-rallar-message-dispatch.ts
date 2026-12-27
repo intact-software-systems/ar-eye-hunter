@@ -120,8 +120,8 @@ export namespace BrowserRallarMessageDispatch {
         readonly publicationStages: BrowserPublicationStages;
         /** The session principal's effective permissions on a topic in the room's cached snapshot; none cached, undefined. */
         readPublicationPermissions(roomRef: GroupRef, topicId: string): GroupPublicationTopicPermissions | undefined;
-        /** The active sessions of the room's cached snapshot; none cached, empty. */
-        readRoomSessions(roomRef: GroupRef): readonly GroupPresenceSession[];
+        /** The active sessions of the room's cached snapshot; none cached, undefined. */
+        readRoomSessions(roomRef: GroupRef): readonly GroupPresenceSession[] | undefined;
     }
 }
 
@@ -507,14 +507,14 @@ export class BrowserRallarMessageDispatch {
             canFallback: false,
             admittedCopy: true
         };
-        const staysAtSend = this.readTargetRoomStays(result.message);
+        const sessionsAtSend = this.readTargetRoomSessions(result.message);
         this.input.deliveries.watchFallback({
             message: result.message,
             context: delivery.context,
             readmit: async (turn) => {
                 const missing = {
                     ...wsLeg,
-                    message: this.readMissingRecipientsCopy(delivery.context, result.message, staysAtSend)
+                    message: this.readMissingRecipientsCopy(delivery.context, result.message, sessionsAtSend)
                 };
                 await this.writeTurnLeg(missing, { lifetime, turn }, this.readAdmissionRefusal(missing));
             }
@@ -523,35 +523,39 @@ export class BrowserRallarMessageDispatch {
 
     /**
      * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender, and
-     * for those that confirmed and are in the room under another stay than at the send. The page that confirmed may be
-     * gone with all it had in memory; one that only connected again drops the copy as a repeat and confirms again.
-     * One that the server does not send live only, or that this page stores, keeps its whole room. A receipt of the server's
-     * store may record a recipient outside, and then completes only by another's confirmation; a page that dies between the
-     * saves of its two carriers hands the message over again whole, which its WS store refuses beside a copy that differs.
-     * The topic policy is the one read at connect: this page does not notice when the server's changes.
+     * for those that confirmed and are in the room under another stay than at the send, whose page may be a new one.
+     *
+     * The whole audience is named of a message this page stores, since one that dies between the saves of its two carriers
+     * hands it over again whole and its WS store refuses a copy that differs; of one the server does not send live only,
+     * whose stored receipt completes only by a confirmation it saw itself; and while no room is cached to tell the stays.
      */
     private readMissingRecipientsCopy(
         { middleware }: ApiMiddleware,
         message: ALMessage,
-        staysAtSend: ReadonlyMap<string, string>
+        sessionsAtSend: readonly GroupPresenceSession[] | undefined
     ): ALMessage {
         const { wsTopicPolicy, webSocketQueueBox } = middleware;
         const isLiveOnly = toRequestedDurability(message) === 'volatile' &&
             isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '');
         const evidence = this.input.deliveries.getHandle(message.id.msgId)?.lifecycle().evidence;
-        if (!isLiveOnly || evidence?.receiptMode === undefined || !isALLogicalReceiptMode(evidence.receiptMode)) {
+        const sessions = this.readTargetRoomSessions(message);
+        if (
+            !isLiveOnly || sessions === undefined || evidence?.receiptMode === undefined ||
+            !isALLogicalReceiptMode(evidence.receiptMode)
+        ) {
             return message;
         }
-        const stays = this.readTargetRoomStays(message);
+        const staysAtSend = toRoomStays(sessionsAtSend ?? []);
+        const stays = toRoomStays(sessions);
         const confirmedPeerIds = evidence.confirmedRecipientPeerIds.filter((peerId) =>
             !stays.has(peerId) || stays.get(peerId) === staysAtSend.get(peerId)
         );
         return toALMissingRecipientsMessage(message, confirmedPeerIds);
     }
 
-    private readTargetRoomStays(message: ALMessage): ReadonlyMap<string, string> {
+    private readTargetRoomSessions(message: ALMessage): readonly GroupPresenceSession[] | undefined {
         const roomRef = readALTargetGroupRef(message);
-        return toRoomStays(roomRef === undefined ? [] : this.input.readRoomSessions(roomRef));
+        return roomRef && this.input.readRoomSessions(roomRef);
     }
 
     private readAdmissionRefusal(

@@ -536,6 +536,49 @@ describe('cross-carrier receipts', () => {
         });
     });
 
+    // A connection that was lost and came back gives the page a new stay, and its memory is still there.
+    it('hands the message on once to a page that only joined again, which confirms the repeat', async () => {
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, handedOverPeerIds: ['b', 'c'] });
+        const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        setNewStay(loop, 'b');
+        setNewStay(loop, 'b');
+        await exhaustRtcAndAdmitWsFallback(loop);
+        expect(loop.origin.handle.lifecycle().evidence.confirmedRecipientPeerIds).toEqual([]);
+        await deliverWsDuplicates(loop);
+        for (const peerId of ['b', 'c'] as const) {
+            await returnAckToServer(loop, peerId, readSubmittedAck(loop.receivers[peerId], peerId));
+        }
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'complete');
+
+        expect(loop.receivers.b.delivered).toEqual(['{"start":true}']);
+        expect((await ended).lifecycle).toMatchObject({ state: 'acknowledged', evidence: { unconfirmedRecipientPeerIds: [] } });
+    });
+
+    it('names a recipient that was asked again and did not answer, though it had confirmed over RTC', async () => {
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, handedOverPeerIds: ['b', 'c'] });
+        const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        setNewStay(loop, 'b');
+        const submitted = await handOverToServer(loop);
+        const isCopy = (frame: string) => decodePersistedALMessage(frame).id.msgId === submitted.id.msgId;
+        await loop.clock.advanceUntil(() => loop.server.sockets.c.sent.some(isCopy));
+        await returnReceiptToOrigin(loop, 'admitted');
+        await loop.receivers.c.ws.acceptIncomingMessage(decodePersistedALMessage(loop.server.sockets.c.sent.find(isCopy)!));
+        await loop.clock.advanceUntil(() => readSubmittedAcks(loop.receivers.c).length > 0);
+        await returnAckToServer(loop, 'c', readSubmittedAck(loop.receivers.c, 'c'));
+        await loop.clock.advanceBy(loop.origin.delivery.message.constraints!.expiresAtMs! - Date.now());
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'timed-out');
+
+        expect(await ended).toMatchObject({ status: 'settled' });
+        expect(loop.origin.handle.lifecycle()).toMatchObject({
+            state: 'expired',
+            evidence: { confirmedRecipientPeerIds: ['c'], unconfirmedRecipientPeerIds: ['b'] }
+        });
+    });
+
     // The server stores this topic's copies, and may then record c outside: only a copy that names b too can complete.
     it('hands the whole room over on a topic the server keeps in its outbox, and ends acknowledged when c is outside', async () => {
         const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, fanout: 'outbox', handedOverPeerIds: ['b', 'c'] });
@@ -1046,12 +1089,16 @@ function createReceiptLoopInboundStores(peerId: string): ALInboundRuntimeStores 
     };
 }
 
-/** The page of `peerId` loads again: the same session with empty stores, which the origin sees in the room under a new stay. */
-async function reloadReceiver(loop: ReceiptLoop, peerId: 'b' | 'c'): Promise<void> {
-    const { roomView } = loop.origin;
+/** The origin sees `peerId` in the room under another stay from now on. */
+function setNewStay({ origin: { roomView } }: ReceiptLoop, peerId: 'b' | 'c'): void {
     roomView.activeSessions = roomView.activeSessions.map((session) =>
-        session.sessionId === peerId ? { ...session, generationId: 'after-reload', generationVersion: session.generationVersion + 1 } : session
+        session.sessionId === peerId ? { ...session, generationId: crypto.randomUUID(), generationVersion: session.generationVersion + 1 } : session
     );
+}
+
+/** The page of `peerId` loads again: the same session with empty stores, under a new stay. */
+async function reloadReceiver(loop: ReceiptLoop, peerId: 'b' | 'c'): Promise<void> {
+    setNewStay(loop, peerId);
     loop.receivers[peerId] = await createReceiptLoopReceiver({
         peerId,
         snapshot: createOriginSnapshot(['a', 'b', 'c'], 4),
@@ -1197,7 +1244,7 @@ async function expectServerForwards(loop: ReceiptLoop, submitted: ALMessage): Pr
             carrierFallback: { from: 'rtc', to: 'ws', reason: 'receipt-exhausted' },
             receiptMode: loop.expectation.mode,
             expectedRecipientPeerIds: loop.expectation.expectedRecipientPeerIds,
-            confirmedRecipientPeerIds: loop.expectation.initialConfirmedPeerIds,
+            confirmedRecipientPeerIds: loop.expectation.initialConfirmedPeerIds.filter((peerId) => !loop.expectation.handedOverPeerIds.includes(peerId)),
             unconfirmedRecipientPeerIds: loop.expectation.handedOverPeerIds
         }
     });
