@@ -484,11 +484,11 @@ The band can: it uses the ages computed again from each run's `events.jsonl`, co
 | `rtc`, steady            | 26       | 38 and 33           | 58.5 and 297      | 69 and 302        | 117 and 555          | 0 and 0        | 1,000          |
 | `ws`, steady             | 27       | 198.5 and 154       | 389 and 358.5     | 589 and 765.5     | 821.5 and 1,162      | 0 and 0        | 1,000          |
 | fallback, steady         | 28       | 63 and 49           | 288.5 and 268.5   | 292.5 and 286     | 949.5 and 541.5      | 0 and 0        | 1,000          |
-| `rtc`, 10 % loss         | 29       |                     |                   |                   |                      |                |                |
+| `rtc`, 10 % loss         | 29       | 153.5 and 63        | 297 and 113.5     | 414.5 and 154.5   | 1,200.5 and 390.5    | 0 and 0        | 1,000          |
 | `ws`, 10 % loss          | 30       | 191.5 and 200       | 420 and 430       | 815.5 and 687     | 1,154.5 and 1,055.5  | 0 and 0        | 1,000          |
-| fallback, 10 % loss      | 31       |                     |                   |                   |                      |                |                |
-| `rtc`, server stopped    | 32       |                     |                   |                   |                      |                | none           |
-| fallback, server stopped | 33       |                     |                   |                   |                      |                | none           |
+| fallback, 10 % loss      | 31       | 208 and 60.5        | 468 and 111.5     | 696 and 145.5     | 1,424.5 and 260.5    | 0 and 0        | 1,000          |
+| `rtc`, server stopped    | 32       | 31 and 314.5        | 67.5 and 615      | 73.5 and 628      | 430 and 1,745        | 0 and 0        | none           |
+| fallback, server stopped | 33       | 65 and 67.5         | 333.5 and 168.5   | 491.5 and 423     | 1,995 and 899.5      | 0 and 0        | none           |
 
 **Half of the 16, 2026-12-27** (build `1ee562edc`; read on GitHub: all eight runs green; the figures are those of the session that runs them, in ms,
 from the ages computed again, not from the judge's buckets; missed windows are of 600 in each run). Every
@@ -508,9 +508,25 @@ The largest joint clock uncertainty was 133 and 142 ms (26), 178 and 120 (27), 1
 the same level for all four points, 1,000 ms: each 95th percentile lies in the bucket up to 500, and any uncertainty then passes it. It is what the
 proposed rule gives, not a ruled level. Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
 
-**Runs 9 to 13, 2026-12-27**, the same build, read on GitHub: manifest 29 twice (52075492116, 52076589362) and manifest 31 twice (52077687945,
-52078828577) are green; their figures are not in the tables yet. **Run 13, manifest 32 (`rtc`, one of three API processes stopped), failed**
-(52079974317): the judge's step says "The run does not meet every condition of a pass". No run has started since, as of 12:00 UTC.
+**The rung is complete, 2026-12-27: 16 runs passed.** Read on GitHub: the state and the build of each run. The figures are those of the session that
+ran them. In each passed run below all 8,400 deliveries arrived, 0 lost, 0 missed windows of 600.
+
+| Manifest              | Runs                                    | Build       | Relayed pairs at the end | Relayed       |
+| --------------------- | --------------------------------------- | ----------- | ------------------------ | ------------- |
+| 29, `rtc`, loss       | 52075492116, 52076589362                | `1ee562edc` | 12 of 20, 0              | 19.88 MB, 0   |
+| 31, fallback, loss    | 52077687945, 52078828577                | `1ee562edc` | 12 of 22, 0              | 16.10 MB, 0   |
+| 32, `rtc`, stopped    | 52079974317, **failed**, 8,389 of 8,400 | `1ee562edc` | 8 of 24                  | 12.29 MB      |
+| 32, `rtc`, stopped    | 52108270020, 52110199649                | `0abd40831` | 0, 8 of 21               | 0, 14.55 MB   |
+| 33, fallback, stopped | 52111599113, 52113102906                | `0abd40831` | 10 of 31, 6 of 29        | 9.19, 5.46 MB |
+
+- **The pairs (D1397).** Two of the eight points are comparable, manifests 27 and 30, both `ws`, and both agree. The other six are not: a relay
+  carried part of at least one run. What follows such a pair is not ruled, and criterion 5 asks for "two runs a point inside a declared band".
+  So whether six pairs of which each run passed, but which cannot be compared, meet the criterion is a question for the maintainer.
+- **The stopped server.** The process stopped and came back as planned. 6, 4, 3 and 5 pages lost their connection and were back after 1.9 to 4.0 s.
+  The case that #1452 repairs did not occur in these four runs; its proof is the local runs and the tests in that pull request.
+- **Joining** took longer in the last three of the four than before: a median of 23 to 30 s until all links stood, against 17 to 21 s. It is no part of the
+  pass rule; the running session says it is not from #1452. The cause is not stated here.
+- **Relay over all 17 runs:** 112.69 MB measured. Largest joint clock uncertainty: 179 ms.
 
 **Ruled by the maintainer the same day (D1401), told by the coordinating session:** "A", to an option that said "Run 13 is repeated and then come 14 to
 16, on the new version", after the text "it only happens after a lost connection, so runs 1 to 12 stand". So the rung is 12 runs on `1ee562edc` and
@@ -532,14 +548,14 @@ same day (D1402, "A"), knowing that one of the four runs can fail by it.
 
 **Memory of an API replica**, every 5 s in `api-host-figures.json`:
 
-| Runs                   | Smallest | Largest | Largest at the first run's start and the last run's end, by replica | Level |
-| ---------------------- | -------- | ------- | ------------------------------------------------------------------- | ----- |
-| The 16, three replicas |          |         |                                                                     |       |
+| Runs                   | Smallest | Largest | Largest at the first run's start and the last run's end, by replica            | Level   |
+| ---------------------- | -------- | ------- | ------------------------------------------------------------------------------ | ------- |
+| The 16, three replicas | 122 MiB  | 281 MiB | 122 to 124 at 06:08 UTC on `1ee562edc`; 175 to 232 at 13:16 UTC on `0abd40831` | 450 MiB |
 
-- **The level:** the largest reading of any replica in the runs without a stopped server, and half as much again, rounded up to 50 MiB. The half is
+- **The level:** the largest reading of any replica in the runs without a stopped server, and half as much again, rounded up to 50 MiB. (281 is the largest in any run; 273 was read in a run without a stopped server, and both give 450.) The half is
   a choice, not a finding. It holds for 15 players in one room and what else the servers did in those minutes.
-- **What five minutes cannot show** is a slow leak. The 16 runs last about three hours: the replicas that no fault and no rollout restarted in
-  between can be compared from the first run's start to the last run's end. That needs each reading's build and start time beside it.
+- **What five minutes cannot show** is a slow leak, and the runs do not show it either: a rollout lay between the first run and the last, at about 12:25
+  UTC, so no process ran through all of them.
 
 **Decision 11: does 1.0 need server-side WS backpressure or relay fanout reduction?** For the first half ruled by the maintainer on 2026-12-27
 (D1400): "A: State both as limits for 1.0". Both local checks had run, a page that stops reading and a page that vanishes (five pages, `ws`); no
