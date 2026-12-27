@@ -16975,7 +16975,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1358 (the director's combat tick), D1362 (damage the host has accepted stays), D1370 (shots are not checked against the drawn figure)
+- Other entries: D1358 (the director's combat tick), D1362 (damage the host has accepted stays), D1436 (shots are not checked against the drawn figure)
 - Question: "Should AR Eye check a guest's shot against where the target was on the guest's screen: A or B?"
 - Options: "A: Build it (my recommendation). The host checks a guest's shot against where the target was on the guest's
   screen, at most 150 ms back. It only uses positions it stored itself." / "B: Leave it as it is. Guests stay at a
@@ -17037,14 +17037,14 @@ Card G, a dead tab's message, asked on its own after the six:
   counted shots, so they are rough. With 100 ms both ways many positions are older than the 150 ms, so those shots still
   miss. A shot of the host's can miss when the target's newer position arrives between its page's check and the verdict,
   before this rule as well.
-- Limit: a page draws other players about 75 ms behind the position it checks shots against. Ruled in D1370: it stays.
+- Limit: a page draws other players about 75 ms behind the position it checks shots against. Ruled in D1436: it stays.
 - Code and tests: `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-held-places.ts`;
   `packages/tests/ar-eye-hunter-v1/arena-held-places.test.ts`, `arena-shown-place.test.ts` and
   `arena-predicted-hit.test.ts`.
 - Database writes outside AppInbox: none.
 - Source: the maintainer's answers of 2026-12-25 and 2026-12-26.
 
-### D1370
+### D1436
 
 - Date: 2026-12-26
 - Status: In force
