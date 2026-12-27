@@ -341,4 +341,4 @@ rules as above. X1 and X3 are left out: W does not depend on a peer link being f
   connection is silent there, and all of the loss is at that player.
 - In X2 W misses 8,186 small copies against 2,590, and 18 `command` copies against none.
 - In C4 W has 100 % in the bad and the free time, in G2 no harm, in C5 no gain for the weak player.
-- In E0 W's median age is 21 ±28 ms higher, so not shown inside 20 ms; with stalls, where the rule sets no limit on age, 44 ±23 ms. R's is 48 ±8 ms higher, since a frame that goes out half as often is older.
+- In E0 W's median age is 21 ±28 ms higher, so not shown inside 20 ms; with stalls, where the rule sets no limit on age, 44 ±24 ms. R's is 48 ±8 ms higher, since a frame that goes out half as often is older.
