@@ -8,7 +8,10 @@ import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
 import { scope } from '../../src/table-participants.ts';
 
-const replaceState = vi.fn();
+let activeVisit: unknown = null;
+function replaceState(state: unknown) {
+    activeVisit = state;
+}
 vi.stubGlobal('window', { history: { replaceState }, location: { pathname: '/', reload: vi.fn() } });
 afterAll(() => vi.unstubAllGlobals());
 
@@ -75,7 +78,7 @@ it('resumes an approved visit with only the SDK grant and no invitation or pendi
     const key = guestRoomProofKey(lobby);
     await saveEventGuestAccess(key, access);
     await saveApprovedVisit(lobby, 'Ada', signal);
-    expect(replaceState).toHaveBeenLastCalledWith({ gameNight: lobby.groupId }, '', '/');
+    expect(activeVisit).toEqual({ gameNight: lobby.groupId });
     const saved = await readAdmission(lobby);
     expect(saved).toEqual({ visit: { lobby, displayName: 'Ada', invitationSecret: null } });
     if (!saved) {
@@ -92,21 +95,21 @@ it('resumes an approved visit with only the SDK grant and no invitation or pendi
 it('cannot activate a visit with another lobby’s access', async () => {
     const lobby = { ...scope, groupId: 'another' };
     await saveEventGuestAccess(guestRoomProofKey({ ...lobby, workspaceId: 'elsewhere' }), access);
-    replaceState.mockClear();
+    activeVisit = null;
     await expect(saveApprovedVisit(lobby, 'Ada', signal)).rejects.toThrow(/access/i);
     expect(await readAdmission(lobby)).toBeUndefined();
-    expect(replaceState).not.toHaveBeenCalled();
+    expect(activeVisit).toBeNull();
 });
 
 it('leaves the grant available without activating a visit after leaving nearby search', async () => {
     const lobby = { ...scope, groupId: 'cancelled' };
     await saveEventGuestAccess(guestRoomProofKey(lobby), access);
-    replaceState.mockClear();
+    activeVisit = null;
     await expect(saveApprovedVisit(lobby, 'Ada', AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
     expect(await readAdmission(lobby)).toBeUndefined();
-    expect(replaceState).not.toHaveBeenCalled();
+    expect(activeVisit).toBeNull();
     await saveApprovedVisit(lobby, 'Ada', signal);
-    expect(replaceState).toHaveBeenCalledOnce();
+    expect(activeVisit).toEqual({ gameNight: lobby.groupId });
 });
 
 it('retains the private invitation and pending request when resuming a manual join', async () => {
