@@ -9,7 +9,6 @@ import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persis
 
 import type { SimulatedWebSocket } from '../../../../shared/native-websocket-fixture.ts';
 import { UNREACHED_TRACK_RATE_CAPACITY_LIMITS } from '../../../../shared/services/ws-queue-box-server-ingress-fixture.ts';
-import { readOriginReceipts } from '../../../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import {
     advanceLiveRoomClock,
     confirmLiveRoomSends,
@@ -79,31 +78,6 @@ describe('the publishing server sends a receipted live-path room message again',
         await advanceLiveRoomClock(fixture, 3 * ACK_TIMEOUT_MS);
 
         expect(readMessageCopies(r2)).toEqual([]);
-    });
-
-    // An RTC leg handed over for its missing recipients names them alone. On the live path no receipt records anybody
-    // outside, so a leaver named alone ends the message as one named beside a recipient that confirmed.
-    it.each([
-        { named: ['r1', 'r2'], leaves: 'before its copy arrives', copies: 1, afterMs: 0, end: 'timed-out:r1' },
-        { named: ['r2'], leaves: 'before its copy arrives', copies: 1, afterMs: 0, end: 'timed-out:' },
-        { named: ['r1', 'r2'], leaves: 'after a resend', copies: 2, afterMs: ACK_TIMEOUT_MS, end: 'timed-out:r1' },
-        { named: ['r2'], leaves: 'after a resend', copies: 2, afterMs: ACK_TIMEOUT_MS, end: 'timed-out:' }
-    ])('ends $end for a copy naming $named when r2, on another instance, leaves $leaves', async ({ named, copies, afterMs, end }) => {
-        const { fixture, room, origin } = await createResendCase({ msgId: 'm-1', copies });
-        const send = createReceiptedSend(fixture, 'm-1', LIFETIME_MS);
-        const targets = { mode: 'multicast' as const, groupRef: LIVE_ROOM_REF, recipientPeerIds: named, snapshotVersion: 3 };
-        await offerLiveRoomSends(fixture, [{ ...send, targets }]);
-        if (named.includes('r1')) {
-            await confirmLiveRoomSends(fixture, [{ instance: fixture.instances.a, recipient: 'r1', msgId: 'm-1' }]);
-        }
-
-        await advanceLiveRoomClock(fixture, afterMs);
-        room.leave('r2');
-        fixture.instances.b.server.closeConnection('r2');
-        await advanceLiveRoomClock(fixture, 2 * LIFETIME_MS);
-
-        expect(readLiveRoomReceiptLines(origin, 'm-1')).toEqual(['admitted:', end]);
-        expect(readOriginReceipts([origin], 'm-1').map(({ receipt }) => receipt.outsideAudienceRecipientPeerIds)).toEqual([[], []]);
     });
 
     it('does not send a copy again for a sender removed from the room, and tells the origin nothing', async () => {

@@ -2318,7 +2318,7 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
   deadline, which the handle reads as `expired`. Downtime leaves unspent attempts available until the original message
   deadline.
 - **Whom a hand-over names.** Whatever ended the RTC leg, the browser's dispatch hands WS a copy for the recipients
-  the handle does not list as confirmed at that moment (`toMissingRecipientsCopy` in
+  the handle does not list as confirmed at that moment (`readMissingRecipientsCopy` in
   [`browser-rallar-message-dispatch.ts`](../../../shared-web/browser/messages/browser-rallar-message-dispatch.ts),
   [`toALMissingRecipientsMessage`](../../al-contracts/al-frozen-multicast-audience.ts), D1421). It carries no publisher
   proof, which signed the whole audience. A message that the server or the page stores, a hop-ordered one, a granted one

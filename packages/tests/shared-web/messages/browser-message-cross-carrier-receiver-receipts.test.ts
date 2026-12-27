@@ -32,7 +32,7 @@ import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALInboundRu
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
-import { ALInboundMessageRuntime, type ALInboundRuntimeStores, type ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALInboundReceiptProofs } from '@shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -51,7 +51,7 @@ import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import type { WsQueueBoxServerReceiptObservation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-observation.ts';
-import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
 import { toPublicationVerificationCrypto } from '@shared/signature/publication-crypto.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
@@ -691,9 +691,6 @@ async function createReceiptLoop(
         gapDraw,
         receiptProofs,
         closesBeforeDelivery: expectation.closesBeforeDelivery === 'b',
-        volatileStores: expectation.closesBeforeDelivery === 'b'
-            ? createVolatileALInboundRuntimeStores({ nowMs: Date.now, workNowMs: Date.now, namespace: 'receipt-loop/b/volatile' }, undefined)
-            : undefined,
         readSubmissionIneligibility: () => undefined
     });
     const c = await createReceiptLoopReceiver({
@@ -702,7 +699,6 @@ async function createReceiptLoop(
         gapDraw,
         receiptProofs,
         closesBeforeDelivery: false,
-        volatileStores: undefined,
         readSubmissionIneligibility: (message) => {
             if (!submission.holdFinalAck || message.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
                 return undefined;
@@ -749,20 +745,7 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot, fanout: 'live-on
                 : undefined
     });
     registerReceiptLoopCleanup([() => service.dispose()]);
-    new RallarServerWsRouter(service, {
-        grantedTopics: new WsGrantedTopicSet(),
-        defaultFanout: fanout,
-        authorizeRoomMessage: createGroupRoomWsAuthorizer({
-            readPublicationAuthority: () => Promise.reject(new Error('A members topic reads no publication authority.')),
-            readGroupSnapshot: (ref) => {
-                expect(ref).toEqual(ORIGIN_ROOM);
-                return room;
-            },
-            readPreActivationAppData: () => 'allowed',
-            nowEpochMs: Date.now
-        }),
-        nowEpochMs: Date.now
-    }).install();
+    installReceiptLoopRouter(service, fanout, () => room);
     engine.start();
     return {
         engine,
@@ -775,6 +758,23 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot, fanout: 'live-on
             left.add(peerId);
         }
     };
+}
+
+function installReceiptLoopRouter(service: WsQueueBoxServerService, fanout: 'live-only' | 'outbox', getRoom: () => GroupSnapshot): void {
+    new RallarServerWsRouter(service, {
+        grantedTopics: new WsGrantedTopicSet(),
+        defaultFanout: fanout,
+        authorizeRoomMessage: createGroupRoomWsAuthorizer({
+            readPublicationAuthority: () => Promise.reject(new Error('A members topic reads no publication authority.')),
+            readGroupSnapshot: (ref) => {
+                expect(ref).toEqual(ORIGIN_ROOM);
+                return getRoom();
+            },
+            readPreActivationAppData: () => 'allowed',
+            nowEpochMs: Date.now
+        }),
+        nowEpochMs: Date.now
+    }).install();
 }
 
 async function createReceiptLoopPeer(
@@ -829,10 +829,34 @@ interface ReceiptLoopReceiverInput {
     /** What the receiver's RTC lane draws for its gaps' stretch. */
     readonly gapDraw: number;
     readonly receiptProofs: ALInboundReceiptProofs;
+    /** It keeps volatile messages in a memory pair, as a browser does, whose lane confirms a message before it hands it on. */
     readonly closesBeforeDelivery: boolean;
-    /** The memory pair a browser keeps volatile messages in; absent, one pair keeps every message. */
-    readonly volatileStores: ALVolatileInboundRuntimeStores | undefined;
     readonly readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility'];
+}
+
+/** Plans a copy as the browser's RTC carrier does, under the one room the loop runs in. */
+function createReceiptLoopReceiverPlanner(
+    peerId: string,
+    snapshot: GroupSnapshot
+): ALInboundMessageRuntime.Dependencies['planIncomingMessage'] {
+    return (message, source, observations) => {
+        const fromPeerId = source.kind === 'trusted-server' ? undefined : source.peerId;
+        return toRtcRoomSnapshotHandlingPlan(
+            planALMessageHandling(message, { ...observations, selfPeerId: peerId, fromPeerId }),
+            computeRtcRoomSnapshotAdmission({
+                message,
+                snapshot,
+                selfPeerId: peerId,
+                fromPeerId,
+                recipientPeerId: undefined,
+                ingressHopVerdict: 'judged',
+                layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null },
+                overlay: undefined,
+                nowMs: observations.nowMs
+            }),
+            fromPeerId
+        );
+    };
 }
 
 async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promise<ReceiptLoopReceiver> {
@@ -866,7 +890,9 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: peerId,
             stores: peer.inboundStores,
-            volatileStores: input.volatileStores,
+            volatileStores: input.closesBeforeDelivery
+                ? createVolatileALInboundRuntimeStores({ nowMs: Date.now, workNowMs: Date.now, namespace: `receipt-loop/${peerId}/volatile` }, undefined)
+                : undefined,
             random: () => input.gapDraw,
             queueEngine: peer.engine,
             toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'rtc-inbox', Temporal.Now.instant())
@@ -874,24 +900,7 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
         carrier: 'rtc',
         // As the browser's RTC carrier does, it verifies the origin's publisher proof of a receipted room send (D756).
         verifyPublicationProof: async (message) => await verifier.verifyPublicationProof(message, { nowMs: Date.now }),
-        planIncomingMessage: (message, source, observations) => {
-            const fromPeerId = source.kind === 'trusted-server' ? undefined : source.peerId;
-            return toRtcRoomSnapshotHandlingPlan(
-                planALMessageHandling(message, { ...observations, selfPeerId: peerId, fromPeerId }),
-                computeRtcRoomSnapshotAdmission({
-                    message,
-                    snapshot,
-                    selfPeerId: peerId,
-                    fromPeerId,
-                    recipientPeerId: undefined,
-                    ingressHopVerdict: 'judged',
-                    layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null },
-                    overlay: undefined,
-                    nowMs: observations.nowMs
-                }),
-                fromPeerId
-            );
-        },
+        planIncomingMessage: createReceiptLoopReceiverPlanner(peerId, snapshot),
         dispatchInboxEntry: async (entry) => {
             if (input.closesBeforeDelivery) {
                 await closed.promise;

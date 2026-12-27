@@ -508,7 +508,7 @@ export class BrowserRallarMessageDispatch {
             message: result.message,
             context: delivery.context,
             readmit: async (turn) => {
-                const missing = { ...wsLeg, message: this.toMissingRecipientsCopy(delivery.context, result.message) };
+                const missing = { ...wsLeg, message: this.readMissingRecipientsCopy(delivery.context, result.message) };
                 await this.writeTurnLeg(missing, { lifetime, turn }, this.readAdmissionRefusal(missing));
             }
         });
@@ -521,7 +521,7 @@ export class BrowserRallarMessageDispatch {
      * saves of its two carriers hands the message over again whole, which its WS store refuses beside a copy that differs.
      * The topic policy is the one read at connect: this page does not notice when the server's changes.
      */
-    private toMissingRecipientsCopy({ middleware }: ApiMiddleware, message: ALMessage): ALMessage {
+    private readMissingRecipientsCopy({ middleware }: ApiMiddleware, message: ALMessage): ALMessage {
         const { wsTopicPolicy, webSocketQueueBox } = middleware;
         const isLiveOnly = toRequestedDurability(message) === 'volatile' &&
             isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '');
