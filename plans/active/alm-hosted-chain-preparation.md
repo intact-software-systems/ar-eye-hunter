@@ -481,17 +481,17 @@ The band can: it uses the ages computed again from each run's `events.jsonl`, co
 
 | Point                    | Manifest | Median, run 1 and 2 | 95 %, run 1 and 2 | 99 %, run 1 and 2 | Largest, run 1 and 2 | Missed windows | Level for 95 % |
 | ------------------------ | -------- | ------------------- | ----------------- | ----------------- | -------------------- | -------------- | -------------- |
-| `rtc`, steady            | 26       | 38 and 33           | 58.5 and 297      |                   |                      |                |                |
-| `ws`, steady             | 27       | 198.5 and 154       | 389 and 358.5     |                   |                      |                |                |
-| fallback, steady         | 28       | 63 and 49           | 288.5 and 268.5   |                   |                      |                |                |
+| `rtc`, steady            | 26       | 38 and 33           | 58.5 and 297      | 69 and 302        | 117 and 555          | 0 and 0        | 1,000          |
+| `ws`, steady             | 27       | 198.5 and 154       | 389 and 358.5     | 589 and 765.5     | 821.5 and 1,162      | 0 and 0        | 1,000          |
+| fallback, steady         | 28       | 63 and 49           | 288.5 and 268.5   | 292.5 and 286     | 949.5 and 541.5      | 0 and 0        | 1,000          |
 | `rtc`, 10 % loss         | 29       |                     |                   |                   |                      |                |                |
-| `ws`, 10 % loss          | 30       | 191.5 and 200       | 420 and 430       |                   |                      |                |                |
+| `ws`, 10 % loss          | 30       | 191.5 and 200       | 420 and 430       | 815.5 and 687     | 1,154.5 and 1,055.5  | 0 and 0        | 1,000          |
 | fallback, 10 % loss      | 31       |                     |                   |                   |                      |                |                |
 | `rtc`, server stopped    | 32       |                     |                   |                   |                      |                | none           |
 | fallback, server stopped | 33       |                     |                   |                   |                      |                | none           |
 
 **Half of the 16, 2026-12-27** (build `1ee562edc`; read on GitHub: all eight runs green; the figures are those of the session that runs them, in ms,
-from the ages computed again, not from the judge's buckets; the 99th percentile, the largest and the missed windows come with the rest). Every
+from the ages computed again, not from the judge's buckets; missed windows are of 600 in each run). Every
 owed message arrived exactly once: none lost, none overtaken.
 
 | Manifest       | Runs                     | Relayed pairs at the end | Relayed         | The two runs                                                                     |
@@ -501,9 +501,12 @@ owed message arrived exactly once: none lost, none overtaken.
 | 28, fallback   | 52071082725, 52072082974 | 6 of 24, 9 of 20         | 9.61, 10.89 MB  | not comparable; all 8,400 of each over RTC                                       |
 | 30, `ws`, loss | 52073245853, 52074465868 | none                     | none            | agree: 8.5 and 10 apart; 7,644 of 7,644 owed, 54 of 600 sends dropped as planned |
 
-In run 52067667850 the time follows the route: a median of 17.5 ms over direct steps only, 144 with one relayed step and 295 with two. So a level
-for `rtc` depends on how many pairs a run happens to relay. Memory of an API replica so far: 200 to 221 MiB at a run's start (122 to 124 before the
-first run, just after the rollout), 273 at most, no restart. Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
+In run 52067667850 the time follows the route: a median of 20.5 ms over direct steps only, 147 with one relayed step and 298 with two. So a level
+for `rtc` depends on how many pairs a run happens to relay. Memory of an API replica so far: 200 to 221 MiB at a run's start (124, 123 and 122 for the
+three processes before the first run, just after the rollout), 273 at most, no restart.
+The largest joint clock uncertainty was 133 and 142 ms (26), 178 and 120 (27), 156 and 151 (28), 159 and 164 (30). With them the rule below gives
+the same level for all four points, 1,000 ms: each 95th percentile lies in the bucket up to 500, and any uncertainty then passes it. It is what the
+proposed rule gives, not a ruled level. Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
 
 - **The level:** take the upper bound of the 95 % bucket in the slower of the two runs, add the largest joint clock uncertainty of the publisher
   and a subscriber in that run, and round up to the next bucket bound. An example with made-up figures: a bucket of 50 to 100 ms and 120 ms of
