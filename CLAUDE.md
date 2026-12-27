@@ -393,7 +393,6 @@ parallel:
 | `checks`               | changed style and coupling (PR only), test reachability, `typecheck`, `rallar` build, Bun checks (shared-test, api-v1, control-server)                                                                                                                                                             |
 | `unit`                 | `test:unit:main` (Vitest project `unit`)                                                                                                                                                                                                                                                           |
 | `unit-tooling`         | `test:unit:tooling` (Vitest project `tooling`)                                                                                                                                                                                                                                                     |
-| `docs`                 | `test:unit:docs` (Vitest project `docs`): the tests of what the documents say                                                                                                                                                                                                                      |
 | `bun`                  | `test:bun:platform` (api-v1 + control-server + shared-test)                                                                                                                                                                                                                                        |
 | `e2e-app`              | `test:rallar`, `test:full-stack:memory`                                                                                                                                                                                                                                                            |
 | `e2e-recipe-console`   | `test:rallar:recipe-console`, as two Playwright shards (`--shard=1/2`, `2/2`)                                                                                                                                                                                                                      |
@@ -418,6 +417,9 @@ Its lanes run in parallel:
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.
+
+One more lane of `release-gate.yml`, `docs`, runs `test:unit:docs` (Vitest project `docs`): the tests of what the
+documents say. It also runs beside an earlier green run that still counts.
 
 Together `unit`, `unit-tooling`, `docs`, `bun`, `bun-games`, `e2e-app` and `e2e-recipe-console` run exactly
 what `npm run test:ci` runs;
