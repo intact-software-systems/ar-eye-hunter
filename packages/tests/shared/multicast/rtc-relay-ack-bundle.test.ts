@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import type { WebRtcRxStreamerService } from '@shared/services/web-rtc-rx-streamer-service.ts';
 
 import { signTestALReceiptControl, toTestSignatureProof } from '../../al-control-test-payloads.ts';
 import {
@@ -12,8 +13,10 @@ import {
     toChildAckControl,
     toControlMessage
 } from './receipt-proof/rtc-receipt-forgery-test-support.ts';
-import { createChainHop, createOriginRelayChain, toControlTuples } from './rtc-relay-chain-test-support.ts';
+import { createOriginRelayChain, toControlTuples } from './rtc-relay-chain-test-support.ts';
+import { createRtcRelayOverlayFixture } from './rtc-relay-overlay-fixture.ts';
 
+const MARK_MS = 25;
 const LEAVES = ['b', 'c', 'd'] as const;
 const COUNTED = ['r', ...LEAVES];
 
@@ -72,6 +75,49 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
         expect(ackedPeerIds).not.toContain('d');
     });
 
+    it('puts ACKs that reach it a few milliseconds apart in one frame', async () => {
+        const { relay, leafAcks: [first, second] } = await createAnsweringRelay();
+        await relay.readSent('a');
+        await vi.advanceTimersByTimeAsync(MARK_MS - Date.now() % MARK_MS + 1);
+        const before = relay.getSentFrames('a').length;
+
+        await relay.receive(first!, 'b');
+        vi.setSystemTime(Date.now() + 6);
+        await relay.receive(second!, 'c');
+        await vi.advanceTimersByTimeAsync(MARK_MS);
+
+        expect(toControlTuples(await relay.readSentControls('a')).slice(-2).toSorted())
+            .toEqual([['ack', 'b', 'delivered'], ['ack', 'c', 'delivered']]);
+        expect(relay.getSentFrames('a').length - before).toBe(1);
+    });
+
+    it('takes the other ACKs of a frame when the admission of one throws', async () => {
+        let refused = false;
+        const { relay, leafAcks: [own, other] } = await createAnsweringRelay({
+            readRoomAuthority: () => ({ snapshot: undefined, acceptedLayout: undefined }),
+            beforeInboundAdmission: (message) => {
+                if (!refused && parseALControlMessage(message)?.type === 'ack') {
+                    refused = true;
+                    throw new Error('The first ACK finds the page unable to take it');
+                }
+                return undefined;
+            },
+            afterInboundAdmission: () => Promise.resolve(false),
+            removePeer: () => {},
+            dispose: () => {}
+        });
+        const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        await relay.receive(frame!, 'b').catch(() => undefined);
+        await vi.advanceTimersByTimeAsync(MARK_MS);
+
+        const passedOn = toControlTuples(await relay.readSentControls('a'));
+        expect(refused).toBe(true);
+        expect(passedOn).toContainEqual(['ack', 'c', 'delivered']);
+        expect(passedOn).not.toContainEqual(['ack', 'b', 'delivered']);
+    });
+
     it('takes nothing from a frame that names another sender than its channel', async () => {
         const { relay, leafAcks: [own, other] } = await createAnsweringRelay();
         const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);
@@ -86,10 +132,16 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
 });
 
 /** The origin `a`, its relay `r`, and what the leaves below it sign about `a`'s message, not delivered yet. */
-async function createAnsweringRelay() {
+async function createAnsweringRelay(roomAuthorityRefresh?: WebRtcRxStreamerService.RoomAuthorityRefresh) {
     const chain = await createOriginRelayChain({}, ['a', ...COUNTED]);
     const { origin, keys } = chain;
-    const relay = createChainHop(chain, { selfPeerId: 'r', neighbourPeerIds: ['a', ...LEAVES] });
+    const relay = createRtcRelayOverlayFixture({
+        selfPeerId: 'r',
+        snapshot: chain.snapshot,
+        neighbourPeerIds: ['a', ...LEAVES],
+        publicationCrypto: keys.r,
+        roomAuthorityRefresh
+    });
     const message = await sendFrozenReceipted(origin, 'bundled', COUNTED);
     await relay.receive(origin.channels.r!.sent[0]!, 'a');
     const leafAcks = await Promise.all(LEAVES.map(async (leaf) =>
