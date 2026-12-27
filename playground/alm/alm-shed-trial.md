@@ -517,7 +517,7 @@ A try costs about 0.75 ms of the lane (measured without browsers), so the lane i
 
 - **The amount held is the new ones a second times 8 s.** So the 1,052 to 1,269 of the bad runs need 130 to 160 new ones a second. I had calculated at most 54. The recorder on `main` saw 40 to 200 a second in the first 10 s after the return. That it is so in the bad runs is inferred; the recorder run will show it.
 - **So the 30 runs judged a form that works as designed, and their verdict stands.** 8 s is too long for that many, or too many are made.
-- **Beside it: on a lane that never catches up some ended rows stay in memory,** 51 to 424 of 2,157 to 3,094 with the patches, 32 with the pauses. They are never tried, and the rows that stay were claimed just before their end (seen in one run, where I read their state). `main` does the same: 55 of 575 with a life of 8 s. They cost memory only, as far as seen; whether a later clean-up takes them was not looked at.
+- **Beside it: on a lane that never catches up some ended rows stay in memory,** 51 to 424 of 2,157 to 3,094 with the patches, 32 with the pauses. They are never tried, and the rows that stay were claimed just before their end (seen in one run, where I read their state). `main` does the same: 55 of 575 with a life of 8 s. They cost memory only, and a clean-up takes them; see below.
 - Not covered: the mesh with several pages at this amount. With pages in between, at most about 240 were held, also none tried after its end.
 - The instrument: `alm-shed-trial-patches/ended-confirmations-probe.test.ts.txt`. No failing test was needed, as nothing failed.
 
@@ -856,6 +856,23 @@ So checking less gives about a tenth at best, and the page still falls behind at
 **Tests it would need first:** a changed copy of a remembered message is checked again; a remembered message cannot be changed; a caller's object is never frozen; a damaged row is refused at each new read.
 
 **My advice:** do not build it for the size of rooms. Confirmations that end with their sender's wait, and one frame for all confirmations of an answer, remove work and not only make it cheaper. It is worth doing only as a tidy-up.
+
+### Ended rows that stay in memory: bounded, on `main` too
+
+Asked for by the coordinating session; `main` 1ee562edc without browsers, own runs, not reviewed. **Nothing grows without end, so there is no failing test and no backlog entry.**
+
+- **What takes them:** the lane sweeps its whole memory at most once every 60 s, when it looks for work (`evictWhenDue` in `al-outbound-store-lane.ts`; its README states it).
+- **An hour with one channel full** (simulated time): 20 confirmations a second with a life of 8 s, 36,000 of them: at most 160 ended rows waiting at any look, and no more in the last minutes than in the first. 8 a second with today's life of 30 s: at most 16. The looks were 290 s apart, 12 in the hour.
+- **On a lane that never catches up** (real time, 190 s, 150 a second): up to 1,939 ended rows waiting, back to about 100 to 360 soon after each sweep. With both patches, 125 s: up to 909.
+- **All rows together** reach about 21,000 there just before a sweep, mostly finished ones. That is what one minute of that many confirmations leaves.
+
+| What happens                      | Are the ended rows taken?                                                                              |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| The channel gets room again       | Not by that. At the next message after the 60 s, all at once                                           |
+| The channel closes                | The same                                                                                               |
+| Time alone, nothing sent          | No: 100 to 190 s later the same rows were there. None are added either                                 |
+| The session's sender is shut down | Not by that. By its documentation the memory goes with the session; not measured                       |
+| The page leaves the room          | Not run. The memory belongs to the session, not to the room, so I expect the next message to take them |
 
 ### A room of 3, judged
 

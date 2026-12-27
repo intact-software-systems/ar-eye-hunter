@@ -1,0 +1,40 @@
+// Instrument, not a product test. Copy to packages/tests/shared/multicast/; env: OUT, RATE, COST, LIFE, FAKE, FULL_S, QUIET_S, EVERY, END (drain, close, dispose).
+import { appendFileSync } from 'node:fs';
+import { it, vi } from 'vitest';
+import { newALAckControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { createDefaultInMemoryALOutboundRuntimeStores, createDefaultIndexedDbALOutboundRuntimeStores, createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { RateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { signTestALReceiptControl, toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
+import { createOriginSnapshot, createRtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
+const env = process.env; const R = Number(env.RATE ?? 150), COST = Number(env.COST ?? 1), LATE = Number(env.LATE ?? 0), S = Number(env.S ?? 20), LIFE = Number(env.LIFE ?? 8000);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)); const _spin = (ms: number) => { const u = performance.now() + ms; while (performance.now() < u) { /* */ } };
+
+const FAKE = env.FAKE === '1', FULL_S = Number(env.FULL_S ?? 200), QUIET_S = Number(env.QUIET_S ?? 130), EVERY = Number(env.EVERY ?? 10);
+it('hour', { timeout: 3_000_000 }, async () => {
+    if (FAKE) { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-01-01T00:00:00Z')); }
+    const pass = async (ms: number) => { if (FAKE) await vi.advanceTimersByTimeAsync(ms); else await sleep(ms); };
+    const o = { decodePrepared: decodeALOutboundTransportMessage, namespace: 'x', canonicalScope: 'x' }; const clocks = { nowMs: Date.now, workNowMs: Date.now };
+    const memory = createVolatileALOutboundMemory(clocks, undefined);
+    const volatileStores = createVolatileALOutboundRuntimeStores({ ...o, ...clocks }, memory);
+    const page = createRtcOriginOverlayFixture({ snapshot: createOriginSnapshot(['a', 'b', 'c'], 4), nextHopPeerIds: ['b', 'c'], stores: createDefaultInMemoryALOutboundRuntimeStores({ ...o, nowMs: Date.now }), volatileStores, rateLimiter: RateLimiter.init(1_000, 1_000_000) });
+    const ch = page.channels.b!.channel; const health = ch.readHealth(); const bufferedAmount = health.flowControl.highWatermarkBytes; const mode = { full: true, open: true };
+    vi.spyOn(ch, 'readHealth').mockImplementation(() => ({ ...health, readyState: mode.open ? 'open' : 'closed', bufferedAmount: mode.full ? bufferedAmount : 0 }) as any);
+    let tries = 0, past = 0;
+    vi.spyOn(ch, 'sendJson').mockImplementation((m: any) => { tries += 1; if (Date.now() >= m.constraints.expiresAtMs) past += 1; if (FAKE) vi.setSystemTime(Date.now() + COST); else _spin(COST); return { status: mode.full ? 'dropped' : 'sent', bufferedAmount: mode.full ? bufferedAmount : 0 } as any; });
+    const signed = await signTestALReceiptControl(ROOM_PUBLICATION_CRYPTO, { type: 'ack', payload: toTestALAckPayload({ ackedMsgId: 'm', fromPeerId: 'a', toPeerId: 'b', originPeerId: 'b', logicalRecipientPeerId: 'a', carrier: 'rtc', status: 'delivered', observedAtEpochMs: Date.now() }) });
+    const box: any = volatileStores.workQueue; const out = (l: string) => appendFileSync(env.OUT!, l + '\n');
+    let made = 0; const start = Date.now(); let most = 0, mostEnded = 0, sweeps = 0; const real = memory.backend.evictExpired.bind(memory.backend); vi.spyOn(memory.backend, 'evictExpired').mockImplementation(() => { sweeps += 1; real(); });
+    const make = async (n: number) => { const ts = Date.now(); await page.manager.enqueueAllIfAbsent(Array.from({ length: n }, () => { made += 1; const m = newALAckControlMessage({ v: 4, msgId: `ack-${made}`, senderId: 'a', ts, traceId: 't' } as any, { ...signed.payload, ackedMsgId: `m-${made}` } as any); return { ...m, constraints: { ...m.constraints, expiresAtMs: ts + LIFE } }; }) as any); };
+    const look = () => { const now = Date.now(); const all = box.peekKeys().map((k: any) => box.peek(k)); const ended = all.filter((e: any) => now >= Number(e.audit.expiryTs.epochMilliseconds)); const open = ended.filter((e: any) => ['NEW', 'RETRY', 'RESERVED'].includes(String(e.status))); most = Math.max(most, all.length); mostEnded = Math.max(mostEnded, open.length); return `rows ${all.length} ended open ${open.length} (reserved ${open.filter((e: any) => String(e.status) === 'RESERVED').length}) ended done ${ended.length - open.length} oldest ended ${Math.round(Math.max(0, ...ended.map((e: any) => now - Number(e.audit.expiryTs.epochMilliseconds))) / 1000)}s other rows ${(memory.backend as any).state?.data?.size} sweeps ${sweeps}`; };
+    const line = (what: string) => out(`${what} ${((Date.now() - start) / 1000).toFixed(0)}s made ${made} ${look()} tries ${tries} past ${past}`);
+    out(`== ${JSON.stringify({ R, COST, LIFE, FAKE, FULL_S, QUIET_S })}`);
+    const run = async (what: string, seconds: number, feeding: boolean) => { const from = Date.now(); const made0 = made; let next = EVERY; while (Date.now() - from < seconds * 1000) { if (feeding) { const due = Math.floor((Date.now() - from) * R / 1000) - (made - made0); if (due > 0) { if (FAKE) await make(Math.min(due, 60)); else void make(Math.min(due, 60)); } } await pass(20); const el = (Date.now() - from) / 1000; if (el >= next) { line(what); next = (Math.floor(el / EVERY) + 1) * EVERY; } } };
+    await run('full', FULL_S, true);
+    out(`MOST rows ${most} ended open ${mostEnded}`);
+    if (env.END === 'drain') { mode.full = false; } if (env.END === 'close') { mode.open = false; }
+    await run(`quiet(${env.END ?? 'full'})`, QUIET_S, false);
+    await make(1); await pass(200); line('one message later');
+    if (env.END === 'dispose') { page.manager.dispose(); await run('left', 70, false); }
+});
