@@ -51,9 +51,9 @@ export interface AlmCohortSetupInput {
     /** The setup's waits that queue on the API behind every other agent of the run, also those of other cohorts. */
     readonly queuedTimeouts: AlmCohortQueuedTimeouts;
     /**
-     * Added to every role's wait at the group-created barrier, beside the sign-in's own limit. A family states here what the
-     * steps it puts between the owner's entry and the gathering may take; one that leaves those steps uncovered
-     * states 0.
+     * Added to every role's wait at the group-created barrier, beside the sign-in's own limit. A family states here
+     * what it covers of the owner's further way there: its group requests, its connect, and the steps the family puts
+     * between the entry and the gathering. One that leaves them uncovered states 0.
      */
     readonly groupCreatedExtraWaitMs: number;
     readonly almDiagnostics: RallarBlackBoxAlmDiagnostics;

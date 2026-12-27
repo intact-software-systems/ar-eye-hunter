@@ -106,8 +106,9 @@ describe('the stretch rung\'s hosted manifest', () => {
     it('gives every start wait that queues on the API the time 50 agents starting at once may take', () => {
         const owner = {
             'sign-in': 120_000,
-            // The sign-in, the clock measurement (15 s) and the owner's topology read (7.5 s).
-            'group-created': 142_500,
+            // The owner's whole way there: clock (15 s), sign-in, two group requests and a topology read (7.5 s each),
+            // and its connect.
+            'group-created': 402_500,
             // Twice the request for the SDK connect and the room join, and 5 s.
             connect: 245_000,
             // The member's connect and its first peer.

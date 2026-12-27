@@ -8,6 +8,7 @@ import type {
     RallarBlackBoxTestRecipe
 } from '../../../rallar-black-box-test-contracts.ts';
 
+import { computeRtcConnectOwnTimeoutMs } from '../../../fixtures/live-rtc-setup.ts';
 import { RESPONSE_MARGIN_MS, STATS_TIMEOUT_MS } from '../alm-conformance-budgets.ts';
 import { computeCommandsTimeoutMs } from '../cell/compute-commands-timeout-ms.ts';
 import { createAlmCohortBarrier } from '../cohort/create-alm-cohort-barrier.ts';
@@ -148,7 +149,7 @@ interface PublicationWorkloadRoleRecipeInput {
 
 const SCOPE = 'publication-workload';
 /**
- * The agents of all a point's rooms start at once over one API, so each wait that queues there counts all of them
+ * The agents of all a point's rooms start at once over one API, so each wait that would grow past its limit there counts all of them
  * (D1416). A request gets two minutes at the 50 agents of the stretch rung. The other two get for each agent what a
  * room of 15 has: 54.75 s for the first peer and 5 s for the first layout.
  */
@@ -532,6 +533,25 @@ function createSetupCommands(
         : commands;
 }
 
+/**
+ * What the last owner may need beside its sign-in. The wait opens at the run's first arrival. A run large enough to
+ * raise the limit of a request also covers the owner's two group requests and its connect (D1416); a smaller one leaves
+ * those uncovered.
+ */
+function computeGroupCreatedExtraWaitMs(
+    room: PublicationWorkloadRoom,
+    memberKind: PublicationWorkloadRoleKind
+): number {
+    const { parameters } = room;
+    const { requestMs } = computeRunQueuedTimeouts(room);
+    const setupStepsMs = room.topologyCommands.readTimeoutMs +
+        toClockCommands(parameters, memberKind).measureTimeoutMs;
+    return requestMs === parameters.readyTimeoutMs
+        ? setupStepsMs
+        : setupStepsMs + 2 * computeAlmCohortGroupRequestTimeoutMs(parameters) +
+            computeRtcConnectOwnTimeoutMs({ sdkTimeoutMs: requestMs, joinsRoom: true });
+}
+
 /** Never less than what the room would have alone. */
 function computeRunQueuedTimeouts({ parameters, plan }: PublicationWorkloadRoom): AlmCohortQueuedTimeouts {
     const alone = computeAlmCohortQueuedTimeouts(parameters);
@@ -555,8 +575,7 @@ function toCohortInput(room: PublicationWorkloadRoom, memberKind: PublicationWor
         participantCount: room.parameters.participantCount,
         readyTimeoutMs: room.parameters.readyTimeoutMs,
         queuedTimeouts: computeRunQueuedTimeouts(room),
-        groupCreatedExtraWaitMs: room.topologyCommands.readTimeoutMs +
-            toClockCommands(room.parameters, memberKind).measureTimeoutMs,
+        groupCreatedExtraWaitMs: computeGroupCreatedExtraWaitMs(room, memberKind),
         almDiagnostics: memberKind === 'subscriber'
             ? room.parameters.subscriberAlmDiagnostics
             : memberKind === 'excluded' || room.parameters.lateness.kind === 'measured',

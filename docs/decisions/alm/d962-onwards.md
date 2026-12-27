@@ -18067,21 +18067,24 @@ Card G, a dead tab's message, asked on its own after the six:
   reached the limit before their turn, no room was complete, and no frame was sent. It says nothing about delivery.
 - Cause: all pages sign in at once and are checked one after another; the limit did not grow with their number. It was
   the 45 s of a run with 15 pages.
-- Consequence: one rule for every start limit that waits behind the other pages of the run. It counts all pages of all
-  rooms, because they share one API, and is never under what the room has alone. Every limit has an upper end.
-  - Sign-in, 2.4 s a page: 50 pages get 120 s, and the wait until the last page has reached the created group 142.5 s.
-    This is the maintainer's "A".
+- Consequence: one rule for the start limits that fell short, or would when their hosted figure grows with the pages.
+  They count all pages of all rooms, because they share one API, and are never under what the room has alone. Every
+  limit has an upper end.
+  - Sign-in, 2.4 s a page: 50 pages get 120 s. This is the maintainer's "A".
   - The first peer, 3.65 s a page, which is what a run of 15 has: 182.5 s instead of 51.5 s. Decided by the
     orchestrating session under delegation. The slowest page of 18 hosted runs with 15 pages needed 22.5 s.
   - Connecting and joining the room, the sign-in's 120 s each instead of 45 s. The slowest hosted join with 15 pages
     took 13.5 s, which grown with the pages is 45 s, the old limit itself. Same delegation.
   - The first accepted layout, 0.33 s a page, which is what a run of 15 has: 16.5 s of tries instead of 5 s. The
     slowest hosted wait with 15 pages was 3.5 s. Same delegation.
+  - The barrier until every group is created, which opens at the first page's arrival, covers the slowest owner's whole
+    way there: 402.5 s instead of 67.5 s. Same delegation. A run of up to 18 pages
+    keeps its wait.
   - The barrier until everyone is connected covers the connect and the first peer: 427.5 s.
 - Kept, with the slowest hosted figure of 15 pages beside the limit: the clock (2.7 of 15 s, also with 50 pages), the
-  owner's group requests (1.8 of 7.5 s, with 50 pages), the topology reads (0.5 of 7.5 s), the room's audience (0 of
-  45 s), the stable layout and the barrier behind it (13.6 of 105 s).
-- Manifest 34's recommended end grows from 1,948 to 2,541 s, inside its job's 75 minutes. Every other hosted manifest is
+  owner's group requests (1.8 of 7.5 s, with 50 pages), the topology reads (0.4 of 7.5 s, with 50 pages), the room's
+  audience (0 of 45 s), the stable layout and the barrier behind it (13.6 of 105 s).
+- Manifest 34's recommended end grows from 1,948 to 2,801 s, inside its job's 75 minutes. Every other hosted manifest is
   byte for byte as before.
 - Not changed: the API, the pages' code, and what a run has to deliver.
 - Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/cohort/create-alm-cohort-setup-commands.ts`,

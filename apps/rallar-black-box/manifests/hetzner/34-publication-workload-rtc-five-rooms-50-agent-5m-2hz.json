@@ -167,7 +167,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "barrier",
@@ -433,7 +433,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "rtc.connect",
@@ -779,7 +779,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "barrier",
@@ -1045,7 +1045,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "rtc.connect",
@@ -1391,7 +1391,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "barrier",
@@ -1657,7 +1657,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "rtc.connect",
@@ -2003,7 +2003,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "barrier",
@@ -2269,7 +2269,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "rtc.connect",
@@ -2615,7 +2615,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-publisher-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "barrier",
@@ -2881,7 +2881,7 @@
             "kind": "barrier",
             "commandId": "publication-workload-subscriber-group-created",
             "barrierId": "publication-workload-group-created",
-            "timeoutMs": 142500
+            "timeoutMs": 402500
           },
           {
             "kind": "rtc.connect",
@@ -3169,7 +3169,7 @@
       "hetzner-headless-room-4",
       "hetzner-headless-room-5"
     ],
-    "recommendedTerminalTimeoutSeconds": 2541
+    "recommendedTerminalTimeoutSeconds": 2801
   },
   "description": "The first hosted campaign's stretch rung on rtc, in steady state: five rooms of ten on the API's default topology, which each room's owner checks before the first frame."
 }
