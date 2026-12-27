@@ -18005,3 +18005,23 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/bun-server-units-script.test.ts`
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
+
+### D1379
+
+- Date: 2026-12-26
+- Status: In force
+- Question to the maintainer, by the orchestrating session: may a trial of steps 2 and 3 start? The steps as named:
+  "2. sent less when every route is bad, dropping the least important messages first; 3. protected the traffic that keeps
+  a room online, whatever else has to wait." The full text of the question was put to the maintainer in chat.
+- Decision: "yes, start the trial of steps 2 and 3". Approved by the maintainer on 26 December.
+- Bounds: a trial only. No product change is merged from it. The rules tried are switches in a throwaway copy, and the
+  comparison's rules were committed before the runs they judge.
+- Result, 2026-12-27: in a room of 3 a later resend, refusing `live` and `notification` by waiting time, and a limit at
+  the server together raised the weak player's `command`s in time from 43 to 50 % to 89 to 92 % over `ws`; the browser
+  alone reached 60 to 67 %. The connection was still lost once in every run over `ws`. In a room of 8 over `rtc` the
+  first harm is another one: the weak player's full lane and its place as a relay. A repair of the lane passed its rule,
+  a mesh from 5 players did not.
+- Not decided: what of this is built. The two code commits on the trial's branch wait for the maintainer.
+- Report: [`playground/alm/alm-shed-trial.md`](../../../playground/alm/alm-shed-trial.md).
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1415.

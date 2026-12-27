@@ -727,6 +727,12 @@ not show. The weaknesses it looks for:
   measured rate, was not shown to help. The report judges that one plain
   correction comes first: once an uplink is full, what has a fallback goes over the server and stays there, 60 s at first. It changes what `rtc` with fallback means, can hold a server path that carries almost nothing, and can be tripped by a page that stalls, so it is the maintainer's to decide. The room record in every message is repaired (#1407). The server's second copies on a narrow `ws` connection no longer show since #1374. An overloaded device fails alone and comes
   back by itself.
+- **What the trial of sending less shows** (D1379, 2026-12-27; [report](../../playground/alm/alm-shed-trial.md)). One weak player whose every route is narrow, no loss, one machine.
+  - Refusing `live` alone won nothing. With a later resend and a limit at the server, the weak player's `command`s in time went from 43 to 50 % to 89 to 92 % over `ws` in a room of 3.
+    The browser alone reached 60 to 67 %. So the shed order needs the resend's timing first, and over `ws` a part at the server, which is not ruled (section 5.5).
+  - The player is connected for longer, not always: the connection was still lost once in every run over `ws`. "Keeps the room online" is more than these figures carry.
+  - In a room of 8 over `rtc` a weak player harms the healthy ones first: its full lane, and its place as a relay. A repair of the lane passed its test. A mesh from 5 players did not.
+  - Past about 17 sending players such a path is full without any `live` (calculated).
 - **Three candidates from the trials of slice 2.** The figures here are of few runs of one seed, the first two of
   "poor" over `rtc`. All three weaknesses show in the baseline, whose
   [report](../../playground/alm/alm-severe-baseline.md) has their size and what is known of their cause.
@@ -840,6 +846,7 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
 7. Whether a server-side adaptive timing figure is wanted. The duplicate copies of the WS live
    resend (section 4) are ruled "Keep 2 s, state the limit". A server figure would reopen that
    ruling, and section 5.5 keeps adaptation in the sending browser session until it is asked.
+   The trial of D1379 needed a fixed limit at the server for most of its gain over `ws`.
 8. Whether an RTC relay adapts, or always forwards with the target figures (section 5.5). Slice 1
    measures a relay's forwards with the session's own sends; a mechanism that reads RTC loss says
    whether that is wanted, or whether a settlement must name its origin first.
@@ -849,6 +856,7 @@ None blocks the two slices above. Each is put to the maintainer when its slice i
     ends sampling, so a path slower than the timeout gives no sample, and the loss that then
     rises is per carrier, with no mode and no peer. "Timing follows the path" says in its design
     which signal raises the timeout, and whether a settlement must name more first.
+    D1379 names a second form for `ws` that needs no signal: no second copy into a socket on which the first is unanswered.
 
 ## 10. Boundaries
 

@@ -9,6 +9,88 @@ online, whatever else has to wait."
 **Nothing here goes into the product.** The rules are switches in a throwaway copy. If the trial shows no clear gain, the plan
 needs a smaller promise.
 
+## The answer
+
+Measured on one machine, narrow paths without loss, one weak player, rooms of 3 (judged) and 8. Figures and their spread are under "Results so far".
+
+- **Step 2, sending less: yes in a room of 3, but not by sending less alone.** Refusing `live` alone won nothing. Together with a later resend (R), and over `ws` and with fallback a limit
+  at the server (S), the weak player's `command`s in time rose from 43 to 50 % to 89 to 92 % over `ws`, from 36 to 50 % to 92 to 100 % with fallback, and over `rtc` (R with L) from 75 to 78 % to 90 to 95 %.
+- **Step 3, staying online: yes with the server's part, and not completely.** Connected 58 to 77 % of the bad time became 86 to 89 % over `ws`, and 58 to 73 % became 91 to 100 % with fallback. The connection
+  was still lost once in every run over `ws`, and in 2 of 5 with fallback, against 5 of 5 today. Over `rtc` alone it was never lost, so there is nothing to gain.
+- **It is not free.** Over `ws` without the server's part `notification`s fall from 42 to 50 % to 27 to 29 %. On "too much" over `rtc` the healthy players' `live` falls from 94 to 99 % to 31 to 39 %.
+- **In a room of 8 over `rtc` it is the wrong first step.** There one weak player takes most of the `live` from the healthy ones on unchanged code, and sending less does not
+  help that. Two causes were found: the weak player's full lane slows its neighbours' own sending, and the weak player passes messages on for others. A small repair of the lane (P+R) removes most of the first. A mesh from 5 players
+  removes the second, but does not pass the rule for a healthy room and costs 1.6 times the bytes.
+- **The smaller promise that these figures carry:** under a full link ALM can keep `command`s flowing and the player online for longer; it cannot promise that nobody is disconnected, nor `live` to and from the weak player (0 to 7 % in time, 11 to 16 % at best).
+
+**Browser alone, and with the server.** The plan has no ruling for a part at the server (section 5.5), so the two are kept apart. Room of 3, judged:
+
+| Carrier  | Measure of the weak player | Today      | Browser alone (R + O) | With the server (R + O + S) | Healthy `live`, all three |
+| -------- | -------------------------- | ---------- | --------------------- | --------------------------- | ------------------------- |
+| `ws`     | `command`s in time         | 43 to 50 % | 60 to 67 %            | 89 to 92 %                  | 100 %                     |
+| `ws`     | Connected                  | 58 to 77 % | 67 to 79 %            | 86 to 89 %                  |                           |
+| `ws`     | `notification`s in time    | 42 to 50 % | **27 to 29 %**        | 47 to 49 %                  |                           |
+| Fallback | `command`s in time         | 36 to 50 % | 89 to 93 %            | 92 to 100 %                 | 100 %                     |
+| Fallback | Connected                  | 58 to 73 % | 80 to 91 %            | 91 to 100 %                 |                           |
+| Fallback | `notification`s in time    | 36 to 51 % | 78 to 79 %            | 77 to 86 %                  |                           |
+
+The server keeps only the newest `live` of a sender already, but in its own backlog. It does not look at how full a player's connection is; that is what S adds.
+
+### What would still be needed to keep the connection
+
+- Every loss in the judged runs had one reason: no good clock answer in time. The page ends its connection when it no longer knows the server's time to within 1 s (D1199). That limit protects the meaning of a message's
+  lifetime: without it a page would deliver as fresh what is too old. It is not to be raised for this.
+- The answer waits in the same full download as everything else. S shortens that queue only as far as the server sees it: what the operating system holds is not counted. K, a smaller send buffer in the system, did no better in its screening.
+- What was not tried: the clock answer ahead of other traffic. On one WebSocket nothing can overtake, so it needs a path of its own.
+
+### What R costs, and two forms of it
+
+R waits 10 s for a receipt and not 2 s. **Where a copy really is lost, R repairs it later: after 10 s and not 2 s.** These paths lose nothing, so that price is not measured, and R is
+not shown to be good for a network that loses packets. Two runs would show it: `rtc` on "poor" of the severe profile, which loses packets, and a `ws` server that refuses sends as `overloaded`.
+D262 found no gain for an adaptive retry before. Read from the code, not run:
+
+| Form over `ws`                                                                  | What it does well                                                                           | What it can break                                                                                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| (a) The timeout follows the measured time to a receipt (section 5.3, first row) | Works for every carrier; stays at 2 s on a good path                                        | It needs a sample to rise, and a resent send gives none: past 2 s it learns nothing (open question 10). It needs a floor, a ceiling and a state                                                                                                                                                                 |
+| (b) No second copy into the same socket while the first is unanswered on it     | Needs no estimate and no figure. A WebSocket keeps order and loses nothing while it is open | **Refusal:** `overloaded` is an answer, and the send must still be offered again; today only the timer does that. **Reconnect and server restart:** the socket is new, so the copy must go again at once or by the timer. **A frame the server took and never answered** on an open socket would never go again |
+
+(b) is the plainer one for `ws` and says nothing for `rtc`. Neither was built.
+
+### What each way adds
+
+Counted in the throwaway copy, tests not included.
+
+| Way               | Lines         | Constants                        | State                                                            |
+| ----------------- | ------------- | -------------------------------- | ---------------------------------------------------------------- |
+| R                 | none          | one figure changes (2 s to 10 s) | none                                                             |
+| L                 | about 5       | 8 KiB                            | none                                                             |
+| O                 | about 30      | 500 ms and 1,500 ms              | the send time of each unanswered `command` and `notification`    |
+| S                 | about 5       | 8 KiB                            | none; a product form must read the purpose, not search the frame |
+| Lane repair (P+R) | 41, 7 removed | 20 ms                            | when each full channel was last tried                            |
+| Mesh from 5       | one setting   | 16 to 5                          | none                                                             |
+
+### Larger rooms, calculated and not run
+
+The judged mix, everybody sends: 8 `live` of 2,600 bytes, one `notification` and one `command` of 600 bytes a second. The weak player takes 20 kB/s.
+
+| Players | For the weak player, all messages | Without any `live` | Share of its path without `live` |
+| ------- | --------------------------------- | ------------------ | -------------------------------- |
+| 3       | 44 kB/s                           | 2.4 kB/s           | 12 %                             |
+| 8       | 154 kB/s                          | 8.4 kB/s           | 42 %                             |
+| 50      | 1,078 kB/s                        | 59 kB/s            | **294 %**                        |
+| 200     | 4,378 kB/s                        | 239 kB/s           | **1,194 %**                      |
+
+- **Past about 17 sending players dropping `live` is not enough** on such a path: the rest alone fills it, before receipts. A large room needs fewer senders, smaller messages or a smaller audience.
+- What waits for the weak player is bounded whatever the room: up to 256 KiB in the page's WebSocket (13 s of its path) and up to 64 KiB for each `rtc` neighbour, at most five (16 s together).
+- O looks at the oldest unanswered send once for each message over `ws`, whatever the size of the room. It holds one entry for each `command` and `notification` that waits, about 60 here (two a second, 30 s). S reads one number for each copy.
+- **Rooms covered:** 3 (judged), 8 (three to five runs a case). 30 only without browsers. Nothing is shown for 50 to 200.
+
+### Follow-ups, not started
+
+- Slice 1 keeps the share of resends for each carrier, not for each peer; its latency over `rtc` is for each peer. A rule for one weak peer needs the first for each peer too.
+- The election of a director assumes 150 ms where no round-trip time is known (`packages/shared-web/game/director/election.ts`).
+- The two repairs of the measuring stay out: at 8 players no combination was clearly better than today.
+
 ## The rules of the comparison
 
 Written and committed after the harm was measured on unchanged `main` and before any run of a rule. A later change is dated
