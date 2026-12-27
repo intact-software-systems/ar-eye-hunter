@@ -204,6 +204,7 @@ describe('Release Gate lanes', () => {
             'Run Postgres shared-server integration tests',
             'Verify native tournament fanout through two PostgreSQL listeners',
             'Run native API PostgreSQL query planning and suspended transaction tests',
+            'Verify game clocks beside player requests of the same id on PostgreSQL',
             'Run Postgres presence-expiry integration tests'
         ]);
         expect(toLaneWork(lanes.proofs)).toEqual([

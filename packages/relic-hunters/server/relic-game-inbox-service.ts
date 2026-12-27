@@ -4,6 +4,7 @@ import type {
     RallarServerAppInbox
 } from '@shared-server/mod.ts';
 import { toAppInboxCommandAttempt } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import { toAppInboxActorRequestId } from '@shared-server/rallar-system/app-inbox/to-app-inbox-actor-request-id.ts';
 import { timeRallarAsync, type RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import { encodeJsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import {
@@ -55,7 +56,10 @@ export class RelicGameInboxService {
             type: RelicGameInboxService.operation,
             decodeEnvelope: decodeRelicEnvelope,
             encodeEnvelope: encodeRelicEnvelope,
-            toBinding: ({ command }) => ({ contextId: command.gameId, resourceId: command.requestId }),
+            toBinding: ({ command }) => ({
+                contextId: command.gameId,
+                resourceId: toAppInboxActorRequestId(command.requestId, command.actor?.clientId ?? null)
+            }),
             toLogicalCommand: ({ command }) => encodeJsonWireValue(command, 'Logical Relic mutation command'),
             materialize: (ingress) => ({ ...ingress, capturedAtEpochMs: config.nowEpochMs() }),
             encodeResult: (result: RelicGameMutationService.Result) =>

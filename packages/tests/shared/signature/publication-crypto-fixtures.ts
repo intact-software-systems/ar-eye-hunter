@@ -3,6 +3,7 @@ import { createSigningKeyPair } from '@shared/signature/ecdsa-p256-signature.ts'
 import type { PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 
 import { waitRealTime } from '../advance-until.ts';
+import { holdWebCryptoOperation } from '../pending-web-crypto.ts';
 
 export type AvailablePublicationCrypto = Extract<PublicationCrypto, { kind: 'available'; }>;
 
@@ -55,8 +56,9 @@ export const SLOW_SIGN_MS = 20;
 
 /** `crypto` whose every signature settles `milliseconds` of real time late, as WebCrypto does on a loaded machine. */
 export function toSlowlySigningPublicationCrypto(crypto: AvailablePublicationCrypto, milliseconds: number): AvailablePublicationCrypto {
-    return toPublicationCryptoSigningWith(crypto, async (algorithm, key, data) => {
-        await waitRealTime(milliseconds);
-        return await crypto.subtle.sign(algorithm, key, data);
-    });
+    // The wait comes before WebCrypto is called, so it is held here: a late signature is pending from its start.
+    return toPublicationCryptoSigningWith(
+        crypto,
+        (algorithm, key, data) => holdWebCryptoOperation(waitRealTime(milliseconds).then(() => crypto.subtle.sign(algorithm, key, data)))
+    );
 }

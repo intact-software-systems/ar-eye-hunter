@@ -166,8 +166,7 @@ a backup. Losing either member of a two-player match pauses play. It interrupts
 about 29 to 30 seconds after the last confirmed checkpoint, or a little later when the
 page or its connection is slow. So a round can outlive a server restart: it did in every
 local run with an outage of 10 to 20 seconds, but after 20 seconds with little time left,
-so a longer one can end it. A player waits as long when the only partner has left for good,
-or comes back in a new session, which cannot confirm the round. **Back to solo** works
+so a longer one can end it. A player waits as long when the only partner has left for good. **Back to solo** works
 meanwhile. Confirmed points remain visible and every player can
 leave. After agreement returns, the director can open a fresh ready cycle.
 A newcomer during play interrupts the round. In a continuing three-player round,
@@ -179,6 +178,9 @@ The same page also retains the paused scene after an observed socket disconnect.
 Restoring access before grace expires returns control; a later return watches
 the continuing round. Transport backoff can delay that return beyond seat grace;
 one expired-return trace took about twenty-one seconds after access was restored.
+A page that lost its connection returns to its town by itself and keeps trying for 15 minutes. After 7 seconds a bar says
+that the connection is lost. It offers **Reconnect** as soon as the page itself is trying: at once for a page shown
+again, otherwise after about 2.5 minutes, when the platform stops opening the socket by itself (D1395).
 Input pressed during disconnection is discarded. During recovery and on the
 interruption screen, **Back to solo** opens local play immediately while online
 cleanup settles separately; it does not claim server-confirmed departure.
@@ -203,6 +205,11 @@ the same round, running or ended. It then loses the points it had after that mom
 whole round, so that nobody stays stuck (D1375). The host believes a present
 player: nothing proves that a shown state was confirmed by all, so a changed page could move or stop the round of a host
 on which the others have not agreed yet.
+A page without a round, such as one that was loaded again, takes the host role in its turn and gets the round back that
+way. Its new lobby counts only once the others have answered it and showed no round for 4.5 seconds; alone, its player
+can press **Host match** for one (D1385). A new host waits 4.5 seconds for the others to report what they last
+confirmed, then goes on from the last state it knows all had confirmed, but only if everyone who shared that state is
+there (D1386). It still confirms nothing without the answer of everyone present.
 An old host can return as an observer after two survivors appoint a replacement;
 it cannot preempt the current host merely because its local heartbeat is stale.
 Real two-account browser trials now cover shared fruit/cleanup, a full three-minute

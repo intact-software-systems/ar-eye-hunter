@@ -3,6 +3,7 @@ import type { RallarBlackBoxTestCommand } from '../../../rallar-black-box-test-c
 import { createAlmCohortBarrier } from '../cohort/create-alm-cohort-barrier.ts';
 import {
     computeAlmCohortGroupRequestTimeoutMs,
+    computeAlmCohortQueuedTimeouts,
     createAlmCohortSetupCommands,
     type AlmCohortSetupInput
 } from '../cohort/create-alm-cohort-setup-commands.ts';
@@ -52,6 +53,7 @@ function toAlmScaleCohort(input: AlmScaleRecipeInput): AlmCohortSetupInput {
         group: input.group,
         participantCount: input.participantCount,
         readyTimeoutMs: input.readyTimeoutMs,
+        queuedTimeouts: computeAlmCohortQueuedTimeouts(input),
         // The director's appointment stands before the group-created barrier and is not covered by its wait.
         groupCreatedExtraWaitMs: 0,
         almDiagnostics: input.almDiagnostics,

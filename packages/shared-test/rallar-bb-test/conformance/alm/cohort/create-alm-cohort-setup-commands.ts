@@ -34,15 +34,26 @@ export interface AlmCohortChannel {
     readonly messageTypeIds?: readonly string[];
 }
 
+export interface AlmCohortQueuedTimeouts {
+    /** A sign-in, and each of the SDK connect and the room join of a connect. */
+    readonly requestMs: number;
+    /** A member's wait for its first ready peer. */
+    readonly memberReadinessMs: number;
+    /** The wait for the page to accept its first layout, once every agent is connected. */
+    readonly acceptedLayoutMs: number;
+}
+
 export interface AlmCohortSetupInput {
     readonly group: RallarBlackBoxDistributedGroupRef;
     /** The owner and every member. */
     readonly participantCount: number;
     readonly readyTimeoutMs: number;
+    /** The setup's waits that queue on the API behind every other agent of the run, also those of other cohorts. */
+    readonly queuedTimeouts: AlmCohortQueuedTimeouts;
     /**
-     * Added to every role's wait at the group-created barrier, beside `readyTimeoutMs`. A family states here what the
-     * steps it puts between the owner's entry and the gathering may take; one that leaves those steps uncovered
-     * states 0.
+     * Added to every role's wait at the group-created barrier, beside the sign-in's own limit. A family states here
+     * what it covers of the owner's further way there: its group requests, its connect, and the steps the family puts
+     * between the entry and the gathering. One that leaves them uncovered states 0.
      */
     readonly groupCreatedExtraWaitMs: number;
     readonly almDiagnostics: RallarBlackBoxAlmDiagnostics;
@@ -95,7 +106,7 @@ export function createAlmCohortSetupCommands(input: AlmCohortSetupInput, role: A
             createAlmCohortBarrier({
                 ...barrier,
                 phase: 'group-created',
-                timeoutMs: input.readyTimeoutMs + input.groupCreatedExtraWaitMs
+                timeoutMs: input.queuedTimeouts.requestMs + input.groupCreatedExtraWaitMs
             }),
             ...(role === 'member' ? [memberConnect] : []),
             createAlmCohortBarrier({
@@ -127,6 +138,17 @@ export function computeAlmCohortGroupRequestTimeoutMs(
         GROUP_REQUEST_BASE_TIMEOUT_MS + GROUP_REQUEST_TIMEOUT_PER_PARTICIPANT_MS * input.participantCount,
         input.readyTimeoutMs
     );
+}
+
+/** The queued waits of a run that holds this one cohort. */
+export function computeAlmCohortQueuedTimeouts(
+    input: Pick<AlmCohortSetupInput, 'participantCount' | 'readyTimeoutMs'>
+): AlmCohortQueuedTimeouts {
+    return {
+        requestMs: input.readyTimeoutMs,
+        memberReadinessMs: input.readyTimeoutMs + MEMBER_READINESS_TIMEOUT_PER_PARTICIPANT_MS * input.participantCount,
+        acceptedLayoutMs: ACCEPTED_LAYOUT_GATE_MS
+    };
 }
 
 function toCommandPrefix(input: AlmCohortSetupInput, role: AlmCohortRole): string {
@@ -166,7 +188,7 @@ function createSignInCommand(input: AlmCohortSetupInput, prefix: string): Rallar
                 `/workspaces/${encodeURIComponent(input.group.workspaceId)}/clients`
         },
         response: { body: 'json', acceptedStatusCodes: [200] },
-        timeoutMs: input.readyTimeoutMs
+        timeoutMs: input.queuedTimeouts.requestMs
     };
 }
 
@@ -176,11 +198,9 @@ function createSignInCommand(input: AlmCohortSetupInput, prefix: string): Rallar
  * connected barrier, which waits for every member's connect, covers both, one after the other.
  */
 function createMemberConnectCommand(input: AlmCohortSetupInput): RallarBlackBoxTestCommand {
-    const readinessTimeoutMs = input.readyTimeoutMs +
-        MEMBER_READINESS_TIMEOUT_PER_PARTICIPANT_MS * input.participantCount;
     return createConnectCommand(input, toCommandPrefix(input, 'member'), {
         minReadyPeers: 1,
-        timeoutMs: readinessTimeoutMs,
+        timeoutMs: input.queuedTimeouts.memberReadinessMs,
         intervalMs: 100
     });
 }
@@ -201,13 +221,13 @@ function createConnectCommand(
         workspaceId: input.group.workspaceId,
         roomRef: { ...input.group },
         transport: 'messages.rtc',
-        timeoutMs: computeRtcConnectOwnTimeoutMs({ sdkTimeoutMs: input.readyTimeoutMs, joinsRoom: true }),
+        timeoutMs: computeRtcConnectOwnTimeoutMs({ sdkTimeoutMs: input.queuedTimeouts.requestMs, joinsRoom: true }),
         ...(readiness === undefined ? {} : { readiness }),
         rallar: {
             ...RESTORED_SESSION_RALLAR,
             almDiagnostics: input.almDiagnostics,
             username: '{auth.username}',
-            timeoutMs: input.readyTimeoutMs,
+            timeoutMs: input.queuedTimeouts.requestMs,
             ...input.channel
         }
     };
@@ -239,9 +259,9 @@ function createAcceptedLayoutGate(input: AlmCohortSetupInput, prefix: string): R
     return {
         kind: 'loop',
         commandId: `${prefix}-layout-accepted`,
-        count: Math.ceil(ACCEPTED_LAYOUT_GATE_MS / LAYOUT_RECHECK_INTERVAL_MS),
+        count: Math.ceil(input.queuedTimeouts.acceptedLayoutMs / LAYOUT_RECHECK_INTERVAL_MS),
         intervalMs: LAYOUT_RECHECK_INTERVAL_MS,
-        timeoutMs: ACCEPTED_LAYOUT_GATE_MS + LAYOUT_READINESS_TIMEOUT_MS,
+        timeoutMs: input.queuedTimeouts.acceptedLayoutMs + LAYOUT_READINESS_TIMEOUT_MS,
         until: 'first-success',
         commands: [
             {

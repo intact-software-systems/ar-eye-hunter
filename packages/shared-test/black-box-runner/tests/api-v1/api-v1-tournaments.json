@@ -46,7 +46,7 @@
       "eq": 0
     }
   ],
-  "description": "Four-player tournament API: scoped registration, exact replay/conflict, forged authority/result refusal, durable no-show advancement through a complete bracket, and cancellation. Native game scoring is verified in game-owner and clickable SPA tests. Organizer publishing, default-unlisted scoped discovery, private personal history and completed-catalogue exclusion. A nonentrant registers before creation without entering personal history; exact private bracket and scope-public catalog WS notices cover creation, publish and unlist, while unlisted creation remains private.",
+  "description": "Four-player tournament API: scoped registration, exact replay/conflict per account, forged authority/result refusal, durable no-show advancement through a complete bracket, and cancellation. Native game scoring is verified in game-owner and clickable SPA tests. Organizer publishing, default-unlisted scoped discovery, private personal history and completed-catalogue exclusion. A nonentrant registers before creation without entering personal history; exact private bracket and scope-public catalog WS notices cover creation, publish and unlist, while unlisted creation remains private.",
   "steps": [
     {
       "name": "registeralice",
@@ -967,6 +967,30 @@
         "body": {
           "status": "applied",
           "code": null
+        },
+        "comparison": "compatible-complete"
+      }
+    },
+    {
+      "name": "sameRequestIdFromAnotherAccount",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/tournaments/apps/{applicationId}/workspaces/{workspaceId}/tournaments/cup-{runId}/requests/tournament-create-{runId}",
+        "headers": {
+          "Authorization": "{bobAuthHeader}",
+          "x-client-id": "{bobClientId}"
+        },
+        "body": {
+          "type": "publish"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "status": "refused",
+          "code": "organizer-required"
         },
         "comparison": "compatible-complete"
       }

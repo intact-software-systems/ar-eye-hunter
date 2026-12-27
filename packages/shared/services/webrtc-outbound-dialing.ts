@@ -24,7 +24,7 @@ export interface UnansweredRetainedDialsInput {
 
 export interface AbsentPeerDialsInput {
     readonly desiredPeerIds: ReadonlySet<PeerId>;
-    readonly dialAllowedPeerIds: ReadonlySet<PeerId>;
+    readonly dialAllowedPeerIds: Pick<ReadonlySet<PeerId>, 'has'>;
     readonly rtcQBox: WebRtcConnectionService;
 }
 

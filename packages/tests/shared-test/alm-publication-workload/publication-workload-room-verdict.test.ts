@@ -21,6 +21,7 @@ import {
     toDiagnosticRow,
     toExactRun,
     toSentAtApiEpochMs,
+    toSeveralRoomVerdictInput,
     toVerdictInput,
     VERDICT_POINT,
     without,
@@ -157,6 +158,63 @@ describe('publication workload room verdict', () => {
         expect(computeFailures(input)).toEqual([]);
         expect(computeFailures({ ...input, evidence: { ...input.evidence, eventRows } }))
             .toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
+    });
+
+    describe('where a page took a frame in and handed only the next one on (D1418)', () => {
+        const intervalMs = toSentAtApiEpochMs(32) - toSentAtApiEpochMs(31);
+        const waitOf = (seq: number) =>
+            toAdmissionRow({
+                agentId: 'agent-2',
+                seq,
+                afterSendMs: 10,
+                outcome: 'rejected',
+                reason: 'not-yet-in-sync: Awaiting the required room snapshot version'
+            });
+        // Its page takes frame 32 in 19 ms after that was sent.
+        const takenIn = toAdmissionRow({ agentId: 'agent-2', seq: 31, afterSendMs: intervalMs + 15, outcome: 'committed', reason: 'admitted' });
+        const judgeWith = (...rows: readonly ApiJsonObject[]) => {
+            const run = toRelayRun('rtc');
+            return computeFailures(toVerdictInput({ ...run, refusedSeqs: {}, extraRows: { ...run.extraRows, 'agent-2': rows } }));
+        };
+
+        it('counts the frame as overtaken there and below it where the next one was there already', () => {
+            expect(judgeWith(waitOf(31), waitOf(32), takenIn)).toEqual([]);
+        });
+
+        it('loses the frame below the page where another page got it from there', () => {
+            const run = toRelayRun('rtc');
+            const extraRows = {
+                ...run.extraRows,
+                'agent-2': [waitOf(31), waitOf(32), takenIn],
+                'agent-4': [
+                    ...run.extraRows['agent-4'],
+                    toAdmissionRow({
+                        agentId: 'agent-4',
+                        seq: 31,
+                        afterSendMs: intervalMs + 40,
+                        outcome: 'not-handled',
+                        reason: 'duplicate',
+                        fromPeerId: 'session-agent-2'
+                    })
+                ]
+            };
+            expect(computeFailures(toVerdictInput({ ...run, refusedSeqs: {}, extraRows }))).toEqual([AGENT_3_LOST]);
+        });
+
+        it('loses the frame where nothing shows that the next one was there already', () => {
+            expect(judgeWith(waitOf(31), takenIn)).toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
+        });
+
+        it('loses the frame where the page did not log that it took it in', () => {
+            const refused = toAdmissionRow({
+                agentId: 'agent-2',
+                seq: 31,
+                afterSendMs: intervalMs + 15,
+                outcome: 'rejected',
+                reason: 'not-yet-in-sync: Awaiting room session authority'
+            });
+            expect(judgeWith(waitOf(31), waitOf(32), refused)).toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
+        });
     });
 
     describe('with a row that could show that a missing frame was no skip', () => {
@@ -347,31 +405,15 @@ describe('publication workload room verdict', () => {
     describe('of a point with two rooms', () => {
         const toTwoRooms = (first: Partial<RunEvidenceInput>, second: Partial<RunEvidenceInput>): PublicationWorkloadVerdictInput => {
             const parameters = { ...VERDICT_POINT, groups: [GROUP, { ...GROUP, groupId: 'second-room' }] };
-            const inFirst = toVerdictInput({ ...EXACT_RUN, parameters, ...first });
-            const { evidence } = toVerdictInput({ ...EXACT_RUN, parameters, ...second });
-            // The second room's agents, sessions, messages and recipes under names of their own.
-            const inSecond: typeof evidence = JSON.parse(
-                JSON.stringify(evidence).replaceAll(/\b(agent|session|msg)-/g, '$1-of-second-').replaceAll('-room-1-', '-room-2-')
-            );
-            return {
-                ...inFirst,
-                evidence: {
-                    distributedRun: {
-                        ...inSecond.distributedRun,
-                        commandLinks: [...inFirst.evidence.distributedRun.commandLinks, ...inSecond.distributedRun.commandLinks]
-                    },
-                    resultRows: [...inFirst.evidence.resultRows, ...inSecond.resultRows],
-                    eventRows: [...inFirst.evidence.eventRows, ...inSecond.eventRows]
-                }
-            };
+            return toSeveralRoomVerdictInput([first, second].map((change) => ({ ...EXACT_RUN, parameters, ...change })));
         };
 
         it('judges each room by its own publisher and subscribers', () => {
             expect(computeFailures(toTwoRooms({}, {}))).toEqual([]);
             expect(computeFailures(toTwoRooms({}, { arrivedSeqs: { 'agent-2': without(7), 'agent-3': ALL_SEQS } })))
-                .toEqual(['agent-of-second-2 lost 1 of the 60 frames of agent-of-second-1 it was owed: 7']);
+                .toEqual(['second-room: agent-of-second-2 lost 1 of the 60 frames of agent-of-second-1 it was owed: 7']);
             expect(computeFailures(toTwoRooms({ arrivedSeqs: { 'agent-2': ALL_SEQS, 'agent-3': without(8) } }, {})))
-                .toEqual(['agent-3 lost 1 of the 60 frames of agent-1 it was owed: 8']);
+                .toEqual([`${GROUP.groupId}: agent-3 lost 1 of the 60 frames of agent-1 it was owed: 8`]);
         });
 
         it('refuses a frame of the other room\'s publisher', () => {

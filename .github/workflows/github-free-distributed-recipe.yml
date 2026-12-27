@@ -514,7 +514,6 @@ jobs:
       browser_log_level: ${{ inputs.browser_log_level }}
       browser_engine: ${{ inputs.browser_engine }}
       install_playwright: false
-      npm_ci: false
       wait_for_agents: false
       ready_timeout_seconds: ${{ inputs.ready_timeout_seconds }}
       terminal_timeout_seconds: ${{ inputs.terminal_timeout_seconds }}
@@ -743,7 +742,6 @@ jobs:
       browser_log_level: ${{ inputs.browser_log_level }}
       browser_engine: ${{ inputs.browser_engine }}
       install_playwright: false
-      npm_ci: false
       wait_for_agents: true
       ready_timeout_seconds: ${{ inputs.ready_timeout_seconds }}
       terminal_timeout_seconds: ${{ inputs.terminal_timeout_seconds }}

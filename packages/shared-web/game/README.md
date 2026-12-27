@@ -76,7 +76,8 @@ are grouped by the owner that makes each runtime decision:
    `director/rallar-game-director-relay-runtime.ts`. An intent sent with a claim,
    `match.sendIntent(intent, { resourceId, ttlMs })`, is relayed exclusive on
    that resource for `ttlMs`, whatever the director then decides, and returns
-   `held-by-other` when another session holds it (D176); an intent the director
+   `held-by-other` when another session holds it (D176); `{ ttlMs }` alone claims
+   nothing and ends the intent after that time (D1391). An intent the director
    handles locally claims nothing.
 4. Match and presence egress select the required RTC lane, make any explicit
    recovery send, and return the canonical `RallarGameSendResult`. Its `ws` field carries a

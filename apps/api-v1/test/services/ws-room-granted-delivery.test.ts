@@ -1,4 +1,4 @@
-import { spyOn, test } from 'bun:test';
+import { afterEach, setSystemTime, spyOn, test } from 'bun:test';
 import assert from 'node:assert/strict';
 
 import type { GroupPublicationAuthority } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
@@ -20,6 +20,7 @@ import { decodeALNackPayload, decodeALReceiptPayload } from '@shared/al-contract
 import { newALAckControlMessage, type ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import type { ALOutboundPendingAckRef } from '@shared/alm/outbound/admission/al-outbound-admission-keys.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import { createInMemoryALReceiptRecordStores, type ALReceiptRecordStores } from '@shared/alm/receipt-record/al-receipt-record-stores.ts';
 import { ALReceiptRecord } from '@shared/alm/receipt-record/al-receipt-record.ts';
@@ -121,6 +122,11 @@ interface GrantedDeliveryHarnessInput {
     /** Wires the server, and the bridge when installed, without the D498 re-check port: the half-wired composition. */
     readonly withoutRecheck?: boolean;
 }
+
+// The server-producer retry tests hold the wall clock.
+afterEach(() => {
+    setSystemTime();
+});
 
 test('WS verifies the signed publication and delivers a server copy with the original deadline', async () => {
     await withHarness({ fanout: 'outbox' }, async (harness) => {
@@ -338,7 +344,10 @@ test('a server-producer outbox row skips a subscriber revoked before its retry, 
         } as const;
         const receipt = { originPeerId: SERVER_PEER_ID, msgId: 'produced-retry-revoke' };
 
+        setSystemTime(Date.now());
         await harness.router.publish({ message, fanout: 'outbox', producerId: PRODUCER });
+        await waitFor(() => readDelivered(frames.bob, message) > 0 && readDelivered(frames.carol, message) > 0);
+        await moveClockToReceiptRetry(harness, receipt);
         // The record holds the retry's drop; the server's row learns it from the terminal receipt.
         await waitFor(async () => (await harness.record.read(receipt)).right?.tally.outsideAudienceRecipientPeerIds.includes('carol') === true);
         await harness.service.acceptIncomingMessage(receiverAck(message, 'bob'), 'bob');
@@ -738,13 +747,16 @@ test('a receipt retry records outside only the recipients it still waits on, nev
         );
         const message = {
             ...feedMessage({ senderId: SERVER_PEER_ID, msgId: 'retry-after-confirm' }),
-            qos: { ack: { algo: 'receiver', opts: { timeoutMs: 200 } } }
+            qos: { ack: { algo: 'receiver', opts: { timeoutMs: 50 } } }
         } as const;
         const receipt = { originPeerId: SERVER_PEER_ID, msgId: 'retry-after-confirm' };
 
+        setSystemTime(Date.now());
         await harness.router.publish({ message, fanout: 'outbox', producerId: PRODUCER });
         await waitFor(() => readDelivered(frames.bob, message) > 0);
         await harness.service.acceptIncomingMessage(receiverAck(message, 'bob'), 'bob');
+        await waitFor(async () => (await harness.record.read(receipt)).right?.tally.confirmedRecipientPeerIds.includes('bob') === true);
+        await moveClockToReceiptRetry(harness, receipt);
         await waitFor(async () => (await harness.stores.admissionStore.readReceiptState(receipt))?.outsideAudiencePeerIds.includes('carol') === true);
         await settle();
 
@@ -1217,6 +1229,19 @@ async function readRelayRows(harness: GrantedDeliveryHarness, message: ALMessage
         row !== undefined && row.key.topicId === 'AL_OUTBOUND_MESSAGE' &&
         decodePersistedALMessage(row.resource).id.msgId === message.id.msgId
     );
+}
+
+/**
+ * Moves the held wall clock to the first retry of the server's own receipt. The receipt ends 175 ms after a send whose ACK
+ * window is 50 ms, so on a running clock a stalled process can end it before the retry reads the room.
+ */
+async function moveClockToReceiptRetry(harness: GrantedDeliveryHarness, receipt: ALOutboundPendingAckRef): Promise<void> {
+    await waitFor(async () => (await harness.record.read(receipt)).right?.head.phase === 'open');
+    const pending = await harness.stores.admissionStore.readPendingAck(receipt);
+    if (pending === undefined) {
+        throw new Error(`${receipt.msgId} waits on no receipt`);
+    }
+    setSystemTime(pending.deadlineAtMs);
 }
 
 async function waitFor(isSettled: () => boolean | Promise<boolean>): Promise<void> {

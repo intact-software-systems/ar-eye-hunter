@@ -296,9 +296,9 @@ describe('the server time bounds a connect hands its RTC channels and its layout
     it('judges a send deadline by the latest bound, and refuses it as closed without throwing once the clock ended', async () => {
         const nativeRuntime = installNativeRtcRuntime();
         onTestFinished(() => nativeRuntime.dispose());
-        const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
-        const { webRtcConnectionService, webRtcGroupManager } = connected.middleware;
         const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'peer']);
+        const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope: room.group }, NO_DECLARATIONS);
+        const { webRtcConnectionService, webRtcGroupManager } = connected.middleware;
         groupStateSnapshotsRepository.setGroupStateSnapshot(room);
         await webRtcGroupManager.acceptGroupUpdate(room);
         overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, ['peer']));
@@ -483,8 +483,10 @@ describe('browser RTC layout adoption composition', () => {
         const nativeRuntime = installNativeRtcRuntime();
         onTestFinished(() => nativeRuntime.dispose());
         const inboundEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
+        const group = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'startup-peer']);
         const options: BrowserConnectOptions = {
             ...OPTIONS,
+            scope: group.group,
             diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => inboundEvents.push(event) })
         };
 
@@ -495,7 +497,6 @@ describe('browser RTC layout adoption composition', () => {
         await vi.waitFor(() => expect(readRetriedOfferCount(inboundEvents)).toBe(6), { timeout: 5_000 });
         expect(nativeRuntime.createdConnections).toEqual([]);
 
-        const group = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'startup-peer']);
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
         // The room is known before its layout, so the pass this update runs dials no one.
         await webRtcGroupManager.acceptGroupUpdate(group);
@@ -1017,7 +1018,7 @@ describe('the room a connect\'s RTC signals name', () => {
     it.each([
         { connection: 'the default scope', scope: undefined },
         { connection: 'the scope it is given', scope: { applicationId: 'app-1', workspaceId: 'workspace-1' } }
-    ])('is a room of $connection that holds the peer, and none when only a room of another scope does', async ({ scope }) => {
+    ])('is a room of $connection that holds the peer, and a peer only a room of another scope holds is sent none', async ({ scope }) => {
         const nativeRuntime = installNativeRtcRuntime();
         onTestFinished(() => nativeRuntime.dispose());
         const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope }, NO_DECLARATIONS);
@@ -1034,8 +1035,8 @@ describe('the room a connect\'s RTC signals name', () => {
         const readSentTargets = () => sent.mock.calls.map(([message]) => message.targets);
         await vi.waitFor(() => {
             expect(readSentTargets()).toContainEqual({ mode: 'unicast', toPeerId: 'room-peer', groupRef: ownRoom });
-            expect(readSentTargets()).toContainEqual({ mode: 'unicast', toPeerId: 'other-peer' });
         }, { timeout: 2_000 });
+        expect(readSentTargets()).not.toContainEqual(expect.objectContaining({ toPeerId: 'other-peer' }));
     });
 });
 
@@ -1324,7 +1325,8 @@ async function connectWithNeighbours(peerIds: readonly string[]): Promise<Connec
     });
     const nativeRuntime = installNativeRtcRuntime();
     onTestFinished(() => nativeRuntime.dispose());
-    const { connected } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
+    const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
+    const { connected } = await connectWithCarrierDoubles({ ...OPTIONS, scope: room.group }, NO_DECLARATIONS);
     const { webRtcConnectionService, webRtcGroupManager, webSocketQueueBox } = connected.middleware;
     const reportedPeerIds: string[] = [];
     webSocketQueueBox.socket.ws = new AnsweringServerDouble().openSocket();
@@ -1334,7 +1336,6 @@ async function connectWithNeighbours(peerIds: readonly string[]): Promise<Connec
         }
         return 'sent';
     });
-    const room = createAcceptedGroupSnapshotFixture([SESSION.sessionId, ...peerIds]);
     groupStateSnapshotsRepository.setGroupStateSnapshot(room);
     overlaysRepository.setAcceptedOverlayById(toScopedOverlayId(room.group), createAcceptedOverlayFixture(room, 1, peerIds));
     await webRtcGroupManager.acceptGroupUpdate(room);

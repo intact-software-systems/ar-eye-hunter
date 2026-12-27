@@ -597,7 +597,7 @@ They hold:
   deadline ahead of the admission's clock the sender gate admitted, for a data
   message and for an exempt signal. A deadline past its horizon raises no peak:
   it is refused under `deadlineHorizon`.
-- `longestKeys`: the longest message id, ordering key, semantic key,
+- `longestKeys`: the longest message id, ordering key,
   supersedence key and replaced message id, in characters, on every message
   that is no control and reached the sender gate, whether or not it is
   refused.
@@ -899,8 +899,8 @@ their full text.
     process writes it to its addressee alone: a room unicast, at its first
     publication and at each resend, when the stored send's admitted audience names
     that session and the room's scope is the notice's; a unicast that names no room,
-    and an RTC signal with or without a room, when the notice's scope is the one its
-    sender authenticated in. A unicast on a room topic that names no room is refused
+    and an RTC signal, which names its room (D1256), when the notice's scope is the
+    one its sender authenticated in. A unicast on a room topic that names no room is refused
     at admission. A key a
     receiving process cannot resolve (no stored send, another sender or message id,
     a stored deadline before the notice's, an audience it cannot rebuild) is dropped
