@@ -231,10 +231,22 @@ between the runs, 0.02 too much.
 and more for Early. The two runs of Early on one seed differ by up to 65 points: chance alone does that. By the mark the answer is no.
 
 **Lost messages: shown, though I had not set a mark for this figure in this part.** The worst whole-room runs lost up to 1 in 13 of the other
-pages' pairs. Neither narrowed arm lost one, in any round (p = 0.03 each over all six rounds, 0.06 over the five that started alike). All senders were told `expired` or `failed`, so nobody was told
-wrong. The reason fits in the figures: a message handed over after 4 s has 26 s left to live, and after 8 s it has 22. The longest waits in the
+pages' pairs. Neither narrowed arm lost one, in any round (p = 0.03 each over all six rounds, 0.06 over the five that started alike). Their senders were told `expired` or `failed`, which is
+true. The reason fits in the figures: a message handed over after 4 s has 26 s left to live, and after 8 s it has 22. The longest waits in the
 whole-room arms are 24 to 29 s and 15 to 21 s. There messages died in the server's queue. In the narrowed arms every wait ended at least 4 s sooner.
 The slow page itself lost about 80 to 210 messages in every run; nothing here helps it.
+
+**The late share mostly tells whether the room built a way round the slow page.** Where the links after the slowing led around it, lateness fell
+to nearly nothing; where they did not, 70 to 87 % of the pairs were late. Which of the two happened looks like luck.
+
+**The slow page's own messages show a known limit.** In 47 cases over the 30 runs a sender was told `acknowledged` though the slow page's
+application never got the message: Today 11, Early 9 and 3, Today narrowed 21, Early narrowed 3. The page took the copy near the end of its 30 s,
+confirmed it, and the message expired before the application's turn came. The [limits page](../../docs/rallar-alm-limits.md) states it: a receiver
+confirms when it admits a message, before the application has it. The earlier comparison listed such a case as a possible fault; this fits it.
+It is in every arm, and which one has more is within chance.
+
+**Told undelivered though all had it, under the slowness:** 8 to 21 % of the messages under Today, 10 to 16 % under Early, 3 to 10 % under Today,
+narrowed and 9 to 14 % under Early, narrowed. The gain holds for three resends (p = 0.03) and is not shown for one.
 
 **Does signalling wait, or does the server lack processor time? Both, and the queue makes it worse.** In every arm the server's one processor
 was full after the freeing (95 to 107 %), and its thread was held up for as long as 7.5 s at once. But signalling waited longer than that explains. Under Early
@@ -244,6 +256,16 @@ processor makes the queue grow, and then signalling stands behind handed-over me
 
 **One limit weighs here.** The trial's server keeps its database in its own process. Ended receipts, one write each, were a large part of its work.
 With PostgreSQL beside it the same room may stay clear of this, or not; it was not run.
+
+## The check of these figures
+
+An agent that saw the arms as letters only recomputed the figures from the stored runs with scripts of its own. It found the same falls in server
+copies, the same losses in the overloaded room and the same void round. It added the last three paragraphs on the overloaded page above. Its copies a
+message are a little higher, since it leaves out messages whose sender left soon after; the falls are equal. It warns that the longest
+waits of the narrowed arms, 17.5 and 18.1 s, leave a small margin: with a longer slowdown or more pages they might lose messages too.
+
+Before the runs one reviewer looked at the fit with the plan and one at the code. They led to the counts of who had not confirmed at a hand-over, a
+new design for the overloaded page, one fix (a receipt that counts hops was joined as if it named recipients) and the two wrong reports above.
 
 ## Size and simplicity
 
