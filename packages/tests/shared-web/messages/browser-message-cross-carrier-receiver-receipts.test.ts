@@ -74,6 +74,7 @@ import {
     type RtcOriginOverlayFixture
 } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import { openConnectingWebSocket, SimulatedWebSocket } from '../../shared/native-websocket-fixture.ts';
+import { createLeavingSessions } from '../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { attachTestWebSocket } from '../../shared/websocket/attach-test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
@@ -104,6 +105,8 @@ interface ReceiptLoopExpectation {
     /** Whom the WS copy names: the expected recipients that had not confirmed to the origin when its RTC leg ended. */
     readonly handedOverPeerIds: readonly ('b' | 'c')[];
     readonly delivered: Readonly<Record<'b' | 'c', readonly string[]>>;
+    /** What the server does with a room topic's copy; absent, it sends it live. */
+    readonly fanout?: 'outbox';
     /** The sequence the message takes on the origin's ordered track; absent, the message is unordered. */
     readonly orderedSeq?: number;
 }
@@ -144,6 +147,8 @@ interface ReceiptLoopServer {
     readonly receiptObservations: readonly WsQueueBoxServerReceiptObservation[];
     /** The room as the server holds it from now on. */
     readonly setRoom: (snapshot: GroupSnapshot) => void;
+    /** A session the server finds without a connection when it sends from its outbox, from now on. */
+    readonly disconnect: (peerId: string) => void;
 }
 
 interface ReceiptLoopOrigin {
@@ -489,6 +494,47 @@ describe('cross-carrier receipts', () => {
         });
     });
 
+    // The receipt that names c outside comes only after the message has ended for its sender. A second copy asks the server
+    // for the same before the deadline, and its answer, an `admitted` receipt, already names c outside.
+    it('hears of the only missing recipient outside the audience at the deadline, too late, or sooner when it asks again', async () => {
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, fanout: 'outbox' });
+        const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        loop.server.disconnect('c');
+        await handOverToServer(loop);
+        await loop.clock.advanceUntil(() => readServerReceipts(loop.server).length > 0);
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'admitted');
+        expect(readServerReceipts(loop.server)).toEqual([
+            expect.objectContaining({ phase: 'admitted', outsideAudienceRecipientPeerIds: [] })
+        ]);
+
+        await loop.server.sockets.a.receive(loop.origin.ws.socket.sent.at(-1)!);
+        await loop.clock.advanceBy(100);
+        expect(readServerReceipts(loop.server).at(-1)).toMatchObject({
+            phase: 'admitted',
+            confirmedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: ['c']
+        });
+
+        await loop.clock.advanceBy(loop.origin.delivery.message.constraints!.expiresAtMs! - Date.now());
+        expect((await ended).lifecycle.state).toBe('expired');
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'timed-out');
+        await loop.clock.advanceBy(100);
+
+        expect(readServerReceipts(loop.server).at(-1)).toMatchObject({ phase: 'timed-out', outsideAudienceRecipientPeerIds: ['c'] });
+        expect(loop.origin.handle.lifecycle()).toMatchObject({
+            state: 'expired',
+            evidence: {
+                confirmedRecipientPeerIds: ['b'],
+                unconfirmedRecipientPeerIds: [],
+                outsideAudienceRecipientPeerIds: ['c']
+            }
+        });
+        expect(loop.server.sockets.c.sent).toEqual([]);
+    });
+
     // A receiver behind on the room holds the RTC copy, which names every recipient, until its room arrives.
     it('delivers once, and confirms over WS, when the copy for the missing recipient meets a held RTC copy', async () => {
         const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
@@ -589,7 +635,7 @@ async function createReceiptLoop(
     const submission: ReceiptLoop['submission'] = { holdFinalAck: false, heldFinalAcks: [] };
     const room = createOriginSnapshot(['a', 'b', 'c'], 4);
     const snapshot = expectation.mode === 'leader' ? toOriginDirectedSnapshot(room, 'c', Date.now()) : room;
-    const server = await createReceiptLoopServer(snapshot);
+    const server = await createReceiptLoopServer(snapshot, expectation.fanout ?? 'live-only');
     const registry = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
         nowMs: Date.now,
@@ -628,8 +674,9 @@ async function createReceiptLoop(
     return { clock, expectation, server, origin, receivers: { b, c }, submission };
 }
 
-async function createReceiptLoopServer(snapshot: GroupSnapshot): Promise<ReceiptLoopServer> {
+async function createReceiptLoopServer(snapshot: GroupSnapshot, fanout: 'live-only' | 'outbox'): Promise<ReceiptLoopServer> {
     let room = snapshot;
+    const { left, filters } = createLeavingSessions();
     const socket = new JsonWebSocketServer();
     const sockets = { a: new SimulatedWebSocket('ws://server/a'), b: new SimulatedWebSocket('ws://server/b'), c: new SimulatedWebSocket('ws://server/c') };
     for (const [peerId, native] of Object.entries(sockets)) {
@@ -647,6 +694,7 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot): Promise<Receipt
         queueEngine: engine,
         inboundStores: createReceiptLoopInboundStores('server'),
         forwardsRoomScopedMessages: false,
+        capturedRecipientEligibilityFilters: fanout === 'outbox' ? filters : undefined,
         receiptObserver: (observation) => receiptObservations.push(observation),
         targetResolver: {
             requiresFrozenAudience: () => false,
@@ -662,6 +710,7 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot): Promise<Receipt
     registerReceiptLoopCleanup([() => service.dispose()]);
     new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        defaultFanout: fanout,
         authorizeRoomMessage: createGroupRoomWsAuthorizer({
             readPublicationAuthority: () => Promise.reject(new Error('A members topic reads no publication authority.')),
             readGroupSnapshot: (ref) => {
@@ -680,6 +729,9 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot): Promise<Receipt
         receiptObservations,
         setRoom: (next) => {
             room = next;
+        },
+        disconnect: (peerId) => {
+            left.add(peerId);
         }
     };
 }

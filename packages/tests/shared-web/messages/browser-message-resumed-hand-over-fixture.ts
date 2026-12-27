@@ -46,6 +46,8 @@ export interface ResumedFixtureInput {
     readonly envelope?: ALMessage;
     /** By default hands the watcher the one envelope. */
     readonly watchResumedFallbacks?: ResumedFallbackWatch;
+    /** What the WS pair answers a handed-over message; by default it admits it. */
+    readonly admitHandedOver?: (message: ALMessage) => Promise<ALOutboundEnqueueResult>;
     /** Runs after the fixture records each hand-over; by default nothing. */
     readonly handOverOutbox?: (msgId: string) => Promise<void>;
 }
@@ -83,7 +85,10 @@ export function createResumedFixture(input: ResumedFixtureInput = {}): ResumedFi
             },
             webSocketQueueBox: {
                 enqueueOutboxIfAbsent: (message) => admitOnWs(message, 'send'),
-                enqueueHandedOverIfAbsent: (message) => admitOnWs(message, 'hand-over')
+                enqueueHandedOverIfAbsent: async (message) => {
+                    const admitted = await admitOnWs(message, 'hand-over');
+                    return await input.admitHandedOver?.(message) ?? admitted;
+                }
             }
         }
     });
