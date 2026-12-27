@@ -1,8 +1,10 @@
-import type { RallarFacade } from '@shared-web/browser/rallar.ts';
+import type { RallarFacade, RallarRoomState } from '@shared-web/browser/rallar.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { leaveTown } from '../leave-current-town.ts';
 import { TownConnection } from './town-connection.ts';
+import { TownLeave, TownLeaveRefusedError } from './town-leave.ts';
 
 export interface AccountTownRecovery {
     readonly connection: TownConnection;
@@ -10,6 +12,24 @@ export interface AccountTownRecovery {
     getState(): TownConnection.State;
     /** The account leaves its town, so a way back must not enter it again. */
     forgetTown(): void;
+    /** Takes the player out of the town on this page at once, also while no server can be told (D1205). */
+    leaveTown(): Promise<void>;
+    /** The town the page is in; the platform names one that its player left until the server is told. */
+    selectedTown(): GroupRef | undefined;
+    toShownRooms(rooms: RallarRoomState): RallarRoomState;
+    /** Before the page enters another town; rejects with the reason when the server refuses the leave. */
+    tellLeave(signal: AbortSignal): Promise<void>;
+    /** The player chose this town again. */
+    keepTown(town: GroupRef): void;
+    endSession(): void;
+}
+
+interface AccountTownRecoveryInput {
+    readonly browser: RallarFacade;
+    readonly lifetime: AbortSignal;
+    changed(): void;
+    /** The server refused a leave told later; the player is in the town again. */
+    leaveRefused(error: Error): void;
 }
 
 interface AccountTownVisit {
@@ -20,10 +40,9 @@ interface AccountTownVisit {
 
 /** Keep the account’s explicit room choice across SDK retirement; presence-only reentry still requires its server seat. */
 export function trackAccountTownRecovery(
-    browser: RallarFacade,
-    lifetime: AbortSignal,
-    changed: () => void
+    { browser, lifetime, changed, leaveRefused }: AccountTownRecoveryInput
 ): AccountTownRecovery {
+    const leave = new TownLeave(browser, lifetime);
     let visit: AccountTownVisit | undefined;
     const settleIfConnected = (): void => {
         if (browser.ws.status().isOpen) {
@@ -35,15 +54,31 @@ export function trackAccountTownRecovery(
         visit = undefined;
         settleIfConnected();
     };
-    const stop = browser.rooms.onChange(() => {
+    const observeTown = (): void => {
         const room = browser.rooms.selected();
         const session = browser.session();
-        if (room && session && (visit?.session.sessionId !== session.sessionId || !isSameGroupRef(room, visit.room))) {
+        if (!room || leave.isLeft(room)) {
+            return;
+        }
+        if (session && (visit?.session.sessionId !== session.sessionId || !isSameGroupRef(room, visit.room))) {
             visit?.left.abort();
             visit = { room, session, left: new AbortController() };
             settleIfConnected();
         }
-    }, { emitCurrent: false });
+    };
+    const stop = browser.rooms.onChange(observeTown, { emitCurrent: false });
+    const tellLeaveOnReturn = async (signal: AbortSignal): Promise<void> => {
+        try {
+            await leave.tell(signal);
+        }
+        catch (error) {
+            if (!(error instanceof TownLeaveRefusedError)) {
+                throw error;
+            }
+            observeTown();
+            leaveRefused(error);
+        }
+    };
     lifetime.addEventListener('abort', stop, { once: true });
     const connection = new TownConnection({
         ws: browser.ws,
@@ -55,17 +90,57 @@ export function trackAccountTownRecovery(
             }
             await browser.start({ connect: true, refreshRooms: false, refreshPeople: false, signal });
             signal.throwIfAborted();
+            await tellLeaveOnReturn(signal);
+            signal.throwIfAborted();
             const town = visit;
             if (town && town.session.sessionId === browser.session()?.sessionId) {
                 const entry = AbortSignal.any([signal, town.left.signal]);
                 await browser.rooms.join(town.room, { presenceOnly: true, signal: entry });
             }
         },
-        changed
+        changed: ({ kind }) => {
+            if (kind === 'replaced') {
+                // The other tab shows the town, and its player can leave it there.
+                leave.forget();
+            }
+            changed();
+        }
     });
     return {
         connection,
         getState: () => browser.session() ? connection.getState() : { kind: 'steady' },
-        forgetTown
+        forgetTown,
+        leaveTown: async () => {
+            const town = browser.rooms.selected() ?? browser.rooms.state().currentRoomRef;
+            forgetTown();
+            if (!town) {
+                return;
+            }
+            if (connection.getState().kind === 'replaced') {
+                await leaveTown(browser, town, lifetime);
+            }
+            else if (await leave.leave(town) === 'untold') {
+                connection.reconnect();
+            }
+            forgetTown();
+        },
+        selectedTown: () => {
+            const town = browser.rooms.selected();
+            return town && leave.isLeft(town) ? undefined : town;
+        },
+        toShownRooms: (rooms) => {
+            const town = rooms.currentRoomRef ?? rooms.shownRoom?.group;
+            return town && leave.isLeft(town) ? { rooms: rooms.rooms, shownRoom: undefined, members: [] } : rooms;
+        },
+        tellLeave: (signal) => leave.tell(signal),
+        keepTown: (town) => {
+            if (leave.isLeft(town)) {
+                leave.forget();
+            }
+        },
+        endSession: () => {
+            leave.forget();
+            connection.endSession();
+        }
     };
 }

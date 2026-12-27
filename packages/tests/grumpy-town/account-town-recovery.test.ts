@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarFacade, RallarRoomState, RallarWsLifecycleListener } from '@shared-web/browser/rallar.ts';
@@ -27,6 +27,8 @@ function openAccountPage() {
         socket: WS_STATUS.open,
         connect: async (): Promise<void> => {},
         join: async (): Promise<void> => {},
+        leave: async (): Promise<void> => {},
+        refused: [] as string[],
         told: [] as TownConnection.State['kind'][]
     };
     const browser = {
@@ -37,6 +39,16 @@ function openAccountPage() {
         },
         rooms: {
             selected: () => page.room,
+            state: () => ({ currentRoomRef: page.room }),
+            session: (room: GroupRef) => ({
+                refresh: async () => {},
+                snapshot: () => ({ group: { ...room, ownerPrincipalId: 'bert' }, members: [] })
+            }),
+            leave: async ({ roomRef }: { readonly roomRef: GroupRef; }) => {
+                asked.push(`leave ${roomRef.groupId}`);
+                await page.leave();
+                page.room = undefined;
+            },
             onChange: (listener: (state: RallarRoomState) => void) => {
                 roomListeners.add(listener);
                 return () => roomListeners.delete(listener);
@@ -58,7 +70,12 @@ function openAccountPage() {
         }
     };
     // The recovery uses this much of the facade; a full fake would hide which part.
-    const recovery = trackAccountTownRecovery(browser as object as RallarFacade, lifetime.signal, () => page.told.push(recovery.getState().kind));
+    const recovery = trackAccountTownRecovery({
+        browser: browser as object as RallarFacade,
+        lifetime: lifetime.signal,
+        changed: () => page.told.push(recovery.getState().kind),
+        leaveRefused: (error) => page.refused.push(error.message)
+    });
     return {
         page,
         asked,
@@ -67,8 +84,8 @@ function openAccountPage() {
             page.room = room;
             roomListeners.forEach((listener) => listener({ rooms: [], shownRoom: undefined, members: [] }));
         },
-        loseConnection: () =>
-            lifecycle.forEach((listener) => void listener({ kind: 'disconnected', reason: 'reconnect-exhausted', atEpochMs: 0, status: WS_STATUS.open }))
+        loseConnection: (reason = 'reconnect-exhausted') =>
+            lifecycle.forEach((listener) => void listener({ kind: 'disconnected', reason, atEpochMs: 0, status: WS_STATUS.open }))
     };
 }
 
@@ -158,4 +175,127 @@ it('goes on saying that the connection is lost to a player who leaves the town w
     await vi.waitFor(() => expect(page.told.at(-1)).toBe('lost'));
     recovery.forgetTown();
     expect(recovery.connection.getState().kind).toBe('lost');
+});
+
+describe('a player who leaves the town without a connection', () => {
+    function openPageInMarket() {
+        const opened = openAccountPage();
+        opened.enter(MARKET);
+        opened.page.socket = WS_STATUS.dropped;
+        return opened;
+    }
+
+    it('is out of it at once, and the server is told instead of the town entered', async () => {
+        const { asked, recovery, enter } = openPageInMarket();
+        await recovery.leaveTown();
+        expect(recovery.selectedTown()).toBeUndefined();
+        const rooms = { rooms: [], currentRoomRef: MARKET, shownRoom: undefined, members: [] };
+        expect(recovery.toShownRooms(rooms).currentRoomRef).toBeUndefined();
+        // The platform still names the town while the server has not been told.
+        enter(MARKET);
+        expect(recovery.selectedTown()).toBeUndefined();
+        await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market']));
+    });
+
+    it('stays out while the server cannot serve the leave, and it is told again', async () => {
+        const { page, asked, recovery } = openPageInMarket();
+        page.leave = async () => {
+            page.leave = async () => {};
+            throw new ApiHttpError('POST', '/leave', 503, 'Busy');
+        };
+        await recovery.leaveTown();
+        await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market', 'connect', 'leave market']), { timeout: 3_000 });
+        expect(recovery.selectedTown()).toBeUndefined();
+        await vi.waitFor(() => expect(page.told.at(-1)).toBe('steady'));
+        expect(page.refused).toEqual([]);
+    });
+
+    it('is out of it too when the request fails while the socket still counts as open', async () => {
+        const { page, asked, recovery } = openPageInMarket();
+        page.socket = WS_STATUS.open;
+        page.leave = async () => {
+            page.leave = async () => {};
+            throw new TypeError('Failed to fetch');
+        };
+        await recovery.leaveTown();
+        expect(recovery.selectedTown()).toBeUndefined();
+        await vi.waitFor(() => expect(asked).toEqual(['leave market', 'connect', 'leave market']));
+    });
+
+    it('sees the town again with the reason when the server refuses', async () => {
+        const { page, asked, recovery } = openPageInMarket();
+        page.leave = async () => {
+            throw new ApiHttpError('POST', '/leave', 409, 'The town is closing.');
+        };
+        await recovery.leaveTown();
+        await vi.waitFor(() => expect(page.refused).toHaveLength(1));
+        expect(page.refused[0]).toContain('The town is closing.');
+        expect(recovery.selectedTown()).toEqual(MARKET);
+        await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market', 'enter market']));
+    });
+
+    it('has left a town that no longer exists', async () => {
+        const { page, recovery } = openPageInMarket();
+        page.leave = async () => {
+            throw new ApiHttpError('POST', '/leave', 404, 'Gone');
+        };
+        await recovery.leaveTown();
+        await vi.waitFor(() => expect(page.told.at(-1)).toBe('steady'));
+        expect(page.refused).toEqual([]);
+    });
+
+    it.each(['chooses the town again', 'signs out', 'opens another tab'])('is not taken out of it later when the player %s', async (choice) => {
+        const { page, asked, recovery, loseConnection } = openPageInMarket();
+        page.connect = async () => {
+            throw new TypeError('Failed to fetch');
+        };
+        await recovery.leaveTown();
+        if (choice === 'chooses the town again') {
+            recovery.keepTown(MARKET);
+        }
+        else if (choice === 'signs out') {
+            recovery.endSession();
+        }
+        else {
+            loseConnection('connection-replaced');
+        }
+        expect(recovery.selectedTown()).toEqual(MARKET);
+        await recovery.tellLeave(new AbortController().signal);
+        expect(asked).not.toContain('leave market');
+    });
+
+    it('leaves the connection to the other tab that took it', async () => {
+        const { asked, recovery, loseConnection } = openPageInMarket();
+        loseConnection('connection-replaced');
+        await recovery.leaveTown();
+        expect(asked).toEqual(['leave market']);
+    });
+
+    it('enters the town again only after a leave that already runs', async () => {
+        const { page, asked, recovery } = openPageInMarket();
+        const left = Promise.withResolvers<void>();
+        page.leave = () => left.promise;
+        await recovery.leaveTown();
+        await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market']));
+        recovery.keepTown(MARKET);
+        let mayEnter = false;
+        const waiting = recovery.tellLeave(new AbortController().signal).then(() => {
+            mayEnter = true;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(mayEnter).toBe(false);
+        left.resolve();
+        await waiting;
+        expect(asked).toEqual(['connect', 'leave market']);
+    });
+});
+
+it('reads the refusal of a leave on an open connection and stays in the town', async () => {
+    const { page, recovery, enter } = openAccountPage();
+    enter(MARKET);
+    page.leave = async () => {
+        throw new ApiHttpError('POST', '/leave', 409, 'The town is closing.');
+    };
+    await expect(recovery.leaveTown()).rejects.toThrow('The town is closing.');
+    expect(recovery.selectedTown()).toEqual(MARKET);
 });

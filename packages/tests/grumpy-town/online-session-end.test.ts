@@ -42,21 +42,21 @@ function openOnlinePage(): OnlineSession {
     return online;
 }
 
-describe('a server that no longer accepts the session of an online page', () => {
-    beforeEach(() => {
-        configureTestCacheRepositories();
-        rallar.configure({ apiBaseUrl: API_BASE_URL });
-        localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ ...ACCOUNT, sessionId: crypto.randomUUID() }));
-        vi.stubGlobal('fetch', async () => Response.json({ error: 'Unauthorized' }, { status: 401 }));
-    });
-    afterEach(async () => {
-        vi.restoreAllMocks();
-        await rallar.auth.endLocalSession();
-        resetAuthSessionStorage();
-        localStorage.clear();
-        vi.unstubAllGlobals();
-    });
+beforeEach(() => {
+    configureTestCacheRepositories();
+    rallar.configure({ apiBaseUrl: API_BASE_URL });
+    localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify({ ...ACCOUNT, sessionId: crypto.randomUUID() }));
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'Unauthorized' }, { status: 401 }));
+});
+afterEach(async () => {
+    vi.restoreAllMocks();
+    await rallar.auth.endLocalSession();
+    resetAuthSessionStorage();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+});
 
+describe('a server that no longer accepts the session of an online page', () => {
     it('is told as the end of the session when the player creates a town', async () => {
         const online = openOnlinePage();
         await online.createTown();
@@ -220,4 +220,33 @@ describe('a server that no longer accepts the session of an online page', () => 
         await online.authenticate({ username: 'anna', password: 'wrong' }, request === 'register');
         expect(online.getState().error).toBe(told);
     });
+});
+
+it('shows a player who leaves without a connection outside the town at once, and tells the server before entering another', async () => {
+    const market = { ...GRUMPY_TOWN_SCOPE, groupId: 'market' };
+    const online = openOnlinePage();
+    vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });
+    await online.start();
+    vi.spyOn(rallar, 'session').mockReturnValue({ ...ACCOUNT, sessionId: 'online' });
+    vi.spyOn(rallar, 'start').mockRejectedValue(new TypeError('Failed to fetch'));
+    vi.spyOn(rallar.rooms, 'selected').mockReturnValue(market);
+    const readTown = rallar.rooms.session(market);
+    vi.spyOn(rallar.rooms, 'session').mockReturnValue(readTown);
+    const requested: string[] = [];
+    vi.spyOn(readTown, 'refresh').mockImplementation(async () => {
+        requested.push('leave market');
+        throw new ApiHttpError('GET', '/groups/market', 404, 'Gone');
+    });
+    vi.spyOn(rallar.rooms, 'join').mockImplementation(async (room) => {
+        requested.push(`enter ${typeof room === 'string' ? room : room.groupId}`);
+        throw new TypeError('Failed to fetch');
+    });
+    expect(online.selectedTown()).toEqual(market);
+
+    await online.leaveTown();
+    expect(online.selectedTown()).toBeUndefined();
+    expect(online.getState()).toMatchObject({ busy: false, error: '', ownsTown: false });
+
+    await online.joinTown('harbour');
+    expect(requested).toEqual(['leave market', 'enter harbour']);
 });

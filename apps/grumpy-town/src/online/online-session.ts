@@ -10,6 +10,7 @@ import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-fa
 import type { AuthSession, LoginRequest } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { FriendsView } from '@shared/api/friends/friends-view.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
@@ -66,7 +67,15 @@ export class OnlineSession {
         this.entry = RallarRoomEntry.createBrowser(browser, { scope: GRUMPY_TOWN_SCOPE });
         this.friends = RallarFriends.createBrowser(browser, this.entry, { scope: GRUMPY_TOWN_SCOPE });
         this.matchmaking = RallarMatchmaking.createBrowser(browser, this.entry, { scope: GRUMPY_TOWN_SCOPE });
-        this.recovery = trackAccountTownRecovery(browser, this.lifetime.signal, () => this.publish());
+        this.recovery = trackAccountTownRecovery({
+            browser,
+            lifetime: this.lifetime.signal,
+            changed: () => this.publish(),
+            leaveRefused: (error) => {
+                this.error = error.message;
+                this.publish();
+            }
+        });
     }
 
     onChange(listener: () => void): () => void {
@@ -74,7 +83,8 @@ export class OnlineSession {
     }
 
     getState(): OnlineSession.State {
-        const room = this.rooms.currentRoom?.group;
+        const rooms = this.recovery.toShownRooms(this.rooms);
+        const room = rooms.currentRoom?.group;
         const principal = this.browser.session()?.clientId;
         const ownsTown = Boolean(room && principal && room.ownerPrincipalId === principal);
         return {
@@ -88,7 +98,7 @@ export class OnlineSession {
             connection: this.recovery.getState(),
             busy: this.busy,
             error: this.error,
-            rooms: this.rooms,
+            rooms,
             entry: this.entry.getState(),
             matchmaking: this.matchmaking.getState(),
             friends: this.friends.getState()
@@ -130,6 +140,11 @@ export class OnlineSession {
         });
     }
 
+    /** The town whose match the page shows; none once its player left it. */
+    selectedTown(): GroupRef | undefined {
+        return this.recovery.selectedTown();
+    }
+
     reconnect(): void {
         this.recovery.connection.reconnect();
     }
@@ -158,6 +173,7 @@ export class OnlineSession {
         await this.run(async () => {
             this.recovery.forgetTown();
             this.entry.cancel();
+            await this.recovery.tellLeave(this.lifetime.signal);
             await leaveCurrentTown(this.browser, this.lifetime.signal);
             await this.browser.rooms.createAndSwitch({
                 ...GRUMPY_TOWN_SCOPE,
@@ -262,10 +278,8 @@ export class OnlineSession {
 
     async leaveTown(): Promise<void> {
         await this.run(async () => {
-            this.recovery.forgetTown();
             this.entry.cancel();
-            await leaveCurrentTown(this.browser, this.lifetime.signal);
-            this.recovery.forgetTown();
+            await this.recovery.leaveTown();
         });
     }
 
@@ -341,7 +355,7 @@ export class OnlineSession {
     /** An earlier failure would stand before the reason the session ended. An operation that ended it tells that itself. */
     private tellSessionEnd(ended: AuthSession | undefined, state: RallarAuthState): void {
         this.error = this.busy ? '' : toSessionEndNotice(ended, state) ?? '';
-        this.recovery.connection.endSession();
+        this.recovery.endSession();
     }
 
     private stopAccountViews(): void {
@@ -354,6 +368,10 @@ export class OnlineSession {
             return;
         }
         const destination = this.entry.getState().destination;
+        if (destination) {
+            this.recovery.keepTown(destination.roomRef);
+        }
+        await this.recovery.tellLeave(this.lifetime.signal);
         const current = this.browser.rooms.state().currentRoomRef;
         if (destination && current && !isSameGroupRef(destination.roomRef, current)) {
             await leaveCurrentTown(this.browser, this.lifetime.signal);

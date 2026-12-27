@@ -1,13 +1,17 @@
 import type { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { GRUMPY_TOWN_SCOPE } from './town-server.ts';
 
 export async function leaveCurrentTown(browser: RallarFacade, signal: AbortSignal): Promise<void> {
     const current = browser.rooms.selected() ?? browser.rooms.state().currentRoomRef;
-    if (!current) {
-        return;
+    if (current) {
+        await leaveTown(browser, current, signal);
     }
+}
+
+export async function leaveTown(browser: RallarFacade, current: GroupRef, signal: AbortSignal): Promise<void> {
     const options = { signal };
     await browser.rooms.session(current).refresh(options);
     const snapshot = browser.rooms.session(current).snapshot();
