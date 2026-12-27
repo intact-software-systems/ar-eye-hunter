@@ -4,6 +4,7 @@ import path from 'node:path';
 import { defineConfig, type Rolldown } from 'vite';
 
 import type { ModelLevel } from '../../packages/game-assets/model-quality.ts';
+import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 import { createGameAssetPlugin } from '../../scripts/prepare-game-assets/create-game-asset-plugin.ts';
 
 const proxy = {
@@ -25,11 +26,12 @@ export default defineConfig({
         }
     }],
     resolve: {
-        alias: Object.fromEntries(
-            ['shared', 'shared-web', 'shared-graph'].map(
-                (name) => ['@' + name, path.resolve(import.meta.dirname, '../../packages', name)]
-            )
-        )
+        alias: {
+            ...pageBundleAlias,
+            '@shared': path.resolve(import.meta.dirname, '../../packages/shared'),
+            '@shared-web': path.resolve(import.meta.dirname, '../../packages/shared-web'),
+            '@shared-graph': path.resolve(import.meta.dirname, '../../packages/shared-graph')
+        }
     },
     server: {
         port: 5181,
