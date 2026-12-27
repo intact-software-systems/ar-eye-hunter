@@ -178,7 +178,7 @@ describe('repo code style authority integrity', () => {
         expect(branchReleaseGate).toContain(
             'contains(github.event.pull_request.labels.*.name, \'skip-changed-gates\')'
         );
-        expect(branchReleaseGate).not.toContain('origin/main');
+        expect(branchReleaseGate).not.toMatch(/changed_repo_style_base:.*origin\/main/u);
         expect(releaseGate).toContain('changed_repo_style_base:');
         expect(releaseGate).toContain('fetch-depth: 0');
         expect(releaseGate).toContain('node scripts/check-changed-repo-style.mjs');

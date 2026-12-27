@@ -60,7 +60,8 @@ describe('PR handoff admission', () => {
                     'games-release-gate',
                     'navigation-report-observation',
                     'publish-validation-evidence',
-                    'rtc-observation-integrity'
+                    'rtc-observation-integrity',
+                    'reused-evidence-checks'
                 ]
             ) {
                 expect(isAdmitted(workflow.jobs[job].if, scenario), job).toBe(false);
@@ -120,6 +121,7 @@ describe('PR handoff admission', () => {
         const scenario = { draft, cancelled: false, governanceResult: 'success', mode };
 
         expect(isAdmitted(workflow.jobs['rtc-observation-integrity'].if, scenario)).toBe(integrity);
+        expect(isAdmitted(workflow.jobs['reused-evidence-checks'].if, scenario)).toBe(mode === 'reuse');
         for (const job of ['release-gate', 'games-release-gate', 'publish-validation-evidence']) {
             expect(isAdmitted(workflow.jobs[job].if, scenario), job).toBe(false);
         }

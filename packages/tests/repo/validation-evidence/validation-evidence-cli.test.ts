@@ -77,7 +77,9 @@ describe('validation evidence command', () => {
             '--rtc-observation-result',
             'skipped',
             '--games-result',
-            'success'
+            'success',
+            '--reuse-checks-result',
+            'skipped'
         ]);
 
         expect(result.status).toBe(0);

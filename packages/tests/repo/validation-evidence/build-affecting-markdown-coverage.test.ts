@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import vitestConfig from '../../../../vitest.config.ts';
+
 import {
     exactBuildContractPaths,
     isBuildAffectingPath
@@ -20,21 +22,24 @@ const scannerTestPath = path.relative(repoRoot, fileURLToPath(import.meta.url));
 const testSourcePattern = /^(?:packages\/tests\/|packages\/shared-rtc-bench\/tests\/|apps\/[^/]+\/test\/).+\.[cm]?[jt]sx?$/u;
 const markdownPattern = /\.mdx?$/u;
 const stringLiteralPattern = /(['"`])((?:(?!\1)[^\\\n]|\\.)*?)\1/gu;
-// These tests name README.md only for a file they write into a temporary repository.
+// These tests name the document only for a file they write into a temporary repository.
 const fixtureOnlyMarkdownReferences: readonly MarkdownReference[] = [
-    { testPath: 'packages/tests/repo/repo-style-reviewed-dispositions.test.ts', markdownPath: 'README.md' }
+    { testPath: 'packages/tests/repo/repo-style-reviewed-dispositions.test.ts', markdownPath: 'README.md' },
+    { testPath: 'packages/tests/repo/validation-evidence/build-affecting-tree.test.ts', markdownPath: 'docs/rallar-api-reference.md' }
 ];
 
 describe('build-affecting markdown coverage', () => {
-    it('treats every tracked markdown file a test names by path as build-affecting', () => {
+    it('treats every tracked markdown file a test outside the documentation lane names by path as build-affecting', () => {
+        const documentationTests = readDocumentationTestPatterns();
         const uncovered = readTestMarkdownReferences(readTrackedPaths())
             .filter((reference) => !isBuildAffectingPath(reference.markdownPath))
+            .filter(({ testPath }) => !documentationTests.some((pattern) => path.matchesGlob(testPath, pattern)))
             .filter((reference) => !fixtureOnlyMarkdownReferences.some((fixture) => isSameReference(fixture, reference)))
             .map((reference) => `${reference.markdownPath} named by ${reference.testPath}`);
 
         expect(
             uncovered,
-            'add each path to exactBuildContractPaths, or to fixtureOnlyMarkdownReferences when the test only writes a fixture'
+            'move a test of the document\'s text to DOCUMENTATION_TESTS in vitest.config.ts, or add the path to exactBuildContractPaths, or to fixtureOnlyMarkdownReferences when the test only writes a fixture'
         ).toEqual([]);
     });
 
@@ -108,6 +113,14 @@ describe('build-affecting markdown coverage', () => {
         expect(computeMarkdownReferences(testPath, source, trackedMarkdownPaths)).toEqual(expected);
     });
 });
+
+/** The documentation lane also runs beside reused evidence, so a document that only it reads needs no broad run. */
+function readDocumentationTestPatterns(): readonly string[] {
+    const project = vitestConfig.test?.projects?.find((candidate) =>
+        typeof candidate === 'object' && !(candidate instanceof Promise) && candidate.test?.name === 'docs'
+    );
+    return typeof project === 'object' && !(project instanceof Promise) ? project.test?.include ?? [] : [];
+}
 
 function isSameReference(left: MarkdownReference, right: MarkdownReference): boolean {
     return left.testPath === right.testPath && left.markdownPath === right.markdownPath;

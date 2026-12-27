@@ -18,6 +18,7 @@ afterEach(() => {
 describe('build-affecting tree', () => {
     it.each([
         ['ordinary documentation', 'docs/guide.md'],
+        ['documentation that only the documentation lane reads', 'docs/rallar-api-reference.md'],
         ['application documentation', 'apps/example/README.md'],
         ['package documentation', 'packages/example/docs/architecture.md'],
         ['historical plan documentation', 'plans/example-plan.md'],
@@ -52,7 +53,6 @@ describe('build-affecting tree', () => {
         ['TypeScript configuration', 'tsconfig.json'],
         ['Docker Compose configuration', 'docker-compose.yml'],
         ['root build scripts', 'no-js-files-outside-dist.sh'],
-        ['test-consumed API reference', 'docs/rallar-api-reference.md'],
         ['test-consumed package documentation', 'packages/shared-test/rallar-bb-test/docs/schema-compatibility-guide.md'],
         ['test-consumed pull request template', '.github/PULL_REQUEST_TEMPLATE.md']
     ])('changes for changed %s', (_name, changedPath) => {

@@ -224,6 +224,8 @@ function select(
             currentRunId: 5000,
             ...mutation.candidate
         },
+        // The fixture has no commit of main that the pull request lacks.
+        mainRef: fixture.evidenceHead,
         runs: [fixture.run],
         readArtifact: () => fixture.artifact ?? `${JSON.stringify(fixture.evidence)}\n`,
         now: mutation.now ?? '2026-08-13T10:00:00.000Z'
@@ -251,6 +253,8 @@ function selectModeFromBase(
             head: candidateHead,
             currentRunId: 5000
         },
+        // The fixture has no commit of main that the pull request lacks.
+        mainRef: fixture.evidenceHead,
         runs: [fixture.run],
         readArtifact: () => `${JSON.stringify(fixture.evidence)}\n`,
         now: '2026-08-13T10:00:00.000Z'

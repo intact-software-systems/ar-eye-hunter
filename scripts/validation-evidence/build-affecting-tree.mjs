@@ -5,44 +5,23 @@ import { commandOutputMaxBuffer } from '../command-output-max-buffer.mjs';
 
 const authoredRoots = ['apps/', 'examples/', 'packages/', 'scripts/', 'tests/'];
 const markdownDocumentation = /\.mdx?$/u;
+// A document is here when a build, a checker, or a test outside the documentation lane reads it, or when it binds agents.
+// The documentation lane also runs beside reused evidence, so what only that lane reads is not here (TOOL7).
 export const exactBuildContractPaths = new Set([
     '.github/PULL_REQUEST_TEMPLATE.md',
     'AGENTS.md',
     'CLAUDE.md',
-    'apps/api-v1/README.md',
     'docker-compose.yml',
-    'docs/README.md',
     'docs/app-inbox-direct-write-registry.md',
-    'docs/architecture.md',
-    'docs/environment-variables.md',
     'docs/github-actions-black-box-headless-runbook.md',
     'docs/production-deployment.md',
     'docs/production-legacy-exceptions.md',
-    'docs/rallar-ai-prompting-guide.md',
-    'docs/rallar-ai-skill.md',
-    'docs/rallar-api-reference.md',
-    'docs/rallar-api-v1-in-memory-performance-mode.md',
-    'docs/rallar-convergent-state-and-rtc-topology.md',
-    'docs/rallar-crdt-guide.md',
-    'docs/rallar-crdt-production-hardening-runbook.md',
-    'docs/rallar-group-formation-architecture.md',
-    'docs/rallar-group-lifecycle-cutover-runbook.md',
-    'docs/rallar-quickstart-and-recipes.md',
-    'docs/rallar-rtc-rtt-reporting.md',
-    'docs/rallar-troubleshooting-checklist.md',
     'docs/repo-code-style-exceptions.md',
     'docs/repo-human-style-guide.md',
     'docs/test-structure-coupling-exceptions.md',
-    'examples/README.md',
-    'examples/rallar-ai-game-event/README.md',
-    'examples/room-message-channel/README.md',
-    'examples/room-realtime-channel/README.md',
     'no-js-files-outside-dist.sh',
     'packages/shared-rtc-bench/README.md',
-    'packages/shared-server/README.md',
-    'packages/shared-server/docs/persistence-and-replay.md',
     'packages/shared-test/rallar-bb-test/docs/schema-compatibility-guide.md',
-    'plans/README.md',
     'tests/playwright/README.md',
     'tsconfig.json',
     'vitest.config.ts'
@@ -76,6 +55,11 @@ export function isBuildAffectingPath(repositoryPath) {
         /(?:^|\/)package\.json$/u.test(repositoryPath) ||
         lockfilePattern.test(repositoryPath)
     );
+}
+
+/** The files that decide what a run installs and which Node it installs it on. */
+export function isDependencyPath(repositoryPath) {
+    return lockfilePattern.test(repositoryPath) || repositoryPath === '.nvmrc';
 }
 
 function isAuthoredBuildPath(repositoryPath) {

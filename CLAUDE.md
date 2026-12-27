@@ -148,7 +148,7 @@ npm run test:ci      # test:unit + test:bun + test:e2e + test:full-stack:memory
 Suite-wide commands (choose by affected surface; this is not a checklist to run on every commit):
 
 ```sh
-npm run test:unit    # vitest, both projects: unit (test:unit:main) + tooling (test:unit:tooling)
+npm run test:unit    # vitest, all projects: unit (test:unit:main) + tooling (test:unit:tooling) + docs (test:unit:docs)
 npm run test:bun     # bun test in the Bun server apps + shared-test files
 npm run test:e2e     # Playwright: rallar-black-box app-local
 npm run test:full-stack  # Playwright full-stack against in-memory API
@@ -382,7 +382,10 @@ requests (`opened`, `synchronize`, `reopened`, `ready_for_review`, `converted_to
 `unlabeled`), not on bare branch pushes. Draft runs admit governance and type checks plus the
 intentional awaiting-handoff refusal. Ready runs admit broad suites under the existing validation
 selection policy; converting back to draft cancels superseded broad work. The main-push deploy
-calls only `release-gate.yml`. For a broad ready run, the platform gate's blocking lanes run in
+calls only `release-gate.yml`. An earlier green run of the same pull request counts for a ready head
+whose build-affecting files are unchanged, or are exactly what Git's own merge with `main` gives, so
+that a person resolved nothing but documents (TOOL7). Then only the Governance Gate, the
+documentation tests and `typecheck` run. For a broad ready run, the platform gate's blocking lanes run in
 parallel:
 
 | Lane                   | Runs                                                                                                                                                                                                                                                                                               |
@@ -390,6 +393,7 @@ parallel:
 | `checks`               | changed style and coupling (PR only), test reachability, `typecheck`, `rallar` build, Bun checks (shared-test, api-v1, control-server)                                                                                                                                                             |
 | `unit`                 | `test:unit:main` (Vitest project `unit`)                                                                                                                                                                                                                                                           |
 | `unit-tooling`         | `test:unit:tooling` (Vitest project `tooling`)                                                                                                                                                                                                                                                     |
+| `docs`                 | `test:unit:docs` (Vitest project `docs`): the tests of what the documents say                                                                                                                                                                                                                      |
 | `bun`                  | `test:bun:platform` (api-v1 + control-server + shared-test)                                                                                                                                                                                                                                        |
 | `e2e-app`              | `test:rallar`, `test:full-stack:memory`                                                                                                                                                                                                                                                            |
 | `e2e-recipe-console`   | `test:rallar:recipe-console`, as two Playwright shards (`--shard=1/2`, `2/2`)                                                                                                                                                                                                                      |
@@ -415,7 +419,7 @@ Its lanes run in parallel:
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.
 
-Together `unit`, `unit-tooling`, `bun`, `bun-games`, `e2e-app` and `e2e-recipe-console` run exactly
+Together `unit`, `unit-tooling`, `docs`, `bun`, `bun-games`, `e2e-app` and `e2e-recipe-console` run exactly
 what `npm run test:ci` runs;
 `packages/tests/repo/release-gate-lanes.test.ts` (and its `games-release-gate-lanes.test.ts` sibling)
 fails if a lane drops a suite or a Vitest project.
