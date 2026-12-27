@@ -77,4 +77,7 @@ B passes when all of this holds:
 **Added after 40 of the 44 runs, before these ran:** in no good-network run so far did T or B lose, repeat or misreport anything, and the reviewer had warned that the bench's server is fast, so that nothing against nothing says little.
 One more pair at each 50-page cell gets a server twice as slow (`--server-statement-ms 1.74` in place of 0.87): rounds 21032 (every page) and 21043 (one page). Mark 1 applies; the rest is only reported.
 
+**The browser check, set before its first counted run:** Chromium pages against the real API server in memory, T and B in turn on the same seeds, nothing else running on the machine. 7 pages, every page once a second for 60 s, rounds 21100 to 21102; 15 pages, every 2.5 s, rounds 21110 to 21111.
+A run in which the machine was more than 90 % busy is void. Marks 1, 3 and 4 apply, and ACK bytes must be below T's in every pair. The processor share of the pages is reported.
+
 Reported without a mark: the busiest page's upload at one message a second against 94 kB, late pairs, messages told failed because a page had left, and everything on the poor network but its losses.
