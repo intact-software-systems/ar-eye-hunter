@@ -283,6 +283,10 @@ EOF
 }
 
 # Writes the role's Caddyfile: each server only serves the hosts its role owns.
+# The api host compresses only the answers to the client and group session heartbeats, which it finds by {uri}: the
+# request target as Caddy forwards it, with encoded slashes still encoded and the query included. So the expression needs
+# its ^ and excludes ?, or a query could make another answer match. An answer to any other request is compressed only
+# once it is added here, and one that gives access must not be: its compressed size can reveal the credential (BREACH).
 write_rallar_role_caddyfile() {
 	local caddyfile caddy_dir tmp_file spa_origin
 	caddyfile="${RALLAR_CADDYFILE:-/etc/caddy/Caddyfile}"
@@ -301,6 +305,11 @@ write_rallar_role_caddyfile() {
 		api)
 			cat <<EOF
 ${RALLAR_API_HOST:-${RALLAR_API_HOST_DEFAULT}} {
+	@heartbeats {
+		method POST
+		vars_regexp {uri} ^/api/state/apps/[^/?]+/workspaces/[^/?]+/(groups/[^/?]+|clients/[^/?]+/instances/[^/?]+)/sessions/[^/?]+/heartbeat/requests/[^/?]+$
+	}
+	encode @heartbeats zstd gzip
 	reverse_proxy ${RALLAR_API_REPLICA_PORTS_UPSTREAMS} {
 		lb_policy round_robin
 		lb_try_duration 5s

@@ -1,7 +1,10 @@
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
 
-import { isPresenceTimestampWithinSkew } from '../../../presence/presence-lease.ts';
+import {
+    computeGroupPresenceExpiresAtEpochMs,
+    isPresenceTimestampWithinSkew
+} from '../../../presence/presence-lease.ts';
 import { assertActive, isExactlyAdmitted } from '../aggregate/group-aggregate-mutation-policy.ts';
 import type {
     GroupMutationCommand,
@@ -48,9 +51,12 @@ export function computeHeartbeatGroupPresence(
     if (heartbeatAt < existing.value.lastHeartbeatAtEpochMs) {
         return noOp(command, read, facts);
     }
-    const expiresAt = Math.max(
-        existing.value.expiresAtEpochMs,
-        command.input.expiresAtEpochMs ?? existing.value.expiresAtEpochMs
+    const expiresAt = computeGroupPresenceExpiresAtEpochMs(
+        Math.max(
+            existing.value.expiresAtEpochMs,
+            command.input.expiresAtEpochMs ?? existing.value.expiresAtEpochMs
+        ),
+        facts.attemptAtEpochMs
     );
     if (expiresAt < heartbeatAt) {
         throw new GroupMutationRejectedError(
