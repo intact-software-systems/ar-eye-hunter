@@ -223,7 +223,7 @@ the threshold `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE`, 5 and not 16.
 
 ## Results so far
 
-State of 2026-12-26, before the independent recomputation. Shares are of the messages due in the 120 s of bad time: `command` and
+State of 2026-12-27, before the independent recomputation. Shares are of the messages due in the 120 s of bad time: `command` and
 `notification` in time within 30 s, `live` within 1 s. Ranges are the lowest and the highest run. "Weak" is to and from the weak player,
 "healthy" between two others.
 
@@ -468,8 +468,53 @@ The real planner and the real choice of next hops, 40 rooms each, no browser. To
 - When the weak player passed nothing on, exactly the pairs without a way around it were missed, in all 800 cases tried.
 - What a mesh gives up: a reported dead connection changes its layout only when the room would fall apart ([limits](../../docs/rallar-alm-limits.md)); in a tree every report does.
 
+### A mesh from 5 players in the browser, and the one table
+
+Room of 8 over `rtc`, 15 s, player 3 weak, 34 sessions on 2026-12-26 and 27, one at a time. Mean, and in brackets the lowest run. "Repair" is P+R, "both" is P+R with the mesh.
+
+| With one weak player              | Today       | Repair      | Mesh alone        | Both          |
+| --------------------------------- | ----------- | ----------- | ----------------- | ------------- |
+| Valid runs of those made          | 5 of 5      | 5 of 5      | **0 of 10**       | 4 of 6        |
+| Healthy `live` in time            | 35 % (9 %)  | 80 % (64 %) | void: 66 % (32 %) | 98.5 % (98 %) |
+| Healthy `command`s in time        | 70 % (53 %) | 89 % (77 %) | void: 100 % (100) | 100 % (100 %) |
+| Weak player's `command`s          | 57 % (35 %) | 80 % (71 %) | void: 64 % (31 %) | 66 % (44 %)   |
+| Weak player's `notification`s     | 58 % (36 %) | 82 % (78 %) | void: 65 % (36 %) | 65 % (42 %)   |
+| Weak player's own `live`          | under 1 %   | under 1 %   | under 1 %         | under 1 %     |
+| Weak player connected, lowest run | 91 %        | 100 %       | void: 91 %        | 92 %          |
+| Sent by a page, mean and most     | 5.9, 19 MB  | 10.9, 40 MB | void              | 14.7, 39 MB   |
+| Receipts sent by a page in 120 s  | 1,246       | 1,981       | void              | 1,826         |
+| Processor                         | 75 %        | 79 %        | 91 to 97 %        | 87 %          |
+
+| In a wholly healthy room         | Today            | Repair  | Mesh alone             | Both    |
+| -------------------------------- | ---------------- | ------- | ---------------------- | ------- |
+| Runs                             | 3                | 1       | 3                      | 1       |
+| `live` in time, each run         | 100, 100, 99.8 % | 99.9 %  | 99.6, **97.8, 97.7 %** | 99.2 %  |
+| `command`s and `notification`s   | 100 %            | 100 %   | 100 %                  | 100 %   |
+| Sent by a page, mean             | 17.2 MB          | 17.1 MB | 27.5 MB                | 27.0 MB |
+| Receipts sent by a page in 120 s | 1,647            | 1,669   | 2,465                  | 2,513   |
+| Processor                        | 67 %             | 66 %    | 80 %                   | 87 %    |
+
+By the rule written before:
+
+- **The repair passes.** Healthy `live` +45 points, clear beyond 29. The weak player's `command`s are 22 points higher, not clear (23).
+- **The mesh fails in a healthy room:** two of three runs are below the 99 % asked for in every run. So no pair of runs at 15 players was made.
+- **The mesh alone with a weak player cannot be judged here.** All five runs and their five repeats were over 90 % processor. Its figures above are shown and not used.
+- **Both against today:** healthy `live` +63.5 points, clear beyond 22. The weak player's `command`s +9, not clear.
+- **Both against the repair alone:** healthy `live` +18.1 points and **not clear** (18.7). The weak player's `command`s -13 and its `notification`s -17, neither clear: undecided, and not a pass.
+  One run of "both" and its repeat are void, so it stands on four runs.
+
+What the runs show beside the rule:
+
+- **The mesh does take away the dependence.** In every valid run of "both" all healthy `command`s arrived, also where the first copy came through the weak player; there 98 to 99 % of the `live` was in time.
+  With the repair alone the weak player was a relay in three of five runs. Of the healthy pairs through it 20, 11 and 4 % of the `live` and 68, 48 and 26 % of the `command`s were in time.
+- **Why `live` misses in a healthy room:** of 987 missed copies in the three mesh runs, 986 belong to a value that its own page replaced by a newer one before it was sent. None of these values reached anyone, and the next
+  was offered at most 350 ms later. They were not lost on the way. Eight pages share four processor cores here, and the mesh keeps them busier. Whether one page on a device of its own replaces as many is not known.
+- The price in a healthy room is 1.6 times the bytes, as calculated (1.55), and 1.5 times the receipts.
+- That the weak player gets less because the mesh sends more copies into its full lane is inferred, not measured.
+- (iii), the page that says that its lane is full, was not run in a browser. It stays on paper with its dangers, above.
+
 ### Not shown
 
 - Loss and delay of the network are not covered: the paths are only narrow. What R costs where a copy is really lost is therefore open.
 - One machine, 3 and 8 players, one weak player, text that hardly compresses. Real game messages compress far better over `ws`.
-- That the full lane causes the loss "beside" is shown in a test without browsers. No repair has run in a browser.
+- That the full lane causes the loss "beside" is shown in a test without browsers. The lane repair ran in browsers only in rooms of 8 over `rtc`.
