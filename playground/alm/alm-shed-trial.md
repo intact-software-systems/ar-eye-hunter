@@ -623,6 +623,8 @@ An independent review of the code on 2026-12-27 found faults that the browser se
   - Live values that reach a free neighbour, of 40, `main` and ceiling: 200 confirmations held 1 and 40; 500 held 0 and 40; 1,000 held 0 and 0. Several full channels add up: 3 with 100 each 1 and 40, 3 with 333 each 0 and 0.
   - A backlog of more than 64 KiB leaves in steps up to 1 s apart: 1,000 copies of 2 kB on a 10 Mbit/s link in 12 s, 2.4 s on `main`. On links of 1 Mbit/s and less there is no difference.
   - Many held best-effort streams still fill the lane, as on `main`.
+- **Checks of the ceiling's patch on 1ee562edc:** 35,388 tests of the shared, browser and black-box trees pass; 15 of the black-box runner fail, the same 15 as on unchanged `main` in this container. Types, style and changed format are clean. The ALM lane's smoke scope passes in browsers over `ws`, `rtc` and fallback.
+  Not run: the full scope of that lane, PostgreSQL, and the other browser suites.
 
 ### A room of 3, judged
 
