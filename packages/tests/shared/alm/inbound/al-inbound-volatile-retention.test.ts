@@ -4,7 +4,7 @@ import { Temporal } from '@js-temporal/polyfill';
 
 import { newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_RECEIPT_DEADLINE_GRACE_MS, newALAckControlMessage } from '@shared/al-contracts/al-control.ts';
-import { planALMessageHandling, type ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
+import { planALMessageHandling, type ALDedupAlgo, type ALMessageHandlingPlan } from '@shared/al-contracts/al-policy.ts';
 import {
     createInMemoryALAdmissionState,
     InMemoryAdmissionBackend,
@@ -353,12 +353,12 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
         useFakeDate();
         const receiver = await createSweepingReceiver();
 
-        expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('K1'), INBOUND_TEST_SOURCE)).right)
+        expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('msg-id'), INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'admitted' });
         await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
         receiver.volatileStores.evictExpired();
 
-        expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('K2'), INBOUND_TEST_SOURCE)).right)
+        expect((await receiver.fixture.runtime.admitIncomingMessage(toUnreceiptedCopy('msg-id+sender'), INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'duplicate', cause: 'live-id' });
         await runInboundWorkDueNow({ ...receiver.fixture, stores: receiver.volatileStores });
         expect(receiver.fixture.delivered).toEqual(['dispatched']);
@@ -367,14 +367,14 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
     it('survives the sweep\'s reclaim of the owner row', async () => {
         useFakeDate();
         const receiver = await createSweepingReceiver();
-        const first = toUnreceiptedCopy('K1');
+        const first = toUnreceiptedCopy('msg-id');
         expect((await receiver.fixture.runtime.admitIncomingMessage(first, INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'admitted' });
         await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
 
         receiver.volatileStores.evictExpired();
 
-        const read = await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'));
+        const read = await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('msg-id+sender'));
         expect(read.observations.messageOwner).toBeUndefined();
         expect(read.observations.liveIdMarker).toEqual({ held: { deliveredLocally: true } });
     });
@@ -382,13 +382,14 @@ describe('the live-id marker of an unreceipted message on the volatile lane', ()
     it('lives until the deadline plus the receipt grace, and not a millisecond longer', async () => {
         useFakeDate();
         const receiver = await createSweepingReceiver();
-        const first = toUnreceiptedCopy('K1');
+        const first = toUnreceiptedCopy('msg-id');
         expect((await receiver.fixture.runtime.admitIncomingMessage(first, INBOUND_TEST_SOURCE)).right)
             .toEqual({ kind: 'admitted' });
         await expect.poll(() => receiver.fixture.delivered.length).toBe(1);
         const markerEndsAtMs = readDeadlineMs(first) + AL_RECEIPT_DEADLINE_GRACE_MS;
         const readMarked = async () =>
-            (await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('K2'))).observations.liveIdMarker?.held !==
+            (await readInboundTestDecisionSurface(receiver.volatileStores.admissionStore, toUnreceiptedCopy('msg-id+sender'))).observations.liveIdMarker
+                ?.held !==
                 undefined;
 
         vi.setSystemTime(markerEndsAtMs - 1);
@@ -431,16 +432,16 @@ describe('the live-id marker as a fenced observation', () => {
     it('conflicts a commit read before the marker appeared, once the sweep reclaimed the owner row', async () => {
         useFakeDate();
         const volatile = createVolatileALInboundRuntimeStores({ namespace: NAMESPACE }, undefined);
-        const ownerOnly = (semanticKey: string): ALMessage => ({
-            ...toUnreceiptedCopy(semanticKey),
+        const ownerOnly = (algo: ALDedupAlgo): ALMessage => ({
+            ...toUnreceiptedCopy(algo),
             targets: { mode: 'unicast', toPeerId: 'another-peer' }
         });
-        const staleB = await readInboundTestAdmission(volatile.admissionStore, ownerOnly('K2'));
+        const staleB = await readInboundTestAdmission(volatile.admissionStore, ownerOnly('msg-id+sender'));
 
-        expect(await volatile.admissionStore.commitBundle(await readInboundTestAdmission(volatile.admissionStore, ownerOnly('K1'))))
+        expect(await volatile.admissionStore.commitBundle(await readInboundTestAdmission(volatile.admissionStore, ownerOnly('msg-id'))))
             .toBe('committed');
         volatile.evictExpired();
-        expect((await readInboundTestDecisionSurface(volatile.admissionStore, ownerOnly('K2'))).observations)
+        expect((await readInboundTestDecisionSurface(volatile.admissionStore, ownerOnly('msg-id+sender'))).observations)
             .toMatchObject({ messageOwner: undefined, liveIdMarker: { held: { deliveredLocally: false } } });
 
         expect(await volatile.admissionStore.commitBundle(staleB)).toBe('conflict');
@@ -511,10 +512,10 @@ async function createSweepingReceiver(): Promise<SweepingReceiver> {
     return { fixture, volatileStores };
 }
 
-/** An unreceipted volatile copy of one id and sender, under the semantic key it names. */
-function toUnreceiptedCopy(semanticKey: string): ALMessage {
+/** An unreceipted volatile copy of one id and sender, under the dedup mode it names. */
+function toUnreceiptedCopy(algo: ALDedupAlgo): ALMessage {
     const message = createInboundTestMessage({ msgId: 'volatile-live-id', durability: 'volatile' });
-    return { ...message, qos: { ...message.qos, dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey } } } };
+    return { ...message, qos: { ...message.qos, dedup: { algo, opts: { windowMs: 60_000 } } } };
 }
 
 function createPermanentMessage(resourceId: string): ALMessage {

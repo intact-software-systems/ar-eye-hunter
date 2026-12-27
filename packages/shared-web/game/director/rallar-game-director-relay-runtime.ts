@@ -1,4 +1,5 @@
 import type {
+    RallarDirectorIntentLifetime,
     RallarDirectorOutputOptions,
     RallarDirectorRelayClaim,
     RallarDirectorRelayHandle,
@@ -87,7 +88,10 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
     }
 
     /** The director's own intent is routed here and claims nothing: only the WS server arbitrates a claim. */
-    async sendIntent(intent: TIntent, claim?: RallarDirectorRelayClaim): Promise<RallarGameSendResult> {
+    async sendIntent(
+        intent: TIntent,
+        lifetime?: RallarDirectorIntentLifetime | RallarDirectorRelayClaim
+    ): Promise<RallarGameSendResult> {
         if (this.input.isStopped()) {
             return RALLAR_GAME_STOPPED_SEND_RESULT;
         }
@@ -105,7 +109,7 @@ export class RallarGameDirectorRelayRuntime<TInput, TIntent, TSnapshot, TEvent, 
             return { status: 'sent', transport: 'local' };
         }
 
-        return toRelaySendResult(await this.ensureRelay().sendIntent(envelope, claim));
+        return toRelaySendResult(await this.ensureRelay().sendIntent(envelope, lifetime));
     }
 
     async publishEvent(event: TEvent, options?: RallarDirectorOutputOptions): Promise<RallarGameSendResult> {

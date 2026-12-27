@@ -217,16 +217,17 @@ components:
       name: requestId
       in: path
       required: true
-      description: Stable identity of one logical operation in this room; reuse it for retries.
+      description: Stable identity of one logical operation of this player in this room; reuse it for retries.
       schema:
         type: string
         minLength: 1
+        maxLength: 128
 
   responses:
     RoomUnavailable:
       description: The expedition room is absent, archived, or permanently deleted.
     Conflict:
-      description: The game rules refused this command or this request identity already belongs to different command data.
+      description: The game rules refused this command or this player's request identity already belongs to different command data.
     BadRequest:
       description: Request is invalid.
       content:

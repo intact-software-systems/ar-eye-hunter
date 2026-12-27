@@ -1,4 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
+import { createHash } from 'node:crypto';
 
 import { RelicGameInboxService } from '@relic-hunters/server/relic-game-inbox-service.ts';
 import { RallarServerAppInbox } from '@shared-server/mod.ts';
@@ -66,6 +67,12 @@ export function createRelicGameInboxFixture(
     return Object.assign(fixture, { appInbox, inbox, reader, results, resources });
 }
 
+/** The persisted row key of the owner's request: the match is the context, and the request id is bound to its hunter. */
 export function toRelicInboxTestKey(fixture: Awaited<ReturnType<typeof createInboxFixture>>, requestId = fixture.command.requestId) {
-    return { topicId: 'app:relic-hunters:mutate', contextId: fixture.ref.groupId, resourceId: requestId };
+    const ownRequest = JSON.stringify({ principalId: fixture.owner.clientId, requestId });
+    return {
+        topicId: 'app:relic-hunters:mutate',
+        contextId: fixture.ref.groupId,
+        resourceId: createHash('sha256').update(ownRequest).digest('hex')
+    };
 }

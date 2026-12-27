@@ -92,59 +92,16 @@ defaults-config.json
 `prod` uses production infrastructure with public registration and bundled ordinary users, while
 `prod-hardened` always enables hardening. API-v1 hardening is owned only by the selected profile.
 
-The exact non-secret override allowlist is:
+The [API-v1 environment reader](../apps/api-v1/src/configuration/read-api-v1-configuration-environment.ts)
+defines the complete allowlist. Look up a profile override in `ENVIRONMENT_SETTINGS` and a
+server secret in `SECRET_SETTING_KEYS`. The sections below explain how to configure them.
 
-- HTTP/public API: `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
-  `RALLAR_WS_BASE_URL`, `RALLAR_WS_COMPRESSION`, `RALLAR_BUILD_ID`,
-  `RALLAR_BUILD_COMMITTED_AT_EPOCH_MS`.
-- Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
-  `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
-  `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.
-- Authentication/state: `AUTH_REGISTRATION_MODE`, `AUTH_ADMIN_CLIENT_IDS`,
-  `AUTH_STATIC_CLIENTS_MODE`, `RALLAR_LOGIN_IP_RATE_LIMIT`,
-  `RALLAR_LOGIN_USER_RATE_LIMIT`, `RALLAR_REGISTRATION_IP_RATE_LIMIT`,
-  `RALLAR_REGISTRATION_USER_RATE_LIMIT`, `RALLAR_STATE_STRICT_READ_AUTH`,
-  `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`,
-  `RALLAR_AUTH_MAX_CONCURRENT_PASSWORD_DERIVATIONS`.
-- Group: `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON`, `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`, `RALLAR_EVENT_HANDOVER_WINDOW_MS`, `RALLAR_GROUP_DEFAULT_MAX_MEMBERS`,
-  `RALLAR_GROUP_CURRENT_SNAPSHOT_CACHE_MAX_ENTRIES`,
-  `RALLAR_GROUP_JOIN_ADMISSION_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_JOIN_ADMISSION_GROUP_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_GROUP_RATE_LIMIT`.
-- Topology: `RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT`,
-  `RALLAR_RTC_RTT_REPORTING_DEGREE_LIMIT`,
-  `RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE`, `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE`,
-  `RALLAR_RTC_TOPOLOGY_MESH_PARAM_K`,
-  `RALLAR_RTC_TOPOLOGY_MESH_EXIT_WIDTH`,
-  `RALLAR_RTC_TOPOLOGY_TREE_EXIT_WIDTH`,
-  `RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS`,
-  `RALLAR_RTC_TOPOLOGY_RECOMPUTE_DEBOUNCE_MS`,
-  `RALLAR_RTC_TOPOLOGY_RECOMPUTE_MAX_WAIT_MS`,
-  `RALLAR_RTC_TOPOLOGY_RTT_REFINEMENT_MIN_INTERVAL_MS`,
-  `RALLAR_RTC_TOPOLOGY_RTT_VIVALDI_DELTA_MS`,
-  `RALLAR_RTC_TOPOLOGY_REPLAY`, `RALLAR_API_QUEUE_WORKERS`.
-- Replica links: `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`, `RALLAR_REPLICA_LINK_LISTEN_PORT`,
-  `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS`, `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`,
-  `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`, `RALLAR_REPLICA_LINK_CA_PATH`.
-- AppInbox/observability: `RALLAR_APP_INBOX_PHASE_TIMING`,
-  `RALLAR_APP_INBOX_NEW_LANE_CONCURRENCY`,
-  `RALLAR_APP_INBOX_NEW_LANE_HELD_ROWS`,
-  `RALLAR_APP_INBOX_WAIT_MAX_ELAPSED_MS`,
-  `RALLAR_APP_INBOX_WAIT_RETRY_INTERVAL_MS`,
-  `RALLAR_APP_INBOX_WAIT_MAX_RETRY_INTERVAL_MS`,
-  `RALLAR_APP_INBOX_WAIT_JITTER_RATIO`, `RALLAR_APP_INBOX_FINISHED_RETENTION_MS`,
-  `RALLAR_TIMING_LOGS`.
-- ICE/CRDT/black-box: `RALLAR_ICE_MODE`, `RALLAR_ICE_RATE_LIMIT_REQUESTS`, `METERED_APP_NAME`,
-  `METERED_REGION`, `RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON`, `RALLAR_GRANTED_WS_TOPICS_JSON`,
-  `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`, `RALLAR_WS_CAPACITY_LIMITS_JSON`,
-  `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS`,
-  `RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS`.
-
-Only `DATABASE_URL`, `RALLAR_AUTH_CREDENTIAL_SECRET`, `METERED_API_KEY`, and
-`RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` are secret inputs. They must remain in
-the process secret store and never in committed profile JSON. Startup summaries
-and errors report names and safe resolved modes, never secret values.
+Keep `DATABASE_URL`, `RALLAR_AUTH_CREDENTIAL_SECRET`, `METERED_API_KEY` and
+`RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` in the process secret store. The optional
+`RALLAR_WEB_PUSH_VAPID_JSON` belongs there too. It enables Web Push for court alerts and
+must contain exactly `subject`, `publicKey` and `privateKey`. Use a `mailto:` or HTTPS subject
+and a matching VAPID key pair. Omit this secret to leave push disabled. Keep all secrets
+out of committed profiles and browser builds.
 
 `ENVIRONMENT`, the unprefixed server `API_BASE_URL`, formation damping
 variables, dissemination mode variables, and old web-config resources are not
@@ -153,11 +110,15 @@ readers.
 
 ### Server
 
+Set `RALLAR_SERVER_CLOCK_PEER_ID` when a browser should verify that HTTP and WebSocket
+clock samples come from a specific API node. See
+[public WebSocket authority](../apps/api-v1/src/configuration/README.md#public-websocket-authority).
+
 | Variable                             | Required          | Default          | Usage                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------ | ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `RALLAR_API_CONFIGURATION_PROFILE`   | No                | `dev`            | Selects one exact committed profile.                                                                                                                                                                                                                                                                                  |
 | `RALLAR_API_REPLICA_COUNT`           | No                | `1`              | API processes serving one fleet behind one balancer. Each enforces its share of every per-client limit (rate limits, group admission and other quotas, the password-derivation bound): the configured limit divided by this count, rounded up, never below 1. The Hetzner replica units set it from the replica list. |
-| `RALLAR_HTTP_HOSTNAME`               | No                | `0.0.0.0`        | HTTP bind address. Every interface by default, as local dev, CI and containers need; the Hetzner API replica units set `127.0.0.1` because Caddy fronts them.                                                                                                                                                         |
+| `RALLAR_HTTP_HOSTNAME`               | No                | `0.0.0.0`        | HTTP bind address. Every interface by default, as local dev, CI and containers need; the Hetzner API replica and game server units set `127.0.0.1` because Caddy fronts them.                                                                                                                                         |
 | `PORT`                               | No                | Profile/defaults | HTTP listen port from `1` through `65535`.                                                                                                                                                                                                                                                                            |
 | `RALLAR_SHUTDOWN_DEADLINE_MS`        | No                | `60000`          | Bound on the whole graceful stop after SIGTERM/SIGINT; past it the process exits 1. The HTTP drain is force-closed 15 s before it, and that drain must outlast the HTTP idle bound or startup is rejected. The hosted units set it with `TimeoutStopSec` 10 s later. The control server reads it too.                 |
 | `CORS_ORIGINS`                       | No                | Profile/defaults | Exact comma-separated browser origins. Hardened production requires exact HTTPS origins.                                                                                                                                                                                                                              |
@@ -195,6 +156,9 @@ without them bakes in none, and a build with one alone or an invalid one fails.
 
 ### Auth And Rate Limits
 
+`RALLAR_AUTH_MAX_CONCURRENT_PASSWORD_DERIVATIONS` sets a positive fleet limit on concurrent
+password derivations. Each API replica enforces its share.
+
 | Variable                                          | Required                     | Default                                                                                         | Usage                                                                                                                                                                                                                                                                                                                                                                         |
 | ------------------------------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AUTH_REGISTRATION_MODE`                          | No                           | Profile-owned                                                                                   | Exact values are `public` or `admin`. `admin` requires an authenticated admin client for `/api/auth/register`; any other value rejects startup.                                                                                                                                                                                                                               |
@@ -207,7 +171,21 @@ without them bakes in none, and a build with one alone or an invalid one fails.
 | `RALLAR_REGISTRATION_USER_RATE_LIMIT`             | No                           | `5`                                                                                             | Registration attempts per client IP plus username per 60 seconds. Must be a positive integer.                                                                                                                                                                                                                                                                                 |
 | `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS` | No                           | `604800000` (7 days)                                                                            | How long a disconnected client session row stays before the runtime-state expiry sweep removes it, so presence and audience reads scan only recent sessions. A reconnect within it still needs a newer generation. Positive integer no greater than the auth session TTL; other values reject startup.                                                                        |
 
+### Event Invitations And Nearby Discovery
+
+Both features default to disabled. Configure each independently and restart all participating replicas.
+
+- `RALLAR_EVENT_INVITATION_SCOPES_JSON` is an operational override. Supply the application and
+  workspace pairs allowed to exchange [event invitations](../apps/api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery).
+- `RALLAR_NEARBY_JSON` is a server secret. Keep it in the process secret store and use the same
+  value across replicas. Check the [nearby discovery policy](../apps/api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery)
+  for direct connections and trusted proxies before enabling discovery.
+
 ### Realtime Topology And Group Formation
+
+`RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON` supplies the complete array of room-owned data
+bindings. Each store must have a unique owner. `RALLAR_TOURNAMENT_PROFILES_JSON` supplies
+the array of scoped [tournament game profiles](../packages/shared-server/rallar-system/tournaments/tournament-game-profile.ts).
 
 | Variable                                               | Required | Default         | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------------------------------------ | -------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -334,6 +312,9 @@ The process logs these events as JSON lines:
 
 ### ICE / WebRTC
 
+`RALLAR_ICE_RATE_LIMIT_REQUESTS` sets a positive request allowance for each ICE rate-limit
+window. Each API replica enforces its share.
+
 | Variable                                  | Required                                                                          | Default                                       | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------------------- | --------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `RALLAR_ICE_MODE`                         | No                                                                                | Profile-owned                                 | ICE provider. Supported values: `metered`, `local`. `local` returns an empty ICE server list and avoids Metered API calls.                                                                                                                                                                                                                                                                                                                                                           |
@@ -346,6 +327,12 @@ The process logs these events as JSON lines:
 | `RALLAR_WS_CAPACITY_LIMITS_JSON`          | No                                                                                | `{}`                                          | JSON object of WS server capacity figures, sparse over `{ "connection"?: {...}, "sender"?: {...} }` with exact keys and each rate whole as `{ "perSecond", "burst" }`. It replaces the whole `wsCapacityLimits` value, which is then merged over the ruled defaults. Per server, not divided among replicas. An unknown key, a non-number, a half-given rate or a figure the limits refuse rejects startup.                                                                          |
 
 ### Timing And App Inbox Tuning
+
+`RALLAR_APP_INBOX_MAX_ATTEMPTS` includes the first delivery.
+`RALLAR_APP_INBOX_MAX_RETRY_DELAY_MS` sets the ordinary retry delay cap before jitter.
+`RALLAR_APP_INBOX_CONFLICT_MAX_RETRY_DELAY_MS` caps the final delay for optimistic conflicts.
+See [AppInbox retry settings](../apps/api-v1/src/configuration/README.md#environment-allowlist)
+for defaults and bounds.
 
 | Variable                                      | Required | Default    | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | --------------------------------------------- | -------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

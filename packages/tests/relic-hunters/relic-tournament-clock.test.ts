@@ -69,15 +69,7 @@ describe('Relic durable tournament transitions', () => {
             let clock: RelicGameMutationService.ClockCommand['clock'] = { phase: 'start', round: 1, dueAtEpochMs: game.nowEpochMs };
             for (let step = 0; step < 21; step++) {
                 game.nowEpochMs = clock.dueAtEpochMs;
-                const command: RelicGameMutationService.ClockCommand = {
-                    operation: 'tournament-clock',
-                    gameId: game.ref.groupId,
-                    requestId: crypto.randomUUID(),
-                    actor: null,
-                    authorization: 'tournament',
-                    move: null,
-                    clock
-                };
+                const command = toClockCommand(game, crypto.randomUUID(), clock);
                 const read = await game.service.read(game.service.capture(command, null, 'relic-clock'));
                 const attempt = { ...read, attemptCount: 1, traceId: 'relic-clock-test' };
                 const computed = game.service.compute(attempt);
@@ -117,47 +109,86 @@ it('recovers a persisted round deadline on a cold worker and replays it without 
     const game = await createTournamentGameFixture();
     try {
         const producer = createRelicGameInboxFixture(game, {});
-        const start: RelicGameMutationService.ClockCommand = {
-            operation: 'tournament-clock',
-            gameId: game.ref.groupId,
-            requestId: 'start-after-bracket-commit',
-            actor: null,
-            authorization: 'tournament',
-            move: null,
-            clock: { phase: 'start', round: 1, dueAtEpochMs: game.nowEpochMs }
-        };
+        const start = toClockCommand(game, 'start-after-bracket-commit', { phase: 'start', round: 1, dueAtEpochMs: game.nowEpochMs });
         await producer.inbox.enqueueTournamentClock(start, 'clock-start-test');
-        await producer.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+        await drainInbox(producer.reader);
         const before = (await game.data.read(game.ref))[0].entry!;
-        const rows = await game.storage.sql<{ resource: string; }[]>`
-            select ri_resource as resource from resource_inbox where ri_topic_id = 'app:relic:tournament-clock'
-        `;
-        expect(rows).toHaveLength(1);
-        const deadline = decodeRelicGameCommand(JSON.parse(JSON.parse(rows[0].resource).payload.resource));
-        if (deadline.operation !== 'tournament-clock') {
-            throw new Error('Expected the durable round clock');
-        }
+        const clocks = await readRoundClocks(game);
+        expect(clocks).toHaveLength(1);
+        const [deadline] = clocks;
         game.nowEpochMs = deadline.clock.dueAtEpochMs;
-        const cold = createRelicGameInboxFixture(game, {});
-        const outbox = new OutboxQueueReader(new PSqlQueueBox(cold.resources, () => Temporal.Instant.fromEpochMilliseconds(game.nowEpochMs)));
-        installRelicTournamentClock({ outbox, inbox: cold.inbox, nowEpochMs: () => game.nowEpochMs });
-        // Queue claims use PostgreSQL time; advance only the logically due row in this accelerated clock test.
-        await game.storage.sql`update resource_inbox set next_ts = now() at time zone 'UTC'
-            where ri_topic_id = 'app:relic:tournament-clock' and next_ts <= ${new Date(game.nowEpochMs).toISOString()}::timestamp`;
-        await outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
-        await cold.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+        const cold = startRelicClockWorker(game);
+        await deliverRoundClock(game, cold.outbox);
+        await drainInbox(cold.reader);
         expect((await game.service.readCurrentSnapshot(game.command, 'relic-clock'))?.phase).toBe('review');
         const after = (await game.data.read(game.ref))[0].entry!;
         expect(after.revision).toBe(before.revision + 1);
         game.nowEpochMs += 1;
         await cold.inbox.enqueueTournamentClock(deadline, 'clock-redelivery-test');
-        await cold.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+        await drainInbox(cold.reader);
         expect((await game.data.read(game.ref))[0].entry!.revision).toBe(after.revision);
     }
     finally {
         await game.storage.close();
     }
 }, 20000);
+
+it.each(['applied', 'refused'] as const)('closes the round at its deadline beside a request of the same id that was %s', async (status) => {
+    const game = await createTournamentGameFixture();
+    try {
+        const { inbox, reader, outbox } = startRelicClockWorker(game);
+        const startClock = toClockCommand(game, 'start-after-bracket-commit', { phase: 'start', round: 1, dueAtEpochMs: game.nowEpochMs });
+        await inbox.enqueueTournamentClock(startClock, 'clock-start-test');
+        await drainInbox(reader);
+        const [roundClock] = await readRoundClocks(game);
+        const round = (await game.service.readCurrentSnapshot(game.command, 'relic-clock'))!;
+        const request: RelicGameMutationService.CommandInput = status === 'applied'
+            ? toOwnerPlan(game, round, roundClock.requestId)
+            : { ...game.command, operation: 'reset', requestId: roundClock.requestId };
+        expect((await submitRelicRequest(game, { inbox, reader }, request)).status).toBe(status);
+
+        game.nowEpochMs = roundClock.clock.dueAtEpochMs;
+        await deliverRoundClock(game, outbox);
+        await drainInbox(reader);
+
+        expect((await game.service.readCurrentSnapshot(game.command, 'relic-clock'))?.phase).toBe('review');
+        expect((await submitRelicRequest(game, { inbox, reader }, request)).status).toBe(status);
+    }
+    finally {
+        await game.storage.close();
+    }
+}, 20_000);
+
+it('answers each hunter\'s request and its repeats by that hunter\'s own first result', async () => {
+    const game = await createTournamentGameFixture();
+    try {
+        const worker = startRelicClockWorker(game);
+        await worker.inbox.enqueueTournamentClock(
+            toClockCommand(game, 'start-after-bracket-commit', { phase: 'start', round: 1, dueAtEpochMs: game.nowEpochMs }),
+            'clock-start-test'
+        );
+        await drainInbox(worker.reader);
+        const round = (await game.service.readCurrentSnapshot(game.command, 'relic-clock'))!;
+        const byOwner = toOwnerPlan(game, round, 'shared-request');
+        const byGuest: RelicGameMutationService.CommandInput = {
+            ...game.command,
+            operation: 'reset',
+            requestId: 'shared-request',
+            actor: { clientId: game.guest.clientId, sessionId: game.guest.sessionId, issuedAtEpochMs: game.guest.issuedAtEpochMs }
+        };
+
+        expect((await submitRelicRequest(game, worker, byGuest)).status).toBe('refused');
+        expect((await submitRelicRequest(game, worker, byOwner)).status).toBe('applied');
+
+        const saved = await game.data.read(game.ref);
+        expect((await submitRelicRequest(game, worker, byGuest)).status).toBe('refused');
+        expect((await submitRelicRequest(game, worker, byOwner)).status).toBe('applied');
+        expect(await game.data.read(game.ref)).toEqual(saved);
+    }
+    finally {
+        await game.storage.close();
+    }
+}, 20_000);
 
 it('counts a plan that arrives 4.9 s after the round\'s time, and skips the hunter who sends none', async () => {
     const game = await createTournamentGameFixture();
@@ -189,19 +220,56 @@ it('counts a plan that arrives 4.9 s after the round\'s time, and skips the hunt
     }
 }, 20_000);
 
+type RelicClockWorker = ReturnType<typeof startRelicClockWorker>;
+
+function startRelicClockWorker(game: TournamentGameFixture) {
+    const { inbox, reader, resources } = createRelicGameInboxFixture(game, {});
+    const outbox = new OutboxQueueReader(new PSqlQueueBox(resources, () => Temporal.Instant.fromEpochMilliseconds(game.nowEpochMs)));
+    installRelicTournamentClock({ outbox, inbox, nowEpochMs: () => game.nowEpochMs });
+    return { inbox, reader, outbox };
+}
+
+function toClockCommand(
+    game: TournamentGameFixture,
+    requestId: string,
+    clock: RelicGameMutationService.ClockCommand['clock']
+): RelicGameMutationService.ClockCommand {
+    return { operation: 'tournament-clock', gameId: game.ref.groupId, requestId, actor: null, authorization: 'tournament', move: null, clock };
+}
+
+async function drainInbox(reader: InboxQueueReader): Promise<void> {
+    await reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+}
+
+async function submitRelicRequest(
+    game: TournamentGameFixture,
+    { inbox, reader }: Pick<RelicClockWorker, 'inbox' | 'reader'>,
+    request: RelicGameMutationService.CommandInput
+): Promise<RelicGameMutationService.Result> {
+    const admission = await inbox.enqueue(request, () => Promise.reject(new Error(`${game.ref.groupId} already has its state`)));
+    await drainInbox(reader);
+    return await inbox.wait(admission);
+}
+
+async function readRoundClocks(game: TournamentGameFixture): Promise<readonly RelicGameMutationService.ClockCommand[]> {
+    const rows = await game.storage.sql<{ resource: string; }[]>`
+        select ri_resource as resource from resource_inbox where ri_topic_id = 'app:relic:tournament-clock' order by ri_row_id
+    `;
+    return rows.map((row) => decodeRoundClock(row.resource));
+}
+
+/** Queue claims use PostgreSQL time; only the logically due row is made claimable in these accelerated clock tests. */
+async function deliverRoundClock(game: TournamentGameFixture, outbox: OutboxQueueReader): Promise<void> {
+    await game.storage.sql`update resource_inbox set next_ts = now() at time zone 'UTC'
+        where ri_topic_id = 'app:relic:tournament-clock' and next_ts <= ${new Date(game.nowEpochMs).toISOString()}::timestamp`;
+    await outbox.dequeueOutbox(OutboxQueueReader.OUTBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
+}
+
 async function runTournamentClock(
     game: TournamentGameFixture,
     clock: RelicGameMutationService.ClockCommand['clock']
 ): Promise<RelicGameMutationService.Computed> {
-    const command: RelicGameMutationService.ClockCommand = {
-        operation: 'tournament-clock',
-        gameId: game.ref.groupId,
-        requestId: crypto.randomUUID(),
-        actor: null,
-        authorization: 'tournament',
-        move: null,
-        clock
-    };
+    const command = toClockCommand(game, crypto.randomUUID(), clock);
     const read = await game.service.read(game.service.capture(command, null, 'relic-clock'));
     const computed = game.service.compute({ ...read, attemptCount: 1, traceId: 'relic-clock-test' });
     await game.storage.sql.begin((transaction) => game.service.write(transaction, computed));
@@ -210,18 +278,32 @@ async function runTournamentClock(
 
 function readScheduledClock(computed: RelicGameMutationService.Computed): RelicGameMutationService.ClockCommand['clock'] {
     const scheduled = computed.outboxWrites.find((write) => write.entry.key.topicId === 'app:relic:tournament-clock');
-    const command = decodeRelicGameCommand(JSON.parse(JSON.parse(scheduled!.entry.resource).payload.resource));
+    return decodeRoundClock(scheduled!.entry.resource).clock;
+}
+
+function decodeRoundClock(resource: string): RelicGameMutationService.ClockCommand {
+    const command = decodeRelicGameCommand(JSON.parse(JSON.parse(resource).payload.resource));
     if (command.operation !== 'tournament-clock') {
         throw new Error('Expected the durable round clock');
     }
-    return command.clock;
+    return command;
 }
 
 async function submitOwnerPlan(game: TournamentGameFixture, round: RelicPublicSnapshot): Promise<string> {
-    const { computed } = await prepareGameWrite(game, {
+    const { computed } = await prepareGameWrite(game, toOwnerPlan(game, round, 'plan-sent-at-round-end'), null);
+    await game.storage.sql.begin((transaction) => game.service.write(transaction, computed));
+    return computed.result.status;
+}
+
+function toOwnerPlan(
+    game: TournamentGameFixture,
+    round: RelicPublicSnapshot,
+    requestId: string
+): RelicGameMutationService.CommandInput {
+    return {
         ...game.command,
         operation: 'command',
-        requestId: 'plan-sent-at-round-end',
+        requestId,
         move: {
             protocolVersion: RELIC_PROTOCOL_VERSION,
             gameId: game.ref.groupId,
@@ -230,9 +312,7 @@ async function submitOwnerPlan(game: TournamentGameFixture, round: RelicPublicSn
             username: game.owner.username,
             action: { kind: 'move', targetRoomId: 'hallway' }
         }
-    }, null);
-    await game.storage.sql.begin((transaction) => game.service.write(transaction, computed));
-    return computed.result.status;
+    };
 }
 
 async function holdPresence(game: TournamentGameFixture, expiresAtEpochMs: number): Promise<void> {

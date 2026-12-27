@@ -276,6 +276,24 @@ describe('an offer that gets no answer', () => {
         ]);
     });
 
+    // The side that sends the offers holds none it refused (D1334), so the copy is what brings the offer back.
+    it('is answered on its copy when the page that sends the offers had no room that allowed the peer', async () => {
+        const pair = await createPair();
+        await openPair(pair);
+        const decide = vi.spyOn(UNGATED_TEST_PEER_ADMISSION, 'decideOfferToKnownPeer')
+            .mockReturnValue({ decision: 'retry', reason: 'no-room-allows-the-peer' });
+        await offerFrom(pair.polite);
+        await deliverSignals(pair);
+        expect(offerIdsAnswered(pair.impolite)).toEqual([]);
+
+        decide.mockReturnValue('allow');
+        await vi.advanceTimersByTimeAsync(2_000);
+        await deliverSignals(pair);
+
+        expect(offerIdsAnswered(pair.impolite)).toEqual(['offer-1']);
+        expect(nativeOf(pair.polite).signalingState).toBe('stable');
+    });
+
     it('is not sent again once its answer arrived', async () => {
         const pair = await createPair();
         await openPair(pair);

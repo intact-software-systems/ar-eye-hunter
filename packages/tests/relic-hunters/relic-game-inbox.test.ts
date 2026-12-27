@@ -82,7 +82,9 @@ describe('Relic AppInbox ownership', () => {
 
             const rows = await fixture.storage.sql<{ type: string; traceId: string; }[]>`
                 select ri_type_id as type, ri_resource::jsonb #>> '{id,traceId}' as "traceId" from resource_inbox
-                where ri_resource_id = ${reset.requestId} or (ri_type_id = 'WS_OUTBOX' and ri_resource_id like 'relic:%')
+                where ri_resource_id = ${
+                toRelicInboxTestKey(fixture, reset.requestId).resourceId
+            } or (ri_type_id = 'WS_OUTBOX' and ri_resource_id like 'relic:%')
             `;
             expect(rows.map((row) => row.type).sort()).toEqual(['APP_INBOX', 'WS_OUTBOX']);
             expect(rows.map((row) => row.traceId)).toEqual([reset.traceId, reset.traceId]);

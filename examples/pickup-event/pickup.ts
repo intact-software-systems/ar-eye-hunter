@@ -30,19 +30,19 @@ const { signal } = lifetime;
 let event: RallarRoomEvent | undefined;
 
 async function open(): Promise<void> {
-    const { scope, destination, nearby, temporaryRooms } = await openPickupInvitation(signal);
+    const { scope, destination, nearby, gatherings } = await openPickupInvitation(signal);
     if (destination?.kind === 'gathering') {
         await openGathering(destination, nearby, signal);
         return;
     }
-    if (temporaryRooms) {
+    if (gatherings !== 'off') {
         await offerGatheringReturn(scope);
     }
     if (destination) {
         await mountEvent(destination, nearby);
         return;
     }
-    if (temporaryRooms) {
+    if (gatherings === 'host') {
         offerGatheringCreation(scope, signal);
     }
     showLanding(scope, nearby);
