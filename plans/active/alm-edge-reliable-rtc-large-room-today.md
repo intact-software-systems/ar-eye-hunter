@@ -276,3 +276,6 @@ The bench's files, its settings and the packages are the same in both. Between t
 - Two old rounds, 5000 at 7 pages and 5060 at 50, are run on both versions first, to show what changed. They are not counted.
 
 ## What came out
+
+**Seen before the counted runs, in the two old rounds.** At 7 pages both versions give the same traffic. At 50 pages (round 5060) "main" missed 4 pairs and "before" none, and 46 of 101 messages against 9 ended as `expired`. On "main" the RTC signals waited up to 30 s in the server's queue, against 1 s, and 35 expired there, so links opened late.
+The likely cause is #1423, which reads the room from the database for each signal, one after another. It is not proven yet, and the bench may exaggerate it: its database runs one statement at a time.
