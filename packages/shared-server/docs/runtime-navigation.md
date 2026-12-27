@@ -268,13 +268,14 @@ lifecycle closes.
 `serveApiApplication` registers the signal stop through
 `process/init-server-process-shutdown.ts`, which every Bun server (API-v1, the
 games that embed it, and the black-box control server) shares. The first signal
-runs the server's ordered stop and exits 0, or 1 when a step failed; the same
+runs the server's ordered stop through `process/stop-server-process.ts` and
+exits 0, or 1 when a step failed; the same
 signal repeated within a second (Ctrl+C under npm delivers SIGINT twice) is the
 same request, and a later signal exits 1 at once. A stop still running at
 `RALLAR_SHUTDOWN_DEADLINE_MS` (default 60 s) exits 1; the hosted units set that
 variable and their `TimeoutStopSec` from one number.
 
-For API-v1 the order is: a graceful `server.stop()` that refuses new connections
+For API-v1 the order on a signal is: a graceful `server.stop()` that refuses new connections
 while in-flight requests (including mutations awaiting their AppInbox
 completion) finish; the JSON WebSocket server stops accepting connections, closes
 every socket with 1001, stores their closes to run 20 s later
@@ -282,6 +283,20 @@ every socket with 1001, stores their closes to run 20 s later
 refuses any connect that commits afterwards; the
 drain, force-closed once the grace (the deadline less 15 s, never shorter than
 the HTTP idle bound) runs out; queue workers; then background tasks.
+
+A topology health failure, such as a lost delivery lease or a failed replay, stops
+API-v1 through `stopApiAfterHealthFailure` with the same exit codes and deadline
+but another order: cluster notices; the HTTP listener, which refuses new
+connections while the drain runs beside the next steps; every socket with 1012;
+queue workers; background tasks; then the requests still open, which nothing in
+the process can complete any more. A step that fails is logged by name and the
+next one runs; the process then exits 1.
+
+The sockets close at the start, so the players reconnect to another server, where
+there is one, without waiting for the stop. A step can wait for a database that
+does not answer: after its players have moved, the server is then missing for up
+to the deadline (60 s by default) plus its restart. The hosted units restart it
+5 s after any exit.
 
 ## Navigation probes
 
