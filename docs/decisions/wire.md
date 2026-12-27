@@ -3,32 +3,33 @@
 Rallar Wire is the platform's promise about what its products cost in bytes: the wire rules, the
 meter and the two budgets.
 
-| Id            | Decision                                                                 | Status   |
-| ------------- | ------------------------------------------------------------------------ | -------- |
-| [RW1](#rw1)   | Two budgets: bytes on the wire and bytes before compression              | In force |
-| [RW2](#rw2)   | Rallar is the subject; application protocols are outside                 | In force |
-| [RW3](#rw3)   | The wire meter and the budgets are black-box capabilities                | In force |
-| [RW4](#rw4)   | The ALM envelope changes as planned work, with no migration              | In force |
-| [RW5](#rw5)   | The Grumpy Town budget is what the platform alone reaches                | In force |
-| [RW6](#rw6)   | A byte-counting proxy measures compressed bytes                          | In force |
-| [RW7](#rw7)   | The envelope version lands after ALM 1.0                                 | In force |
-| [RW8](#rw8)   | The `audit.createdBy` check goes with `audit`, with no replacement       | In force |
-| [RW9](#rw9)   | Envelope and payload budgets confirmed; traffic budgets provisional      | In force |
-| [RW10](#rw10) | One compression context per connection, Bun's `dedicated` mode           | In force |
-| [RW11](#rw11) | Director liveness derives from the session lease                         | In force |
-| [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                                | In force |
-| [RW13](#rw13) | The game-free workload is a new two-member room recipe                   | In force |
-| [RW14](#rw14) | API-v1 also keeps a context for what clients send                        | In force |
-| [RW15](#rw15) | A WebSocket message over 1 MiB closes its connection                     | In force |
-| [RW16](#rw16) | What compressed frame sizes can reveal is accepted                       | In force |
-| [RW17](#rw17) | Ten messages over 128 KiB in 10 seconds close the connection             | In force |
-| [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread             | In force |
-| [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines | In force |
-| [RW20](#rw20) | Compressed heartbeat answers may hold the join code's hash               | In force |
-| [RW21](#rw21) | The idle budget is 2 KiB/s on the wire and counts HTTP                   | In force |
-| [RW22](#rw22) | A Town guest receives at most 850 B per match frame on the wire          | In force |
-| [RW23](#rw23) | Idle at a 1 s renewal: at most 6 KiB/s before compression                | In force |
-| [RW24](#rw24) | Custom join codes and claimed room presence are limited                  | In force |
+| Id            | Decision                                                                        | Status   |
+| ------------- | ------------------------------------------------------------------------------- | -------- |
+| [RW1](#rw1)   | Two budgets: bytes on the wire and bytes before compression                     | In force |
+| [RW2](#rw2)   | Rallar is the subject; application protocols are outside                        | In force |
+| [RW3](#rw3)   | The wire meter and the budgets are black-box capabilities                       | In force |
+| [RW4](#rw4)   | The ALM envelope changes as planned work, with no migration                     | In force |
+| [RW5](#rw5)   | The Grumpy Town budget is what the platform alone reaches                       | In force |
+| [RW6](#rw6)   | A byte-counting proxy measures compressed bytes                                 | In force |
+| [RW7](#rw7)   | The envelope version lands after ALM 1.0                                        | In force |
+| [RW8](#rw8)   | The `audit.createdBy` check goes with `audit`, with no replacement              | In force |
+| [RW9](#rw9)   | Envelope and payload budgets confirmed; traffic budgets provisional             | In force |
+| [RW10](#rw10) | One compression context per connection, Bun's `dedicated` mode                  | In force |
+| [RW11](#rw11) | Director liveness derives from the session lease; amended by RW25               | In force |
+| [RW12](#rw12) | A recipient copy keeps `targets.groupRef`                                       | In force |
+| [RW13](#rw13) | The game-free workload is a new two-member room recipe                          | In force |
+| [RW14](#rw14) | API-v1 also keeps a context for what clients send                               | In force |
+| [RW15](#rw15) | A WebSocket message over 1 MiB closes its connection                            | In force |
+| [RW16](#rw16) | What compressed frame sizes can reveal is accepted                              | In force |
+| [RW17](#rw17) | Ten messages over 128 KiB in 10 seconds close the connection                    | In force |
+| [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread                    | In force |
+| [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines        | In force |
+| [RW20](#rw20) | Compressed heartbeat answers may hold the join code's hash                      | In force |
+| [RW21](#rw21) | The idle budget is 2 KiB/s on the wire and counts HTTP                          | In force |
+| [RW22](#rw22) | A Town guest receives at most 850 B per match frame on the wire                 | In force |
+| [RW23](#rw23) | Idle at a 1 s renewal: at most 6 KiB/s before compression                       | In force |
+| [RW24](#rw24) | Custom join codes and claimed room presence are limited                         | In force |
+| [RW25](#rw25) | The director's lease end stays in the room data and is not announced on renewal | In force |
 
 ### RW1
 
@@ -185,7 +186,7 @@ meter and the two budgets.
 ### RW11
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force, amended by RW25: the published copy stays, unannounced
 - Question: "Whether director liveness may be derived from the session lease alone, or the director needs its own published lease."
 - Options: the two the question names. The session recommended: "Derive it from the session lease; keep a loss anchor on the server only".
 - Decision: "Record all five". Members derive director liveness from the director's session lease. The copy in group metadata is no longer published. The server keeps the director's last lease end, unpublished, to date a loss.
@@ -403,4 +404,22 @@ meter and the two budgets.
 - These are input limits, not a traffic rule; the questions came up in this plan's work.
 - Code and tests: `packages/shared-server/rallar-system/group-state/policy/group-join-code.ts`,
   `packages/shared-server/rallar-system/group-state/presence/presence-lease.ts`; pull request 1463, merged 2026-12-27
+- Source: the maintainer's answer in the session that ran the compression trial
+
+### RW25
+
+- Date: 2026-12-27
+- Status: In force
+- Other entries: amends RW11
+- Question: "May the leader's expiry time stay in the room data, without being announced on every renewal?"
+- Options: A, keep it and stop announcing renewals; B, RW11 in full, which takes it out of the room data; C, do nothing. The
+  session recommended A.
+- Decision: "A". A renewal that only moves the director's lease end stores it, raises no room revision and publishes nothing. An
+  appointment, a loss and a recovery are published as before.
+- Reason, as the recommendation gives it: both designs save the same, about 25% of what a moving Grumpy Town guest receives
+  (Derived from recordings of 2026-12-24). A page already gets the current lease with every heartbeat answer. Without the stored
+  time, a survivor could not date the loss of a director whose connection died silently, for up to about a minute.
+- Condition: takeover is no slower than before, and two claimants still give one director, both shown by test. The maintainer is
+  asked again before the merge.
+- Code and tests: not built when this was recorded
 - Source: the maintainer's answer in the session that ran the compression trial
