@@ -17,7 +17,8 @@ RALLAR_CONTROL_PORT_DEFAULT="5180"
 # health check (the unauthenticated, store-free GET /api/config) finds up, and retries a
 # request whose dial fails on the next replica, so a replica that is down or in its
 # RestartSec loop costs neither HTTP requests nor WS upgrades.
-# Multi-instance correctness (cross-instance WS/RTC fanout) relies on RALLAR_DB_PUBSUB=postgres.
+# Multi-instance correctness (cross-instance WS fanout) relies on RALLAR_DB_PUBSUB=postgres; RTC signals between the
+# replicas go over the replica links, not through the store.
 RALLAR_API_REPLICA_PORTS_DEFAULT=(8080 8081 8082)
 # Caddy reaches the API replicas and the game servers over loopback, so they bind only loopback and nothing reaches
 # them around Caddy.

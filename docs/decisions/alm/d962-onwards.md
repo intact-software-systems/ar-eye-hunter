@@ -5685,7 +5685,8 @@ The question and its options, word for word as put to the maintainer:
 ### D1256
 
 - Date: 2026-12-24
-- Status: In force; amended by D1278
+- Status: In force; amended by D1278 and D1279. The relay and its lane, which the text below names, are deleted
+  (D1270): the check is now a step of the direct delivery, and D1279 says how a signal waits for the read.
 - Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
   D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
   holds for a signal as well); D1252 (no public result name is added).
@@ -5824,12 +5825,12 @@ The question and its options, word for word as put to the maintainer:
   - The check is in the relay and not in the topic's `authorize` hook: the router runs room authorization at ingress
     and again when it routes, and the ruling is one read for each signal.
 - Code and tests: `packages/shared-server/rallar-system/communication/is-rtc-signal-between-room-members.ts`,
-  `install-rtc-signaling-ws-topic.ts` and `decode-rtc-signaling-route.ts` beside it;
+  `rtc-signal-room-check.ts`, `rtc-signal-delivery.ts` and `validate-rtc-signaling-message.ts` beside it;
   `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`;
   `packages/shared/services/group-dial/web-rtc-group-peer-ledger.ts`;
   `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-membership.test.ts`,
-  `rtc-signaling-room-read-deadline.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
-  `decode-rtc-signaling-route.test.ts`; `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`;
+  `rtc-signaling-room-read.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
+  `validate-rtc-signaling-message.test.ts`; `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`;
   `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
   `packages/tests/shared/webrtc-group-manager.test.ts`;
   `packages/tests/shared-web/rtc/dead-link/rtc-dead-link-reporter.test.ts`;
@@ -5841,7 +5842,8 @@ The question and its options, word for word as put to the maintainer:
 ### D1278
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; amended by D1279: on the direct path the second counts from the moment the read was sent to the
+  database, the signals of a room share a read, and no lane hands a signal again. The figures below are the relay's.
 - Other entries: amends D1256 (its room read for each signal becomes a room read that answers for one second; who may
   signal whom, the 1 s deadline and the rest of D1256 stand).
 - Question, as put to the maintainer after D1256's figures: "Before your server passes a connection signal between two
@@ -5949,12 +5951,157 @@ The question and its options, word for word as put to the maintainer:
 - Limit: a session that left, was removed or was banned can pass signals of the room, and be sent them, for up to one
   second after that was stored.
 - Code and tests: `packages/shared-server/rallar-system/communication/rtc-signal-room-check.ts`,
-  `is-rtc-signal-between-room-members.ts` and `install-rtc-signaling-ws-topic.ts` beside it;
-  `apps/api-v1/src/composition/create-api-v1-system-installers.ts`;
+  `is-rtc-signal-between-room-members.ts` and `rtc-signal-delivery.ts` beside it;
+  `apps/api-v1/src/composition/create-api-v1-runtime.ts`;
   `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-memory.test.ts`,
-  `rtc-signaling-room-read-deadline.test.ts`, `rtc-signaling-repeated-offer.test.ts`;
+  `rtc-signaling-room-read.test.ts`, `rtc-signaling-repeated-offer.test.ts`;
   `apps/api-v1/test/composition/rtc-signal-room-members.test.ts`.
 - Source: the live delivery orchestrating session, 2026-12-26; `plans/active/live-delivery.md`, slice 1.
+
+### D1279
+
+- Date: 2026-12-26
+- Status: In force. Chosen by the building session from its measurements on the maintainer's standing instruction; not
+  ruled by the maintainer, who can overrule it. The rulings hold: who may signal whom (D1256), one second at most after a
+  leave (D1278), and the path without an inbox (D1270). This entry replaces only what the sessions had chosen: the read's
+  1 s deadline, and that the second counts from the start of the read.
+- Other entries: amends D1256 (the 1 s deadline and the hand-over by the lane's retry end with the lane) and D1278 (from
+  when the second counts; signals share a read); amends D1270 (a signal can wait for a room read) and D1272 (the bound of
+  a link). It closes the plan's question how "zero database operations on the path" stands beside D1256.
+- Question: On the direct path no lane hands a signal again and many signals arrive at once. How does the room check work
+  there, and what becomes of the signals that wait while the database is slow?
+- Options for the read: (a) the read stays, at most one a second for each room while its signals are between members; (b) the room list a process holds in
+  memory answers. Chosen: (a). The list can name a session that left until its lease ends (D1235, D1243), so (b) would
+  let a leaver pass for much longer than the second that is ruled.
+- Decision, the check. It stands in `RtcSignalDelivery.accept`, on the sender's process, in the turn of the pair, before
+  the session route is asked. A process that gets the signal over a link reads no room, as before with the notice.
+  - The signals of a room that find nothing remembered that lets them pass wait for one read together. A room has one read
+    at a time. So no read answers after a newer one, and an older room never replaces a newer one.
+  - A read refuses only the signals that arrived before it started. A pair refused by an older reading waits for the next
+    read, so a member who just joined is not refused.
+    A refusal is not remembered; reads of one room never overlap.
+  - A signal waits 30 s at most from its arrival, which is the deadline a browser gives it; one with a later deadline waits
+    no longer. This is looked at when a read of its room ends. A read that fails lets none pass, and the room is read again
+    after 250 ms, as a refused connection fails at once. The log names such an outage of a room's read once, by the name
+    and the code of its first error.
+  - The second of D1278 counts from the moment the read's **last statement was sent to the database**, no longer from the
+    moment the read was asked for. An answer that comes 1 s or more after the sending lets no signal pass, and the room is
+    read again.
+  - **Each read holds a connection to itself** while it runs. Its statements then wait behind no other statement, in the
+    process or on the connection, so only the time the database and the way to it take uses up the second. While every
+    connection is busy the read waits for one, and that wait does not count. It ends after 20 s
+    (`database.applicationPool.statementTimeoutMs`), as each statement of the read does; the read then has failed.
+  - A process reads one room less at once than it has database connections (`database.applicationPool.maxConnections`),
+    and at least one: 4 with the default of 5. With as many reads as connections every other statement waits for a read,
+    the renewal of the process's leases among them, and with a single connection that cannot be avoided.
+  - The signals that wait may hold 64 MiB in a process, each counted as its text and 4 KiB. One more is dropped as
+    `process-full`. When 150 members dialed at once and a read took 2 s, up to 3,750 signals waited in one process. The 512
+    for each pair (D1273) stays.
+  - This wait is a bounded waiting line in the memory of the sender's process. It is not an inbox: nothing is stored, no
+    worker is woken, and it ends with the process. It is there because the check needs the database (D1256). It is no
+    pattern for application events, which are delivered or dropped at once (D1121).
+  - A refused signal is counted as `not-members`, and one whose deadline passed while it waited as `expired`. The admin
+    realtime read also shows how many signals wait now and the memory they take (`waiting`), and counts the reads that
+    answered too late to let a signal pass (`lateRoomReads`).
+- The price is the one that is ruled: **nobody passes for longer than one second after the database held their leave.** A
+  leave committed before a statement is sent is in what the statement shows, and nothing passes later than one second
+  after the sending. The time the read itself takes is inside that second. The second holds for the check, on the sender's
+  process. For a recipient on another process the time on the link comes on top (D1235).
+- Why a connection of its own. The driver (postgres.js) writes a statement onto a busy connection, behind the statements
+  that run there, and counts it as sent while it waits. So with transactions on most connections and slow reads the reads
+  stacked up on the connection that was left, and that wait used up their second. Found in review, on PostgreSQL 16:
+  20 rooms read at once, transactions of the same length holding all connections but one, a signal waiting 30 s at most. Three runs each.
+
+  | Connections, transactions, a read | Statements put on any connection                 | A connection held for each read    |
+  | --------------------------------- | ------------------------------------------------ | ---------------------------------- |
+  | 5, 4 of 300 ms, 280 ms            | 17 of 20 rooms expired, all settled after 34.5 s | all 20 answered after 2.2 to 2.3 s |
+  | 10, 9 of 150 ms, 150 ms           | 14 of 20 expired, all settled after 32.1 s       | all 20 after 0.7 s                 |
+
+  `room-check-on-busy-connections.test.ts` keeps the first row. A held connection costs no round trip: a transaction would
+  cost two more, the read does without one.
+- Why the last statement and not the first. A read of the room sends one statement, which asks for the version. When the
+  version is the remembered one, that answer says the remembered room is still the room. When it is another, a second
+  statement reads the whole room, and only its answer is used. So the answer is always the one of the last statement.
+  - Proved on PostgreSQL 16 by `dated-room-read.test.ts`: 400 reads beside a writer that stores a new version of the room
+    without pause. Three runs: 174 to 182 reads by the version alone, 218 to 226 with the second statement, and 160 that
+    waited for their connection. No answer lacked a version that was committed before its date. With the date taken at the
+    answer instead, 7 did, and the test failed.
+  - As a statement on a held connection waits behind no other, the moment it is handed to the driver is the moment it is
+    sent, and the process notes it itself (`dated-database-read.ts`). The moment the connection was given would be as safe,
+    but it fails when the two statements of a read take a second together: with 600 ms more for each statement and a
+    change of the room each 50 ms, no pair of 750 came up, against all in 2.7 s (one run each).
+  - With the database in the process (PGlite) a statement counts from when it is handed over, also while it waits there.
+- Decision, the link. A link holds at most **8 MiB** its peer has not answered, no longer 1 MiB, and one sender at most 6 MiB
+  of it. The task of D1272 allowed another figure "unless your measurement argues otherwise". When 150 members on three
+  processes dialed at once, with no fault and also without any room check, 1 MiB dropped 20 to 39 % of the signals as
+  `link-full`; the offers sent again repaired the pairs. 2 MiB dropped 3 to 14 %, and 4, 8 and 16 MiB none (one run
+  each). The most a link had unanswered was 3.9 MiB, and 4.9 MiB with 200 members. A room of 250 and one
+  of 300 members, one run each on the code of D1420, had 3.9 and 5.5 MiB, so where 8 MiB begins to drop was not reached.
+  A frozen peer now costs at most 8 MiB for each link until the heartbeat ends the link, 1 s after the last answer.
+- Measured on 2026-12-27: 150 members of one room with open sockets, 750 pairs that all dial at once, watched for 60 s; each
+  offer and each answer with three candidates, unanswered offers sent again as RTC3 does. "Before" is the relay with
+  D1278's memory. The time is that of the last pair; where no loss is named, all 750 pairs came up and no signal was lost.
+  Three alternating runs for each cell. The API processes, PostgreSQL 16 and the script that plays the pages shared one 4-core
+  machine, at a load of 0.7 to 4.9 that was their own. The last line was run apart from the others.
+
+  | The database                                                                                   | 3 processes, before                 | 3 processes, direct path | 1 process, before              | 1 process, direct path |
+  | ---------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------ | ------------------------------ | ---------------------- |
+  | fast                                                                                           | 9.6 to 11.6 s                       | 1.4 to 1.7 s             | 17.8 to 18.3 s                 | 1.7 to 2.0 s           |
+  | each statement of a read 280 ms longer                                                         | 13.0 to 14.0 s                      | 1.4 to 1.5 s             | 17.9 to 20.6 s                 | 1.5 to 1.8 s           |
+  | each statement of a read 600 ms longer                                                         | not run                             | 2.0 to 2.8 s             | not run                        | 2.0 to 2.1 s           |
+  | connections busy, a statement waits about 0.35 s                                               | **64 to 70 pairs, 91 to 92 % lost** | **1.3 to 1.7 s**         | 33.9 to 38.6 s, up to 4 % lost | 1.5 to 2.1 s           |
+  | connections busy, a statement waits about 1.2 s                                                | not run                             | 1.9 to 2.0 s             | not run                        | 3.4 to 3.7 s           |
+  | connections busy, a statement waits about 2.4 s                                                | not run                             | 3.0 to 5.3 s             | not run                        | 5.6 to 5.8 s           |
+  | transactions of 300 ms hold 4 of the 5 connections, and each statement of a read 280 ms longer | 12.5 to 13.4 s                      | 1.2 to 1.6 s             | 17.8 to 19.0 s                 | 1.6 to 1.7 s           |
+
+  - 200 members, 1,000 pairs, one run each on the direct path: on three processes all up after 1.7 to 1.9 s and on one after
+    1.9 to 2.4 s with a fast database, 280 ms more for each statement, and a wait of 0.35 s for a connection; after 2.7 and
+    3.0 s with 600 ms more, and after 5.3 and 5.9 s with a wait of 2.4 s. No signal was lost. The signals that waited held 30 MiB at most.
+  - A reconnect of the whole room, the case of D1278's figures: three processes, all connections of the room are gone for 25 s
+    and come back at the same moment. Every pair came up again in every run. Nearly all of the time is the members' own return
+    to the room; a pair took about half a second in the median once both were back. In one run with 200 members a link was
+    down under the load for a moment, and 352 of 8,088 signals were lost. The room of 300 had a `maxMembers` of its own, as
+    the default cap is 256.
+
+    | Members (pairs) | Runs | Last member back in the room | Last pair      | Signals lost | Most unanswered on a link |
+    | --------------- | ---- | ---------------------------- | -------------- | ------------ | ------------------------- |
+    | 150 (750)       | 3    | 11.9 to 16.1 s               | 13.4 to 17.5 s | 0            | 1.4 MiB                   |
+    | 200 (1,000)     | 3    | 18.0 to 22.3 s               | 19.2 to 24.8 s | 0, 0 and 352 | 1.4 MiB                   |
+    | 250 (1,250)     | 1    | 20.9 s                       | 23.6 s         | 0            | 1.8 MiB                   |
+    | 300 (1,500)     | 1    | 33.0 s                       | 35.4 s         | 0            | 1.1 MiB                   |
+  - On three processes the relay sent a signal for another process through the database, and waited there for the
+    connections everything else waits for. This path does not.
+- Closed: a late answer lets nothing pass. An answer that comes more than one second after the sending is a true picture
+  of the room as it was then. Used for the signals that waited for it, it would let them pass while the database is that
+  slow, and a member who left would pass for as long as that read took, longer than the second the maintainer ruled
+  (D1278). Chosen by the session on the maintainer's standing instruction; the maintainer can overrule it.
+  Measured with every answer of the database that late from the start of the dialing, one process, 750 pairs, three
+  alternating runs:
+
+  | The database                      | As built: a late answer lets nothing pass | A late answer serves the signals that waited for it        | No room check |
+  | --------------------------------- | ----------------------------------------- | ---------------------------------------------------------- | ------------- |
+  | answers after 1.2 s, for 20 s     | all up after 21.8 to 22.1 s               | all up after 2.7 s                                         | not run       |
+  | answers after 2.5 s, for 10 s     | all up after 11.7 to 12.3 s               | all up after 5.3 to 5.4 s                                  | 1.2 s         |
+  | how long a member who left passes | 1 s at most                               | as long as the read took: 1.2 and 2.5 s here, 25 s at most | for ever      |
+
+  As built, the pairs came up about 2 s after the database was fast again, and no signal was lost. These runs are from
+  before a read held a connection to itself; one run each since then: 22.1 and 11.5 s, no signal lost.
+- Why one read less at once than the process has connections, measured on the check alone with a stand-in database of 5
+  connections and 280 ms for a read: 75 rooms that dialed together were up after 21.1 s with one read at a time, after
+  5.4 s with 4 and after 4.2 s with 5. With 5 another statement of the process waited up to 187 ms, with fewer 3 to 4 ms.
+  With a pool of one connection it waits as long as a read takes.
+- Known limits: the entries on RTC signals under "Carriers" in `docs/rallar-alm-limits.md`.
+- Code and tests: `packages/shared-server/rallar-system/communication/rtc-signal-room-check.ts` and
+  `rtc-signal-delivery.ts`; `apps/api-v1/src/db/dated-database-read.ts` and `postgres-sql-adapter.ts`;
+  `packages/shared-server/rallar-system/replica-link/replica-link-unanswered-bytes.ts`;
+  `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-membership.test.ts`,
+  `rtc-signaling-room-memory.test.ts`, `rtc-signaling-room-read.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
+  `rtc-signal-delivery.test.ts`; `dated-room-read.test.ts` and `room-check-on-busy-connections.test.ts` in
+  `packages/tests/shared-server/integration/postgres`; `apps/api-v1/test/db/postgres-sql-adapter.test.ts`;
+  `apps/api-v1/test/composition/rtc-signal-room-reads.test.ts`; the RTC signal cluster proof.
+- Database writes outside AppInbox: none.
+- Source: the building session's task of 2026-12-26 and its measurements; `plans/active/live-delivery.md`, "Step 1, as it
+  is built".
 
 ### D1254
 
@@ -5991,7 +6138,7 @@ The question and its options, word for word as put to the maintainer:
     D1132 relies on (`apps/api-v1/src/composition/create-api-v1-runtime.ts:332`), and always true where no other
     process exists (`apps/api-v1/src/composition/create-api-v1-session-route-handover.ts:31`).
   - No delivery asks the view. The relay writes to the socket here and then reads the session's row
-    (`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts:176`). The server's own
+    (`install-rtc-signaling-ws-topic.ts`, deleted by D1270). The server's own
     unicast does the same (`packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts:116`,
     `:159`). A process that receives a publication writes to any open, authorised socket of the session
     (`apps/api-v1/src/services/filter-eligible-live-ws-session-ids.ts:55`).
@@ -6039,7 +6186,7 @@ The question and its options, word for word as put to the maintainer:
     wins over an awaited holder.
   - One decision, `SessionRouteHandover.decideDelivery` (`write`, `refuse`, `not-here`;
     `packages/shared-server/rallar-system/websocket/session-route/session-route-delivery.ts`), asked by the four
-    places that write a unicast: the RTC signal relay (`install-rtc-signaling-ws-topic.ts`), the server's own unicast
+    places that write a unicast: the RTC signal relay (`install-rtc-signaling-ws-topic.ts`, since D1270 `rtc-signal-delivery.ts`), the server's own unicast
     and the local copy of a client's unicast (`publishUnicastLiveWsNotice` in
     `publish-rallar-server-live-ws-notice.ts`), and the subscriber of a published unicast
     (`filter-eligible-live-ws-session-ids.ts`).
@@ -7744,10 +7891,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1121
 
 - Date: 2026-12-19
-- Status: In force; amended by D1251
+- Status: In force; amended by D1251 and, for the order in which RTC signals move, by the maintainer on 2026-12-25 (D1270)
 - Question: What is the live delivery contract?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
-- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
+- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence. (Amended on 2026-12-25: all three kinds of RTC signal move at once, D1270.)
 - Reason, as the plan states it: The previous signaling worker could leave a short-lived signal waiting until expiry. Staging has independent value for replaceable streams.
 - Code and tests: `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`, `examples/room-live-channel/README.md` (existing boundaries).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
@@ -7955,7 +8102,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1122
 
 - Date: 2026-12-19
-- Status: In force; amended by D1254
+- Status: In force; amended by D1254, and for RTC signals by D1256 (with D1278 and D1279): whether sender and recipient
+  are in the room is read from the database, not from the evidence in memory
 - Question: When may a replica deliver a live message?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Only with current, scoped, in-memory ownership and permission evidence. PostgreSQL remains authoritative. Propagate changes and reconcile separately. Fence the old owner by acknowledgement or proven safe expiry before activating its successor. Fail closed on uncertainty. This rule concerns the new live path. D860 still governs ordinary local-first replies.
@@ -8070,10 +8218,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1123
 
 - Date: 2026-12-19
-- Status: In force; confirmed by D1259
+- Status: In force; confirmed by D1259; amended for signals by the maintainer on 2026-12-25 (D1271)
 - Question: How do Rallar Server replicas communicate?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
-- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
+- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. (Amended on 2026-12-25 for signals: RTC signals use the direct links only, D1271. Other live traffic is not decided by that.) No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
 - Reason, as the plan states it: Live delivery needs a direct path independent of database scheduling and a way to compare transports without changing application semantics.
 - Code and tests: `apps/api-v1/src/db/create-postgres-live-ws-notice-transport.ts`, `apps/api-v1/src/db/api-v1-database-lifecycle.ts` (existing boundaries).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
@@ -8163,7 +8311,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Keep existing package boundaries. Use bounded counters and optional tracing. Require correctness and measured improvement before direct replacement, with no migration, temporary switch or retained superseded path. Prove progressively through 100 browsers. Absolute latency figures are objectives.
 - Reason, as the plan states it: The plan separates measured performance from correctness and keeps one implementation for each responsibility.
-- Code and tests: `packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-observed-queue.ts`, `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundaries).
+- Code and tests: `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundary). The queue analysis this entry named went with the queue (D1270).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
 
 > How much instrumentation should the lightweight live path include?
@@ -10552,6 +10700,246 @@ Record, the question as it was put and the answer, word for word:
   on evidence and clearly the correct way". The maintainer said the quoted sentence in the
   orchestrating session's conversation and did not see this choice on a card. The id was given by
   the orchestrating session.
+
+### D1270
+
+- Date: 2026-12-25
+- Status: In force; amended by D1279: a signal passes the room check of D1256 in its turn, so it can wait for a room
+  read. That all three signals move at once is ruled by the maintainer on 2026-12-25; the
+  rest was chosen by the orchestrating session on the maintainer's standing instruction, and the
+  maintainer can overrule it.
+- Other entries: amends D1121 ("ICE candidates first, then prove offers and answers separately") as
+  quoted below; carries out D1269's first step; uses D1254 (who writes), D1258 (every link) and D1259
+  (drop and count). The relay's memory of written sockets, D1142's fix (#1236), goes with the relay.
+- Question: Live delivery step 1: which RTC signals go straight from their arrival to the socket or the
+  links: ICE candidates only, as the plan's table said, or offers and answers too?
+- Options, from the plan's "Evidence for step 1": all signals over the links; candidates over the links
+  and offers and answers as before; links, with the database notice for an offer or answer while a link
+  is down.
+- Decision: all three signals, of every size, on one path. The ingress hands an authorized signal to its
+  topic's direct handler in the turn its frame arrived. The handler asks the session route, then writes
+  the recipient's socket, or sends over every link, where each receiving process asks its own route.
+  Nothing is stored and nothing is tried again.
+- Reason: the order of the two paths would not differ, but the loss of an offer would then have two
+  causes, and both paths would stay, against the plan's cutover rule and D1259. The figures are in the
+  plan.
+- The maintainer's ruling, 2026-12-25, on a card, quoted below: "All three at once (Recommended)". The card
+  stated one condition: #1382, with which the browser sends an unanswered offer again after about 2 s
+  ([RTC3](../rtc.md#rtc3)), merges first. It merged on 2026-12-25.
+- What it gives up: the retry of a failed publication (up to 20 attempts in 30 s), a stored signal over
+  6,976 bytes that outlived its process, and the server's removal of a repeated message id. A browser
+  removes a repeated id itself. A signal over 6,976 bytes that the build before stored and that waits when
+  the new build starts is read by nobody; it should end with its own deadline (not tested).
+- As built, beyond the options:
+  - A recipient whose socket is here but does not take the signal gets it from nowhere else: the signal
+    is dropped as `not-written`. The relay published it to the other processes, which hold no newer
+    connection when the route says this one is the newest.
+  - The sender gate's 20 messages a second exempt a signal of every size; before, one over 6,976 bytes
+    was charged. A signal of every size is bounded by the connection gate
+    ([WS server README](../../../packages/shared/services/ws-queue-box-server/README.md)).
+  - A process says it is ready once signals pass both ways between it and every process registered before
+    it, or after 2,000 ms. Before, a client of a process that had just started lost its signals to other
+    processes for about 0.5 s. HTTP requests are answered before that; what waits is the WebSocket upgrade
+    and the queue workers, and with them the REST writes, which go through AppInbox.
+  - What a start waits. All of the 2,000 ms when a process that would dial it died, or was stopped and has
+    not started again, and its lease has not expired: a stop writes nothing and leaves the lease valid for up
+    to 120 s. About 1,000 ms when the processes start together, as in a rollout: the first peer read may
+    still see the old rows of the others, and the next one comes 1,000 ms later. In the third review 22 of 24
+    starts of three at once took 1,042 to 1,482 ms and two took 30 and 36 ms (in one process, on PGlite).
+    With three real processes on PostgreSQL, stopped with SIGTERM, 0 of 6 starts gave up waiting when all
+    started together, 4 of 6 when they started 1.5 s apart, and 3 of 3 when the other two stayed stopped.
+  - A process reads as its peers the newest row of each address only, because the process that replaces a
+    stopped one listens at the same address. Before, each start after a normal stop waited for all of the
+    2,000 ms (15 of 15 starts in the second review), and every signal sent on counted one `link-down` for
+    each stopped process until its lease expired. Newest is by the database's clock when the row was written:
+    if that clock is set back by more than the old process ran, the new process has no links until the old
+    lease expires, at most 120 s (reproduced by moving the time in the row).
+  - A frame from a link that is no RTC signal is dropped as `invalid`.
+  - The API has no volatile memory pair on PostgreSQL pub/sub any more: it held signals only.
+- Measured: beside 4 CPU hogs at 200 signals a second, A to B's p99 was 7,712 and 4,187 ms on `main`
+  and 21.6 and 21.2 ms on the branch, idle 14.3 and 15.8 against 4.0 and 6.3 ms. Of a burst of 1,000,
+  937 arrived out of order on `main` and none on the branch. A signal cost no database statement. All of this is from
+  before the room check. Since D1279 each API process reads the room once a second at most while its signals are between
+  members. The plan has the full table and a measurement with the check on and off ("Step 1, as it is built").
+- Known limits: the entry on RTC signals under "Carriers" in `docs/rallar-alm-limits.md`.
+- Code and tests: `packages/shared-server/rallar-system/communication/rtc-signal-delivery.ts`,
+  `install-rtc-signal-delivery.ts`; `rtc-signal-delivery.test.ts`, `rtc-signaling-relay-lane.test.ts`;
+  `packages/shared-test/black-box-runner/cluster-proofs/rtc-signals/`.
+- Known limits, the order: the signals of a pair keep their order on one route. When the sender moves to
+  another process, what it sent before and after takes two routes, and nothing orders the two.
+- Database writes outside AppInbox: none added. A signal over 6,976 bytes no longer writes the shared
+  inbound store.
+- Source: the maintainer's question and answer as the orchestrating session relayed them on 2026-12-25;
+  for the rest, the orchestrating session's task message of 2026-12-24 to the building session, on the
+  maintainer's standing instruction: "choose recommended option for me if it is based on evidence and
+  clearly the correct way". The id was assigned by the building session from the range it was given.
+
+Record, the question as it was put and the answer. The question, the option chosen and the answer are word
+for word; the other options are summarized by the session from the plan, as their exact text is not at hand:
+
+> Signals. Direct signal delivery: on 19 December you chose "ICE candidates first, then prove offers and
+> answers separately". The build now moves all three kinds of RTC signal off the inbox at once. Do you
+> change that ruling? (Figures: slowest 1 in 100 signals between two servers at 200 a second, on an
+> overloaded machine.)
+>
+> Options:
+>
+> 1. "All three at once (Recommended)". Offers, answers and candidates on one path. A signal is dropped
+>    and counted while a link is down; #1382 merges first, so the browser sends an unanswered offer again.
+> 2. Summarized by the session: candidates first. Offers and answers keep the stored path and are proved
+>    separately later, as ruled on 19 December.
+
+> Answer: "All three at once (Recommended)"
+
+### D1271
+
+- Date: 2026-12-25
+- Status: In force. That signals use the direct links only is ruled by the maintainer on 2026-12-25.
+  That the settings are required was chosen by the orchestrating session on the maintainer's standing
+  instruction, and the maintainer can overrule it.
+- Other entries: amends D1123 for signals; settles item 5 of the plan's "Still open"; D1264 (who issues
+  the certificates) and D1274 (how).
+- Question: Do RTC signals between API processes have PostgreSQL notifications as a second, selectable
+  transport? And may an API process on PostgreSQL pub/sub start without the six replica link settings?
+- The maintainer's ruling, 2026-12-25: "Direct links only", quoted below with the question. The maintainer
+  first asked back whether keeping both is not safer, and was told both sides in chat, summarized here by
+  the session:
+  - For keeping both: a second route that can be switched on.
+  - Against: it never takes over by itself (a signal is dropped when a link is down, D1259); a switch
+    needs a restart of all servers, as going back to the version before does; it needs a database round
+    trip for each signal to another server (not measured on its own); and it would have to be built,
+    tested and kept while rarely used.
+  - The risk of links only is the certificates. They go live in an earlier step, the rollout checks the
+    new settings before it stops a server, and going back stays possible because nothing new is stored.
+  - A server that runs alone may turn the pub/sub between servers off instead (`disabled`), except on the
+    profile `prod-hardened`.
+- What the ruling leaves open: it is about signals. Whether later live traffic (application events) has
+  the PostgreSQL choice of D1123 is asked at that step.
+- Decision: signals use the links only, and the settings are required. With `RALLAR_DB_PUBSUB=postgres`
+  each missing setting is named and stops the start. With `local` or `disabled` none is needed, and all six or none are taken.
+- Reason: a process beside others without links would drop every signal for a recipient elsewhere, and
+  only a counter would say so.
+- Consequence: the profiles `prod` and `prod-hardened` set `postgres`, so every server on them needs the
+  settings: the API's processes, and the game servers that embed the API, one process or many. The
+  deploy scripts give each of them the settings and a certificate (D1274, D1275).
+- Code and tests: `decodeReplicaLink` in `apps/api-v1/src/configuration/decode-api-v1-configuration.ts`;
+  `apps/api-v1/test/configuration/read-api-v1-configuration.test.ts`. The managed test processes get
+  their settings from
+  `packages/shared-test/black-box-runner/managed-api/create-managed-replica-link-environment.mts`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's question, both sides and answer as the orchestrating session relayed them on
+  2026-12-25; for the settings, as D1270.
+
+Record, the question as it was put and the answers. The question and both answers are word for word; the
+options are summarized by the session, as their exact text is not at hand:
+
+> Transport. On 19 December you chose "Support both transports" between servers: the direct links, and
+> PostgreSQL notifications as a setting. The build sends signals over the direct links only. Do you change
+> that ruling for signals?
+>
+> Options, summarized by the session:
+>
+> 1. Direct links only, for signals. A signal is dropped and counted while a link is down (D1259).
+> 2. Keep both. PostgreSQL notifications are built as a second transport that a setting switches on.
+
+> First answer: "Why do you recommend Option A, it feels like B is safer?"
+
+> Final answer, after both sides were given in chat: "Direct links only"
+
+### D1272
+
+- Date: 2026-12-25
+- Status: In force; amended by D1279: the bound is 8 MiB, and 6 MiB for one sender. The figures below are of 1 MiB.
+  Decided by the building session within the task it was given (a bound of 1 MiB
+  "unless your measurement argues otherwise"); the maintainer has not ruled on it and can overrule it.
+- Other entries: D1258, D1259, D1263 (the heartbeat's 250 ms and 1,000 ms), D1265 (protocol versions).
+- Question: How does a link carry signals without holding much for a peer that stopped reading, without
+  one client's burst costing the signals of others, and without a first message that breaks it?
+- Finding: the transport reports nothing of a frozen peer: the kernel takes the bytes. An answered ping
+  proves the peer read what was sent before it. With pings from the 250 ms heartbeat alone the bound of
+  1 MiB also bounds a healthy link: under the large signals of the cluster proof, signals were dropped as
+  `link-full` on two healthy links.
+- Decision:
+  - A link holds at most 1 MiB its peer has not answered; past it a signal is dropped as `link-full`.
+  - A ping leaves after each 64 KiB sent on a link, beside the heartbeat. So a healthy peer has answered for
+    a burst one round trip after it left, except for less than 64 KiB at its end: that much of an earlier
+    burst can count against a sender for up to 250 ms, which leaves it at least 704 of its 768 KiB. A frozen
+    peer still costs at most the bound.
+  - A pong answers for the bytes sent before its ping however late it comes. A round trip longer than the
+    heartbeat timeout is not measured, and before it also left its bytes unanswered: a link whose round
+    trip grew past 1,000 ms while it was up stayed `link-full`.
+  - One sender's signals hold at most three quarters of the bound (768 KiB); past it that sender's are
+    dropped as `link-full` and the others' still pass.
+  - The accepting end sends no signal before it heard a ping from the dialing end, which pings as soon as
+    it is up. A pong is no such sign: the dialing end answers pings while it still asks its verifier.
+  - A signal frame may be as large as the largest message a client may send, 128 KiB and its envelope.
+    The handshake keeps its 1,024 bytes. The listener has one frame bound for both, and it bounds how many
+    connections may wait for their proof: one more is closed and counted as `busy`.
+  - Protocol version 3. A process of version 2 and one of version 3 make no link.
+- What a longer round trip changes. The bound is what a link carries in one round trip: 1 MiB in 41 ms
+  is 25 MiB a second. A burst over that is dropped in part, on a healthy link too. Measured through a proxy that delays
+  both ways, one client sending a burst beside one that sends a few small signals, three runs without the share and with a ping
+  after each quarter of the bound (load 0.8 to 1.1), and three as built (load 1.7 to 1.9), on one 4-core
+  container. What the other client lost:
+
+  | Round trip | Without the share | As built |
+  | ---------- | ----------------- | -------- |
+  | 1 ms       | nothing           | nothing  |
+  | 2.5 ms     | nothing           | nothing  |
+  | 41 ms      | a part            | nothing  |
+
+  So on a long round trip the share costs the client that bursts more of its own burst, and no other client
+  anything. Offers, answers and candidates of a browser are far smaller than the signals of that test.
+- Why 64 KiB. With a ping after each quarter of the bound (256 KiB), up to that much of an earlier burst
+  waited for the next heartbeat and counted against its sender's share. 200 signals of about 1 KB and then,
+  once all had arrived, 10 of 61 KB lost the tenth on a healthy link, and the cluster proof failed 3 of 10 runs
+  in the second review. The branch then kept a ping under way while any byte was unanswered; the third review
+  measured four rules, three runs each, both ends of one link in one process, at a round trip of about 1 ms or
+  less unless the column says otherwise (load 2 to 5):
+
+  | A ping leaves                                        | Pings a second at 200 signals a second | At 2,000 a second | CPU ms a second at 2,000 a second | A lone burst of 33 loses, 2.5 ms | A steady 15 MB a second loses, 41 ms |
+  | ---------------------------------------------------- | -------------------------------------- | ----------------- | --------------------------------- | -------------------------------- | ------------------------------------ |
+  | while any byte is unanswered, and after each quarter | 208                                    | 1,322 to 1,463    | 317 to 353                        | 0 to 5                           | 0 of 120                             |
+  | while any byte is unanswered                         | 208                                    | 1,347 to 1,474    | 318 to 355                        | 6 to 11                          | 0 to 6 of 120                        |
+  | after each 64 KiB                                    | 12                                     | 76                | 261 to 295                        | 0                                | 0 of 120                             |
+  | after each quarter                                   | 8                                      | 24                | 246 to 287                        | 0 to 5                           | 0 of 120                             |
+
+  The ping counts are for both ends of one link; an idle link has 8 a second. The orchestrating session chose
+  the third rule on this evidence. At 200 signals a second the difference in CPU is within the noise.
+- Rejected: a smaller burst in the proof, which would hide the loss; a share of one half, which drops more
+  of a lone burst; a smaller bound (64 KiB refused a signal to a healthy peer in the prototype); a shorter
+  heartbeat, which pings idle links more and still ties the rate to a timer.
+- Known limits: the share bounds one sender, the bound of the link all of them together. Past the bound
+  signals are dropped and counted. While B is frozen, what the bound let through leaves with the connection: none of it
+  arrives late.
+- Code and tests: `packages/shared-server/rallar-system/replica-link/replica-link.ts`,
+  `replica-link-heartbeat.ts`, `replica-link-unanswered-bytes.ts`, `replica-link-frame.ts`;
+  `replica-link-signals.test.ts`, `replica-link-heartbeat.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the building session's measurement of 2026-12-25; the ingredients (first ping, the 1 MiB
+  bound, a frame kind and version) are the orchestrating session's task message.
+
+### D1273
+
+- Date: 2026-12-25
+- Status: In force. Chosen by the orchestrating session on the maintainer's standing instruction; not
+  ruled by the maintainer on a card. The maintainer can overrule it.
+- Other entries: D1270; D1121's contract line "No ordering guarantee".
+- Question: How do the signals of one sender to one recipient keep their order when a step that waits is
+  put in front of delivery later?
+- Decision: each pair of sender and recipient has a chain; a signal's turn comes when the one before it
+  is delivered or dropped. At most 512 signals of a pair wait; one more is dropped as `pair-full`.
+- Why a chain, when the contract promises no order: it promises an application nothing, and it also says
+  "Deliver in arrival order without waiting for gaps". The chain is that second line: it waits for no
+  missing signal, and a signal that is dropped lets the next one pass. A step that waits may stand in front
+  of delivery, and without the chain it would reorder a pair without an error or a count.
+- Reason for 512: it is above the 400 frames a connection may have in flight, so a burst that arrives in
+  one turn is never dropped for it.
+- As built: the room check (D1279) is the step that waits in front of delivery. A signal behind it keeps its order, and
+  a test shows the order and the cap. The frames that wait count against the connection's 400 in flight.
+- Code and tests: `packages/shared/resilience/keyed-serial-runs.ts`; `rtc-signal-delivery.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: as D1270; the cap's figure is the building session's.
 
 ### D1133
 
