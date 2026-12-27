@@ -79,7 +79,7 @@ export interface PublicationWorkloadMissingFrame {
 }
 
 export interface PublicationWorkloadOvertakenFrame extends PublicationWorkloadMissingFrame {
-    /** The agent whose page refused it for a newer one: the subscriber itself, or one above it on its path. */
+    /** The agent whose page refused or dropped it for a newer one: the subscriber itself, or one above it on its path. */
     readonly refusedByAgentId: string;
 }
 
@@ -183,6 +183,7 @@ function computeRefusedBy(
         msgId: resolveMsgId(publisher, seq),
         sentAtEpochMs,
         newerMsgIds: resolveNewerMsgIds(publisher, seq),
+        newerArrivedMsgIds: resolveNewerArrivedMsgIds(sent, publisher, room),
         handOnWithinMs: room.parameters.publishIntervalMs,
         expiresAtEpochMs: sentAtEpochMs + room.parameters.ttlMs,
         arrivals: new Map(
@@ -224,6 +225,29 @@ function resolveNewerMsgIds(publisher: PublicationWorkloadPublisherResults, fram
             seq !== undefined && msgId !== undefined && seq > frameSeq ? [msgId] : []
         )
     );
+}
+
+/** Which of the publisher's later frames each agent's page handed to its application. */
+function resolveNewerArrivedMsgIds(
+    sent: PublicationWorkloadDelivery['missing'][number],
+    publisher: PublicationWorkloadPublisherResults,
+    { results }: JudgedRoom
+): ReadonlyMap<string, ReadonlySet<string>> {
+    const newerMsgIds = new Map(
+        decodeSentMessages(publisher).flatMap(({ seq, msgId }) =>
+            seq !== undefined && msgId !== undefined && seq > sent.seq ? [[seq, msgId] as const] : []
+        )
+    );
+    return new Map([...results.subscribers, ...results.churners].map(({ agentId, arrivals }) => [
+        agentId,
+        new Set(
+            (decodePublicationWorkloadArrivals(arrivals, '$').foldRight((decoded) => decoded) ?? [])
+                .flatMap(({ senderId, seq }) => {
+                    const msgId = senderId === sent.senderId ? newerMsgIds.get(seq) : undefined;
+                    return msgId === undefined ? [] : [msgId];
+                })
+        )
+    ]));
 }
 
 interface SentMessage {

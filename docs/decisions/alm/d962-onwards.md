@@ -11264,7 +11264,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1181
 
 - Date: 2026-12-22
-- Status: In force; amended by D1313
+- Status: In force; amended by D1313 and [D1418](#d1418)
 - Other entries: names what counts as lost in the hosted rung whose carriers, payload and fault 1 rule D1144 settles;
   D1144 stands.
 - Question: put to the maintainer by the coordinating session and relayed by it, word for word: "In the later hosted
@@ -11361,7 +11361,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1313
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by [D1418](#d1418)
 - Other entries: amends D1181 (a frame a page first held back for the room's version, and then refused for a newer one, is
   a skip too; the rest stands).
 - Question: put to the maintainer by the coordinating session and relayed by it, word for word: "The check that decides
@@ -18144,6 +18144,43 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/shared/services/web-rtc-connection-service.ts`,
   `packages/tests/shared/services/rtc-peer-connection-attempt-budget.test.ts`,
   `packages/tests/shared/webrtc-retained-peer-redial.test.ts`.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
+### D1418
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer. Amends D1181 and D1313: a frame that a page took in and then dropped for a
+  newer one can be proven overtaken too. The rest of both stands.
+- **The test was changed after a run had failed by it.** Hosted run 52144329329 missed 135 deliveries. 3 of them are the
+  case below; the other 132 are D1417's and stay lost, so that run stays failed.
+- Question: "Should a live message that was provably overtaken by a newer one count as overtaken instead of lost?"
+- Options: "A: The test counts such a message as overtaken, not as lost (my recommendation). But only if the recording
+  proves that a newer message from the same sender had already arrived. Anything unproven still counts as lost. The case
+  is stated as a limit. To be clear: this changes the test after it failed. I think it's right, because the test would
+  otherwise be stricter than Rallar's own rule for live messages." "B: Change Rallar so that it passes on the older
+  message too. Players gain nothing from that, and a page that's behind would catch up more slowly."
+- Decision: "A".
+- The case: a page has a new layout about half a second before the room state that names it. The live frames of that time
+  wait. When the room state comes, the page takes them in within milliseconds, and the newest takes the place of the one
+  before it, as latest-wins is declared to do. The page shows and passes on the newest alone. The verdict knew only a
+  frame that a page refuses for a newer one, so it counted this one as lost.
+- Consequence: such a frame is overtaken at the page that dropped it only where that page's own log shows all of this. It
+  took the frame in once and logged no copy of it; a newer frame of the same publisher had come to that page before that;
+  and the page took the newer one in afterwards and handed it to its application. A player behind that page is judged by
+  D1181's path rule, and must have got the newer frame. Everything else stays lost. The verdict states the number of
+  overtaken frames beside the lost ones.
+- Not enough as a proof: that a newer frame came later. One follows every frame, so any lost frame would pass.
+- What the log cannot show: a page passes a frame on in a step of its own, and no row records it. If it had passed the
+  frame on in the few milliseconds before it took the newer one in, and that copy was then lost on its way, the players
+  behind it would count as overtaken.
+- Evidence: 24 stored hosted runs judged again. Run 52144329329 goes from 135 lost to 132 lost and 3 overtaken and still
+  fails. Run 52079974317 still fails with 11 lost. No run changes its outcome, and no other figure moves.
+- How often: once in 34 layout changes with frames running, in 20 hosted runs.
+- Database writes outside AppInbox: none.
+- Code and tests:
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts`;
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-overtaken-deliveries.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-room-verdict.test.ts`.
 - Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
 
 ### D1385

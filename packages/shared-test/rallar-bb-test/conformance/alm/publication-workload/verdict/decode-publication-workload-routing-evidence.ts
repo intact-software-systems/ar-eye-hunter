@@ -56,6 +56,8 @@ export interface PublicationWorkloadRoutingEvidence {
 
 export interface PublicationWorkloadAdmission {
     readonly agentId: string;
+    /** Where the row stands among all the admissions of its page, in the order the page logged them. */
+    readonly pageOrder: number;
     /** `undefined` where the row names none. */
     readonly carrier: string | undefined;
     readonly atEpochMs: number;
@@ -252,12 +254,13 @@ function decodeAdmissionsByMsgId(
     rows: readonly RoomRow[]
 ): ReadonlyMap<string, readonly PublicationWorkloadAdmission[]> {
     const admissionsByMsgId = new Map<string, PublicationWorkloadAdmission[]>();
-    for (const { agentId, atEpochMs, detail } of rows) {
+    for (const [pageOrder, { agentId, atEpochMs, detail }] of rows.entries()) {
         const msgId = decodeNonBlankText(detail.msgId);
         if (msgId !== undefined) {
             const admissions = admissionsByMsgId.get(msgId) ?? [];
             admissions.push({
                 agentId,
+                pageOrder,
                 atEpochMs,
                 carrier: decodeNonBlankText(detail.carrier),
                 outcome: decodeNonBlankText(detail.outcome),

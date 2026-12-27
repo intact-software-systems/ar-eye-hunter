@@ -73,8 +73,24 @@ describe('publication workload routing evidence', () => {
             toRow('agent-of-another-room', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted'))
         ], OFFSETS_MS);
         expect(admissionsByMsgId.get('older')).toEqual([
-            { agentId: 'agent-1', carrier: 'rtc', atEpochMs: 10_400, outcome: 'committed', supersededByMsgId: undefined, awaitedRoomVersion: false },
-            { agentId: 'agent-2', carrier: 'ws', atEpochMs: 8_800, outcome: 'not-handled', supersededByMsgId: undefined, awaitedRoomVersion: false }
+            {
+                agentId: 'agent-1',
+                pageOrder: 0,
+                carrier: 'rtc',
+                atEpochMs: 10_400,
+                outcome: 'committed',
+                supersededByMsgId: undefined,
+                awaitedRoomVersion: false
+            },
+            {
+                agentId: 'agent-2',
+                pageOrder: 1,
+                carrier: 'ws',
+                atEpochMs: 8_800,
+                outcome: 'not-handled',
+                supersededByMsgId: undefined,
+                awaitedRoomVersion: false
+            }
         ]);
     });
 
