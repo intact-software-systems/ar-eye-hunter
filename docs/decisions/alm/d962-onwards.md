@@ -18072,7 +18072,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Measured in Chromium: a second tab of a registered player takes the connection. The first says so and stays without it
   for the 20 s watched; "Reconnect" there brings its town back, and the second tab then says the same.
 - Limits:
-  - "Leave town" without a connection: D1409.
+  - "Leave town" without a connection: D1410.
   - An outage in which nothing arrives and the socket stays open is noticed later: the bar came after 21 s in a round and
     after 32 s in the lobby (one run each). In a round the game says "Connection paused" after about 4 s in either case.
   - A round does not outlive the outage: it ends after about 30 s (D1360). The returning player sees "Round interrupted"
@@ -18084,7 +18084,7 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
 - Source: D1376; the coordinating session's messages of 2026-12-26 to the working session.
 
-### D1409
+### D1410
 
 - Date: 2026-12-27
 - Status: In force. Decided by the coordinating session under delegation, as D1205 decided it for the other two games.
