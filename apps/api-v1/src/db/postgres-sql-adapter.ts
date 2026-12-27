@@ -1,6 +1,9 @@
 import { PSqlFragment } from '@shared-server/postgres/p-sql-fragment.ts';
 import type { PSqlExecutorCounters, PSqlParameter, PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 
+import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
+
+import { readDatedWith, type ReadDated } from './dated-database-read.ts';
 import type { PostgresStatementCensus } from './postgres-statement-census.ts';
 
 /** postgres.js sends an unprepared statement unnamed, which PostgreSQL plans with its parameters on each execution. */
@@ -31,7 +34,13 @@ export interface PostgresTransactionSqlSource extends PostgresSqlSource {
     savepoint<T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T>;
 }
 
+/** One connection of the pool, held until `release`: no statement of another caller is sent on it. */
+export interface PostgresReservedSqlSource extends PostgresSqlSource {
+    release(): void;
+}
+
 export interface PostgresSqlClientSource extends PostgresSqlSource {
+    reserve(): Promise<PostgresReservedSqlSource>;
     begin<T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T>;
     notify(channel: string, payload: string): Promise<void | object>;
     listen(
@@ -48,6 +57,11 @@ export interface PostgresSql extends PSqlSql {
      * passed, a connection whose server stays silent included: the statement fails, and the pool replaces the connection.
      */
     endingStatementsAfter(timeoutMs: number): PSqlSql;
+    /**
+     * Reads that each hold a connection of the same pool while they run. The wait for the connection and each statement
+     * end when the time has passed, as with `endingStatementsAfter`, and the read fails.
+     */
+    createDatedReads(timeoutMs: number): ReadDated;
     getExecutorCounters(): PSqlExecutorCounters;
     notify(channel: string, payload: string): Promise<void | object>;
     listen(
@@ -111,6 +125,16 @@ export function createPostgresSqlClient(
         Object.assign(createCountingSql(source, recording, startUnpreparedStatement), root);
     return Object.assign(createRootSql(client), {
         endingStatementsAfter: (timeoutMs: number) => createRootSql(toEndingSource(client, timeoutMs)),
+        createDatedReads: (timeoutMs: number): ReadDated => async (read) => {
+            const connection = await reserveWithin(client, timeoutMs);
+            try {
+                const source = toEndingSource(connection, timeoutMs);
+                return await readDatedWith(createCountingSql(source, recording, startUnpreparedStatement), read);
+            }
+            finally {
+                connection.release();
+            }
+        },
         notify: (channel: string, payload: string) => client.notify(channel, payload),
         listen: (channel: string, onMessage: (payload: string) => void | Promise<void>, onSubscribed?: () => void) =>
             client.listen(channel, (payload) => {
@@ -119,6 +143,26 @@ export function createPostgresSqlClient(
             }, onSubscribed),
         end: () => client.end()
     });
+}
+
+/** A connection that comes after the time has passed goes back to the pool at once. */
+async function reserveWithin(client: PostgresSqlClientSource, timeoutMs: number): Promise<PostgresReservedSqlSource> {
+    const tooLate = Promise.withResolvers<never>();
+    const cancelTimeout = createDefaultBackgroundTimers().schedule(
+        () => tooLate.reject(new Error(`No database connection became free within ${timeoutMs} ms.`)),
+        timeoutMs
+    );
+    const reserving = client.reserve();
+    try {
+        return await Promise.race([reserving, tooLate.promise]);
+    }
+    catch (error) {
+        void reserving.then((connection) => connection.release(), () => undefined);
+        throw error;
+    }
+    finally {
+        cancelTimeout();
+    }
 }
 
 /** The source, each of whose statements is given a signal of its own that aborts once the time has passed. */
@@ -155,8 +199,14 @@ async function deliverPostgresNotification(
     }
     catch (error) {
         // Database errors may carry complete queries and their bound parameters.
-        const code = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
-        console.error('PostgreSQL notification handler failed', { channel, name: error instanceof Error ? error.name : 'Error', code });
+        const code = error instanceof Error && 'code' in error && typeof error.code === 'string'
+            ? error.code
+            : undefined;
+        console.error('PostgreSQL notification handler failed', {
+            channel,
+            name: error instanceof Error ? error.name : 'Error',
+            code
+        });
     }
 }
 

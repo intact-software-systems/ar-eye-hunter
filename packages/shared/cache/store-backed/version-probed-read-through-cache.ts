@@ -9,10 +9,14 @@ export interface VersionProbedRead<V> {
     readonly validUntilEpochMs: number | null;
 }
 
-export interface VersionProbedReadThroughCacheDependencies<K, V> {
+/** The two reads of the store that the cache makes. */
+export interface VersionProbedStoreReads<K, V> {
     /** The cheap probe, in one store read: each key's current version in key order, or undefined when nothing is stored. */
     readonly readVersions: (keys: readonly K[]) => Promise<readonly (string | undefined)[]>;
     readonly readValue: (key: K) => Promise<VersionProbedRead<V> | undefined>;
+}
+
+export interface VersionProbedReadThroughCacheDependencies<K, V> extends VersionProbedStoreReads<K, V> {
     readonly toCacheKey: (key: K) => string;
     readonly nowEpochMs: () => number;
     readonly maxEntries: number;
@@ -61,12 +65,18 @@ export class VersionProbedReadThroughCache<K, V> {
         return this.entries.size();
     }
 
-    /** The values in key order; every kept key is probed by one store read, and changed or unkept keys are read in order. */
-    public async readMany(keys: readonly K[]): Promise<VersionProbedReads<V>> {
+    /**
+     * The values in key order; every kept key is probed by one store read, and changed or unkept keys are read in order.
+     * `storeReads` makes this call's reads in place of the cache's own, for example on a connection of the caller's.
+     */
+    public async readMany(
+        keys: readonly K[],
+        storeReads: VersionProbedStoreReads<K, V> = this.dependencies
+    ): Promise<VersionProbedReads<V>> {
         const nowEpochMs = this.dependencies.nowEpochMs();
         const cacheKeys = keys.map((key) => this.dependencies.toCacheKey(key));
         const kept = cacheKeys.map((cacheKey) => this.entries.readAt(cacheKey, nowEpochMs));
-        const currentVersions = await this.readKeptVersions(keys, kept);
+        const currentVersions = await this.readKeptVersions(keys, kept, storeReads);
         const values: (V | undefined)[] = [];
         let reads = 0;
         for (const [index, key] of keys.entries()) {
@@ -76,20 +86,21 @@ export class VersionProbedReadThroughCache<K, V> {
                 continue;
             }
             reads += 1;
-            values.push(await this.readThrough(key, cacheKeys[index]!, nowEpochMs));
+            values.push(await this.readThrough(key, cacheKeys[index]!, nowEpochMs, storeReads));
         }
         return { values, probes: kept.some((entry) => entry !== undefined) ? 1 : 0, reads };
     }
 
     private async readKeptVersions(
         keys: readonly K[],
-        kept: readonly (VersionedEntry<V> | undefined)[]
+        kept: readonly (VersionedEntry<V> | undefined)[],
+        storeReads: VersionProbedStoreReads<K, V>
     ): Promise<readonly (string | undefined)[]> {
         const probedKeys = keys.filter((_, index) => kept[index] !== undefined);
         if (probedKeys.length === 0) {
             return [];
         }
-        const versions = await this.dependencies.readVersions(probedKeys);
+        const versions = await storeReads.readVersions(probedKeys);
         if (versions.length !== probedKeys.length) {
             throw new TypeError(`Version probe returned ${versions.length} versions for ${probedKeys.length} keys`);
         }
@@ -97,8 +108,13 @@ export class VersionProbedReadThroughCache<K, V> {
         return kept.map((entry) => entry === undefined ? undefined : versions[probed++]);
     }
 
-    private async readThrough(key: K, cacheKey: string, nowEpochMs: number): Promise<V | undefined> {
-        const read = await this.dependencies.readValue(key);
+    private async readThrough(
+        key: K,
+        cacheKey: string,
+        nowEpochMs: number,
+        storeReads: VersionProbedStoreReads<K, V>
+    ): Promise<V | undefined> {
+        const read = await storeReads.readValue(key);
         if (read === undefined || read.version === null) {
             this.entries.take(cacheKey);
             return read?.value;

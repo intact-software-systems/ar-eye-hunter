@@ -14,6 +14,7 @@ import {
     type ApiV1PostgresClientInput,
     type CreateApiV1DatabaseLifecycleInput
 } from '../../src/db/api-v1-database-lifecycle.ts';
+import { readDatedWith, type ReadDated } from '../../src/db/dated-database-read.ts';
 import { PostgresStatementCensus } from '../../src/db/postgres-statement-census.ts';
 
 test('PostgreSQL client adapter counts the statements of a complete current client and forwards its lifecycle', async () => {
@@ -37,6 +38,7 @@ test('PostgreSQL client adapter counts the statements of a complete current clie
     );
     const withoutUnsafe = {
         begin: () => Promise.resolve(),
+        reserve: () => Promise.resolve(),
         notify: () => Promise.resolve(),
         listen: () => Promise.resolve(),
         end: () => Promise.resolve()
@@ -74,6 +76,7 @@ test('database lifecycle constructs PostgreSQL application and listener pools ex
     ]);
     assert.equal(lifecycle.database, clients[0]);
     assert.equal(lifecycle.endingReadDatabase, clients[0].endingStatementsAfter(12_345));
+    assert.equal(lifecycle.readDated, clients[0].createDatedReads(12_345));
     assert.ok(lifecycle.notification);
     await lifecycle.readiness;
 
@@ -109,6 +112,7 @@ test('a current-room read ends after 20 seconds where PostgreSQL is given no sta
     );
 
     assert.equal(lifecycle.endingReadDatabase, clients[0].endingStatementsAfter(20_000));
+    assert.equal(lifecycle.readDated, clients[0].createDatedReads(20_000));
     await lifecycle.close();
 });
 
@@ -323,12 +327,19 @@ function fakePGliteResource(events: string[]): ApiV1PGliteResource {
 
 function fakePostgresClient(max: number, events: string[]): ApiV1PostgresClient {
     const endingHandles = new Map<number, PSqlSql>();
+    const datedReads = new Map<number, ReadDated>();
     return Object.assign(fakeDatabase(), {
         endingStatementsAfter: (timeoutMs: number) => {
             const handle = endingHandles.get(timeoutMs) ?? fakeDatabase();
             endingHandles.set(timeoutMs, handle);
             return handle;
         },
+        createDatedReads: (timeoutMs: number) => {
+            const readDated = datedReads.get(timeoutMs) ?? ((read) => readDatedWith(fakeDatabase(), read));
+            datedReads.set(timeoutMs, readDated);
+            return readDated;
+        },
+        reserve: () => Promise.reject(new Error('reservation not used')),
         notify: (channel: string, payload: string) => {
             events.push(`postgres:notify:${channel}:${payload}`);
             return Promise.resolve();

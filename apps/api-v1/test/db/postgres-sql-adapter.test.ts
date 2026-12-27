@@ -15,7 +15,7 @@ import {
 import { PostgresStatementCensus } from '../../src/db/postgres-statement-census.ts';
 
 interface RecordedCall {
-    readonly handle: 'root' | 'transaction' | 'savepoint';
+    readonly handle: 'root' | 'reserved' | 'transaction' | 'savepoint';
     readonly text: string;
     readonly values: readonly PSqlParameter[];
     /** Present on a statement sent as text: the options it was sent with. */
@@ -40,19 +40,24 @@ test('a PostgreSQL notification handler can lose its database connection without
         fake.client.listen = async (_channel, deliver) => {
             for (const payload of ['in-flight', 'after-reconnect']) {
                 const returned = deliver(payload);
-                if (returned) await returned.catch(() => {});
+                if (returned) {
+                    await returned.catch(() => {});
+                }
                 assert.equal(returned, undefined);
             }
         };
         const sql = createPostgresSqlClient(fake.client, undefined);
         await sql.listen('ws-channel', async (payload) => {
             deliveries.push(payload);
-            if (payload === 'in-flight') throw disconnected;
+            if (payload === 'in-flight') {
+                throw disconnected;
+            }
         });
         await Promise.resolve();
         assert.deepEqual(deliveries, ['in-flight', 'after-reconnect']);
         assert.deepEqual(errors.mock.calls, [[
-            'PostgreSQL notification handler failed', { channel: 'ws-channel', name: 'Error', code: '57P01' }
+            'PostgreSQL notification handler failed',
+            { channel: 'ws-channel', name: 'Error', code: '57P01' }
         ]]);
     }
     finally {
@@ -220,6 +225,74 @@ test('through a handle that ends its statements, each root statement carries a s
     assert.equal(census.takeShapes().length, 4);
 });
 
+test('a dated read holds a connection of its own, and is dated by when it handed over its last statement', async () => {
+    const fake = createFakePostgresClient();
+    const census = new PostgresStatementCensus();
+    const sql = createPostgresSqlClient(fake.client, census);
+    const answer = Promise.withResolvers<void>();
+
+    const reading = sql.createDatedReads(20)(async (query) => {
+        await query`select version`;
+        await answer.promise;
+        const rows = await query`select rows`;
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        return rows;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const lastSentAfterMs = performance.now();
+    assert.deepEqual(fake.events, ['reserve']);
+    answer.resolve();
+    const { value, sentAtMs } = await reading;
+
+    assert.deepEqual(value, [{ answered: 'select rows' }]);
+    assert.ok(sentAtMs >= lastSentAfterMs && sentAtMs < lastSentAfterMs + 30, `sent ${sentAtMs - lastSentAfterMs} ms after`);
+    assert.deepEqual(fake.events, ['reserve', 'release']);
+    assert.deepEqual(fake.calls.map((call) => [call.handle, call.text, call.signal?.aborted]), [
+        ['reserved', 'select version', true],
+        ['reserved', 'select rows', true]
+    ]);
+    assert.equal(sql.getExecutorCounters().statements, 2);
+    assert.equal(census.takeShapes().length, 2);
+});
+
+test('a dated read that fails gives its connection back and fails its caller with the same error', async () => {
+    const fake = createFakePostgresClient();
+    const failure = new Error('statement failed');
+
+    await assert.rejects(
+        createPostgresSqlClient(fake.client, undefined).createDatedReads(20)(() => Promise.reject(failure)),
+        failure
+    );
+
+    assert.deepEqual(fake.events, ['reserve', 'release']);
+});
+
+test('a dated read fails when no connection becomes free in time, and gives back the one that comes later', async () => {
+    const fake = createFakePostgresClient();
+    const free = Promise.withResolvers<void>();
+    const { reserve } = fake.client;
+    const client = Object.assign(fake.client, {
+        reserve: async () => {
+            await free.promise;
+            return await reserve();
+        }
+    });
+    let hasRead = false;
+
+    await assert.rejects(
+        createPostgresSqlClient(client, undefined).createDatedReads(20)(async () => {
+            hasRead = true;
+        }),
+        /No database connection became free within 20 ms/u
+    );
+    assert.deepEqual(fake.events, []);
+    free.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+
+    assert.deepEqual(fake.events, ['reserve', 'release']);
+    assert.equal(hasRead, false);
+});
+
 test('without a census the client records nothing beside its counters', async () => {
     const fake = createFakePostgresClient();
     const sql = createPostgresSqlClient(fake.client, undefined);
@@ -235,6 +308,14 @@ function createFakePostgresClient(): FakePostgresClient {
     const client = Object.assign(
         createFakeHandle('root', calls),
         {
+            reserve: async () => {
+                events.push('reserve');
+                return Object.assign(createFakeHandle('reserved', calls), {
+                    release: () => {
+                        events.push('release');
+                    }
+                });
+            },
             begin: async <T>(write: (transaction: PostgresTransactionSqlSource) => Promise<T>): Promise<T> => {
                 const result = await write(createFakeTransactionHandle('transaction', calls));
                 return Array.isArray(result) ? (await Promise.all(result)) as T : result;

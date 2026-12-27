@@ -11,6 +11,7 @@ import type {
     ApiV1DatabaseConfiguration,
     ApiV1PGliteEvidenceConfiguration
 } from '../configuration/api-v1-configuration.ts';
+import { readDatedWith, type ReadDated } from './dated-database-read.ts';
 import { bootstrapApiV1InMemorySchemaIfNeeded } from './in-memory-schema-bootstrap.ts';
 import {
     startPGliteBlackBoxSnapshotPublisher,
@@ -27,6 +28,11 @@ export interface ApiV1DatabaseLifecycle {
      * after 20 s without one, also while the server is silent. A PGlite database is never silent.
      */
     readonly endingReadDatabase: PSqlSql;
+    /**
+     * Reads for a caller that must know how old an answer is: each holds a connection of the same pool while it runs,
+     * and ends as `endingReadDatabase` does. A PGlite database runs one statement at a time for everyone.
+     */
+    readonly readDated: ReadDated;
     readonly notification: ApiV1DatabaseNotificationPort | null;
     readonly readiness: Promise<void>;
     close(): Promise<void>;
@@ -48,6 +54,7 @@ export interface ApiV1PGliteResource {
 
 export interface ApiV1PostgresClient extends PSqlSql {
     endingStatementsAfter(timeoutMs: number): PSqlSql;
+    createDatedReads(timeoutMs: number): ReadDated;
     notify(channel: string, payload: string): Promise<void | object>;
     listen(
         channel: string,
@@ -152,12 +159,12 @@ async function createPostgresLifecycle(
         throw error;
     }
     const { application, listener } = pools;
+    const readEndMs = configuration.applicationPool.statementTimeoutMs || UNLIMITED_STATEMENT_READ_END_MS;
     let closing: Promise<void> | undefined;
     return {
         database: application,
-        endingReadDatabase: application.endingStatementsAfter(
-            configuration.applicationPool.statementTimeoutMs || UNLIMITED_STATEMENT_READ_END_MS
-        ),
+        endingReadDatabase: application.endingStatementsAfter(readEndMs),
+        readDated: application.createDatedReads(readEndMs),
         notification: createPostgresNotificationPort(application, listener),
         readiness: Promise.resolve(),
         close: () => {
@@ -250,6 +257,7 @@ async function createPGliteLifecycle(
         return {
             database,
             endingReadDatabase: database,
+            readDated: (read) => readDatedWith(database, read),
             notification: null,
             readiness: Promise.resolve(),
             close: () => {
@@ -396,6 +404,7 @@ export function toApiV1PostgresClient(
     if (
         typeof client !== 'function' ||
         !hasCallableProperty(client, 'begin') ||
+        !hasCallableProperty(client, 'reserve') ||
         !hasCallableProperty(client, 'notify') ||
         !hasCallableProperty(client, 'listen') ||
         !hasCallableProperty(client, 'end') ||
