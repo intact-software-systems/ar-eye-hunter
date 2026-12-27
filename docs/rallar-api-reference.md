@@ -1409,6 +1409,18 @@ deadline, as the same send over `ws` alone does: nothing is sent after the
 deadline, even if the WS leg recovers. A handed-over send on an ordered track
 keeps the track's order (Ordering, Repair And Resynchronization, below).
 
+**Whom the server's copy names.** The recipients that have not confirmed to the
+sender when the hand-over runs (D1421). The handle still lists the whole frozen
+audience: who confirmed over RTC stays confirmed, beside those the server
+answers for. The copy names the whole room, as RTC admitted it, when the server
+stores the topic (`outbox`) or fans it out to nobody, when the sending page
+stores the message (`local-checkpoint`, `local-outbox`, `local-inbox`), when the
+message has a hop order (`orderingKey`), on a granted topic, under a `hop` or
+`subtree` receipt, and when nobody has confirmed, so also when RTC refused the
+message at once. An edge-ordered message is narrowed. The page reads the topic
+policy when it connects, so a topic that a restarted server newly stores is
+still taken for live until the page connects anew.
+
 Each decision, a drop, a deferral or a hand-over, is stated as a `congestion`
 outbound diagnostic naming its carrier, cause, action, priority and message
 (D186), which the black-box harness counts per connection; no facade method
@@ -1722,7 +1734,7 @@ none refused; the answer itself ends nothing and hands nothing
 to WS, and a receipt whose every recipient answered `not-subscribed` stays open
 until it is exhausted (`failed`, `failure.kind: 'receipt-exhausted'`). When
 `rtc-with-ws-fallback` hands an admitted RTC leg to WS, the WS server keeps the
-frozen set as the receipt's expected set and sends only to its own audience, so
+recipients its copy names as the receipt's expected set and sends only to its own audience, so
 the carriers can disagree: a frozen session that never subscribes is recorded
 outside at the WS dequeue when the room holds it connected, as RTC's
 `not-subscribed` answer records it, and one the room does not hold connected
