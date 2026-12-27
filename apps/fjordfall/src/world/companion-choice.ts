@@ -1,3 +1,4 @@
+import { requestStorageLock } from '@shared-web/browser/data/request-storage-lock.ts';
 import type { RallarDataStore } from '@shared-web/browser/rallar-data.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { jsonEquals } from '@shared/repository/state-utils.ts';
@@ -237,7 +238,7 @@ export class CompanionChoice {
         let result: 'saved' | 'conflict' | 'unavailable';
         try {
             // Read through a new handle inside the same cross-tab lock as the comparison and write.
-            result = await navigator.locks.request('fjordfall-companions', () => this.access(action !== 'read'));
+            result = await requestStorageLock('fjordfall-companions', () => this.access(action !== 'read'));
         }
         catch {
             result = 'unavailable';

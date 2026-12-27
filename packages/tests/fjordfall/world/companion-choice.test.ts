@@ -1,4 +1,9 @@
-import { expect, it } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import {
+    expect,
+    it,
+    vi
+} from 'vitest';
 
 import {
     CompanionChoice,
@@ -93,6 +98,26 @@ function memory(initial?: object | null) {
         close: async () => true
     };
 }
+
+it('restores a companion after reload when Web Locks are unavailable', async () => {
+    vi.stubGlobal('navigator', {});
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    try {
+        const store = memory();
+        const first = new CompanionChoice(async () => store);
+        await first.start();
+        await first.choose(fox);
+        await first.dispose();
+
+        const reopened = new CompanionChoice(async () => store);
+        await reopened.start();
+        expect(reopened.snapshot()).toMatchObject({ bond: fox, temporary: false });
+        await reopened.dispose();
+    }
+    finally {
+        vi.unstubAllGlobals();
+    }
+});
 
 it.each(['edit', 'forget'])('protects a new friend against a stale tab trying to %s', async (action) => {
     const store = memory(fox);

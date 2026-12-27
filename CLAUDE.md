@@ -401,11 +401,9 @@ parallel:
 | `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over every carrier on the PostgreSQL API, two runners each, split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                       |
 
 The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town` and
-`fjordfall`)
-validate in `games-release-gate.yml`: required for broad ready-PR validation when game/shared
-changes select it, skipped in draft or when the diff is exclusively platform, and never run on the
-deploy path.
-Its lanes run in parallel:
+`fjordfall`) validate in `games-release-gate.yml` on broad ready-PR runs. The gate runs when either
+Fjordfall or the other games are selected. For example, API-only changes run Fjordfall without the other
+games. Drafts and deployments skip the gate. Its lanes run in parallel:
 
 | Lane                    | Runs                                                                                                                                                                                                                             |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -439,7 +437,7 @@ runs the `three-agent` family over `rtc` again with the API at the server's defa
 of 15 s, where the lane's own scripts start it at 120 s; nothing waits for it, the lane ledger counts
 it nowhere, and its log is read for two things only: a layout change named under a relayed gap cell's
 hold, and a failed track step.
-Fjordfall's browser tests run in a pull request's games gate only when `scripts/fjordfall-lane-selection.mjs`
+Fjordfall's browser tests run in a pull request's games gate only when `scripts/fjordfall-lane-selection.ts`
 finds a changed path that can affect them; a failed detection runs them. The pull request runs the smoke set in
 `apps/fjordfall/smoke.config.ts`. `fjordfall-browser-observation.yml` runs the full suite nightly on `main` and on
 dispatch, and nothing waits for it (TOOL5).

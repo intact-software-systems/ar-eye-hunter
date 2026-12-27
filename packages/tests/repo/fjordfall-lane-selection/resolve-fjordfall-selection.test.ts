@@ -4,7 +4,7 @@ import {
     it
 } from 'vitest';
 
-import { resolveFjordfallSelection } from '../../../../scripts/fjordfall-lane-selection/resolve-fjordfall-selection.mjs';
+import { resolveFjordfallSelection } from '../../../../scripts/fjordfall-lane-selection/resolve-fjordfall-selection.ts';
 
 describe('Fjordfall browser test selection', () => {
     it('skips the tests when nothing changed or every path belongs to something else', () => {

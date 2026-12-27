@@ -1,6 +1,7 @@
 import { load } from 'js-yaml';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { runInNewContext } from 'node:vm';
 import {
     describe,
     expect,
@@ -21,6 +22,7 @@ interface WorkflowStep {
 
 interface WorkflowJob {
     readonly if?: string;
+    readonly outputs?: Readonly<Record<string, string>>;
     readonly needs?: string | readonly string[];
     readonly steps?: readonly WorkflowStep[];
     readonly strategy?: {
@@ -96,13 +98,31 @@ describe('Games Release Gate lanes', () => {
         expect(patterns.filter((pattern) => !existsSync(path.join(repoRoot, 'tests/playwright', pattern.replace('**/', ''))))).toEqual([]);
     });
 
-    it('runs the Fjordfall jobs, and no other game job, only when the caller selects them', () => {
-        const conditional = Object.entries(gamesReleaseGate.jobs).filter(([, job]) => job.if !== undefined);
+    it.each(
+        [
+            ['false', 'true', true],
+            ['true', 'false', true],
+            ['true', 'true', true],
+            ['false', 'false', false],
+            ['false', '', true]
+        ] as const
+    )('admits games for other=%s and Fjordfall=%s', (other, fjordfall, expected) => {
+        const branch = load(
+            readFileSync(path.join(repoRoot, '.github/workflows/branch-release-gate.yml'), 'utf8')
+        ) as WorkflowDocument;
+        const gate = branch.jobs['game-changes'].outputs!.run_games;
+        const steps = { detect: { outputs: { run_games: other } }, fjordfall: { outputs: { run_fjordfall: fjordfall } } };
+        expect(String(runInNewContext(gate.slice(3, -2), { steps }))).toBe(String(expected));
+    });
 
-        expect(conditional.map(([name, job]) => [name, job.if])).toEqual([
-            ['fjordfall-smoke', '${{ inputs.run_fjordfall }}'],
-            ['fjordfall-multiplayer', '${{ inputs.run_fjordfall }}']
-        ]);
+    it('selects Fjordfall and other game jobs independently', () => {
+        for (const [name, job] of Object.entries(gamesReleaseGate.jobs)) {
+            const input = name.startsWith('fjordfall-') ? 'run_fjordfall' : 'run_other_games';
+            for (const selected of [true, false]) {
+                const inputs = { run_fjordfall: !selected, run_other_games: !selected, [input]: selected };
+                expect(runInNewContext(job.if?.slice(3, -2) ?? 'true', { inputs }), name).toBe(selected);
+            }
+        }
     });
 
     it('gives every Fjordfall browser command Mesa and a virtual display', () => {

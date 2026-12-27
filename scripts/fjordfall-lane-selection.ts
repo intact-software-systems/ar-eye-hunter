@@ -3,8 +3,13 @@
 import { appendFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
-import { resolveFjordfallSelection } from './fjordfall-lane-selection/resolve-fjordfall-selection.mjs';
+import { resolveFjordfallSelection } from './fjordfall-lane-selection/resolve-fjordfall-selection.ts';
 import { readChangedPathsBetweenRevisions, readMergeBase } from './repository-changes/read-git-changes.mjs';
+
+interface ChangedPath {
+    readonly path: string;
+    readonly oldPath?: string;
+}
 
 try {
     const { values } = parseArgs({
@@ -14,8 +19,10 @@ try {
     const repoRoot = process.cwd();
     // From the merge base, so a branch behind its base is not charged with what the base changed since.
     const mergeBase = readMergeBase(repoRoot, values.base, values.head);
-    const changedPaths = readChangedPathsBetweenRevisions(repoRoot, mergeBase, values.head)
-        .flatMap((change) => change.oldPath === undefined ? [change.path] : [change.oldPath, change.path]);
+    const changes: readonly ChangedPath[] = readChangedPathsBetweenRevisions(repoRoot, mergeBase, values.head);
+    const changedPaths = changes.flatMap((change) =>
+        change.oldPath === undefined ? [change.path] : [change.oldPath, change.path]
+    );
     const selection = resolveFjordfallSelection(changedPaths);
 
     const githubOutputPath = process.env.GITHUB_OUTPUT;

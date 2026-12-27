@@ -16,7 +16,7 @@ import {
     it
 } from 'vitest';
 
-const commandPath = path.resolve(__dirname, '../../../../scripts/fjordfall-lane-selection.mjs');
+const commandPath = path.resolve(__dirname, '../../../../scripts/fjordfall-lane-selection.ts');
 let directory: string;
 
 beforeEach(() => {

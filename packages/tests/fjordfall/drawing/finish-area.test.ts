@@ -250,7 +250,8 @@ it('maintains a writable workspace through pending placement', async () => {
     await studio.dispose();
 });
 
-it('keeps an oversized copy in Create with its undo history and allows applying in place', async () => {
+// Exercise the real 4 MiB limit through copy, undo and in-place save even on a shared runner.
+it('keeps an oversized copy in Create with its undo history and allows applying in place', { timeout: 20_000 }, async () => {
     const overrides: Record<number, number> = {};
     for (let i = 4096; i < 4 * 4096; i++) {
         if ((i + Math.floor(i / 64)) % 2) {

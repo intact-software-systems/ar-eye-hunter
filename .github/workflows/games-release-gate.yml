@@ -7,6 +7,10 @@ on:
         description: 'Exact Git revision to validate'
         required: true
         type: string
+      run_other_games:
+        description: 'Run the existing game builds, server checks and room tests'
+        required: true
+        type: boolean
       run_fjordfall:
         description: 'Run the Fjordfall browser tests'
         required: false
@@ -24,6 +28,7 @@ env:
 
 jobs:
   checks-games:
+    if: ${{ inputs.run_other_games }}
     name: Game static checks and builds
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -54,6 +59,7 @@ jobs:
           (cd apps/relic-hunter-server-v1 && bunx tsc -p tsconfig.json --noEmit)
 
   bun-games:
+    if: ${{ inputs.run_other_games }}
     name: Game Bun tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -148,6 +154,7 @@ jobs:
         run: npx playwright test --config apps/fjordfall/multiplayer.config.ts
 
   e2e-game-rooms:
+    if: ${{ inputs.run_other_games }}
     name: Browser tests (game rooms ${{ matrix.lane }})
     runs-on: ubuntu-latest
     # Keep independent journeys inside the 30-minute budget; combined Relic full-stack tests took 26 minutes.
