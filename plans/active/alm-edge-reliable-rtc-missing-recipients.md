@@ -402,6 +402,52 @@ Two pilots led to this: with both connections lost together the case hardly came
 - Pairs never delivered, messages given twice, server copies. An arm that loses more pairs at p ≤ 0.05 is worse, whatever it tells.
 - A round with a machine busier than 90 % is void.
 
+**Results.** All fourteen rounds count, none is void. By message, over all rounds:
+
+| Count                                          |      Today | Narrowed everywhere | p by round |
+| ---------------------------------------------- | ---------: | ------------------: | ---------- |
+| Messages                                       |      8,813 |               8,746 |            |
+| Handed over after RTC                          |      4,160 |               3,702 | 0.18       |
+| Of them near a fading drop, near another       | 1,475, 223 |          1,603, 208 | 0.17, 0.42 |
+| **Undelivered, each missing page outside**     |          8 |                 160 | 0.0001     |
+| Of them: a page never got the message          |          4 |                 158 |            |
+| **Acknowledged beside a page outside**         |        779 |                 375 | 0.0001     |
+| Of them: a page never got the message          |        612 |                 351 | 0.002      |
+| Told `acknowledged`, a page never got it (all) |        815 |                 466 | 0.0007     |
+| Told undelivered, all had it                   |        226 |                 282 | 0.35       |
+| **Told wrong, either way**                     |      1,041 |                 748 | 0.015      |
+| Pairs never delivered                          |      9,540 |               5,198 | 0.0001     |
+| Given twice                                    |          0 |                   0 |            |
+| Server copies                                  |     26,415 |              13,956 | 0.0001     |
+
+**The disputed end is real, and it is nearly always the true one.** Narrowed, 160 of 3,702 hand-overs ended `expired` or `failed` with each missing page outside: 4 %, and 8 % near
+a fading drop. In 158 of the 160 a page of the sender's list never got the message. So the sender was told rightly that it was not delivered. Today says `acknowledged`
+in such a case, as soon as one other page has confirmed, and 612 times it said so though a page never got the message. "Outside the audience" means here only that the page was cut
+off at the moment the server looked.
+
+**The narrowed way also lost fewer messages,** 5,198 pairs against 9,540, with half the server copies. In both arms most of these belong to the page that was cut off. The surplus under Today comes from
+the trial's server: with the topic in its outbox it was full (105 to 109 % of a processor) from 30 s to the end in nearly every round of Today, and messages waited there as in the part on one overloaded
+page. The narrowed way left it room in most rounds. The database in the trial server's own process makes this heavier than it would be beside PostgreSQL, so the size of this gain is
+not to be carried over. That each arm's drops hit other pages adds noise too: the seed fixes the order of the draws, not which page is second in the room.
+
+**Side finding, not proven.** After 2 of 70 drops under Today and 4 of 70 narrowed the page never got a message again, up to 70 s after it had its network back, and in most of these the other pages no longer
+listed it in the room. The numbers are within chance. It has nothing to do with the hand-over, and it was not followed up.
+
+### The two ways side by side, on topics that the server stores
+
+|                                                         | Narrowed except on stored topics (as built) | Narrowed everywhere                                |
+| ------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------- |
+| What it sends there                                     | What Today sends                            | A copy for the missing pages                       |
+| False `expired` when pages leave for good (12 rounds)   | 108 in 338 hand-overs                       | 0 in 329                                           |
+| Told wrong when connections drop and return (14 rounds) | 1,041 of 8,813 messages                     | 748 of 8,746                                       |
+| `expired` where Today says `acknowledged`               | Never                                       | 160 in 3,702 hand-overs, 158 of them rightly       |
+| Server copies, leaving and dropping                     | 0.36 a message; 26,415                      | 0.15 a message; 13,956                             |
+| Needs to know the server's topic policy                 | Yes, with the gap when it changes           | No                                                 |
+| The rule                                                | Stored, ordered or granted: whole room      | Stored by the page, ordered or granted: whole room |
+
+**By the marks, narrowed everywhere is the better of the two:** fewer wrong ends in both kinds of rounds, no more lost, half the copies, and one condition less. By the letter of the maintainer's
+first mark it changes an outcome, so the choice is theirs: may `acknowledged` become `expired` for a message whose missing page was cut off and mostly never got it?
+
 ## The check of these figures
 
 An agent that saw the arms as letters only recomputed the figures from the stored runs with scripts of its own. It found the same falls in server
