@@ -446,6 +446,13 @@ handed to the server after its third refused try, and with the repair the tries 
 - **Gain for healthy `live`:** at least 5 points and the whole interval above 0. The rule before asked for 10. Even a true gain of 10 would miss that every second time, however many pairs there are; so the size that counts as a loss counts as a gain here. Whether 10 is reached is said too.
 - **Without that gain** P+R+H is not proposed for messages with fallback, even if it does not fail.
 
+**Joining one after the other, 2026-12-27, written before any run of it.** Asked for by the coordinating session. Under H a copy that waits for a neighbour whose channel is not open yet hands its message to the server after its first wait of at most 4 s, where today it can take three.
+
+- **Runs:** 10 pairs of today and P+R+H, the order alternating, after the 36 pairs. Eight players join a healthy room with fallback, one every 5 s; the first, second and fifth send the usual load from their own join on. Void as before. One session is made first to try the script and is not counted.
+- **Counted** from the first join until 15 s after the last: the share of `command`s and `notification`s handed to the server, and the bytes of these two kinds that all pages receive, over both carriers together and over the server alone. Doubled copies show in the first of these two.
+- **It goes into the proposal as a cost** if the share handed over is at least 5 points higher and clear, or the bytes over both carriers are at least 10 % higher and clear. The figures are given in any case.
+- It does not decide whether P+R+H fails.
+
 **Which games use the repaired code,** read in the code of `main` at `1ee562edc`, not run. It sends ALM messages over `rtc`, alone or with fallback.
 
 | Game          | ALM messages with fallback                                                                              | ALM messages over `rtc` alone                                                                  | Touched  |
