@@ -1087,8 +1087,8 @@ describe('WebRtcConnectionService injected epoch clock', () => {
                     onConnectExhausted: (event) => exhausted.push(event)
                 });
                 expect(service.ensurePeerConnectionStarted('z-peer', true).right?.outcome).toBe('setup-started');
-                service.removePeerIfPresent('z-peer', { resetAttemptBudget: false });
                 selectedEpochMs = 1_099;
+                service.removePeerIfPresent('z-peer', { resetAttemptBudget: false });
                 expect(service.ensurePeerConnectionStarted('z-peer', true).right?.outcome).toBe('setup-started');
                 service.removePeerIfPresent('z-peer', { resetAttemptBudget: false });
 

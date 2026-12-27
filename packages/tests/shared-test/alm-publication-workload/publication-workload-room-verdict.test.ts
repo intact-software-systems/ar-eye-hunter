@@ -160,6 +160,63 @@ describe('publication workload room verdict', () => {
             .toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
     });
 
+    describe('where a page took a frame in and handed only the next one on (D1418)', () => {
+        const intervalMs = toSentAtApiEpochMs(32) - toSentAtApiEpochMs(31);
+        const waitOf = (seq: number) =>
+            toAdmissionRow({
+                agentId: 'agent-2',
+                seq,
+                afterSendMs: 10,
+                outcome: 'rejected',
+                reason: 'not-yet-in-sync: Awaiting the required room snapshot version'
+            });
+        // Its page takes frame 32 in 19 ms after that was sent.
+        const takenIn = toAdmissionRow({ agentId: 'agent-2', seq: 31, afterSendMs: intervalMs + 15, outcome: 'committed', reason: 'admitted' });
+        const judgeWith = (...rows: readonly ApiJsonObject[]) => {
+            const run = toRelayRun('rtc');
+            return computeFailures(toVerdictInput({ ...run, refusedSeqs: {}, extraRows: { ...run.extraRows, 'agent-2': rows } }));
+        };
+
+        it('counts the frame as overtaken there and below it where the next one was there already', () => {
+            expect(judgeWith(waitOf(31), waitOf(32), takenIn)).toEqual([]);
+        });
+
+        it('loses the frame below the page where another page got it from there', () => {
+            const run = toRelayRun('rtc');
+            const extraRows = {
+                ...run.extraRows,
+                'agent-2': [waitOf(31), waitOf(32), takenIn],
+                'agent-4': [
+                    ...run.extraRows['agent-4'],
+                    toAdmissionRow({
+                        agentId: 'agent-4',
+                        seq: 31,
+                        afterSendMs: intervalMs + 40,
+                        outcome: 'not-handled',
+                        reason: 'duplicate',
+                        fromPeerId: 'session-agent-2'
+                    })
+                ]
+            };
+            expect(computeFailures(toVerdictInput({ ...run, refusedSeqs: {}, extraRows }))).toEqual([AGENT_3_LOST]);
+        });
+
+        it('loses the frame where nothing shows that the next one was there already', () => {
+            expect(judgeWith(waitOf(31), takenIn)).toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
+        });
+
+        it('loses the frame where the page did not log that it took it in', () => {
+            const refused = toAdmissionRow({
+                agentId: 'agent-2',
+                seq: 31,
+                afterSendMs: intervalMs + 15,
+                outcome: 'rejected',
+                reason: 'not-yet-in-sync: Awaiting room session authority'
+            });
+            expect(judgeWith(waitOf(31), waitOf(32), refused)).toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
+        });
+    });
+
     describe('with a row that could show that a missing frame was no skip', () => {
         const removal = (role: string) => ({ kind: 'layoutRemoved', role, identity: { groupRevision: 2, presenceRevision: 1, version: 4 } });
         const judgeWith = (row: ApiJsonObject) => {
