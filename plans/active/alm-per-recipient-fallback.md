@@ -480,5 +480,6 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
 **Two more forms, under the same rule. Written down before their first run:**
 
 - Forms: "shorter life" (commit 43cde84e2 of `claude/alm-shed-trial`: a confirmation over RTC ends when its sender no longer waits for it), and that together with the ceiling. `main` 1ee562edc runs beside them on the same seeds, 1 to 10.
-- Same two cells, machine, rule and recordings. The three take turns, and the first of each seed changes. The 60 s cell runs first, because it is the one the ceiling failed. Both cells are run to their end whatever the first shows.
+- Same two cells, machine, rule and recordings. The three take turns, and the first of each seed changes. The 60 s cell runs first, because it is the one the ceiling failed. It is run to its end. If neither form passes it, the 5 s cell is not run.
+- For each run it is written down whether the layout changed during the silence, which page became the returning player's parent, and whether that page is the one that jammed.
 - The session that made the forms wrote down its expectation before any run: the shorter life alone fails in most runs, both together pass in every run (770ded4dd).
