@@ -525,7 +525,7 @@ ran them. In each passed run below all 8,400 deliveries arrived, 0 lost, 0 misse
 - **The stopped server.** The process stopped and came back as planned. 6, 4, 3 and 5 pages lost their connection and were back after 1.9 to 4.0 s.
   The case that #1452 repairs did not occur in these four runs; its proof is the local runs and the tests in that pull request.
 - **Joining** took longer in the last three of the four than before: a median of 23 to 30 s until all links stood, against 17 to 21 s. It is no part of the
-  pass rule; the running session says it is not from #1452. The cause is not stated here.
+  pass rule. Told by the coordinating session: not from #1452, since no layout was read before the first frame. The cause is open.
 - **Relay over all 17 runs:** 112.69 MB measured. Largest joint clock uncertainty: 179 ms.
 
 **Ruled by the maintainer the same day (D1401), told by the coordinating session:** "A", to an option that said "Run 13 is repeated and then come 14 to
