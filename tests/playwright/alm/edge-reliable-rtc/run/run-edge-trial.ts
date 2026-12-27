@@ -21,6 +21,7 @@ import {
     type EdgeTrialArm,
     type EdgeTrialPageRecord
 } from '../edge-trial-contract.ts';
+import { resolveEdgeTrialLeaving } from './compute-edge-trial-leaves.ts';
 import { startEdgeTrialApiServer, type EdgeTrialApiServer } from './edge-trial-api-server.ts';
 import { EdgeTrialNetwork } from './edge-trial-network.ts';
 import { evaluateTrialPage } from './evaluate-trial-page.ts';
@@ -58,6 +59,8 @@ export interface EdgeTrialRunInput {
     readonly pairStayMs: number;
     /** 0 keeps the room as it formed. */
     readonly churnEveryMs: number;
+    /** `closed-context` closes the leaver's browser context; `tab-and-crash` closes one tab as a user does and crashes the next. */
+    readonly leavesAs: 'closed-context' | 'tab-and-crash';
     readonly sendIntervalMs: number;
     readonly payloadBytes: number;
     readonly ackDelayMs: number;
@@ -132,11 +135,16 @@ export interface EdgeTrialSlowPage extends EdgeTrialReliedPage {
     readonly freedAtMs: number;
 }
 
+/** A `closed-tab` hears `pagehide`; a page that `crashed` hears nothing. The server finds its socket closed either way. */
+export type EdgeTrialLeaving = 'closed-context' | 'closed-tab' | 'crashed';
+
 export interface EdgeTrialParticipant extends EdgeTrialPageRecord {
     readonly name: string;
     readonly joinedAtMs: number;
     /** Undefined when the page stayed to the end. */
     readonly leftAtMs: number | undefined;
+    /** Undefined when the page stayed, and in a run recorded before the trial noted it. */
+    readonly leftBy: EdgeTrialLeaving | undefined;
     /** Main-thread time of the page while the room was sending. */
     readonly taskMs: number;
     readonly measuredMs: number;
@@ -258,6 +266,7 @@ class EdgeTrialRoom {
     private readonly drops: EdgeTrialDrop[] = [];
     private present: OpenParticipant[] = [];
     private opened = 0;
+    private leaveCount = 0;
     private slowPage: EdgeTrialSlowPage | undefined;
     /** Sessions that no churn closes. */
     private keptSessionIds: readonly string[] = [];
@@ -315,7 +324,12 @@ class EdgeTrialRoom {
         const network = await this.network.endCondition(condition);
         await Promise.all(this.present.map(async (participant, index) => {
             this.ended.push(
-                await toEnded(participant, { leftAtMs: undefined, endedAtMs: stoppedAtMs, taskMs: taskMs[index]! })
+                await toEnded(participant, {
+                    leftAtMs: undefined,
+                    leftBy: undefined,
+                    endedAtMs: stoppedAtMs,
+                    taskMs: taskMs[index]!
+                })
             );
         }));
         return {
@@ -422,11 +436,18 @@ class EdgeTrialRoom {
 
     private async leave(participant: OpenParticipant): Promise<void> {
         this.present = this.present.filter((stayer) => stayer !== participant);
+        const leftBy = resolveEdgeTrialLeaving({ ...this.input, leaveCount: this.leaveCount });
+        this.leaveCount += 1;
         const leftAtMs = Date.now();
         this.ended.push(
-            await toEnded(participant, { leftAtMs, endedAtMs: leftAtMs, taskMs: await readTaskMs(participant.cdp) })
+            await toEnded(participant, {
+                leftAtMs,
+                leftBy,
+                endedAtMs: leftAtMs,
+                taskMs: await readTaskMs(participant.cdp)
+            })
         );
-        await participant.page.context().close();
+        await endPage(participant.page, leftBy);
     }
 
     /** On a bad network a page may fail to connect; the room then goes on without it. */
@@ -566,7 +587,7 @@ function readHostCpuTimes(): { readonly busy: number; readonly total: number; } 
 
 async function toEnded(
     participant: OpenParticipant,
-    end: { readonly leftAtMs: number | undefined; readonly endedAtMs: number; readonly taskMs: number; }
+    end: Pick<EdgeTrialParticipant, 'leftAtMs' | 'leftBy' | 'taskMs'> & { readonly endedAtMs: number; }
 ): Promise<EdgeTrialParticipant> {
     const { name, page, joinedAtMs, measuredFromMs, taskMsAtStart, consoleErrors, contactedHosts } = participant;
     const record = await evaluateTrialPage(page, 'readRecord');
@@ -575,11 +596,25 @@ async function toEnded(
         name,
         joinedAtMs,
         leftAtMs: end.leftAtMs,
+        leftBy: end.leftBy,
         taskMs: end.taskMs - taskMsAtStart,
         measuredMs: end.endedAtMs - measuredFromMs,
         consoleErrors,
         contactedHosts: [...contactedHosts]
     };
+}
+
+async function endPage(page: Page, leavesBy: EdgeTrialLeaving): Promise<void> {
+    if (leavesBy === 'closed-tab') {
+        await Promise.all([page.waitForEvent('close'), page.close({ runBeforeUnload: true })]);
+    }
+    if (leavesBy === 'crashed') {
+        const crashed = page.waitForEvent('crash');
+        // The navigation itself never ends well: the page it was to replace is gone.
+        void page.goto('chrome://crash').catch(() => undefined);
+        await crashed;
+    }
+    await page.context().close();
 }
 
 async function startProfile(cdp: CDPSession): Promise<void> {

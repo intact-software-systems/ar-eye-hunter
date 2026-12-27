@@ -20,6 +20,8 @@ const { values } = parseArgs({
         seconds: { type: 'string', default: '60' },
         drain: { type: 'string', default: '11' },
         churn: { type: 'string', default: '6500' },
+        /** Half of the leavers close their tab and half crash; otherwise the browser context closes. */
+        'tab-and-crash': { type: 'boolean', default: false },
         'ack-delay': { type: 'string', default: '250' },
         /** Today's schedule for an at-least-once RTC send: resent at 2, 4 and 6 s, given up at 8 s. */
         'ack-timeout': { type: 'string', default: '2000' },
@@ -91,6 +93,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             drainMs: Number(values.drain) * 1_000,
             pairStayMs: Number(values['pair-stay']),
             churnEveryMs: Number(values.churn),
+            leavesAs: values['tab-and-crash'] ? 'tab-and-crash' : 'closed-context',
             sendIntervalMs: Number(values.interval),
             payloadBytes: 200,
             ackDelayMs: Number(values['ack-delay']),

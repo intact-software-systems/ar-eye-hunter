@@ -7,6 +7,7 @@ import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import type { EdgeTrialArm } from '../edge-trial-contract.ts';
 import { computeEdgeTrialHandOvers } from './compute-edge-trial-hand-overs.ts';
+import { computeEdgeTrialLeaves, type EdgeTrialLeaveCounts } from './compute-edge-trial-leaves.ts';
 import { computeEdgeTrialMessageOutcomes } from './compute-edge-trial-message-outcomes.ts';
 import { computeEdgeTrialStatedReceipts } from './compute-edge-trial-stated-receipts.ts';
 import { computeEdgeTrialRounds, computeSignFlipPValue, toJudgedEdgeTrialRun } from './compute-edge-trial-verdict.ts';
@@ -50,6 +51,7 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
     const { messages, webSocket } = figures;
     const handOvers = computeEdgeTrialHandOvers(run);
     const stated = computeEdgeTrialStatedReceipts(run);
+    const leaves = computeEdgeTrialLeaves(run);
     return {
         pairDelaysMs,
         acknowledgedAfterMs: outcomes.flatMap(({ key, sentAtMs, state }) => {
@@ -84,6 +86,8 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
             'not confirmed at a hand-over, had left': handOvers.unconfirmedLeft,
             'told undelivered, nobody left missing': stated.undeliveredWithNobodyMissing,
             'told acknowledged, all missing outside': stated.acknowledgedByOutside,
+            ...toLeaveSums('closed tab', leaves['closed-tab']),
+            ...toLeaveSums('crash', leaves.crashed),
             busiestWsData: toBusiestPageRate(run, ({ webSocket }) => webSocket?.received.data.frames ?? 0),
             busiestWsBytes: toBusiestPageRate(
                 run,
@@ -107,6 +111,23 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
             hostBusy: run.hostBusyShare * 100
         }
     };
+}
+
+const LEAVE_LABELS: Readonly<Record<keyof EdgeTrialLeaveCounts, string>> = {
+    messages: 'messages',
+    handedOver: 'handed over',
+    missed: 'missed',
+    laterThan3s: 'later than 3 s',
+    toldUndelivered: 'told undelivered, all had it',
+    toldAcknowledged: 'told acknowledged, a pair missed'
+};
+
+function toLeaveSums(leaving: string, counts: EdgeTrialLeaveCounts): RoundSums {
+    return Object.fromEntries(
+        Object.entries(counts).map((
+            [key, count]
+        ) => [`near a ${leaving}: ${LEAVE_LABELS[key as keyof EdgeTrialLeaveCounts]}`, count])
+    );
 }
 
 /** A page there for less than this says little about a rate. */
@@ -201,7 +222,10 @@ const FIGURE_ROWS: readonly FigureRow[] = [
         'told undelivered, nobody left missing',
         'told acknowledged, all missing outside',
         'not confirmed at a hand-over, but had it',
-        'not confirmed at a hand-over, had left'
+        'not confirmed at a hand-over, had left',
+        ...['closed tab', 'crash'].flatMap((leaving) =>
+            Object.values(LEAVE_LABELS).map((label) => `near a ${leaving}: ${label}`)
+        )
     ].map(toSumRow),
     toRatioRow(
         'recipients not confirmed, a hand-over after RTC',

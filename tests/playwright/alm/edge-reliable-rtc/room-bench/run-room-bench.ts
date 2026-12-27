@@ -41,6 +41,7 @@ export interface RoomBenchInput extends
         | 'keepsInOutbox'
         | 'dropEveryMs'
         | 'slowStretch'
+        | 'leavesAs'
     > {
     readonly senders: 'every-page' | 'first-page';
     readonly peerTimes: SimulatedPeerTimes;
@@ -175,7 +176,8 @@ export class SimulatedRoom {
                     writesServerTiming: false,
                     keepsInOutbox: false,
                     dropEveryMs: 0,
-                    slowStretch: undefined
+                    slowStretch: undefined,
+                    leavesAs: 'closed-context'
                 },
                 startedAtMs,
                 stoppedAtMs,
@@ -350,6 +352,7 @@ export class SimulatedRoom {
             name,
             joinedAtMs,
             leftAtMs,
+            leftBy: leftAtMs === undefined ? undefined : 'closed-context',
             taskMs: 0,
             measuredMs: endedAtMs - measuredFromMs,
             consoleErrors: simulated.consoleErrors,

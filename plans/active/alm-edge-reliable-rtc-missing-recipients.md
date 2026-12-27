@@ -180,13 +180,14 @@ must name the whole room when a refused hop passes messages on to others.
 Whether to use three resends or one is a separate question; the [earlier comparison](alm-edge-reliable-rtc-early-handover.md) is about that. All arms of a round use the same seed, 1000 and the round, in an order that turns from round to round. Marks,
 seeds and rounds were committed before each counted run.
 
-| Part                           | Room and pace                                                                                           | Rounds     | The rule in the narrowed arm                         |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------- | ---------- | ---------------------------------------------------- |
-| Main cells                     | 7 pages, 1 s; 15 pages, 2.5 s; 30 pages, 45 s; 7 pages on poor, 4 s; a page leaves or joins every 6.5 s | 610 to 645 | Without the exceptions for stored topics and sends   |
-| One overloaded page            | 10 pages, 1.5 s, nobody leaves                                                                          | 701 to 706 | The same                                             |
-| Stored topic, pages leave      | 7 pages, 1 s, a page leaves or joins every 6.5 s                                                        | 720 to 731 | The same                                             |
-| Stored topic, connections drop | 7 pages, 1 s                                                                                            | 770 to 783 | The exception for stored topics taken out on purpose |
-| Live topic, connections drop   | 7 pages, 1.5 s                                                                                          | 790 to 803 | As built                                             |
+| Part                                      | Room and pace                                                                                           | Rounds                 | The rule in the narrowed arm                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------------------------------------- |
+| Main cells                                | 7 pages, 1 s; 15 pages, 2.5 s; 30 pages, 45 s; 7 pages on poor, 4 s; a page leaves or joins every 6.5 s | 610 to 645             | Without the exceptions for stored topics and sends   |
+| One overloaded page                       | 10 pages, 1.5 s, nobody leaves                                                                          | 701 to 706             | The same                                             |
+| Stored topic, pages leave                 | 7 pages, 1 s, a page leaves or joins every 6.5 s                                                        | 720 to 731             | The same                                             |
+| Stored topic, connections drop            | 7 pages, 1 s                                                                                            | 770 to 783             | The exception for stored topics taken out on purpose |
+| Live topic, connections drop              | 7 pages, 1.5 s                                                                                          | 790 to 803             | As built                                             |
+| Main cells again, on `main` of 2026-12-27 | 7 pages, 1 s; 15 pages, 2.5 s; a page leaves or joins every 6.5 s                                       | 810 to 819, 820 to 827 | As built                                             |
 
 The pace is one message a page in that time. Every run sends for 90 s and then waits 32 s. The later exceptions change nothing on a live topic without stored sends, which the first two parts use. On a stored topic the rule as built sends what Today sends: two rounds (740, 741) gave 158 and 165 server copies against 163 and 139.
 
@@ -350,6 +351,19 @@ room in both arms. They stand beside as a control: a difference there comes from
 - The lost pairs among the messages refused at once differ by 15 against 7. Both arms send these in the same way, so the rule cannot be the cause.
 - Few senders were cut off just after a send whose message then had to be handed over: 7 and 5. None of these was told wrong, but that is too few to say more.
 - **Where the lost pairs come from.** Counted by whether the missing page had an open WebSocket at the hand-over, looked at every half second: without one 786 of 817 pairs were lost under Today and 754 of 777 narrowed; with one 79 of 924 and 63 of 903. Most of the latter were still in their drop.
+
+## On `main` of 2026-12-27, in full
+
+**Settings and marks, set before the counted runs.** The code is this branch with `claude/awesome-curie-x5qofp` merged, which holds `main` of 2026-12-27. 7 pages at one message a page a second, 10 rounds (810 to 819), and 15 pages at one every 2.5 s, 8 rounds (820 to 827).
+The seeds are 1000 and the round. The other settings are those of the main cells: a page leaves or joins every 6.5 s, every run sends for 90 s and waits 32 s, good network, live topic. The arms are Today and Today, narrowed. Round 809 is a pilot and is not counted.
+
+**How pages leave.** By turns one closes its tab, as a user does, and the next one crashes. The seed says which comes first. A closed tab hears `pagehide`, a crashed one hears nothing; the server finds its socket closed either way. In the earlier cells the browser context was closed.
+A message counts as near a leave when that leave is the nearest one within 6.5 s of its send.
+
+- **Better:** server copies a message fall by at least 50 % at 7 pages and 60 % at 15, at p ≤ 0.05 in the one-sided test by round.
+- **Worse:** more pairs missed, more pairs later than 3 s or 5 s, more messages told `acknowledged` though a page missed them, or more told undelivered though all had them, each at p ≤ 0.05. Any message given twice is worse too.
+- A difference that chance can explain is called "not shown", and never "equal". A round is void for both arms when the machine was busier than 90 % in either, and is not replaced.
+- **Beside the marks, and no test:** the counts near a closed tab and near a crash, and Today against Today before `main`. The latter are other seeds, another day and another way of leaving, so a difference there cannot be put down to `main` alone.
 
 ## Who checked what
 
