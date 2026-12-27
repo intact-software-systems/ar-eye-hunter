@@ -1,5 +1,6 @@
 import { requireExactOptionalKeys, requirePositiveInteger, requireRecord } from '../exact-object-decoding.ts';
 import { assertGroupRetentionIntent } from '../group-retention.ts';
+import { assertValidRallarRouteId } from '../rallar-validation.ts';
 import { ROOM_GUEST_LIFETIME_MS } from './invitation.ts';
 
 export interface TemporaryRoomPolicy {
@@ -13,6 +14,7 @@ export interface TemporaryRoomPolicy {
 
 export interface GuestEventPolicy extends TemporaryRoomPolicy {
     readonly maximumCourts: number;
+    readonly workspaceId?: string;
 }
 
 const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
@@ -27,10 +29,15 @@ const DEFAULT_TEMPORARY_ROOM_POLICY: TemporaryRoomPolicy = {
 export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
     const overrides = requireRecord(value, 'Temporary room policy');
     requireExactOptionalKeys({
-        value: overrides, required: [], optional: Object.keys(DEFAULT_TEMPORARY_ROOM_POLICY), label: 'Temporary room policy'
+        value: overrides,
+        required: [],
+        optional: Object.keys(DEFAULT_TEMPORARY_ROOM_POLICY),
+        label: 'Temporary room policy'
     });
     const policy = { ...DEFAULT_TEMPORARY_ROOM_POLICY, ...overrides };
-    for (const [field, setting] of Object.entries(policy)) requirePositiveInteger(setting, field);
+    for (const [field, setting] of Object.entries(policy)) {
+        requirePositiveInteger(setting, field);
+    }
     resolveTemporaryRoomCapacity(policy);
     assertGroupRetentionIntent({ mode: 'temporary', reconnectGraceMs: policy.emptyReturnWindowMs });
     if (policy.lifetimeMs > ROOM_GUEST_LIFETIME_MS || policy.emptyReturnWindowMs > policy.lifetimeMs) {
@@ -40,9 +47,15 @@ export function decodeTemporaryRoomPolicy(value: unknown): TemporaryRoomPolicy {
 }
 
 export function decodeGuestEventPolicy(value: unknown): GuestEventPolicy {
-    const { maximumCourts = 4, ...room } = requireRecord(value, 'Guest event policy');
+    const { maximumCourts = 4, workspaceId, ...room } = requireRecord(value, 'Guest event policy');
     requirePositiveInteger(maximumCourts, 'Maximum event courts');
-    return { ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }), maximumCourts: Number(maximumCourts) };
+    return {
+        ...decodeTemporaryRoomPolicy({ defaultCapacity: 16, maximumCapacity: 32, ...room }),
+        maximumCourts,
+        ...(workspaceId === undefined
+            ? {}
+            : { workspaceId: assertValidRallarRouteId(workspaceId, 'workspaceId', 'Workspace ID') })
+    };
 }
 
 export function resolveTemporaryRoomCapacity(
@@ -50,6 +63,8 @@ export function resolveTemporaryRoomCapacity(
     requested: number = policy.defaultCapacity
 ): number {
     requirePositiveInteger(requested, 'Temporary room capacity');
-    if (requested > policy.maximumCapacity) throw new TypeError('Temporary room capacity exceeds the app maximum.');
+    if (requested > policy.maximumCapacity) {
+        throw new TypeError('Temporary room capacity exceeds the app maximum.');
+    }
     return requested;
 }
