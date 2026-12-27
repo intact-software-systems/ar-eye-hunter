@@ -1515,8 +1515,7 @@ the run: nothing was measured.
   A page can also drop a frame it has taken in, when it takes a newer one in before its application has the older. No
   admission row names that, so it counts only where the page's own log shows all of this (D1418): it took the frame in
   once and logged no copy of it; a newer frame of the same publisher was already waiting there for the room's version; and
-  the page took that one in at most 20 ms after this one and handed it to its application. In four hosted runs a page
-  showed a frame at most 7 ms after it took it in. A newer frame that came only later proves nothing: one follows every
+  the page took that one in at most 20 ms after this one and handed it to its application. In 17 hosted runs a page showed a frame at most 18 ms after it took it in. A newer frame that came only later proves nothing: one follows every
   frame. A
   subscriber's missing frame is overtaken if its own page logged such a refusal or drop. If its page logged no copy and no
   admission of the frame, of any outcome, it is overtaken only where all of this holds:
@@ -1525,9 +1524,9 @@ the run: nothing was measured.
   - no agent that had the frame, the publisher, a churner and a page that committed it among them, had an edge to it
     in force from the moment it had the frame until one publish interval later;
   - no agent that could have brought it the frame missed it unexplained;
-  - where a page above it, or one with an edge to it, dropped the frame after it had taken it in: the newer frame reached
-    this subscriber, and no other page's admission says that it got the frame from the page that dropped it, or leaves the
-    sender out. Such a page had passed the frame on, and the copy was lost on its way;
+  - where any page dropped the frame after it had taken it in: the newer frame reached this subscriber, and nothing shows
+    that the page may have passed the frame on first. An admission that names it as the sender, or names none, shows that,
+    and so does an edge to a page that logs no admissions;
   - no agent with an edge to it in any layout in force in the frame's window, however far that agent is from the
     publisher, is one whose admissions the judge does not have, but for the frame's own publisher;
   - every publisher, stable subscriber and churner of the room had an accepted layout throughout, from the frame's send

@@ -18167,15 +18167,18 @@ Card G, a dead tab's message, asked on its own after the six:
 - Consequence: such a frame is overtaken at the page that dropped it only where that page's own log shows all of this. It
   took the frame in once and logged no copy of it; a newer frame of the same publisher was already waiting there for the
   room's version; and the page took that one in at most 20 ms after this one and handed it to its application. A player
-  behind that page is judged by D1181's path rule and must have got the newer frame, and no page may have got the older
-  one from the page that dropped it. Everything else stays lost. The verdict states the number of overtaken frames beside
+  behind that page is judged by D1181's path rule and must have got the newer frame. It stays lost if another page
+  got the older one from the page that dropped it, or has a link to that page and logs nothing. Everything else stays lost. The verdict states the number of overtaken frames beside
   the lost ones.
-- Why 20 ms: in four hosted runs, about 71,000 copies, a page showed a frame 1 ms after it took it in as a rule and 7 ms
-  at most. A page that had the frame for longer and did not show it lost it for another reason.
+- Why 20 ms: in 17 hosted runs, about 180,000 copies, a page showed a frame at most 18 ms after it took it in. The 18 ms
+  are from the run with Firefox pages; the others had 7 ms at most. A page that had the frame for longer and did not show
+  it counts as having lost it.
 - Not enough as a proof: that a newer frame came later. One follows every frame, so any lost frame would pass.
 - What the log cannot show: a page passes a frame on in a step of its own, and no row of that page records it. If it had
   passed the frame on in those 20 ms at most, and every copy was then lost on its way, the players behind it would count
-  as overtaken. One copy that arrived anywhere shows it, and then they stay lost.
+  as overtaken. One copy that arrived at another page shows it, and then they stay lost.
+- D1181's path rule is stricter with it: a page that a longer way round also reaches stays lost where a page on that way
+  missed the frame unexplained.
 - Evidence: 24 stored hosted runs judged again. Run 52144329329 goes from 135 lost to 132 lost and 3 overtaken and still
   fails. Run 52079974317 still fails with 11 lost. No run changes its outcome, and no other figure moves.
 - How often: once in 34 layout changes with frames running, in 20 hosted runs.
