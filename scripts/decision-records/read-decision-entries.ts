@@ -16,13 +16,23 @@ export function readDecisionEntries(repoRoot: string, revision: string): readonl
         .map(({ path: entryPath, line }) => ({ id: line.slice('### '.length), path: entryPath }));
 }
 
-/** The ids that a line of an area's index (`alm.md`, `tooling.md`) lists. */
-export function readIndexedDecisions(repoRoot: string, revision: string): readonly DecisionEntry[] {
+export interface DecisionIndexLine extends DecisionEntry {
+    readonly line: string;
+}
+
+/** The lines of the areas' indexes (`alm.md`, `tooling.md`) that list one entry each. */
+export function readDecisionIndexLines(repoRoot: string, revision: string): readonly DecisionIndexLine[] {
     return readMatchingLines(repoRoot, revision, '^(- |\\| )\\[[A-Z]+[0-9]+\\]\\(')
         .map(({ path: indexPath, line }) => ({
             id: line.slice(line.indexOf('[') + 1, line.indexOf(']')),
-            path: indexPath
+            path: indexPath,
+            line
         }));
+}
+
+/** The files of the record whose text has a title, a level-1 heading. */
+export function readTitledPaths(repoRoot: string, revision: string): ReadonlySet<string> {
+    return new Set(readMatchingLines(repoRoot, revision, '^# ').map((match) => match.path));
 }
 
 /** `docs/decisions/alm/d962-onwards.md` and `docs/decisions/alm.md` both belong to the area `alm`. */

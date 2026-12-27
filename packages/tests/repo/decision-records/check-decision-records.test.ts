@@ -8,10 +8,10 @@ import { commitAll, createFormatFixture, repoRoot, runGit, writeFixtureFiles } f
 const commandEntry = path.join(repoRoot, 'scripts/decision-records/check-decision-records.ts');
 const temporaryRoots: string[] = [];
 
-const rangeFile = 'docs/decisions/alm/d1-onwards.md';
-const indexFile = 'docs/decisions/alm.md';
-const baseRangeText = '# ALM decisions\n\n### D1\n\n- Status: In force\n\n### D2\n\n- Status: In force\n';
-const baseIndexText = '# ALM\n\n- [D1](alm/d1-onwards.md#d1): First. Status: In force.\n- [D2](alm/d1-onwards.md#d2): Second. Status: In force.\n';
+const rangeFile = 'docs/decisions/sample/d1-onwards.md';
+const indexFile = 'docs/decisions/sample.md';
+const baseRangeText = '# Sample decisions\n\n### D1\n\n- Status: In force\n\n### D2\n\n- Status: In force\n';
+const baseIndexText = '# Sample\n\n- [D1](sample/d1-onwards.md#d1): First. Status: In force.\n- [D2](sample/d1-onwards.md#d2): Second. Status: In force.\n';
 
 afterEach(() => {
     for (const root of temporaryRoots.splice(0)) {
@@ -22,7 +22,7 @@ afterEach(() => {
 describe('npm run check:decision-records', () => {
     it('passes a new entry in a file of its own', () => {
         const root = createTopic();
-        commitFiles(root, { 'docs/decisions/alm/d3.md': toOwnFile('D3', 'Third.') });
+        commitFiles(root, { 'docs/decisions/sample/d3.md': toOwnFile('D3', 'Third.') });
 
         expect(runCheck(root)).toMatchObject({ status: 0, stdout: 'Decision record: 1 new entries, every id once.\n' });
     });
@@ -34,16 +34,30 @@ describe('npm run check:decision-records', () => {
         const checked = runCheck(root);
 
         expect(checked.status).toBe(1);
-        expect(checked.stderr).toContain(`D3 is in ${rangeFile}; a new entry has a file of its own, docs/decisions/alm/d3.md`);
+        expect(checked.stderr).toContain(`D3 is in ${rangeFile}; a new entry has a file of its own, docs/decisions/sample/d3.md`);
         expect(checked.stderr).toContain(`${indexFile} lists D3`);
         expect(checked.stderr.trimEnd().split('\n').at(-1)).toBe('  npm run check:decision-records -- --move');
     });
 
     it('fails an own file that is not named for its entry', () => {
         const root = createTopic();
-        commitFiles(root, { 'docs/decisions/alm/third.md': toOwnFile('D3', 'Third.') });
+        commitFiles(root, { 'docs/decisions/sample/third.md': toOwnFile('D3', 'Third.') });
 
-        expect(runCheck(root).stderr).toContain('D3 is in docs/decisions/alm/third.md');
+        expect(runCheck(root).stderr).toContain('D3 is in docs/decisions/sample/third.md');
+    });
+
+    it('fails an own file without a title', () => {
+        const root = createTopic();
+        commitFiles(root, { 'docs/decisions/sample/d3.md': '### D3\n\n- Status: In force\n' });
+
+        expect(runCheck(root).stderr).toContain('docs/decisions/sample/d3.md has no title');
+    });
+
+    it('fails a changed line of the closed index', () => {
+        const root = createTopic();
+        commitFiles(root, { [indexFile]: baseIndexText.replace('First. Status: In force.', 'First. Status: Superseded by D2.') });
+
+        expect(runCheck(root).stderr).toContain(`${indexFile} changes the line of D1`);
     });
 
     it('lets a new area start with several entries in one file', () => {
@@ -55,7 +69,7 @@ describe('npm run check:decision-records', () => {
 
     it('fails an id that names two entries only once the branch is joined with main', () => {
         const root = createTopic();
-        commitFiles(root, { 'docs/decisions/alm/d3.md': toOwnFile('D3', 'Third.') });
+        commitFiles(root, { 'docs/decisions/sample/d3.md': toOwnFile('D3', 'Third.') });
         runGit(root, ['switch', '--quiet', 'main']);
         commitFiles(root, toOldLayoutEntry('D3', 'Another third.'));
         runGit(root, ['switch', '--quiet', 'topic']);
@@ -63,12 +77,12 @@ describe('npm run check:decision-records', () => {
         const checked = runCheck(root);
 
         expect(checked.status).toBe(1);
-        expect(checked.stderr).toContain(`D3 names two entries once this branch is joined with the base: ${rangeFile}, docs/decisions/alm/d3.md`);
+        expect(checked.stderr).toContain(`D3 names two entries once this branch is joined with the base: ${rangeFile}, docs/decisions/sample/d3.md`);
     });
 
     it('still finds the duplicate while the branch conflicts with main elsewhere', () => {
         const root = createTopic();
-        commitFiles(root, { 'docs/decisions/alm/d3.md': toOwnFile('D3', 'Third.'), 'src.txt': 'topic\n' });
+        commitFiles(root, { 'docs/decisions/sample/d3.md': toOwnFile('D3', 'Third.'), 'src.txt': 'topic\n' });
         runGit(root, ['switch', '--quiet', 'main']);
         commitFiles(root, { ...toOldLayoutEntry('D3', 'Another third.'), 'src.txt': 'main\n' });
         runGit(root, ['switch', '--quiet', 'topic']);
@@ -78,7 +92,7 @@ describe('npm run check:decision-records', () => {
 
     it('fails an entry of main that the branch copies into a second file', () => {
         const root = createTopic();
-        commitFiles(root, { 'docs/decisions/alm/d1.md': toOwnFile('D1', 'First.') });
+        commitFiles(root, { 'docs/decisions/sample/d1.md': toOwnFile('D1', 'First.') });
 
         expect(runCheck(root).stderr).toContain('D1 names two entries');
     });
@@ -86,19 +100,19 @@ describe('npm run check:decision-records', () => {
 
 describe('npm run check:decision-records -- --move', () => {
     it('moves the entry with its title and links, leaves the shared files as main has them, and then passes', () => {
-        const root = createTopic({ 'docs/limits.md': '# Limits\n\nSee [D1](decisions/alm/d1-onwards.md#d1).\n' });
+        const root = createTopic({ 'docs/limits.md': '# Limits\n\nSee [D1](decisions/sample/d1-onwards.md#d1).\n' });
         commitFiles(root, {
             [rangeFile]: baseRangeText.replace('### D2', '### D3\n\n- Amends [D1](#d1), see [the README](../README.md)\n\n### D2'),
-            [indexFile]: `${baseIndexText}- [D3](alm/d1-onwards.md#d3): Third, or not? "Yes". Status: In force.\n`,
-            'docs/limits.md': '# Limits\n\nSee [D1](decisions/alm/d1-onwards.md#d1) and [D3](decisions/alm/d1-onwards.md#d3).\n'
+            [indexFile]: `${baseIndexText}- [D3](sample/d1-onwards.md#d3): Third, or not? "Yes". Status: In force.\n`,
+            'docs/limits.md': '# Limits\n\nSee [D1](decisions/sample/d1-onwards.md#d1) and [D3](decisions/sample/d1-onwards.md#d3).\n'
         });
 
         expect(runCheck(root, ['--move']).status).toBe(0);
 
-        expect(readFixture(root, 'docs/decisions/alm/d3.md'))
+        expect(readFixture(root, 'docs/decisions/sample/d3.md'))
             .toBe('# Third, or not? "Yes".\n\n### D3\n\n- Amends [D1](d1-onwards.md#d1), see [the README](../README.md)\n');
         expect(readFixture(root, 'docs/limits.md'))
-            .toBe('# Limits\n\nSee [D1](decisions/alm/d1-onwards.md#d1) and [D3](decisions/alm/d3.md#d3).\n');
+            .toBe('# Limits\n\nSee [D1](decisions/sample/d1-onwards.md#d1) and [D3](decisions/sample/d3.md#d3).\n');
         expect(runGit(root, ['diff', '--name-only', 'main', '--', rangeFile, indexFile])).toBe('');
         commitAll(root, 'moved');
         expect(runCheck(root).status).toBe(0);
@@ -106,18 +120,34 @@ describe('npm run check:decision-records -- --move', () => {
 
     it('moves an entry out of a file that is also the index, and links it from the folder below', () => {
         const toolingText =
-            '# Tooling\n\n| Id | Decision | Status |\n| --- | --- | --- |\n| [TOOL1](#tool1) | One | In force |\n\n### TOOL1\n\n- Status: In force\n';
-        const root = createTopic({ 'docs/decisions/tooling.md': toolingText });
+            '# Notes\n\n| Id | Decision | Status |\n| --- | --- | --- |\n| [TOOL1](#tool1) | One | In force |\n\n### TOOL1\n\n- Status: In force\n';
+        const root = createTopic({ 'docs/decisions/notes.md': toolingText });
         commitFiles(root, {
-            'docs/decisions/tooling.md': toolingText.replace('\n\n### TOOL1', '\n| [TOOL2](#tool2) | Two | In force |\n\n### TOOL1')
+            'docs/decisions/notes.md': toolingText.replace('\n\n### TOOL1', '\n| [TOOL2](#tool2) | Two | In force |\n\n### TOOL1')
                 .concat('\n### TOOL2\n\n- Amends [TOOL1](#tool1), in [`src`](../../src/a.ts)\n')
         });
 
         expect(runCheck(root, ['--move']).status).toBe(0);
 
-        expect(readFixture(root, 'docs/decisions/tooling.md')).toBe(toolingText);
-        expect(readFixture(root, 'docs/decisions/tooling/tool2.md'))
-            .toBe('# Two\n\n### TOOL2\n\n- Amends [TOOL1](../tooling.md#tool1), in [`src`](../../../src/a.ts)\n');
+        expect(readFixture(root, 'docs/decisions/notes.md')).toBe(toolingText);
+        expect(readFixture(root, 'docs/decisions/notes/tool2.md'))
+            .toBe('# Two\n\n### TOOL2\n\n- Amends [TOOL1](../notes.md#tool1), in [`src`](../../../src/a.ts)\n');
+    });
+
+    it('gives an own file its title from the index line, and restores the lines of older entries', () => {
+        const root = createTopic();
+        const changedLine = '- [D1](sample/d1-onwards.md#d1): First. Status: Superseded by D3.';
+        commitFiles(root, {
+            [indexFile]: `${baseIndexText.replace(/^- \[D1\].*$/mu, changedLine)}- [D3](sample/d3.md#d3): Third. Status: In force.\n`,
+            'docs/decisions/sample/d3.md': '### D3\n\n- Status: In force\n'
+        });
+
+        const moved = runCheck(root, ['--move']);
+
+        expect(moved.status).toBe(0);
+        expect(moved.stdout).toContain(changedLine);
+        expect(readFixture(root, 'docs/decisions/sample/d3.md')).toBe('# Third.\n\n### D3\n\n- Status: In force\n');
+        expect(runGit(root, ['diff', '--name-only', 'main', '--', indexFile])).toBe('');
     });
 
     it('writes nothing when an entry has no index line to take its title from', () => {
@@ -127,8 +157,8 @@ describe('npm run check:decision-records -- --move', () => {
         const moved = runCheck(root, ['--move']);
 
         expect(moved.status).toBe(1);
-        expect(moved.stderr).toContain('D3 has no index line to take its title from');
-        expect(existsSync(path.join(root, 'docs/decisions/alm/d3.md'))).toBe(false);
+        expect(moved.stderr).toContain('no index line to take the title from: D3');
+        expect(existsSync(path.join(root, 'docs/decisions/sample/d3.md'))).toBe(false);
         expect(runGit(root, ['status', '--porcelain'])).toBe('');
     });
 
@@ -138,7 +168,7 @@ describe('npm run check:decision-records -- --move', () => {
         writeFixtureFiles(root, { [indexFile]: baseIndexText });
 
         expect(runCheck(root, ['--move']).stderr).toContain('commit these files first');
-        expect(existsSync(path.join(root, 'docs/decisions/alm/d3.md'))).toBe(false);
+        expect(existsSync(path.join(root, 'docs/decisions/sample/d3.md'))).toBe(false);
     });
 });
 
@@ -161,7 +191,7 @@ function toOwnFile(id: string, title: string): string {
 function toOldLayoutEntry(id: string, title: string): Readonly<Record<string, string>> {
     return {
         [rangeFile]: `${baseRangeText}\n### ${id}\n\n- Status: In force\n`,
-        [indexFile]: `${baseIndexText}- [${id}](alm/d1-onwards.md#${id.toLowerCase()}): ${title} Status: In force.\n`
+        [indexFile]: `${baseIndexText}- [${id}](sample/d1-onwards.md#${id.toLowerCase()}): ${title} Status: In force.\n`
     };
 }
 

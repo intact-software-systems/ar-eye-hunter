@@ -6,7 +6,7 @@ says why, and where it is carried out.
 
 | Area                                       | Index                            | Entries                        | Ids                       |
 | ------------------------------------------ | -------------------------------- | ------------------------------ | ------------------------- |
-| ALM, the application-level multicast layer | [alm.md](alm.md)                 | [`alm/`](alm/), by id range    | `D1` onwards, bare `D<n>` |
+| ALM, the application-level multicast layer | [alm.md](alm.md)                 | [`alm/`](alm/)                 | `D1` onwards, bare `D<n>` |
 | Fjordfall, the creative sandbox            | [fjordfall.md](fjordfall.md)     | [`fjordfall/`](fjordfall/)     | `FJ1` onwards             |
 | Game assets                                | [game-assets.md](game-assets.md) | [`game-assets/`](game-assets/) | `GA1` onwards             |
 | Tournaments                                | [tournaments.md](tournaments.md) | [`tournaments/`](tournaments/) | `TN1` onwards             |
@@ -94,13 +94,23 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 - A new decision takes the next id in its area and a file of its own, `<area>/<id>.md` with the id in
   lower case. No file that others edit too gains a line for it, so two pull requests that each record a
   decision do not conflict, and two that take the same id add the same file, which Git reports (TOOL6).
+  The next id is the one after the highest on any branch, open pull requests included:
+
+  ```sh
+  git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+  git for-each-ref --format='%(refname)' refs/remotes/origin |
+    xargs -I{} git grep -hoE '^### D[0-9]+$' {} -- docs/decisions/ | sort -Vu | tail -1
+  ```
+
+  If a check or a conflict shows that an id is taken, the later pull request takes a new one: rename the
+  file, change its `###` heading, and change the citations of it in that pull request.
 - A decision that changes an earlier one is a new entry; the earlier entry keeps its text, and its
   status line names the new id. Only that line changes, not the closed index.
 - `npm run check:decision-records` holds this, as a phase of the Governance Gate: a new entry outside
-  its own file, a new index line, and an id with two entries in the branch or in the tree that merging
+  its own file or without a title, a changed index line, and an id with two entries in the branch or in the tree that merging
   it into `origin/main` gives, all fail. It reads commits, not uncommitted edits. With `-- --move` it
-  moves the branch's new entries into their own files, titles and links included. A new area may start
-  with all its first entries in one file.
+  moves the branch's new entries into their own files, titles and links included, and undoes its edits
+  of the index. A new area may start with all its first entries in one file.
 - Carry decisions only: architecture, contracts and design. One-off process rulings (merge
   approvals, budget raises, scheduling, rounds that ask a question again) stay in their pull
   requests.

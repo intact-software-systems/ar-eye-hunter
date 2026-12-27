@@ -1,73 +1,68 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { commandOutputMaxBuffer } from '../command-output-max-buffer.mjs';
 import { decisionRecordRoot } from './read-decision-entries.ts';
-import type { DecisionRecordChange, NewDecisionEntry } from './read-decision-record-change.ts';
+import type { ChangedIndexLine, DecisionRecordChange, NewDecisionEntry } from './read-decision-record-change.ts';
 
 /**
- * Moves every new entry of the branch into a file of its own: its block out of the file it was written into, its
- * title out of the index line, and the links to it. Returns the files it wrote.
+ * Gives every new entry of the branch a titled file of its own: its block out of the file it was written into, its
+ * title out of the index line, and the links to it. Puts the index back as it was. Returns the files it wrote.
  */
 export function writeOwnDecisionFiles(repoRoot: string, change: DecisionRecordChange): readonly string[] {
     assertCommittedRecord(repoRoot);
-    const moved = change.newEntries.filter((entry) => entry.path !== entry.ownFilePath);
-    const ownFilePathByLink = new Map(
-        moved.map((entry) => [`${entry.path}#${entry.id.toLowerCase()}`, entry.ownFilePath])
-    );
-    const titleById = new Map<string, string>();
-    const textByPath = new Map<string, string>();
-    const readText = (file: string) => textByPath.get(file) ?? readFileSync(path.join(repoRoot, file), 'utf8');
-
-    for (const { id, path: indexPath } of change.newIndexLines) {
-        const { line, rest } = takeIndexLine(readText(indexPath), id);
-        titleById.set(id, toTitle(line));
-        textByPath.set(indexPath, rest);
-    }
-    for (const entry of moved) {
-        const title = titleById.get(entry.id);
-        if (title === undefined) {
-            throw new Error(
-                `${entry.id} has no index line to take its title from; add one, or write ${entry.ownFilePath} by hand`
-            );
-        }
-        const { block, rest } = takeEntry(readText(entry.path), entry.id);
-        textByPath.set(entry.path, rest);
-        textByPath.set(entry.ownFilePath, `# ${title}\n\n${toMovedLinks(block, entry)}`);
-    }
-    for (const file of readMarkdownPaths(repoRoot)) {
-        textByPath.set(file, readText(file));
-    }
-
-    const written = [...textByPath].flatMap(([file, text]) => {
-        const linked = toRetargetedLinks(text, file, ownFilePathByLink);
-        return moved.some((entry) => entry.ownFilePath === file) ||
-                linked !== readFileSync(path.join(repoRoot, file), 'utf8')
-            ? [{ file, text: linked }]
-            : [];
-    });
-    for (const { file, text } of written) {
+    const originalTexts = new Map(readMarkdownTexts(repoRoot));
+    const texts = computeMovedTexts(originalTexts, change);
+    const written = [...texts].filter(([file, text]) => text !== originalTexts.get(file));
+    for (const [file, text] of written) {
         mkdirSync(path.dirname(path.join(repoRoot, file)), { recursive: true });
         writeFileSync(path.join(repoRoot, file), text);
     }
-    return written.map(({ file }) => file);
+    return written.map(([file]) => file);
 }
 
-/** The entries are read from the last commit, so an uncommitted edit of the record would be moved wrongly. */
-function assertCommittedRecord(repoRoot: string): void {
-    const status = execFileSync('git', ['status', '--porcelain', '--', decisionRecordRoot], {
-        cwd: repoRoot,
-        encoding: 'utf8'
-    });
-    if (status !== '') {
-        throw new Error(`commit these files first, then move the entries:\n${status.trimEnd()}`);
+function computeMovedTexts(
+    originalTexts: ReadonlyMap<string, string>,
+    { newEntries, changedIndexLines }: DecisionRecordChange
+): ReadonlyMap<string, string> {
+    const texts = new Map(originalTexts);
+    const getText = (file: string) => texts.get(file) ?? '';
+    const moved = newEntries.filter((entry) => entry.path !== entry.ownFilePath);
+    const untitled = newEntries.filter((entry) => entry.path === entry.ownFilePath && !entry.hasTitle);
+    const titleById = toTitles(changedIndexLines);
+    const missing = [...moved, ...untitled].filter(({ id }) => !titleById.has(id)).map(({ id }) => id);
+    if (missing.length > 0) {
+        throw new Error(`no index line to take the title from: ${missing.join(', ')}. Write their own files by hand`);
     }
+
+    for (const { path: indexPath, line, baseLine } of changedIndexLines) {
+        texts.set(indexPath, toRestoredIndex(getText(indexPath), line, baseLine));
+    }
+    for (const entry of moved) {
+        const { block, rest } = takeEntry(getText(entry.path), entry.id);
+        texts.set(entry.path, rest);
+        texts.set(entry.ownFilePath, `# ${titleById.get(entry.id)}\n\n${toMovedLinks(block, entry)}`);
+    }
+    for (const entry of untitled) {
+        texts.set(entry.path, `# ${titleById.get(entry.id)}\n\n${getText(entry.path)}`);
+    }
+
+    const ownFilePathByLink = new Map(
+        moved.map((entry) => [`${entry.path}#${entry.id.toLowerCase()}`, entry.ownFilePath])
+    );
+    return new Map([...texts].map(([file, text]) => [file, toRetargetedLinks(text, file, ownFilePathByLink)]));
 }
 
-function takeIndexLine(text: string, id: string) {
+function toTitles(changedIndexLines: readonly ChangedIndexLine[]): ReadonlyMap<string, string> {
+    return new Map(
+        changedIndexLines.filter(({ baseLine }) => baseLine === undefined).map(({ id, line }) => [id, toTitle(line)])
+    );
+}
+
+function toRestoredIndex(text: string, line: string, baseLine: string | undefined): string {
     const lines = text.split('\n');
-    const index = lines.findIndex((line) => line.startsWith(`- [${id}](`) || line.startsWith(`| [${id}](`));
-    return { line: lines[index], rest: lines.toSpliced(index, 1).join('\n') };
+    return lines.toSpliced(lines.indexOf(line), 1, ...(baseLine === undefined ? [] : [baseLine])).join('\n');
 }
 
 /** `- [D1](…): Title. Status: …`, `- [FJ1](…) Title — status` or `| [TN1](…) | Title | status |`. */
@@ -107,7 +102,24 @@ function toRetargetedLinks(text: string, file: string, ownFilePathByLink: Readon
     });
 }
 
-function readMarkdownPaths(repoRoot: string): readonly string[] {
-    return execFileSync('git', ['ls-files', '-z', '--', '*.md'], { cwd: repoRoot, encoding: 'utf8' }).split('\0')
-        .filter(Boolean);
+/** The entries are read from the last commit, so an uncommitted edit of the record would be moved wrongly. */
+function assertCommittedRecord(repoRoot: string): void {
+    const status = execFileSync('git', ['status', '--porcelain', '--', decisionRecordRoot], {
+        cwd: repoRoot,
+        encoding: 'utf8'
+    });
+    if (status !== '') {
+        throw new Error(`commit these files first, then move the entries:\n${status.trimEnd()}`);
+    }
+}
+
+function readMarkdownTexts(repoRoot: string): readonly (readonly [string, string])[] {
+    return execFileSync('git', ['ls-files', '-z', '--', '*.md'], {
+        cwd: repoRoot,
+        encoding: 'utf8',
+        maxBuffer: commandOutputMaxBuffer
+    })
+        .split('\0')
+        .filter((file) => file !== '' && existsSync(path.join(repoRoot, file)))
+        .map((file) => [file, readFileSync(path.join(repoRoot, file), 'utf8')] as const);
 }

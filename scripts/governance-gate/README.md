@@ -30,9 +30,9 @@ output.
 ## Control-flow families
 
 - [governance-gate-phases.mjs#governanceGatePhases](./governance-gate-phases.mjs#governanceGatePhases)
-  owns six read-only package-command boundaries: changed repository structure, repository code
-  style, retained production legacy, transaction writes, direct writes, and changed-file formatting.
-  Retained legacy, direct writes and changed-file formatting expose successful output: retained legacy
+  owns seven read-only package-command boundaries: changed repository structure, repository code
+  style, retained production legacy, transaction writes, direct writes, changed-file formatting, and the
+  decision record. Retained legacy, direct writes, changed-file formatting and the decision record expose successful output: retained legacy
   because its heuristic candidates are an advisory review surface, direct writes because its census of the direct-write registry and the
   entries that differ from the base branch are what a reviewer compares the pull request's
   statement of writes outside AppInbox with, changed-file formatting because it lists the changed
@@ -60,7 +60,7 @@ the network. dprint failing to run fails the phase. `npm run check:changed-forma
 files that fail; the gate never runs it.
 The decision-record phase,
 [check-decision-records.ts#runDecisionRecordCheck](../decision-records/check-decision-records.ts#runDecisionRecordCheck),
-joins the branch with `origin/main` in memory and fails on an id with two entries there, and on a new entry outside a
-file of its own. `npm run check:decision-records -- --move` moves such entries; the gate never runs it.
+joins the branch with `origin/main` in memory and fails on an id with two entries there, on a new entry outside a
+titled file of its own, and on a changed line of a closed index. `npm run check:decision-records -- --move` moves such entries; the gate never runs it.
 The branch workflow requires that reusable job before its existing broad Release Gate, which
 remains the sole owner of broad build and test validation.

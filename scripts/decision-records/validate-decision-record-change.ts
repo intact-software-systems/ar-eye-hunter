@@ -1,7 +1,7 @@
 import type { DecisionRecordChange } from './read-decision-record-change.ts';
 
 export interface DecisionRecordIssue {
-    readonly code: 'entry-without-own-file' | 'index-line' | 'duplicate-id';
+    readonly code: 'entry-without-own-file' | 'entry-without-title' | 'index-line' | 'duplicate-id';
     readonly message: string;
 }
 
@@ -11,10 +11,15 @@ export function validateDecisionRecordChange(change: DecisionRecordChange): read
             code: 'entry-without-own-file' as const,
             message: `${entry.id} is in ${entry.path}; a new entry has a file of its own, ${entry.ownFilePath}`
         })),
-        ...change.newIndexLines.map((line) => ({
+        ...change.newEntries.filter((entry) => entry.path === entry.ownFilePath && !entry.hasTitle).map((entry) => ({
+            code: 'entry-without-title' as const,
+            message: `${entry.path} has no title; its first line is "# " and the decision in one line`
+        })),
+        ...change.changedIndexLines.map(({ id, path, baseLine }) => ({
             code: 'index-line' as const,
-            message:
-                `${line.path} lists ${line.id}; the index takes no new line, the title is the heading of the entry's file`
+            message: baseLine === undefined
+                ? `${path} lists ${id}; the index is closed, the title is the heading of the entry's file`
+                : `${path} changes the line of ${id}; the index is closed, change the status line of the entry`
         })),
         ...toDuplicateIds(change).map(({ id, paths }) => ({
             code: 'duplicate-id' as const,

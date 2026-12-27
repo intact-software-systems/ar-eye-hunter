@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 
 import { readRepositoryRoot } from '../repository-changes/read-git-changes.mjs';
-import { readDecisionRecordChange } from './read-decision-record-change.ts';
+import { readDecisionRecordChange, type ChangedIndexLine } from './read-decision-record-change.ts';
 import { validateDecisionRecordChange } from './validate-decision-record-change.ts';
 import { writeOwnDecisionFiles } from './write-own-decision-files.ts';
 
@@ -18,6 +18,7 @@ function runDecisionRecordCheck(args: readonly string[]): void {
         if (values.move) {
             const written = writeOwnDecisionFiles(repoRoot, change);
             console.log(['Decision record: wrote', ...written.map((file) => `  ${file}`)].join('\n'));
+            printRestoredIndexLines(change.changedIndexLines);
             return;
         }
         const issues = validateDecisionRecordChange(change);
@@ -37,5 +38,13 @@ function runDecisionRecordCheck(args: readonly string[]): void {
     catch (error) {
         console.error(`FAIL: decision record: ${error instanceof Error ? error.message : String(error)}`);
         process.exitCode = 1;
+    }
+}
+
+function printRestoredIndexLines(changedIndexLines: readonly ChangedIndexLine[]): void {
+    const restored = changedIndexLines.filter(({ baseLine }) => baseLine !== undefined);
+    if (restored.length > 0) {
+        console.log('The index is closed, so these edits of it are undone. Check that each entry itself says it:');
+        console.log(restored.map(({ line }) => `  ${line}`).join('\n'));
     }
 }

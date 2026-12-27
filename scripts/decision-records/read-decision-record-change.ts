@@ -3,21 +3,29 @@ import { spawnSync } from 'node:child_process';
 import { readMergeBase } from '../repository-changes/read-git-changes.mjs';
 import {
     readDecisionEntries,
-    readIndexedDecisions,
+    readDecisionIndexLines,
+    readTitledPaths,
     toDecisionArea,
     toOwnFilePath,
-    type DecisionEntry
+    type DecisionEntry,
+    type DecisionIndexLine
 } from './read-decision-entries.ts';
 
 export interface NewDecisionEntry extends DecisionEntry {
     readonly ownFilePath: string;
+    readonly hasTitle: boolean;
+}
+
+export interface ChangedIndexLine extends DecisionIndexLine {
+    /** The line at the merge base; absent when the branch adds the line. */
+    readonly baseLine?: string;
 }
 
 export interface DecisionRecordChange {
     /** Entries this branch adds to an existing area, each with the file of its own that the README asks for. */
     readonly newEntries: readonly NewDecisionEntry[];
-    /** Lines this branch adds to an area's index for those entries. */
-    readonly newIndexLines: readonly DecisionEntry[];
+    /** Lines of an existing area's index that this branch adds or changes. */
+    readonly changedIndexLines: readonly ChangedIndexLine[];
     /** Entry headings of the tree that merging this branch into the base gives. */
     readonly joinedEntries: readonly DecisionEntry[];
     readonly conflictsWithBase: boolean;
@@ -26,22 +34,48 @@ export interface DecisionRecordChange {
 export function readDecisionRecordChange(repoRoot: string, base: string): DecisionRecordChange {
     const mergeBase = readMergeBase(repoRoot, base, 'HEAD');
     const baseEntries = readDecisionEntries(repoRoot, mergeBase);
-    const baseIds = new Set(baseEntries.map(({ id }) => id));
     const areaByPrefix = new Map(baseEntries.map((entry) => [toIdPrefix(entry.id), toDecisionArea(entry.path)]));
-    const newEntries = readDecisionEntries(repoRoot, 'HEAD').flatMap((entry) => {
-        const area = areaByPrefix.get(toIdPrefix(entry.id));
-        return baseIds.has(entry.id) || area === undefined
-            ? []
-            : [{ ...entry, ownFilePath: toOwnFilePath(area, entry.id) }];
-    });
-    const newIds = new Set(newEntries.map(({ id }) => id));
     const joined = readJoinedTree(repoRoot, base);
     return {
-        newEntries,
-        newIndexLines: readIndexedDecisions(repoRoot, 'HEAD').filter(({ id }) => newIds.has(id)),
+        newEntries: readNewEntries(repoRoot, new Set(baseEntries.map(({ id }) => id)), areaByPrefix),
+        changedIndexLines: readChangedIndexLines(repoRoot, mergeBase).filter(({ id }) =>
+            areaByPrefix.has(toIdPrefix(id))
+        ),
         joinedEntries: readDecisionEntries(repoRoot, joined.tree),
         conflictsWithBase: joined.conflicts
     };
+}
+
+function readNewEntries(
+    repoRoot: string,
+    baseIds: ReadonlySet<string>,
+    areaByPrefix: ReadonlyMap<string, string>
+): readonly NewDecisionEntry[] {
+    const titledPaths = readTitledPaths(repoRoot, 'HEAD');
+    return readDecisionEntries(repoRoot, 'HEAD').flatMap((entry) => {
+        const area = areaByPrefix.get(toIdPrefix(entry.id));
+        return baseIds.has(entry.id) || area === undefined
+            ? []
+            : [{ ...entry, ownFilePath: toOwnFilePath(area, entry.id), hasTitle: titledPaths.has(entry.path) }];
+    });
+}
+
+function readChangedIndexLines(repoRoot: string, mergeBase: string): readonly ChangedIndexLine[] {
+    const baseLineByKey = new Map(
+        readDecisionIndexLines(repoRoot, mergeBase).map((indexLine) => [toIndexKey(indexLine), indexLine.line])
+    );
+    return readDecisionIndexLines(repoRoot, 'HEAD')
+        .map((indexLine) => ({ ...indexLine, baseLine: baseLineByKey.get(toIndexKey(indexLine)) }))
+        .filter(({ line, baseLine }) => baseLine === undefined || toUnpadded(line) !== toUnpadded(baseLine));
+}
+
+function toIndexKey({ path, id }: DecisionEntry): string {
+    return `${path}#${id}`;
+}
+
+/** The formatter pads a table's cells anew when a row changes. */
+function toUnpadded(line: string): string {
+    return line.replace(/\s+/gu, ' ');
 }
 
 function toIdPrefix(id: string): string {

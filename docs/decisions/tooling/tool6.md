@@ -14,7 +14,7 @@
   tables of the other areas) take no new line; the titles of the new entries are the first headings of their files, which a
   search lists. A status is changed in the entry alone.
 - What holds it: `npm run check:decision-records`, a phase of the Governance Gate. It fails on a new entry outside its own
-  file, on a new index line, and on an id that names two entries in the branch or in the tree that merging it into
+  file or without a title, on a changed index line, and on an id that names two entries in the branch or in the tree that merging it into
   `origin/main` gives. Two pull requests that take one id now add the same file, so Git reports it as a conflict too.
 - Why the older entries were not split, as the working session decided it: 20 open pull requests edit those files. Moving 1,360
   entries would conflict with each of them and break the links to `d962-onwards.md#d…`, and would remove no conflict that
@@ -22,8 +22,7 @@
 - Measured on `main` at 52c04e6ce, where 159 of the 207 commits since 20 December touch `alm.md` or `d962-onwards.md`. The 20
   open pull requests that add entries to existing areas, merged one after another by `git merge-tree`: 15 of 20 conflict in
   the decision record in the old layout, 2 of 20 after `--move`. Those two are real: D1370 is two different decisions in
-  #1309 and #1373, which the old layout joins without a word, and #1460 carries a changed copy of #1451's D1278 and changes the
-  same status. Against `main` alone, none of them conflicts in the record. No line of any entry is lost by the move.
+  #1309 and #1373, which the old layout joins without a word, and #1460 carries a changed copy of #1451's D1278. Against `main` alone, none of them conflicts in the record. No line of any entry is lost by the move.
 - Reason, as the question or the chosen option gives it: the shared list and the shared file are the cause of the conflicts.
 - Limits: two pull requests that change the status of the same older entry still conflict, as they should. The check compares
   with `main` as it is when it runs, so a merging session repeats it on the newest `main`.

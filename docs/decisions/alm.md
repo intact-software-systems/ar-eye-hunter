@@ -57,7 +57,7 @@ resend judges its sender by membership"); the caps' ids from section 8 of the re
 ## Index
 
 Each line: the id, linked to its entry; a one-line title (the row's bold lead-in, its first
-sentence, or the question); its status.
+sentence, or the question); its status when the list was closed.
 
 - [D1](alm/d1-d476.md#d1): Target is the full general product, conformance-driven. Status: In force.
 - [D2](alm/d1-d476.md#d2): A typed send with no options is reliable, receipted, and volatile. Status: In force.
