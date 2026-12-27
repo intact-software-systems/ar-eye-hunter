@@ -18340,7 +18340,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Changed for a first join and a return: when the read is ahead of the room state, the layout waits as planned. Before
   this change too it carried no frame until the room state named it. In a room that is reconfiguring, its peers are now
   dialled only then.
-- Not repaired and not ruled: the room state can name a layout before the page has it. The page then waits for the push of
+- Not repaired, stated as a limit (D1402): the room state can name a layout before the page has it. The page then waits for the push of
   that layout, and a live frame that waits can be replaced by a newer one. In local runs of manifest 32 with 15 pages and
   server pushes 0.9 s late, 4 frames were lost by this alone in 529 returns, all in the runs before the repair; with
   pushes 0.25 s late, none in 367.
@@ -18350,6 +18350,25 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: `packages/shared-web/browser/state-read/hydrate-group-topology-overlays.ts`
   (`isAcceptedLayoutAwaitingRoomState`), `packages/tests/shared-web/state-read/rtc-relay-during-layout-read.test.ts`,
   `packages/tests/shared-web/group-topology-read-through.test.ts`.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
+### D1402
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer.
+- Question: "Should this rare case be stated as a limit for 1.0?" The case is the one D1401 left: the room state names a
+  layout before the page has received it.
+- Options: "A: State it as a limit for 1.0 (my recommendation). The four runs can start as soon as the repair is live, in
+  about 20 minutes. There's a risk of up to about 4 % per run that one fails because of this." "B: Design a repair first.
+  The page would then ask for the missing plan itself. That hasn't been designed or tested yet, and the runs wait for it."
+- Decision: "A".
+- What is lost: a live send waits on such a page until the layout arrives. When a newer live send comes before the layout
+  does, it takes the older one's place, and the players behind the page miss the older one.
+- Figures, told by the session that repaired D1401, from its local runs with 15 pages and manifest 32: with server pushes
+  delayed as in hosted run 13, no frame in 367 returns; with pushes 0.9 s late, 4 frames in 529 returns.
+- Not measured: how often it happens in a hosted run. The 4 % is the question's own estimate.
+- Stated in: `docs/rallar-alm-limits.md`, at the entry of D1352. No code changes.
+- Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
 
 ### D1385
