@@ -11264,7 +11264,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1181
 
 - Date: 2026-12-22
-- Status: In force; amended by D1313
+- Status: In force; amended by D1313 and [D1418](#d1418)
 - Other entries: names what counts as lost in the hosted rung whose carriers, payload and fault 1 rule D1144 settles;
   D1144 stands.
 - Question: put to the maintainer by the coordinating session and relayed by it, word for word: "In the later hosted
@@ -11361,7 +11361,7 @@ Record, the question as it was put and the answer, word for word:
 ### D1313
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by [D1418](#d1418)
 - Other entries: amends D1181 (a frame a page first held back for the room's version, and then refused for a newer one, is
   a skip too; the rest stands).
 - Question: put to the maintainer by the coordinating session and relayed by it, word for word: "The check that decides
@@ -18007,6 +18007,190 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1401
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer.
+- Question: "Should I have this bug repaired before the remaining runs?"
+- Options: "A: Repair it first (my recommendation). The page keeps the old plan until it can use the new one. A small
+  change in one place. Tests, merge and rollout first; run 13 is repeated and then come 14 to 16, on the new version."
+  "B: State it as a limit. Add it to a limit you already accepted (D1228). The remaining runs could start right away, but
+  fail again in the same way."
+- Decision: "A".
+- Found by: hosted run 13 of the campaign's 16 (manifest 32, one of three API processes stopped under load). One of 600
+  live frames did not reach 11 of 14 receivers.
+- Cause: a page whose API connection reopened reads the room, then its layout. When the server accepts another layout
+  between the two answers, the layout read states one that the page's room state does not name yet. The page replaced the
+  layout it held by it at once. It relays only over the layout its room state names, so it took frames in and passed
+  none on until the room state arrived, 0.9 s later in that run; of the live frames of that time only the newest was
+  then passed on. The run did not record the server's answer; of the orders tried with the page's own code, this one
+  alone gives the recorded sequence.
+- Also lost by it: the page's own live sends. In local runs a page that sent just after such a read reached nobody. The
+  same happened when the room state already named a layout the page lacked: its own sends then go over the layout that one
+  replaced (D1352), until the read put a still newer layout in its place.
+- Repair, where the layout is read: an accepted layout ahead of the one the room state names, or not ordered with it,
+  waits as planned, and the page's accepted layout stays as it was. The room state that names the waiting one then takes
+  it. The rule for which layout frames go over is unchanged. A later layout the server removed does not take the held one
+  away either; the room state does that.
+- Effect until the room state arrives, as for a layout received over the WebSocket: the page does not yet take frames
+  from a neighbour that only the newer layout names. Its old neighbours still send to it, because they relay over the
+  replaced layout for 7.5 s (D645).
+- Unchanged: once the room state names another layout, the older one is relayed over only in the overlap of D645, once
+  the page has the new one; a page whose room state names a layout it has not received passes nothing on
+  until it has it; a page accepts what it reads when its room state names that layout or none; a read that states no
+  accepted layout removes the held one. The limit of D1228 stays.
+- Changed for a first join and a return: when the read is ahead of the room state, the layout waits as planned. Before
+  this change too it carried no frame until the room state named it. In a room that is reconfiguring, its peers are now
+  dialled only then.
+- Not repaired and not ruled: the room state can name a layout before the page has it. The page then waits for the push of
+  that layout, and a live frame that waits can be replaced by a newer one. In local runs of manifest 32 with 15 pages and
+  server pushes 0.9 s late, 4 frames were lost by this alone in 529 returns, all in the runs before the repair; with
+  pushes 0.25 s late, none in 367.
+- Measured in the same runs: without the repair 7 frames were lost in 177 returns by a layout read ahead of the room
+  state; with it none in 352.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-web/browser/state-read/hydrate-group-topology-overlays.ts`
+  (`isAcceptedLayoutAwaitingRoomState`), `packages/tests/shared-web/state-read/rtc-relay-during-layout-read.test.ts`,
+  `packages/tests/shared-web/group-topology-read-through.test.ts`.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
+### D1416
+
+- Date: 2026-12-27
+- Status: In force
+- Question: "Should the test allow 50 players more time to sign in?"
+- Options: "A: Allow the test about 2 minutes (my recommendation), then try again". "B: Leave 50 players untested for
+  1.0".
+- Decision: "A".
+- Found by: the first hosted run of manifest 34 (D1392), workflow run 52117905643. It ended at the sign-in: some pages
+  reached the limit before their turn, no room was complete, and no frame was sent. It says nothing about delivery.
+- Cause: all pages sign in at once and are checked one after another; the limit did not grow with their number. It was
+  the 45 s of a run with 15 pages.
+- Consequence: one rule for the start limits that fell short, or would when their hosted figure grows with the pages.
+  They count all pages of all rooms, because they share one API, and are never under what the room has alone. Every
+  limit has an upper end.
+  - Sign-in, 2.4 s a page: 50 pages get 120 s. This is the maintainer's "A".
+  - The first peer, 3.65 s a page, which is what a run of 15 has: 182.5 s instead of 51.5 s. Decided by the
+    orchestrating session under delegation. The slowest page of 18 hosted runs with 15 pages needed 22.5 s.
+  - Connecting and joining the room, the sign-in's 120 s each instead of 45 s. The slowest hosted join with 15 pages
+    took 13.5 s, which grown with the pages is 45 s, the old limit itself. Same delegation.
+  - The first accepted layout, 0.33 s a page, which is what a run of 15 has: 16.5 s of tries instead of 5 s. The
+    slowest hosted wait with 15 pages was 3.5 s. Same delegation.
+  - The barrier until every group is created, which opens at the first page's arrival, covers the slowest owner's whole
+    way there: 402.5 s instead of 67.5 s. Same delegation. A run of up to 18 pages
+    keeps its wait.
+  - The barrier until everyone is connected covers the connect and the first peer: 427.5 s.
+- Kept, with the slowest hosted figure of 15 pages beside the limit: the clock (2.7 of 15 s, also with 50 pages), the
+  owner's group requests (1.8 of 7.5 s, with 50 pages), the topology reads (0.4 of 7.5 s, with 50 pages), the room's
+  audience (0 of 45 s), the stable layout and the barrier behind it (13.6 of 105 s).
+- Manifest 34's recommended end grows from 1,948 to 2,801 s, inside its job's 75 minutes. Every other hosted manifest is
+  byte for byte as before.
+- Not changed: the API, the pages' code, and what a run has to deliver.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/cohort/create-alm-cohort-setup-commands.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts`,
+  `packages/tests/rallar-black-box/hetzner-publication-workload-stretch-rung-manifest.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
+### D1417
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer. Amends the attempt budget that RTC1 and D1321 build on: when its record of a
+  peer begins again. The six attempts, the 180 s, the 30 s pause and every other window stay.
+- Question: "Should this bug be repaired for 1.0?"
+- Options: "A: Repair it for 1.0 (my recommendation). The time when nobody needs the connection no longer counts. It's a
+  small change in one place, and the test that shows the bug already exists. Then come release tests, rollout and new
+  runs with 50 players, probably tomorrow." "B: State it as a limit. Players would then sometimes see the others
+  standing still for around 10 seconds or more, and another run with 50 players could fail in the same way."
+- Decision: "A".
+- Found by: hosted run 52144329329 of manifest 34, five rooms of ten pages. 135 of 27,000 deliveries were missed, 132 of
+  them by this. The other 3 have another cause, which this does not change.
+- Cause: a page counts its failed attempts to reach a peer and refuses more for 30 s after six of them, or after 180 s.
+  The 180 s ran from the first attempt, also while no layout wanted the peer and nobody tried. A link that failed once at
+  the start and was wanted again more than 3 minutes later was refused at its first new attempt, by both pages. The
+  route it was to replace ended after 7.5 s, and the players behind it stood still until the next layout.
+- Consequence: when no attempt to a peer has run for a whole pause (30 s), the next one begins a new record. The peer has
+  then already had the pause that the limit would order. The page notes when an attempt ends, at the one place where it
+  gives up a connection.
+- Not chosen: a new record as soon as no layout wants the peer. A layout that names a peer on and off would then end the
+  record each time, and the six attempts would never be reached.
+- Effect on the number of attempts, simulated over one hour:
+
+  | The page                                               | Before     | Now |
+  | ------------------------------------------------------ | ---------- | --- |
+  | keeps trying, each attempt lasts 30 s                  | 103        | 103 |
+  | keeps trying, each attempt fails at once               | 720        | 720 |
+  | one attempt that fails at once, then 30 s without one  | 103        | 120 |
+  | one attempt of 30 s, then 30 s without one             | 52         | 60  |
+  | five attempts that fail at once, then 30 s without one | 330 to 360 | 600 |
+
+  Two simulations gave 330 and 360 in the last row; it depends on where in the pattern the refusal falls. A peer that is
+  wanted on and off can get more attempts than before, but not more than the 720 possible before.
+- Evidence, hosted: in the 20 hosted runs that sent frames, 259 newly wanted links without an old failure were all tried
+  within a second. The 8 attempts with a failure 199 to 210 s earlier were all missing, and all in this run.
+- Evidence, replayed: one page's recorded layouts of that run through the page's own connection code. Without the change
+  it leaves out the same three links as in the run; with it, it tries all three as soon as they are named.
+- Evidence, Chromium with the real server, three pages, three runs each: one link cannot open and one of its players
+  leaves, then comes back 200 s after the first attempt.
+
+  | Build  | The link opened after the player came back | Attempts refused for the limit |
+  | ------ | ------------------------------------------ | ------------------------------ |
+  | before | 32.0, 32.0 and 35.3 s                      | in every run, by both pages    |
+  | now    | 3.1, 7.0 and 6.2 s                         | none                           |
+- Not repaired: a time without an attempt that is shorter than 30 s still counts toward the 180 s.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared/services/rtc-peer-connection-attempt-budget.ts`,
+  `packages/shared/services/web-rtc-connection-service.ts`,
+  `packages/tests/shared/services/rtc-peer-connection-attempt-budget.test.ts`,
+  `packages/tests/shared/webrtc-retained-peer-redial.test.ts`.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
+### D1418
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer. Amends D1181 and D1313: a frame that a page took in and then dropped for a
+  newer one can be proven overtaken too. The rest of both stands.
+- **The test was changed after a run had failed by it.** Hosted run 52144329329 missed 135 deliveries. 3 of them are the
+  case below; the other 132 are D1417's and stay lost, so that run stays failed.
+- Question: "Should a live message that was provably overtaken by a newer one count as overtaken instead of lost?"
+- Options: "A: The test counts such a message as overtaken, not as lost (my recommendation). But only if the recording
+  proves that a newer message from the same sender had already arrived. Anything unproven still counts as lost. The case
+  is stated as a limit. To be clear: this changes the test after it failed. I think it's right, because the test would
+  otherwise be stricter than Rallar's own rule for live messages." "B: Change Rallar so that it passes on the older
+  message too. Players gain nothing from that, and a page that's behind would catch up more slowly."
+- Decision: "A".
+- The case: a page has a new layout about half a second before the room state that names it. The live frames of that time
+  wait. When the room state comes, the page takes them in within milliseconds, and the newest takes the place of the one
+  before it, as latest-wins is declared to do. The page shows and passes on the newest alone. The verdict knew only a
+  frame that a page refuses for a newer one, so it counted this one as lost.
+- Consequence: such a frame is overtaken at the page that dropped it only where that page's own log shows all of this. It
+  took the frame in once and logged no copy of it; a newer frame of the same publisher was already waiting there for the
+  room's version; and the page took that one in at most 20 ms after this one and handed it to its application. A player
+  behind that page is judged by D1181's path rule and must have got the newer frame of the page the verdict names for it, and of each other page that dropped the frame and has a link to it. It stays lost if another page
+  got the older one from the page that dropped it, or has a link to that page and logs nothing. Everything else stays lost. The verdict states the number of overtaken frames beside
+  the lost ones.
+- Why 20 ms: in 17 hosted runs, about 180,000 copies, a page showed a frame at most 18 ms after it took it in. The 18 ms
+  are from the run with Firefox pages; the others had 7 ms at most. A page that had the frame for longer and did not show
+  it counts as having lost it.
+- Not enough as a proof: that a newer frame came later. One follows every frame, so any lost frame would pass.
+- What the log cannot show: a page passes a frame on in a step of its own, and no row of that page records it. If it had
+  passed the frame on in those 20 ms at most, and every copy was then lost on its way, the players behind it would count
+  as overtaken. One copy that arrived at another page shows it, and then they stay lost.
+- Stricter than D1181 behind such a page: a player stays lost where any other way, however long and over any of the
+  layouts of that moment, could have brought the frame and lost it. What refusals explain by themselves is judged as before.
+- Evidence: 24 stored hosted runs judged again. Run 52144329329 goes from 135 lost to 132 lost and 3 overtaken and still
+  fails. Run 52079974317 still fails with 11 lost. No run changes its outcome, and no other figure moves.
+- How often: once in 34 layout changes with frames running, in 20 hosted runs.
+- Database writes outside AppInbox: none.
+- Code and tests:
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-overtaken-deliveries.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/resolve-publication-workload-frame-skips.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/resolve-publication-workload-suppliers.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-admissions.ts`;
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-overtaken-deliveries.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-room-verdict.test.ts`.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
 
 ### D1385
 
