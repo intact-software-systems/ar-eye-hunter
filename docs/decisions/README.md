@@ -1,6 +1,6 @@
 # Decision Records
 
-The repository's architecture, contract and design decisions, one index per area. Code, tests and
+The repository's architecture, contract and design decisions, by area. Code, tests and
 documents cite a decision by its id; the record says what was decided, when, why where the source
 says why, and where it is carried out.
 
@@ -17,17 +17,20 @@ says why, and where it is carried out.
 ## Looking a decision up
 
 Every entry is a level-3 heading that is its id alone, so one search finds it, whichever file of
-the area holds it. The heading's anchor is the id in lower case, and the area's index links each id
-to its file:
+the area holds it. The heading's anchor is the id in lower case:
 
 ```sh
 grep -rn '^### D515$' docs/decisions/          # the entry
 grep -rnw 'D515' docs/decisions/                 # the entry, and later entries that name it
 grep -rnw 'D515' packages apps tests             # where the code cites it
+grep -rn '^# ' docs/decisions/alm/               # the titles of the entries with a file of their own
 ```
 
-The index (`alm.md`) gives every id a one-line title and its status. From a question rather than
-an id, search the text: `grep -rni 'hop order' docs/decisions/alm/`. The "Code and tests" lines
+An entry has a file of its own (`alm/d1432.md`), with its title as the first heading. The entries
+from before that rule share files, in ALM by id range, and the area's index (`alm.md`) lists their
+titles. The index is closed: it takes no new line, and the statuses in it are those of the day it was
+closed; the entry's own status line is the current one. From a question rather than an id, search the
+text: `grep -rni 'hop order' docs/decisions/`. The "Code and tests" lines
 lead from an entry to the code only for ids the code cites or the entry names; the other way, from
 a file to its decisions, is a search for the ids the file cites.
 
@@ -42,6 +45,8 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 ## Entry format
 
 ```markdown
+# The decision in one line
+
 ### D<n>
 
 - Date: the day it was decided
@@ -83,13 +88,19 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 
 ## The rule
 
-- One index per area. A new area takes its own index, its own entries and an id prefix that no
-  other area uses, so a citation in code names one decision.
+- A new area takes a folder of its own, a row in the table above and an id prefix that no other area
+  uses, so a citation in code names one decision.
 - An id is never renumbered, reused or deleted.
-- A new decision takes the next id in its area and goes into the area's last entries file; that
-  file is split by id range when it nears 384 KiB, so GitHub still renders it. The index gains its
-  line. A decision that changes an earlier one is a new entry; the earlier entry keeps its text,
-  and its status line names the new id.
+- A new decision takes the next id in its area and a file of its own, `<area>/<id>.md` with the id in
+  lower case. No file that others edit too gains a line for it, so two pull requests that each record a
+  decision do not conflict, and two that take the same id add the same file, which Git reports (TOOL6).
+- A decision that changes an earlier one is a new entry; the earlier entry keeps its text, and its
+  status line names the new id. Only that line changes, not the closed index.
+- `npm run check:decision-records` holds this, as a phase of the Governance Gate: a new entry outside
+  its own file, a new index line, and an id with two entries in the branch or in the tree that merging
+  it into `origin/main` gives, all fail. It reads commits, not uncommitted edits. With `-- --move` it
+  moves the branch's new entries into their own files, titles and links included. A new area may start
+  with all its first entries in one file.
 - Carry decisions only: architecture, contracts and design. One-off process rulings (merge
   approvals, budget raises, scheduling, rounds that ask a question again) stay in their pull
   requests.
