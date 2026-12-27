@@ -1315,8 +1315,7 @@ describe('Hetzner workflow contracts and effects', () => {
                 ref: '${{ github.sha }}',
                 operator_phase: 'run',
                 rollout_before_run: false,
-                install_playwright: false,
-                npm_ci: false
+                install_playwright: false
             }
         });
 
@@ -1461,8 +1460,6 @@ describe('Hetzner workflow contracts and effects', () => {
             '-f',
             'install_playwright=true',
             '-f',
-            'npm_ci=false',
-            '-f',
             'wait_for_agents=true',
             '-f',
             'ready_timeout_seconds=120',
@@ -1495,8 +1492,6 @@ describe('Hetzner workflow contracts and effects', () => {
                 'no',
                 '--install-playwright',
                 'on',
-                '--npm-ci',
-                'yes',
                 '--wait-for-agents',
                 '0',
                 '--register-before-login',
@@ -1521,7 +1516,6 @@ describe('Hetzner workflow contracts and effects', () => {
         const args = (await readFile(fixture.argsFile, 'utf8')).trim().split('\n');
         expect(args).toContain('rollout_before_run=false');
         expect(args).toContain('install_playwright=true');
-        expect(args).toContain('npm_ci=true');
         expect(args).toContain('wait_for_agents=false');
         expect(args).toContain('register_before_login=false');
         expect(args).toContain('room_id=operator-room');
@@ -1997,7 +1991,6 @@ describe('Hetzner workflow contracts and effects', () => {
         const args = (await readFile(fixture.argsFile, 'utf8')).trim().split('\n');
         expect(args).toContain('rollout_before_run=false');
         expect(args).toContain('install_playwright=false');
-        expect(args).toContain('npm_ci=false');
         expect(args).toContain('wait_for_agents=true');
         expect(args).toContain('ready_timeout_seconds=60');
         // Fast mode skips setup, not the run: the manifest's own recommendation bounds it.

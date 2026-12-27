@@ -8,6 +8,7 @@ import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '@shared-test/rallar-bb-te
 import { BrowserDirectorOutputChannels } from '@shared-web/browser/director/browser-director-output-channels.ts';
 import { BrowserDirectorRelayTransport } from '@shared-web/browser/director/browser-director-relay-transport.ts';
 import type {
+    RallarDirectorIntentLifetime,
     RallarDirectorRelayClaim,
     RallarDirectorRelayEnvelope,
     RallarDirectorStatus
@@ -44,6 +45,7 @@ import { createInitialLoadoutState } from '@ar-eye-hunter/arena-weapons.ts';
 import {
     applyArenaEvent,
     createInitialArenaState,
+    HIT_MAX_AGE_MS,
     resolvePickupIntent,
     resolvePlayerHitIntent,
     spawnWeaponPickup,
@@ -275,14 +277,17 @@ class DirectorRelayFixture {
     }
 
     /** A client's `sendIntent` to the room's leader; nothing confirms it here, so only its envelope is read. */
-    public async sendIntent(message: GameRealtimeMessage, claim?: RallarDirectorRelayClaim): Promise<ALMessage> {
+    public async sendIntent(
+        message: GameRealtimeMessage,
+        lifetime: RallarDirectorIntentLifetime | RallarDirectorRelayClaim
+    ): Promise<ALMessage> {
         const sent = { rtc: this.capture.rtc.length, ws: this.capture.ws.length };
         void this.transport.sendCommand({
             current: CLIENT_STATUS,
             topicId: GAME_DIRECTOR_TOPIC_ID,
             typeId: TYPE_IDS.intent,
             payload: toGameEnvelope('intent', message),
-            claim
+            lifetime
         });
         await vi.waitFor(() => expect(this.capture.rtc.length + this.capture.ws.length).toBe(sent.rtc + sent.ws + 1));
         return this.capture.rtc.length > sent.rtc ? this.capture.rtc.at(-1)! : this.capture.ws.at(-1)!;
@@ -457,8 +462,11 @@ describe('AR Eye Hunter live frame bytes', () => {
         const client = new DirectorRelayFixture(PLAYER, 8);
         const pickup = toPickupScene().intent;
 
-        const shot = await client.sendIntent(toAcceptedShot());
-        const hit = await client.sendIntent({ protocol: GAME_PROTOCOL, kind: 'player-hit-intent', intent: HIT_INTENT });
+        const shot = await client.sendIntent(toAcceptedShot(), { ttlMs: HIT_MAX_AGE_MS });
+        const hit = await client.sendIntent(
+            { protocol: GAME_PROTOCOL, kind: 'player-hit-intent', intent: HIT_INTENT },
+            { ttlMs: HIT_MAX_AGE_MS }
+        );
         const claim = { resourceId: pickup.pickupId, ttlMs: 4_000 };
         const claimed = await client.sendIntent({ protocol: GAME_PROTOCOL, kind: 'pickup-intent', intent: pickup }, claim);
 

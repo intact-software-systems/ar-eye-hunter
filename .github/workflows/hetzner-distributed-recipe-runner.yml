@@ -105,10 +105,6 @@ on:
         description: Install/update the selected Playwright browser and Linux dependencies before starting
         type: boolean
         default: true
-      npm_ci:
-        description: Run npm ci before starting the headless worker
-        type: boolean
-        default: false
       wait_for_agents:
         description: Wait until requested agents are connected in the control server
         type: boolean
@@ -502,7 +498,6 @@ jobs:
           RALLAR_BLACK_BOX_CONTROL_URL: ${{ inputs.control_url }}
           RALLAR_CONTROL_HTTP_URL: ${{ inputs.control_http_url }}
           RALLAR_INSTALL_PLAYWRIGHT: ${{ inputs.install_playwright }}
-          RALLAR_NPM_CI: ${{ inputs.npm_ci }}
           RALLAR_WAIT_FOR_HEADLESS_WORKERS: ${{ inputs.wait_for_agents }}
           RALLAR_HEADLESS_READY_TIMEOUT_SECONDS: ${{ inputs.ready_timeout_seconds }}
           RALLAR_DISTRIBUTED_READY_TIMEOUT_SECONDS: ${{ inputs.ready_timeout_seconds }}
@@ -566,7 +561,6 @@ jobs:
             printf 'RALLAR_BLACK_BOX_CONTROL_URL=%s\n' "$(quote "${RALLAR_BLACK_BOX_CONTROL_URL}")"
             printf 'RALLAR_CONTROL_HTTP_URL=%s\n' "$(quote "${RALLAR_CONTROL_HTTP_URL}")"
             printf 'RALLAR_INSTALL_PLAYWRIGHT=%s\n' "$(quote "${RALLAR_INSTALL_PLAYWRIGHT}")"
-            printf 'RALLAR_NPM_CI=%s\n' "$(quote "${RALLAR_NPM_CI}")"
             printf 'RALLAR_WAIT_FOR_HEADLESS_WORKERS=%s\n' "$(quote "${RALLAR_WAIT_FOR_HEADLESS_WORKERS}")"
             printf 'RALLAR_HEADLESS_READY_TIMEOUT_SECONDS=%s\n' "$(quote "${RALLAR_HEADLESS_READY_TIMEOUT_SECONDS}")"
             printf 'RALLAR_DISTRIBUTED_READY_TIMEOUT_SECONDS=%s\n' "$(quote "${RALLAR_DISTRIBUTED_READY_TIMEOUT_SECONDS}")"

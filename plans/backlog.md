@@ -1762,12 +1762,19 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
-- Grumpy Town says nothing about a lost connection in its lobby and on the guest
-  page; in a round it does. Read in code on 2026-12-23 (D1199, #1268).
-- Grumpy Town's guest page drops the reason when it cannot connect
-  (`open-guest-match.ts`): a guest refused for a slow connection reads "Your seat
-  is saved. Reconnect to play." and not that the connection is too slow. Read in
-  code on 2026-12-24 (D1199, #1268).
+- A registered player who presses "Leave town" in Grumpy Town without a connection reads a raw error such as "Failed to
+  fetch", and the page then returns to that town (`online-session.ts`, `leaveTown`; `track-account-town-recovery.ts`).
+  AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). Found in a review by code and unit
+  probes on 2026-12-26 (D1395). During a round the error is behind the game.
+- In a Grumpy Town lobby a player whom the host loses sight of for a moment must press "Ready" again, and the host "Start
+  round" again; nobody is told so. The lobby takes the player out and forgets the choice (`round-roster.ts`,
+  `computeTownMatchRoster`). Brought about by five server stalls of 1.8 s in a row: `main` 1 of 11 runs, #1439 4 of 11.
+  In 3 of these 5 the round started once both had pressed again, one started without that, and in one the guest's "Ready"
+  did not arrive. One stall of 2 s did it in 0 of 15 runs. A repair keeps the choice of a session that comes back, and
+  starts with a red test. Found on 2026-12-27 (D1395).
+- Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
+  refused for a slow connection reads "Grumpy Town could not be
+  reached." and not that the connection is too slow. Read in code (D1199, #1268).
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199, #1268).
@@ -1780,18 +1787,36 @@ and it has no status list.
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
-- In Grumpy Town a returned page can stay on "Connection paused" while the round goes on for the others, until the
-  round ends. Its own "interrupted" mark, set after 28.5 s without an agreement, is cleared by a later appointment only,
-  not when the same host simply goes on (`town-match-recovery-window.ts`, `confirm`). Seen in a simulated town only: two
-  players, the guest's connection closed and back after 28.6 to 29 s; and the guest away while the host's page is loaded
-  again, where both agreed after 164 s, or 4 s with the mark cleared by any confirmed play.
-  `town-match-recovery-window.test.ts` holds the present rule on purpose, so its reason has to be found first. To be
-  repaired before a page keeps trying to return (D1375).
-- In Grumpy Town nobody takes over by itself when the host's page is loaded again and its player comes first in the
-  order of player ids: the others wait for that player, whose page has no round and so claims nothing. Both see "Host
-  match" and a press goes on with the round. In Chromium in 3 of 3 runs in which the host sorted first, 1 with D1376 and
-  2 with D1375; in the 4 in which the guest did, the guest took over (2026-12-25). An outage alone does not load the page
-  again. Next after D1375.
+- In a Grumpy Town round of two, a guest who is cut off and back just before the round ends (28.5 s after the loss) often
+  finds it ended although both are there, and its screen can stay on "Connection paused" while the host plays on. Two
+  causes: the guest reports what it confirmed last only after its own stall, so the host waits in vain; and its own
+  "interrupted" mark is cleared by a later appointment only, not when the same host goes on
+  (`town-match-recovery-window.ts`, `confirm`). A repair was built and reviewed, and not taken over: it replaces a rule
+  that `town-match-recovery-window.test.ts` holds on purpose, and browsers showed no benefit (decided by the coordinating
+  session, 2026-12-26). The rule came with the first version (#832), with no reason found.
+  - Simulation only, 324 runs, the round goes on for both:
+
+    | Guest back after | Now       | With the repair |
+    | ---------------- | --------- | --------------- |
+    | 27.0 to 28.1 s   | 46 of 144 | 108 of 144      |
+    | 28.2 to 29.6 s   | 2 of 180  | 36 of 180       |
+
+    The screen stayed paused in 25 of the 324 now and in none with it. No round that goes on now was lost.
+  - Chromium, by the time the guest's socket was open again:
+
+    | Socket open | Now      | With the repair |
+    | ----------- | -------- | --------------- |
+    | by 27.7 s   | 17 of 20 | 7 of 8          |
+    | later       | 0 of 7   | 0 of 3          |
+
+    The paused screen occurred in no browser run.
+  - The design: a guest remembers the state its host named last in a `recover` message, and reports its own confirmed state
+    without waiting while the two are the same and the round runs; and any state that is confirmed clears a guest's mark, a
+    host's never. Both are needed: with the second alone the guest looks well, reports nothing, and the host ends the round
+    2 s later.
+  - Its known price: a guest whose host has given up too can see the running round for up to 2 s before "Round
+    interrupted".
+  - To be taken up again if a screen that stays paused is seen in a browser, or if a browser series shows the gain.
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
   says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
@@ -1878,7 +1903,7 @@ and it has no status list.
   190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
   its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
   1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
-  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355, D1373). A log line that
   names the bound that was reached belongs with it.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
@@ -1939,9 +1964,8 @@ and it has no status list.
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
   2026-12-25). The cause was not looked for.
-- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
-  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
-  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
+- Grumpy Town could end a round at once on a page that a second page of the same player replaced, instead of after about
+  29 s: it waits for an agreement in vain. Read in code only.
 - Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
   dropped (D1366, which has the table). Two causes:
   - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its
@@ -1987,3 +2011,20 @@ and it has no status list.
   Its realtime lanes fill the uplink: it sends its position to each player and
   once more to the director. ALM's channel stays small, so the switch to the server path that was
   tried there never fired. No step ruled; for the maintainer.
+- After 1.0: remove repeat checks in the games that the platform or a second
+  check already covers (counted 2026-12-26). In AR Eye, the hit filter and the
+  pickup filter in `use-arena-state-acceptance.ts`; the list
+  `pickupAcceptances` is read by tests only and can go with its filter. In the
+  game layer, the repeat check in `rallar-game-intent-sequences.ts`: an intent
+  is one message with one id on every carrier, and a tab hands it over once.
+  Its reason is D93 (the tests call it C10): the director must keep accepting
+  intents out of order, so keep that when the check goes. Five tests feed the
+  check directly and go or move with it. Then pass received shots and hits to
+  the scene once instead of walking a kept list at each frame, which removes
+  the checks in `arena-peer-view.ts` and `arena-scene-step.ts`. About 75 lines
+  without the last step, an estimate.
+- After the release with D1388, once no older build runs and the rows it wrote
+  are gone (a day at the default lifetimes): remove the read of the old dedup
+  field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
+  parameter of `assertPersistedALQos`, its test, and the exception in
+  `docs/rallar-alm-upgrade-rule.md`.

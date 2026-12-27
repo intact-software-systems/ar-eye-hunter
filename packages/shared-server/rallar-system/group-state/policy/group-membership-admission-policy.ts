@@ -167,9 +167,16 @@ export function canConnectGroupPresenceSession(
 }
 
 export function canChangeOwnGroupMembership(
-    storedMember: GroupMember | undefined
+    storedMember: GroupMember | undefined,
+    requestedStatus: GroupMember['status']
 ): GroupPolicyResult {
-    return denyForBlockedGroupMember(storedMember) ?? GROUP_POLICY_ALLOWED;
+    const blocked = denyForBlockedGroupMember(storedMember);
+    if (blocked) {
+        return blocked;
+    }
+    return !storedMember && requestedStatus === 'left'
+        ? denyGroupPolicy('member-not-active', 'A group membership is required to leave the group.')
+        : GROUP_POLICY_ALLOWED;
 }
 
 export function canActivateGroupMember(

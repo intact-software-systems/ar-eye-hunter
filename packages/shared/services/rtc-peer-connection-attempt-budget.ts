@@ -8,6 +8,8 @@ interface PeerConnectionAttemptState {
     readonly attempts: number;
     readonly firstAttemptAtEpochMs: number;
     readonly lastAttemptAtEpochMs: number;
+    /** When the last attempt ended without a connection; null while it runs. */
+    readonly lastAttemptEndedAtEpochMs: number | null;
     readonly exhaustedAtEpochMs?: number;
     readonly retryAfterEpochMs?: number;
 }
@@ -109,17 +111,30 @@ export class RtcPeerConnectionAttemptBudget {
             ? {
                 ...latest,
                 attempts: latest.attempts + 1,
-                lastAttemptAtEpochMs: now
+                lastAttemptAtEpochMs: now,
+                lastAttemptEndedAtEpochMs: null
             }
             : {
                 peerId,
                 attempts: 1,
                 firstAttemptAtEpochMs: now,
-                lastAttemptAtEpochMs: now
+                lastAttemptAtEpochMs: now,
+                lastAttemptEndedAtEpochMs: null
             };
         this.peerConnectionAttemptStateByPeerId.set(peerId, next);
         this.attemptBudgetDiagnostics.consumedCount += 1;
         return undefined;
+    }
+
+    /** The running attempt ended without a connection: the peer rests until the next one. */
+    endAttempt(peerId: PeerId): void {
+        const state = this.peerConnectionAttemptStateByPeerId.get(peerId);
+        if (state !== undefined && state.lastAttemptEndedAtEpochMs === null) {
+            this.peerConnectionAttemptStateByPeerId.set(peerId, {
+                ...state,
+                lastAttemptEndedAtEpochMs: this.input.nowEpochMs()
+            });
+        }
     }
 
     private resolveAttemptStanding(
@@ -139,6 +154,9 @@ export class RtcPeerConnectionAttemptBudget {
             return now < exhausted.retryAfterEpochMs
                 ? { kind: 'cooling-down', state: exhausted }
                 : { kind: 'cooldown-ended' };
+        }
+        if (hasRested(current, policy, now)) {
+            return { kind: 'cooldown-ended' };
         }
         return this.isPeerConnectionAttemptBudgetExhausted(current, policy, now)
             ? { kind: 'exhausted', state: current }
@@ -224,4 +242,17 @@ export class RtcPeerConnectionAttemptBudget {
             this.attemptBudgetDiagnostics.resetOnRemovalCount += 1;
         }
     }
+}
+
+/**
+ * A peer without an attempt for a whole cooldown has already had the pause that exhaustion would order, so its next
+ * attempt begins a new record. A peer wanted on and off thus still gets at most `maxAttempts` attempts in a record, with
+ * a whole cooldown before the next one.
+ */
+function hasRested(
+    state: PeerConnectionAttemptState,
+    policy: WebRtcConnectionService.PeerConnectionAttemptBudgetPolicy,
+    now: number
+): boolean {
+    return state.lastAttemptEndedAtEpochMs !== null && now - state.lastAttemptEndedAtEpochMs >= policy.cooldownMs;
 }

@@ -1,7 +1,5 @@
 import type { Hono } from 'hono';
 
-import { toPendingMemberGroupSnapshot } from '@shared/api/group-client-views.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
 import type {
     BanGroupMemberRequest,
     RemoveGroupMemberRequest,
@@ -11,7 +9,11 @@ import type {
     UpsertGroupMemberRequest
 } from '@shared/api/state-types.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
-import { requireRoomParticipantSession, type GroupStateRouteAuthorization } from './group-state-route-authorization.ts';
+import {
+    requireJoinAdmissionQuota,
+    requireRoomRouteSession,
+    type GroupStateRouteAuthorization
+} from './group-state-route-authorization.ts';
 import { toGroupStateRouteScope, type GroupStateRouteDependencies } from './group-state-route-contracts.ts';
 import { toGroupMutationErrorResponse } from './group-state-route-errors.ts';
 import { readGroupStateRouteRequest } from './read-group-state-route-request.ts';
@@ -44,10 +46,11 @@ function registerRemoveGroupMemberRoute(
             try {
                 const scope = toGroupStateRouteScope(context);
                 const groupId = context.req.param('groupId');
-                const authSession = await requireRoomParticipantSession({ request: context.req, roomRef: { ...scope, groupId }, dependencies, guestScope: 'temporary-room' });
+                const authSession = await requireRoomRouteSession(context, dependencies, 'temporary-room');
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
@@ -85,6 +88,7 @@ function registerBanGroupMemberRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
@@ -122,6 +126,7 @@ function registerUnbanGroupMemberRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
@@ -159,6 +164,7 @@ function registerSetGroupMemberRoleRoute(
                 const principalId = context.req.param('principalId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
@@ -192,9 +198,10 @@ function registerTransferGroupOwnershipRoute(
             try {
                 const scope = toGroupStateRouteScope(context);
                 const groupId = context.req.param('groupId');
-                const authSession = await requireRoomParticipantSession({ request: context.req, roomRef: { ...scope, groupId }, dependencies, guestScope: 'temporary-room' });
+                const authSession = await requireRoomRouteSession(context, dependencies, 'temporary-room');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
@@ -228,10 +235,9 @@ function registerUpsertSelfGroupMemberRoute(
             try {
                 const scope = toGroupStateRouteScope(context);
                 const { groupId, principalId } = context.req.param();
-                const roomRef = { ...scope, groupId };
                 // A seated guest may leave its own room here; the AppInbox refuses every other guest change.
-                const authSession = await requireRoomParticipantSession({ request: context.req, roomRef, dependencies });
-                requireJoinAdmissionQuota(dependencies, roomRef, authSession.clientId);
+                const authSession = await requireRoomRouteSession(context, dependencies);
+                requireJoinAdmissionQuota(dependencies, { ...scope, groupId }, authSession.clientId);
                 authorization.assertSelfPrincipal(authSession.clientId, principalId);
                 const request = await readGroupStateRouteRequest<UpsertGroupMemberRequest>(context);
                 const command = toGroupStateCommand({
@@ -246,25 +252,14 @@ function registerUpsertSelfGroupMemberRoute(
                 authorization.assertSelfServiceMemberStatus(request.status);
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(authSession, command)
                 });
-                return context.json(toPendingMemberGroupSnapshot(written.snapshot, authSession.clientId));
+                return context.json(written.snapshot);
             }
             catch (error) {
                 return toGroupMutationErrorResponse(context, error);
             }
         }
     );
-}
-
-function requireJoinAdmissionQuota(
-    dependencies: GroupStateRouteDependencies,
-    groupRef: GroupRef,
-    principalId: string
-): void {
-    dependencies.groupAdmissionQuota.require({
-        family: 'join-admission',
-        groupRef,
-        principalId
-    });
 }

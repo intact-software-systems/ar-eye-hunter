@@ -240,6 +240,7 @@ function createConfiguredApiV1Runtime(
 
     return createApiV1Runtime({
         database,
+        endingReadDatabase: input.databaseLifecycle.endingReadDatabase,
         databasePubSubMode: configuration.database.pubSub,
         databaseNotification: input.databaseLifecycle.notification,
         serviceId: myServerId,

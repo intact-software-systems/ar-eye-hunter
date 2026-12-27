@@ -73,7 +73,7 @@
     ],
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config apps/grumpy-town/playwright.config.ts",
-    "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. The grumpy-town game lane selects the five shared-round files (D1143) and observes two more (D1211). These stay manual: some have failing cases that are not explained yet, and the rest play no started round with a second player."
+    "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. The grumpy-town game lane selects six shared-round files (D1143, D1386) and observes two more (D1211). These stay manual: some have failing cases that are not explained yet, and the rest play no started round with a second player."
   },
   {
     "paths": [

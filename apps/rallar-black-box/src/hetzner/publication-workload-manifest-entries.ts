@@ -151,9 +151,28 @@ const FIRST_RUNG_LEGS: readonly FirstRungLeg[] = [
 ];
 
 /**
- * The hosted points of the family. One room only: the materializer refuses a manifest that embeds a second group. A
- * granted point's grantees are named `{principal:<agentId>}`, which the materializer resolves from the run's principals
- * file; a point on the room topic grants nothing and needs no such file.
+ * The stretch rung of the campaign (D643): 50 agents as five rooms of ten, each with one publisher at the first rung's
+ * rate, payload and window. The API's defaults plan a room of ten as a tree too.
+ */
+const STRETCH_RUNG_PARAMETERS: PublicationWorkloadParameters = {
+    ...FIRST_RUNG_PARAMETERS,
+    groups: [
+        HETZNER_DISTRIBUTED_MANIFEST_GROUP,
+        ...[2, 3, 4, 5].map((roomNumber) => ({
+            ...HETZNER_DISTRIBUTED_MANIFEST_GROUP,
+            groupId: `${HETZNER_DISTRIBUTED_MANIFEST_GROUP.groupId}-${roomNumber}`
+        }))
+    ],
+    participantCount: 10,
+    carrier: 'rtc',
+    loss: { kind: 'none' }
+};
+
+/**
+ * The hosted points of the family. A point of several rooms gives the rooms after the manifest's group in
+ * `metadata.furtherRooms`, which the materializer moves with the group and the judge reads. A granted point's grantees are
+ * named `{principal:<agentId>}`, which the materializer resolves from the run's principals file; a point on the room
+ * topic grants nothing and needs no such file.
  */
 export const PUBLICATION_WORKLOAD_HOSTED_POINTS: readonly PublicationWorkloadHostedPoint[] = [
     {
@@ -163,7 +182,20 @@ export const PUBLICATION_WORKLOAD_HOSTED_POINTS: readonly PublicationWorkloadHos
         point: PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT,
         apiReplicaFault: null
     },
-    ...FIRST_RUNG_LEGS.map(toFirstRungHostedPoint)
+    ...FIRST_RUNG_LEGS.map(toFirstRungHostedPoint),
+    {
+        filePath: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[33],
+        title: 'Publication workload rtc five rooms 50-agent 5m 2hz',
+        distributedRunId: 'hetzner-publication-workload-rtc-five-rooms-50-agent-5m-2hz',
+        point: {
+            name: 'stretch-rung-rtc',
+            description:
+                'The first hosted campaign\'s stretch rung on rtc, in steady state: five rooms of ten on the ' +
+                'API\'s default topology, which each room\'s owner checks before the first frame.',
+            parameters: STRETCH_RUNG_PARAMETERS
+        },
+        apiReplicaFault: null
+    }
 ];
 
 export function createPublicationWorkloadManifestEntries(): readonly HetznerDistributedManifestEntry[] {
@@ -230,6 +262,7 @@ export function createPublicationWorkloadManifestEntry(
     );
     const roles = recipes.rooms.flatMap((room) => room.roles);
     const targetAgentIds = Object.values(agentIdsByRecipeId).flat();
+    const furtherRooms = input.point.parameters.groups.slice(1).map((group) => group.groupId);
     const entry = createBudgetedManifestEntry({
         filePath: input.filePath,
         title: input.title,
@@ -251,6 +284,7 @@ export function createPublicationWorkloadManifestEntry(
         metadata: {
             family: 'publication-workload',
             point: input.point.name,
+            ...(furtherRooms.length === 0 ? {} : { furtherRooms }),
             ...(input.apiReplicaFault === null ? {} : { apiReplicaFault: { ...input.apiReplicaFault } })
         }
     });
