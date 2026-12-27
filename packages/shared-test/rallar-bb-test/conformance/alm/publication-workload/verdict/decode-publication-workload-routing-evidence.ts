@@ -56,10 +56,12 @@ export interface PublicationWorkloadRoutingEvidence {
 
 export interface PublicationWorkloadAdmission {
     readonly agentId: string;
-    /** Where the row stands among all the admissions of its page, in the order the page logged them. */
+    /** Of two rows of one page, the one it logged first has the lower one. Rows of two pages do not compare. */
     readonly pageOrder: number;
     /** `undefined` where the row names none. */
     readonly carrier: string | undefined;
+    /** The agent whose page sent this copy; `undefined` where the row names none that the run knows. */
+    readonly fromAgentId: string | undefined;
     readonly atEpochMs: number;
     readonly outcome: string | undefined;
     /** The message a page refused this one for, as the refusal words it; `undefined` for a row that is no such refusal. */
@@ -94,7 +96,7 @@ export function decodePublicationWorkloadRoutingEvidence(
         .filter(({ kind }) => kind !== 'layoutPlanned');
     return {
         admissionLoggingAgentIds: decodeAdmissionLoggingAgentIds(rows, admissions),
-        admissionsByMsgId: decodeAdmissionsByMsgId(admissions),
+        admissionsByMsgId: decodeAdmissionsByMsgId(admissions, decodeAgentIdBySessionId(rows)),
         acceptedLayouts: new Map([...offsetsMs.keys()].map((roomAgentId) => [
             roomAgentId,
             toAcceptedLayouts(layoutEvents.filter(({ agentId }) => agentId === roomAgentId), edges)
@@ -251,11 +253,13 @@ function decodeAdmissionLoggingAgentIds(
 }
 
 function decodeAdmissionsByMsgId(
-    rows: readonly RoomRow[]
+    rows: readonly RoomRow[],
+    agentIdBySessionId: ReadonlyMap<string, string>
 ): ReadonlyMap<string, readonly PublicationWorkloadAdmission[]> {
     const admissionsByMsgId = new Map<string, PublicationWorkloadAdmission[]>();
     for (const [pageOrder, { agentId, atEpochMs, detail }] of rows.entries()) {
         const msgId = decodeNonBlankText(detail.msgId);
+        const fromPeerId = decodeNonBlankText(detail.fromPeerId);
         if (msgId !== undefined) {
             const admissions = admissionsByMsgId.get(msgId) ?? [];
             admissions.push({
@@ -263,6 +267,7 @@ function decodeAdmissionsByMsgId(
                 pageOrder,
                 atEpochMs,
                 carrier: decodeNonBlankText(detail.carrier),
+                fromAgentId: fromPeerId === undefined ? undefined : agentIdBySessionId.get(fromPeerId),
                 outcome: decodeNonBlankText(detail.outcome),
                 supersededByMsgId: decodeSupersededByMsgId(detail),
                 awaitedRoomVersion: detail.outcome === 'rejected' && detail.reason === ROOM_VERSION_AWAITED_REASON
@@ -284,16 +289,20 @@ function decodeSupersededByMsgId({ outcome, reason }: RallarBlackBoxTestRecord):
  * its edges up to two seconds after it accepted it, or not at all where the next one came first.
  */
 function decodeLayoutEdges(rows: readonly RoomRow[]): ReadonlyMap<string, PublicationWorkloadLayoutEdges> {
-    const agentIdBySessionId = new Map(
-        rows.flatMap(({ agentId, topic, detail: { sessionId } }) =>
-            topic === CONNECTED_TOPIC && typeof sessionId === 'string' ? [[sessionId, agentId] as const] : []
-        )
-    );
+    const agentIdBySessionId = decodeAgentIdBySessionId(rows);
     return new Map(
         decodeLoggedLayouts(rows).map(({ layoutKey, nextHops }) => [
             layoutKey,
             toAgentEdges(nextHops, agentIdBySessionId)
         ])
+    );
+}
+
+function decodeAgentIdBySessionId(rows: readonly RoomRow[]): ReadonlyMap<string, string> {
+    return new Map(
+        rows.flatMap(({ agentId, topic, detail: { sessionId } }) =>
+            topic === CONNECTED_TOPIC && typeof sessionId === 'string' ? [[sessionId, agentId] as const] : []
+        )
     );
 }
 

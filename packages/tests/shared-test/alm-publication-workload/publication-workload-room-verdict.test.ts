@@ -181,12 +181,39 @@ describe('publication workload room verdict', () => {
             expect(judgeWith(waitOf(31), waitOf(32), takenIn)).toEqual([]);
         });
 
+        it('loses the frame below the page where another page got it from there', () => {
+            const run = toRelayRun('rtc');
+            const extraRows = {
+                ...run.extraRows,
+                'agent-2': [waitOf(31), waitOf(32), takenIn],
+                'agent-4': [
+                    ...run.extraRows['agent-4'],
+                    toAdmissionRow({
+                        agentId: 'agent-4',
+                        seq: 31,
+                        afterSendMs: intervalMs + 40,
+                        outcome: 'not-handled',
+                        reason: 'duplicate',
+                        fromPeerId: 'session-agent-2'
+                    })
+                ]
+            };
+            expect(computeFailures(toVerdictInput({ ...run, refusedSeqs: {}, extraRows }))).toEqual([AGENT_3_LOST]);
+        });
+
         it('loses the frame where nothing shows that the next one was there already', () => {
             expect(judgeWith(waitOf(31), takenIn)).toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
         });
 
         it('loses the frame where the page did not log that it took it in', () => {
-            expect(judgeWith(waitOf(31), waitOf(32))).toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
+            const refused = toAdmissionRow({
+                agentId: 'agent-2',
+                seq: 31,
+                afterSendMs: intervalMs + 15,
+                outcome: 'rejected',
+                reason: 'not-yet-in-sync: Awaiting room session authority'
+            });
+            expect(judgeWith(waitOf(31), waitOf(32), refused)).toEqual(['agent-2 lost 1 of the 60 frames of agent-1 it was owed: 31', AGENT_3_LOST]);
         });
     });
 

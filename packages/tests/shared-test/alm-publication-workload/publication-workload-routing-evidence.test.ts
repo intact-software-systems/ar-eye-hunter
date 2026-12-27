@@ -67,8 +67,9 @@ describe('publication workload routing evidence', () => {
 
     it('keeps every admission of a message, its page\'s clock put on the point\'s', () => {
         const { admissionsByMsgId } = decodePublicationWorkloadRoutingEvidence([
-            toRow('agent-1', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted')),
-            toRow('agent-2', 'alm.inbound_diagnostics', { ...toAdmissionDetail('not-handled', 'duplicate'), carrier: 'ws' }),
+            toRow('agent-2', 'connect_completed', { sessionId: 'session-2' }),
+            toRow('agent-1', 'alm.inbound_diagnostics', { ...toAdmissionDetail('committed', 'admitted'), fromPeerId: 'session-2' }),
+            toRow('agent-2', 'alm.inbound_diagnostics', { ...toAdmissionDetail('not-handled', 'duplicate'), carrier: 'ws', fromPeerId: 'session of no agent' }),
             toRow('agent-2', 'alm.inbound_diagnostics', { ...toAdmissionDetail('committed', 'admitted'), kind: 'dispatch-decision' }),
             toRow('agent-of-another-room', 'alm.inbound_diagnostics', toAdmissionDetail('committed', 'admitted'))
         ], OFFSETS_MS);
@@ -77,6 +78,7 @@ describe('publication workload routing evidence', () => {
                 agentId: 'agent-1',
                 pageOrder: 0,
                 carrier: 'rtc',
+                fromAgentId: 'agent-2',
                 atEpochMs: 10_400,
                 outcome: 'committed',
                 supersededByMsgId: undefined,
@@ -86,6 +88,7 @@ describe('publication workload routing evidence', () => {
                 agentId: 'agent-2',
                 pageOrder: 1,
                 carrier: 'ws',
+                fromAgentId: undefined,
                 atEpochMs: 8_800,
                 outcome: 'not-handled',
                 supersededByMsgId: undefined,

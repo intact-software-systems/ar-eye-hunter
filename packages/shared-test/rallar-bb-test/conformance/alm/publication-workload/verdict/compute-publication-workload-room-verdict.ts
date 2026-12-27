@@ -80,7 +80,7 @@ export interface PublicationWorkloadMissingFrame {
 
 export interface PublicationWorkloadOvertakenFrame extends PublicationWorkloadMissingFrame {
     /** The agent whose page refused or dropped it for a newer one: the subscriber itself, or one above it on its path. */
-    readonly refusedByAgentId: string;
+    readonly skippedByAgentId: string;
 }
 
 export interface PublicationWorkloadJudgedPoint {
@@ -140,7 +140,7 @@ function toDeliveryVerdicts(
     room: JudgedRoom
 ): readonly PublicationWorkloadDeliveryVerdict[] {
     const missingSeqs = [...new Set(deliveries.flatMap(({ missing }) => missing.map(({ seq }) => seq)))];
-    const refusedBy = new Map(missingSeqs.map((seq) => [seq, computeRefusedBy(seq, { deliveries, publisher, room })]));
+    const skippedBy = new Map(missingSeqs.map((seq) => [seq, computeSkippedBy(seq, { deliveries, publisher, room })]));
     return deliveries.map(({ missing, missingFrames, unnamedMissingFrames, unnamedMissingAmong, ...delivery }) => {
         const frames = missing.map(({ seq, sentAtEpochMs }) => {
             const sentAt = sentAtEpochMs + (room.offsetsMs.get(delivery.publisherAgentId) ?? 0);
@@ -148,8 +148,8 @@ function toDeliveryVerdicts(
             return { seq, sentAtEpochMs: sentAt, layoutChangeBefore: near.before, layoutChangeAfter: near.after };
         });
         const overtaken = frames.flatMap((frame) => {
-            const refusedByAgentId = refusedBy.get(frame.seq)?.get(delivery.subscriberAgentId);
-            return refusedByAgentId === undefined ? [] : [{ ...frame, refusedByAgentId }];
+            const skippedByAgentId = skippedBy.get(frame.seq)?.get(delivery.subscriberAgentId);
+            return skippedByAgentId === undefined ? [] : [{ ...frame, skippedByAgentId }];
         });
         return {
             ...delivery,
@@ -169,7 +169,7 @@ interface MissingFrameSource {
     readonly room: JudgedRoom;
 }
 
-function computeRefusedBy(
+function computeSkippedBy(
     seq: number,
     { deliveries, publisher, room }: MissingFrameSource
 ): ReadonlyMap<string, string> {
@@ -178,12 +178,13 @@ function computeRefusedBy(
     );
     const sent = missedBy[0].frame;
     const sentAtEpochMs = sent.sentAtEpochMs + (room.offsetsMs.get(publisher.agentId) ?? 0);
+    const newerMsgIds = resolveNewerMsgIds(publisher, seq);
     return computePublicationWorkloadOvertakenDeliveries({
         publisherAgentId: publisher.agentId,
         msgId: resolveMsgId(publisher, seq),
         sentAtEpochMs,
-        newerMsgIds: resolveNewerMsgIds(publisher, seq),
-        newerArrivedMsgIds: resolveNewerArrivedMsgIds(sent, publisher, room),
+        newerMsgIds: new Set(newerMsgIds.values()),
+        newerArrivedMsgIds: resolveNewerArrivedMsgIds(sent.senderId, newerMsgIds, room),
         handOnWithinMs: room.parameters.publishIntervalMs,
         expiresAtEpochMs: sentAtEpochMs + room.parameters.ttlMs,
         arrivals: new Map(
@@ -219,31 +220,30 @@ function resolveMsgId(publisher: PublicationWorkloadPublisherResults, frameSeq: 
     return decodeSentMessages(publisher).find(({ seq }) => seq === frameSeq)?.msgId;
 }
 
-function resolveNewerMsgIds(publisher: PublicationWorkloadPublisherResults, frameSeq: number): ReadonlySet<string> {
-    return new Set(
+/** The message ids of the publisher's later sends, by their sequence numbers. */
+function resolveNewerMsgIds(
+    publisher: PublicationWorkloadPublisherResults,
+    frameSeq: number
+): ReadonlyMap<number, string> {
+    return new Map(
         decodeSentMessages(publisher).flatMap(({ seq, msgId }) =>
-            seq !== undefined && msgId !== undefined && seq > frameSeq ? [msgId] : []
+            seq !== undefined && msgId !== undefined && seq > frameSeq ? [[seq, msgId] as const] : []
         )
     );
 }
 
 /** Which of the publisher's later frames each agent's page handed to its application. */
 function resolveNewerArrivedMsgIds(
-    sent: PublicationWorkloadDelivery['missing'][number],
-    publisher: PublicationWorkloadPublisherResults,
+    senderSessionId: string,
+    newerMsgIds: ReadonlyMap<number, string>,
     { results }: JudgedRoom
 ): ReadonlyMap<string, ReadonlySet<string>> {
-    const newerMsgIds = new Map(
-        decodeSentMessages(publisher).flatMap(({ seq, msgId }) =>
-            seq !== undefined && msgId !== undefined && seq > sent.seq ? [[seq, msgId] as const] : []
-        )
-    );
     return new Map([...results.subscribers, ...results.churners].map(({ agentId, arrivals }) => [
         agentId,
         new Set(
             (decodePublicationWorkloadArrivals(arrivals, '$').foldRight((decoded) => decoded) ?? [])
                 .flatMap(({ senderId, seq }) => {
-                    const msgId = senderId === sent.senderId ? newerMsgIds.get(seq) : undefined;
+                    const msgId = senderId === senderSessionId ? newerMsgIds.get(seq) : undefined;
                     return msgId === undefined ? [] : [msgId];
                 })
         )

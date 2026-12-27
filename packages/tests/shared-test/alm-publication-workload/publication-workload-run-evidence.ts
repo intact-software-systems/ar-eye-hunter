@@ -313,14 +313,17 @@ export interface AdmissionRowInput {
     readonly afterSendMs: number;
     readonly outcome: string;
     readonly reason: string;
+    /** The session whose page sent the copy; the publisher's where absent. */
+    readonly fromPeerId?: string;
 }
 
 /** A page's log of what its admission said of a copy of frame `seq`. */
-export function toAdmissionRow({ agentId, seq, afterSendMs, outcome, reason }: AdmissionRowInput): ApiJsonObject {
+export function toAdmissionRow({ agentId, seq, afterSendMs, outcome, reason, fromPeerId = PUBLISHER_SESSION }: AdmissionRowInput): ApiJsonObject {
     return toDiagnosticRow(agentId, toSentAtApiEpochMs(seq) + afterSendMs, 'alm.inbound_diagnostics', {
         kind: 'admission-outcome',
         msgId: `msg-${seq}`,
         carrier: 'rtc',
+        fromPeerId,
         outcome,
         reason
     });

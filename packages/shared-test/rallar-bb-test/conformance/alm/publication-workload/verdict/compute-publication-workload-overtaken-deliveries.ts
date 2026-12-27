@@ -14,6 +14,13 @@ import type {
  */
 const REPLACED_LAYOUT_FORWARDING_MS = computeReplacedLayoutForwardingMs(MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS);
 
+/**
+ * How long a page may have had a frame before it took a newer one in, and still have dropped it for that one. In four
+ * hosted runs a page showed a frame 1 ms after it took it in as a rule, and 7 ms at most, so one it had for longer was
+ * lost for another reason.
+ */
+const DROPPED_WITHIN_MS = 20;
+
 const NO_EDGES: PublicationWorkloadLayoutEdges = new Map();
 
 /** One frame as its room's pages logged it, every time on the point's clock. */
@@ -63,7 +70,8 @@ export function computePublicationWorkloadOvertakenDeliveries(
     if (skips.length === 0 || layouts === undefined || !cameByRtcAlone(frame, admissions, evidence)) {
         return own;
     }
-    return new Map([...own, ...computeBelowSkips({ frame, evidence, layouts, admissions, skips })]);
+    const unforwarded = skips.filter((skip) => !hasPassedOn(skip, admissions));
+    return new Map([...own, ...computeBelowSkips({ frame, evidence, layouts, admissions, skips: unforwarded })]);
 }
 
 /** A page that skipped the frame for a newer one of its publisher, and so did not pass it on. */
@@ -96,8 +104,8 @@ function resolveRefusals(
 
 /**
  * Each page that took the frame in once and dropped it before its application had it, because it took a newer one in
- * meanwhile (D1418). A newer frame comes after every frame, so a later one proves nothing: it must have been at the page
- * already when this one was taken in, and have reached the application itself.
+ * meanwhile (D1418). A newer frame comes after every frame, so a later one proves nothing: it must have waited at the
+ * page already when this one was taken in, have been taken in right after it, and have reached the application itself.
  */
 function resolveDrops(
     frame: PublicationWorkloadFrameTrace,
@@ -107,15 +115,19 @@ function resolveDrops(
     return [...Map.groupBy(admissions, ({ agentId }) => agentId)].flatMap(([agentId, rows]) => {
         const [takenIn, ...others] = rows.filter(({ awaitedRoomVersion }) => !awaitedRoomVersion);
         if (
-            takenIn?.outcome !== 'committed' || others.length > 0 || frame.arrivals.has(agentId) ||
+            takenIn?.outcome !== 'committed' || others.length > 0 ||
             !admissionLoggingAgentIds.has(agentId)
         ) {
             return [];
         }
         const overtakingMsgIds = [...frame.newerMsgIds].filter((msgId) => {
             const newer = (admissionsByMsgId.get(msgId) ?? []).filter((row) => row.agentId === agentId);
-            return newer.some(({ pageOrder }) => pageOrder < takenIn.pageOrder) &&
-                resolveCommitted(newer).some(({ pageOrder }) => pageOrder > takenIn.pageOrder) &&
+            return newer.some(({ pageOrder, awaitedRoomVersion }) =>
+                awaitedRoomVersion && pageOrder < takenIn.pageOrder
+            ) &&
+                resolveCommitted(newer).some(({ pageOrder, atEpochMs }) =>
+                    pageOrder > takenIn.pageOrder && atEpochMs - takenIn.atEpochMs <= DROPPED_WITHIN_MS
+                ) &&
                 frame.newerArrivedMsgIds.get(agentId)?.has(msgId) === true;
         });
         return overtakingMsgIds.length === 0 ? [] : [{ agentId, atEpochMs: takenIn.atEpochMs, overtakingMsgIds }];
@@ -141,6 +153,18 @@ function cameByRtcAlone(
         [...arrivals.values(), ...admissions].every(({ carrier }) => carrier === 'rtc');
 }
 
+/**
+ * Whether another page's row names the skipping page as the one its copy came from, or names none: the page passed the
+ * frame on, so whoever missed it below lost it on the way.
+ */
+function hasPassedOn(
+    { agentId, overtakingMsgIds }: FrameSkip,
+    admissions: readonly PublicationWorkloadAdmission[]
+): boolean {
+    return overtakingMsgIds !== undefined &&
+        admissions.some((admission) => admission.agentId !== agentId && (admission.fromAgentId ?? agentId) === agentId);
+}
+
 interface SkippedFrame {
     readonly frame: PublicationWorkloadFrameTrace;
     readonly evidence: PublicationWorkloadRoutingEvidence;
@@ -164,7 +188,11 @@ function computeBelowSkips(input: SkippedFrame): ReadonlyMap<string, string> {
     ]));
     const candidates = frame.missingAgentIds.filter((agentId) =>
         !admissions.some((admission) => admission.agentId === agentId) && !hasHolderNeighbor(agentId, input) &&
-        !hasSilentNeighbor(agentId, input)
+        !hasSilentNeighbor(agentId, input) &&
+        skips.every((skip) =>
+            hasOvertakingFrame(agentId, skip, frame) ||
+            !layouts.some((edges) => edges.get(skip.agentId)?.has(agentId) === true)
+        )
     );
     let below = resolveReached(candidates, input);
     for (;;) {

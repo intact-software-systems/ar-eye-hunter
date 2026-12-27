@@ -1512,10 +1512,12 @@ the run: nothing was measured.
   only if it was of the first copy the page got, by the order of the page's own log: a page that first refused the frame
   for another reason lost it. One reason is passed over: "Awaiting the required room snapshot version", with which a page
   holds a frame back until it knows the room's version and takes it again later (D1313).
-  A page can also drop a frame it has taken in, when it takes a newer one in before its application has the older. No row
-  names that, so it counts only where the page's own log shows all of this (D1418): it took the frame in once and logged
-  no copy of it, a newer frame of the same publisher had already come to that page before that, and the page took the
-  newer one in afterwards and handed it on. A newer frame that came only later proves nothing: one follows every frame. A
+  A page can also drop a frame it has taken in, when it takes a newer one in before its application has the older. No
+  admission row names that, so it counts only where the page's own log shows all of this (D1418): it took the frame in
+  once and logged no copy of it; a newer frame of the same publisher was already waiting there for the room's version; and
+  the page took that one in at most 20 ms after this one and handed it to its application. In four hosted runs a page
+  showed a frame at most 7 ms after it took it in. A newer frame that came only later proves nothing: one follows every
+  frame. A
   subscriber's missing frame is overtaken if its own page logged such a refusal or drop. If its page logged no copy and no
   admission of the frame, of any outcome, it is overtaken only where all of this holds:
   - an agent above it on its path from the publisher logged the refusal or drop, over the layout that page had accepted, and
@@ -1523,7 +1525,9 @@ the run: nothing was measured.
   - no agent that had the frame, the publisher, a churner and a page that committed it among them, had an edge to it
     in force from the moment it had the frame until one publish interval later;
   - no agent that could have brought it the frame missed it unexplained;
-  - where the page above dropped the frame after it had taken it in, the newer frame reached this subscriber;
+  - where a page above it, or one with an edge to it, dropped the frame after it had taken it in: the newer frame reached
+    this subscriber, and no other page's admission says that it got the frame from the page that dropped it, or leaves the
+    sender out. Such a page had passed the frame on, and the copy was lost on its way;
   - no agent with an edge to it in any layout in force in the frame's window, however far that agent is from the
     publisher, is one whose admissions the judge does not have, but for the frame's own publisher;
   - every publisher, stable subscriber and churner of the room had an accepted layout throughout, from the frame's send
