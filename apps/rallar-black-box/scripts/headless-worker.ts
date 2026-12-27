@@ -130,8 +130,8 @@ async function openAgent(input: OpenAgentInput): Promise<RunningAgent> {
     });
 
     if (process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE) {
-        const { installBrowserDelays } = await import('./postgres-observation/answer-delay.ts');
-        await installBrowserDelays(page, config, agent.agentId);
+        const { installBrowserObservation } = await import('./postgres-observation/install-browser-observation.ts');
+        await installBrowserObservation(page, config, agent.agentId);
     }
     await page.goto(agent.url, {
         waitUntil: 'domcontentloaded',

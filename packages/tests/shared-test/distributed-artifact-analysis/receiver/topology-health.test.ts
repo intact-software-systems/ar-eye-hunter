@@ -9,16 +9,16 @@ const input = { events, pool: [], timings: [], firstCleanupAtEpochMs: 31000, hol
 
 it('attributes the deadline to the request start and clips pool and worker observations at shutdown', () => {
     const query = { kind: 'query', atEpochMs: 20000, queryPreSendMs: 55 };
-    const dispatch = { component: 'rtc-signaling-queue', operation: 'dequeued', atEpochMs: 20000 };
+    const relay = { component: 'rtc-signaling-relay', operation: 'link-send', atEpochMs: 20000 };
     const report = computeTopologyHealth({
         ...input,
         events: [...events, shutdown, { ...renew, status: 'renewed', atEpochMs: 30013 }],
         pool: [query, { ...query, atEpochMs: 30013, queryPreSendMs: 100 }],
-        timings: [dispatch, { ...dispatch, atEpochMs: 5 }]
+        timings: [relay, { ...relay, atEpochMs: 5 }]
     });
     expect(report).toMatchObject({
         registered: true,
-        shutdown: { ...shutdown, deadlineDeltaMs: 2, pendingMs: 20002, signalDequeues: 1, queryPreSendMs: { max: 55, measured: 1 } }
+        shutdown: { ...shutdown, deadlineDeltaMs: 2, pendingMs: 20002, signalsTaken: 1, queryPreSendMs: { max: 55, measured: 1 } }
     });
 });
 it('separates a held reply from an unfinished renewal and excludes cleanup', () => {
@@ -44,12 +44,12 @@ it('measures cadence, prior lease margin and isolated driver timing separately f
         queryCompletionMs: 10
     };
     const query = { kind: 'query', atEpochMs: 12000, queryPreSendMs: 5100 };
-    const dispatch = { component: 'rtc-signaling-queue', operation: 'dequeued', atEpochMs: 15000 };
+    const relay = { component: 'rtc-signaling-relay', operation: 'link-send', atEpochMs: 15000 };
     const report = computeTopologyHealth({
         ...input,
         events: [...events.slice(0, 2), first, reply, { ...first, atEpochMs: 22000 }, { ...reply, atEpochMs: 31000 }],
         pool: [query, { ...query, atEpochMs: 16334 }],
-        timings: [dispatch, { ...dispatch, atEpochMs: 31000 }]
+        timings: [relay, { ...relay, atEpochMs: 31000 }]
     });
     expect(report?.renewals).toMatchObject([
         {
@@ -69,7 +69,7 @@ it('measures cadence, prior lease margin and isolated driver timing separately f
                 queryResponseMs: 1600,
                 queryCompletionMs: 10
             },
-            activity: { signalDequeues: 1, queryPreSendMs: { measured: 1, max: 5100 } }
+            activity: { signalsTaken: 1, queryPreSendMs: { measured: 1, max: 5100 } }
         },
         {
             outcome: 'pending',
@@ -79,7 +79,7 @@ it('measures cadence, prior lease margin and isolated driver timing separately f
             pendingMs: 9000,
             deadlineMarginMs: 9200,
             driver: null,
-            activity: { signalDequeues: 0 }
+            activity: { signalsTaken: 0 }
         }
     ]);
 });
