@@ -73,8 +73,9 @@ Asked for by criterion 5 or by a ruling on the first rung, and owned by no row a
   27,000, in two of the five rooms, around a layout change.
   **The cause of 132 of them, told by the coordinating session:** a page counts its failed connection attempts for 180 s from the first one, also while no
   layout wants the connection. One that had failed at the start and was wanted again later was refused for 30 s, and the old route had ended after 7.5 s.
-  Ruled by the maintainer the same day: "A", repair it for 1.0 (D1417, another session's, no pull request yet). The other 3 copies, one frame
-  overtaken by a newer one at a relay whose room state came late, are a question of their own to the maintainer. Two new runs follow the repair. The verdicts were read in the runs' logs, the figures are
+  Ruled by the maintainer the same day: "A", repair it for 1.0 (D1417, another session's, no pull request yet). The other 3 copies are one frame,
+  overtaken by a newer one at a relay whose room state came late. Ruled the same day: "A", stated as a limit, and the test counts a frame as
+  overtaken instead of lost only if the recording proves it (D1418, in D1417's pull request). Two new runs follow the repair. The verdicts were read in the runs' logs, the figures are
   told by the coordinating session. Two passed runs are still what D1392 asks for. D643's condition for trying it is met: make-before-break routing is on `main` since 2026-11-15 (#823,
   D645, which says so itself); its later repairs are #1040 (D792), #1124 (R6), D1352 (#1381) and D1373 (#1428). Not read hosted at 50 agents (P2:
   manifests 07 and 09).
