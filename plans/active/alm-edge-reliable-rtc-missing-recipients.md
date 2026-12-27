@@ -430,7 +430,7 @@ the trial's server: with the topic in its outbox it was full (105 to 109 % of a 
 page. The narrowed way left it room in most rounds. The database in the trial server's own process makes this heavier than it would be beside PostgreSQL, so the size of this gain is
 not to be carried over. That each arm's drops hit other pages adds noise too: the seed fixes the order of the draws, not which page is second in the room.
 
-**Side finding, not proven.** After 2 of 70 drops under Today and 4 of 70 narrowed the page never got a message again, up to 70 s after it had its network back, and in most of these the other pages no longer
+**Side finding, not proven.** After 2 of 70 drops under Today and 4 of 70 narrowed the page never got a message again, in one round for over 100 s after it had its network back, and in most of these the other pages no longer
 listed it in the room. The numbers are within chance. It has nothing to do with the hand-over, and it was not followed up.
 
 ### The two ways side by side, on topics that the server stores
