@@ -1,0 +1,398 @@
+diff --git a/packages/shared-web/browser/messages/browser-message-fallback-controller.ts b/packages/shared-web/browser/messages/browser-message-fallback-controller.ts
+index 91ea69a7c..f3aa87e9a 100644
+--- a/packages/shared-web/browser/messages/browser-message-fallback-controller.ts
++++ b/packages/shared-web/browser/messages/browser-message-fallback-controller.ts
+@@ -4,6 +4,7 @@ import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-reso
+ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
+ import type { ALDeliveryFallbackReason, ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
+ import {
++    AL_FALLBACK_NOT_READY_MS,
+     isALDeliveryFallbackPastDeadline,
+     resolveALDeliveryFallbackTrigger
+ } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
+@@ -38,12 +39,12 @@ export interface BrowserMessageFallbackCandidate {
+ }
+ 
+ /**
+- * One watched RTC leg. `watching` counts the consecutive `not-ready` attempts on it; `handing-over` has had its
++ * One watched RTC leg. `watching` names its copies refused `not-ready` and not sent since; `handing-over` has had its
+  * `carrier-fallback` recorded and waits in its track's order for its hand-over, and any WS first admission of the
+  * track that runs before that hand-over takes it.
+  */
+ type BrowserMessageFallbackWatch =
+-    | Readonly<{ state: 'watching'; candidate: BrowserMessageFallbackCandidate; notReadyRun: number; }>
++    | Readonly<{ state: 'watching'; candidate: BrowserMessageFallbackCandidate; refusedCopies: Set<string>; }>
+     | Readonly<{ state: 'handing-over'; candidate: BrowserMessageFallbackCandidate; }>;
+ 
+ /** Why a watched leg was handed to WS, as its `carrier-fallback` states it. */
+@@ -52,9 +53,20 @@ interface BrowserMessageFallbackCause {
+     readonly detail: string;
+ }
+ 
++/** One copy of a watched leg that its carrier refused, by the attempt id it keeps over every try. */
++interface BrowserMessageRefusedCopy {
++    readonly msgId: string;
++    readonly attemptId: string;
++}
++
+ /** The turn of a message on no ordering track: nothing waits behind it, so it never lets anything by. */
+ const UNORDERED_TURN: KeyedSerialRuns.Turn = { holdsKey: () => true };
+ 
++const NOT_READY_FALLBACK: BrowserMessageFallbackCause = {
++    reason: 'not-ready',
++    detail: `An RTC copy did not leave within ${AL_FALLBACK_NOT_READY_MS} ms of its first not-ready attempt.`
++};
++
+ /** A lower leg handed over because a later sequence of its track went to WS (ruling 9). */
+ const TRACK_ORDER_FALLBACK: BrowserMessageFallbackCause = {
+     reason: 'track-order',
+@@ -66,6 +78,8 @@ export namespace BrowserMessageFallbackController {
+     export interface Recorded {
+         readonly settlements: readonly ALDeliverySettlement[];
+         readonly handOver: BrowserMessageFallbackCandidate | undefined;
++        /** A copy this settlement refused first: the registry asks for its hand-over after `AL_FALLBACK_NOT_READY_MS`. */
++        readonly refusedCopy: BrowserMessageRefusedCopy | undefined;
+     }
+ 
+     /** Legs a hand-over takes, ascending by sequence, and the `carrier-fallback` the registry records for each. */
+@@ -104,7 +118,7 @@ export class BrowserMessageFallbackController {
+     watch(candidate: BrowserMessageFallbackCandidate): void {
+         const msgId = candidate.message.id.msgId;
+         if (!this.watches.has(msgId)) {
+-            this.watches.set(msgId, { state: 'watching', candidate, notReadyRun: 0 });
++            this.watches.set(msgId, { state: 'watching', candidate, refusedCopies: new Set() });
+         }
+     }
+ 
+@@ -188,35 +202,66 @@ export class BrowserMessageFallbackController {
+     recordSettlement(settlement: ALDeliverySettlement): BrowserMessageFallbackController.Recorded {
+         const watch = this.watches.get(settlement.msgId);
+         if (watch?.state === 'handing-over') {
+-            return { settlements: settlement.kind === 'receipt-exhausted' ? [] : [settlement], handOver: undefined };
++            return toRecorded(settlement.kind === 'receipt-exhausted' ? [] : [settlement]);
+         }
+         if (watch === undefined) {
+-            return { settlements: [settlement], handOver: undefined };
++            return toRecorded([settlement]);
+         }
+-        const { candidate } = watch;
+-        const trigger = resolveALDeliveryFallbackTrigger({
+-            settlement,
+-            leg: 'rtc',
+-            notReadyRun: watch.notReadyRun
+-        });
+-        if (trigger.kind === 'continue') {
+-            this.watches.set(settlement.msgId, { ...watch, notReadyRun: trigger.notReadyRun });
+-            return { settlements: [settlement], handOver: undefined };
++        const trigger = resolveALDeliveryFallbackTrigger({ settlement, leg: 'rtc' });
++        switch (trigger.kind) {
++            case 'continue':
++                return toRecorded([settlement]);
++            case 'copy-sent':
++                watch.refusedCopies.delete(trigger.attemptId);
++                return toRecorded([settlement]);
++            case 'copy-refused': {
++                if (watch.refusedCopies.has(trigger.attemptId)) {
++                    return toRecorded([settlement]);
++                }
++                watch.refusedCopies.add(trigger.attemptId);
++                return {
++                    ...toRecorded([settlement]),
++                    refusedCopy: { msgId: settlement.msgId, attemptId: trigger.attemptId }
++                };
++            }
++            case 'fall-back': {
++                const handOver = this.startHandOver(watch.candidate, trigger);
++                return handOver.handOver !== undefined && settlement.kind === 'receipt-exhausted'
++                    ? handOver
++                    : { ...handOver, settlements: [settlement, ...handOver.settlements] };
++            }
+         }
++    }
++
++    /** Marks the leg handing over if the copy still waits on RTC inside the deadline: it was refused and never sent. */
++    recordRefusedCopyAged({ msgId, attemptId }: BrowserMessageRefusedCopy): BrowserMessageFallbackController.Recorded {
++        const watch = this.watches.get(msgId);
++        return watch?.state === 'watching' && watch.refusedCopies.has(attemptId)
++            ? this.startHandOver(watch.candidate, NOT_READY_FALLBACK)
++            : toRecorded([]);
++    }
++
++    /** A leg past its deadline, or one no clock reading can judge, leaves the watches instead. */
++    private startHandOver(
++        candidate: BrowserMessageFallbackCandidate,
++        cause: BrowserMessageFallbackCause
++    ): BrowserMessageFallbackController.Recorded {
++        const msgId = candidate.message.id.msgId;
+         const atMs = readFallbackAtMs(candidate.context);
+         if (atMs === undefined || !isInsideDeadline(candidate, atMs)) {
+-            this.watches.delete(settlement.msgId);
+-            return { settlements: [settlement], handOver: undefined };
++            this.watches.delete(msgId);
++            return toRecorded([]);
+         }
+-        this.watches.set(settlement.msgId, { state: 'handing-over', candidate });
+-        const fallback = toCarrierFallback(candidate, atMs, trigger);
+-        return {
+-            settlements: settlement.kind === 'receipt-exhausted' ? [fallback] : [settlement, fallback],
+-            handOver: candidate
+-        };
++        this.watches.set(msgId, { state: 'handing-over', candidate });
++        return { ...toRecorded([toCarrierFallback(candidate, atMs, cause)]), handOver: candidate };
+     }
+ }
+ 
++/** Settlements to record that start no hand-over and refuse no copy anew. */
++function toRecorded(settlements: readonly ALDeliverySettlement[]): BrowserMessageFallbackController.Recorded {
++    return { settlements, handOver: undefined, refusedCopy: undefined };
++}
++
+ /** The leg's sequence on its track; a leg on no track is never compared. */
+ function toLegSeq(candidate: BrowserMessageFallbackCandidate): number {
+     return candidate.message.ordering?.seq ?? 0;
+diff --git a/packages/shared-web/browser/messages/browser-rallar-delivery-registry.ts b/packages/shared-web/browser/messages/browser-rallar-delivery-registry.ts
+index fd461e1f1..908ec52e7 100644
+--- a/packages/shared-web/browser/messages/browser-rallar-delivery-registry.ts
++++ b/packages/shared-web/browser/messages/browser-rallar-delivery-registry.ts
+@@ -29,6 +29,7 @@ import {
+     computeALDeliveryUnobservable
+ } from '@shared/alm/delivery/compute-al-delivery-lifecycle.ts';
+ import { resolveALDeliveryReceiptAlgo } from '@shared/alm/delivery/resolve-al-delivery-receipt-algo.ts';
++import { AL_FALLBACK_NOT_READY_MS } from '@shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts';
+ import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
+ import type { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
+ import type { Timers } from '@shared/resilience/timers.ts';
+@@ -209,10 +210,19 @@ export class BrowserRallarDeliveryRegistry {
+      * admission of the track took it first; each taken lower leg's own `carrier-fallback` lands on its own handle.
+      */
+     record(settlement: ALDeliverySettlement): void {
+-        const recorded = this.fallback.recordSettlement(settlement);
+-        this.recordEach(recorded.settlements);
+-        if (recorded.handOver !== undefined) {
+-            void this.writeHandOver(recorded.handOver);
++        this.recordFallback(this.fallback.recordSettlement(settlement));
++    }
++
++    private recordFallback({ settlements, handOver, refusedCopy }: BrowserMessageFallbackController.Recorded): void {
++        this.recordEach(settlements);
++        if (handOver !== undefined) {
++            void this.writeHandOver(handOver);
++        }
++        if (refusedCopy !== undefined) {
++            this.input.timers.schedule(
++                () => this.recordFallback(this.fallback.recordRefusedCopyAged(refusedCopy)),
++                AL_FALLBACK_NOT_READY_MS
++            );
+         }
+     }
+ 
+diff --git a/packages/shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts b/packages/shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts
+index 88a7b3426..7315d33af 100644
+--- a/packages/shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts
++++ b/packages/shared/alm/delivery/resolve-al-delivery-fallback-trigger.ts
+@@ -1,15 +1,14 @@
+ import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
+ import type {
+     ALDeliveryAdmissionVerdict,
+-    ALDeliveryAttemptOutcome,
+     ALDeliveryFallbackReason,
+     ALDeliveryRefusalReason,
+     ALDeliverySettlement,
+     ALDeliveryUnroutableReason
+ } from './al-delivery-lifecycle.ts';
+ 
+-/** Consecutive `not-ready` settlements of one message's RTC attempts, across its send-prepared rows, that hand it to WS (D56). */
+-export const AL_FALLBACK_NOT_READY_ATTEMPTS = 3;
++/** How long one copy of a message may stay refused `not-ready` on RTC before the message is handed to WS (D56, D1418). */
++export const AL_FALLBACK_NOT_READY_MS = 150;
+ 
+ /** The unroutable admission verdicts a fallback strategy hands to its other carrier at once: every one (D56 adds `rate-limited`). */
+ const AL_DELIVERY_FALLBACK_UNROUTABLE_REASONS: readonly ALDeliveryUnroutableReason[] = [
+@@ -31,12 +30,13 @@ export interface ResolveALDeliveryFallbackTriggerInput {
+     readonly settlement: ALDeliverySettlement;
+     /** The carrier of the watched leg: a settlement of any other carrier moves nothing. */
+     readonly leg: ALDeliveryCarrier;
+-    /** Consecutive `not-ready` attempts counted before this settlement. */
+-    readonly notReadyRun: number;
+ }
+ 
+ export type ALDeliveryFallbackTrigger =
+-    | Readonly<{ kind: 'continue'; notReadyRun: number; }>
++    | Readonly<{ kind: 'continue'; }>
++    /** The copy `attemptId` names was refused: it hands over unless it leaves within `AL_FALLBACK_NOT_READY_MS`. */
++    | Readonly<{ kind: 'copy-refused'; attemptId: string; }>
++    | Readonly<{ kind: 'copy-sent'; attemptId: string; }>
+     | Readonly<{ kind: 'fall-back'; reason: ALDeliveryFallbackReason; detail: string; }>;
+ 
+ export function isALDeliveryAdmissionFallbackVerdict(verdict: ALDeliveryAdmissionVerdict): boolean {
+@@ -54,46 +54,34 @@ export function isALDeliveryFallbackPastDeadline(expiresAtMs: number | undefined
+     return expiresAtMs !== undefined && expiresAtMs <= nowMs;
+ }
+ 
+-/**
+- * A `sent` attempt or an acknowledgement proves the leg carries, so it restarts the `not-ready` count.
+- * Stateless per settlement: the caller hands over once per msgId and only inside the deadline.
+- */
++/** Stateless per settlement: the caller hands over once per msgId and only inside the deadline. */
+ export function resolveALDeliveryFallbackTrigger(
+-    input: ResolveALDeliveryFallbackTriggerInput
++    { settlement, leg }: ResolveALDeliveryFallbackTriggerInput
+ ): ALDeliveryFallbackTrigger {
+-    const { settlement, notReadyRun } = input;
+-    if (settlement.carrier !== input.leg) {
+-        return { kind: 'continue', notReadyRun };
++    if (settlement.carrier !== leg) {
++        return { kind: 'continue' };
+     }
+     switch (settlement.kind) {
+         case 'attempt-settled':
+-            return toAttemptTrigger(settlement.outcome, notReadyRun);
+-        case 'acknowledgement':
+-            return { kind: 'continue', notReadyRun: 0 };
++            return toAttemptTrigger(settlement);
+         case 'not-yet-in-sync-exhausted':
+         case 'receipt-exhausted':
+             return { kind: 'fall-back', reason: settlement.kind, detail: settlement.detail };
+         default:
+-            return { kind: 'continue', notReadyRun };
++            return { kind: 'continue' };
+     }
+ }
+ 
++/** A copy keeps its attempt id over every try, so only its own `sent` says that it left. */
+ function toAttemptTrigger(
+-    outcome: ALDeliveryAttemptOutcome,
+-    notReadyRun: number
++    { outcome, attemptId }: Extract<ALDeliverySettlement, Readonly<{ kind: 'attempt-settled'; }>>
+ ): ALDeliveryFallbackTrigger {
+-    if (outcome === 'sent') {
+-        return { kind: 'continue', notReadyRun: 0 };
+-    }
+-    if (outcome !== 'not-ready') {
+-        return { kind: 'continue', notReadyRun };
++    switch (outcome) {
++        case 'not-ready':
++            return { kind: 'copy-refused', attemptId };
++        case 'sent':
++            return { kind: 'copy-sent', attemptId };
++        default:
++            return { kind: 'continue' };
+     }
+-    const run = notReadyRun + 1;
+-    return run >= AL_FALLBACK_NOT_READY_ATTEMPTS
+-        ? {
+-            kind: 'fall-back',
+-            reason: 'not-ready',
+-            detail: `${run} consecutive RTC attempts settled not-ready.`
+-        }
+-        : { kind: 'continue', notReadyRun: run };
+ }
+diff --git a/packages/shared/multicast/rtc-outbound-submission.ts b/packages/shared/multicast/rtc-outbound-submission.ts
+index b5bb99c82..7d715cdf5 100644
+--- a/packages/shared/multicast/rtc-outbound-submission.ts
++++ b/packages/shared/multicast/rtc-outbound-submission.ts
+@@ -17,6 +17,12 @@ import type { QRtcDataChannel, RtcDataChannelHealth } from '../webrtc/qrtc-data-
+ import { computeRtcBackpressure } from './compute-rtc-backpressure.ts';
+ import type { WebRtcOverlayMulticastManager } from './web-rtc-overlay-multicast-manager.ts';
+ 
++/**
++ * The least time between two attempts of the reliable copies one full channel holds back. Every hop of a page shares one
++ * work lane, so what a full hop costs the others may not grow with the copies held for it.
++ */
++const RTC_BACKPRESSURED_RETRY_SPACING_MS = 20;
++
+ /** The next hop a submission writes to, with the flow control its channel drops an overflowing send by. */
+ interface RtcSubmissionHop {
+     readonly peerId: string;
+@@ -48,6 +54,8 @@ export namespace RtcOutboundSubmission {
+ export class RtcOutboundSubmission {
+     private readonly dependencies: RtcOutboundSubmission.Dependencies;
+     private queuedBytesHighWater = 0;
++    /** The last turn given to a reliable copy each full channel holds back; it ends with its channel. */
++    private readonly lastRetryAtMsByChannel = new WeakMap<WebRtcOverlayMulticastManager.Channel, number>();
+ 
+     constructor(dependencies: RtcOutboundSubmission.Dependencies) {
+         this.dependencies = dependencies;
+@@ -86,8 +94,8 @@ export class RtcOutboundSubmission {
+                 retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
+             };
+         }
+-        if (this.dependencies.faultPort.decideBackpressure('rtc', msg)) {
+-            return this.deferBackpressuredSend(msg, peerId);
++        if (this.yieldsToHeldCopies(msg, peer.channel) || this.dependencies.faultPort.decideBackpressure('rtc', msg)) {
++            return this.deferBackpressuredSend(msg, peerId, peer.channel);
+         }
+ 
+         return this.submitPreparedMessage(
+@@ -111,14 +119,22 @@ export class RtcOutboundSubmission {
+ 
+     /**
+      * A send the channel cannot take now, which its `drop-new` overflow drops at the high watermark, waits for its
+-     * next attempt and reports the deferral (D186).
++     * turn at the channel and reports the deferral (D186). A best-effort copy takes no turn: it tries again beside them.
+      */
+-    private deferBackpressuredSend(msg: ALMessage, peerId: string): ALOutboundPreparedSendResult {
++    private deferBackpressuredSend(
++        msg: ALMessage,
++        peerId: string,
++        channel: WebRtcOverlayMulticastManager.Channel
++    ): ALOutboundPreparedSendResult {
++        const nowMs = this.dependencies.clock.nowMs();
++        const retryAtMs = isBestEffort(msg)
++            ? nowMs + AL_SUBMISSION_NOT_READY_RETRY_MS
++            : this.takeRetryTurn(channel, nowMs);
+         writeALOutboundCongestionDeferral({
+             diagnostics: this.dependencies.diagnostics,
+             carrier: 'rtc',
+             message: msg,
+-            atMs: this.dependencies.clock.nowMs(),
++            atMs: nowMs,
+             selfPeerId: this.dependencies.connectionService.input.sessionId,
+             qosProvider: this.dependencies.qosProvider
+         });
+@@ -126,10 +142,24 @@ export class RtcOutboundSubmission {
+             status: 'not-ready',
+             submissionAttempted: false,
+             reason: `RTC channel for peer ${peerId} is backpressured`,
+-            retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
++            retryAfterMs: retryAtMs - nowMs
+         };
+     }
+ 
++    private takeRetryTurn(channel: WebRtcOverlayMulticastManager.Channel, nowMs: number): number {
++        const retryAtMs = Math.max(
++            nowMs + AL_SUBMISSION_NOT_READY_RETRY_MS,
++            (this.lastRetryAtMsByChannel.get(channel) ?? nowMs) + RTC_BACKPRESSURED_RETRY_SPACING_MS
++        );
++        this.lastRetryAtMsByChannel.set(channel, retryAtMs);
++        return retryAtMs;
++    }
++
++    /** A fresh best-effort copy would take the room each reliable copy held for the channel waits a turn for. */
++    private yieldsToHeldCopies(msg: ALMessage, channel: WebRtcOverlayMulticastManager.Channel): boolean {
++        return isBestEffort(msg) && (this.lastRetryAtMsByChannel.get(channel) ?? 0) > this.dependencies.clock.nowMs();
++    }
++
+     private async submitPreparedMessage(
+         hop: RtcSubmissionHop,
+         msg: ALMessage,
+@@ -166,7 +196,7 @@ export class RtcOutboundSubmission {
+                 };
+             }
+             if (result.status === 'dropped' && computeRtcBackpressure([{ ...result, flowControl: hop.flowControl }])) {
+-                return this.deferBackpressuredSend(msg, hop.peerId);
++                return this.deferBackpressuredSend(msg, hop.peerId, hop.channel);
+             }
+             disposition = {
+                 status: result.status,
+@@ -226,6 +256,10 @@ export class RtcOutboundSubmission {
+     }
+ }
+ 
++function isBestEffort(msg: ALMessage): boolean {
++    return msg.delivery?.reliability === 'best-effort';
++}
++
+ function toALOutboundRtcSettlement(input: ALOutboundRtcSettlementInput): ALOutboundSettledSendResult {
+     const { status, submissionAttempted, reason, messageExpiresAtMs, observedAtMs } = input;
+     if (status === 'expired' && (messageExpiresAtMs === undefined || observedAtMs < messageExpiresAtMs)) {

@@ -1,0 +1,109 @@
+diff --git a/packages/shared/multicast/rtc-outbound-submission.ts b/packages/shared/multicast/rtc-outbound-submission.ts
+index b5bb99c82..7d715cdf5 100644
+--- a/packages/shared/multicast/rtc-outbound-submission.ts
++++ b/packages/shared/multicast/rtc-outbound-submission.ts
+@@ -17,6 +17,12 @@ import type { QRtcDataChannel, RtcDataChannelHealth } from '../webrtc/qrtc-data-
+ import { computeRtcBackpressure } from './compute-rtc-backpressure.ts';
+ import type { WebRtcOverlayMulticastManager } from './web-rtc-overlay-multicast-manager.ts';
+ 
++/**
++ * The least time between two attempts of the reliable copies one full channel holds back. Every hop of a page shares one
++ * work lane, so what a full hop costs the others may not grow with the copies held for it.
++ */
++const RTC_BACKPRESSURED_RETRY_SPACING_MS = 20;
++
+ /** The next hop a submission writes to, with the flow control its channel drops an overflowing send by. */
+ interface RtcSubmissionHop {
+     readonly peerId: string;
+@@ -48,6 +54,8 @@ export namespace RtcOutboundSubmission {
+ export class RtcOutboundSubmission {
+     private readonly dependencies: RtcOutboundSubmission.Dependencies;
+     private queuedBytesHighWater = 0;
++    /** The last turn given to a reliable copy each full channel holds back; it ends with its channel. */
++    private readonly lastRetryAtMsByChannel = new WeakMap<WebRtcOverlayMulticastManager.Channel, number>();
+ 
+     constructor(dependencies: RtcOutboundSubmission.Dependencies) {
+         this.dependencies = dependencies;
+@@ -86,8 +94,8 @@ export class RtcOutboundSubmission {
+                 retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
+             };
+         }
+-        if (this.dependencies.faultPort.decideBackpressure('rtc', msg)) {
+-            return this.deferBackpressuredSend(msg, peerId);
++        if (this.yieldsToHeldCopies(msg, peer.channel) || this.dependencies.faultPort.decideBackpressure('rtc', msg)) {
++            return this.deferBackpressuredSend(msg, peerId, peer.channel);
+         }
+ 
+         return this.submitPreparedMessage(
+@@ -111,14 +119,22 @@ export class RtcOutboundSubmission {
+ 
+     /**
+      * A send the channel cannot take now, which its `drop-new` overflow drops at the high watermark, waits for its
+-     * next attempt and reports the deferral (D186).
++     * turn at the channel and reports the deferral (D186). A best-effort copy takes no turn: it tries again beside them.
+      */
+-    private deferBackpressuredSend(msg: ALMessage, peerId: string): ALOutboundPreparedSendResult {
++    private deferBackpressuredSend(
++        msg: ALMessage,
++        peerId: string,
++        channel: WebRtcOverlayMulticastManager.Channel
++    ): ALOutboundPreparedSendResult {
++        const nowMs = this.dependencies.clock.nowMs();
++        const retryAtMs = isBestEffort(msg)
++            ? nowMs + AL_SUBMISSION_NOT_READY_RETRY_MS
++            : this.takeRetryTurn(channel, nowMs);
+         writeALOutboundCongestionDeferral({
+             diagnostics: this.dependencies.diagnostics,
+             carrier: 'rtc',
+             message: msg,
+-            atMs: this.dependencies.clock.nowMs(),
++            atMs: nowMs,
+             selfPeerId: this.dependencies.connectionService.input.sessionId,
+             qosProvider: this.dependencies.qosProvider
+         });
+@@ -126,10 +142,24 @@ export class RtcOutboundSubmission {
+             status: 'not-ready',
+             submissionAttempted: false,
+             reason: `RTC channel for peer ${peerId} is backpressured`,
+-            retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS
++            retryAfterMs: retryAtMs - nowMs
+         };
+     }
+ 
++    private takeRetryTurn(channel: WebRtcOverlayMulticastManager.Channel, nowMs: number): number {
++        const retryAtMs = Math.max(
++            nowMs + AL_SUBMISSION_NOT_READY_RETRY_MS,
++            (this.lastRetryAtMsByChannel.get(channel) ?? nowMs) + RTC_BACKPRESSURED_RETRY_SPACING_MS
++        );
++        this.lastRetryAtMsByChannel.set(channel, retryAtMs);
++        return retryAtMs;
++    }
++
++    /** A fresh best-effort copy would take the room each reliable copy held for the channel waits a turn for. */
++    private yieldsToHeldCopies(msg: ALMessage, channel: WebRtcOverlayMulticastManager.Channel): boolean {
++        return isBestEffort(msg) && (this.lastRetryAtMsByChannel.get(channel) ?? 0) > this.dependencies.clock.nowMs();
++    }
++
+     private async submitPreparedMessage(
+         hop: RtcSubmissionHop,
+         msg: ALMessage,
+@@ -166,7 +196,7 @@ export class RtcOutboundSubmission {
+                 };
+             }
+             if (result.status === 'dropped' && computeRtcBackpressure([{ ...result, flowControl: hop.flowControl }])) {
+-                return this.deferBackpressuredSend(msg, hop.peerId);
++                return this.deferBackpressuredSend(msg, hop.peerId, hop.channel);
+             }
+             disposition = {
+                 status: result.status,
+@@ -226,6 +256,10 @@ export class RtcOutboundSubmission {
+     }
+ }
+ 
++function isBestEffort(msg: ALMessage): boolean {
++    return msg.delivery?.reliability === 'best-effort';
++}
++
+ function toALOutboundRtcSettlement(input: ALOutboundRtcSettlementInput): ALOutboundSettledSendResult {
+     const { status, submissionAttempted, reason, messageExpiresAtMs, observedAtMs } = input;
+     if (status === 'expired' && (messageExpiresAtMs === undefined || observedAtMs < messageExpiresAtMs)) {
