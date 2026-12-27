@@ -204,6 +204,56 @@ All 136 runs ended with a result, and none is void. The time limit of my shell s
 - **What the pass is worth.** The mark is wide, and the browser's figures come from ten rounds at 7 pages and five at 15. At 15 the figure leaves out one browser round with a burst, as the marks say; with it the browser has 3.3 %. The bench showed no such burst in eight rounds.
 - The pass was reached with the fault of the round trips in the bench. The bench stays as it was judged: giving it round trips would need seeds and a judgement of its own, and this was the last one that was allowed. **I recommend to allow one more for that single change**, about three hours on one machine.
 
+# The last judgement: with round trips on the good network
+
+## The one change
+
+On the good network a packet and its answer now take together what the pages' own heartbeats measured, since those are the round trips that the server stores and the planner weighs links by. They come from four browser runs of 7 pages made for it (rounds 4040 to 4043), 486 heartbeats: 1.9 ms at the median, 1.3 to 8.9 for the middle 80 %, 64 at most, and none that rounds to 0.
+The bench draws from twenty equal shares of them, 1 to 18.7 ms. The browser's own figure for a link, 1 ms, was not used: it leaves out the pages' work, which a heartbeat contains. **So a part of this value is processor time**, of one machine with 7 pages, and it is the same in larger rooms.
+The other networks have delays of their own and are left as they were.
+
+**Checked on the tuning rounds 4000 to 4019**, T at 7 pages:
+
+|                                                  | Browser | Before |                             With the round trips |
+| ------------------------------------------------ | ------: | -----: | -----------------------------------------------: |
+| Senders three or more hops from a joiner         |    54 % |   46 % | 53 %, 1.5 points below the browser (-2.1 to 5.3) |
+| Measurements that the server took in, round 4000 |     240 |      0 |                                              249 |
+| Pairs later than 5 s                             |  0.51 % | 0.42 % |                                           0.54 % |
+
+One round each of mobile-like (5300) and poor (5400), T and E, gave the same records as in the judgement before, to the last digit. (The table of [the test above](#the-bench-gives-the-planner-no-round-trips) used the browser's own figure for a link, so its values differ a little.)
+
+## Set before its runs
+
+The bench is that of commit `58a2c4e1`, with its defaults. **This is the last judgement of lateness on this bench.** Nothing is changed after the first run, every round counts, and none is repeated. A run that ends without a result is started again with its own seed, and is named.
+
+| Cell           | Rounds, T and E each | Settings beside the defaults |
+| -------------- | -------------------- | ---------------------------- |
+| good, 7        | 8000 to 8039         | None                         |
+| good, 15       | 8100 to 8119         | A message a page every 2.5 s |
+| good, 30, mesh | 8200 to 8207         | Every 45 s                   |
+
+No run has used a round from 8000 on. The bad networks are not judged again.
+
+**The marks**, copied word for word from [the bench's page](alm-edge-reliable-rtc-large-room-bench.md#written-before-the-comparison), as far as they speak of the good network:
+
+- "**Today's long tail.** Good, 7 pages, T: of the pairs later than 5 s at least 80 % were brought by the server 7.5 to 8.7 s after the send, at least 60 % went to a page that had joined less than 3 s before the send, and in at least 80 % no copy of a resend reached that page."
+- "**The new design's repair.** Good, 7 pages, E: at least 80 % of the pairs later than 0.5 s arrive 1.9 to 2.3 s after the send."
+- "**ACK frames a message.** 13.3 and 9.6 at 7 pages within 15 %; 44.7 and 33.4 at 15 within 20 %; 297.9 and 85.9 at 30 within 25 %."
+- Loss and truth: "No pair missed, none given twice, no message told `acknowledged` that a page missed, in every cell but E on poor"
+- Tail, good network: "At 7 and 15 pages: T's share of pairs later than 5 s within a factor of 2 of the browser's (7: 0.57 %. 15: 0.4 % without the burst of round 1422). E has no pair later than 3 s, and at 7 its share later than 0.5 s is within a factor of 2 (3.4 %)"
+- RTC load: "ACK frames as above. RTC bytes a message within 15 % at 7, 20 % at 15, 25 % at 30, on the good network"
+- Server load, T: "Copies of data the server sent on a message within a factor of 2 in every cell (0.28, 1.59, 2.37". "At 15 the burst round counts in the browser's figure"
+
+**How they are read:**
+
+- For every figure of a family, those of traffic now too, the rounds are redrawn 4,000 times, and the range that holds 95 % must lie wholly inside the mark. If it reaches over, the figure is not trusted, and there is no further try.
+- A family holds only when all its figures do. Each figure at 7, 15 and 30 pages is reported by itself as well, so that it is clear which question the bench cannot answer.
+- The first two known facts count by their value, as before, and their ranges are given.
+
+**What the rounds can show.** From the spread between the judged rounds, the difference between two ways that is found in 80 % of tries at the usual 5 %, for the share later than 3 s, is given for 7 and 15 pages: once with the two ways on different seeds, and once on the same seeds.
+
+**Foretold:** near 0.6 % at 7 pages, which holds. At 15 pages near 0.7 %, with a range that may well reach over 0.80, so a failure there would be no surprise. Server copies at 15 and 30 pages reached over last time, and probably will again.
+
 # Other ways to judge lateness above 30 pages
 
 **Today's late share can be calculated.** From the rule above, the pairs that joins make late are
