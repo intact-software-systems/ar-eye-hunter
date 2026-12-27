@@ -1,5 +1,9 @@
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
-import { REPLICA_LINK_PROTOCOL_VERSION, type ReplicaLinkReceivedSignal } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import {
+    REPLICA_LINK_PROTOCOL_VERSION,
+    type ReplicaLinkReceivedNotice,
+    type ReplicaLinkReceivedSignal
+} from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import type {
     ReplicaLinkIdentityPort,
     ReplicaLinkProofRefusal,
@@ -29,6 +33,8 @@ export interface TestProcess {
     readonly changes: ReplicaLinkState[];
     /** Every signal this process received over a link. */
     readonly signals: ReplicaLinkReceivedSignal[];
+    /** Every notice this process received over a link. */
+    readonly notices: ReplicaLinkReceivedNotice[];
     /** The stream ids this process's verifier refuses. */
     readonly refused: Set<string>;
     /** Every claim this process's verifier was asked about. */
@@ -60,6 +66,7 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
         timers,
         changes: [],
         signals: [],
+        notices: [],
         refused: new Set<string>(),
         claims: [],
         proofRefusals: [],
@@ -87,6 +94,9 @@ export function addProcess(cluster: TestCluster, streamId: string): TestProcess 
     };
     process.service.onSignalDo((signal) => {
         process.signals.push(signal);
+    });
+    process.service.onNoticeDo((notice) => {
+        process.notices.push(notice);
     });
     cluster.processes.push(process);
     return process;

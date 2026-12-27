@@ -23,6 +23,8 @@ describe('replica link frames', () => {
         ['a hello with an empty target', '{"kind":"hello","protocolVersion":1,"streamId":"a","peerStreamId":""}'],
         ['a hello with a version that is not a whole number', '{"kind":"hello","protocolVersion":"1","streamId":"a","peerStreamId":"b"}'],
         ['a ping without its time', '{"kind":"ping"}'],
+        ['a notice without what it says', '{"kind":"notice"}'],
+        ['a notice that is not an object', '{"kind":"notice","notice":[]}'],
         ['a signal without its scope', '{"kind":"signal","message":{}}'],
         ['a signal whose scope names no workspace', '{"kind":"signal","scope":{"applicationId":"a"},"message":{}}'],
         ['a signal whose message is not an object', '{"kind":"signal","scope":{"applicationId":"a","workspaceId":"w"},"message":"text"}']

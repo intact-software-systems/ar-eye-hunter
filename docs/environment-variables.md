@@ -247,8 +247,8 @@ Startup also rejects:
 ### Replica Links
 
 One WebSocket over mutual TLS between each pair of API processes (live delivery, slice 3). The links carry the RTC
-signals (offers, answers and ICE candidates) for a recipient connected to another process, and nothing else yet;
-`GET /api/admin/operations/realtime` shows the links under `replicaLinks` and the signals under `rtcSignals`.
+signals (offers, answers and ICE candidates) for a recipient connected to another process, and the notices that a session has
+moved to another process (D1420); application messages do not use them yet. `GET /api/admin/operations/realtime` shows the links under `replicaLinks` and the signals under `rtcSignals`.
 
 With `RALLAR_DB_PUBSUB=postgres`, the default of the `prod` and `prod-hardened` profiles, all six variables are
 required: without its links a process would drop every signal for a recipient on another process. A missing one stops

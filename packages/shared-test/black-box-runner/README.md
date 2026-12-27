@@ -102,8 +102,8 @@ authority and one certificate made by `openssl` in the temporary directory, neve
   co-member view of a rename a member of its room makes. It also states that what a sender connected to that process
   sends until the close arrives at most once, on the old socket (D1254). One run takes about nine minutes: the three
   process faults (`pause-past-expiry`, `restart`, `partition`) each wait out the 126 s after which a process's lease
-  is provably lost. The PostgreSQL Release Gate runs the nine others and uploads their artifacts, about two and a
-  half minutes:
+  is provably lost. The PostgreSQL Release Gate runs the twelve others and uploads their artifacts, about four
+  minutes:
 
   ```sh
   npm run test:api-v1:black-box:postgres:session-ownership:short
@@ -119,7 +119,7 @@ authority and one certificate made by `openssl` in the temporary directory, neve
   `SESSION_OWNERSHIP_SCENARIOS` carries out only the scenarios it names, or with the one word `short` those that wait
   out no lease; such a run prints `FILTERED RUN` and marks its evidence `filtered`. Unlike the other cluster proofs it
   runs the queue workers on every process (`queueWorkers: 'every-process'`), so a faulted process holds the work a
-  production process holds. The scenarios, in four families:
+  production process holds. The scenarios, in five families:
 
   - handover (`session-handover-scenarios.mts`): the session reconnects on another process while its earlier socket
     is open, on two processes at once, and with a late disconnect of the earlier socket. Within a bound the server closes
@@ -152,14 +152,16 @@ authority and one certificate made by `openssl` in the temporary directory, neve
     generation's snapshot and event) up to 65 ms after the resume and closed it after 101 to 116 ms; it is green
     since, with no frame and a close within 25 ms. Partition guards at-most-once on a process that lost the
     database: a signal from a sender on the cut-off process reaches the socket there once. It was red before
-    470e525 (#1236, D1142), when that socket took 34 to 45 frames for 5 signals; it is green since, with 5 frames
-    for 5. The partition is a TCP relay of the proof's own between B and PostgreSQL
-    (`proof-database-relay.mts`) that refuses B, so B's reads throw; a partition in which reads hang is not
-    covered. The managed `cut-database-sessions` fault ends the sessions once and does not stop the pool
+    470e525 (#1236, D1142), when that socket took 34 to 45 frames for 5 signals; it was green after that, with 5 frames
+    for 5. Since a signal needs a read of its room (D1256), the cut-off process passes none on, and the socket takes 0. The
+    partition is a TCP relay of the proof's own between B and PostgreSQL
+    (`relays/proof-database-relay.mts`) that refuses B, so B's reads throw; `silent-database` below has a
+    database whose reads hang. The managed `cut-database-sessions` fault ends the sessions once and does not stop the pool
     reconnecting, so it sustains no partition.
   - recovery without a notice (`session-recovery-scenarios.mts`): B, behind the same relay, holds the session's socket
     and the session moves to C. The relay knows the connection B listens on by its `LISTEN` and refuses it, or holds
-    it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
+    it back, while B's queries and lease renewals go on. The notices go over the replica links too (D1420), so a second
+    relay (`relays/proof-link-relay.mts`) breaks the links of B for as long. Lost-notices: B hears nothing, closes the socket within 20 s
     all the same, and C stops awaiting B within 10 s of that close. Meanwhile a co-member renames its principal once
     and the session its own three times, all through B, and the socket B holds must take no client-state frame
     (D1154). B hears no notice, so only the
@@ -178,6 +180,18 @@ authority and one certificate made by `openssl` in the temporary directory, neve
     notice channel, which it repeats while it does: a live unicast is written to C meanwhile too. Lost-notices and
     unclaimed-stale-socket were red before the claimant read holder records and each process compared its sockets
     with the database: the socket was still open after 20 s, and claims went on.
+  - a notice that only the links bring (`session-linked-notice-scenarios.mts`): B, behind the relays, holds the sockets of
+    two sessions, a sender on A sends each a signal every 100 ms, and one session moves to C. B loses every NOTIFY
+    (lost-notify), or its database answers nothing any more (silent-database); its links stay up. B closes the socket of
+    the session that moved within 5 s, no signal reaches both of its sockets, and none is lost, also not for the session
+    that stays. Both were red while the notices went by NOTIFY alone: all of about 100 signals were on both sockets.
+    Refused-notify: C, behind the relays, takes over a session from A, which was killed, and one from B. Its first claims
+    are lost over the links, and its database refuses every NOTIFY of a claim (the relay spoils the text of that one
+    statement). C repeats both claims, B closes the older socket within 5 s once the links are up, and C logs the outage
+    once at its start and once at its end, with the number of notices it cost. It proves the repeats over the links:
+    without them it fails, as B does not close the older socket in time. That a refused NOTIFY does not end the round of
+    the repeats by NOTIFY is stated by a unit test (`session-route-linked-notices.test.ts`), as the links repeat apart
+    from it.
 
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each

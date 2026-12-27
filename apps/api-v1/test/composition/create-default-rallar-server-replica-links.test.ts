@@ -83,6 +83,7 @@ describe('the default server with the six replica link settings', () => {
             links: [],
             refusals: NONE,
             proofRefusals: NO_PROOF_REFUSALS,
+            notices: { sent: 0, dropped: { 'link-down': 0, 'link-full': 0 } },
             processLocal: true
         });
         expect(await server.sql`select stream_id::text as stream_id, link_address from rtc_topology_delivery_stream`).toEqual([

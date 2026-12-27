@@ -70,7 +70,7 @@ export class ReplicaLinkHeartbeat {
         }
     }
 
-    /** Records that the peer sent a ping or a signal. */
+    /** Records that the peer sent a ping, a signal or a notice. */
     recordHeard(): void {
         this.lastHeardAtMs = this.input.timers.nowMs();
     }

@@ -14,7 +14,8 @@ it. Neither part changes a request or message format, a schema or a default; the
 counter. Slice 1 is not declared done yet ("Two pull requests" says what is owed). Of slice 3, the links between API
 processes are built, and they carry the first traffic: every RTC signal goes straight from its arrival to its
 recipient's socket, here or over the links, and through no inbox. Each API process reads its room from the
-database once a second at most while its signals are between members ("Step 1, as it is built"). Nothing else of the design runs.
+database once a second at most while its signals are between members ("Step 1, as it is built"). The notices that a session has moved go
+over them as well (D1420). Nothing else of the design runs.
 The binding decisions cover [delivery](../../docs/decisions/alm/d962-onwards.md#d1121),
 [ownership](../../docs/decisions/alm/d962-onwards.md#d1122),
 [replica transport](../../docs/decisions/alm/d962-onwards.md#d1123),
@@ -366,6 +367,9 @@ Ruled on 2026-12-22 from prototypes, quoted in
 API processes go by PostgreSQL NOTIFY, "NOTIFY only (Recommended)". Lost and reordered notices are
 tested before the view is called done.
 
+Ruled on 2026-12-27, quoted in [D1420](../../docs/decisions/alm/d962-onwards.md#d1420) with its figures: these notices go
+over the replica links as well, "Also over the links (Recommended)". This amends D1149.
+
 Ruled on 2026-12-24 from browser runs, quoted in
 [D1255](../../docs/decisions/alm/d962-onwards.md#d1255) with its figures: a session whose second
 tab's API process is killed between the stored connect and the open socket is left with no connected
@@ -505,7 +509,7 @@ Still to be asked, each when its slice has the evidence:
   handed on again, so the memory of written sockets and its tests are deleted with the relay.
 - **Decision numbers.** D1118 is #1207's, D1119 #1204's and D1120 #1195's. This plan holds D1121
   to D1124, D1132, D1136, D1140, D1149, D1154, D1250 to D1252, D1254, D1255, D1257 to D1261, D1263
-  to D1265 and D1267 to D1273 (D1262 and D1266 hold no decision). D1253 is reserved for the record of the
+  to D1265, D1267 to D1273 and D1420 (D1262 and D1266 hold no decision). D1253 is reserved for the record of the
   maintainer's "Promise no order" ruling on inbound arrival order, which the ALM 1.0 track writes
   (unmerged when this was written).
   D1142 is #1236's.
@@ -843,7 +847,7 @@ for these experiments.
 ## Slice 3: send between API processes
 
 Built before slice 2's product code ([D1257](../../docs/decisions/alm/d962-onwards.md#d1257)). The
-rulings are D1123, D1250, D1257 to D1261, D1263 to D1265, D1267 to D1273 and D1279, listed under "Ruled on
+rulings are D1123, D1250, D1257 to D1261, D1263 to D1265, D1267 to D1273, D1279 and D1420, listed under "Ruled on
 review, and still to be asked".
 
 ### What the code does today
@@ -853,6 +857,8 @@ review, and still to be asked".
   ([router](../../packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts)).
 - The notice is one `pg_notify` on the application pool, bounded at 8,000 bytes; a larger unicast
   is stored and sent by key, and the receiver reads it from the database.
+- The notices that a session has moved go over the links and as a database notice; either copy is
+  enough (D1420).
 - The receiver decides with the session route view whether it writes (D1254). The view knows
   whether a session is here. It does not know which process holds a session elsewhere, which is
   why D1258 sends to every other process.
@@ -1419,7 +1425,7 @@ step 1, because step 1 raises the link protocol.
 | 2 | Browser sender: every RTC signal (offer, answer, ICE candidate) goes straight to the socket. The plan's reading of D1270; the browser side is not ruled                                                                                                                                                                                                                                                                           | slice 2 step 2                                            | as slice 2 says                                                                                               | as slice 2 says                                                                                                                                                                                                                                                                  |
 | 3 | Recipient browser: an immediate frame is handed to its callback in the socket's turn                                                                                                                                                                                                                                                                                                                                              | slice 2 step 3                                            | as slice 2 says                                                                                               | as slice 2 says                                                                                                                                                                                                                                                                  |
 | 4 | The application event on an immediate topic (D1251); other unicasts for a recipient elsewhere over the links, large ones without a stored copy                                                                                                                                                                                                                                                                                    | slice 2 step 4; slice 3 step 6                            | the stored-key path for unicasts on links                                                                     | No `pg_notify` and no receiver read per unicast in the statement log.                                                                                                                                                                                                            |
-| 5 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs. For RTC signals step 1 did this: the receiving process asks its session route and its lease, the RTC signal proof has a frozen, a killed and a stopped process, and the ownership scenarios send RTC signals. Left: the same for the unicasts of step 4, and the ownership scenario `partition`, which fails ("What step 1 leaves")     | slice 3 step 7                                            | nothing                                                                                                       | The session-ownership scenarios pass with traffic on the links.                                                                                                                                                                                                                  |
+| 5 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs. For RTC signals step 1 did this: the receiving process asks its session route and its lease, the RTC signal proof has a frozen, a killed and a stopped process, and the ownership scenarios send RTC signals. Left: the same for the unicasts of step 4                                                                                 | slice 3 step 7                                            | nothing                                                                                                       | The session-ownership scenarios pass with traffic on the links.                                                                                                                                                                                                                  |
 | 6 | The composed proof and the measurement                                                                                                                                                                                                                                                                                                                                                                                            | slice 2 step 5                                            | as slice 2 says                                                                                               | Slice 2's "Done when".                                                                                                                                                                                                                                                           |
 | 7 | Cutover: defaults, documents, and what is no longer reachable                                                                                                                                                                                                                                                                                                                                                                     | slice 3 step 8                                            | as the cutover rule says                                                                                      | The objectives are met on the agreed measurement.                                                                                                                                                                                                                                |
 
@@ -1637,8 +1643,13 @@ nothing arrived twice on either side.
   (`RALLAR_BLACK_BOX_LIVE_RTC_CLUSTER=1`): every peer became ready and the direct sends arrived. Its two
   opt-in scenarios were not run.
 - **Existing proofs**, each run again with the room check: replica link, logout, group delta and view push pass, and 11 of
-  the 12 scenarios of session ownership. **`partition` fails**, in 3 of 3 runs, and without the room check too; it passes on
-  the code before this step. See "What step 1 leaves".
+  the 12 scenarios of session ownership. `partition` failed, in 3 of 3 runs: a process cut off from its database still got
+  signals over its links and had not heard that the session had moved, so the old socket and the new one both took all 5.
+  Since the notice of the move goes over the links too (D1420) all 12 pass, `partition` unchanged and in 4 of 4 runs, and so do
+  three new ones. In `lost-notify` and `silent-database` none of about 100 signals was on both sockets, none lost, and the old socket
+  closed 2 to 3 ms after the new one was open. (D1420's trial counts from the start of the new connect: 0.07 to 0.16 s.) Without the link copy every one of those signals was on both. In
+  `refused-notify` a claim that nobody answers and a database that refuses every NOTIFY do not hold up the claim for
+  another session.
 
 **The room check's cost in latency, 2026-12-27.** The table above is from before the check. This one compares the code with
 the check and the same code with it switched off: three API processes, 200 signals a second, 2,000 signals a cell, three
@@ -1682,6 +1693,26 @@ members a link between two processes answered no ping for a second under the loa
 lost, and the offers sent again repaired the pairs. No link had more than 1.8 MiB unanswered, and 5.5 MiB when 300 members
 dialed at once, so the bound of 8 MiB was not reached.
 
+**A session that moves: the cost, and the repair not chosen** ([D1420](../../docs/decisions/alm/d962-onwards.md#d1420)).
+1,000 sessions moved from B to C while A sent 200 signals a second, nine runs of each in turn on one 4-core machine, with real
+links and PostgreSQL and without the rest of the API. The figures are the slowest signal while the sessions moved: the median
+of the nine runs, and the lowest and the highest. No signal and no notice was dropped.
+
+| Sessions that move       | Notices     | Slowest signal to B | Slowest signal to C |
+| ------------------------ | ----------- | ------------------- | ------------------- |
+| 1,000 in the same moment | NOTIFY only | 51 ms (21 to 76)    | 31 ms (23 to 77)    |
+| 1,000 in the same moment | links too   | 42 ms (26 to 57)    | 57 ms (46 to 73)    |
+| 1,000 in 1 s             | NOTIFY only | 11 ms (6 to 18)     | 8 ms (4 to 12)      |
+| 1,000 in 1 s             | links too   | 18 ms (13 to 37)    | 10 ms (3 to 16)     |
+| 1,000 in 3.3 s           | NOTIFY only | 2.7 ms (1.1 to 5.7) | 2.1 ms (1.5 to 4.2) |
+| 1,000 in 3.3 s           | links too   | 3.0 ms (1.9 to 4.5) | 2.9 ms (2.1 to 6.4) |
+
+With 1,000 in the same moment the last old socket was closed after 143 ms by NOTIFY alone and after 79 ms with the links.
+
+Not chosen: that B writes no signal of a link once its database has not answered for 3 s. It lost 27 to 37 of 53 to 62
+signals to the session that stayed on B when the database refused, and 1,134 to 1,135 of 1,156 to 1,157 when it did not
+answer.
+
 **What step 1 leaves**, for the steps after it:
 
 - The browser sends an unanswered offer again after about 2 s (#1382,
@@ -1702,11 +1733,11 @@ dialed at once, so the bound of 8 MiB was not reached.
   That stays so: a later answer would let a member who left pass for longer than the ruled second (D1278, D1279).
 - The 30 s a signal may wait for its room read is a bounded waiting line in memory, not an inbox. It must not become the
   pattern for application events (step 4), which are delivered or dropped at once.
-- **A process without its database still gets signals over its links.** When a session moves from such a process to another,
-  its old socket and its new one both take the signals sent to it, until the cut-off process closes the old one. In the
-  `partition` scenario of the session ownership proof that was 8.6 to 26 s after the cut, and all 5 signals arrived on both.
-  Before, such a process heard of no signal, because it heard of them through the database. The proof asks that no signal
-  arrives on two sockets of a session, so it stays red until this is ruled: to fix it, or to accept it as a limit.
+- **Two sockets of one session can still both take a signal**, when the process of the old one misses the notice of the
+  move and its link to the process of the new one is down as well: a sender on a third process then reaches both. How long,
+  from runs in which the notice came by neither way: 11 to 12 s with a healthy database, 6 to 26 s with one that refuses the
+  process and 116 s with one that does not answer, at most the 120 s of the lease. Stated in `docs/rallar-alm-limits.md`
+  (D1420).
 - An order across two routes: a pair's signals keep their order on one route; when the sender moves to
   another process nothing orders what it sent before and after.
 

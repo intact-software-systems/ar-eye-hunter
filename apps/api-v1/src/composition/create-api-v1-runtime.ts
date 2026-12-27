@@ -293,6 +293,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
             database: input.database,
             mode: input.databasePubSubMode,
             notification: input.databaseNotification,
+            links: replicaLinks,
             isOwnLeaseValid: () => rtcTopology.hasValidLease(),
             deliveryDiagnostics: mutation.groupFormationMetrics.wsDelivery
         }),

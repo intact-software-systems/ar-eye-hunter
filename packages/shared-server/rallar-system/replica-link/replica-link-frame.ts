@@ -18,7 +18,7 @@ export const REPLICA_LINK_PROTOCOL_VERSION = 3;
 export const REPLICA_LINK_MAX_FRAME_BYTES = 1_024;
 
 /** The largest frame an end reads on a link that is up: the largest message a client may send, and its scope. */
-export const REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes + 4 * 1_024;
+export const REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes + 4 * 1_024;
 
 /** WebSocket close codes of a link, from the range the protocol leaves to applications. */
 export const REPLICA_LINK_CLOSE = {
@@ -84,6 +84,17 @@ export interface ReplicaLinkSignalFrame {
     readonly message: JsonWireObject;
 }
 
+/** What one API process tells the others. The link carries it as JSON; its reader decodes it, as with a signal. */
+export interface ReplicaLinkNoticeFrame {
+    readonly kind: 'notice';
+    readonly notice: JsonWireObject;
+}
+
+/** A notice a peer sent over its link. The link proves who sent it, so its reader can refuse one about another process. */
+export interface ReplicaLinkReceivedNotice extends Omit<ReplicaLinkNoticeFrame, 'kind'> {
+    readonly peerStreamId: string;
+}
+
 /** The frames of the handshake and the heartbeat. */
 export type ReplicaLinkControlFrame =
     | ReplicaLinkHelloFrame
@@ -92,7 +103,10 @@ export type ReplicaLinkControlFrame =
     | ReplicaLinkProofFrame
     | ReplicaLinkHeartbeatFrame;
 
-export type ReplicaLinkFrame = ReplicaLinkControlFrame | ReplicaLinkSignalFrame;
+export type ReplicaLinkFrame = ReplicaLinkControlFrame | ReplicaLinkMessageFrame;
+
+/** The frames that carry something for a reader beyond the link. */
+export type ReplicaLinkMessageFrame = ReplicaLinkSignalFrame | ReplicaLinkNoticeFrame;
 
 export function encodeReplicaLinkFrame(frame: ReplicaLinkControlFrame): string {
     return JSON.stringify(frame);
@@ -100,6 +114,14 @@ export function encodeReplicaLinkFrame(frame: ReplicaLinkControlFrame): string {
 
 export function encodeReplicaLinkSignal({ scope, message }: ReplicaLinkSignal): string {
     return JSON.stringify({ kind: 'signal', scope, message });
+}
+
+export function isReplicaLinkMessage(frame: ReplicaLinkFrame | undefined): frame is ReplicaLinkMessageFrame {
+    return frame?.kind === 'signal' || frame?.kind === 'notice';
+}
+
+export function encodeReplicaLinkNotice(notice: object): string {
+    return JSON.stringify({ kind: 'notice', notice });
 }
 
 /**
@@ -134,7 +156,10 @@ export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefin
     if (wire.kind === 'signal') {
         return toSignalFrame(wire);
     }
-    const { sentAtMs, nonce, certificate, signature } = wire;
+    const { sentAtMs, nonce, certificate, signature, notice } = wire;
+    if (wire.kind === 'notice') {
+        return notice !== undefined && isWireRecord(notice) ? { kind: 'notice', notice } : undefined;
+    }
     if (wire.kind === 'challenge' && isNonEmptyWireString(nonce)) {
         return { kind: 'challenge', nonce };
     }

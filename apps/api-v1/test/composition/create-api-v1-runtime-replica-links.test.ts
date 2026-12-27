@@ -166,6 +166,29 @@ describe('two API processes composed with replica links, a client connected to e
     });
 });
 
+describe('a session that moves between two API processes composed with replica links, which hear no NOTIFY of each other', () => {
+    test('has its older socket closed, and the claim is answered', async () => {
+        const database = await createDatabase();
+        const [first, second] = [compose(database, '127.0.0.1'), compose(database, '127.0.0.2')];
+        await Promise.all([first.runtime.readiness, second.runtime.readiness]);
+        const older = await connect(first, 'moving');
+
+        second.runtime.sessionRoutes.publishClaim({
+            kind: 'session-route-claim',
+            sessionId: 'moving',
+            // Newer than any number `connectTestSession` gives a socket.
+            generationVersion: Number.MAX_SAFE_INTEGER,
+            isOpen: true,
+            awaitedHolderIds: [first.streamId]
+        });
+
+        await waitFor('the older socket to be closed', () => Promise.resolve(older.closedWith));
+        expect(older.closedWith).toEqual({ code: 1000, reason: 'connection-replaced' });
+        const nothingDropped = { sent: 1, dropped: { 'link-down': 0, 'link-full': 0 } };
+        expect([first, second].map((process) => process.runtime.readReplicaLinks().notices)).toEqual([nothingDropped, nothingDropped]);
+    });
+});
+
 describe('an API process composed with replica links beside one that has run for a while', () => {
     test.each(
         [

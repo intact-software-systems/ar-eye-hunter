@@ -4,14 +4,15 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import {
     decodeReplicaLinkFrame,
     encodeReplicaLinkFrame,
+    isReplicaLinkMessage,
     readReplicaLinkHelloSender,
     REPLICA_LINK_CLOSE,
     REPLICA_LINK_MAX_FRAME_BYTES,
-    REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES,
+    REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES,
     REPLICA_LINK_PROTOCOL_VERSION,
     type ReplicaLinkControlFrame,
     type ReplicaLinkFrame,
-    type ReplicaLinkSignalFrame
+    type ReplicaLinkMessageFrame
 } from './replica-link-frame.ts';
 import { ReplicaLinkHeartbeat } from './replica-link-heartbeat.ts';
 import type { ReplicaLinkCredential, ReplicaLinkProofSubject } from './replica-link-identity-port.ts';
@@ -32,13 +33,15 @@ import {
 import { REPLICA_LINK_PING_AFTER_BYTES } from './replica-link-unanswered-bytes.ts';
 import { resolveReplicaLinkDialer } from './resolve-replica-link-dialer.ts';
 
-/** What became of one signal on one link: `link-down` and `link-full` say it was dropped there. */
+/** What became of one signal or notice on one link: `link-down` and `link-full` say it was dropped there. */
 export type ReplicaLinkSendOutcome = 'sent' | 'link-down' | 'link-full';
 
-export interface ReplicaLinkEncodedSignal {
+/** A signal or a notice as it is sent. */
+export interface ReplicaLinkEncodedMessage {
     readonly text: string;
     /** The size of `text` as it is sent. */
     readonly bytes: number;
+    /** Whose share of the unanswered bytes it counts to. */
     readonly senderId: string;
 }
 
@@ -61,8 +64,8 @@ export namespace ReplicaLink {
         readonly prove: (subject: ReplicaLinkProofSubject) => ReplicaLinkCredential;
         /** A rejection counts as a refusal. An answer that comes after the handshake's time is not used. */
         readonly verifyPeer: (claim: ReplicaLinkPeerClaim) => Promise<boolean>;
-        /** Called for each signal the peer sent, in the order it sent them. */
-        readonly onSignal: (signal: ReplicaLinkSignalFrame) => void;
+        /** Called for each signal and notice the peer sent, in the order it sent them. */
+        readonly onMessage: (message: ReplicaLinkMessageFrame) => void;
         /** Called once per change of status or of the reason a link is down. */
         readonly onStateChanged: (state: ReplicaLinkState) => void;
     }
@@ -94,11 +97,11 @@ export class ReplicaLink {
     /** What the transport knew of the peer when the dialed connection opened. */
     private transport: ReplicaLinkTransportIdentity = { remoteAddress: undefined, certificate: undefined };
     /**
-     * Whether the peer takes signals on the current connection. The accepting end is up as soon as it said hello,
-     * while the dialing end still asks its verifier and would end the connection at a signal. The dialing end pings
+     * Whether the peer takes signals and notices on the current connection. The accepting end is up as soon as it said hello,
+     * while the dialing end still asks its verifier and would end the connection at one. The dialing end pings
      * once it is up, so a ping is the sign; a pong is none, as the dialing end answers pings before that.
      */
-    private peerTakesSignals = false;
+    private peerTakesMessages = false;
     /** Runs while the current connection is up. */
     private heartbeat: ReplicaLinkHeartbeat | undefined;
     /** Whether this end has signed the challenge of the current connection; it signs one. */
@@ -124,11 +127,11 @@ export class ReplicaLink {
     }
 
     /**
-     * Whether nothing more is to be waited for: signals pass both ways, or nobody answers at the peer's address. The
+     * Whether nothing more is to be waited for: signals and notices pass both ways, or nobody answers at the peer's address. The
      * dialing end knows that the peer sends too once the peer answered its first ping, the sign the peer waits for.
      */
     isSettled(): boolean {
-        const carriesBothWays = this.dials ? this.heartbeat?.getRoundTripMs() !== undefined : this.peerTakesSignals;
+        const carriesBothWays = this.dials ? this.heartbeat?.getRoundTripMs() !== undefined : this.peerTakesMessages;
         return carriesBothWays || (this.state.status === 'down' && this.state.reason === 'connect-failed');
     }
 
@@ -164,9 +167,9 @@ export class ReplicaLink {
         }
     }
 
-    /** Sends one encoded signal of a client, or drops it; it never waits and nothing is kept for later. */
-    sendSignal({ text, bytes, senderId }: ReplicaLinkEncodedSignal): ReplicaLinkSendOutcome {
-        if (this.heartbeat === undefined || !this.peerTakesSignals) {
+    /** Sends one encoded signal or notice, or drops it; it never waits and nothing is kept for later. */
+    send({ text, bytes, senderId }: ReplicaLinkEncodedMessage): ReplicaLinkSendOutcome {
+        if (this.heartbeat === undefined || !this.peerTakesMessages) {
             return 'link-down';
         }
         if (!this.heartbeat.unanswered.hasRoomFor(senderId, bytes)) {
@@ -236,17 +239,17 @@ export class ReplicaLink {
     }
 
     private readFrame(connection: number, text: string): void {
-        const maxFrameBytes = this.phase === 'up' ? REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES : REPLICA_LINK_MAX_FRAME_BYTES;
+        const maxFrameBytes = this.phase === 'up' ? REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES : REPLICA_LINK_MAX_FRAME_BYTES;
         const frame = text.length > maxFrameBytes ? undefined : decodeReplicaLinkFrame(text);
         if (this.phase === 'awaiting-answer' && frame !== undefined) {
             this.readAnswer(connection, frame);
         }
-        else if (this.phase === 'up' && frame?.kind === 'signal') {
+        else if (this.phase === 'up' && isReplicaLinkMessage(frame)) {
             this.heartbeat?.recordHeard();
-            this.dependencies.onSignal(frame);
+            this.dependencies.onMessage(frame);
         }
         else if (frame?.kind === 'ping') {
-            this.peerTakesSignals = this.phase === 'up';
+            this.peerTakesMessages = this.phase === 'up';
             this.heartbeat?.recordHeard();
             this.sendFrame({ kind: 'pong', sentAtMs: frame.sentAtMs });
         }
@@ -320,7 +323,7 @@ export class ReplicaLink {
             pingAfterBytes: REPLICA_LINK_PING_AFTER_BYTES,
             onSilent: () => this.drop('heartbeat-timeout', REPLICA_LINK_CLOSE.silent)
         });
-        this.peerTakesSignals = this.dials;
+        this.peerTakesMessages = this.dials;
         this.heartbeat.start();
         this.cancelConnectionTimers.push(
             timers.schedule(() => this.reconnectBackoff.recordSuccess(), timing.stableAfterMs)
@@ -357,7 +360,7 @@ export class ReplicaLink {
         }
         this.socket = undefined;
         this.phase = 'idle';
-        this.peerTakesSignals = false;
+        this.peerTakesMessages = false;
         this.proved = false;
     }
 

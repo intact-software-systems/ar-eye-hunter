@@ -6823,9 +6823,9 @@ components:
             replicaLinks:
               type: object
               description: >-
-                This API process's links to the other API processes, which carry RTC signals and nothing else.
-                Process-local: each process answers for its own links only.
-              required: [mode, links, refusals, proofRefusals, processLocal]
+                This API process's links to the other API processes, which carry RTC signals and the notices
+                that a session has moved. Process-local: each process answers for its own links only.
+              required: [mode, links, refusals, proofRefusals, notices, processLocal]
               properties:
                 mode:
                   type: string
@@ -6894,6 +6894,25 @@ components:
                   additionalProperties:
                     type: integer
                     minimum: 0
+                notices:
+                  type: object
+                  description: >-
+                    What became of the notices this process sent the others about sessions that move, since it started:
+                    one for each link. A claim also goes as a PostgreSQL NOTIFY; a release goes only back the way its
+                    claim came. A claim that nobody answers is repeated, which makes good a dropped claim or release.
+                  required: [sent, dropped]
+                  properties:
+                    sent:
+                      type: integer
+                      minimum: 0
+                    dropped:
+                      type: object
+                      description: >-
+                        By reason: the link was down, or its peer had not answered for too many bytes.
+                      required: [link-down, link-full]
+                      additionalProperties:
+                        type: integer
+                        minimum: 0
                 processLocal:
                   type: boolean
         - type: object

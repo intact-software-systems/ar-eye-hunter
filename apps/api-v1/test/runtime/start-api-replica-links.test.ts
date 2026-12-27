@@ -19,6 +19,7 @@ import { createTestCertificateAuthority } from './replica-link-test-certificates
 const OWN = '00000000-0000-4000-8000-00000000000a';
 const PEER = '00000000-0000-4000-8000-00000000000b';
 const NO_PROOF_REFUSALS = { 'not-a-certificate': 0, 'wrong-authority': 0, 'not-yet-valid': 0, expired: 0, 'bad-signature': 0 };
+const NO_NOTICES = { sent: 0, dropped: { 'link-down': 0, 'link-full': 0 } };
 const DAY_MS = 86_400_000;
 const NONE = { busy: 0, silent: 0, 'hello-refused': 0, 'unknown-peer': 0, 'proof-refused': 0, 'verifier-refused': 0, 'out-of-turn': 0, 'frame-too-large': 0 };
 
@@ -170,7 +171,7 @@ describe('the replica links of an API process, when configured', () => {
         );
         expect(down).toMatchObject({ peerStreamId: PEER, status: 'down', reason: 'connect-failed' });
         expect(down.forMs).toBeGreaterThanOrEqual(0);
-        expect(links.read()).toMatchObject({ mode: 'mutual-tls', refusals: NONE, proofRefusals: NO_PROOF_REFUSALS, processLocal: true });
+        expect(links.read()).toMatchObject({ mode: 'mutual-tls', refusals: NONE, proofRefusals: NO_PROOF_REFUSALS, notices: NO_NOTICES, processLocal: true });
     });
 
     test('say in the admin read and in one log line per refusal that a peer\'s certificate is expired, with nothing of the certificate', async () => {
@@ -463,6 +464,13 @@ describe('the replica links of an API process, when not configured', () => {
         expect(await links.advertisedAddress).toBeUndefined();
         expect(await opens(port)).toBe(false);
         expect(lines.map((line) => JSON.parse(line))).toMatchObject([{ event: 'api-v1.replica-links', mode: 'disabled' }]);
-        expect(links.read()).toEqual({ mode: 'disabled', links: [], refusals: NONE, proofRefusals: NO_PROOF_REFUSALS, processLocal: true });
+        expect(links.read()).toEqual({
+            mode: 'disabled',
+            links: [],
+            refusals: NONE,
+            proofRefusals: NO_PROOF_REFUSALS,
+            notices: NO_NOTICES,
+            processLocal: true
+        });
     });
 });

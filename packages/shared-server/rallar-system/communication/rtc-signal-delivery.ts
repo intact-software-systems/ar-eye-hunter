@@ -11,7 +11,7 @@ import type { WsQueueBoxServerService } from '@shared/services/ws-queue-box-serv
 
 import type { RallarTimingSink } from '../observability/timing.ts';
 import type { ReplicaLinkReceivedSignal, ReplicaLinkSignal } from '../replica-link/replica-link-frame.ts';
-import type { ReplicaLinkSignalOutcomes } from '../replica-link/replica-link-service.ts';
+import type { ReplicaLinkSendOutcomes } from '../replica-link/replica-link-service.ts';
 import type { DecideSessionRouteDelivery } from '../websocket/session-route/session-route-delivery.ts';
 import { isRtcSignalingMessage } from './is-rtc-signaling-message.ts';
 import type { RtcSignalRoomCheck } from './rtc-signal-room-check.ts';
@@ -52,7 +52,7 @@ export namespace RtcSignalDelivery {
         readonly decideDelivery: DecideSessionRouteDelivery;
         /** Asked in the signal's turn on the process of its sender, before the delivery decision. */
         readonly roomCheck: Pick<RtcSignalRoomCheck, 'check' | 'getStartedReadCount' | 'getLateReadCount'>;
-        readonly links: { readonly sendSignal: (signal: ReplicaLinkSignal) => ReplicaLinkSignalOutcomes; };
+        readonly links: { readonly sendSignal: (signal: ReplicaLinkSignal) => ReplicaLinkSendOutcomes; };
         /** The turns of each sender and recipient; see `toRtcSignalPairKey`. */
         readonly turns: KeyedSerialRuns<string>;
         readonly nowEpochMs: () => number;

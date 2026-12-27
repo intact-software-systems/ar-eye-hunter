@@ -207,7 +207,9 @@ export type AdminOperationsReplicaLink = Readonly<{
  * This process's links to the other API processes. `mode` is `disabled` when the deployment configured no links;
  * `links` is then empty. `refusals` counts the inbound connections this process closed without making them a
  * link, by cause, since it started; a connection TLS refused is not seen and not counted. `proofRefusals` splits
- * the `proof-refused` count by what was wrong with the certificate or the signature.
+ * the `proof-refused` count by what was wrong with the certificate or the signature. `notices` counts what became of
+ * the notices that a session has moved, one for each link: a claim also goes as a PostgreSQL NOTIFY, a release only back
+ * the way its claim came. A claim that nobody answers is repeated, which makes good a dropped one of either kind.
  */
 export type AdminOperationsReplicaLinks = Readonly<{
     mode: 'disabled' | 'mutual-tls';
@@ -228,6 +230,10 @@ export type AdminOperationsReplicaLinks = Readonly<{
     proofRefusals: Readonly<
         Record<'not-a-certificate' | 'wrong-authority' | 'not-yet-valid' | 'expired' | 'bad-signature', number>
     >;
+    notices: Readonly<{
+        sent: number;
+        dropped: Readonly<Record<'link-down' | 'link-full', number>>;
+    }>;
     processLocal: boolean;
 }>;
 

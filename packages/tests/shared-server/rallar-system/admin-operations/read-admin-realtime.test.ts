@@ -33,6 +33,7 @@ const REPLICA_LINKS = {
         expired: 0,
         'bad-signature': 0
     },
+    notices: { sent: 0, dropped: { 'link-down': 0, 'link-full': 0 } },
     processLocal: true
 } as const;
 

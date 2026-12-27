@@ -4,7 +4,7 @@ import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replic
 import {
     REPLICA_LINK_CLOSE,
     REPLICA_LINK_MAX_FRAME_BYTES,
-    REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES,
+    REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES,
     REPLICA_LINK_PROTOCOL_VERSION
 } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import { REPLICA_LINK_MAX_UNADMITTED_CONNECTIONS } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
@@ -353,7 +353,7 @@ describe('the size of a replica link frame', () => {
     it('is bounded at the listener by the largest signal', async () => {
         const { cluster } = await startAlone(B, A);
 
-        expect(cluster.sockets.listenInputOf(addressOf(B))?.maxFrameBytes).toBe(REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES);
+        expect(cluster.sockets.listenInputOf(addressOf(B))?.maxFrameBytes).toBe(REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES);
     });
 
     it('refuses a first frame over the bound before reading it', async () => {
@@ -387,7 +387,7 @@ describe('the size of a replica link frame', () => {
         await cluster.sockets.settle();
         expect(linkTo(a, B)).toEqual({ status: 'up' });
 
-        accepted[0]!.socket.send(padded(JSON.stringify({ kind: 'ping', sentAtMs: 0 }), REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES));
+        accepted[0]!.socket.send(padded(JSON.stringify({ kind: 'ping', sentAtMs: 0 }), REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES));
         await cluster.sockets.settle();
 
         expect(linkTo(a, B)).toEqual({ status: 'down', reason: 'protocol-error' });

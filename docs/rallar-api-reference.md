@@ -4604,7 +4604,10 @@ Read routes:
   `frame-too-large`), since it started; `proofRefusals` splits the `proof-refused` count by what was wrong
   (`not-a-certificate`, `wrong-authority`, `not-yet-valid`, `expired`, `bad-signature`), and the process logs
   one line per refused proof (`api-v1.replica-link-proof-refused`, with the stream id claimed and the cause).
-  A connection that TLS itself refused is not counted. A process that
+  A connection that TLS itself refused is not counted. `notices` counts the notices this process sent the others about
+  sessions that move, one for each link: how many were `sent`, and how many `dropped` by the reasons `link-down`
+  and `link-full`. A claim also goes as a PostgreSQL NOTIFY; a release goes only back the way its claim came. A claim
+  that nobody answers is repeated, which makes good a dropped claim or release. A process that
   stopped stays listed, `down`, until its lease expires or a new process registers with its address.
 - `GET /api/admin/operations/state` and
   `GET /api/admin/operations/state/apps/:applicationId/workspaces/:workspaceId`

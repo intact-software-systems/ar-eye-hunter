@@ -233,7 +233,10 @@ authorised socket generation. Its owner is
 
 When a session connects while another API process still holds an older socket of
 it, the new process asks that process to close the socket and learns when it has
-(`rallar-system/websocket/session-route/`, D1149). It writes no row.
+(`rallar-system/websocket/session-route/`, D1149). It writes no row. The
+question, a claim, goes over the replica links and as a NOTIFY, and either is
+enough. The answer, a release, goes back the way its claim came. A lost one of
+either kind is made good by repeating the claim (D1420).
 
 - **Who is asked:** after the connect's AppInbox commit and before the upgrade,
   one read (`readRtcTopologyStreamHoldingRows`) answers every live record of the

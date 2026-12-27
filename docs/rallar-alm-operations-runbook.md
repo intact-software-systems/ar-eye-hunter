@@ -586,7 +586,12 @@ On the server:
   are normal while members come and go. `not-written` means that a recipient is
   connected here and its socket is closing or takes no more, its login expired, or it belongs to
   another scope, and `recipient-not-here` that this process has no link at
-  all. `notHere` is normal: of the processes a signal is sent to, all but the recipient's count it; a
+  all. `replicaLinks.notices.dropped` counts the notices of a session's move that a link did not take: claims,
+  which also go as a NOTIFY, and releases, which go only back the way their claim came. A few do no harm, as a claim
+  that nobody answers is repeated. They matter beside the line `session-route-claim notice was not published`, or the same
+  line of a release: the database refused a NOTIFY. The process logs that line for the first one only. The next notice that
+  gets through logs `Session route notices are published by NOTIFY again`, with the number that failed. That can be much
+  later, when no session moves, and what fails until then counts as the same outage and is not logged. `notHere` is normal: of the processes a signal is sent to, all but the recipient's count it; a
   signal to a session connected nowhere shows only there.
 - Always on, on a server with `database.pubSub` `postgres`: one line each time one of its three
   notification listeners makes its `LISTEN` again after a lost database session, with

@@ -5,7 +5,11 @@ import {
     REPLICA_LINK_DEFAULT_TIMING,
     REPLICA_LINK_RECONNECT_BACKOFF
 } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
-import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
+import {
+    ReplicaLinkService,
+    type ReplicaLinkNoticeOutcomes,
+    type ReplicaLinkSendOutcomes
+} from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import {
     readRtcTopologyDeliveryStreamLinkPeers,
@@ -51,7 +55,8 @@ export interface StartApiReplicaLinksInput {
     readonly log: (line: string) => void;
 }
 
-export interface ApiReplicaLinks extends Pick<ReplicaLinkService, 'sendSignal' | 'onSignalDo'> {
+export interface ApiReplicaLinks
+    extends Pick<ReplicaLinkService, 'sendSignal' | 'onSignalDo' | 'sendNotice' | 'onNoticeDo'> {
     /**
      * The address to write into this process's lease row. It resolves once the listener listens, so no row ever
      * names an address nobody listens on; it rejects when the listener cannot listen, and the process must then
@@ -81,6 +86,7 @@ const NO_REFUSALS: AdminOperationsReplicaLinks['refusals'] = {
     'out-of-turn': 0,
     'frame-too-large': 0
 };
+const NOTHING_SENT: ReplicaLinkSendOutcomes = { sent: 0, 'link-down': 0, 'link-full': 0, 'too-large': 0 };
 const NO_PROOF_REFUSALS: AdminOperationsReplicaLinks['proofRefusals'] = {
     'not-a-certificate': 0,
     'wrong-authority': 0,
@@ -90,7 +96,7 @@ const NO_PROOF_REFUSALS: AdminOperationsReplicaLinks['proofRefusals'] = {
 };
 
 /**
- * This API process's links to the others (live delivery, slice 3), which carry its RTC signals: the process
+ * This API process's links to the others (live delivery, slice 3), which carry its RTC signals and session route notices: the process
  * keeps one link per other process that holds a valid lease and an address, and says which are up. Without settings
  * it starts nothing and says so once.
  *
@@ -148,6 +154,8 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
         followRegistration,
         sendSignal: (signal) => service.sendSignal(signal),
         onSignalDo: (listener) => service.onSignalDo(listener),
+        sendNotice: (notice) => service.sendNotice(notice),
+        onNoticeDo: (listener) => service.onNoticeDo(listener),
         read: () => toAdminReplicaLinks(service, timers.nowMs()),
         stop: async () => {
             stopped = true;
@@ -168,13 +176,16 @@ function createDisabledReplicaLinks(log: StartApiReplicaLinksInput['log']): ApiR
     return {
         advertisedAddress: Promise.resolve(undefined),
         followRegistration: () => Promise.resolve(),
-        sendSignal: () => ({ sent: 0, 'link-down': 0, 'link-full': 0, 'too-large': 0 }),
+        sendSignal: () => NOTHING_SENT,
         onSignalDo: () => {},
+        sendNotice: () => {},
+        onNoticeDo: () => {},
         read: () => ({
             mode: 'disabled',
             links: [],
             refusals: NO_REFUSALS,
             proofRefusals: NO_PROOF_REFUSALS,
+            notices: { sent: 0, dropped: { 'link-down': 0, 'link-full': 0 } },
             processLocal: true
         }),
         stop: () => Promise.resolve()
@@ -304,6 +315,11 @@ function toAdminReplicaLinks(service: ReplicaLinkService, nowMs: number): AdminO
         })),
         refusals: service.getRefusalCounts(),
         proofRefusals: service.getProofRefusalCounts(),
+        notices: toAdminNotices(service.getNoticeOutcomes()),
         processLocal: true
     };
+}
+
+function toAdminNotices({ sent, ...dropped }: ReplicaLinkNoticeOutcomes): AdminOperationsReplicaLinks['notices'] {
+    return { sent, dropped };
 }

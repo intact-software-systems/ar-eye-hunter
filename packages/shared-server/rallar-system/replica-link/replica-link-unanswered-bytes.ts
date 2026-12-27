@@ -1,13 +1,13 @@
 /**
- * How many bytes of signals a link sends ahead of its peer's answers. A peer that stopped reading makes this
+ * How many bytes of signals and notices a link sends ahead of its peer's answers. A peer that stopped reading makes this
  * process hold what it sends, and nothing on the transport says so before the heartbeat timeout; past the bound a
- * signal is dropped. When all 200 members of a room dialed at once on three processes, up to 5 MiB were unanswered on a
+ * signal or notice is dropped. When all 200 members of a room dialed at once on three processes, up to 5 MiB were unanswered on a
  * healthy link; with 150 members a bound of 1 MiB dropped 20 to 39 % of their signals (D1279).
  */
 export const REPLICA_LINK_MAX_UNANSWERED_BYTES = 8 * 1_024 * 1_024;
 
 /**
- * A ping leaves after each so many bytes of signals, beside the heartbeat. A healthy peer has then answered for a
+ * A ping leaves after each so many bytes of signals and notices, beside the heartbeat. A healthy peer has then answered for a
  * burst one round trip after it left, except for less than this many bytes at its end, which wait for the next ping
  * or heartbeat; what a link carries is bounded by its round trip and not by the heartbeat interval.
  */

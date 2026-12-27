@@ -3,10 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import {
     REPLICA_LINK_CLOSE,
-    REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES
+    REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES
 } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import type { ReplicaLinkSignal } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
-import type { ReplicaLinkSignalOutcomes } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
+import type { ReplicaLinkSendOutcomes } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import {
     REPLICA_LINK_MAX_UNANSWERED_BYTES,
     REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER,
@@ -82,7 +82,7 @@ describe('a signal over the replica links', () => {
         const largest = signalOf('large', 'x'.repeat(AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes - emptyBytes));
 
         expect(a.service.sendSignal(largest)).toMatchObject({ sent: 1 });
-        expect(a.service.sendSignal(signalOf('two bytes a character', 'é'.repeat(REPLICA_LINK_MAX_SIGNAL_FRAME_BYTES / 2)))).toEqual({
+        expect(a.service.sendSignal(signalOf('two bytes a character', 'é'.repeat(REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES / 2)))).toEqual({
             ...NOTHING_SENT,
             'too-large': 1
         });
@@ -203,7 +203,7 @@ describe('the bytes a peer has not answered', () => {
         freeze(cluster, b);
         const ids = Array.from({ length: roomFor + 5 }, (_, index) => String(index).padStart(4, '0'));
 
-        const outcomes: ReplicaLinkSignalOutcomes[] = [];
+        const outcomes: ReplicaLinkSendOutcomes[] = [];
         for (const id of ids) {
             outcomes.push(a.service.sendSignal(largeSignalOf(id)));
             await cluster.sockets.settle();

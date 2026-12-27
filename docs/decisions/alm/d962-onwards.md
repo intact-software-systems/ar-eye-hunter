@@ -5622,7 +5622,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1149
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1420
 - Other entries: amends D1137 (two of its stated consequences, the last addition below); D1132 (the
   lease the handover relies on when no release arrives); D1153 (the general rule for a NOTIFY that
   writes no row).
@@ -6103,10 +6103,79 @@ The question and its options, word for word as put to the maintainer:
 - Source: the building session's task of 2026-12-26 and its measurements; `plans/active/live-delivery.md`, "Step 1, as it
   is built".
 
+### D1420
+
+- Date: 2026-12-27
+- Status: In force
+- Other entries: amends D1149 (its claim and release notices go over the links as well as by NOTIFY; that they write no
+  row, and everything else it says, stands); D1254 (its stated cost: a sender on a process that has not heard of the
+  reconnect reaches the old connection alone; that process now misses the notice only when both ways fail). Uses the
+  links of D1258 and their bounds (D1272, D1279).
+- Question, as the maintainer was shown it: "When a user moves to a new server, that server tells the others, so the
+  old one closes the user's old connection. You ruled on 22 December that this message goes through the database only;
+  direct links between servers did not exist then. Now signals travel over those links. If the old server misses the
+  message, it keeps passing signals to the old connection, so they arrive twice. May the message also go over the
+  direct links?"
+- Options:
+  1. "Also over the links (Recommended)": "The database message stays, and a copy goes over the links. In 8 runs with three
+     kinds of faults, no signal arrived twice and none was lost. The old connection closed in 0.07 to 0.16 seconds. Cost:
+     about 100 lines plus tests, and direct delivery takes a little longer to finish. It does not help if the link between
+     the two servers is down as well."
+  2. "Accept it as a stated limit": "No extra code. Signals can arrive twice for about 6 to 26 seconds, or up to 2 minutes
+     if the database goes silent. A single page ignores the second copy. With an older second tab still open, the new tab's
+     direct connection to another player can fail: 0 of 10 set-ups worked when the old tab's data arrived first, against
+     10 of 10 without the old tab."
+- Decision: the maintainer, 2026-12-27: "Also over the links (Recommended)".
+- Reason, as the question gives it: a process that misses the notice keeps passing signals to the old connection, so they
+  arrive twice.
+- Measured for the question: three API processes on PostgreSQL, a sender on A with a signal each 100 ms, one session that
+  moved from B to C and one that stayed on B. No signal to the session that moved was lost in any run, and none to the
+  one that stayed. The time to the close counts from the moment the session began to connect to C.
+
+  | B's fault                    | Notices     | Runs | Signals on both sockets | Old socket closed after |
+  | ---------------------------- | ----------- | ---- | ----------------------- | ----------------------- |
+  | its database refuses it      | NOTIFY only | 3    | 55-57 of 115            | 5.7-5.9 s               |
+  | its database refuses it      | links too   | 3    | 0                       | 0.12-0.16 s             |
+  | its database answers nothing | NOTIFY only | 2    | 1157-1160 of 1172-1175  | 116 s                   |
+  | its database answers nothing | links too   | 2    | 0                       | 0.07 s                  |
+  | only its notices are lost    | NOTIFY only | 3    | 105-110 of 121-125      | 10.6-11.1 s             |
+  | only its notices are lost    | links too   | 3    | 0                       | 0.07-0.12 s             |
+
+  The 26 seconds of option 2 are from three runs of the scenario `partition` before this change, in which B's database refused
+  it: the old socket closed 8.6 to 26 s after the cut.
+- As built, chosen by the building session and not ruled:
+  - A link has a frame of its own for a notice, in protocol version 3, which RTC signals brought. It counts to the
+    link's bound of 8 MiB, under a sender of its own, and is dropped where the link is down or full.
+  - A process takes a notice only from a peer it has admitted, and only one the peer may speak: a release of what that
+    peer held itself, and a claim that does not await that peer. It is decoded as strictly as a NOTIFY and handled by the
+    same code. Nothing of this reads or writes the database.
+  - Each way is complete by itself. A claim goes both ways, is repeated both ways until it is answered, and is answered the
+    way it came. A second copy changes nothing, as the version of the connection in each notice says which is newer.
+  - The repeats over the links wait for nothing in the database, so a database that is silent holds up only the NOTIFYs.
+  - A NOTIFY that fails does not end the round of repeats. The first one of an outage is logged with its error, and the
+    first that gets through again with the number that did not.
+  - What became of the notices on the links is counted in the admin realtime read, under `replicaLinks.notices`.
+- Cost: one frame to each other process for each claim and each release (193 and 176 bytes), and no further statement: a
+  reconnect still makes two NOTIFYs. When 1,000 sessions move in the same moment, the slowest signal, as
+  the median of nine runs, went from 51 to 42 ms on the process they leave and from 31 to 57 ms on the one they move to, and
+  nothing was dropped (the plan, "Step 1, as it is built", has the table).
+- What stays, stated in `docs/rallar-alm-limits.md`: a process that misses the NOTIFY and has no link to the process of
+  the new connection either still writes the old socket.
+- Code and tests: `packages/shared-server/rallar-system/websocket/session-route/session-route-notice-way.ts`,
+  `packages/shared-server/rallar-system/websocket/session-route/create-replica-link-session-route-notice-transport.ts`,
+  `packages/shared-server/rallar-system/replica-link/`,
+  `apps/api-v1/src/composition/create-api-v1-session-route-handover.ts`;
+  `packages/tests/shared-server/rallar-system/websocket/session-route/session-route-linked-notices.test.ts`, `session-route-random-delivery.test.ts`
+  beside it,
+  `packages/tests/shared-server/rallar-system/replica-link/replica-link-notices.test.ts`; the scenarios `lost-notify`,
+  `silent-database`, `refused-notify` and `partition` of `packages/shared-test/black-box-runner/cluster-proofs/session-ownership/`.
+- Database writes outside AppInbox: none.
+- Source: the maintainer's answer of 2026-12-27 to a question card of the coordinating session, relayed by it.
+
 ### D1254
 
 - Date: 2026-12-23
-- Status: In force; amended by D1256
+- Status: In force; amended by D1256 and D1420
 - Other entries: amends D1132 (its second answer: the accepted hold of about two minutes becomes no hold; its first
   answer, that fencing relies on the existing lease, stands and is what the drop below reads) and D1122 (for these
   messages a process no longer fails closed on every uncertainty, and the new connection is served before the old
