@@ -705,7 +705,7 @@ Lateness after an ordinary close has not been measured in a browser. Step 4 clos
 **Rooms of 200 are judged by the heavier case**: all pages send messages that everyone must confirm, one a second or more in the whole room. The maintainer on 2026-12-26: "Both must work", a few senders and everyone.
 
 **The baseline has moved.** Every run so far is of code from before `main` of 2026-12-26. Since then `main` keeps a page's own room message until the link to a new neighbour opens (#1399), and confirms a held message only at its release (#1421).
-Both touch what is measured here. When the runs under way are done, `main` comes into this branch ("Yes, after the runs") and today's way is measured again in part, before any verdict.
+Both touch what is measured here. `main` of 2026-12-27 is now in this branch, after the runs, as the maintainer agreed. Today's way is measured again in part, before any verdict. Since #1407 `main` also names a room more briefly in every message, and since #1428 a page catches up after a late room state.
 
 **This is research, so adjustments are looked for all the time**, in today's ALM as much as in the new ways. Each run and each reading of the code may show one. It is noted here with its evidence, and tried on a
 trial branch when it looks worthwhile. An adjusted way is a new candidate with a name of its own and runs again on the same seeds; figures of the version before it are kept. A change of today's path still needs
@@ -754,7 +754,11 @@ Built and measured on `claude/edge-rtc-early-handover`, not in this pull request
   So stored topics keep the whole room, as built: nothing shows a gain there, and no outcome changes. The lost pairs of that cell prove nothing either, since the trial's server was full under today's way.
   **A limit of today's way:** on a stored topic `acknowledged` does not mean that a page that was cut off got the message. In that cell 612 messages were told so though one never did.
 - **The rule in one sentence:** if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a message that is stored, ordered or on a granted topic goes to the whole room, as today.
-- **Still open:** a separate review of that last step, the live topic with connections that drop and come back, a page that in 6 of 140 drops never got a message again (seen in both arms, cause unknown), the conformance lane, and `main` since #1399 and #1421.
+- **Live topic with connections that drop and come back** (7 pages, 14 rounds, none void, one page cut off every 17 s): 11,266 server copies today against 5,019 narrowed, 55 % fewer. After a hand-over, told undelivered though all had it: 108 against 22. Never told `acknowledged` for a page that missed it, nothing given twice, and no difference in lost pairs shown (876 against 821, nearly all of the page that was cut off).
+- **Two separate reviews** of the code and of the fit with the plan found small things only, which are fixed.
+- **Seen in today's way, not traced:** when RTC refuses a message at once just as a page is cut off, the sender can be told `acknowledged` though that page never got it (9 of 715 such messages in both arms). The server's receipt then held five recipients where the sender had named six.
+- **The page that never got a message again** did not come up in 140 drops on the live topic. It was seen on the stored topic only, and its cause is unknown.
+- **Still open:** the runs on the new `main`, the conformance lane, and the maintainer's word. The 3 s limit for 99.9 % is not met by it.
 
 **Marks, agreed with the maintainer on 2026-12-26, before any run of step 2.** A way beats today only when all of this holds:
 
