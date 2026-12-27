@@ -18172,8 +18172,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Options: remove it; or keep it
 - Decision: "Remove the pause". The breaker goes, with its setting `stateApi.circuitBreaker`. The rate limits stay.
 - Conditions: this change goes in after [#1435](https://github.com/intact-software-systems/ar-eye-hunter/pull/1435),
-  with or after [#1459](https://github.com/intact-software-systems/ar-eye-hunter/pull/1459), and only when the
-  measurement that is still missing (below) shows no harm.
+  with or after [#1459](https://github.com/intact-software-systems/ar-eye-hunter/pull/1459), and only when a fault that
+  fails at once shows no harm. The last one is met by the measurement below.
 - Reason: more than 10 answers of 500 and above within 10 s, with no other answer between them, made every state route
   answer 503 for 10 s, also once the database was back. Since every route answers an unreachable database with 503, an
   outage opens it at once.
@@ -18202,9 +18202,24 @@ Card G, a dead tab's message, asked on its own after the six:
   and the server stopped in every run.
 - AR Eye Hunter's Move together, database refused for 8 or 20 s: its list stayed failed in 11 of 16 runs with the
   breaker and in none of 16 without it, on a server that also had another change to its queues.
-- Consequence: when nearly every state request fails at once for another reason than a lost database, such as a missing
-  table that all of them read, each route answers for itself. Before, the pause answered most of them. Still to be
-  measured.
+- Consequence: when nearly every state request fails at once for another reason than a lost database, each route answers
+  for itself. Before, the pause answered most of them. Measured with the table `runtime_state_store` missing for 30 s,
+  the same load, 3 runs each, both forms with
+  [#1459](https://github.com/intact-software-systems/ar-eye-hunter/pull/1459):
+
+  | While the table is missing           | With the breaker | Without it    |
+  | ------------------------------------ | ---------------- | ------------- |
+  | Database transactions a second       | 92 to 99         | 135 to 155    |
+  | Processor of the API server          | 6 %              | 6 to 9 %      |
+  | Database connections, largest number | 7                | 7             |
+  | Memory of the API server, largest    | 231 to 234 MB    | 232 to 235 MB |
+  | Time of 95 % of the answers          | 2 to 3 ms        | 46 to 49 ms   |
+  | Logins                               | all failed       | all failed    |
+  | After the repair: first room list    | 0.5 to 0.6 s     | under 0.1 s   |
+  | After the repair: first new room     | 1.0 s            | under 0.1 s   |
+
+- With the table `group_state_events` missing for 30 s the breaker did not open: rooms were listed and accounts signed
+  in as before in both forms, and both had 250 to 267 transactions a second.
 - Database writes outside AppInbox: none.
 - Code and tests: `apps/api-v1/src/services/state-api-rate-limit-middleware.ts`,
   `apps/api-v1/test/services/state-api-rate-limit-middleware.test.ts`
