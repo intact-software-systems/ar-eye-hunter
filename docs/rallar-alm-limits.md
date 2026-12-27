@@ -981,10 +981,9 @@ is quiet until a later server build or a new tab.
   - Applies to: Every deployment.
   - Removed by: Nothing planned for 1.0.
   - Source: Same ruling. [P11, decision 14]
-- **Outside 1.0.** Phones and a second browser engine: one of each runs in the first hosted rung and is reported, not gated. Nothing is measured on either yet.
-  - Applies to: Browser sessions.
-  - Removed by: The first hosted rung reports them.
-  - Source: Ruled 2026-11-27: one phone and one second browser engine are run in the first rung and reported, not gated. [P10, decision 12]
+- **Outside 1.0.** Phones and a second browser engine: one of each was tried beside the first hosted rung and is reported, not gated. Firefox: one hosted run on 2026-12-27, 15 pages over `rtc`, 8,400 of 8,400 deliveries; not tested with loss, with a stopped API process, or in one room with Chromium. An iPhone with Safari on Wi-Fi: one round of Relic Hunters with a computer, checked by hand on 2026-12-26 and working, before and after 30 s with the phone locked; no delivery times, no mobile data.
+  - Applies to: Browser sessions. - Removed by: Nothing planned for 1.0.
+  - Source: Ruled 2026-11-27: one phone and one second browser engine are run in the first rung and reported, not gated. [P10, decision 12]; the Firefox run is [D1399](decisions/alm/d962-onwards.md#d1399).
 - **Decision deferred.** Relay fanout reduction is not built. Whether 1.0 needs it is decided after the first hosted rung. Server-side WS backpressure is not built either and is outside 1.0 ([D1400](decisions/alm/d962-onwards.md#d1400)).
   - Applies to: `ws`, `rtc`.
   - Removed by: A ruling after the first hosted rung.

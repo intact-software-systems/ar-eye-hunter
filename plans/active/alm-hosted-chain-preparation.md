@@ -345,8 +345,8 @@ one after another, since the concurrency group admits one at a time, and the cam
 while a compared pair runs (section 2.5, "Scheduling").
 
 Decision 12 adds one phone and one second browser engine, reported and not gated. Read: the workflow's
-`browser_engine` input offers Firefox and WebKit; no workflow has a phone. One Firefox run follows the 16
-(D1399). The phone was checked by hand by the maintainer on 2026-12-26, on the live Relic Hunters with one phone and one computer (the plan, after the
+`browser_engine` input offers Firefox and WebKit; no workflow has a phone. One Firefox run followed the 16 and passed on 2026-12-27
+(52114577386, D1399). The phone was checked by hand by the maintainer on 2026-12-26, on the live Relic Hunters with one phone and one computer (the plan, after the
 criteria table). Whether a hidden page's flush finishes before a phone freezes the page (queue item 7) was not read.
 
 The stretch rung, 50 agents as five rooms of ten, is part of criterion 5 ("The stretch rung is run and reported")

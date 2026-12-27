@@ -18326,6 +18326,9 @@ Card G, a dead tab's message, asked on its own after the six:
   Chrome nor Safari. Not tried locally before: the machine at hand has Chromium only. Where a browser does not name the
   path in use, the reader takes the first pair marked selected, nominated or succeeded, so the run's relay figures may
   be wrong; its delivery verdict does not read them.
+- Result, 2026-12-27: run 52114577386 on `0abd40831` passed, 8,400 of 8,400 deliveries, median 277.5 ms, 95th percentile
+  596 ms, 9 of 20 pairs relayed (told by the session that ran it; the verdict read in the run's log). One run is no
+  comparison of browsers. Not tested: Firefox with loss, with a stopped API process, or in one room with Chromium.
 - Code and tests: none.
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
