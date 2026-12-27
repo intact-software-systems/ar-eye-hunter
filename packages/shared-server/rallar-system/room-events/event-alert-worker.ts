@@ -77,7 +77,8 @@ export class EventAlertWorker {
         if (!before) return appInbox.commit(context, alert, async () => {});
         const after = withoutEventAlerts(before.value, device => device.principalId === alert.principalId && device.revision === alert.consentRevision);
         if (after === before.value) return appInbox.commit(context, alert, async () => {});
-        const publication = repository.prepare(before, { ...after, revision: after.revision + 1 }, [], {
+        const publication = repository.prepare({
+            before, after: { ...after, revision: after.revision + 1 }, fences: [],
             audience: [alert.principalId], createdAtEpochMs: nowEpochMs(), retentionMs: finishedRetentionMs, serviceId, traceId: context.message.id.traceId
         });
         return appInbox.commit(context, alert, transaction => writeGuardedViewPublication(transaction, publication));

@@ -1,8 +1,9 @@
-import { groupGuestTransportEffects } from '../membership/group-guest-transport-lifecycle.ts';
-import { AUTH_SESSIONS_BY_SESSION_NAMESPACE, authSessionKey } from '../../../auth/persistence/auth-storage-keys.ts';
 import { readGroupSessionSchedule } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
+import { AUTH_SESSIONS_BY_SESSION_NAMESPACE, authSessionKey } from '../../../auth/persistence/auth-storage-keys.ts';
 import { GROUP_SESSION_INTENTS_NAMESPACE, groupSessionIntentKey } from '../../schedule/group-session-intent-storage.ts';
+import { isGuestAdmissionRequest } from '../membership/group-guest-admission.ts';
+import { groupGuestTransportEffects } from '../membership/group-guest-transport-lifecycle.ts';
 
 import { computeRuntimeStateGuardedBatchWrite } from '../../../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import {
@@ -93,27 +94,18 @@ function computeGroupMutationGuardedBatch(
     read: GroupMutationRead
 ): RuntimeStateGuardedBatch {
     const effects: RuntimeStateGuardedBatchEffect[] = [];
-    effects.push(...computePresenceAndMembershipEffects(computed), ...groupGuestTransportEffects(computed, read));
-    const guestSession = computed.guestTransportSession;
-    if (guestSession) {
-        const previous = read.guestTransportRows?.find(entry => entry.value.sessionId === guestSession.sessionId);
-        effects.push({
-            effectId: 'room-guest-transport',
-            ...(previous ? { operation: 'update-exact' as const, expectedRevision: previous.entry.revision, expectedValue: previous.entry.value }
-                : { operation: 'insert' as const }),
-            namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
-            key: authSessionKey(guestSession.sessionId),
-            value: encodeRuntimeStateJsonValue(guestSession),
-            expireAtTimestamp: guestSession.expiresAtEpochMs
-        });
-    }
+    effects.push(...computePresenceAndMembershipEffects(computed, read), ...groupGuestTransportEffects(computed, read));
+    effects.push(...computeGuestSessionEffects(computed, read));
     effects.push(
         ...computeSessionEffects(computed),
         ...toGroupCheckpointEffects(computed.checkpointWrite),
         ...(computed.directorAuthorityFences ?? [])
     );
     if (computed.directorPresenceGroup && read.group) {
-        effects.push({ effectId: 'director-presence', ...groupStateUpdateGroupDescriptor(computed.directorPresenceGroup, read.group.entry.revision) });
+        effects.push({
+            effectId: 'director-presence',
+            ...groupStateUpdateGroupDescriptor(computed.directorPresenceGroup, read.group.entry.revision)
+        });
     }
     effects.push(...computed.viewProvenance, ...computed.lobbyEffects);
     if (computed.acceptedLayoutPromotion) {
@@ -142,21 +134,32 @@ function computeGroupMutationGuardedBatch(
         });
     }
     const guard = computeGroupMutationGuard(computed);
-    if (computed.guard.kind === 'presence' && computed.presenceAdmission?.operation === 'insert') {
-        // Retirement deletes the member too, so this exact revision fences an admission that was
-        // absent before archival without making unrelated members contend on the group row.
-        const member = read.targetMemberEntry;
-        if (member === null) {
-            throw new TypeError('Initial presence admission requires its observed member');
-        }
-        effects.push({
-            effectId: 'presence-member-fence',
-            ...groupStateMemberPutDescriptor(member.value),
-            operation: 'update',
-            expectedRevision: member.entry.revision
-        });
-    }
     return validateRuntimeStateGuardedBatch({ guard, effects });
+}
+
+function computeGuestSessionEffects(
+    computed: GroupMutationDomainWrite,
+    read: GroupMutationRead
+): RuntimeStateGuardedBatchEffect[] {
+    const guestSession = computed.guestTransportSession;
+    if (!guestSession) {
+        return [];
+    }
+    const previous = read.guestTransportRows?.find((entry) => entry.value.sessionId === guestSession.sessionId);
+    return [{
+        effectId: 'room-guest-transport',
+        ...(previous
+            ? {
+                operation: 'update-exact' as const,
+                expectedRevision: previous.entry.revision,
+                expectedValue: previous.entry.value
+            }
+            : { operation: 'insert' as const }),
+        namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
+        key: authSessionKey(guestSession.sessionId),
+        value: encodeRuntimeStateJsonValue(guestSession),
+        expireAtTimestamp: guestSession.expiresAtEpochMs
+    }];
 }
 
 /** Private scheduling rows commit atomically behind the same room guard. */
@@ -252,7 +255,8 @@ function computeGroupMutationGuard(
 }
 
 function computePresenceAndMembershipEffects(
-    computed: GroupMutationDomainWrite
+    computed: GroupMutationDomainWrite,
+    read: GroupMutationRead
 ): RuntimeStateGuardedBatchEffect[] {
     const effects: RuntimeStateGuardedBatchEffect[] = [];
     if (computed.presenceAdmission) {
@@ -265,9 +269,25 @@ function computePresenceAndMembershipEffects(
         });
     }
     for (const member of computed.members) {
+        const transient = computed.guard.kind === 'group' && isGuestAdmissionRequest(computed.guard.value, member);
         effects.push({
             effectId: `member:${member.principalId}`,
-            ...groupStateMemberPutDescriptor(member)
+            ...groupStateMemberPutDescriptor(member),
+            ...(transient && { expireAtTimestamp: member.invitationExpiresAtEpochMs })
+        });
+    }
+    if (computed.guard.kind === 'presence' && computed.presenceAdmission?.operation === 'insert') {
+        // Retirement deletes the member too, so this exact revision fences an admission that was
+        // absent before archival without making unrelated members contend on the group row.
+        const member = read.targetMemberEntry;
+        if (member === null) {
+            throw new TypeError('Initial presence admission requires its observed member');
+        }
+        effects.push({
+            effectId: 'presence-member-fence',
+            ...groupStateMemberPutDescriptor(member.value),
+            operation: 'update',
+            expectedRevision: member.entry.revision
         });
     }
     if (computed.initialPresenceSummary) {
