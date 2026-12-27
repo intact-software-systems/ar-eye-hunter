@@ -163,6 +163,7 @@ export function createMutationRead(): GroupMutationRead {
         activeMembers: [actor.member],
         plannedLayoutRow: null,
         lobbyState: null,
+        tournamentCompetitors: null,
         targetMoveClaim: null,
         connectTriggerLatch: null,
         acceptedLayoutRow: null

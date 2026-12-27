@@ -338,7 +338,8 @@ settings controls cannot change an active tournament or rewrite its accepted res
 The no-show grace defaults to ten minutes and is configurable per game. After the deadline, only a
 checked-in opponent may advance, including when the other entrant withdrew. Neither checking in
 leaves the match unresolved for organizer rescheduling or cancellation. A disconnected player is not
-an explicit withdrawal. Cancellation stops unfinished play and keeps completed evidence available.
+an explicit withdrawal. While a match is played, its room keeps both seats for the two competitors
+and stays open. Cancellation stops unfinished play and keeps completed evidence available.
 
 ## Guest-hosted events
 

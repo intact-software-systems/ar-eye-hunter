@@ -215,6 +215,7 @@ function assembleSequentialGroupMutationRead({
         activeMemberPrincipalIds,
         activeMembers,
         lobbyState: null,
+        tournamentCompetitors: null,
         // The layout rows and the target's move claim are attached by the service for the commands that
         // consult them; the read layer itself never does.
         targetMoveClaim: null,
