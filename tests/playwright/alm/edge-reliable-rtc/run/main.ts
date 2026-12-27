@@ -33,6 +33,8 @@ const { values } = parseArgs({
         interval: { type: 'string', default: '1000' },
         out: { type: 'string', default: 'tmp/edge-reliable-rtc' },
         profile: { type: 'boolean', default: false },
+        /** Keeps the server's copies of today's arms in its outbox. */
+        outbox: { type: 'boolean', default: false },
         'server-timing': { type: 'boolean', default: false },
         /** How many times slower the page most others rely on runs during its stretch; 1 slows none. */
         slow: { type: 'string', default: '1' },
@@ -85,6 +87,7 @@ for (let round = firstRound; round < firstRound + Number(values.rounds); round +
             profilePathPrefix: values.profile ? join(values.out, name) : undefined,
             chromiumPath: values.chromium,
             writesServerTiming: values['server-timing'],
+            keepsInOutbox: values.outbox,
             slowStretch: Number(values.slow) === 1 ? undefined : {
                 timesSlower: Number(values.slow),
                 fromMs: Number(values['slow-from']) * 1_000,

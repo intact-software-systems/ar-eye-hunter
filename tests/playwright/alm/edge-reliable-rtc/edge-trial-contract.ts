@@ -16,6 +16,8 @@ export type EdgeTrialArm =
     | 'ends-only'
     | 'ends-and-cache';
 
+/** The topic of today's arms. */
+export const EDGE_TRIAL_DATA_TOPIC_ID = 'room.edge.data';
 export const EDGE_TRIAL_DATA_TYPE_ID = 'edge.trial.data.v1';
 export const EDGE_TRIAL_CONFIRMATION_TYPE_ID = 'edge.trial.confirmation.v1';
 export const EDGE_TRIAL_CACHE_REQUEST_TYPE_ID = 'edge.trial.cache-request.v1';

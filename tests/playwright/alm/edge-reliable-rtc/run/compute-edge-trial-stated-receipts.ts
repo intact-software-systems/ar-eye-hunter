@@ -7,6 +7,8 @@ export interface EdgeTrialStatedReceipts {
     readonly acknowledgedNotNamingAll: number;
     /** Messages told undelivered although nobody was left unconfirmed: each missing one was recorded outside the audience. */
     readonly undeliveredWithNobodyMissing: number;
+    /** Messages told acknowledged of which all that had not confirmed at the hand-over ended outside the audience. */
+    readonly acknowledgedByOutside: number;
 }
 
 /** Whether today's receipts, joined over both carriers, name whom they should. */
@@ -31,6 +33,11 @@ export function computeEdgeTrialStatedReceipts({ participants }: EdgeTrialRun): 
             told.filter(({ state, receipt }) =>
                 (state === 'expired' || state === 'failed') && receipt.outside.length > 0 &&
                 receipt.unconfirmed.length === 0
+            ).length,
+        acknowledgedByOutside:
+            told.filter(({ state, handedOver, receipt }) =>
+                state === 'acknowledged' && handedOver?.unconfirmed !== undefined && receipt.outside.length > 0 &&
+                handedOver.unconfirmed.every((sessionId) => receipt.outside.includes(sessionId))
             ).length
     };
 }

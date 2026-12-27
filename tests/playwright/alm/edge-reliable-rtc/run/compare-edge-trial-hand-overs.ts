@@ -83,6 +83,7 @@ function toRoundRecord(run: EdgeTrialRun): RoundRecord {
             'not confirmed at a hand-over, but had it': handOvers.unconfirmedHadIt,
             'not confirmed at a hand-over, had left': handOvers.unconfirmedLeft,
             'told undelivered, nobody left missing': stated.undeliveredWithNobodyMissing,
+            'told acknowledged, all missing outside': stated.acknowledgedByOutside,
             busiestWsData: toBusiestPageRate(run, ({ webSocket }) => webSocket?.received.data.frames ?? 0),
             busiestWsBytes: toBusiestPageRate(
                 run,
@@ -198,6 +199,7 @@ const FIGURE_ROWS: readonly FigureRow[] = [
         'told confirmed, never had it',
         'told acknowledged, not naming all',
         'told undelivered, nobody left missing',
+        'told acknowledged, all missing outside',
         'not confirmed at a hand-over, but had it',
         'not confirmed at a hand-over, had left'
     ].map(toSumRow),

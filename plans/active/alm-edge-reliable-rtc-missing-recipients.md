@@ -283,6 +283,20 @@ processor makes the queue grow, and then signalling stands behind handed-over me
 **One limit weighs here.** The trial's server keeps its database in its own process. Ended receipts, one write each, were a large part of its work.
 With PostgreSQL beside it the same room may stay clear of this, or not; it was not run.
 
+## A topic kept in the server's outbox
+
+The runs above use a topic that the server sends live only, where the wrong `expired` cannot happen. This part repeats 7 pages with the same topic
+kept in the outbox, by the server's own configuration of the trial.
+
+**Settings and marks, set before the counted runs.** Today and Today narrowed, rounds 720 to 731, everything else as for 7 pages above. Round 710 was
+a pilot with Today alone: 29 hand-overs after RTC, and none of the server's receipts named anybody outside.
+
+- **Wrong end of the narrowed way:** messages told `expired` or `failed` where the last receipt names each missing recipient outside.
+- **The same case today:** messages told `acknowledged` where everybody that had not confirmed at the hand-over ended outside.
+- One wrong end in the narrowed arm shows that the case is reached in a room like this. None in twelve rounds means only that it is rarer than about 3 in as
+  many hand-overs as the arm made; the tests above show it either way.
+- Beside it, as before: pairs missed, messages given twice, false `expired`, server copies.
+
 ## The check of these figures
 
 An agent that saw the arms as letters only recomputed the figures from the stored runs with scripts of its own. It found the same falls in server

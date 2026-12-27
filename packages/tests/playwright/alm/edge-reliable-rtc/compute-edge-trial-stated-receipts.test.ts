@@ -22,4 +22,14 @@ describe('whom the receipts of a run name', () => {
         const stated = computeEdgeTrialStatedReceipts(run);
         expect([stated.confirmedWithoutIt, stated.acknowledgedNotNamingAll, stated.undeliveredWithNobodyMissing]).toEqual(expected);
     });
+
+    it('count a message acknowledged for the others when its one missing recipient ended outside', () => {
+        const send = createTrialSend({
+            handedOver: { atMs: TRIAL_SENT_AT_MS + 8_000, reason: 'receipt-exhausted', unconfirmed: ['c'] },
+            receipt: { confirmed: ['b'], unconfirmed: [], outside: ['c'] }
+        });
+        const run = createTrialRun([createTrialParticipant('a', { sends: [send] }), createTrialParticipant('b'), createTrialParticipant('c')]);
+
+        expect(computeEdgeTrialStatedReceipts(run).acknowledgedByOutside).toBe(1);
+    });
 });

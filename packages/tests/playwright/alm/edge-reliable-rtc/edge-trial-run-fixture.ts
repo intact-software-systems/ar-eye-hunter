@@ -89,6 +89,7 @@ export function createTrialRun(
             profilePathPrefix: undefined,
             chromiumPath: undefined,
             writesServerTiming: false,
+            keepsInOutbox: false,
             slowStretch: undefined
         },
         startedAtMs: TRIAL_STARTED_AT_MS,

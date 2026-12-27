@@ -66,6 +66,7 @@ export interface EdgeTrialRunInput {
     /** Undefined for the browser Playwright itself installed. */
     readonly chromiumPath: string | undefined;
     readonly writesServerTiming: boolean;
+    readonly keepsInOutbox: boolean;
     /** Undefined when every page keeps its speed. */
     readonly slowStretch: EdgeTrialSlowStretch | undefined;
 }
@@ -165,7 +166,8 @@ export async function runEdgeTrial(input: EdgeTrialRunInput, script: string): Pr
             meshMinSize: input.meshMinSize,
             degreeLimit: input.degreeLimit,
             logPath: input.apiLogPath,
-            writesTiming: input.writesServerTiming
+            writesTiming: input.writesServerTiming,
+            keepsInOutbox: input.keepsInOutbox
         });
         try {
             const { port: advertisedPort, condition, seed } = input;

@@ -3,6 +3,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import {
+    EDGE_TRIAL_DATA_TOPIC_ID,
     EDGE_TRIAL_DATA_TYPE_ID,
     EDGE_TRIAL_GLOBAL,
     EDGE_TRIAL_TTL_MS,
@@ -73,7 +74,7 @@ function observeFrame(handle: RallarMessageHandle): void {
 function createTodaySend(roomId: string, strategy: 'rtc' | 'rtc-with-ws-fallback'): SendTrialMessage {
     const channel = rallar.messages.room<EdgeTrialPayload>({
         typeId: EDGE_TRIAL_DATA_TYPE_ID,
-        topicId: 'room.edge.data',
+        topicId: EDGE_TRIAL_DATA_TOPIC_ID,
         purpose: 'notification',
         access: 'members',
         roomId

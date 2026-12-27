@@ -4,12 +4,15 @@ import { openSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 
 import { createFullStackApiProfileEnvironment } from '../../../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
+import { EDGE_TRIAL_DATA_TOPIC_ID } from '../edge-trial-contract.ts';
 
 const API_START_TIMEOUT_MS = 60_000;
 const HIGH_AUTH_LIMIT = '2000';
 
 /** The kernel counts a process's CPU time in hundredths of a second. */
 const CPU_TICK_MS = 10;
+
+const OUTBOX_TOPICS = JSON.stringify([{ topicId: EDGE_TRIAL_DATA_TOPIC_ID, fanout: 'outbox' }]);
 
 export interface EdgeTrialApiServer {
     /** Processor time the server has used since it started, over all its threads. */
@@ -29,6 +32,8 @@ export async function startEdgeTrialApiServer(input: {
     readonly degreeLimit: number;
     /** Has the server write its own timing rows to the log. */
     readonly writesTiming: boolean;
+    /** Has the server keep the copies of today's topic in its outbox; otherwise it sends them live only. */
+    readonly keepsInOutbox: boolean;
 }): Promise<EdgeTrialApiServer> {
     const listenBaseUrl = `http://localhost:${input.listenPort}`;
     if (await doesApiAnswer(listenBaseUrl)) {
@@ -49,6 +54,7 @@ export async function startEdgeTrialApiServer(input: {
             RALLAR_WS_BASE_URL: input.advertisedBaseUrl.replace('http', 'ws'),
             CORS_ORIGINS: input.pageOrigin,
             PORT: String(input.listenPort),
+            ...(input.keepsInOutbox ? { RALLAR_ROOM_SCOPED_WS_TOPICS_JSON: OUTBOX_TOPICS } : {}),
             ...(input.writesTiming ? { RALLAR_TIMING_LOGS: 'true' } : {})
         }
     });
