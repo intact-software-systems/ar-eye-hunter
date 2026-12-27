@@ -78,8 +78,20 @@ processes and release the run database.
   over mutual TLS, with certificates the proof issues itself. Each process lists the other two up within 2 s of the
   newest one's registration, on the first start, on ten restarts of C and on a start after a kill; a killed C is
   listed down at once and leaves the lists when its lease expires, so one run takes about three minutes. It writes
-  its measured times to `replica-link-cluster-result.json`. It runs in no lane. `RALLAR_BB_REPLICA_LINKS=1` gives
-  the other cluster proofs the same links.
+  its measured times to `replica-link-cluster-result.json`. It runs in no lane.
+
+- `npm run test:api-v1:black-box:postgres:rtc-signals` runs
+  [RTC signals](./cluster-proofs/rtc-signals/rtc-signal-cluster-scenario.mts) from a sender on A to recipients on A,
+  B and C, all live in one room, which each signal names (D1256). Each arrives once and in order: in a burst, at 60,000 characters, and at 200 a second, where the
+  database's own statistics show no more transactions and rows written than the same time without signals. It then
+  floods one connection, moves a recipient to another process under traffic, lets a recipient read nothing, freezes
+  B, kills it, and stops C in order with signals under way: what is lost is counted, and no other recipient waits.
+  One run takes about 80 s and writes `rtc-signal-cluster-result.json`. The PostgreSQL Release Gate runs it and
+  uploads its artifacts.
+
+Every managed API process with `RALLAR_DB_PUBSUB=postgres` gets the replica link settings it needs, with a private
+authority and one certificate made by `openssl` in the temporary directory, never in the artifacts. A link listens
+`RALLAR_BB_REPLICA_LINK_PORT_OFFSET` ports above its process (100 unless set).
 
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states what the
