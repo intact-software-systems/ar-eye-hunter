@@ -35,8 +35,12 @@ setting has no effect on PGlite or separately run migrations.
 
 The limit applies to each read or write, including time spent waiting on
 database locks. It excludes waiting for a pool connection. Each statement in
-a transaction has its own limit. A cancelled statement raises SQLSTATE
-`57014`. Roll back a failed transaction before reusing its connection.
+a transaction has its own limit. PostgreSQL enforces it, so a silent server
+does not. The client also ends the reads of a room's current state at this
+limit, or after 20 seconds when it is disabled; a server that does not answer
+the cancel ends them 5 seconds later. Time spent waiting for a pool connection
+counts for these reads. A cancelled statement raises SQLSTATE `57014`. Roll
+back a failed transaction before reusing its connection.
 
 `database.applicationPool.idleInTransactionTimeoutMs` defaults to 10,000
 milliseconds, with the same range and the same scope: each application
@@ -102,7 +106,8 @@ maps server secrets. The notes below explain selected settings. See the
   `RALLAR_WS_BASE_URL`, `RALLAR_WS_COMPRESSION`, `RALLAR_SERVER_CLOCK_PEER_ID`, `RALLAR_SHUTDOWN_DEADLINE_MS`. `RALLAR_HTTP_HOSTNAME`
   (`http.hostname`) is the bind address. No committed profile names it: the
   decoder binds every interface (`0.0.0.0`), as local dev, CI and containers
-  need, and the Hetzner replica units set `127.0.0.1` because Caddy fronts them.
+  need, and the Hetzner API replica and game server units set `127.0.0.1` because
+  Caddy fronts them.
   `RALLAR_API_REPLICA_COUNT` (`http.replicaCount`, default 1) is the number of
   replicas behind one balancer: every per-client limit a source names is the
   fleet's, and the decoder gives each replica its share

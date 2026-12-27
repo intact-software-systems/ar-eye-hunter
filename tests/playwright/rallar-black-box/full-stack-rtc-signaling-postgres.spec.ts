@@ -596,8 +596,11 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         expect(signals.some((signal) => signal.localSends.attempts > 0)).toBe(true);
         for (const signal of signals) {
             expect(signal.socketSendMs.measured).toBe(signal.relayDurationMs.measured);
-            // The session route decides a local send from memory: none issues a query (D1254).
-            expect(signal.localSends.withQueries).toBe(0);
+            // A local send reads the room its signal names (D1256): one query, or two when the room's row changed.
+            const { attempts, byRoomReadQueryCount, withQueriesBesideRoomRead } = signal.localSends;
+            expect((byRoomReadQueryCount[1] ?? 0) + (byRoomReadQueryCount[2] ?? 0)).toBe(attempts);
+            // The session route decides it from memory, without a query (D1254).
+            expect(withQueriesBesideRoomRead).toBe(0);
         }
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
         if (variant === 'immediate') {

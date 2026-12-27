@@ -51,7 +51,7 @@ describe('direct-write review pins', () => {
         ]);
     });
 
-    it('refuses a transport-direct surface whose count or stores moved, which widens a store under review', () => {
+    it('refuses a transport-direct surface whose count or stores moved, which widens a transport store', () => {
         const registry = registryWith({ writeCount: 2 });
 
         expect(validateDirectWriteReviewPins(registry, pins())).toEqual([

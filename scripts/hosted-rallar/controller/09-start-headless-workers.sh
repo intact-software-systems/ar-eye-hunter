@@ -8,10 +8,8 @@ fi
 
 SERVICE_NAME="rallar-black-box-headless-worker.service"
 ENV_FILE="${RALLAR_HEADLESS_ENV_FILE:-/etc/rallar/headless-worker.env}"
-RALLAR_CHECKOUT_DIR="${RALLAR_CHECKOUT_DIR:-/opt/rallar/ar-eye-hunter}"
 RALLAR_WRITE_HEADLESS_ENV="${RALLAR_WRITE_HEADLESS_ENV:-1}"
 RALLAR_INSTALL_PLAYWRIGHT="${RALLAR_INSTALL_PLAYWRIGHT:-0}"
-RALLAR_NPM_CI="${RALLAR_NPM_CI:-0}"
 RALLAR_WAIT_FOR_HEADLESS_WORKERS="${RALLAR_WAIT_FOR_HEADLESS_WORKERS:-1}"
 RALLAR_HEADLESS_READY_TIMEOUT_SECONDS="${RALLAR_HEADLESS_READY_TIMEOUT_SECONDS:-75}"
 RALLAR_BLACK_BOX_READY_TIMEOUT_MS="${RALLAR_BLACK_BOX_READY_TIMEOUT_MS:-$((RALLAR_HEADLESS_READY_TIMEOUT_SECONDS * 1000))}"
@@ -22,6 +20,8 @@ PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-${RALLAR_PLAYWRIGHT_ROOT}/
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/rallar-playwright-install.sh"
 source "${SCRIPT_DIR}/rallar-headless-worker-env.sh"
+source "${SCRIPT_DIR}/rallar-controller-role.sh"
+source "${SCRIPT_DIR}/rallar-build-folders.sh"
 
 bool_enabled() {
 	local value="${1:-0}"
@@ -132,7 +132,7 @@ validate_worker_env() {
 }
 
 write_systemd_service() {
-	write_rallar_headless_worker_unit "${SERVICE_NAME}" "${ENV_FILE}" "${RALLAR_CHECKOUT_DIR}"
+	write_rallar_headless_worker_unit "${SERVICE_NAME}" "${ENV_FILE}" "${running_build_dir}"
 }
 
 control_run_snapshot_url() {
@@ -162,16 +162,9 @@ control_run_snapshot_url() {
 	printf '%s://%s/runs/%s' "${scheme}" "${host}" "${encoded_run_id}"
 }
 
-install_npm_dependencies_if_requested() {
-	if bool_enabled "${RALLAR_NPM_CI}"; then
-		echo "==> Running npm ci"
-		runuser -u rallar -- npm --prefix "${RALLAR_CHECKOUT_DIR}" ci
-	fi
-}
-
 install_playwright_if_requested() {
 	if bool_enabled "${RALLAR_INSTALL_PLAYWRIGHT}"; then
-		install_rallar_playwright_browser "${RALLAR_CHECKOUT_DIR}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"
+		install_rallar_playwright_browser "${running_build_dir}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"
 	fi
 }
 
@@ -226,8 +219,11 @@ wait_for_workers() {
 require_command npm
 require_command systemctl
 
-if [[ ! -d "${RALLAR_CHECKOUT_DIR}/apps/rallar-black-box" ]]; then
-	echo "Checkout not found or missing rallar-black-box app: ${RALLAR_CHECKOUT_DIR}" >&2
+# The workers run from the same build as the servers of this host.
+apply_rallar_controller_role
+running_build_dir="$(read_rallar_running_build_dir)"
+if [[ ! -d "${running_build_dir}/apps/rallar-black-box" ]]; then
+	echo "Build not found or missing rallar-black-box app: ${running_build_dir}" >&2
 	exit 1
 fi
 
@@ -249,7 +245,6 @@ else
 	validate_browser_engine RALLAR_BLACK_BOX_BROWSER_ENGINE
 fi
 
-install_npm_dependencies_if_requested
 install_playwright_if_requested
 write_systemd_service
 

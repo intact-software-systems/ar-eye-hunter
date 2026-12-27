@@ -39,6 +39,7 @@ function toLobbyState(rooms: RallarRoomState): OnlineSession.State {
         invitation: null,
         username: 'friend',
         connected: true,
+        connection: { kind: 'steady' },
         busy: false,
         error: '',
         rooms,
