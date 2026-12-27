@@ -400,6 +400,20 @@ kept them. So the plainer way without O was left out too early.
 - Against today it is judged with the earlier runs of A, not paired: at least 10 points and more than 2.31 times the root of the sum of the two squared standard errors, for `command`s and for the time in the room.
 - The weak player's own `notification`s and those to it are shown apart. Void runs as before.
 
+**Does the lane repair harm the weak player? 2026-12-27, written before any of these runs.** So far -3.7 ± 14.7 points on its `command`s, which leaves the question open.
+
+- **Runs:** 32 new sessions of today and 32 of P+R, in pairs, the order alternating, one at a time. The same set-up and the same builds as "The lane repair in the browser". The 13 earlier sessions of the two ways are not added, since their outcome is known.
+- **No look at an outcome before all are made.** Until then only whether a file was written is read. The judging script was written before and tried on the earlier sessions only.
+- **Every run is shown.** One over 90 % processor is void as before, and one without a result is a crash; each is made again once at the end and listed. The result with the void ones counted is given too. A crash is no reason to stop.
+- **What is judged:** the `command`s, and apart from them the `notification`s, to and from the weak player that come in time. The interval is the difference of the two means plus and minus 2.0 times the root of the sum of the two squared standard errors.
+- **No harm shown:** for both, the whole interval lies above -5 points. If it also lies below 0, that is said as a small loss.
+- **Harm shown:** for either, the whole interval lies below 0 and the difference is 5 points or more.
+- **Still undecided:** everything else. Then no further session is made for this question, the doubt goes to the maintainer as it is, with the lower end of the interval as the largest loss not ruled out, and P+R is not called harmless.
+- **Chance of an undecided end:** with the spread seen so far the interval would be about ±5.0 points. A repair that does no harm at all is then cleared only about every second time. About 65 sessions of each would make it four in five.
+- **The weak player's place.** Beside it, by its number of neighbours in the last second before the bad time, when no lane was full yet and the repair could have changed nothing: a leaf has one, a relay more. The same intervals are given for each place, and once
+  with both ways weighted to the same mix of places. **The plain interval decides.** If only the weighted one clears both, the report says: undecided by the rule, cleared once the place is taken into account.
+- What it sends and what is sent to it are shown apart, with the healthy players' `live` and `command`s.
+
 ## Results so far
 
 State of 2026-12-27, after an independent recount from the raw files. It reproduced nearly every figure; what it corrected is changed below or marked. Shares are of the messages due in the 120 s of bad time: `command` and
