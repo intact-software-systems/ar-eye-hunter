@@ -207,6 +207,16 @@ without them bakes in none, and a build with one alone or an invalid one fails.
 | `RALLAR_REGISTRATION_USER_RATE_LIMIT`             | No                           | `5`                                                                                             | Registration attempts per client IP plus username per 60 seconds. Must be a positive integer.                                                                                                                                                                                                                                                                                 |
 | `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS` | No                           | `604800000` (7 days)                                                                            | How long a disconnected client session row stays before the runtime-state expiry sweep removes it, so presence and audience reads scan only recent sessions. A reconnect within it still needs a newer generation. Positive integer no greater than the auth session TTL; other values reject startup.                                                                        |
 
+### Event Invitations And Nearby Discovery
+
+Both features default to disabled. Configure each independently and restart all participating replicas.
+
+- `RALLAR_EVENT_INVITATION_SCOPES_JSON` is an operational override. Supply the application and
+  workspace pairs allowed to exchange [event invitations](../apps/api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery).
+- `RALLAR_NEARBY_JSON` is a server secret. Keep it in the process secret store and use the same
+  value across replicas. Check the [nearby discovery policy](../apps/api-v1/src/configuration/README.md#event-invitations-and-nearby-discovery)
+  for direct connections and trusted proxies before enabling discovery.
+
 ### Realtime Topology And Group Formation
 
 | Variable                                               | Required | Default         | Usage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
