@@ -749,8 +749,11 @@ Built and measured on `claude/edge-rtc-early-handover`, not in this pull request
 - **Two wrong reports were found in it and are closed, 2026-12-27.** On a topic that the server stores, a message could end `expired` where today says `acknowledged`, if the last missing page left just after the hand-over. And a page that reloaded within about a second of the hand-over could say `failed` for a stored send that still went out.
   Now a message that the server or the page stores goes to the whole room, as today. The page knows it from the server's topic policy, and no contract changes. One gap is left: a page that stays connected does not notice a policy that changed meanwhile, as in its other policy checks today.
   The price is small: on a stored topic the 108 false `expired` of twelve rounds stay as they are today. No application here lets the server store a player's room message; the orchestrating session checked that.
+- **Stored topics with connections that drop and come back** (7 pages, 14 rounds, one page cut off every 17 s, far more than real): narrowed there too, 160 of 3,702 hand-overs ended `expired` where today says `acknowledged`, and in 158 of them a page really never got the message.
+  Messages told wrong either way: 1,041 today, 748 narrowed (p = 0.015). So narrowing on stored topics too is simpler and tells the truth more often, but it changes an outcome, which is the maintainer's to rule on. The lost pairs of that cell prove nothing, since the trial's server was full under today's way.
+  **A limit of today's way:** on a stored topic `acknowledged` does not mean that a page that was cut off got the message. In that cell 612 messages were told so though one never did.
 - **The rule in one sentence:** if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a message that is stored, ordered or on a granted topic goes to the whole room, as today.
-- **Still open:** a separate review of that last step, rooms where connections drop and come back, the conformance lane, and `main` since #1399 and #1421.
+- **Still open:** a separate review of that last step, the live topic with connections that drop and come back, a page that in 6 of 140 drops never got a message again (seen in both arms, cause unknown), the conformance lane, and `main` since #1399 and #1421.
 
 **Marks, agreed with the maintainer on 2026-12-26, before any run of step 2.** A way beats today only when all of this holds:
 
