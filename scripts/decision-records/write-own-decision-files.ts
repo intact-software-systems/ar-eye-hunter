@@ -3,7 +3,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { commandOutputMaxBuffer } from '../command-output-max-buffer.mjs';
-import { decisionRecordRoot } from './read-decision-entries.ts';
 import type { ChangedIndexLine, DecisionRecordChange, NewDecisionEntry } from './read-decision-record-change.ts';
 
 interface EntryParts {
@@ -19,7 +18,7 @@ export function validateMove(repoRoot: string, change: DecisionRecordChange): re
     const withoutTitle = [...toMisplaced(change), ...toUntitled(change)].filter(({ id }) => !titleById.has(id));
     const repeated = [...Map.groupBy(change.newEntries, ({ id }) => id)].filter(([, entries]) => entries.length > 1);
     return [
-        ...readUncommittedRecordPaths(repoRoot).map((line) => `commit these files first: ${line}`),
+        ...readUncommittedDocuments(repoRoot).map((line) => `commit these files first: ${line}`),
         ...change.inexactHeadings.map(({ id, path: file }) => `${file}: make the heading of ${id} "### ${id}"`),
         ...repeated.map(([id, entries]) =>
             `${id} is there more than once: ${entries.map((entry) => entry.path).join(', ')}. Keep one`
@@ -149,9 +148,9 @@ function toRetargetedLinks(text: string, file: string, ownFilePathByLink: Readon
     });
 }
 
-/** The entries are read from the last commit, so an uncommitted edit of the record would be moved wrongly. */
-function readUncommittedRecordPaths(repoRoot: string): readonly string[] {
-    return execFileSync('git', ['status', '--porcelain', '--', decisionRecordRoot], {
+/** The entries are read from the last commit, so an uncommitted edit would be moved wrongly, or mixed with the move. */
+function readUncommittedDocuments(repoRoot: string): readonly string[] {
+    return execFileSync('git', ['status', '--porcelain', '--', '*.md'], {
         cwd: repoRoot,
         encoding: 'utf8'
     }).split('\n').filter(Boolean);

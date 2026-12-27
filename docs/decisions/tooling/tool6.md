@@ -37,6 +37,9 @@
   node "$tools/scripts/decision-records/check-decision-records.ts"
   ```
 
+- An amendment still changes the status line of the older entry, there alone. 5 of the 20 pull requests do so, 15 lines in all,
+  and none of these lines conflicts: two entries of a shared file are far enough apart for Git to join them.
+- The check takes about half a second of the Governance Gate.
 - Limits: two pull requests that change the status of the same older entry still conflict, as they should. The check compares
   with `main` as it is when it runs, so a merging session repeats it on the newest `main`.
 - Code and tests: `scripts/decision-records/`, `scripts/governance-gate/governance-gate-phases.mjs`,

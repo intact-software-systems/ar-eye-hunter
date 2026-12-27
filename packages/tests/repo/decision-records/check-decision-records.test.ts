@@ -298,6 +298,15 @@ describe('npm run check:decision-records -- --move', () => {
         expect(runCheck(root, ['--move'])).toMatchObject({ status: 0, stdout: 'Decision record: nothing to move.\n' });
     });
 
+    it('refuses to move while any document whose links it would rewrite has uncommitted edits', () => {
+        const root = createTopic({ 'docs/limits.md': '# Limits\n' });
+        commitFiles(root, toOldLayoutEntry('D3', 'Third.'));
+        writeFixtureFiles(root, { 'docs/limits.md': '# Limits, half written\n' });
+
+        expect(runCheck(root, ['--move'])).toMatchObject({ status: 1, stderr: expect.stringContaining('docs/limits.md') });
+        expect(runGit(root, ['status', '--porcelain']).trim()).toBe('M docs/limits.md');
+    });
+
     it('refuses to move while the record has uncommitted edits', () => {
         const root = createTopic();
         commitFiles(root, toOldLayoutEntry('D3', 'Third.'));
