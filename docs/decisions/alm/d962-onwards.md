@@ -18008,6 +18008,35 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
 
+### D1401
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer.
+- Question: "Should I have this bug repaired before the remaining runs?"
+- Options: "A: Repair it first (my recommendation). The page keeps the old plan until it can use the new one. A small
+  change in one place. Tests, merge and rollout first; run 13 is repeated and then come 14 to 16, on the new version."
+  "B: State it as a limit. Add it to a limit you already accepted (D1228). The remaining runs could start right away, but
+  fail again in the same way."
+- Decision: "A".
+- Found by: hosted run 13 of the campaign's 16 (manifest 32, one of three API processes stopped under load). One of 600
+  live frames did not reach 11 of 14 receivers.
+- Cause: a page whose API connection reopened reads the room, then its layout. When the server accepts another layout
+  between the two answers, the layout read states one that the page's room state does not name yet. The page replaced the
+  layout it held by it at once. It relays only over the layout its room state names, so it took frames in and passed
+  none on until the room state arrived, 0.9 s later in that run; of the live frames of that time only the newest was
+  then passed on.
+- Repair, where the layout is read: while the room state names the layout the page holds, that layout stays accepted, and
+  a newer accepted one is kept as a layout received over the WebSocket is. The room state that names it then takes it.
+  Nothing changes where frames are passed on.
+- Unchanged: once the room state names another layout, the older one is no longer relayed over, apart from the overlap
+  that every layout change has; a page that holds no layout its room state names, as on a first join, takes what it
+  reads; a read that states no accepted layout removes the held one. The limit of D1228 stays.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-web/browser/state-read/hydrate-group-topology-overlays.ts`
+  (`isAcceptedLayoutAwaitingRoomState`), `packages/tests/shared-web/state-read/rtc-relay-during-layout-read.test.ts`,
+  `packages/tests/shared-web/group-topology-read-through.test.ts`.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
 ### D1385
 
 - Date: 2026-12-26

@@ -3,12 +3,18 @@ import { isSameGroupRef, toScopedOverlayId } from '@shared/api/api-type-utils.ts
 import { validateAuthoritativeOverlayTopologySnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupTopologyManagementView } from '@shared/api/graph-topology-management-types.ts';
 import { isGroupActive, isSessionInGroup } from '@shared/api/group-client-views.ts';
+import { toGroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { toOverlayInfoForSession, type RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
 import { validateRallarGroupRef } from '@shared/api/rallar-validation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
+import { isAcceptedRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
+import {
+    compareOverlayLayoutIdentity,
+    toOverlayLayoutIdentity
+} from '@shared/repository/to-overlay-layout-identity.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
 
@@ -81,12 +87,19 @@ async function adoptGroupTopology(
         input.scope
     );
     const latestGroup = groupStateSnapshotsRepository.findGroupStateSnapshotByRef(groupSnapshot.group);
-    const rejection = resolveGroupHydrationRejection(latestGroup, observedGroup, input.sessionId);
-    if (rejection) {
-        return rejection;
+    if (!latestGroup || !isGroupActive(latestGroup) || !isSessionInGroup(latestGroup, input.sessionId)) {
+        return 'no-overlay';
+    }
+    if (latestGroup !== observedGroup) {
+        return 'revision-conflict';
     }
 
-    const hydration = hydrateCurrentTopologyRoles(view, input.sessionId, observations);
+    const hydration = hydrateCurrentTopologyRoles({
+        view,
+        room: latestGroup,
+        sessionId: input.sessionId,
+        observations
+    });
     await Promise.all([
         overlaysRepository.waitForPlannedOverlayChangesIdle(),
         overlaysRepository.waitForAcceptedOverlayChangesIdle()
@@ -99,17 +112,6 @@ async function adoptGroupTopology(
         : view.snapshot === null && view.acceptedSnapshot === null
         ? 'no-overlay'
         : 'adopted';
-}
-
-function resolveGroupHydrationRejection(
-    latestGroup: GroupSnapshot | undefined,
-    observedGroup: GroupSnapshot | undefined,
-    sessionId: string
-): 'no-overlay' | 'revision-conflict' | undefined {
-    if (!latestGroup || !isGroupActive(latestGroup) || !isSessionInGroup(latestGroup, sessionId)) {
-        return 'no-overlay';
-    }
-    return latestGroup !== observedGroup ? 'revision-conflict' : undefined;
 }
 
 function emitReadThroughOutcome(
@@ -151,12 +153,28 @@ interface CurrentTopologyRoleHydration {
     readonly conflicted: boolean;
 }
 
+interface HydrateCurrentTopologyRolesInput {
+    readonly view: DecodedGroupTopologyView;
+    /** The room state the session holds. */
+    readonly room: GroupSnapshot;
+    readonly sessionId: string;
+    readonly observations: CurrentTopologyRoleObservations;
+}
+
 function hydrateCurrentTopologyRoles(
-    view: DecodedGroupTopologyView,
-    sessionId: string,
-    observations: CurrentTopologyRoleObservations
+    { view, room, sessionId, observations }: HydrateCurrentTopologyRolesInput
 ): CurrentTopologyRoleHydration {
     const current = readCurrentTopologyRoleObservations(view.overlayId);
+    const awaitsRoomState = isAcceptedLayoutAwaitingRoomState(view.acceptedSnapshot, current.accepted, room);
+    const setAccepted = awaitsRoomState
+        ? overlaysRepository.setCurrentPlannedServerOverlayById
+        : overlaysRepository.setCurrentAcceptedServerOverlayById;
+    const acceptedOutcome = view.acceptedSnapshot === null
+        ? undefined
+        : current.accepted !== observations.accepted
+        ? 'incomparable-conflict'
+        : setAccepted(view.overlayId, toOverlayInfoForSession(view.acceptedSnapshot, sessionId));
+    // Set after an awaited accepted layout: a planned one that overtakes it keeps it for the room state to name.
     const plannedOutcome = view.snapshot === null
         ? undefined
         : current.planned !== observations.planned
@@ -165,15 +183,7 @@ function hydrateCurrentTopologyRoles(
             view.overlayId,
             toOverlayInfoForSession(view.snapshot, sessionId)
         );
-    const acceptedOutcome = view.acceptedSnapshot === null
-        ? undefined
-        : current.accepted !== observations.accepted
-        ? 'incomparable-conflict'
-        : overlaysRepository.setCurrentAcceptedServerOverlayById(
-            view.overlayId,
-            toOverlayInfoForSession(view.acceptedSnapshot, sessionId)
-        );
-    const removed = removeAbsentTopologyRoles(view, observations);
+    const removed = removeAbsentTopologyRoles(view, observations, awaitsRoomState);
 
     return {
         changed: (plannedOutcome !== undefined && overlaysRepository.didOverlayAdoptionChange(plannedOutcome)) ||
@@ -184,12 +194,33 @@ function hydrateCurrentTopologyRoles(
     };
 }
 
-/** Removes each role the view no longer names, unless it changed since it was observed; both roles are tried. */
+/**
+ * Whether the room state still names the layout the session holds, so the accepted layout the server states is ahead of
+ * it. A session relays only over the layout its room state names: the held one stays accepted, and the newer one waits
+ * beside it, as one received over the WebSocket does, until the room state names it.
+ */
+function isAcceptedLayoutAwaitingRoomState(
+    accepted: RallarOverlayTopologySnapshot | null,
+    held: OverlayInfo | undefined,
+    room: GroupSnapshot
+): boolean {
+    if (accepted === null || !isAcceptedRoomLayoutOverlay(held, room.group)) {
+        return false;
+    }
+    const order = compareOverlayLayoutIdentity(toGroupLayoutIdentity(accepted), toOverlayLayoutIdentity(held));
+    return order === 'dominates' || order === 'incomparable';
+}
+
+/**
+ * Removes each role the view no longer names, unless it changed since it was observed; both roles are tried. An accepted
+ * layout that awaits the room state is held in the planned role, which the view then names.
+ */
 function removeAbsentTopologyRoles(
     view: DecodedGroupTopologyView,
-    observations: CurrentTopologyRoleObservations
+    observations: CurrentTopologyRoleObservations,
+    awaitsRoomState: boolean
 ): boolean {
-    const removedPlanned = view.snapshot === null
+    const removedPlanned = view.snapshot === null && !awaitsRoomState
         ? overlaysRepository.removePlannedOverlayByIdIfUnchanged(observations.overlayId, observations.planned)
         : false;
     const removedAccepted = view.acceptedSnapshot === null
