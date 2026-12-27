@@ -7,6 +7,8 @@ then sends it to the whole room, also to the pages that have it already. This pa
 every confirmation, the server gets the message for the recipients that have not confirmed, and not for the whole room. The sender's own record of who
 confirmed decides." It is built for measurement on the branch `claude/edge-rtc-early-handover`. **Nothing here is approved to ship.**
 
+**The result in short.** On a live topic the server sends 26 to 92 % fewer copies, fewer senders are told that a message failed when it did not, and no added loss was shown. That also holds when connections drop and come back. On stored topics nothing changes.
+
 **Words used here**
 
 | Word            | Meaning                                                                                                                              |
@@ -80,7 +82,28 @@ Every round points the same way (p = 0.008 to 0.016, the lowest that 6 or 7 roun
 
 ## When connections drop and come back
 
-**Not known yet.** The counted rounds on the live topic are running. Their settings and marks are in the appendix.
+**The narrowed copy is better here too, by the marks set before the runs.** 7 pages on a live topic. Every 17 s one page loses its connections for 4 to 13 s and comes back. 14 rounds, none void:
+
+| Count                                                   | Today  | Today, narrowed | p by round |
+| ------------------------------------------------------- | ------ | --------------- | ---------- |
+| Server copies, all messages                             | 11,266 | 5,019           | 0.0001     |
+| Messages handed over after RTC                          | 1,702  | 1,670           | not shown  |
+| Of them: told undelivered though all had it             | 108    | 22              | 0.0001     |
+| Of them: told `acknowledged` though a page never got it | 0      | 0               |            |
+| Of them: pairs never delivered                          | 876    | 821             | not shown  |
+| Of these pairs: the page itself was not cut off         | 2      | 1               | not shown  |
+| Any message given twice                                 | 0      | 0               |            |
+
+- **Server copies fall by 55 %,** and they fall in each of the 14 rounds.
+- **The false `expired` falls from 108 to 22.** 82 of the 108 came from asking pages again that had confirmed already. With the narrowed copy that did not occur.
+- **Neither way brings the lost pairs back.** About half of the messages handed over after RTC never reached the page that was cut off. In nine of ten such pairs that page had no open WebSocket at the hand-over, and a live topic stores nothing for
+  later. The sender was told the truth: `expired`.
+
+**Every page got messages again after every drop,** 140 of 140, after 0.5 to 5.5 s. The others listed it again within 4.7 s, and at the end it had the same room list and layout number as they. In the stored-topic trial a page never got a message again after 6 of 140 drops (2 under Today, 4 narrowed). That
+**did not come up here, so there is no run of it to show, and its cause is not known.** Those runs kept no room lists, and their server was full much of the time, which this one was not. So this does not show that the fault is gone.
+
+**One thing about today's way, in both arms:** when RTC refuses a message at once just as a page is cut off, the sender can be told `acknowledged` though that page never got it: 6 times under Today and 3 narrowed, in 349 and 366 such messages. In all nine
+the server's receipt no longer counted that page: it held five recipients where the sender had named six. The sender's own room list dropped the page within about a second. The rule does not touch these messages. Nothing was changed for it.
 
 ## One overloaded page
 
@@ -299,6 +322,34 @@ room in both arms. They stand beside as a control: a difference there comes from
 - Lost pairs are counted twice: all, and only those of a page whose own connections held for the 30 s that the message lived.
 - The live path never records anybody outside. So "no wrong end of the kind that the outbox can give" is certain before the runs and is no result.
 - **Beside the marks:** after each drop, whether the page gets a message again, and how it and the others list the room and its layout. In the stored-topic trial a page never got a message again after 2 of 70 drops under Today and 4 of 70 narrowed. It is a look, not a test.
+
+**Load.** The server used 49 to 62 % of a processor under Today and 47 to 56 % narrowed while the room was sending, and at most 74 % in any 30 s. The machine was at most 55 % busy.
+
+**All counts,** messages unless the row says otherwise. p is one-sided by round: that Today has more, and that it has fewer.
+
+| Count                                              | Today | Today, narrowed | p, more / fewer |
+| -------------------------------------------------- | ----- | --------------- | --------------- |
+| **Handed over after RTC**                          | 1,702 | 1,670           | 0.33 / 0.68     |
+| A missing page was in a fading drop                | 1,062 | 1,039           | 0.25 / 0.77     |
+| A missing page was in another drop                 | 34    | 30              | 0.45 / 0.63     |
+| The sender was cut off within a second of the send | 7     | 5               | 0.25 / 1        |
+| `acknowledged`, a page never got it                | 0     | 0               |                 |
+| Undelivered, all had it                            | 108   | 22              | 0.0001 / 1      |
+| Of them: a page that had confirmed was asked again | 82    | 0               | 0.0001 / 1      |
+| Pairs never delivered                              | 876   | 821             | 0.13 / 0.88     |
+| Of them: the page itself was not cut off           | 2     | 1               | 0.50 / 0.75     |
+| **Refused at once, the whole room in both**        | 349   | 366             | 0.84 / 0.19     |
+| `acknowledged`, a page never got it                | 6     | 3               | 0.25 / 0.94     |
+| Undelivered, all had it                            | 1     | 2               | 1 / 0.50        |
+| Pairs never delivered                              | 15    | 7               | 0.047 / 0.99    |
+| **Over RTC alone**                                 | 3,829 | 3,844           | 0.57 / 0.44     |
+| Told wrong, or a page never got it                 | 0     | 0               |                 |
+| The sender was cut off within a second of the send | 32    | 35              | 0.94 / 0.25     |
+| **Server copies a message,** all messages          | 1.92  | 0.85            | 0.0001 / 1      |
+
+- The lost pairs among the messages refused at once differ by 15 against 7. Both arms send these in the same way, so the rule cannot be the cause.
+- Few senders were cut off just after a send whose message then had to be handed over: 7 and 5. None of these was told wrong, but that is too few to say more.
+- **Where the lost pairs come from.** Counted by whether the missing page had an open WebSocket at the hand-over, looked at every half second: without one 786 of 817 pairs were lost under Today and 754 of 777 narrowed; with one 79 of 924 and 63 of 903. Most of the latter were still in their drop.
 
 ## Who checked what
 
