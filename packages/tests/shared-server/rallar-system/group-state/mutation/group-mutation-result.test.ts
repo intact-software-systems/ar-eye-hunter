@@ -98,16 +98,17 @@ function idempotencyRecord(): GroupMutationIdempotencyRecord {
 describe('group mutation revision contiguity', () => {
     it('advances the group revision by one per group event and keeps it for every session event', async () => {
         const runtime = new FakeRuntimeStateRepository();
+        const baseEpochMs = Date.now();
         const groupId = 'contiguous-room';
         await seedOpenGroup(runtime, groupId);
-        const service = createService(runtime, 2_000);
+        const service = createService(runtime, baseEpochMs + 2_000);
         const session = {
             principalId: 'bob',
             generationId: 'generation-1',
             publicationKey: null,
             connectionGenerationId: 'ws-generation-1',
             actorPrincipalId: 'bob',
-            expiresAtEpochMs: 4_102_444_801_000
+            expiresAtEpochMs: baseEpochMs + 60_000
         };
         await service.upsertMember(SCOPE, groupId, 'bob', { status: 'active', actorPrincipalId: 'alice', requestId: 'activate-bob' });
         await service.connectPresenceSession(SCOPE, groupId, 'bob-session', { ...session, requestId: 'connect-bob' });
@@ -119,11 +120,11 @@ describe('group mutation revision contiguity', () => {
             requestId: 'grant-bob'
         });
         await service.updateGroup(SCOPE, groupId, { displayName: 'Renamed', actorPrincipalId: 'alice', requestId: 'rename' });
-        await createService(runtime, 3_000).heartbeatPresenceSession(SCOPE, groupId, 'bob-session', {
+        await createService(runtime, baseEpochMs + 3_000).heartbeatPresenceSession(SCOPE, groupId, 'bob-session', {
             generationId: 'generation-1',
             publicationKey: null,
             actorPrincipalId: 'bob',
-            lastHeartbeatAtEpochMs: 3_000,
+            lastHeartbeatAtEpochMs: baseEpochMs + 3_000,
             requestId: 'heartbeat-bob'
         });
         await service.revokeGroupPublication(SCOPE, groupId, 'bob', {
@@ -133,11 +134,11 @@ describe('group mutation revision contiguity', () => {
             actorPrincipalId: 'alice',
             requestId: 'revoke-bob'
         });
-        await createService(runtime, 4_000).disconnectPresenceSession(SCOPE, groupId, 'bob-session', {
+        await createService(runtime, baseEpochMs + 4_000).disconnectPresenceSession(SCOPE, groupId, 'bob-session', {
             generationId: 'generation-1',
             connectionGenerationId: 'ws-generation-1',
             actorPrincipalId: 'bob',
-            disconnectedAtEpochMs: 4_000,
+            disconnectedAtEpochMs: baseEpochMs + 4_000,
             requestId: 'disconnect-bob'
         });
         const repository = createTestGroupStateRepository(runtime);
