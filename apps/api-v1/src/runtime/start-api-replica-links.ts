@@ -13,6 +13,7 @@ import {
 } from '@shared-server/rallar-system/topology/replay/postgres/read-rtc-topology-delivery-stream-link-peers.ts';
 import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
 import { createDefaultBackgroundTimers, createDefaultElapsedTimers, type Timers } from '@shared/resilience/timers.ts';
+import { readUntil } from '@shared/resilience/timing/read-until.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -20,6 +21,18 @@ import { createBunReplicaLinkSocketPort } from './create-bun-replica-link-socket
 
 /** How often a process reads which other processes hold a valid lease and an address. */
 export const API_REPLICA_LINK_PEER_READ_INTERVAL_MS = 1_000;
+
+/**
+ * The longest a start waits for its links once it is registered. A running process learns of a new one at its next
+ * peer read, at most 1,000 ms later, and the new one dials again at most 500 ms after that; the rest is room for the
+ * reads and the handshake. Processes that start together wait about 1,000 ms: the first read of one may still see the
+ * old rows of the others. A start waits for all of it when a process that would dial this one died, or was stopped and
+ * has not started again, and its lease has not expired: a gone peer this end dials refuses at once, or is given up
+ * after the 1,000 ms of a connect.
+ */
+export const API_REPLICA_LINK_START_MAX_WAIT_MS = 2_000;
+
+const START_CHECK_INTERVAL_MS = 10;
 
 export interface ApiReplicaLinkSettings {
     readonly listenHostname: string;
@@ -38,7 +51,7 @@ export interface StartApiReplicaLinksInput {
     readonly log: (line: string) => void;
 }
 
-export interface ApiReplicaLinks {
+export interface ApiReplicaLinks extends Pick<ReplicaLinkService, 'sendSignal' | 'onSignalDo'> {
     /**
      * The address to write into this process's lease row. It resolves once the listener listens, so no row ever
      * names an address nobody listens on; it rejects when the listener cannot listen, and the process must then
@@ -47,9 +60,12 @@ export interface ApiReplicaLinks {
     readonly advertisedAddress: Promise<string | undefined>;
     /**
      * Reads the peers and dials them once `registered` resolved, which waits for `advertisedAddress`: a process
-     * that dials before its own lease row is written is refused as unknown. A registration that fails starts nothing here; its owner reports it.
+     * that dials before its own lease row is written is refused as unknown. A registration that fails starts nothing
+     * here; its owner reports it. The answer never rejects. It settles once signals pass both ways between this
+     * process and every other that was registered before it, or after `API_REPLICA_LINK_START_MAX_WAIT_MS`: a client
+     * this process takes sooner could not be signaled from there.
      */
-    followRegistration(registered: Promise<void>): void;
+    followRegistration(registered: Promise<void>): Promise<void>;
     read(): AdminOperationsReplicaLinks;
     /** Does not wait for the registration. */
     stop(): Promise<void>;
@@ -74,9 +90,9 @@ const NO_PROOF_REFUSALS: AdminOperationsReplicaLinks['proofRefusals'] = {
 };
 
 /**
- * This API process's links to the others (live delivery, slice 3). They carry no traffic yet: the process keeps
- * one link per other process that holds a valid lease and an address, and says which are up. Without settings it
- * starts nothing and says so once.
+ * This API process's links to the others (live delivery, slice 3), which carry its RTC signals: the process
+ * keeps one link per other process that holds a valid lease and an address, and says which are up. Without settings
+ * it starts nothing and says so once.
  *
  * With settings, this throws when the certificate, the key and the authority do not make an identity a peer would
  * take for the advertised address, and `advertisedAddress` rejects when the listener cannot listen; the process
@@ -92,21 +108,46 @@ export function startApiReplicaLinks(input: StartApiReplicaLinksInput): ApiRepli
         await readRtcTopologyDeliveryStreamLinkPeers(input.database, { ownStreamId: input.streamId });
     const service = createReplicaLinkService({ links: input, settings, timers, readPeers });
     let stopped = false;
+    let hasReadPeers = false;
     let stopPeerReads: (() => void) | undefined;
     const listening = startListening(service, settings, input.log);
     const startPeerReads = (): void => {
         if (!stopped) {
             stopPeerReads = startReplicaLinkPeerReads({
                 readPeers,
-                onPeers: (peers) => service.setPeers(peers),
+                onPeers: (peers) => {
+                    service.setPeers(peers);
+                    hasReadPeers = true;
+                },
                 log: input.log
             });
         }
     };
+    const followRegistration = async (registered: Promise<void>): Promise<void> => {
+        try {
+            await registered;
+        }
+        catch {
+            // Not dropped here: the registration's own promise rejects for its owner.
+            return;
+        }
+        startPeerReads();
+        const { kind } = await readUntil({
+            timers,
+            intervalMs: START_CHECK_INTERVAL_MS,
+            deadlineAtMs: timers.nowMs() + API_REPLICA_LINK_START_MAX_WAIT_MS,
+            read: () => Promise.resolve(stopped || (hasReadPeers && service.isSettled())),
+            accept: (isSettled) => isSettled
+        });
+        if (kind === 'timed-out') {
+            input.log(JSON.stringify({ event: 'api-v1.replica-links', status: 'started-without-every-link' }));
+        }
+    };
     return {
         advertisedAddress: listening.then(() => settings.advertisedAddress),
-        // A failed registration is not dropped here: its own promise rejects for its owner.
-        followRegistration: (registered) => void registered.then(startPeerReads, () => undefined),
+        followRegistration,
+        sendSignal: (signal) => service.sendSignal(signal),
+        onSignalDo: (listener) => service.onSignalDo(listener),
         read: () => toAdminReplicaLinks(service, timers.nowMs()),
         stop: async () => {
             stopped = true;
@@ -122,11 +163,13 @@ function createDisabledReplicaLinks(log: StartApiReplicaLinksInput['log']): ApiR
         event: 'api-v1.replica-links',
         mode: 'disabled',
         message:
-            'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process reaches the others through PostgreSQL only.'
+            'No replica link is started: none of the RALLAR_REPLICA_LINK_* settings is given. This process sends no RTC signal to another process.'
     }));
     return {
         advertisedAddress: Promise.resolve(undefined),
-        followRegistration: () => {},
+        followRegistration: () => Promise.resolve(),
+        sendSignal: () => ({ sent: 0, 'link-down': 0, 'link-full': 0, 'too-large': 0 }),
+        onSignalDo: () => {},
         read: () => ({
             mode: 'disabled',
             links: [],

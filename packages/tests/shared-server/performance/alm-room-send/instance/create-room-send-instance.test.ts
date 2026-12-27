@@ -65,7 +65,6 @@ describe('createRoomSendInstance', () => {
         const instance = await createRoomSendInstance(INPUT, CONFIG, {
             lifecycle: {
                 database: database.sql,
-                endingReadDatabase: database.sql,
                 readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
@@ -86,7 +85,6 @@ describe('createRoomSendInstance', () => {
         const instance = await createRoomSendInstance(INPUT, CONFIG, {
             lifecycle: {
                 database: createCountingSql().sql,
-                endingReadDatabase: createCountingSql().sql,
                 readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
@@ -114,7 +112,6 @@ describe('createRoomSendInstance', () => {
         const instance = await createRoomSendInstance(INPUT, CONFIG, {
             lifecycle: {
                 database: createCountingSql().sql,
-                endingReadDatabase: createCountingSql().sql,
                 readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
@@ -134,7 +131,6 @@ describe('createRoomSendInstance', () => {
         let closes = 0;
         const lifecycleWithoutNotifications: ApiV1DatabaseLifecycle = {
             database: createUnusedSql(),
-            endingReadDatabase: createUnusedSql(),
             readDated: async (read) => await readDatedWith(createUnusedSql(), read),
             notification: null,
             readiness: Promise.resolve(),

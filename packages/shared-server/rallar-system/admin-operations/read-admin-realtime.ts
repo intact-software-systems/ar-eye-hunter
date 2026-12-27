@@ -5,7 +5,8 @@ import type {
     AdminOperationsAlmReceiptLosses,
     AdminOperationsCacheSizes,
     AdminOperationsRealtimeResponse,
-    AdminOperationsReplicaLinks
+    AdminOperationsReplicaLinks,
+    AdminOperationsRtcSignalCounts
 } from '@shared/api/admin-operations-types.ts';
 import type { RallarGroupFormationMetrics } from '@shared/rtc/group-formation-metrics.ts';
 import type { RtcTopologyAdminMetrics } from '@shared/rtc/rtc-topology-admin-metrics.ts';
@@ -34,6 +35,8 @@ export namespace ReadAdminRealtime {
         readonly readAppOutboxExhaustedRows: () => Readonly<Record<string, number>>;
         /** This process's links to the other API processes, and the inbound connections it refused. */
         readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
+        /** What this process did with RTC signals. */
+        readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
         /** The unexpired delivered markers the WS server's shared inbound store holds, read from the store. */
         readonly readAlmDeliveredMarkers: () => Promise<number>;
     }
@@ -104,7 +107,11 @@ export class ReadAdminRealtime {
                 exhaustedRowsByType: this.options.readAppOutboxExhaustedRows(),
                 processLocal: true
             },
-            replicaLinks: this.options.readReplicaLinks()
+            replicaLinks: this.options.readReplicaLinks(),
+            rtcSignals: {
+                counts: this.options.readRtcSignalCounts(),
+                processLocal: true
+            }
         };
     }
 }

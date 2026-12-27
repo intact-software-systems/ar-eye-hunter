@@ -24,13 +24,9 @@ import { PostgresStatementCensus, startPostgresStatementCensusTiming } from './p
 export interface ApiV1DatabaseLifecycle {
     readonly database: PSqlSql;
     /**
-     * The same pool for a read that must end: a statement outside a transaction ends at the statement timeout, or
-     * after 20 s without one, also while the server is silent. A PGlite database is never silent.
-     */
-    readonly endingReadDatabase: PSqlSql;
-    /**
-     * Reads for a caller that must know how old an answer is: each holds a connection of the same pool while it runs,
-     * and ends as `endingReadDatabase` does. A PGlite database runs one statement at a time for everyone.
+     * Reads for a caller that must know how old an answer is and that must end: each holds a connection of the same
+     * pool while it runs, and each of its statements ends at the statement timeout, or after 20 s without one, also
+     * while the server is silent. A PGlite database is never silent and runs one statement at a time for everyone.
      */
     readonly readDated: ReadDated;
     readonly notification: ApiV1DatabaseNotificationPort | null;
@@ -53,7 +49,6 @@ export interface ApiV1PGliteResource {
 }
 
 export interface ApiV1PostgresClient extends PSqlSql {
-    endingStatementsAfter(timeoutMs: number): PSqlSql;
     createDatedReads(timeoutMs: number): ReadDated;
     notify(channel: string, payload: string): Promise<void | object>;
     listen(
@@ -163,7 +158,6 @@ async function createPostgresLifecycle(
     let closing: Promise<void> | undefined;
     return {
         database: application,
-        endingReadDatabase: application.endingStatementsAfter(readEndMs),
         readDated: application.createDatedReads(readEndMs),
         notification: createPostgresNotificationPort(application, listener),
         readiness: Promise.resolve(),
@@ -256,7 +250,6 @@ async function createPGliteLifecycle(
         let closing: Promise<void> | undefined;
         return {
             database,
-            endingReadDatabase: database,
             readDated: (read) => readDatedWith(database, read),
             notification: null,
             readiness: Promise.resolve(),

@@ -35,6 +35,7 @@ export const RTC_SIGNALING_STAGES = {
         'expired-before-dispatch',
         'local-send',
         'cluster-notice',
+        'link-send',
         'undelivered'
     ],
     receiver: [

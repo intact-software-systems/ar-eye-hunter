@@ -26,7 +26,9 @@ import {
 } from '@shared-server/rallar-system/client-state/connection-holder/start-lost-ws-connection-holder-reconciliation.ts';
 import { validateWsConnectionHolderRetirement } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-loss-bound.ts';
 import { createWsConnectionHolderRecordReader } from '@shared-server/rallar-system/client-state/connection-holder/ws-connection-holder-record-reader.ts';
-import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
+import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
+import type { RtcSignalDelivery } from '@shared-server/rallar-system/communication/rtc-signal-delivery.ts';
+import { RtcSignalRoomCheck } from '@shared-server/rallar-system/communication/rtc-signal-room-check.ts';
 import { GroupLobbyExpiry } from '@shared-server/rallar-system/group-state/lobby/group-lobby-expiry.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
 import {
@@ -61,7 +63,6 @@ import {
     RALLAR_ALM_RECEIPT_DIAGNOSTICS_CAPACITY,
     type RallarAlmReceiptDiagnosticsRecorder
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
-import { createRtcSignalingQueueTiming } from '@shared-server/rallar-system/observability/create-rtc-signaling-queue-timing.ts';
 import { createRallarPSqlReleaseTiming } from '@shared-server/rallar-system/observability/p-sql-release-timing.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
 import type { AppInboxCompletionNoticeChannel } from '@shared-server/rallar-system/queue-pubsub/app-inbox-completion-notice.ts';
@@ -85,6 +86,7 @@ import {
 } from '@shared-server/rallar-system/websocket/read-principal-session-ids.ts';
 import type { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
 import type { SessionRouteHandover } from '@shared-server/rallar-system/websocket/session-route/session-route-handover.ts';
+import { createRuntimeStateVersionReader } from '@shared-server/runtime-state/postgres/create-runtime-state-version-reader.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
 import { RuntimeStateExpiryWorker } from '@shared-server/runtime-state/postgres/runtime-state-expiry-worker.ts';
 import { createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
@@ -94,6 +96,7 @@ import type {
 } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { ALInboundParkLosses } from '@shared/alm/inbound/lane/al-inbound-park-losses.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
+import { KeyedSerialRuns } from '@shared/resilience/keyed-serial-runs.ts';
 import { createDefaultBackgroundTimers } from '@shared/resilience/timers.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
@@ -113,6 +116,7 @@ import {
     createApiV1LiveWsNoticeTransport
 } from '../db/api-v1-live-ws-notice-transport.ts';
 import { createApiV1AppInboxCompletionNotices } from '../db/create-postgres-app-inbox-completion-notice-transport.ts';
+import type { ReadDated } from '../db/dated-database-read.ts';
 import type { LocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
 import {
     readAuthorisedWsConnectionEligibility,
@@ -163,7 +167,8 @@ import {
 export interface CreateApiV1RuntimeInput {
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
     readonly database: PSqlSql;
-    readonly endingReadDatabase: CreateApiV1MutationRuntimeInput['endingReadDatabase'];
+    /** The reads of a room that an RTC signal names: the check counts its second from their date (D1279). */
+    readonly readDated: ReadDated;
     readonly serviceId: string;
     readonly publisherStreamId: string;
     readonly queuePubSubPublisherId: string;
@@ -188,6 +193,8 @@ export interface CreateApiV1RuntimeInput {
     readonly groupFormationRecomputeDebounceMs: number;
     readonly groupFormationRecomputeMaxWaitMs: number;
     readonly databasePubSubMode: ApiV1DatabaseConfiguration['pubSub'];
+    /** How many connections the pool behind `database` has at most. */
+    readonly databaseConnections: number;
     readonly databaseNotification: ApiV1DatabaseNotificationPort | null;
     readonly topologyReplay: ApiV1TopologyReplayConfiguration;
     readonly topologyDelivery: ApiV1TopologyDeliveryConfiguration;
@@ -224,6 +231,7 @@ interface CreateSharedMiddlewareInput {
     readonly appInboxCompletionNotices: AppInboxCompletionNoticeChannel | undefined;
     readonly rtcTopology: ApiRtcTopologyRuntime;
     readonly topology: ApiV1TopologyServices;
+    readonly readiness: Promise<void>;
     readonly sessionRoutes: SessionRouteHandover;
     readonly wsRuntimeName: string;
     readonly queuePubSubChannel: string;
@@ -247,6 +255,8 @@ interface ApiV1RuntimeTopology {
     readonly rtcTopology: ApiRtcTopologyRuntime;
     readonly topology: ApiV1TopologyServices;
     readonly replicaLinks: ApiReplicaLinks;
+    /** Settles once the topology work is ready and this process's links carry signals or had their time. */
+    readonly readiness: Promise<void>;
 }
 
 export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime {
@@ -266,7 +276,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         publisherId: input.queuePubSubPublisherId
     });
     const mutation = createApiV1MutationRuntime(toMutationRuntimeInput(input, appInboxCompletionNotices));
-    const { rtcTopology, topology, replicaLinks } = createRuntimeTopology(input, mutation);
+    const { rtcTopology, topology, replicaLinks, readiness } = createRuntimeTopology(input, mutation);
     startMutationInfrastructure({ runtime: input, mutation, startupGeneration });
     const inboundStores = resolveServerWsQBoxALInboundRuntimeStores(input.wsRuntimeName);
     const parts: ApiV1RuntimeParts = {
@@ -276,6 +286,7 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
         rtcTopology,
         topology,
         replicaLinks,
+        readiness,
         sessionRoutes: createApiV1SessionRouteHandover({
             holderId: input.publisherStreamId,
             socketServer: mutation.webSocketServer,
@@ -295,13 +306,10 @@ export function createApiV1Runtime(input: CreateApiV1RuntimeInput): ApiV1Runtime
     return startApiV1RuntimeServices({ ...parts, runtime });
 }
 
-interface ApiV1RuntimeParts {
+interface ApiV1RuntimeParts extends ApiV1RuntimeTopology {
     readonly input: CreateApiV1RuntimeInput;
     readonly mutation: ApiV1MutationRuntime;
     readonly appInboxCompletionNotices: AppInboxCompletionNoticeChannel | undefined;
-    readonly rtcTopology: ApiRtcTopologyRuntime;
-    readonly topology: ApiV1TopologyServices;
-    readonly replicaLinks: ApiReplicaLinks;
     /** Built before the middleware, whose notice subscriber asks it; started after, before the first socket opens. */
     readonly sessionRoutes: SessionRouteHandover;
     readonly almReceiptDiagnostics: RallarAlmReceiptDiagnosticsRecorder;
@@ -323,6 +331,7 @@ function toSharedMiddlewareInput(parts: ApiV1RuntimeParts): CreateSharedMiddlewa
         appInboxCompletionNotices: parts.appInboxCompletionNotices,
         rtcTopology: parts.rtcTopology,
         topology: parts.topology,
+        readiness: parts.readiness,
         sessionRoutes: parts.sessionRoutes,
         wsRuntimeName: input.wsRuntimeName,
         queuePubSubChannel: input.queuePubSubChannel,
@@ -354,6 +363,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
     startGroupLobbyExpiry({ appInbox, runtime, mutation, input });
     installGroupDurableDeadlines({ runtime, input });
     const viewWatches = createViewWatchService(appInbox, mutation, input.nowEpochMs);
+    const rtcSignals = installApiRtcSignalDelivery(services);
     return requireApiV1Runtime({
         runtime,
         appInbox,
@@ -369,6 +379,7 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
         almParkLosses: services.almParkLosses,
         readAlmDeliveredMarkers: () => inboundStores.admissionStore.readDeliveredMarkerCount(input.nowEpochMs()),
         readReplicaLinks: () => services.replicaLinks.read(),
+        readRtcSignalCounts: () => rtcSignals.getCounts(),
         groupCurrentSnapshotCache: mutation.groupCurrentSnapshotCache,
         groupMembershipCache: mutation.groupMembershipCache,
         topologyServices: services.topology,
@@ -381,6 +392,34 @@ function startApiV1RuntimeServices(services: StartApiV1RuntimeServicesInput): Ap
             nowEpochMs: input.nowEpochMs
         }),
         backgroundTasks: input.backgroundTasks
+    });
+}
+
+function installApiRtcSignalDelivery(
+    { input, mutation, runtime, sessionRoutes, replicaLinks }: StartApiV1RuntimeServicesInput
+): RtcSignalDelivery {
+    const roomCheck = new RtcSignalRoomCheck({
+        readRoom: async (room) => {
+            const { value, sentAtMs } = await input.readDated((query) =>
+                mutation.groupCurrentSnapshotCache.readSnapshot(room, createRuntimeStateVersionReader(query))
+            );
+            return { snapshot: value, currentAtMs: sentAtMs };
+        },
+        nowEpochMs: input.nowEpochMs,
+        // A signal that waits does not keep a stopping process alive.
+        timers: { ...createDefaultBackgroundTimers(), nowMs: () => performance.now() },
+        databaseConnections: input.databaseConnections
+    });
+    input.backgroundTasks.register(() => roomCheck.stop());
+    return installRtcSignalDelivery({
+        service: runtime.wsQBoxServerService,
+        links: replicaLinks,
+        decideDelivery: sessionRoutes.decideDelivery,
+        roomCheck,
+        turns: new KeyedSerialRuns(),
+        nowEpochMs: input.nowEpochMs,
+        timing: input.outboxStageTiming,
+        ownStreamId: input.publisherStreamId
     });
 }
 
@@ -579,7 +618,7 @@ function createRuntimeTopology(
         readHydrationIdentity: readAuthorisedWsConnectionIdentity
     });
     input.backgroundTasks.register(rtcTopology.stop);
-    replicaLinks.followRegistration(rtcTopology.registered);
+    const linked = replicaLinks.followRegistration(rtcTopology.registered);
     const topology = createApiV1TopologyServices({
         pendingReplanReader: mutation.resourceInboxRepository.entries,
         pendingPresenceSummaryWorkReader: mutation.resourceInboxRepository.entries,
@@ -595,7 +634,12 @@ function createRuntimeTopology(
         nowEpochMs: input.nowEpochMs,
         finishedRetentionMs: input.appInboxFinishedRetentionMs
     });
-    return { rtcTopology, topology, replicaLinks };
+    return {
+        rtcTopology,
+        topology,
+        replicaLinks,
+        readiness: Promise.all([rtcTopology.readiness, linked]).then(() => undefined)
+    };
 }
 
 function toMutationRuntimeInput(
@@ -605,7 +649,6 @@ function toMutationRuntimeInput(
     return {
         appInboxCompletionNotices,
         database: input.database,
-        endingReadDatabase: input.endingReadDatabase,
         serviceId: input.serviceId,
         wsOutboundAdmissionNamespace: toServerWsQBoxALOutboundAdmissionNamespace(input.wsRuntimeName),
         authCredentialSecret: input.authCredentialSecret,
@@ -635,7 +678,10 @@ function createSharedMiddleware(
 ): RallarMiddlewareRuntime {
     const { mutation, rtcTopology } = input;
     const { inboundStores } = input;
-    const inboundVolatileStores = createServerWsQBoxALVolatileInboundRuntimeStores(input.wsRuntimeName);
+    // Beside other processes every message takes the shared store: another one proves an ACK against its admission there.
+    const inboundVolatileStores = input.databasePubSubMode === 'postgres'
+        ? undefined
+        : createServerWsQBoxALVolatileInboundRuntimeStores(input.wsRuntimeName);
     const runtime = createRallarMiddleware({
         inbox: mutation.queueBox,
         outbox: mutation.queueBox,
@@ -646,13 +692,12 @@ function createSharedMiddleware(
         wsRuntimeName: input.wsRuntimeName,
         inboundStores,
         inboundVolatileStores,
-        keepsVolatileMessageInMemory: input.databasePubSubMode === 'postgres' ? isInstanceLocalRtcSignal : undefined,
         outboundStores: resolveServerWsQBoxALOutboundRuntimeStores(input.wsRuntimeName),
         receiptRecordStores: createServerWsQBoxALReceiptRecordStores(
             input.wsRuntimeName,
             mutation.runtimeStateRepository
         ),
-        ...createWsDeliveryObservers(input, inboundVolatileStores),
+        ...createWsDeliveryObservers(input),
         ...createMiddlewareInboxServiceFactories(input),
         resilience: mutation.resilience,
         clientsRepository: mutation.clientsRepository,
@@ -664,7 +709,7 @@ function createSharedMiddleware(
         queuePubSubBridge: createApiV1QueuePubSubBridge(input),
         liveWsNoticeSubscriber: createApiV1LiveWsNoticeSubscriber(input),
         appInboxCompletionNotices: input.appInboxCompletionNotices,
-        readiness: rtcTopology.readiness,
+        readiness: input.readiness,
         healthFailure: rtcTopology.healthFailure
     });
     rtcTopology.topologyReplay.attach({ wsQueueBoxServerService: runtime.wsQBoxServerService });
@@ -673,11 +718,9 @@ function createSharedMiddleware(
 
 /** The WS lane reports delivery, outbound work, settlements, receipts, capacity and parked losses to these owners. */
 function createWsDeliveryObservers(
-    input: CreateSharedMiddlewareInput,
-    inboundVolatileStores: ALVolatileInboundRuntimeStores
+    input: CreateSharedMiddlewareInput
 ): Pick<
     CreateRallarMiddlewareOptions,
-    | 'wsInboundDiagnostics'
     | 'wsDeliveryDiagnostics'
     | 'wsOutboundDiagnostics'
     | 'wsOutboundSettlements'
@@ -687,14 +730,6 @@ function createWsDeliveryObservers(
     | 'wsParkLosses'
 > {
     return {
-        wsInboundDiagnostics: input.outboxStageTiming === undefined
-            ? undefined
-            : createRtcSignalingQueueTiming({
-                sink: input.outboxStageTiming,
-                publisherId: input.queuePubSubPublisherId,
-                stores: inboundVolatileStores,
-                nowMs: input.nowEpochMs
-            }),
         wsDeliveryDiagnostics: input.mutation.groupFormationMetrics.wsDelivery,
         wsOutboundDiagnostics: input.mutation.groupFormationMetrics.outboundWork,
         wsOutboundSettlements: input.almReceiptDiagnostics.settlements,
@@ -887,8 +922,6 @@ function createApiV1LiveWsNoticeSubscriber(
     return {
         transport,
         channel: API_V1_LIVE_WS_NOTICE_CHANNEL,
-        timing: input.wsReceiptObserver ? input.timing : undefined,
-        readSocket: (sessionId) => input.mutation.webSocketServer.connections.get(sessionId),
         publisherId: input.queuePubSubPublisherId,
         nowMs: input.nowEpochMs,
         filterEligibleRecipientSessionIds: (candidateSessionIds, notice) =>

@@ -24,7 +24,6 @@ import { createCrdtAdminMutations, type CrdtAdminMutations } from '../crdt/creat
 import type { ApiV1DatabaseLifecycle } from '../db/api-v1-database-lifecycle.ts';
 import { API_V1_QUEUE_BOX_KEY_CHANNEL } from '../db/api-v1-queue-pubsub-bridge.ts';
 import { createLocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
-import { startPostgresQueryTiming } from '../db/start-postgres-query-timing.ts';
 import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
 import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
 import { createApiV1MiddlewareResilience } from '../middleware-resilience.ts';
@@ -156,10 +155,6 @@ function createDefaultApiV1SystemInstallers(
         crdtPolicies: configuration.crdt.documentTypePolicies,
         grantedWsTopics: configuration.grantedWsTopics,
         roomScopedWsTopics: configuration.roomScopedWsTopics,
-        livePublication: wsOptions.livePublication,
-        rtcQueryTiming: configuration.database.mode === 'postgres' && systemTiming
-            ? startPostgresQueryTiming(runtime.backgroundTasks)
-            : undefined,
         timing: systemTiming
     });
 }
@@ -235,8 +230,9 @@ function createConfiguredApiV1Runtime(
 
     return createApiV1Runtime({
         database,
-        endingReadDatabase: input.databaseLifecycle.endingReadDatabase,
+        readDated: input.databaseLifecycle.readDated,
         databasePubSubMode: configuration.database.pubSub,
+        databaseConnections: configuration.database.applicationPool.maxConnections,
         databaseNotification: input.databaseLifecycle.notification,
         serviceId: myServerId,
         publisherStreamId: myRtcTopologyStreamId,
@@ -383,6 +379,7 @@ type ApiV1AdminProcessReaders = Pick<
     | 'readAlmDeliveredMarkers'
     | 'readAppOutboxExhaustedRows'
     | 'readReplicaLinks'
+    | 'readRtcSignalCounts'
 >;
 
 /** The admin read's counters this runtime holds in its own process memory. */
@@ -406,7 +403,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
-        readReplicaLinks: runtime.readReplicaLinks
+        readReplicaLinks: runtime.readReplicaLinks,
+        readRtcSignalCounts: runtime.readRtcSignalCounts
     };
 }
 

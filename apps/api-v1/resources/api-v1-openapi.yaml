@@ -6823,16 +6823,17 @@ components:
             replicaLinks:
               type: object
               description: >-
-                This API process's links to the other API processes. The links carry no traffic yet. Process-local:
-                each process answers for its own links only.
+                This API process's links to the other API processes, which carry RTC signals and nothing else.
+                Process-local: each process answers for its own links only.
               required: [mode, links, refusals, proofRefusals, processLocal]
               properties:
                 mode:
                   type: string
                   enum: [disabled, mutual-tls]
                   description: >-
-                    `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings: the process
-                    then listens for no links, dials none, and `links` is empty.
+                    `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, which it may
+                    only where the process reaches no other through PostgreSQL: the process then listens for no
+                    links, dials none, and `links` is empty.
                 links:
                   type: array
                   description: >-
@@ -6893,6 +6894,91 @@ components:
                   additionalProperties:
                     type: integer
                     minimum: 0
+                processLocal:
+                  type: boolean
+        - type: object
+          required: [rtcSignals]
+          properties:
+            rtcSignals:
+              type: object
+              description: >-
+                What became of the RTC signals (offers, answers and ICE candidates) this API process took, since it
+                started. Process-local and counted in memory: a restart resets it.
+              required: [counts, processLocal]
+              properties:
+                counts:
+                  type: object
+                  required: [accepted, received, written, forwarded, notHere, dropped, waiting, lateRoomReads]
+                  properties:
+                    accepted:
+                      type: integer
+                      minimum: 0
+                      description: Signals from this process's own connections.
+                    received:
+                      type: integer
+                      minimum: 0
+                      description: Signals from the links.
+                    written:
+                      type: integer
+                      minimum: 0
+                      description: Signals, from either, written to a recipient's socket here.
+                    forwarded:
+                      type: integer
+                      minimum: 0
+                      description: >-
+                        Copies sent over a link. A signal whose recipient is not connected here is sent over every
+                        link, so one signal in a deployment of three processes counts twice.
+                    notHere:
+                      type: integer
+                      minimum: 0
+                      description: >-
+                        Copies from a link whose recipient is not connected here either: every process but one
+                        counts each forwarded signal so.
+                    dropped:
+                      type: object
+                      description: >-
+                        Signals this process ended, by reason; none is tried again. `link-down`, `link-full` and
+                        `too-large` count one per link, so a signal another link still carried may be counted.
+                        `expired` also counts a signal whose room could not be read before its deadline, and `not-members`
+                        one whose sender or recipient is no current member of the room it names.
+                        `recipient-not-here` counts a signal whose recipient is not here while there is no link.
+                        `not-written` counts a signal whose recipient's connection is here and did not get it: its socket is closing
+                        or over its byte bound, its login expired, or it belongs to another scope.
+                      required:
+                        - expired
+                        - not-members
+                        - lease-not-valid
+                        - not-written
+                        - recipient-not-here
+                        - link-down
+                        - link-full
+                        - too-large
+                        - pair-full
+                        - process-full
+                        - invalid
+                        - failed
+                      additionalProperties:
+                        type: integer
+                        minimum: 0
+                    waiting:
+                      type: object
+                      description: >-
+                        What waits in this process at the moment of the read, for a read of its room or behind another
+                        signal of its sender to its recipient, and the memory that takes. Not counted since the start.
+                      required: [signals, bytes]
+                      properties:
+                        signals:
+                          type: integer
+                          minimum: 0
+                        bytes:
+                          type: integer
+                          minimum: 0
+                    lateRoomReads:
+                      type: integer
+                      minimum: 0
+                      description: >-
+                        Room reads whose answer came a second or more after they were sent to the database, so that it
+                        let no signal pass and the room was read again.
                 processLocal:
                   type: boolean
 
@@ -7578,7 +7664,7 @@ components:
             signal:
               type: integer
               minimum: 0
-              description: For an exempt signal (a relay-only signal, best-effort and acknowledged by no one).
+              description: For an RTC signal, which the sender gate exempts at every size.
 
     AdminOperationsAlmCapacityLongestKeys:
       type: object

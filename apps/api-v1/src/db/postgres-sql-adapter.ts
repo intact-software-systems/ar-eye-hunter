@@ -53,13 +53,9 @@ export interface PostgresSqlClientSource extends PostgresSqlSource {
 
 export interface PostgresSql extends PSqlSql {
     /**
-     * A handle on the same pool and counters. Each statement it issues outside a transaction ends when the time has
-     * passed, a connection whose server stays silent included: the statement fails, and the pool replaces the connection.
-     */
-    endingStatementsAfter(timeoutMs: number): PSqlSql;
-    /**
      * Reads that each hold a connection of the same pool while they run. The wait for the connection and each statement
-     * end when the time has passed, as with `endingStatementsAfter`, and the read fails.
+     * end when the time has passed, also while the server is silent: the read then fails, and the pool replaces the
+     * connection.
      */
     createDatedReads(timeoutMs: number): ReadDated;
     getExecutorCounters(): PSqlExecutorCounters;
@@ -112,19 +108,14 @@ export function createPostgresSqlClient(
     census: PostgresStatementCensus | undefined
 ): PostgresSql {
     const recording: PostgresStatementRecording = { counters: { statements: 0, executorWaitMs: 0 }, census };
-    const root = {
+    return Object.assign(createCountingSql(client, recording, startUnpreparedStatement), {
         begin: async <T>(write: (transaction: PSqlSql) => Promise<T>): Promise<T> =>
             await unwrapTransactionResult(
                 client.begin(async (transaction) => ({
                     value: await write(createTransactionSql(transaction, recording))
                 }))
             ),
-        getExecutorCounters: (): PSqlExecutorCounters => ({ ...recording.counters })
-    };
-    const createRootSql = (source: PostgresSqlSource) =>
-        Object.assign(createCountingSql(source, recording, startUnpreparedStatement), root);
-    return Object.assign(createRootSql(client), {
-        endingStatementsAfter: (timeoutMs: number) => createRootSql(toEndingSource(client, timeoutMs)),
+        getExecutorCounters: (): PSqlExecutorCounters => ({ ...recording.counters }),
         createDatedReads: (timeoutMs: number): ReadDated => async (read) => {
             const connection = await reserveWithin(client, timeoutMs);
             try {

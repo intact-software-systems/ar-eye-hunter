@@ -1,7 +1,4 @@
-import {
-    decodeRtcSignalingRoute,
-    validateRtcSignalingMessage
-} from '@shared-server/rallar-system/communication/decode-rtc-signaling-route.ts';
+import { validateRtcSignalingMessage } from '@shared-server/rallar-system/communication/validate-rtc-signaling-message.ts';
 import {
     newALEventRoute,
     newALUnicastMessage,
@@ -18,23 +15,22 @@ const ICE_PAYLOAD = { description: null, candidate: { candidate: 'candidate:1 1 
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 
-describe('RTC signaling route authority', () => {
+describe('RTC signaling message validation', () => {
     it('rejects a signal that names no room', () => {
         const named = createSignal({});
         const message: ALMessage = { ...named, targets: { mode: 'unicast', toPeerId: 'receiver' } };
         expect(validateRtcSignalingMessage(message).left?.code).toBe('malformed');
     });
 
-    it('routes an offer from its authenticated origin to its bound recipient', () => {
+    it('takes an offer from its authenticated origin to its bound recipient', () => {
         const message = createSignal({});
-        expect(decodeRtcSignalingRoute(message).right).toEqual({ toId: 'receiver', room: ROOM });
         expect(validateRtcSignalingMessage(message).right).toBe(message);
     });
 
     it.each([
         { signalType: 'Answer', payload: ANSWER_PAYLOAD },
         { signalType: 'IceCandidate', offerId: undefined, payload: ICE_PAYLOAD }
-    ])('routes a $signalType, which carries its sending connection generation', (replacement) => {
+    ])('takes a $signalType, which carries its sending connection generation', (replacement) => {
         const message = createSignal(replacement);
         expect(validateRtcSignalingMessage(message).right).toBe(message);
     });
@@ -74,7 +70,7 @@ describe('RTC signaling route authority', () => {
     });
 });
 
-function createSignal(replacement: Readonly<Record<string, unknown>>): ALMessage {
+function createSignal(replacement: object): ALMessage {
     return newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'sender',

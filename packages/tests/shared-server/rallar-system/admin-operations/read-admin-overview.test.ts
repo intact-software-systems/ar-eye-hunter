@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NO_RTC_SIGNAL_COUNTS } from '../communication/rtc-signaling-fixture.ts';
 
 import { ReadAdminOverview } from '@shared-server/rallar-system/admin-operations/read-admin-overview.ts';
 import { createDefaultWsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
@@ -103,6 +104,7 @@ describe('ReadAdminOverview', () => {
                         },
                         processLocal: true
                     },
+                    rtcSignals: { counts: NO_RTC_SIGNAL_COUNTS, processLocal: true },
                     alm: { deliveredMarkers: 0, processLocal: false }
                 })
         });

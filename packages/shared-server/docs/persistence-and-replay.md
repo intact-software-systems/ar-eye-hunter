@@ -343,7 +343,7 @@ it, the new process asks that process to close the socket and learns when it has
 - **Who writes a live unicast** (D1254): the four places that write a live
   unicast to a session's socket ask the handover
   (`SessionRouteHandover.decideDelivery`, `session-route-delivery.ts`), which
-  reads the view and nothing else: the RTC signal relay, a process's own unicast
+  reads the view and nothing else: the RTC signal delivery, for a signal of its own client and one a replica link brought, a process's own unicast
   (`publishUnicastLiveWsNotice`), the local copy of a client's unicast, which
   asks again once its notice is published, and the subscriber that receives a
   published unicast (`filterEligibleLiveWsSessionIds`). Four other writers of a

@@ -202,26 +202,25 @@ test('in a transaction a statement planned per execution goes out between two pl
     assert.deepEqual(census.takeShapes().map(({ shape, count }) => [shape, count]), [['select * from rows where id = ?', 2]]);
 });
 
-test('through a handle that ends its statements, each root statement carries a signal of its own that aborts after the given time', async () => {
+test('each statement of a dated read carries a signal of its own that aborts after the given time, and no other statement does', async () => {
     const fake = createFakePostgresClient();
     const census = new PostgresStatementCensus();
     const sql = createPostgresSqlClient(fake.client, census);
-    const ending = sql.endingStatementsAfter(20);
     const planned = PSqlFragment.of`select * from rows where id = ${7}`.toPlannedPerExecution();
 
-    assert.deepEqual(await ending<readonly Record<string, number>[]>`select ${1} as one`, [{ one: 1 }]);
-    await ending(...planned.toStatement());
-    await ending.begin(async (transaction) => await transaction`select ${2} as two`);
+    await sql.createDatedReads(20)(async (query) => {
+        await query`select ${1} as one`;
+        await query(...planned.toStatement());
+    });
+    await sql.begin(async (transaction) => await transaction`select ${2} as two`);
     await sql`select ${3} as three`;
 
     const signals = fake.calls.map((call) => call.signal);
     assert.deepEqual(signals.map((signal) => signal !== undefined), [true, true, false, false]);
     assert.notEqual(signals[0], signals[1]);
-    assert.deepEqual(ending([1, 2]), { helper: [1, 2] });
     await new Promise((resolve) => setTimeout(resolve, 60));
     assert.deepEqual(signals.map((signal) => signal?.aborted), [true, true, undefined, undefined]);
-    assert.equal(sql.getExecutorCounters().statements, 4, 'both handles count on the one executor');
-    assert.equal(ending.getExecutorCounters?.()?.statements, 4);
+    assert.equal(sql.getExecutorCounters().statements, 4, 'the read counts on the one executor');
     assert.equal(census.takeShapes().length, 4);
 });
 

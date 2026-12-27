@@ -97,8 +97,6 @@ A statement that writes a row and notifies is a database write for its row.
 all through the notification port in
 `apps/api-v1/src/db/api-v1-database-lifecycle.ts`, are:
 
-- incoming: the RTC signal relay, for a signal that no current socket of its
-  own process took (`install-rtc-signaling-ws-topic.ts`);
 - incoming when it follows a client's message, by the topic's own fan-out, a
   proxy rule or a topic handler; not incoming when it is a live resend that fell
   due or a publication the server application starts itself: a live WebSocket
