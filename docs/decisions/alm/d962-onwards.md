@@ -18272,11 +18272,16 @@ Card G, a dead tab's message, asked on its own after the six:
   for everybody reached it anew; the copy for the missing recipients left it out, and the player missed the message. So the
   hand-over also names a confirmed recipient that is in the room under another stay (`generationId` and `generationVersion`)
   than at the send. The orchestrating session proposed this. A recipient that left and is not back stays confirmed.
+- The accepted limit is a page that confirmed and is not back in the room at the hand-over. When RTC gets every confirmation
+  there is no hand-over, and a page loaded again after it confirmed gets nothing again; that was so before as well.
 - What it does not do: delivery gets no faster, 99.9 % of the pairs within 3 s is not reached, and the confirmations that
   load a page in large rooms stay as they are.
-- Measured by the trial on `claude/edge-rtc-early-handover` with `main` of 2026-12-27: server copies a message fell from 0.27
-  to 0.09 at 7 pages (10 rounds) and from 0.94 to 0.16 at 15 (7 rounds). Messages told undelivered though everybody had
-  them fell from 67 to 0 and from 78 to 0. No counted pair was missed and nothing was given twice.
+- Measured on this code in Chromium on one machine, `main` against this change, live topic, marks set before the first counted
+  round, the server's copies a message: 7 pages, good network, 0.306 to 0.104 (-66 %, 7 rounds, p = 0.008); 15 pages, good
+  network, 0.910 to 0.101 (-89 %, 7 rounds, p = 0.008); 7 pages, poor network, 3.956 to 2.737 (-31 %, 6 rounds, p = 0.016).
+  Messages told undelivered though everybody had them fell from 51 to 0, 98 to 0 and 48 to 31 (the last at p = 0.08). No counted pair was missed,
+  nothing was given twice, and lateness did not differ (p > 0.05). No page was loaded again in these rounds, so naming such a
+  page anew added no copy; it adds one for each page loaded again between its confirmation and the hand-over.
 - Code and tests: `packages/shared/al-contracts/al-frozen-multicast-audience.ts`,
   `packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts`,
   `packages/shared/alm/delivery/resolve-al-confirmed-before-hand-over.ts`,
