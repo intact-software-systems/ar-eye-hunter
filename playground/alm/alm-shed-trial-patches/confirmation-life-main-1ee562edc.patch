@@ -1,0 +1,720 @@
+diff --git a/packages/shared/alm/inbound/README.md b/packages/shared/alm/inbound/README.md
+index 569db8b27..803497e8a 100644
+--- a/packages/shared/alm/inbound/README.md
++++ b/packages/shared/alm/inbound/README.md
+@@ -689,6 +689,13 @@ message is answered from it
+   [`toALInboundOpenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts)). A relay row's answer needs its own
+   readiness already.
+ 
++An ACK over RTC is of use only while its sender waits: its whole timeout after its copy and after each retry, 8 s by
++default, which each peer reads from the message's own policy
++([`computeALInboundAcknowledgementLifeMs`](./control/al-inbound-acknowledgement-life.ts)). The work row and the envelope
++end then, and never after the message. A relay gives what it passes on the life its child stated, counted anew on its
++own clock. A sender later than that by its own timers has to retry to draw a new ACK. ACKs over WS, NACKs and repair
++requests keep their lifetime.
++
+ A receipt is given only for a message this peer took in (D1390).
+ 
+ A copy on the other carrier than the message's first admission is answered as
+diff --git a/packages/shared/alm/inbound/control/al-inbound-acknowledgement-life.ts b/packages/shared/alm/inbound/control/al-inbound-acknowledgement-life.ts
+new file mode 100644
+index 000000000..4b959ad2b
+--- /dev/null
++++ b/packages/shared/alm/inbound/control/al-inbound-acknowledgement-life.ts
+@@ -0,0 +1,38 @@
++import type { ALMessage } from '../../../al-contracts/al-contract.ts';
++import type { ALDeliveryCarrier } from '../../../al-contracts/al-control-value-codec.ts';
++import type { ALQosEffectivePolicy } from '../../../al-contracts/al-policy.ts';
++import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
++
++/**
++ * How long an ACK is of use from when it is given: its sender waits its whole timeout after the copy the ACK answers
++ * and after each retry, then gives the message up and refuses the ACK. The copy left before it arrived here, so the
++ * sender waits no longer than this unless its own timers are late; a retry that still arrives draws a new ACK.
++ */
++export function computeALInboundAcknowledgementLifeMs(
++    { ack, retry }: Pick<ALQosEffectivePolicy, 'ack' | 'retry'>
++): number {
++    return ack.opts.timeoutMs * (1 + (retry.algo === 'none' ? 0 : retry.opts.maxAttempts));
++}
++
++/** The life a child gave its ACK, which begins anew here: the clocks of two peers may differ by more than it lasts. */
++export function resolveALInboundReceivedAcknowledgementLifeMs({ constraints, id }: ALMessage): number | undefined {
++    return constraints?.expiresAtMs === undefined ? undefined : constraints.expiresAtMs - id.ts;
++}
++
++/**
++ * Only an ACK sent over RTC has that life, since a full channel holds it back. Over WS the server counts the receipt
++ * for as long as its own rows last, and a NACK or a repair request asks for something its sender may still do.
++ */
++export function isALInboundLimitedAcknowledgement(
++    payload: ALInboundEffectIntent['payload'],
++    carrier: ALDeliveryCarrier
++): boolean {
++    return carrier === 'rtc' && (
++        payload.kind === 'send-ack' || (payload.kind === 'forward-control' && payload.control.type === 'ack')
++    );
++}
++
++/** The control as sent: its envelope states the deadline its carrier drops it at. */
++export function toALInboundLimitedControl(control: ALMessage, expiresAtMs: number | undefined): ALMessage {
++    return expiresAtMs === undefined ? control : { ...control, constraints: { ...control.constraints, expiresAtMs } };
++}
+diff --git a/packages/shared/alm/inbound/control/al-inbound-control-admission.ts b/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
+index 441492846..2bfccbb33 100644
+--- a/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
++++ b/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
+@@ -29,6 +29,7 @@ import {
+     type ALInboundReceiptProofs
+ } from '../receipt-proof/sign-al-inbound-receipt-controls.ts';
+ import type { ALInboundAcknowledgementEvidence } from './al-inbound-acknowledgement-evidence.ts';
++import { resolveALInboundReceivedAcknowledgementLifeMs } from './al-inbound-acknowledgement-life.ts';
+ import type { ALInboundControlSubject } from './al-inbound-control-rows.ts';
+ import {
+     computeALInboundControlAdmission,
+@@ -555,7 +556,8 @@ export class ALInboundControlAdmission {
+             nacks: surface.nacks,
+             nowMs,
+             controlMsgId: this.newControlId(),
+-            traceId: arrival.msg.id.traceId
++            traceId: arrival.msg.id.traceId,
++            lifeMs: resolveALInboundReceivedAcknowledgementLifeMs(arrival.msg)
+         };
+     }
+ 
+diff --git a/packages/shared/alm/inbound/control/compute-al-inbound-control-admission.ts b/packages/shared/alm/inbound/control/compute-al-inbound-control-admission.ts
+index 339f844f7..15a38de62 100644
+--- a/packages/shared/alm/inbound/control/compute-al-inbound-control-admission.ts
++++ b/packages/shared/alm/inbound/control/compute-al-inbound-control-admission.ts
+@@ -30,6 +30,8 @@ export interface ALInboundControlAdmissionRead {
+     readonly nowMs: number;
+     readonly controlMsgId: string;
+     readonly traceId: string;
++    /** The life the envelope of the acknowledgement states; `undefined` for none. */
++    readonly lifeMs: number | undefined;
+ }
+ 
+ export interface ALInboundControlAdmissionCandidate {
+@@ -161,7 +163,8 @@ function computeUpwardAcknowledgementWork(
+             pending,
+             nowMs: read.nowMs,
+             controlMsgId: read.controlMsgId,
+-            traceId: read.traceId
++            traceId: read.traceId,
++            acknowledgementLifeMs: read.lifeMs
+         },
+         controls,
+         retention
+diff --git a/packages/shared/alm/inbound/control/compute-al-inbound-nack-admission.ts b/packages/shared/alm/inbound/control/compute-al-inbound-nack-admission.ts
+index 80fd0c7d0..584f585a1 100644
+--- a/packages/shared/alm/inbound/control/compute-al-inbound-nack-admission.ts
++++ b/packages/shared/alm/inbound/control/compute-al-inbound-nack-admission.ts
+@@ -108,7 +108,8 @@ export function computeALInboundNackAdmission(
+                 pending: { ...row, toPeerId: resolveALInboundGapNackTarget(row.toPeerId, read.gapRoute) },
+                 nowMs: read.nowMs,
+                 controlMsgId: read.controlMsgId,
+-                traceId: read.traceId
++                traceId: read.traceId,
++                acknowledgementLifeMs: undefined
+             },
+             toALInboundRelayedNackControls(read.nack, resolveALInboundGapNackRelayGrant(read.gapRoute)),
+             retention
+@@ -284,7 +285,8 @@ function toALInboundRowlessGapNackCandidate(
+                 pending: upward,
+                 nowMs,
+                 controlMsgId,
+-                traceId
++                traceId,
++                acknowledgementLifeMs: undefined
+             },
+             toALInboundRelayedNackControls(nack, relayHops),
+             retention
+diff --git a/packages/shared/alm/inbound/control/to-al-inbound-upward-control-work.ts b/packages/shared/alm/inbound/control/to-al-inbound-upward-control-work.ts
+index 9cf2e17d5..7b12ade1a 100644
+--- a/packages/shared/alm/inbound/control/to-al-inbound-upward-control-work.ts
++++ b/packages/shared/alm/inbound/control/to-al-inbound-upward-control-work.ts
+@@ -15,6 +15,7 @@ import {
+     type ALInboundDurableEffectWrite
+ } from '../al-inbound-work-entry.ts';
+ import { isALInboundRelayRecipientReceipt } from '../receipt-proof/is-al-inbound-recipient-receipt.ts';
++import { toALInboundLimitedControl } from './al-inbound-acknowledgement-life.ts';
+ import { toALForwardedReceiptControlMessage } from './to-al-forwarded-receipt-control-message.ts';
+ 
+ /** The relay a child's control reached, and the message it is about: whom its upward controls name. */
+@@ -31,6 +32,8 @@ export interface ALInboundUpwardControlContext {
+     readonly controlMsgId: string;
+     /** The trace of the control being relayed, which names the controlled message's trace. */
+     readonly traceId: string;
++    /** The life the child gave its ACK, which what the relay sends for it takes over; `undefined`: none stated. */
++    readonly acknowledgementLifeMs: number | undefined;
+ }
+ 
+ /** One control a relay sends toward the origin: its own ACK, or a child's control it forwards readdressed. */
+@@ -45,6 +48,15 @@ export function toALInboundUpwardControlWork(
+     retention: NormalizedALRuntimeStoreRetentionConfig
+ ): readonly ALInboundDurableEffectWrite[] {
+     const carrier = toALDeliveryCarrier(context.owner.source);
++    const lifeMs = carrier === 'rtc' ? context.acknowledgementLifeMs : undefined;
++    const expireAtTimestamp = Math.min(
++        context.nowMs + (lifeMs ?? Number.POSITIVE_INFINITY),
++        resolveExpireAtTimestampWithFallback(
++            context.pending.expireAtTimestamp,
++            retention.durableEffectTtlMs,
++            context.nowMs
++        )
++    );
+     return controls.map((control, index) => {
+         const controlMsgId = `${context.controlMsgId}:${index}`;
+         return computeALInboundWorkEntry({
+@@ -57,13 +69,15 @@ export function toALInboundUpwardControlWork(
+                 control.kind === 'own-ack' ? control.status : control.control.payload.logicalRecipientPeerId,
+                 controlMsgId
+             ]),
+-            expireAtTimestamp: resolveExpireAtTimestampWithFallback(
+-                context.pending.expireAtTimestamp,
+-                retention.durableEffectTtlMs,
+-                context.nowMs
+-            ),
++            expireAtTimestamp,
+             carrier,
+-            payload: { kind: 'send-control', msg: toUpwardControlMessage(context, control, controlMsgId) },
++            payload: {
++                kind: 'send-control',
++                msg: toALInboundLimitedControl(
++                    toUpwardControlMessage(context, control, controlMsgId),
++                    lifeMs === undefined ? undefined : expireAtTimestamp
++                )
++            },
+             signsForRecipient: isALInboundRelayRecipientReceipt({
+                 controlKind: control.kind,
+                 carrier,
+diff --git a/packages/shared/alm/inbound/gap-renewal/al-inbound-gap-ask.ts b/packages/shared/alm/inbound/gap-renewal/al-inbound-gap-ask.ts
+index caee0e52a..77f7e614b 100644
+--- a/packages/shared/alm/inbound/gap-renewal/al-inbound-gap-ask.ts
++++ b/packages/shared/alm/inbound/gap-renewal/al-inbound-gap-ask.ts
+@@ -98,7 +98,8 @@ function computeControlWrite(
+             traceId: ask.traceId,
+             originPeerId: message.senderId,
+             index,
+-            carrier: ask.carrier
++            carrier: ask.carrier,
++            controlExpiresAtMs: undefined
+         }),
+         observedAtMs: ask.facts.observedAtEpochMs,
+         expireAtTimestamp: ask.expireAtTimestamp,
+diff --git a/packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts b/packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts
+index f758d1844..9bc3a9b67 100644
+--- a/packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts
++++ b/packages/shared/alm/inbound/prepare-al-inbound-commit-bundle.ts
+@@ -22,6 +22,11 @@ import type {
+ import type { ALInboundEffectIntent } from './al-inbound-effect-intent.ts';
+ import type { ALInboundOrderedDeliverySnapshot } from './al-inbound-ordering-validation.ts';
+ import { computeALInboundWorkEntry, type ALInboundDurableEffectWrite } from './al-inbound-work-entry.ts';
++import {
++    computeALInboundAcknowledgementLifeMs,
++    isALInboundLimitedAcknowledgement,
++    toALInboundLimitedControl
++} from './control/al-inbound-acknowledgement-life.ts';
+ import { toALForwardedReceiptControlMessage } from './control/to-al-forwarded-receipt-control-message.ts';
+ import { isALInboundMessageRetainingWork } from './gap-renewal/compute-al-inbound-gap-renewal.ts';
+ import { computeALInboundLiveIdMarkerExpiryMs } from './lane/al-inbound-live-id-marker.ts';
+@@ -78,6 +83,8 @@ export interface PrepareALInboundDurableEffectInput {
+     readonly originPeerId: string;
+     readonly index: number;
+     readonly carrier: ALDeliveryCarrier;
++    /** The deadline an ACK states; `undefined`: its carrier's own lifetime. */
++    readonly controlExpiresAtMs: number | undefined;
+ }
+ 
+ /**
+@@ -141,16 +148,21 @@ function computeDurableEffects(input: PrepareALInboundCommitBundleInput): readon
+     const { read, facts } = input;
+     const msg = toPreparedALInboundMessage(read);
+     const { traceId, senderId: originPeerId } = msg.id;
+-    const standing = resolveALInboundReceiptStanding(msg, toPreparedALInboundPlan(read), facts.selfPeerId);
++    const plan = toPreparedALInboundPlan(read);
++    const standing = resolveALInboundReceiptStanding(msg, plan, facts.selfPeerId);
++    const acknowledgementExpiresAtMs = read.nowMs + computeALInboundAcknowledgementLifeMs(plan.effective);
+     return input.effects.map((effect, index) => {
+-        const expireAtTimestamp = effect.expireAtTimestamp ?? read.nowMs + read.retention.durableEffectTtlMs;
++        const workExpiresAtMs = effect.expireAtTimestamp ?? read.nowMs + read.retention.durableEffectTtlMs;
++        const isLimited = isALInboundLimitedAcknowledgement(effect.payload, effect.carrier);
++        const expireAtTimestamp = isLimited ? Math.min(workExpiresAtMs, acknowledgementExpiresAtMs) : workExpiresAtMs;
+         const payload = prepareALInboundDurableEffect({
+             payload: effect.payload,
+             facts,
+             traceId,
+             originPeerId,
+             index,
+-            carrier: effect.carrier
++            carrier: effect.carrier,
++            controlExpiresAtMs: isLimited ? expireAtTimestamp : undefined
+         });
+         // A repeated data admission may emit a new receipt; its work follows that control envelope's own identity.
+         const effectId = payload.kind === 'send-control'
+@@ -250,17 +262,20 @@ export function prepareALInboundDurableEffect(input: PrepareALInboundDurableEffe
+         case 'send-ack':
+             return {
+                 kind: 'send-control',
+-                msg: newALAckControlMessage(id, {
+-                    fromPeerId: facts.selfPeerId,
+-                    toPeerId: payload.toPeerId,
+-                    ackedMsgId: payload.ackedMsgId,
+-                    originPeerId: payload.originPeerId,
+-                    logicalRecipientPeerId: facts.selfPeerId,
+-                    status: payload.status,
+-                    observedAtEpochMs: facts.observedAtEpochMs,
+-                    carrier: input.carrier,
+-                    proof: null
+-                })
++                msg: toALInboundLimitedControl(
++                    newALAckControlMessage(id, {
++                        fromPeerId: facts.selfPeerId,
++                        toPeerId: payload.toPeerId,
++                        ackedMsgId: payload.ackedMsgId,
++                        originPeerId: payload.originPeerId,
++                        logicalRecipientPeerId: facts.selfPeerId,
++                        status: payload.status,
++                        observedAtEpochMs: facts.observedAtEpochMs,
++                        carrier: input.carrier,
++                        proof: null
++                    }),
++                    input.controlExpiresAtMs
++                )
+             };
+         case 'send-nack':
+             return {
+@@ -282,11 +297,14 @@ export function prepareALInboundDurableEffect(input: PrepareALInboundDurableEffe
+         case 'forward-control':
+             return {
+                 kind: 'send-control',
+-                msg: toALForwardedReceiptControlMessage(id, payload.control, {
+-                    fromPeerId: facts.selfPeerId,
+-                    toPeerId: payload.toPeerId,
+-                    carrier: input.carrier
+-                })
++                msg: toALInboundLimitedControl(
++                    toALForwardedReceiptControlMessage(id, payload.control, {
++                        fromPeerId: facts.selfPeerId,
++                        toPeerId: payload.toPeerId,
++                        carrier: input.carrier
++                    }),
++                    input.controlExpiresAtMs
++                )
+             };
+         case 'send-repair':
+             return {
+diff --git a/packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts b/packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts
+index d2638d2e5..9c5d0ce7e 100644
+--- a/packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts
++++ b/packages/shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts
+@@ -17,6 +17,7 @@ import {
+     type ALInboundRuntimeDiagnosticsSink
+ } from '../al-inbound-runtime-diagnostics.ts';
+ import { toALInboundWorkEntryWithPayload, type ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
++import { toALInboundLimitedControl } from '../control/al-inbound-acknowledgement-life.ts';
+ import type { ALInboundSignFailurePolicy } from './is-al-inbound-recipient-receipt.ts';
+ 
+ /** How a composition authenticates its counted recipients' controls: by the carrier alone, or by their own signature. */
+@@ -115,9 +116,10 @@ function assertALInboundMarkedControl(
+ 
+ function toSignedControlMessage(marked: ALInboundMarkedControl, proof: SignatureProof): ALMessage {
+     const { msg, control } = marked;
+-    return control.type === 'ack'
++    const signed = control.type === 'ack'
+         ? newALAckControlMessage(msg.id, { ...control.payload, proof })
+         : newALNackControlMessage(msg.id, { ...control.payload, proof });
++    return toALInboundLimitedControl(signed, msg.constraints?.expiresAtMs);
+ }
+ 
+ function recordReceiptSignFailure(
+diff --git a/packages/tests/shared/alm/inbound/al-inbound-control-admission.test.ts b/packages/tests/shared/alm/inbound/al-inbound-control-admission.test.ts
+index 828a62293..38a3e378b 100644
+--- a/packages/tests/shared/alm/inbound/al-inbound-control-admission.test.ts
++++ b/packages/tests/shared/alm/inbound/al-inbound-control-admission.test.ts
+@@ -409,6 +409,7 @@ describe('inbound control admission', () => {
+         // The lower relay already completed its hop; the direct leaf completes the subtree.
+         const candidate = computeALInboundControlAdmission({
+             traceId: 'trace-al-inbound-control-admission',
++            lifeMs: undefined,
+             namespace: 'inbound',
+             ack: toAck('leaf', 'leaf'),
+             controlOwners: TRACKED_CONTROL_OWNERS,
+@@ -489,6 +490,7 @@ describe('inbound control admission', () => {
+         const readWith = (ack: ALAckPayload) =>
+             computeALInboundControlAdmission({
+                 traceId: 'trace-al-inbound-control-admission',
++                lifeMs: undefined,
+                 namespace: 'inbound',
+                 ack,
+                 controlOwners: TRACKED_CONTROL_OWNERS,
+@@ -523,6 +525,7 @@ describe('inbound control admission', () => {
+         const nowMs = 1_800_000_000_000;
+         const candidate = computeALInboundControlAdmission({
+             traceId: 'trace-al-inbound-control-admission',
++            lifeMs: undefined,
+             namespace: 'inbound',
+             ack: toTestALAckPayload({
+                 ackedMsgId: message.id.msgId,
+@@ -570,6 +573,7 @@ describe('inbound control admission', () => {
+         const nowMs = 1_800_000_000_000;
+         const candidate = computeALInboundControlAdmission({
+             traceId: 'trace-al-inbound-control-admission',
++            lifeMs: undefined,
+             namespace: 'inbound',
+             ack: toTestALAckPayload({
+                 ackedMsgId: message.id.msgId,
+@@ -618,6 +622,7 @@ describe('inbound control admission', () => {
+         const nowMs = 1_800_000_000_000;
+         const candidate = computeALInboundControlAdmission({
+             traceId: 'trace-al-inbound-control-admission',
++            lifeMs: undefined,
+             namespace: 'inbound',
+             ack: toTestALAckPayload({
+                 ackedMsgId: message.id.msgId,
+@@ -699,6 +704,7 @@ describe('the relay\'s statement rule (S8ii-R1)', () => {
+     function computeStatementAdmission(acks: readonly ALAckPayload[], ack: ALAckPayload) {
+         return computeALInboundControlAdmission({
+             traceId: 'trace-al-inbound-control-admission',
++            lifeMs: undefined,
+             namespace: 'inbound',
+             ack,
+             controlOwners: TRACKED_CONTROL_OWNERS,
+@@ -797,6 +803,7 @@ function admitRelayAcknowledgements(
+     for (const [index, ack] of arrivals.entries()) {
+         const candidate = computeALInboundControlAdmission({
+             traceId: 'trace-al-inbound-control-admission',
++            lifeMs: undefined,
+             namespace: 'inbound',
+             ack: { ...ack, toPeerId: row.selfPeerId },
+             controlOwners: TRACKED_CONTROL_OWNERS,
+diff --git a/packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts b/packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts
+index 6fa88503c..44dc0a66d 100644
+--- a/packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts
++++ b/packages/tests/shared/alm/inbound/compute-al-inbound-duplicate-changes.test.ts
+@@ -1428,7 +1428,7 @@ async function commitChildControl(
+     };
+     const retention = normalizeALRuntimeStoreRetention();
+     const bundle = control.type === 'ack'
+-        ? toALInboundControlCommitBundle(computeALInboundControlAdmission({ ...read, ack: control.payload }, retention))
++        ? toALInboundControlCommitBundle(computeALInboundControlAdmission({ ...read, ack: control.payload, lifeMs: undefined }, retention))
+         : toALInboundNackCommitBundle(
+             computeALInboundNackAdmission(
+                 { ...read, nack: { ...control.payload, reason: toRelayedNackReason(control.payload.reason) }, gapRoute: undefined },
+diff --git a/packages/tests/shared/alm/inbound/control/al-inbound-acknowledgement-life.test.ts b/packages/tests/shared/alm/inbound/control/al-inbound-acknowledgement-life.test.ts
+new file mode 100644
+index 000000000..4dfc9b9ad
+--- /dev/null
++++ b/packages/tests/shared/alm/inbound/control/al-inbound-acknowledgement-life.test.ts
+@@ -0,0 +1,54 @@
++import { describe, expect, it } from 'vitest';
++
++import { newALMulticastMessage } from '@shared/al-contracts/al-contract.ts';
++import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
++import type { ALInboundEffectIntent } from '@shared/alm/inbound/al-inbound-effect-intent.ts';
++import {
++    computeALInboundAcknowledgementLifeMs,
++    isALInboundLimitedAcknowledgement
++} from '@shared/alm/inbound/control/al-inbound-acknowledgement-life.ts';
++
++function readLifeMs(reliability: 'at-least-once' | 'best-effort'): number {
++    const message = newALMulticastMessage({
++        createdAtEpochMs: 0,
++        senderId: 'origin',
++        route: { topicId: 'chat', resourceId: 'command', contextId: 'room' },
++        groupRef: { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' },
++        typeId: 'chat.message.v1',
++        resource: {},
++        options: { ack: 'receiver', reliability }
++    });
++    return computeALInboundAcknowledgementLifeMs(normalizeALQosPolicy(message).effective);
++}
++
++const ACK: ALInboundEffectIntent['payload'] = {
++    kind: 'send-ack',
++    toPeerId: 'origin',
++    ackedMsgId: 'message',
++    originPeerId: 'origin',
++    status: 'delivered'
++};
++const NACK: ALInboundEffectIntent['payload'] = {
++    kind: 'send-nack',
++    toPeerId: 'origin',
++    msgId: 'message',
++    reason: 'gap',
++    ordering: undefined,
++    gapRequestNumber: 1
++};
++
++describe('the life of an acknowledgement', () => {
++    it('is the first wait of its sender and one for each retry', () => {
++        expect(readLifeMs('at-least-once')).toBe(8_000);
++    });
++
++    it('is one wait of a sender that does not retry', () => {
++        expect(readLifeMs('best-effort')).toBe(250);
++    });
++
++    it('limits an ACK over RTC alone, and no other control', () => {
++        expect(isALInboundLimitedAcknowledgement(ACK, 'rtc')).toBe(true);
++        expect(isALInboundLimitedAcknowledgement(ACK, 'ws')).toBe(false);
++        expect(isALInboundLimitedAcknowledgement(NACK, 'rtc')).toBe(false);
++    });
++});
+diff --git a/packages/tests/shared/multicast/rtc-confirmation-life.test.ts b/packages/tests/shared/multicast/rtc-confirmation-life.test.ts
+new file mode 100644
+index 000000000..ddd654681
+--- /dev/null
++++ b/packages/tests/shared/multicast/rtc-confirmation-life.test.ts
+@@ -0,0 +1,213 @@
++import { describe, expect, it, vi } from 'vitest';
++
++import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
++import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
++import type { ALReceiptControl } from '@shared/al-contracts/receipt-proof/al-receipt-proof.ts';
++import { toALForwardedReceiptControlMessage } from '@shared/alm/inbound/control/to-al-forwarded-receipt-control-message.ts';
++
++import { createLayoutMesh, exchangeUntilQuiet, type LayoutMesh, type SessionNextHops } from './rtc-layout-mesh-fixture.ts';
++import { createOriginSnapshot, ORIGIN_ROOM, useFakeClock } from './rtc-origin-overlay-fixture.ts';
++
++/** The relay `b` below the origin, with two leaves. */
++const TREE: SessionNextHops = { a: ['b'], b: ['a', 'c', 'd'], c: ['b'], d: ['b'] };
++const STEP_MS = 50;
++/** `useFakeClock` starts every test here. */
++const START_MS = Date.parse('2026-01-01T00:00:00Z');
++/** The origin's wait for a `command`: 2 s after its first copy and after each of three repeats. */
++const ORIGIN_WAIT_MS = 8_000;
++
++function createCommand(ackTimeoutMs?: number): ALMessage {
++    return newALMulticastMessage({
++        createdAtEpochMs: Date.now(),
++        senderId: 'a',
++        route: { topicId: 'chat', resourceId: 'command', contextId: 'room' },
++        groupRef: ORIGIN_ROOM,
++        typeId: 'chat.message.v1',
++        resource: { text: 'command' },
++        options: {
++            ack: 'receiver',
++            reliability: 'at-least-once',
++            ttlMs: 30_000,
++            ...(ackTimeoutMs === undefined ? {} : { qos: { ack: { algo: 'receiver', opts: { timeoutMs: ackTimeoutMs } } } })
++        }
++    });
++}
++
++/** A best-effort send that asks for a receipt does not repeat: it waits once, here for less than a second. */
++function createBriefCommand(): ALMessage {
++    const command = createCommand(800);
++    return { ...command, delivery: { ...command.delivery!, reliability: 'best-effort' } };
++}
++
++function toMessageFromClockBehind(message: ALMessage, behindMs: number): ALMessage {
++    const { constraints, id } = message;
++    return {
++        ...message,
++        id: { ...id, ts: id.ts - behindMs },
++        constraints: { ...constraints, expiresAtMs: constraints!.expiresAtMs! - behindMs }
++    };
++}
++
++function readLifeMs(message: ALMessage): number {
++    return message.constraints!.expiresAtMs! - message.id.ts;
++}
++
++function createRelayMesh(): LayoutMesh {
++    return createLayoutMesh({
++        snapshot: createOriginSnapshot(Object.keys(TREE), 4),
++        initialTree: TREE,
++        sessionIds: Object.keys(TREE),
++        openEdgePeerIds: (sessionId) => TREE[sessionId]!,
++        copyBudget: 1_000
++    });
++}
++
++/** The relay's channel to its parent is at its high watermark until the answered call: its confirmations are held. */
++async function fillParentChannel(mesh: LayoutMesh): Promise<() => void> {
++    const relay = mesh.peers.get('b')!;
++    await relay.readSent('a');
++    const lane = relay.readLane('a');
++    const health = lane.readHealth();
++    const bufferedAmount = health.flowControl.highWatermarkBytes;
++    const full = [
++        vi.spyOn(lane, 'readHealth').mockReturnValue({ ...health, bufferedAmount }),
++        vi.spyOn(lane, 'sendJson').mockReturnValue({ status: 'dropped', bufferedAmount })
++    ];
++    return () => full.forEach((spy) => spy.mockRestore());
++}
++
++/** Lets the mesh exchange until `atMs` after the test's start; the exchange itself moves the clock too. */
++async function exchangeUntil(mesh: LayoutMesh, atMs: number): Promise<void> {
++    while (Date.now() < START_MS + atMs) {
++        await vi.advanceTimersByTimeAsync(STEP_MS);
++        await exchangeUntilQuiet(mesh);
++    }
++}
++
++function readConfirmations(mesh: LayoutMesh, fromPeerId: string, toPeerId: string): readonly ALMessage[] {
++    return mesh.peers.get(fromPeerId)!.getSent(toPeerId).filter((message) => parseALControlMessage(message)?.type === 'ack');
++}
++
++function readAck(message: ALMessage): Extract<ALReceiptControl, { type: 'ack'; }> {
++    const control = parseALControlMessage(message);
++    if (control?.type !== 'ack') {
++        throw new Error('Not a confirmation');
++    }
++    return control;
++}
++
++function readOriginEnds({ origin }: LayoutMesh): readonly string[] {
++    return origin.settlements.flatMap((settled) =>
++        settled.kind === 'receipt-exhausted' || settled.kind === 'acknowledgement' && settled.complete ? [settled.kind] : []
++    );
++}
++
++describe('the life of a confirmation a relay holds back', () => {
++    useFakeClock();
++
++    it('ends once the sender it is for must have given the message up', async () => {
++        const mesh = createRelayMesh();
++        const drain = await fillParentChannel(mesh);
++        await mesh.origin.manager.enqueueIfAbsent(createCommand());
++        // The last of the three repeats is answered 6 s after the first copy.
++        await exchangeUntil(mesh, 6_000 + ORIGIN_WAIT_MS + 1_000);
++        expect(readOriginEnds(mesh)).toEqual(['receipt-exhausted']);
++
++        drain();
++        await exchangeUntil(mesh, 6_000 + ORIGIN_WAIT_MS + 3_000);
++
++        expect(readConfirmations(mesh, 'b', 'a')).toEqual([]);
++    });
++
++    it('lasts until then: one the channel takes just in time still completes the receipt', async () => {
++        const mesh = createRelayMesh();
++        const drain = await fillParentChannel(mesh);
++        await mesh.origin.manager.enqueueIfAbsent(createCommand());
++        await exchangeUntil(mesh, ORIGIN_WAIT_MS - 500);
++        expect(readOriginEnds(mesh)).toEqual([]);
++
++        drain();
++        await exchangeUntil(mesh, ORIGIN_WAIT_MS + 1_000);
++
++        expect(new Set(readOriginEnds(mesh))).toEqual(new Set(['acknowledgement']));
++    });
++
++    it('is of no use after that: the sender refuses a confirmation of a message it gave up', async () => {
++        const mesh = createRelayMesh();
++        await fillParentChannel(mesh);
++        const command = createCommand();
++        await mesh.origin.manager.enqueueIfAbsent(command);
++        await exchangeUntil(mesh, ORIGIN_WAIT_MS + 1_000);
++        expect(readOriginEnds(mesh)).toEqual(['receipt-exhausted']);
++
++        const late = readConfirmations(mesh, 'c', 'b')[0]!;
++        const passedOn = toALForwardedReceiptControlMessage({ ...late.id, senderId: 'b' }, readAck(late), { fromPeerId: 'b', toPeerId: 'a', carrier: 'rtc' });
++
++        expect((await mesh.origin.manager.acceptControlMessage(passedOn)).kind).toBe('rejected');
++        expect(readOriginEnds(mesh)).toEqual(['receipt-exhausted']);
++    });
++
++    it('follows the wait the message asks for', async () => {
++        const mesh = createRelayMesh();
++        await mesh.origin.manager.enqueueIfAbsent(createCommand(5_000));
++        await exchangeUntil(mesh, 1_000);
++
++        const [first] = readConfirmations(mesh, 'b', 'a');
++        expect(readLifeMs(first!)).toBe(20_000);
++    });
++
++    it('ends with the message itself when that ends first', async () => {
++        const mesh = createRelayMesh();
++        const command = createCommand();
++        const brief = { ...command, constraints: { ...command.constraints, expiresAtMs: START_MS + 3_000 } };
++        await mesh.origin.manager.enqueueIfAbsent(brief);
++        await exchangeUntil(mesh, 1_000);
++
++        const confirmations = readConfirmations(mesh, 'b', 'a');
++        expect(confirmations.length).toBeGreaterThan(0);
++        expect(confirmations.map((message) => message.constraints!.expiresAtMs)).toEqual(confirmations.map(() => START_MS + 3_000));
++    });
++
++    it('begins anew with the answer to a repeat of a sender that is late itself', async () => {
++        const mesh = createRelayMesh();
++        const command = createCommand();
++        await mesh.origin.manager.enqueueIfAbsent(command);
++        await exchangeUntil(mesh, 1_000);
++        const copy = mesh.origin.channels.b!.sent[0]!;
++        const drain = await fillParentChannel(mesh);
++        await exchangeUntil(mesh, 12_000);
++
++        await mesh.peers.get('b')!.receive(copy, 'a');
++        const before = readConfirmations(mesh, 'b', 'a').length;
++        await exchangeUntil(mesh, 12_000 + ORIGIN_WAIT_MS - 1_000);
++        drain();
++        await exchangeUntil(mesh, 12_000 + ORIGIN_WAIT_MS);
++
++        // Its two children's words and its own.
++        expect(readConfirmations(mesh, 'b', 'a').length - before).toBe(3);
++    });
++
++    it('of a child begins anew at the relay that passes it on, whose clock may differ', async () => {
++        const mesh = createRelayMesh();
++        await mesh.origin.manager.enqueueIfAbsent(createCommand());
++        await exchangeUntil(mesh, 1_000);
++
++        const [ofChild] = readConfirmations(mesh, 'c', 'b');
++        const passedOn = readConfirmations(mesh, 'b', 'a').find((message) => readAck(message).payload.logicalRecipientPeerId === 'c');
++        expect(readLifeMs(ofChild!)).toBe(ORIGIN_WAIT_MS);
++        expect(readLifeMs(passedOn!)).toBe(ORIGIN_WAIT_MS);
++    });
++
++    it('of a child whose clock is a second behind still reaches a sender that waits less than that', async () => {
++        const mesh = createRelayMesh();
++        await mesh.origin.manager.enqueueIfAbsent(createBriefCommand());
++        const passedBack = mesh.peers.get('b')!;
++        const receive = passedBack.receive.bind(passedBack);
++        vi.spyOn(passedBack, 'receive').mockImplementation(async (message, fromPeerId) =>
++            await receive(fromPeerId === 'a' ? message : toMessageFromClockBehind(message, 1_000), fromPeerId)
++        );
++        await exchangeUntil(mesh, 1_000);
++
++        expect(new Set(readOriginEnds(mesh))).toEqual(new Set(['acknowledgement']));
++    });
++});
+diff --git a/packages/tests/shared/multicast/rtc-relay-overlay-fixture.ts b/packages/tests/shared/multicast/rtc-relay-overlay-fixture.ts
+index 9a1258ba1..57a6cbb1a 100644
+--- a/packages/tests/shared/multicast/rtc-relay-overlay-fixture.ts
++++ b/packages/tests/shared/multicast/rtc-relay-overlay-fixture.ts
+@@ -275,11 +275,11 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
+             await connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(message));
+         }
+         await waitForOwnedQueueWork(inboundStores.workQueue);
+-        await waitForOwnedQueueWork(outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
++        await waitForOwnedQueueWork(outboundResources.workQueue, (entry) => this.isHeldForChannel(entry));
+     }
+ 
+     async readSent(peerId: string): Promise<readonly ALMessage[]> {
+-        await waitForOwnedQueueWork(this.dependencies.outboundResources.workQueue, (entry) => this.isHeldForClosedChannel(entry));
++        await waitForOwnedQueueWork(this.dependencies.outboundResources.workQueue, (entry) => this.isHeldForChannel(entry));
+         return this.getSent(peerId);
+     }
+ 
+@@ -287,12 +287,15 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
+         return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodePersistedALMessage(String(frame)));
+     }
+ 
+-    /** Whether the row is a copy to a neighbour whose channel is closed: the relay holds it until the channel opens. */
+-    private isHeldForClosedChannel(entry: ResourceEntry): boolean {
++    /** Whether the row is a copy to a neighbour whose channel is closed or full: the relay holds it until it takes copies. */
++    private isHeldForChannel(entry: ResourceEntry): boolean {
+         const { payload } = JSON.parse(entry.resource);
+         const peerId: string | undefined = payload?.prepared?.forwarding?.nextHopPeerIds?.[0];
+-        return payload?.kind === 'send-prepared' && peerId !== undefined &&
+-            this.dependencies.connection.service.readPeer(peerId)?.channel?.readHealth().readyState !== 'open';
++        if (payload?.kind !== 'send-prepared' || peerId === undefined) {
++            return false;
++        }
++        const health = this.dependencies.connection.service.readPeer(peerId)?.channel?.readHealth();
++        return health?.readyState !== 'open' || health.bufferedAmount >= health.flowControl.highWatermarkBytes;
+     }
+ 
+     async readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]> {

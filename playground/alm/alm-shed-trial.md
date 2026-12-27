@@ -651,6 +651,18 @@ Asked for by the coordinating session: on `main` one page held 1,300 to 1,400 co
 | 1 and 2                                                             | 432                                         | Both                                                                             |
 | 3. All of one answer in one frame                                   | about a sixth of each                       | A new form on the wire, with every signature; the largest change; overlaps #1373 |
 
+### Confirmations that end when their sender has given up, a trial patch
+
+Way 1 of the table above, for `rtc` alone, kept apart from the ceiling: [the patch](alm-shed-trial-patches/confirmation-life-main-1ee562edc.patch) applies to `main` and on top of the ceiling's. Not proposed; not yet run in browsers.
+
+- **The rule:** a confirmation ends after the wait of its sender, one timeout for the first copy and one for each repeat, read from the message's own policy; 8 s by default. Never after the message itself. A relay gives what it passes on the life its child stated, counted anew on its own clock. No new form on the wire: each already states a deadline, 30 s for all today.
+- **Effect without browsers:** one message, 3 neighbours, the channel to the parent full throughout. The relay states 15,430 steps of tries today and about 4,200 with the change; the last is gone after 14 s, not 36 s. With 20 held, an expired one costs one note and no read, claim or try; today they go on at 400 claims a second.
+  **The first 8 s of a jam are not relieved by it.**
+- **Tests:** held ones are not sent once they are of no use (fails on `main`); one just in time still completes the receipt; one after the end is refused by the sender, on `main` too; a longer wait asked for by the message is followed; the answer to a late sender's repeat has its full life.
+- **An independent review found two faults, both cured.** A relay judged the child's deadline on its own clock, so a sender that waits less than the clocks differ could lose its receipt; now all are completed with clocks -1 to +5 s apart, as on `main`. And one that ended before it was handed over broke the round of the others.
+- **What it can cost, by the review:** a sender more than about 6 s late in its last wait can lose a receipt, or one whose repeats never arrive. At 1 and 3 s late no loss was seen. At 8 s late some were completed later, with the next repeat.
+- **Its limit:** an app that gives its pages another policy by code, not on the message, is not seen by the relay. The browser package does not offer that.
+
 ### A room of 3, judged
 
 "Mostly `live`", one player with 160 kbit/s each way, five blocks, 55 valid runs, processor at most 62 %.
