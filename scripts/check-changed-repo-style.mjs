@@ -88,17 +88,16 @@ function computeChangedFindings(repoRoot, comparisonSources) {
             .filter(Boolean)
             .some((file) => isNavigationProductSource(repoRoot, path.join(repoRoot, file)))
     );
+    const comparedPaths = new Set(
+        changes.flatMap((change) => [change.source, change.target])
+            .concat([...structuralLineageByTargetPath].flat())
+    );
     const baseFindings = [
-        ...toEnforcedFindings(
-            scanProductionSources({ repoRoot, sources: baseSources, options: scanOptions }).findings
-        ),
+        ...scanComparedSources(repoRoot, baseSources, comparedPaths),
         ...(navigationProductChanged ? scanHighConfidenceNavigationFindings(repoRoot, baseSources) : [])
     ];
     const targetFindings = [
-        ...toEnforcedFindings(
-            scanProductionSources({ repoRoot, sources: governedTargetSources, options: scanOptions })
-                .findings
-        ),
+        ...scanComparedSources(repoRoot, governedTargetSources, comparedPaths),
         ...(navigationProductChanged
             ? scanHighConfidenceNavigationFindings(repoRoot, governedTargetSources)
             : [])
@@ -135,6 +134,15 @@ function isUnreviewedFinding(repoRoot, finding, targetFindings) {
         )
         .reduce((count, target) => count + boundaryUnknownMagnitude(target), 0);
     return !isReviewedDisposition(repoRoot, { ...finding, affectedCount: ownerTotal });
+}
+
+/** A file with the same path and text on both sides has the same findings on both, and they cancel: it is not scanned. */
+function scanComparedSources(repoRoot, sources, comparedPaths) {
+    const comparedSources = sources.filter(({ file }) => comparedPaths.has(toRelativePath(repoRoot, file)));
+    return toEnforcedFindings(
+        scanProductionSources({ repoRoot, sources: comparedSources, layoutSources: sources, options: scanOptions })
+            .findings
+    );
 }
 
 const isGovernedSourceFile = (file) => isProductionCodeFile(file) || isTestSourceFile(file);
