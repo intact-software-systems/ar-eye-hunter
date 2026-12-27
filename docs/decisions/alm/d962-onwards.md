@@ -17929,6 +17929,170 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
 
+### D1392
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should the larger run with 50 players in five rooms be built and run twice before 1.0?"
+- Options: "Build it and run twice (my recommendation)": first a trial on one machine with three small rooms, then two
+  runs on the real servers over direct connections; `ws` and `rtc-with-ws-fallback` are not tested at this size and that
+  is said openly (all three carriers would be six runs). "1.0 without this run": dropped from criterion 5 and stated
+  openly as not tested.
+- Told before the answer: about 100 to 165 lines plus tests, in the test tools only; 11 to 13 minutes a run with almost
+  all parallel jobs taken; 0 to 61 MB of relay allowance a run, up to twice that; about 27,000 rows a run.
+- Decision: "Build it and run twice".
+- Reason: D643 rules the stretch rung as 50 agents in five rooms of ten, and the materialiser refused every room but the
+  manifest's own.
+- Consequence: a manifest of several rooms names the others in `metadata.furtherRooms`. Each recipe lies in exactly one
+  declared room; a stray room is refused as before. Manifest 34 is the stretch rung over `rtc`. The two hosted runs wait
+  until enough relay allowance is left after the campaign's 16 runs, and are reported whatever they show. One-room
+  manifests materialise byte for byte as before.
+- Code and tests: `scripts/hosted-rallar/actions/hetzner-run-manifest-rooms.mjs`,
+  `scripts/hosted-rallar/actions/materialize-hetzner-run-manifest.mjs`,
+  `apps/rallar-black-box/src/hetzner/resolve-publication-workload-manifest-point.ts`,
+  `packages/tests/hetzner/several-room-manifest-materialization.test.ts`,
+  `packages/tests/rallar-black-box/hetzner-publication-workload-stretch-rung-manifest.test.ts`,
+  `packages/tests/rallar-black-box/write-publication-workload-verdict.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
+### D1397
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should the proposed tolerance for two identical runs apply (100 ms typical, 150 ms slow)?"
+- Options: "Use this tolerance (my recommendation)": fixed before anyone knows the figures. "Set it after the runs": as
+  the plan worded it; fits the real network better, weaker as evidence.
+- Decision: "Use this tolerance".
+- Rule: two runs of one point and one build agree when the medians of their delivery ages differ by at most 100 ms and
+  the 95th percentiles by at most 150 ms, each age corrected by the measured clock offset of its receiving page. Of `n`
+  ages in order, counted from 0, the two are those at places `0.5 n` and `0.95 n`, rounded down. A run partly through
+  the relay makes the pair "not comparable", not failed: a pair of pages relayed at its last reading, or more than 0.1
+  MB relayed in a run. A pair too far apart without such a reason is followed by one new pair, both are reported, and if
+  that is outside again the maintainer decides. Each run still passes its own judge.
+- Applied: a `ws` run's frames take no browser route, so its relayed browser pairs do not count. A route or a build the
+  artifacts do not record is reported beside the outcome and does not change it. What follows a pair that is not
+  comparable is not ruled: both runs are reported.
+- Changed after the freeze: the script was frozen on 2026-12-26 at 21:17 UTC, before any of the 16 runs. It counted only
+  the copies that arrived over `rtc`, so it found no age on a `ws` point and would have left out the copies the fallback
+  brings. The version of this pull request counts both. It also leaves relayed browser pairs out for a `ws` point, and
+  refuses one run given twice, two points, several builds, a run that did not pass its judge and a missing clock
+  reading. All of this was done the same evening, before any of the 16 runs, and changed no limit; on 20 of 20 real runs
+  over `rtc` both versions give the same figures.
+- Reason: a band taken from the two runs it judges can always be drawn wide enough.
+- Told before the answer: 28 local pairs of one build differed by at most 13 ms in the median and 27 ms in the 95th
+  percentile; no hosted pair existed; clocks were uncertain by up to about 119 ms a run. A repeated pair comes on top of
+  the 16 runs.
+- Consequence: corrects the campaign document's "agree within a band declared from those two runs". The rule holds for
+  the campaign's 16 runs.
+- Code and tests: `apps/rallar-black-box/scripts/publication-workload-verdict/compare-publication-workload-runs.ts`,
+  `packages/tests/rallar-black-box/compare-publication-workload-runs.test.ts`,
+  `packages/tests/shared-test/alm-publication-workload/publication-workload-run-agreement.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
+
+### D1399
+
+- Date: 2026-12-26
+- Status: In force
+- Question: "Should there be one extra run with Firefox after the 16 runs?"
+- Options: "One run with Firefox (my recommendation)": the steady `rtc` point (manifest 26), 15 pages all in Firefox,
+  about 11 minutes after the 16, reported only, cannot fail criterion 5; a fault comes to the maintainer with figures
+  before anything changes. "1.0 without a Firefox run": dropped from the plan and stated openly.
+- Decision: "One run with Firefox".
+- Consequence: one hosted run with `browser_engine` set to `firefox` and no code change. It shows neither Firefox with
+  Chrome nor Safari. Not tried locally before: the machine at hand has Chromium only. Where a browser does not name the
+  path in use, the reader takes the first pair marked selected, nominated or succeeded, so the run's relay figures may
+  be wrong; its delivery verdict does not read them.
+- Code and tests: none.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer.
+
+### D1401
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer.
+- Question: "Should I have this bug repaired before the remaining runs?"
+- Options: "A: Repair it first (my recommendation). The page keeps the old plan until it can use the new one. A small
+  change in one place. Tests, merge and rollout first; run 13 is repeated and then come 14 to 16, on the new version."
+  "B: State it as a limit. Add it to a limit you already accepted (D1228). The remaining runs could start right away, but
+  fail again in the same way."
+- Decision: "A".
+- Found by: hosted run 13 of the campaign's 16 (manifest 32, one of three API processes stopped under load). One of 600
+  live frames did not reach 11 of 14 receivers.
+- Cause: a page whose API connection reopened reads the room, then its layout. When the server accepts another layout
+  between the two answers, the layout read states one that the page's room state does not name yet. The page replaced the
+  layout it held by it at once. It relays only over the layout its room state names, so it took frames in and passed
+  none on until the room state arrived, 0.9 s later in that run; of the live frames of that time only the newest was
+  then passed on. The run did not record the server's answer; of the orders tried with the page's own code, this one
+  alone gives the recorded sequence.
+- Also lost by it: the page's own live sends. In local runs a page that sent just after such a read reached nobody. The
+  same happened when the room state already named a layout the page lacked: its own sends then go over the layout that one
+  replaced (D1352), until the read put a still newer layout in its place.
+- Repair, where the layout is read: an accepted layout ahead of the one the room state names, or not ordered with it,
+  waits as planned, and the page's accepted layout stays as it was. The room state that names the waiting one then takes
+  it. The rule for which layout frames go over is unchanged. A later layout the server removed does not take the held one
+  away either; the room state does that.
+- Effect until the room state arrives, as for a layout received over the WebSocket: the page does not yet take frames
+  from a neighbour that only the newer layout names. Its old neighbours still send to it, because they relay over the
+  replaced layout for 7.5 s (D645).
+- Unchanged: once the room state names another layout, the older one is relayed over only in the overlap of D645, once
+  the page has the new one; a page whose room state names a layout it has not received passes nothing on
+  until it has it; a page accepts what it reads when its room state names that layout or none; a read that states no
+  accepted layout removes the held one. The limit of D1228 stays.
+- Changed for a first join and a return: when the read is ahead of the room state, the layout waits as planned. Before
+  this change too it carried no frame until the room state named it. In a room that is reconfiguring, its peers are now
+  dialled only then.
+- Not repaired and not ruled: the room state can name a layout before the page has it. The page then waits for the push of
+  that layout, and a live frame that waits can be replaced by a newer one. In local runs of manifest 32 with 15 pages and
+  server pushes 0.9 s late, 4 frames were lost by this alone in 529 returns, all in the runs before the repair; with
+  pushes 0.25 s late, none in 367.
+- Measured in the same runs: without the repair 7 frames were lost in 177 returns by a layout read ahead of the room
+  state; with it none in 352.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-web/browser/state-read/hydrate-group-topology-overlays.ts`
+  (`isAcceptedLayoutAwaitingRoomState`), `packages/tests/shared-web/state-read/rtc-relay-during-layout-read.test.ts`,
+  `packages/tests/shared-web/group-topology-read-through.test.ts`.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
+### D1416
+
+- Date: 2026-12-27
+- Status: In force
+- Question: "Should the test allow 50 players more time to sign in?"
+- Options: "A: Allow the test about 2 minutes (my recommendation), then try again". "B: Leave 50 players untested for
+  1.0".
+- Decision: "A".
+- Found by: the first hosted run of manifest 34 (D1392), workflow run 52117905643. It ended at the sign-in: some pages
+  reached the limit before their turn, no room was complete, and no frame was sent. It says nothing about delivery.
+- Cause: all pages sign in at once and are checked one after another; the limit did not grow with their number. It was
+  the 45 s of a run with 15 pages.
+- Consequence: one rule for the start limits that fell short, or would when their hosted figure grows with the pages.
+  They count all pages of all rooms, because they share one API, and are never under what the room has alone. Every
+  limit has an upper end.
+  - Sign-in, 2.4 s a page: 50 pages get 120 s. This is the maintainer's "A".
+  - The first peer, 3.65 s a page, which is what a run of 15 has: 182.5 s instead of 51.5 s. Decided by the
+    orchestrating session under delegation. The slowest page of 18 hosted runs with 15 pages needed 22.5 s.
+  - Connecting and joining the room, the sign-in's 120 s each instead of 45 s. The slowest hosted join with 15 pages
+    took 13.5 s, which grown with the pages is 45 s, the old limit itself. Same delegation.
+  - The first accepted layout, 0.33 s a page, which is what a run of 15 has: 16.5 s of tries instead of 5 s. The
+    slowest hosted wait with 15 pages was 3.5 s. Same delegation.
+  - The barrier until every group is created, which opens at the first page's arrival, covers the slowest owner's whole
+    way there: 402.5 s instead of 67.5 s. Same delegation. A run of up to 18 pages
+    keeps its wait.
+  - The barrier until everyone is connected covers the connect and the first peer: 427.5 s.
+- Kept, with the slowest hosted figure of 15 pages beside the limit: the clock (2.7 of 15 s, also with 50 pages), the
+  owner's group requests (1.8 of 7.5 s, with 50 pages), the topology reads (0.4 of 7.5 s, with 50 pages), the room's
+  audience (0 of 45 s), the stable layout and the barrier behind it (13.6 of 105 s).
+- Manifest 34's recommended end grows from 1,948 to 2,801 s, inside its job's 75 minutes. Every other hosted manifest is
+  byte for byte as before.
+- Not changed: the API, the pages' code, and what a run has to deliver.
+- Code and tests: `packages/shared-test/rallar-bb-test/conformance/alm/cohort/create-alm-cohort-setup-commands.ts`,
+  `packages/shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts`,
+  `packages/tests/rallar-black-box/hetzner-publication-workload-stretch-rung-manifest.test.ts`.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
 ### D1385
 
 - Date: 2026-12-26
