@@ -18020,11 +18020,12 @@ Card G, a dead tab's message, asked on its own after the six:
   raised the weak player's `command`s in time by 17 points over `ws` and 46 with fallback; with a fixed limit at the
   server as well by 44 and 53. Price of refusing by waiting time: over `ws` only 3 to 5 % of its own `notification`s
   arrive in time, 58 to 68 % today. Without it, the later resend and the server's limit gave 23.5 points over `ws`, for
-  `notification`s too, and no price was found in the one condition it was run in. The connection was lost in every run
-  over `ws`. Protecting the traffic that keeps the room online was not tried. Nothing adaptive was shown to help. In a
-  room of 8 over `rtc` the larger harm is to the healthy players: the weak player's full channel and its place as a relay. A repair of the lane passed its rule, a mesh
+  `notification`s too, and no price was found in the one condition it was run in; with fallback it missed the 10
+  points asked for (9.4). The connection was lost in every run over `ws`. Protecting the traffic that keeps the room online was not tried. Nothing adaptive was shown to help. In a room
+  of 8 over `rtc` the larger harm is to the healthy players: the weak player's full channel and its place as a relay. A repair of the lane passed its rule, a mesh
   from 5 players did not.
-- Not decided: what of this is built. The two code commits on the trial's branch wait for the maintainer.
+- Not decided: what of this is built. The two repairs of the measuring on the trial's branch (90a9e5b1c with
+  630e6545e, and 43d354d3f) wait for the maintainer.
 - Report: [`playground/alm/alm-shed-trial.md`](../../../playground/alm/alm-shed-trial.md).
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1415.
