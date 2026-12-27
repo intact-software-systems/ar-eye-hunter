@@ -1768,6 +1768,9 @@ and it has no status list.
   In 3 of these 5 the round started once both had pressed again, one started without that, and in one the guest's "Ready"
   did not arrive. One stall of 2 s did it in 0 of 15 runs. A repair keeps the choice of a session that comes back, and
   starts with a red test. Found on 2026-12-27 (D1395).
+- A player of Grumpy Town whose session has ended and who presses "Join town" gets the sign-in form without a reason:
+  room entry takes the server's 401 as a failed entry. Found with a scratch test in the review of D1410 on 2026-12-27;
+  by reading it is older than that change.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
   refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).

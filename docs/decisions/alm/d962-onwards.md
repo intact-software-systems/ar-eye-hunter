@@ -18100,8 +18100,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Forgotten: when the player chooses the same town again, signs out, or another tab takes the connection. On that page
   "Leave town" says "Your town is open in another tab. Leave it there."
 - An owner's leave passes the town on, or closes it, when the server is told.
-- Limits: a page closed or loaded again before the server was told forgets the leave, as in D1205. During a round the page
-  offers "Back to solo" and not "Leave town", with or without a connection.
+- Limits: a page closed or loaded again before the server was told forgets the leave, as in D1205. While a round is paused, as it is
+  without a connection, the page offers "Back to solo" and not "Leave town".
 - Measured in Chromium, the player without a server for 60 or 300 s, pressing "Leave town" 20 or 200 s into it: out within
   0.3 s in 4 of 4 runs, and the server took the leave 1.1 to 5.0 s after it could be reached. Before, 1 run: "Failed to
   fetch", and in the town again. With a loss that the server did not hear of, for 45 s, the server took the leave in 3 of 3 runs with D1408 (one of them with the phone locked meanwhile, one the town's owner) and refused it in 2 of 2 without.

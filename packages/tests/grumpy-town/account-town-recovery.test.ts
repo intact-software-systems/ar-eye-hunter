@@ -325,7 +325,7 @@ describe('a player who leaves the town without a connection', () => {
             page.socket = WS_STATUS.notConnected;
             throw new ApiHttpError('POST', '/leave', 401, 'Unauthorized');
         };
-        await expect(recovery.leaveTown()).rejects.toMatchObject({ status: 401 });
+        await expect(recovery.leaveTown()).rejects.toMatchObject({ cause: { status: 401 } });
     });
 
     it('reads why it may not leave when it chooses another town, and is in the first one again', async () => {
@@ -412,6 +412,6 @@ it('reads the refusal of a leave on an open connection and stays in the town', a
     page.leave = async () => {
         throw new ApiHttpError('POST', '/leave', 409, CLOSING);
     };
-    await expect(recovery.leaveTown()).rejects.toThrow('The town is closing.');
+    await expect(recovery.leaveTown()).rejects.toThrow(/^The town is closing\.$/u);
     expect(recovery.selectedTown()).toEqual(MARKET);
 });

@@ -55,7 +55,7 @@ export class TownLeave {
             const isLost = hasEnded || !this.browser.ws.status().isOpen || isApiUnreachable(failure);
             const hasSession = clientId !== undefined && this.browser.session()?.clientId === clientId;
             if (!hasSession || this.lifetime.aborted || !isLost) {
-                throw failure;
+                throw new Error(toApiFailureMessage(failure), { cause: failure });
             }
             this.untold = { town, clientId };
             return 'untold';
