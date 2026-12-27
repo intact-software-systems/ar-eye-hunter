@@ -1,6 +1,8 @@
 import { Temporal } from '@js-temporal/polyfill';
 
+import { decodeALAckBundle, toALAckBundles } from '../al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '../al-contracts/al-contract.ts';
+import { AL_CONTROL_ACK_BUNDLE_TYPE_ID } from '../al-contracts/al-control-type-ids.ts';
 import {
     decodeALMessageValue,
     decodePersistedALMessage,
@@ -208,7 +210,7 @@ export class WebRtcRxStreamerService {
                     return await this.dispatchInboxEntry(entry, plan);
                 },
                 sendControlMessages: async (msgs) => {
-                    await this.multicast.handoffControlMessages(msgs);
+                    await this.multicast.handoffControlMessages(toALAckBundles(msgs));
                 },
                 onControlMessage: async (msg) => {
                     const admitted = await this.multicast.acceptControlMessage(msg);
@@ -268,6 +270,35 @@ export class WebRtcRxStreamerService {
             return;
         }
         const message = decoded.right!;
+        if (message.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
+            await this.admitPeerAckBundle(peer, message);
+            return;
+        }
+        await this.admitDecodedPeerMessage(peer, message);
+    }
+
+    /** Each ACK of the bundle as if it had come alone; one whose admission throws leaves the others theirs. */
+    private async admitPeerAckBundle(peer: WebRtcConnectionService.Peer, bundle: ALMessage): Promise<void> {
+        const acks = decodeALAckBundle(bundle);
+        if (acks.left) {
+            this.recordUndecodedRejection(peer.peerId, acks.left);
+            return;
+        }
+        let failure: Error | undefined;
+        for (const ack of acks.right!) {
+            try {
+                await this.admitDecodedPeerMessage(peer, ack);
+            }
+            catch (caught) {
+                failure ??= toError(caught);
+            }
+        }
+        if (failure) {
+            throw failure;
+        }
+    }
+
+    private async admitDecodedPeerMessage(peer: WebRtcConnectionService.Peer, message: ALMessage): Promise<void> {
         const source = toALRtcPeerSource(peer.peerId, message);
         const observation = ALInboundRtcAckObservation.tryCreate(this.dependencies, message, peer.peerId);
         observation?.callbackEntered();

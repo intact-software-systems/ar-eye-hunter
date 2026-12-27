@@ -1,6 +1,7 @@
 import { isBase64UrlOfByteLength } from '../encoding/base64url.ts';
 import { ECDSA_P256_KEY_ID_BYTES, ECDSA_P256_SIGNATURE_BYTES } from '../signature/ecdsa-p256-signature.ts';
 import type { SignatureProof } from '../signature/signature-proof.ts';
+import type { ALAckBundlePayload, ALBundledAck } from './al-ack-bundle.ts';
 import type {
     ALAckPayload,
     ALAckStatus,
@@ -42,6 +43,39 @@ export function decodeALAckPayload(value: unknown): ALAckPayload {
             'ACK logical recipient identity'
         ),
         carrier: decodeALDeliveryCarrier(record.carrier, 'ACK carrier'),
+        status: decodeAckStatus(record.status),
+        observedAtEpochMs: decodeControlNumber(record.observedAtEpochMs, 'ACK observation time'),
+        proof: decodeControlProof(record.proof)
+    };
+}
+
+export function decodeALAckBundlePayload(value: unknown): ALAckBundlePayload {
+    const record = decodeControlRecord(value, ['ackedMsgId', 'originPeerId', 'confirmations']);
+    const { confirmations } = record;
+    if (
+        !Array.isArray(confirmations) || confirmations.length === 0 ||
+        confirmations.length > AL_MESSAGE_RESOURCE_LIMITS.collectionEntries
+    ) {
+        throw new TypeError('ACK bundle confirmations are invalid');
+    }
+    return {
+        ackedMsgId: decodeControlIdentifier(
+            record.ackedMsgId,
+            'ACK message ID',
+            AL_MESSAGE_RESOURCE_LIMITS.payloadBytes
+        ),
+        originPeerId: decodeControlIdentifier(record.originPeerId, 'ACK origin identity'),
+        confirmations: confirmations.map(decodeALBundledAck)
+    };
+}
+
+function decodeALBundledAck(value: unknown): ALBundledAck {
+    const record = decodeControlRecord(value, ['logicalRecipientPeerId', 'status', 'observedAtEpochMs', 'proof']);
+    return {
+        logicalRecipientPeerId: decodeControlIdentifier(
+            record.logicalRecipientPeerId,
+            'ACK logical recipient identity'
+        ),
         status: decodeAckStatus(record.status),
         observedAtEpochMs: decodeControlNumber(record.observedAtEpochMs, 'ACK observation time'),
         proof: decodeControlProof(record.proof)

@@ -8,6 +8,7 @@ import {
     vi
 } from 'vitest';
 
+import { decodeALAckBundle } from '@shared/al-contracts/al-ack-bundle.ts';
 import {
     newALBroadcastMessage,
     newALMulticastMessage,
@@ -191,19 +192,19 @@ describe('the RTC leg of a group-leader room send', () => {
                 logicalRecipientPeerId: 'director',
                 carrier: 'rtc'
             };
-            expect(bySession.get('director')!.sent.map(parseALControlMessage)).toContainEqual({
+            expect(bySession.get('director')!.sent.flatMap(toFrameControls)).toContainEqual({
                 type: 'ack',
                 payload: expect.objectContaining({ ...leaderAck, fromPeerId: 'director', toPeerId: '02', status: 'delivered' })
             });
             if (message.id.senderId === '03') {
                 for (const [relay, parent] of [['02', '04'], ['04', '03']]) {
-                    expect(bySession.get(relay)!.sent.map(parseALControlMessage)).toContainEqual({
+                    expect(bySession.get(relay)!.sent.flatMap(toFrameControls)).toContainEqual({
                         type: 'ack',
                         payload: expect.objectContaining({ ...leaderAck, fromPeerId: relay, toPeerId: parent, status: 'delivered' })
                     });
                 }
             }
-            expect(bySession.get(message.id.senderId)!.received.map(parseALControlMessage)).toContainEqual({
+            expect(bySession.get(message.id.senderId)!.received.flatMap(toFrameControls)).toContainEqual({
                 type: 'ack',
                 payload: expect.objectContaining({ ...leaderAck, toPeerId: message.id.senderId })
             });
@@ -713,4 +714,9 @@ async function enqueueLegAndDrain(fixture: RtcOriginOverlayFixture, message: ALM
     const result = await fixture.manager.enqueueLegIfAbsent(message, 'hold');
     await vi.advanceTimersByTimeAsync(0);
     return result;
+}
+
+/** The controls of one frame on the wire: those of a bundle, or the one it is. */
+function toFrameControls(frame: ALMessage) {
+    return (decodeALAckBundle(frame).right ?? [frame]).map(parseALControlMessage);
 }

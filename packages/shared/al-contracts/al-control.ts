@@ -5,6 +5,7 @@ import { Either } from '../resilience/Either.ts';
 import type { SignatureProof } from '../signature/signature-proof.ts';
 import type { ALMessage } from './al-contract.ts';
 import {
+    AL_CONTROL_ACK_BUNDLE_TYPE_ID,
     AL_CONTROL_ACK_TYPE_ID,
     AL_CONTROL_NACK_TYPE_ID,
     AL_CONTROL_ORDERING_REPORT_TYPE_ID,
@@ -261,7 +262,7 @@ export function decodeALControlMessage(msg: ALMessage): Either<ALMessageRejectio
     if (decodedEnvelope.left) {
         return Either.ofLeft(decodedEnvelope.left);
     }
-    if (!isALControlTypeId(msg.payload.typeId)) {
+    if (!isALControlTypeId(msg.payload.typeId) || msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
         return Either.ofLeft({ code: 'unsupported', message: 'AL control type is unsupported' });
     }
     try {

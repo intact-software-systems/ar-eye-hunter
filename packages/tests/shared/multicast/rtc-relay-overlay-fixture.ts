@@ -1,6 +1,7 @@
 import { Temporal } from '@js-temporal/polyfill';
 import { onTestFinished } from 'vitest';
 
+import { decodeALAckBundle } from '@shared/al-contracts/al-ack-bundle.ts';
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { isALServerControlMessage } from '@shared/al-contracts/al-control-type-ids.ts';
@@ -132,6 +133,8 @@ export interface RtcRelayOverlayFixture {
     readSent(peerId: string): Promise<readonly ALMessage[]>;
     /** What `readSent` answers, as it is now: for a test in which a row stays claimed over an open channel. */
     getSent(peerId: string): readonly ALMessage[];
+    /** The frames themselves on the channel to `peerId`: `getSent` takes the ACKs out of a bundle, as the neighbour does. */
+    getSentFrames(peerId: string): readonly ALMessage[];
     /** The ACKs and NACKs this session sent `peerId`, in send order. */
     readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]>;
     /** The messages this session delivered to its own inbox, in arrival order. */
@@ -284,6 +287,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSent(peerId: string): readonly ALMessage[] {
+        return this.getSentFrames(peerId).flatMap((frame) => decodeALAckBundle(frame).right ?? [frame]);
+    }
+
+    getSentFrames(peerId: string): readonly ALMessage[] {
         return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodePersistedALMessage(String(frame)));
     }
 
