@@ -467,8 +467,7 @@ rung's runs report the same figures at 50 agents.
 
 ### 6.1 The levels and decision 11: the rule before the figures
 
-Written on 2026-12-26, before any of the rung's 16 runs, so that no figure can shape its own rule. A proposal, except for the band, which the
-maintainer ruled the same day (D1397). The empty
+Written on 2026-12-26, before any of the rung's 16 runs, so that no figure can shape its own rule. Ruled by the maintainer: the band the same day (D1397), both levels on 2026-12-27, after the runs ("A: Take both levels", D1414). The empty
 cells are filled from the runs. The figures of the two earlier hosted runs (section 10) are known and are not used for a level.
 
 **How exact a figure is.** The judge states the median, 95th and 99th percentile of the delivery time as a bucket (its bounds are 20, 50, 100,
@@ -505,8 +504,7 @@ In run 52067667850 the time follows the route: a median of 20.5 ms over direct s
 for `rtc` depends on how many pairs a run happens to relay. Memory of an API replica so far: 200 to 221 MiB at a run's start (124, 123 and 122 for the
 three processes before the first run, just after the rollout), 273 at most, no restart.
 The largest joint clock uncertainty was 133 and 142 ms (26), 178 and 120 (27), 156 and 151 (28), 159 and 164 (30). With them the rule below gives
-the same level for all four points, 1,000 ms: each 95th percentile lies in the bucket up to 500, and any uncertainty then passes it. It is what the
-proposed rule gives, not a ruled level. Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
+the same level for all four points, 1,000 ms: each 95th percentile lies in the bucket up to 500, and any uncertainty then passes it. The maintainer took it (D1414). Relay: 35.23 MB measured in all; the provider's page counts about 1.3 times that.
 
 **The rung is complete, 2026-12-27: 16 runs passed.** Read on GitHub: the state and the build of each run. The figures are those of the session that
 ran them. In each passed run below all 8,400 deliveries arrived, 0 lost, 0 missed windows of 600.
