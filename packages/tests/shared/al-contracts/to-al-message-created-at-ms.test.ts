@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
+import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessageId } from '@shared/al-contracts/al-contract.ts';
 import { toALMessageCreatedAtMs } from '@shared/al-contracts/to-al-message-created-at-ms.ts';
 
-const id = { v: 1, msgId: 'message-1', ts: 1_000, senderId: 'sender-1' } as Parameters<typeof toALMessageCreatedAtMs>[0]['id'];
+const id: ALMessageId = {
+    v: AL_MESSAGE_ENVELOPE_VERSION,
+    msgId: 'message-1',
+    ts: 1_000,
+    senderId: 'sender-1',
+    traceId: 'trace-1'
+};
 
 describe('toALMessageCreatedAtMs', () => {
     it('reads the creation time a producer gave', () => {
