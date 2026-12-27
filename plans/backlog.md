@@ -1767,7 +1767,7 @@ and it has no status list.
   AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). Found in a review by code and unit
   probes on 2026-12-26 (D1395). During a round the error is behind the game.
 - In a Grumpy Town lobby a start that is lost when the host loses sight of a player could wait up to 10 s for the same
-  players to be ready again, instead of asking the host to press again (option A of D1410). Not chosen: it needs a time
+  players to be ready again, instead of asking the host to press again (option A of D1411). Not chosen: it needs a time
   limit, and a round can start by itself. With five server stalls of 1.8 s in a row a second press was needed in 7 of 60
   runs.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
