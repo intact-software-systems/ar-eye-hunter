@@ -30,7 +30,7 @@ describe('group presence concurrency', () => {
         await seedPresenceAdmission(runtime, 'two-session-room');
         runtime.resetGuards();
         const results = await Promise.all([
-            createService({ runtimeRepository: runtime, nowEpochMs: 2_000, attemptCount: 1, injectedRandomId: undefined, timing: undefined })
+            createService({ runtimeRepository: runtime, nowEpochMs: BASE_EPOCH_MS + 2_000, attemptCount: 1, injectedRandomId: undefined, timing: undefined })
                 .connectPresenceSession(SCOPE, 'two-session-room', 'session-a', {
                     principalId: 'alice',
                     generationId: 'generation-a',
@@ -39,7 +39,7 @@ describe('group presence concurrency', () => {
                     expiresAtEpochMs: BASE_EPOCH_MS + 10_000,
                     requestId: 'connect-session-a'
                 }),
-            createService({ runtimeRepository: runtime, nowEpochMs: 2_001, attemptCount: 1, injectedRandomId: undefined, timing: undefined })
+            createService({ runtimeRepository: runtime, nowEpochMs: BASE_EPOCH_MS + 2_001, attemptCount: 1, injectedRandomId: undefined, timing: undefined })
                 .connectPresenceSession(SCOPE, 'two-session-room', 'session-b', {
                     principalId: 'alice',
                     generationId: 'generation-b',
@@ -60,12 +60,12 @@ describe('group presence concurrency', () => {
                 expect.objectContaining({
                     sessionId: 'session-a',
                     generationId: 'generation-a',
-                    generationVersion: 2_000
+                    generationVersion: BASE_EPOCH_MS + 2_000
                 }),
                 expect.objectContaining({
                     sessionId: 'session-b',
                     generationId: 'generation-b',
-                    generationVersion: 2_001
+                    generationVersion: BASE_EPOCH_MS + 2_001
                 })
             ])
         );
@@ -481,7 +481,7 @@ describe('group presence concurrency', () => {
 });
 
 async function seedPresenceAdmission(runtime: GroupBarrierRepository, groupId: string): Promise<void> {
-    const service = createService({ runtimeRepository: runtime, nowEpochMs: 1_500, attemptCount: 1, injectedRandomId: undefined, timing: undefined });
+    const service = createService({ runtimeRepository: runtime, nowEpochMs: BASE_EPOCH_MS, attemptCount: 1, injectedRandomId: undefined, timing: undefined });
     await service.connectPresenceSession(SCOPE, groupId, 'admission-seed', {
         principalId: 'alice',
         generationId: 'admission-seed',
@@ -493,7 +493,7 @@ async function seedPresenceAdmission(runtime: GroupBarrierRepository, groupId: s
     await service.disconnectPresenceSession(SCOPE, groupId, 'admission-seed', {
         generationId: 'admission-seed',
         connectionGenerationId: 'admission-seed-ws',
-        disconnectedAtEpochMs: 1_500,
+        disconnectedAtEpochMs: BASE_EPOCH_MS,
         requestId: 'admission-seed-disconnect'
     });
 }

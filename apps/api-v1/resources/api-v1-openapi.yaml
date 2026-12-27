@@ -12056,6 +12056,13 @@ components:
       properties:
         joinCode:
           type: string
+          minLength: 12
+          description: |
+            Omit it to let the server generate a code. A custom code needs at
+            least 12 letters A-Z or digits, in either case, and the room keeps
+            the first 12; spaces and other characters do not count. A shorter
+            one is refused `400`. A code set earlier admits until it expires or is
+            replaced.
         expiresAtEpochMs:
           type: integer
           format: int64
@@ -12139,6 +12146,10 @@ components:
         expiresAtEpochMs:
           type: integer
           format: int64
+          description: |
+            When the session stops being present without another heartbeat, at
+            most 24 hours after the server's own time; a later value is
+            shortened to that. Omitted, the lease is those 24 hours.
         reason:
           type: string
     HeartbeatGroupPresenceSessionRequest:
@@ -12157,6 +12168,11 @@ components:
         expiresAtEpochMs:
           type: integer
           format: int64
+          description: |
+            When the session stops being present without another heartbeat, at
+            most 24 hours after the server's own time; a later value is
+            shortened to that. Omitted, the stored value stays, within the
+            same limit.
         reason:
           type: string
     DrainGroupPresenceSessionRequest:
