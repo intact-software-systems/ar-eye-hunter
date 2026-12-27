@@ -53,7 +53,7 @@ Nothing here is decided by this report. Gains and prices as above.
 2. **R.** A later resend as the default? An application can ask for 10 s today, for each send. Not shown for networks that lose packets.
 3. **O.** May the browser refuse `notification`s to save `command`s? Over `ws` it nearly silences the weak player's own; the coordinating session holds that this rules O out, whatever the average. With fallback its own do not fall, and O gives nearly all of the gain. So the question stands for each carrier.
 4. **S.** May the server refuse a `live` copy to a full connection? The plan has no ruling for the server (section 5.5). Over `ws` R with S is the plainest way that passed, without O and its price.
-5. **The lane repair**, for healthy players over `rtc`. No harm to the weak player over `rtc` alone. With fallback it is being tested, and it is not proposed before that is known.
+5. **The lane repair**, for healthy players over `rtc`. No harm to the weak player over `rtc` alone. With fallback it has a cost: a held message is handed to the server later, 95 % within 4.1 s where it is 0.6 s today. It is not proposed in this form for messages with fallback.
 6. **The two repairs of the measuring**, which each change one existing test.
 7. **May a player with a full link be a relay?** The mesh was one answer and did not pass.
 8. **The 50 s rule** (D1199): may it go on ending a slow connection that still carries `command`s? See "What ends the connection".
@@ -476,6 +476,35 @@ Over `rtc`, room of 8, 65 sessions of today and 65 of P+R on 2026-12-27, the fir
 
 - **The gain for the healthy players is seen again in these new sessions.** Their `live` on paths **beside** the weak player came in time to 34 % today and 99 % with P+R, +65 points, clear beyond 7, in 57 sessions of each with at least 10 % of the pairs there. Earlier it was 27 and 99 % in 7 and 5 sessions. No rule was written for looking at this here. **Through** the weak player it stays at 1 and 2 %.
 - **What the repair does not cure:** a weak player that is a relay. Then only 61 % of the healthy `live` and 71 % of the healthy `command`s come in time with it, on average. The place was a relay in 45 of 130 sessions.
+
+### The lane repair with fallback has a cost: the hand-over comes later, judged
+
+Room of 8 with fallback, 16 sessions on 2026-12-27 from 09:09 to 09:54 UTC, five pairs with a weak player and three in a healthy room. None void (processor at most 77 %), none crashed.
+
+| In time, mean (lowest session) | Today           | P+R             | Difference | Clear beyond |
+| ------------------------------ | --------------- | --------------- | ---------- | ------------ |
+| Weak player's `command`s       | 43.8 % (16.1 %) | 51.9 % (50.0 %) | +8.1       | 16.4         |
+| Weak player's `notification`s  | 43.8 % (17.1 %) | 52.1 % (51.0 %) | +8.3       | 15.9         |
+| Weak player's `live`           | 0.4 % (0.0 %)   | 0.6 % (0.2 %)   | +0.2       | 0.4          |
+| Healthy `command`s             | 100 % (100 %)   | 100 % (100 %)   | 0          |              |
+| Healthy `notification`s        | 100 % (100 %)   | 100 % (100 %)   | 0          |              |
+| Healthy `live`                 | 87.2 % (71.8 %) | 98.2 % (92.1 %) | +11.0      | 12.5         |
+
+- **Cost by the rule: the hand-over comes later.** From the first refused try until the server gets it, 95 % took at most 0.6 s today and 4.1 s with P+R, 3.4 s more where 1 s was allowed.
+
+| Held, then handed over | How many | Half within | 95 % within | Longest |
+| ---------------------- | -------- | ----------- | ----------- | ------- |
+| Today                  | 1,474    | 0.16 s      | 0.63 s      | 2.2 s   |
+| P+R                    | 692      | 0.40 s      | 4.05 s      | 8.2 s   |
+
+By session, half and 95 % in seconds: today 0.25 and 0.92, 0.23 and 0.53, 0.16 and 0.22, 0.13 and 0.22, 0.13 and 0.19; P+R 2.03 and 4.21, 0.25 and 0.78, 1.19 and 2.94, 0.46 and 2.16, 0.28 and 0.98.
+
+- **No purpose came in time less often by the rule.** The +8 points of the weak player rest on one session of today in which it was a relay with five neighbours (16 %).
+- **The gain for healthy `live` is not shown with fallback:** +11.0 is above the 10 asked for but not clear.
+- **The healthy room passes:** 99.9 to 100 % for every purpose in all six sessions, and nothing was handed over.
+- **Looked at afterwards, no rule for it.** Of the 2,400 `command`s and `notification`s of the two healthy senders 794 went to the server for a full channel today and 138 with P+R. 1,206 and 1,873 went there only because no receipt came, about 8 s after they were due.
+  So with P+R more of them take the slow way. Those that reached the weak player in time were 41 % today (31 to 49) and 37 % with P+R (28 to 47); that is not a clear difference.
+- **Nothing was tuned.** The question what to do went to the coordinating session.
 
 ### A room of 3, judged
 
