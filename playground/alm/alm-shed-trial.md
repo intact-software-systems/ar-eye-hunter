@@ -413,6 +413,8 @@ kept them. So the plainer way without O was left out too early.
 - **The weak player's place.** Beside it, by its number of neighbours in the last second before the bad time, when no lane was full yet and the repair could have changed nothing: a leaf has one, a relay more. The same intervals are given for each place, and once
   with both ways weighted to the same mix of places. **The plain interval decides.** If only the weighted one clears both, the report says: undecided by the rule, cleared once the place is taken into account.
 - What it sends and what is sent to it are shown apart, with the healthy players' `live` and `command`s.
+- **Changed on 2026-12-27 03:15 UTC: 65 sessions of each way and not 32.** Asked for by the coordinating session. Reason: a repair that does no harm should be cleared four times in five, not every second time. 7 sessions were
+  made by then, and no outcome of any had been read. There is no look in between. If the container ends before the last one, what is complete is counted and that is said; no result shortens it. All else stays as written above.
 
 ## Results so far
 
