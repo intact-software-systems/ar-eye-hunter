@@ -79,6 +79,9 @@ function openAccountPage() {
     const recovery = trackAccountTownRecovery({
         browser: browser as object as RallarFacade,
         lifetime: lifetime.signal,
+        connect: async () => {
+            await browser.start();
+        },
         changed: () => page.told.push(recovery.getState().kind),
         leaveRefused: (error) => page.refused.push(error.message)
     });

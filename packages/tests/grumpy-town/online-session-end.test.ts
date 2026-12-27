@@ -155,15 +155,14 @@ describe('a server that no longer accepts the session of an online page', () => 
         const online = openOnlinePage();
         vi.spyOn(rallar, 'setup').mockResolvedValue({ connected: true, session: undefined });
         await online.start();
-        const connects = vi.spyOn(rallar, 'start').mockRejectedValue(new ApiHttpError('POST', '/presence', 403, 'Refused'));
+        vi.spyOn(rallar, 'start').mockRejectedValue(new ApiHttpError('POST', '/presence', 403, 'Refused'));
         for (const [listener] of lifecycle.mock.calls) {
             listener({ kind: 'disconnected', atEpochMs: 100, reason: 'reconnect-exhausted', status: rallar.ws.status() });
         }
         await vi.waitFor(() => expect(online.getState().connection.kind).toBe('lost'));
-        const second = new ApiHttpError('POST', '/presence', 404, 'Gone');
-        connects.mockRejectedValue(second);
         online.reconnect();
-        await vi.waitFor(() => expect(online.getState().connection).toEqual({ kind: 'lost', error: second }));
+        expect(online.getState().connection.kind).toBe('returning');
+        await vi.waitFor(() => expect(online.getState().connection.kind).toBe('lost'));
 
         const signedIn = rallar.session();
         await rallar.auth.endLocalSession();

@@ -18111,6 +18111,48 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/grumpy-town/account-town-recovery.test.ts`, `packages/tests/grumpy-town/online-session-end.test.ts`.
 - Source: the coordinating session's messages of 2026-12-26 and 2026-12-27 to the working session.
 
+### D1412
+
+- Date: 2026-12-27
+- Status: In force. Decided by the coordinating session under delegation, in line with the maintainer's "A: Nobody stays
+  stuck" (D1375).
+- Question: a signed-in player opens or reloads Grumpy Town, Relic Hunters or AR Eye Hunter while the server or its database
+  is down. What does the page do?
+- Before: its first connect failed once and the page tried no more, also after the server's return. Grumpy Town showed the
+  sign-in form with "Failed to fetch".
+- Decision: a first connect that failed for a reason that may pass goes on by the same way back as a lost connection, for up
+  to 15 minutes of a page that is shown, and then enters the player's room. `isTemporaryApiFailure` says which reasons those
+  are: no answer, a timeout, 408, 429 and 5xx, and by D1413 also a socket that did not open. Any other refusal of the first connect is told at once, as before; on the way
+  back 401, 403 and 404 end it, and other failures are tried again. A page hidden during its first connect goes on once it is
+  shown, now in Grumpy Town too; a page whose connection another tab took meanwhile leaves it there.
+- Grumpy Town does the same when a sign-in was accepted and the connect after it failed. The player reads "Connecting to
+  Rallar…", and after 7 s the bar of D1395 as well. Its text is now "Still connecting to Grumpy Town…", because this player
+  may be in no town, and for the same reason a refusal there reads "Grumpy Town could not be reached." The sign-in form waits
+  meanwhile; solo play does not. A page of Grumpy Town opens with solo play and connects once its player chooses to play
+  online.
+- Measured in Chromium with PostgreSQL cut off for 15 s and the page reloaded in a room 0.3 s after the cut. The server ended
+  itself and was started again every 5 s. Back in the room by itself:
+
+  | Game          | Before | Now    | Seconds after the database's return |
+  | ------------- | ------ | ------ | ----------------------------------- |
+  | Grumpy Town   | 0 of 2 | 3 of 3 | 6.2 to 9.7                          |
+  | Relic Hunters | 0 of 2 | 3 of 3 | 5.7 to 11.3                         |
+  | AR Eye Hunter | 0 of 2 | 3 of 3 | 6.8 to 12.6                         |
+
+- One run each: a session that has ended is told within 4 s while the server runs, and 4.8 to 8.7 s after the database's return when it
+  was cut off; a wrong password is told at once.
+- Limits, all older than this decision:
+  - When the connect succeeds and entering the room then fails for a reason that may pass, the first page tries that once and
+    says so; the player can retry.
+  - The first attempt itself has no time limit of its own when a server accepts the connection and never answers.
+- Dropworks stays as it is; the coordinating session decided so (`plans/backlog.md`).
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/online/connection/connect-or-return.ts`,
+  `packages/tests/grumpy-town/online-session-start.test.ts`; `apps/relic-hunters-v1/src/game/relic-hunters-runtime.ts`,
+  `apps/relic-hunters-v1/tests/relic-tab-return.test.ts`; `use-arena-connection-session-lifecycle.ts` of AR Eye Hunter,
+  `packages/tests/ar-eye-hunter-v1/arena-disconnection.test.ts`.
+- Source: the coordinating session's messages of 2026-12-27 to the working session.
+
 ### D1413
 
 - Date: 2026-12-27

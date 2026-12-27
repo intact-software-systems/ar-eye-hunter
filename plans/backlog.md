@@ -1774,6 +1774,9 @@ and it has no status list.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
   refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).
+- Dropworks, as decided by the coordinating session and not as a defect (D1412): a page opened while the server is down
+  tries its first connect once (`enter-workshop.ts`, `startWorkshopSession`, read in code and not run). The other three
+  games go on trying.
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199, #1268).
