@@ -18245,7 +18245,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-27
 - Status: In force. Decided by the coordinating session under delegation, as D1205 decided it for the other two games.
-- Other entries: D1205 (the same rule in AR Eye Hunter and Relic Hunters), D1395 (the way back), D1408 (needed for a leave
+- Other entries: D1205 (the same rule in AR Eye Hunter and Relic Hunters), D1395 (the way back), D1415 (needed for a leave
   after the server ended the presence)
 - Question: what does "Leave town" do in Grumpy Town while the page has no connection?
 - Before: a registered player read "Failed to fetch", and the page returned to that town.
@@ -18261,7 +18261,7 @@ Card G, a dead tab's message, asked on its own after the six:
   without a connection, the page offers "Back to solo" and not "Leave town".
 - Measured in Chromium, the player without a server for 60 or 300 s, pressing "Leave town" 20 or 200 s into it: out within
   0.3 s in 4 of 4 runs, and the server took the leave 1.1 to 5.0 s after it could be reached. Before, 1 run: "Failed to
-  fetch", and in the town again. With a loss that the server did not hear of, for 45 s, the server took the leave in 3 of 3 runs with D1408 (one of them with the phone locked meanwhile, one the town's owner) and refused it in 2 of 2 without.
+  fetch", and in the town again. With a loss that the server did not hear of, for 45 s, the server took the leave in 3 of 3 runs with D1415 (one of them with the phone locked meanwhile, one the town's owner) and refused it in 2 of 2 without.
 - Database writes outside AppInbox: none.
 - Code and tests: `apps/grumpy-town/src/online/connection/town-leave.ts`,
   `apps/grumpy-town/src/online/connection/track-account-town-recovery.ts`,
