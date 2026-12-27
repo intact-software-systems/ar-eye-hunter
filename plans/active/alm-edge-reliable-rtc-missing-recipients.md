@@ -24,7 +24,8 @@ not confirmed, and not for the whole room. The sender's own record of who confir
 5. **With one overloaded page, no page that stayed lost a message in the 12 narrowed runs; in 15 of the 18 whole-room runs pages did,** 2 to 268 pairs
    a run. The server's queue explains it: whole-room copies and their confirmations held it up for as long as a message lives. **Whether the
    room recovers better is not shown:** the share of late pairs fell, and chance could explain it.
-6. **It adds two wrong reports in rare cases** (below), one of which needs a change in the server before this could ship.
+6. **As built it fails the maintainer's first mark, "tells no wrong outcome".** On topics that the server keeps in its outbox the sender can hear
+   `expired` where today it hears `acknowledged` (below, shown by a test). The repair needs a change in the server.
 
 **What I would do:** not ship it as it is, but take it as the better base for any earlier hand-over. The server's rule "nobody confirmed" has to
 learn that others did. That is the maintainer's to decide.
@@ -69,8 +70,17 @@ the receipt counts next hops and not recipients; or the page no longer has the m
 **1. `expired` where today says `acknowledged`, on topics that the server keeps in its outbox.** The server looks up who is connected when it
 first sends the copy and again at each resend, 2 s apart. A named recipient with no connection at such a moment is recorded as outside the
 audience. When every named recipient ends like that, nobody has confirmed, and a receipt that nobody confirmed stays open to its deadline by
-rule. With the whole room named, the others' confirmations complete it. A reviewer showed it in the server's code with a test of their own:
-two recipients named end `complete`, the one alone ends `timed-out`. The window is seconds, not an instant, and a dropped connection is enough.
+rule. With the whole room named, the others' confirmations complete it. The window is seconds, and a dropped connection is enough.
+
+What the sender hears when the only missing page has left, by the server's real code (`ws-queue-box-server-receipt-retransmission.test.ts` and
+`browser-message-cross-carrier-receiver-receipts.test.ts`):
+
+| The page left                                                      | Whole room     | Narrowed  | Shown by                                 |
+| ------------------------------------------------------------------ | -------------- | --------- | ---------------------------------------- |
+| Before the server got the copy                                     | `expired`      | `expired` | Test, live topic; outbox topic from code |
+| Between the server's admission and its first sending, outbox topic | `acknowledged` | `expired` | Test                                     |
+| Between the first sending and a resend, outbox topic               | `acknowledged` | `expired` | Test                                     |
+| After the server got the copy, live topic                          | `expired`      | `expired` | Code read                                |
 
 Topics that are sent live only, the router's default and the one this trial uses, never record anybody outside. There both ways end `expired`,
 and **no figure below can show this case**. For shipping it fails the first mark, "tells no wrong outcome". A repair before the deadline needs
@@ -215,6 +225,22 @@ Both are alike in every arm.
 
 **The server's processor** did not notice at 7 to 30 pages: 41, 47 to 50 and 60 to 63 %, in every arm.
 
+**How often only leavers were missing.** Of the hand-overs after RTC, in counted rounds, each arm's count for Today, Early, Today narrowed and Early
+narrowed in that order:
+
+| Room            | Hand-overs after RTC | All missing pages had left by then | The last missing page left within 1 s after it |
+| --------------- | -------------------- | ---------------------------------- | ---------------------------------------------- |
+| 7 pages         | 110, 116, 90, 114    | 45, 28, 36, 32                     | 0, 10, 0, 6                                    |
+| 15 pages        | 252, 264, 242, 250   | 88, 111, 89, 83                    | 0, 2, 0, 2                                     |
+| 30 pages        | 37, 46, 29, 52       | 21, 21, 24, 25                     | 0, 0, 0, 0                                     |
+| 7 pages on poor | 612, 676, 635, 639   | 3, 2, 7, 6                         | 0, 0, 0, 0                                     |
+
+So it is a common case, 24 to 42 % at 7 and 15 pages and 46 to 83 % at 30. Every message of the third column whose sender stayed ended `expired`, in
+every arm. Those of the last column all ended `acknowledged`, in every arm. The trial's topic is live only, so it has no wrong end to count.
+
+**A page left out had the message.** At the hand-overs of all rooms, the overloaded one included, about 59,700 recipients had
+confirmed, over all four arms. Not one of those that stayed was without the message.
+
 ## Results: one overloaded page
 
 In rounds 701 to 706, 30 runs, one page slowed as said above. **The room starts alike in five rounds.** In 702 the slow page's share differs by 0.17
@@ -273,6 +299,24 @@ new design for the overloaded page, one fix (a receipt that counts hops was join
 - **Slightly more complex than today's way.** Two rules come on top: which messages still go to the whole room, and how the final receipt joins two
   carriers. One rule gets harder to explain: who counts as "nobody confirmed" at the server.
 - In a sentence: "If RTC does not get every confirmation in time, the server gets the message for those who have not confirmed."
+
+## How it fits with the rest
+
+**On today's `main`.** The runs stand on the base of the earlier comparison, so that they compare with it. `main` has since taken #1399 and #1421. In a copy of
+`main` (51 commits ahead, not looked at one by one) the change applies with one small conflict, in the lines that hand the leg over; with that
+resolved, 2,052 tests of the affected folders and both type checks pass. It was not run in browsers there. #1399 lets a page keep its own message for a
+neighbour whose link is still opening, and such a message can end by going to the server. So `main` may hand over more often, for few missing
+pages each: the case where narrowing saves most. The figures here do not measure that.
+
+**Can a page confirm before its application has the message?** Yes, on an unordered topic: the page confirms when it admits the message. The limits page
+says so, on `main` too; #1421 changed held messages of ordered topics only, and those still go to the whole room here. Narrowing leaves such a page out. The
+whole-room copy would not have helped it either: the page reads it as a duplicate and only confirms again.
+
+**With the rulings of 2026-12-08** ([per-recipient fallback](alm-per-recipient-fallback.md)). They are for `live` channels, which ask for no receipt, and
+take the missing pages from the hops that RTC refused at admission. Here they come from the receipt at its end. The two are one step with two ways to
+know who is missing. Slice 1 there is built and only states those hops; slice 2, the narrowing, is not. It can use `toALMissingRecipientsMessage`
+as it stands, with the pages that RTC accepted in place of those that confirmed, so no second mechanism is needed. Two things differ: that ruling has a setting
+for the sender, `fallback: 'per-recipient'`, and this trial has none; and that plan narrows a room broadcast, where this narrows the frozen list.
 
 ## Adjustments worth a look, none built
 
