@@ -74,6 +74,7 @@ export function trackAccountTownRecovery(
         catch (error) {
             if (error instanceof TownLeaveRefusedError) {
                 observeTown();
+                leaveRefused(error);
             }
             throw error;
         }
@@ -86,7 +87,6 @@ export function trackAccountTownRecovery(
             if (!(error instanceof TownLeaveRefusedError)) {
                 throw error;
             }
-            leaveRefused(error);
         }
     };
     const returnWithoutTown = (): void => {

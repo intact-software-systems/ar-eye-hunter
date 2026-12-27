@@ -317,6 +317,17 @@ describe('a player who leaves the town without a connection', () => {
         expect(asked).toEqual(['connect', 'leave market', 'enter harbour']);
     });
 
+    it('is no longer waiting to tell a leave that found the session ended', async () => {
+        const { page, recovery } = openPageInMarket();
+        page.socket = WS_STATUS.open;
+        page.leave = async () => {
+            page.session = undefined;
+            page.socket = WS_STATUS.notConnected;
+            throw new ApiHttpError('POST', '/leave', 401, 'Unauthorized');
+        };
+        await expect(recovery.leaveTown()).rejects.toMatchObject({ status: 401 });
+    });
+
     it('reads why it may not leave when it chooses another town, and is in the first one again', async () => {
         const { page, asked, recovery } = openPageInMarket();
         const connected = Promise.withResolvers<void>();
@@ -328,6 +339,7 @@ describe('a player who leaves the town without a connection', () => {
         };
         const harbour = { ...MARKET, groupId: 'harbour' };
         await expect(recovery.entryRooms.join(harbour, { signal: new AbortController().signal })).rejects.toThrow('The town is closing.');
+        expect(page.refused).toEqual(['The town is closing.']);
         expect(recovery.selectedTown()).toEqual(MARKET);
         connected.resolve();
         await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market', 'enter market']));

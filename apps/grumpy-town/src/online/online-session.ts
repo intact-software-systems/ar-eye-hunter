@@ -284,6 +284,8 @@ export class OnlineSession {
         await this.run(async () => {
             this.entry.cancel();
             await this.recovery.leaveTown();
+            // The town the platform still names was taken back meanwhile.
+            this.entry.cancel();
         });
     }
 

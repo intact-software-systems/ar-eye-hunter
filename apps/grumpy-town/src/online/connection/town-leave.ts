@@ -53,7 +53,8 @@ export class TownLeave {
             const failure = toError(error);
             // The end of the connection cancels the request. A socket can count as open for a while after the network is lost.
             const isLost = hasEnded || !this.browser.ws.status().isOpen || isApiUnreachable(failure);
-            if (!clientId || this.lifetime.aborted || !isLost) {
+            const hasSession = clientId !== undefined && this.browser.session()?.clientId === clientId;
+            if (!hasSession || this.lifetime.aborted || !isLost) {
                 throw failure;
             }
             this.untold = { town, clientId };
