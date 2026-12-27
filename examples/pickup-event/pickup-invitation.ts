@@ -15,7 +15,7 @@ export interface PickupInvitation {
 export interface PickupPage {
     readonly scope: StateScope;
     readonly nearby: boolean;
-    readonly temporaryRooms: boolean;
+    readonly gatherings: 'off' | 'visit' | 'host';
     readonly destination: ({ readonly kind: 'event' | 'gathering'; } & PickupInvitation) | null;
 }
 
@@ -32,7 +32,7 @@ export function pickupInvitationLink(
     return link;
 }
 
-function readDestination(scope: StateScope, temporaryRooms: boolean): PickupPage['destination'] {
+function readDestination(scope: StateScope, gatherings: PickupPage['gatherings']): PickupPage['destination'] {
     const url = new URL(location.href);
     const alert = readCourtAlertLaunch(url);
     const gathering = url.searchParams.get('gathering');
@@ -40,7 +40,7 @@ function readDestination(scope: StateScope, temporaryRooms: boolean): PickupPage
         (alert?.lobby.applicationId === scope.applicationId && alert.lobby.workspaceId === scope.workspaceId
             ? alert.lobby.groupId
             : null);
-    if (gathering && (!temporaryRooms || event)) {
+    if (gathering && (gatherings === 'off' || event)) {
         throw new Error('This gathering link is unavailable.');
     }
     const groupId = event ?? gathering;
@@ -71,12 +71,13 @@ export async function openPickupInvitation(signal: AbortSignal): Promise<PickupP
     if ('scope' in settings) {
         const scope = decodeStateScope(settings.scope);
         rallar.setDefaults(scope);
-        const temporaryRooms = settings.temporaryRooms === true;
+        const nearby = settings.nearby === true;
+        const gatherings = settings.temporaryRooms === true ? 'host' : nearby ? 'visit' : 'off';
         return {
             scope,
-            temporaryRooms,
-            nearby: settings.nearby === true,
-            destination: readDestination(scope, temporaryRooms)
+            gatherings,
+            nearby,
+            destination: readDestination(scope, gatherings)
         };
     }
     if (!isGuestInvitationVerifier(settings.invitationSecret)) {
@@ -88,7 +89,7 @@ export async function openPickupInvitation(signal: AbortSignal): Promise<PickupP
     return {
         scope,
         nearby: false,
-        temporaryRooms: false,
+        gatherings: 'off',
         destination: { kind: 'event', lobby, invitationSecret: settings.invitationSecret }
     };
 }

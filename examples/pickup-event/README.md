@@ -22,7 +22,7 @@ Two optional settings on a scope-based `event.json` expose these controls indepe
 }
 ```
 
-Enable `temporaryRooms` only for an application explicitly permitted by `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`. This policy applies to the whole application. Pickup event creation alone does not grant permission to create temporary rooms.
+Enable `temporaryRooms` to offer **Host a gathering** only for an application explicitly permitted by `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`. This policy applies to the whole application. Pickup event creation alone does not grant permission to create temporary rooms. With only `nearby` enabled, a visitor can enter a gathering after approval or by private invitation and return to their seat. Hosting a gathering stays hidden.
 
 Enable `nearby` only after configuring [the API network policy](../../apps/api-v1/src/configuration/README.md) for the exact scope. Keep the server secret out of `event.json`. In the gathering or event lobby, the host chooses a public label and selects **Show nearby**. **Stop sharing** withdraws the listing. Leaving the page stops renewal. If withdrawal cannot be confirmed, the listing may remain visible until expiry.
 
