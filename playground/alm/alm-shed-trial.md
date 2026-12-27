@@ -53,7 +53,7 @@ Nothing here is decided by this report. Gains and prices as above.
 2. **R.** A later resend as the default? An application can ask for 10 s today, for each send. Not shown for networks that lose packets.
 3. **O.** May the browser refuse `notification`s to save `command`s? Over `ws` it nearly silences the weak player's own; the coordinating session holds that this rules O out, whatever the average. With fallback its own do not fall, and O gives nearly all of the gain. So the question stands for each carrier.
 4. **S.** May the server refuse a `live` copy to a full connection? The plan has no ruling for the server (section 5.5). Over `ws` R with S is the plainest way that passed, without O and its price.
-5. **The lane repair**, for healthy players over `rtc`. No harm to the weak player over `rtc` alone. With fallback it has a cost: a held message is handed to the server later, 95 % within 4.1 s where it is 0.6 s today. It is not proposed in this form for messages with fallback.
+5. **The lane repair**, for healthy players over `rtc`. No harm to the weak player over `rtc` alone. With fallback the first form handed held messages to the server later (95 % within 4.1 s, 0.6 s today). Handing over by age mends that, but its gain for healthy `live`, +4.8 ± 4.9 points, missed the 5 asked for. So it is proposed for messages over `rtc` alone. Of the games only AR Eye and Relic send any of those, and few; the games' ALM traffic over data channels goes mainly with fallback.
 6. **The two repairs of the measuring**, which each change one existing test.
 7. **May a player with a full link be a relay?** The mesh was one answer and did not pass.
 8. **The 50 s rule** (D1199): may it go on ending a slow connection that still carries `command`s? See "What ends the connection".
@@ -530,6 +530,33 @@ By session, half and 95 % in seconds: today 0.25 and 0.92, 0.23 and 0.53, 0.16 a
   So with P+R more of them take the slow way. Those that reached the weak player in time were 41 % today (31 to 49) and 37 % with P+R (28 to 47); that is not a clear difference.
 - **Nothing was tuned.** The question what to do went to the coordinating session.
 
+### Handing over by age does not fail, but its gain is too small to propose it, judged
+
+Room of 8 with fallback, 78 sessions on 2026-12-27 from 10:00 to 13:42 UTC: 36 pairs with a weak player and 3 in a healthy room. None void (processor at most 84 %), none missing. No outcome was read before the last.
+
+| In time, mean (lowest session)      | Today           | P+R+H           | Difference   |
+| ----------------------------------- | --------------- | --------------- | ------------ |
+| Healthy `live`                      | 89.1 % (59.1 %) | 94.0 % (59.4 %) | +4.83 ± 4.90 |
+| Healthy `command`s, `notification`s | 100 % (100 %)   | 100 % (100 %)   | 0            |
+| Weak player's `command`s            | 49.2 % (38.2 %) | 46.1 % (15.8 %) | -3.0 ± 4.0   |
+| Weak player's `notification`s       | 49.0 % (37.4 %) | 46.3 % (16.5 %) | -2.7 ± 4.1   |
+| Healthy senders' two kinds to it    | 38.8 % (21.2 %) | 41.9 % (29.6 %) | +3.2 ± 3.2   |
+| Weak player's `live`                | 0.5 % (0.0 %)   | 0.5 % (0.0 %)   | -0.1 ± 0.1   |
+
+- **It does not fail.** The hand-over is no longer late: 95 % within 0.24 s, 0.45 s today. No mean is 5 points or more below today. In the healthy room every purpose came in time in 100 %.
+- **"No loss" for the weak player cannot be said.** Its `command`s and `notification`s are 3 points lower on average; a loss of up to 7 points is not ruled out.
+- **The gain asked for is missed, both parts by a little:** healthy `live` +4.83 where 5 was asked for, and the interval reaches from -0.1 to +9.7. So by the rule written before the runs **P+R+H is not proposed for messages with fallback.**
+- **Next, as laid down before the runs:** P+R only for messages over `rtc` alone. Copies with fallback keep today's three tries.
+
+| Held, then handed over | How many | Half within | 95 % within | Longest |
+| ---------------------- | -------- | ----------- | ----------- | ------- |
+| Today                  | 6,731    | 0.17 s      | 0.45 s      | 2.5 s   |
+| P+R+H                  | 7,388    | 0.19 s      | 0.24 s      | 4.2 s   |
+
+- **Looked at afterwards, no rule for it.** The place of the weak player in the layout weighs more than the repair. Where it had one neighbour (27 sessions of today, 23 of P+R+H) its `command`s came in time in 50 and 52 %, and healthy `live` in 92 and 99 %.
+  Where it was a relay (9 and 13 sessions) its `command`s came in time in 45 and 36 %, healthy `live` in 79 and 85 %. Why it was a relay more often with P+R+H, by chance or not, is not known.
+- **Why the gain is smaller than over `rtc` alone** (+34 there): with fallback, today's healthy `live` is at 89 %, not at 53 %. There is less to win.
+
 ### A room of 3, judged
 
 "Mostly `live`", one player with 160 kbit/s each way, five blocks, 55 valid runs, processor at most 62 %.
@@ -842,4 +869,4 @@ What the runs show beside the rule:
 
 - Loss and delay of the network are not covered: the paths are only narrow. What R costs where a copy is really lost is therefore open.
 - One machine, 3 and 8 players, one weak player, text that hardly compresses. Real game messages compress far better over `ws`.
-- That the full lane causes the loss "beside" is shown in a test without browsers, and the repair's gain in browsers supports it. The lane repair ran in browsers only in rooms of 8 over `rtc`.
+- That the full lane causes the loss "beside" is shown in a test without browsers, and the repair's gain in browsers supports it. The lane repair ran in browsers only in rooms of 8.
