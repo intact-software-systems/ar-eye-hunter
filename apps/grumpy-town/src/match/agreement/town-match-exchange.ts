@@ -32,6 +32,7 @@ export class TownMatchExchange {
 
     async act(action: TownMatchSession.Intent): Promise<void> {
         const state = this.round.checkpoints?.getState().committed?.state;
+        this.round.readyChoice = resolveReadyChoice(action, state, this.round.readyChoice);
         const view = this.connection.getView();
         const session = this.dependencies.browser.session();
         if (
@@ -53,7 +54,6 @@ export class TownMatchExchange {
         ) {
             this.round.intent = { frame, sessionId: session.sessionId };
         }
-        this.round.readyChoice = resolveReadyChoice(frame, this.round.readyChoice);
         await this.frames.write(frame);
         this.round.dropRefusedStart(frame);
     }
@@ -76,8 +76,8 @@ export class TownMatchExchange {
                 committed: report.committed
             }));
         }
-        const { isReadyForgotten, readyChoice } = this.round;
-        if (isReadyForgotten && readyChoice) {
+        const { readyChoice } = this.round;
+        if (readyChoice && this.round.isReadyForgotten()) {
             await this.act({ kind: 'ready', ready: readyChoice.ready });
         }
         else if (this.round.intent && this.round.intent.sessionId === this.dependencies.browser.session()?.sessionId) {

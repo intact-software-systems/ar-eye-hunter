@@ -44,7 +44,9 @@ export class LostStart {
             return;
         }
         if (!pressed.isLost) {
-            pressed.members.filter(({ id }) => !presentIds.includes(id)).forEach(({ id }) => pressed.away.add(id));
+            // A page without its connection loses sight of everyone, and the town need not have.
+            pressed.members.filter(({ id }) => available && !presentIds.includes(id))
+                .forEach(({ id }) => pressed.away.add(id));
             pressed.isLost = pressed.isSent && !isStartPending;
         }
     }

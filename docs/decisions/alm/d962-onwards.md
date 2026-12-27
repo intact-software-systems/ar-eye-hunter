@@ -18098,13 +18098,15 @@ Card G, a dead tab's message, asked on its own after the six:
   - B: it is dropped, and the host reads so.
   - C: only "Ready" is kept.
 - Decision: "Ready" is kept, and B. The player's own page remembers whether it last chose "Ready" or "Not ready" in the
-  lobby of this match, and chooses it again when a confirmed lobby shows something else, also after a change of host.
+  lobby of this match, and chooses it again when a confirmed lobby shows something else, also after a change of host. A
+  choice made without a connection counts too. A new lobby takes over the choice of a player who only watched the round.
 - The host reads "The round did not start, because the town lost sight of Alice. Press Start round again once everyone is
   ready.", or without a name when nobody was missing, as when a request had no answer.
 - The sentence shows once the start can no longer take effect, which the host's own lobby knows: not while the others still
   have to confirm it, nor while the host's own connection drops for a moment. It names only whom the lobby lost sight of
-  between the press and that. It ends with the next start, in another lobby, or when another player hosts. There is no timer.
-- A player who left stays gone, and one who loaded the page again chooses again.
+  between the press and that, while the host's own page was connected. It ends with the next start, in another lobby, or when
+  another player hosts; so a host who loses the role in the same outage is not told. There is no timer.
+- A player who left stays gone. One who loaded the page again chooses again, unless the page was back before the host noticed.
 - A start that the host's own lobby refuses, because somebody took "Ready" back in the same moment, is given up. Before, the
   page sent it on without end, to no effect. So it was with a "Not ready" that came too late for the start.
 - Counted in a simulated town, 480 random lobbies of three players with short losses, also of the host, and lost messages:
@@ -18114,6 +18116,9 @@ Card G, a dead tab's message, asked on its own after the six:
 - In the browser a gain was not shown. With five server stalls of 1.8 s in a row, 30 runs each with a first version of this
   change and without: "Ready" had to be pressed again in 0 and 1, and "Start round" in 5 and 2. The traces do show the
   choice come back by itself within 0.4 s.
+- The sentence in the browser: with the other player's browser stopped for 15 s right before the press, 3 of 3 hosts read it
+  with that player's name, "Ready" came back without a press, and the next press started the round. With 6 s, 3 of 3 rounds
+  started by the first press, 6.5 to 6.8 s later, and nothing was said.
 - The other games: Dropworks keeps such a vote ("does not lose a vote the host already counted", `workshop-host.ts`). In
   AR Eye Hunter and Relic Hunters the confirmation of a rematch is stored by session, read in code and not run.
 - Database writes outside AppInbox: none.

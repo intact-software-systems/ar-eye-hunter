@@ -55,6 +55,24 @@ it('a player who took the choice back is not ready again', async () => {
     expect(town.countSent('ready')).toBe(sent);
 });
 
+it.each([true, false])('a player who takes the choice back without a connection is not ready, noticed by the host %s', async (isNoticed) => {
+    const town = await openLobby();
+    await town.act('alice', { kind: 'ready', ready: true });
+    await town.until('alice is ready', () => readReady(town).includes('alice'), 5_000);
+    await town.pass(1_000);
+    town.cutOff('alice', 'closed');
+    if (isNoticed) {
+        town.hearLeave('alice');
+        await town.until('the host is alone', () => town.view('zoe').match?.members.length === 1, 10_000);
+    }
+    // As a page does that has lost its graphics.
+    await town.act('alice', { kind: 'ready', ready: false });
+    town.bringBack('alice');
+    await town.until('alice is back', () => town.view('zoe').match?.members.length === 2, 20_000);
+    await town.pass(5_000);
+    expect(readReady(town)).toEqual([]);
+});
+
 it('a ready choice counts for its own round only', async () => {
     const town = await openLobby();
     await town.act('alice', { kind: 'ready', ready: true });
@@ -119,6 +137,28 @@ it('a player is still ready after a change of host, and another one is not made 
     const sent = town.countSent('ready');
     await town.pass(3_000);
     expect(town.countSent('ready')).toBe(sent);
+});
+
+it('a player who watched a round and chose the next one is still ready in its lobby', async () => {
+    const town = await openLobby(['bob']);
+    for (const player of ['zoe', 'bob']) {
+        await town.act(player, { kind: 'ready', ready: true });
+    }
+    await town.until('both are ready', () => readReady(town).length === 2, 5_000);
+    await town.act('zoe', { kind: 'start' });
+    await town.until('both play', () => ['zoe', 'bob'].every((player) => town.view(player).match?.phase === 'playing'), 10_000);
+    town.open('alice');
+    await town.until('alice watches', () => town.view('alice').match?.phase === 'playing', 10_000);
+    await town.act('alice', { kind: 'ready', ready: true });
+    await town.pass(2_000);
+    town.cutOff('bob', 'closed');
+    await town.until('the round ends', () => town.view('zoe').match?.phase === 'interrupted', 60_000);
+
+    await town.act('zoe', { kind: 'rematch', nextMatchId: 'next' });
+    await town.until('alice is ready', () => town.view('zoe').match?.matchId === 'next' && readReady(town).includes('alice'), 10_000);
+    await loseSightOfAlice(town);
+    await town.until('alice is ready without a press', () => readReady(town).includes('alice'), 5_000);
+    expect(readReady(town)).toEqual(['alice']);
 });
 
 it('a choice that a started round has no room for any more is not sent on', async () => {
@@ -219,6 +259,17 @@ describe('a host whose start was lost', () => {
         await town.act('alice', { kind: 'ready', ready: true });
         expect(await watch(3_000)).toBe(LOST);
         expect(town.isAtReloadSafePoint('zoe')).toBe(true);
+    });
+
+    it('names nobody whom only the page of the host lost sight of', async () => {
+        const { town, press, watch } = await openReadyLobby();
+        const answer = Promise.withResolvers<void>();
+        const pressed = press(() => answer.promise);
+        town.cutOff('zoe', 'silent');
+        await watch(14_000);
+        answer.reject(new Error('Command timed out'));
+        await expect(pressed).rejects.toThrow('Command timed out');
+        expect(await watch(1_000)).toBe(LOST);
     });
 
     it('names nobody who left after the start was lost', async () => {

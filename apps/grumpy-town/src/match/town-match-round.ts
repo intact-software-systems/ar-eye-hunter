@@ -11,6 +11,7 @@ import {
     isChoiceStillPossible,
     isReadyChoiceForgotten,
     resolvePendingChoice,
+    resolveReadyChoiceInLobby,
     type PendingTownChoice,
     type TownReadyChoice
 } from './pending-choice.ts';
@@ -50,7 +51,6 @@ export class TownMatchRound {
     intent: PendingTownChoice | undefined;
     /** The local player's last one, kept after it was confirmed. */
     readyChoice: TownReadyChoice | undefined;
-    isReadyForgotten = false;
     lastProposal: TownMatchFrame | undefined;
     committedProposal: TownMatchFrame | undefined;
 
@@ -264,7 +264,12 @@ export class TownMatchRound {
             this.lastProposal = undefined;
         }
         this.intent = resolvePendingChoice(this.intent, committed.state, localId);
-        this.isReadyForgotten = this.intent === undefined &&
-            isReadyChoiceForgotten(this.readyChoice, committed.state, localId);
+        this.readyChoice = resolveReadyChoiceInLobby(this.readyChoice, committed.state, localId);
+    }
+
+    isReadyForgotten(): boolean {
+        const committed = this.checkpoints?.getState().committed?.state;
+        return this.intent === undefined &&
+            isReadyChoiceForgotten(this.readyChoice, committed, this.dependencies.browser.session()?.clientId);
     }
 }

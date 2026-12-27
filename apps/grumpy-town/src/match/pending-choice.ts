@@ -1,4 +1,5 @@
 import type { TownMatchAction, TownMatchFrame } from './match-protocol.ts';
+import type { TownMatchSession } from './town-match-session.ts';
 import type { TownMatchState } from './town-match.ts';
 
 /** Something a player chose that no confirmed checkpoint shows yet, and the session that chose it. */
@@ -48,11 +49,11 @@ export interface TownReadyChoice {
  */
 export function isReadyChoiceForgotten(
     choice: TownReadyChoice | undefined,
-    state: TownMatchState,
+    state: TownMatchState | undefined,
     localId: string | undefined
 ): boolean {
-    const local = state.members.find((member) => member.id === localId);
-    return choice !== undefined && local !== undefined && state.phase === 'lobby' &&
+    const local = state?.members.find((member) => member.id === localId);
+    return choice !== undefined && local !== undefined && state?.phase === 'lobby' &&
         state.matchId === choice.matchId && local.ready !== choice.ready;
 }
 
@@ -65,12 +66,25 @@ export function resolvePendingChoice(
     return choice && !isChoiceSettled(choice.frame.action, state, localId) ? choice : undefined;
 }
 
-/** The ready choice this frame makes, or else the one before it. */
+/** The ready choice this action makes, also while the page is not connected, or else the one before it. */
 export function resolveReadyChoice(
-    { action, matchId }: TownMatchFrame,
+    action: TownMatchSession.Intent,
+    state: TownMatchState | undefined,
     previous: TownReadyChoice | undefined
 ): TownReadyChoice | undefined {
-    return action.kind === 'ready' ? { matchId, ready: action.ready } : previous;
+    return action.kind === 'ready' && state ? { matchId: state.matchId, ready: action.ready } : previous;
+}
+
+/** A new lobby takes over the choice of a player who only watched the round, and starts the others as not ready. */
+export function resolveReadyChoiceInLobby(
+    choice: TownReadyChoice | undefined,
+    { matchId, phase, members }: TownMatchState,
+    localId: string | undefined
+): TownReadyChoice | undefined {
+    const local = members.find((member) => member.id === localId);
+    return choice && local && phase === 'lobby' && matchId !== choice.matchId
+        ? { matchId, ready: local.ready }
+        : choice;
 }
 
 /** Whether the confirmed state already shows what the player chose, or no longer has room for it. */

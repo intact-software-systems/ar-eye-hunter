@@ -327,7 +327,7 @@ export class TownMatchSession {
         isDirector: boolean
     ): boolean {
         return match?.phase === 'lobby' && !checkpoint.pending && !checkpoint.recoveryRequired &&
-            !this.round.intent && !this.round.isReadyForgotten &&
+            !this.round.intent && !this.round.isReadyForgotten() &&
             (!isDirector || this.round.simulation?.getState() === match);
     }
 
