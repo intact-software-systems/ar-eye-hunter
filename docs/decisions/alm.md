@@ -1415,3 +1415,4 @@ sentence, or the question); its status.
 - [D1388](alm/d962-onwards.md#d1388): Is the duplicate filter by an application's own key removed for 1.0? "Yes": the dedup mode `semantic-key` is gone; an application puts an id into its payload. Status: In force.
 - [D1390](alm/d962-onwards.md#d1390): For which messages does a recipient give a receipt? "Repair it for 1.0": only for a message it took in. Status: In force.
 - [D1393](alm/d962-onwards.md#d1393): Who states the caller's address to the games servers? Caddy, for Relic and AR Eye as for the API, and both servers listen on `127.0.0.1` only. Status: In force.
+- [D1395](alm/d962-onwards.md#d1395): How does a Grumpy Town page behave during and after a long outage? It returns by itself for 15 minutes with the way back shared with the other games, and after 7 s says that the connection is lost, and offers "Reconnect" as soon as a press has an effect. Carries out D1376. Status: In force.
