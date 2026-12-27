@@ -273,6 +273,14 @@ The ordering gaps of `rtc-with-ws-fallback` are under [Carriers](#carriers).
   - Applies to: Every carrier; held sends.
   - Removed by: Nothing planned.
   - Source: [Outbound README, "Transport attempt settlement"](../packages/shared/alm/outbound/README.md#transport-attempt-settlement); `AL_OUTBOUND_HELD_SEND_DEADLINE_LIMIT` in [`al-outbound-held-send-deadlines.ts`](../packages/shared/alm/outbound/lane/al-outbound-held-send-deadlines.ts); roadmap row D693; #1057. The WS server's lane: ruled 2026-12-04, "Should the WS server's lane also state a held send's deadline?", answered "Browser lanes only (Recommended)". The rest is stated in the outbound README. [plan item 28]
+- **Stated limit for 1.0.** Over `ws`, a player whose connection vanishes without closing (no network, no battery) stays in the room for about 2 minutes, by the code up to 3. Messages reach everyone else as usual. A message that asks every player for a receipt ends `expired` meanwhile, although the others have it. Measured with five pages on one machine; not tested on mobile data or a live host.
+  - Applies to: `ws`; `receiver` receipts of room sends.
+  - Removed by: Nothing planned. A shorter time would also remove a player sooner in a short dead spot.
+  - Source: [D1400](decisions/alm/d962-onwards.md#d1400) with the figures. Ruled 2026-12-27: "A", state it as a limit.
+- **Stated limit for 1.0.** Over `ws`, a page that stops reading, or reads too slowly for what its room sends, is disconnected by the server and has to connect again. With large messages that took about 20 to 30 s; a stop of 10 s closed nothing. No other page missed a message. Measured with five pages on one machine; not tested with small messages, on mobile data or on a live host.
+  - Applies to: `ws`.
+  - Removed by: Nothing planned.
+  - Source: [D1400](decisions/alm/d962-onwards.md#d1400) with the figures. Ruled 2026-12-27: "A", state it as a limit.
 - **Stated limit for 1.0.** A session's room presence follows its socket. When the API process holding the socket is lost, a surviving process finds the loss and enqueues the socket's closes as `server-lost` on the first eligible poll (lease + lapse margin + poll interval, 126 s by default, subject to database availability and lock contention): a detection bound, covering finding and enqueuing, not running. The closes then run at room-cleanup throughput, one after another within a scope. A receipted broadcast sent at the crash still expects the lost session and ends `timed-out`; one sent after the close reads `complete`. A process that misses its liveness lease, a slow one included, is fenced as a whole: its sessions leave presence and, when it runs again, it closes its own sockets with `1012`, so its clients reconnect and are present again. A server that stops in order closes its sessions 20 s later (D1225): a player who comes back before that stays present throughout, and one who does not stays present until then. In those 20 s a room unicast to a player who has not come back is admitted and not refused: with a receiver receipt it ends `timed-out`, live it is lost without an answer. With one server, the replacement closes the old sessions once the old lease has lapsed. The stated limits:
   - A connect the lost process accepted but never upgraded ends after detection plus the time to run one close.
   - Presence declared without a socket ends by the lease its client named, 24 h when it named none.
@@ -977,10 +985,10 @@ is quiet until a later server build or a new tab.
   - Applies to: Browser sessions.
   - Removed by: The first hosted rung reports them.
   - Source: Ruled 2026-11-27: one phone and one second browser engine are run in the first rung and reported, not gated. [P10, decision 12]
-- **Decision deferred.** Server-side WS backpressure, and relay fanout reduction, are not built. Whether 1.0 needs them is decided after the first hosted rung.
+- **Decision deferred.** Relay fanout reduction is not built. Whether 1.0 needs it is decided after the first hosted rung. Server-side WS backpressure is not built either and is outside 1.0 ([D1400](decisions/alm/d962-onwards.md#d1400)).
   - Applies to: `ws`, `rtc`.
   - Removed by: A ruling after the first hosted rung.
-  - Source: Ruled 2026-11-27: server-side WS backpressure is decided after the first hosted rung. [P5, decision 11]
+  - Source: Ruled 2026-11-27: decided after the first hosted rung [P5, decision 11]; for server-side WS backpressure ruled 2026-12-27 (D1400).
 - **Stated limit for 1.0.** A memory-only server keeps its receipt record in memory and loses it at a restart: it then no longer knows who confirmed the messages sent before. Use the API on PostgreSQL where receipts must survive a restart.
   - Applies to: `ws`; API-v1 on memory stores.
   - Removed by: Nothing planned.

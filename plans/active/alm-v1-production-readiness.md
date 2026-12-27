@@ -82,7 +82,7 @@ Asked for by criterion 5 or by a ruling on the first rung, and owned by no row a
   it. In the maintainer's words: "yes the phone and computer test worked". It is one check by hand, with no delivery times. The phone, in the
   maintainer's words: "iPhone, Safari, Wi-Fi". Its model and iOS version, the computer's browser and the time to come back are not recorded, and
   mobile data was not tried. It did not read whether a hidden page's checkpoint write finishes.
-- **After the rung:** the latency and memory levels, and decision 11's ruling on server-side WS backpressure and relay fanout.
+- **After the rung:** the latency and memory levels, and decision 11's ruling on relay fanout. Its other half is ruled: a slow page and a vanished player over `ws` are stated limits, and server-side WS backpressure is not built for 1.0 ("A", 2026-12-27, D1400).
   The rules for both are proposed before the figures (`alm-hosted-chain-preparation.md`, 6.1).
 
 Criterion 2, the evidence. R1 is closed: the typed refusal is on `main` (#1002, merged 2026-12-03; the server's
@@ -2347,7 +2347,8 @@ Notes on the rows that need them:
   18.
 - **P5.** Ruled on 2026-11-27 (decision 11): server-side WS backpressure is decided after the first
   hosted rung. Its class stays Decide until then. The limits page prints it under "Outside 1.0" as
-  a decision deferred (read on 2026-12-02), which is how criterion 2 counts it.
+  a decision deferred (read on 2026-12-02), which is how criterion 2 counts it. Since 2026-12-27 server-side WS backpressure is ruled out of 1.0
+  (D1400); relay fanout reduction is still deferred.
 - **P6.** `AL_VOLATILE_SESSION_MAX_ADMISSIONS` is 1,000 over a 30 s lifetime with half for own
   sends. The backlog calls it a workload figure, not a defect. It needs a ruling before a game
   puts a feed on an at-least-once channel. The budget's figures are printed in the limits page,

@@ -541,21 +541,13 @@ same day (D1402, "A"), knowing that one of the four runs can fail by it.
 - **What five minutes cannot show** is a slow leak. The 16 runs last about three hours: the replicas that no fault and no rollout restarted in
   between can be compared from the first run's start to the last run's end. That needs each reading's build and start time beside it.
 
-**Decision 11: does 1.0 need server-side WS backpressure or relay fanout reduction?** Read in code: the server sets no limit of its own for what waits
-on a socket. Bun holds up to 16 MiB for each connection (its documented default), and past that the server closes the socket
-(`apps/api-v1/src/runtime/to-api-bun-serve-options.ts`), so the page reconnects and no later frame passes a silent hole.
+**Decision 11: does 1.0 need server-side WS backpressure or relay fanout reduction?** For the first half ruled by the maintainer on 2026-12-27
+(D1400): "A: State both as limits for 1.0". Both local checks had run, a page that stops reading and a page that vanishes (five pages, `ws`); no
+other page missed a message in either. The 16 runs could not have shown it, because every page in them reads fast.
 
-| Question                                                                  | The 16 runs                                                                                                                                                |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Does an ordinary room of 15 come near the limit?                          | Only by its signs: connections that fell without a fault, and memory. No figure of what waits on a socket is recorded                                      |
-| What happens to a page that reads slowly or not at all, and to the others | Cannot be shown: every page reads fast. At about 2.7 KB a frame and 2 a second, 16 MiB would take about 50 minutes to fill (an estimate); a run lasts five |
-| Does a relay get into trouble with its share of the copies?               | At 15 players: the pages' counters of dropped, deferred and handed-over sends                                                                              |
-| And with 50 players in one room?                                          | Cannot be shown; manifests 07 and 09 are the only hosted runs of that size                                                                                 |
-
-So the rung can say that nothing went wrong at this load, and not what a slow page does. Both local checks have run, a page that
-stops reading and a page that vanishes (five pages, `ws`); no other page missed a message in either. The maintainer has not ruled.
-Proposed rule: if the runs show no connection that fell without a fault and no dropped or deferred send, and that local test shows the slow page
-closed, back again and nobody else disturbed, both stay outside 1.0 as stated limits. If either shows more, the figures go to the maintainer first.
+Relay fanout reduction was not in that question. What the runs can show for it is whether a relay gets into trouble with its share of the copies at
+15 players, by the pages' counters of dropped, deferred and handed-over sends. 50 players in one room they cannot show; manifests 07 and 09 are the
+only hosted runs of that size.
 
 ## 7. Findings from the local runs
 

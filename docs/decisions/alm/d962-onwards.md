@@ -18288,6 +18288,31 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the orchestrating session's message of 2026-12-26 with the maintainer's answer; #1449.
 
+### D1400
+
+- Date: 2026-12-27
+- Status: In force. The maintainer's answer. It settles the WS part of decision 11 (2026-11-27).
+- Question: "Should both cases, the slow page and the vanished player, be stated as limits for 1.0?"
+- Options: "A: State both as limits for 1.0 (my recommendation). The server already protects itself, and nobody else lost a
+  message." "B: Shorten the 2 minutes. A vanished player would leave the room sooner. But a short dead spot on a phone would
+  then also throw a player out more quickly. A suitable value would have to be tested first."
+- Decision: "A". Server-side WS backpressure is not built for 1.0.
+- Measured on 2026-12-26, local: five Chromium pages in one `ws` room, one API process, PostgreSQL.
+  - A page that stops reading, or reads at half the rate, while large messages come: the server closed its socket after
+    about 21 s and 28 s. After a stop of 10 s nothing was closed. No other page missed a message.
+  - A page whose packets were all dropped, with small messages (300 bytes of content), directly and through Caddy, twice
+    each: with 2 messages a second the others saw the player leave after 107 to 109 s, and with a silent room after 106 to
+    108 s. Messages that ask every player for a receipt ended `expired` when sent in the first 99 to 101 s; `none`, `hop`
+    and `subtree` were unaffected. No other page missed a message. By the code the presence lease is 120 s, renewed every
+    20 s, and the list may follow up to 60 s later (D914).
+  - Away for 30 s and back, 8 runs: a new socket 0.3 to 1.3 s after the network returned; most of what was sent meanwhile
+    is missed by that page.
+- Not tested: mobile data, a real phone, a live host, several API processes, a slow page with small messages.
+- Not in the question: relay fanout reduction, the other half of decision 11.
+- Stated in: `docs/rallar-alm-limits.md`, "Delivery and repeats". No code changes.
+- Database writes outside AppInbox: none.
+- Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
+
 ### D1399
 
 - Date: 2026-12-26
