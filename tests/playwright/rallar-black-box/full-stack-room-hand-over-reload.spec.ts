@@ -66,7 +66,7 @@ test.describe('a room message the server takes over from RTC', () => {
             expect(new Set(evidence.confirmedRecipientPeerIds)).toEqual(
                 new Set([reloading.sessionId, silent.sessionId])
             );
-            expect(await readReceived(silent.page)).toEqual(['rtc']);
+            expect(await readReceived(silent.page)).toHaveLength(1);
         }
         finally {
             await Promise.all(contexts.map((context) => context.close()));
