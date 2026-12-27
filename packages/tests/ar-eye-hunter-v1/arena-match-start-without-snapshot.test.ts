@@ -9,6 +9,7 @@ import {
     vi
 } from 'vitest';
 import {
+    arenaMembershipSnapshot,
     arenaRoomRef,
     ArenaRuntimeTestHarness,
     freshDirectorStatus,
@@ -310,10 +311,10 @@ describe('a page that opened its own arena at a match start and then directs the
         const nameArena = observeRooms();
         await mountGuestPage();
         await receiveEvent(DIRECTOR_PAGE, toStartMessage(startMatch('match', nowEpochMs)));
-        const { currentRoom } = mockRallar.rooms.state();
+        const room = arenaMembershipSnapshot();
         mockRallar.rooms.state.mockReturnValue({
             ...mockRallar.rooms.state(),
-            currentRoom: { ...currentRoom!, activeSessions: currentRoom!.activeSessions.filter(({ sessionId }) => sessionId === GUEST) }
+            currentRoom: { ...room, activeSessions: room.activeSessions.filter(({ sessionId }) => sessionId === GUEST) }
         });
         mockRallar.director.status.mockReturnValue(freshDirectorStatus());
         mockMatch.status.mockReturnValue({ ...mockMatch.status(), started: true, stopped: false, directorPeerId: GUEST });
