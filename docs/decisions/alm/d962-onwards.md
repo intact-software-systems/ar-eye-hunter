@@ -16866,6 +16866,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - The same trial on `main` of 2026-12-27: 68 % fewer server copies at 7 pages and 83 % fewer at 15, nothing lost or given twice, not faster. Proposed with today's three resends, since one resend fails three tests of #1399.
 - Asked the same day: may the newest `main` come into the research branch, with nothing going into `main`? Decision: "Yes, after the runs". Today's figures are then measured again in part.
 - Asked on 2026-12-27: "Shall I have "missing players only" finished in its own draft PR, with nothing merged?" Options: "Finish it in a draft PR"; "Keep it as research". Decision: "Finish it in a draft PR". Marking it ready, merging it and hosted runs are not covered.
+- Asked on 2026-12-27: "Shall I have bundled confirmations tried in our simulation, for measurement only?" Decision: "Try bundling". One frame then carries all confirmations of a relay's answer, each still signed by its author. Not approved to ship.
 - Asked on 2026-12-27: "Is a quarter of a 3 Mbit/s upload the right limit for the busiest player?" Options: "Use a quarter"; "Make it stricter", for example a tenth. Decision: "Use a quarter", that is 94 kB a second.
   It says when a way is too heavy. It does not change how the ways are compared, and nothing ships because of it.
 - Database writes outside AppInbox: none.
