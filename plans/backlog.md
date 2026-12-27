@@ -1766,12 +1766,10 @@ and it has no status list.
   fetch", and the page then returns to that town (`online-session.ts`, `leaveTown`; `track-account-town-recovery.ts`).
   AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). Found in a review by code and unit
   probes on 2026-12-26 (D1395). During a round the error is behind the game.
-- In a Grumpy Town lobby a player whom the host loses sight of for a moment must press "Ready" again, and the host "Start
-  round" again; nobody is told so. The lobby takes the player out and forgets the choice (`round-roster.ts`,
-  `computeTownMatchRoster`). Brought about by five server stalls of 1.8 s in a row: `main` 1 of 11 runs, #1439 4 of 11.
-  In 3 of these 5 the round started once both had pressed again, one started without that, and in one the guest's "Ready"
-  did not arrive. One stall of 2 s did it in 0 of 15 runs. A repair keeps the choice of a session that comes back, and
-  starts with a red test. Found on 2026-12-27 (D1395).
+- In a Grumpy Town lobby a start that is lost when the host loses sight of a player could wait up to 10 s for the same
+  players to be ready again, instead of asking the host to press again (option A of D1410). Not chosen: it needs a time
+  limit, and a round can start by itself. With five server stalls of 1.8 s in a row a second press was needed in 7 of 60
+  runs.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
   refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).

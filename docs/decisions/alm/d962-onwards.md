@@ -18060,8 +18060,7 @@ Card G, a dead tab's message, asked on its own after the six:
   lobby lost sight of it, while the test server stalled beside a style check. It was looked into with a server for each run
   that was stopped on purpose, one run at a time. The same 20 minutes went well in 13 of 13 further runs, 5 of them with one
   stall of 2 s at "Start round". Five stalls of 1.8 s in a row bring the failure back, on `main` (1 of 11) as here (4 of 11;
-  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby
-  and not of the way back: `plans/backlog.md`.
+  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby and not of the way back: D1410.
 - The same with a guest's page that nobody looks at, shown again 60 s after the network's return. Seconds from then: a page
   that reports itself hidden 0.1 to 1.4 (5 minutes, 3 runs) and 0.1 (18 minutes, 1 run). A browser whose processes are all
   stopped, as on a sleeping device, and which hears nothing when it wakes: 0.2 to 0.4 (5 minutes, 3 runs), 0.3 (20 minutes,
@@ -18084,3 +18083,33 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/grumpy-town/account-town-recovery.test.ts`,
   `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
 - Source: D1376; the coordinating session's messages of 2026-12-26 to the working session.
+
+### D1410
+
+- Date: 2026-12-27
+- Status: In force. Decided by the coordinating session under delegation, in line with the maintainer's "A: Nobody stays
+  stuck" (D1375).
+- Question: in a Grumpy Town lobby the host loses sight of a player for a moment. What becomes of "Ready" and of a pressed
+  "Start round"?
+- Before: the lobby took the player out and back in as not ready, a start pressed meanwhile was dropped, and nobody was told.
+- Options for the start:
+  - A: it waits up to 10 s for the same players to be ready again. It needs a time limit, and a round can start by
+    itself.
+  - B: it is dropped, and the host reads so.
+  - C: only "Ready" is kept.
+- Decision: "Ready" is kept, and B. The player's own page sends the choice again when a confirmed lobby of the same match and
+  host has forgotten it. The host reads "The round did not start, because the town lost sight of Alice for a moment. Press
+  Start round again once everyone is ready.", or without a name when only a request had no answer.
+- The sentence shows only to the host, not while the start may still take effect, and ends with the next start. There is no
+  timer.
+- A player who left stays gone, one who took "Ready" back is not ready again, and one who loaded the page again chooses
+  again.
+- What it rests on: traces of the lobby, in which "1/2 ready" became "2/2 ready" within 0.4 s without a press. That players
+  meet this less often was not shown. With five stalls of the server of 1.8 s, 30 runs each: "Ready" had to be pressed
+  again in 0 with the change and 1 without, and "Start round" in 5 and 2.
+- The other games: Dropworks keeps such a vote ("does not lose a vote the host already counted", `workshop-host.ts`). In
+  AR Eye Hunter and Relic Hunters the confirmation of a rematch is stored by session, read in code and not run.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/match/pending-choice.ts`, `apps/grumpy-town/src/match/lost-start.ts`,
+  `packages/tests/grumpy-town/ready-player-lost-from-sight.test.ts`.
+- Source: the coordinating session's messages of 2026-12-27 to the working session.
