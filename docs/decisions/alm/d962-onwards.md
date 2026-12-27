@@ -18072,8 +18072,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Measured in Chromium: a second tab of a registered player takes the connection. The first says so and stays without it
   for the 20 s watched; "Reconnect" there brings its town back, and the second tab then says the same.
 - Limits:
-  - A registered player who presses "Leave town" without a connection reads that it failed, and the page returns to that
-    town. AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). In `plans/backlog.md`.
+  - "Leave town" without a connection: D1409.
   - An outage in which nothing arrives and the socket stays open is noticed later: the bar came after 21 s in a round and
     after 32 s in the lobby (one run each). In a round the game says "Connection paused" after about 4 s in either case.
   - A round does not outlive the outage: it ends after about 30 s (D1360). The returning player sees "Round interrupted"
@@ -18084,3 +18083,30 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/grumpy-town/account-town-recovery.test.ts`,
   `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
 - Source: D1376; the coordinating session's messages of 2026-12-26 to the working session.
+
+### D1409
+
+- Date: 2026-12-27
+- Status: In force. Decided by the coordinating session under delegation, as D1205 decided it for the other two games.
+- Other entries: D1205 (the same rule in AR Eye Hunter and Relic Hunters), D1395 (the way back), D1408 (needed for a leave
+  after the server ended the presence)
+- Question: what does "Leave town" do in Grumpy Town while the page has no connection?
+- Before: a registered player read "Failed to fetch", and the page returned to that town.
+- Decision: the player is out of the town at once, and stays out. The page tells the server as soon as it answers, and
+  before it enters or creates another town. If the server gives no answer, it is told again with the way back of D1395. A
+  leave that the end of the connection interrupts is kept in the same way.
+- If the server refuses, the page shows the town again and says why. A town that is gone, or that the server says the player
+  is out of already, is left.
+- Forgotten: when the player chooses the same town again, signs out, or another tab takes the connection. On that page
+  "Leave town" says "Your town is open in another tab. Leave it there."
+- An owner's leave passes the town on, or closes it, when the server is told.
+- Limits: a page closed or loaded again before the server was told forgets the leave, as in D1205. During a round the page
+  offers "Back to solo" and not "Leave town", with or without a connection.
+- Measured in Chromium, the player without a server for 60 or 300 s, pressing "Leave town" 20 or 200 s into it: out within
+  0.3 s in 4 of 4 runs, and the server took the leave 1.1 to 5.0 s after it could be reached. Before, 1 run: "Failed to
+  fetch", and in the town again. With a loss that the server did not hear of, for 45 s, the server took the leave in 3 of 3 runs with D1408 (one of them with the phone locked meanwhile, one the town's owner) and refused it in 2 of 2 without.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/grumpy-town/src/online/connection/town-leave.ts`,
+  `apps/grumpy-town/src/online/connection/track-account-town-recovery.ts`,
+  `packages/tests/grumpy-town/account-town-recovery.test.ts`, `packages/tests/grumpy-town/online-session-end.test.ts`.
+- Source: the coordinating session's messages of 2026-12-26 and 2026-12-27 to the working session.

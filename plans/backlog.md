@@ -1762,10 +1762,6 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
-- A registered player who presses "Leave town" in Grumpy Town without a connection reads a raw error such as "Failed to
-  fetch", and the page then returns to that town (`online-session.ts`, `leaveTown`; `track-account-town-recovery.ts`).
-  AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). Found in a review by code and unit
-  probes on 2026-12-26 (D1395). During a round the error is behind the game.
 - In a Grumpy Town lobby a player whom the host loses sight of for a moment must press "Ready" again, and the host "Start
   round" again; nobody is told so. The lobby takes the player out and forgets the choice (`round-roster.ts`,
   `computeTownMatchRoster`). Brought about by five server stalls of 1.8 s in a row: `main` 1 of 11 runs, #1439 4 of 11.
