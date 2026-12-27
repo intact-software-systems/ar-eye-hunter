@@ -352,7 +352,8 @@ criteria table). Whether a hidden page's flush finishes before a phone freezes t
 The stretch rung, 50 agents as five rooms of ten, is part of criterion 5 ("The stretch rung is run and reported")
 and outside this preparation: it follows the first rung. Since D1392 (#1449) a manifest can name several rooms, and
 manifest 34 is this one. Ruled by the maintainer on 2026-12-26: "Build it and run twice", two hosted `rtc` runs after the 16 (D1392; the question and the other option are in the plan, after the criteria table). The first try, 52117905643 on
-2026-12-27, failed at sign-in before any room started; the cause and what follows are in the plan too.
+2026-12-27, failed at sign-in before any room started; the cause and what follows are in the plan too. Of the two
+after it, one passed (52142421096) and one failed (52144329329, 135 of 27,000 copies lost).
 
 ### 4.2 The rung's manifests: as found before they were written
 
