@@ -18024,12 +18024,17 @@ Card G, a dead tab's message, asked on its own after the six:
   between the two answers, the layout read states one that the page's room state does not name yet. The page replaced the
   layout it held by it at once. It relays only over the layout its room state names, so it took frames in and passed
   none on until the room state arrived, 0.9 s later in that run; of the live frames of that time only the newest was
-  then passed on.
+  then passed on. The run did not record the server's answer; of the orders tried with the page's own code, this one
+  alone gives the recorded sequence.
 - Repair, where the layout is read: while the room state names the layout the page holds, that layout stays accepted, and
   a newer accepted one is kept as a layout received over the WebSocket is. The room state that names it then takes it.
-  Nothing changes where frames are passed on.
-- Unchanged: once the room state names another layout, the older one is no longer relayed over, apart from the overlap
-  that every layout change has; a page that holds no layout its room state names, as on a first join, takes what it
+  Nothing changes where frames are passed on. A layout the server removed counts as the newer one too.
+- Effect until the room state arrives, as for a layout received over the WebSocket: the page does not yet take frames
+  from a neighbour that only the newer layout names. Its old neighbours still send to it, because they relay over the
+  replaced layout for 7.5 s (D645).
+- Unchanged: once the room state names another layout, the older one is relayed over only in the overlap of D645, once
+  the page has the new one; a page whose room state names a layout it has not received passes nothing on
+  until it has it; a page that holds no layout its room state names, as on a first join, takes what it
   reads; a read that states no accepted layout removes the held one. The limit of D1228 stays.
 - Database writes outside AppInbox: none.
 - Code and tests: `packages/shared-web/browser/state-read/hydrate-group-topology-overlays.ts`

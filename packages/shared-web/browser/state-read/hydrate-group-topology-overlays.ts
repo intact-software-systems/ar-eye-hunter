@@ -167,7 +167,7 @@ function hydrateCurrentTopologyRoles(
     const current = readCurrentTopologyRoleObservations(view.overlayId);
     const awaitsRoomState = isAcceptedLayoutAwaitingRoomState(view.acceptedSnapshot, current.accepted, room);
     const setAccepted = awaitsRoomState
-        ? overlaysRepository.setCurrentPlannedServerOverlayById
+        ? overlaysRepository.setPlannedOverlayById
         : overlaysRepository.setCurrentAcceptedServerOverlayById;
     const acceptedOutcome = view.acceptedSnapshot === null
         ? undefined
@@ -212,8 +212,8 @@ function isAcceptedLayoutAwaitingRoomState(
 }
 
 /**
- * Removes each role the view no longer names, unless it changed since it was observed; both roles are tried. An accepted
- * layout that awaits the room state is held in the planned role, which the view then names.
+ * Removes each role the view no longer names, unless it changed since it was observed; both roles are tried. The planned
+ * role stays while an accepted layout awaits the room state in it.
  */
 function removeAbsentTopologyRoles(
     view: DecodedGroupTopologyView,
