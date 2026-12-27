@@ -1774,6 +1774,12 @@ and it has no status list.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
   refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).
+- Should AR Eye Hunter bring a player back into their arena after a reload when they also have a scheduled session open in
+  the panel? Creating a session opens it too. The page then keeps the session's preview as its destination and not the
+  arena. The player stands outside; the page tells them only about the session ("You are a room member. Enter the lobby when
+  it opens…") and not about the arena. "Return" under "Recent rooms" brings them back in one press. Seen in Chromium on
+  `main` without any outage: 3 of 3 reloads, "Return" tried once. Relic Hunters enters its room again in the same case, 2 of
+  2. Found on 2026-12-27 while testing #1456.
 - Dropworks, as decided by the coordinating session and not as a defect (D1412): a page opened while the server is down
   tries its first connect once (`enter-workshop.ts`, `startWorkshopSession`, read in code and not run). The other three
   games go on trying.
