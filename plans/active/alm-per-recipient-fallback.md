@@ -483,3 +483,20 @@ Outcome (`main`, own scripts, not reviewed; "well" as in the rule below):
 - Same two cells, machine, rule and recordings. The three take turns, and the first of each seed changes. The 60 s cell runs first, because it is the one the ceiling failed. It is run to its end. If neither form passes it, the 5 s cell is not run.
 - For each run it is written down whether the layout changed during the silence, which page became the returning player's parent, and whether that page is the one that jammed.
 - The session that made the forms wrote down its expectation before any run: the shorter life alone fails in most runs, both together pass in every run (770ded4dd).
+
+**Outcome of the 60 s cell (30 runs, none void or repeated; own scripts, not reviewed yet): neither form passes, so the 5 s cell was not run.**
+
+| Form                             | In time within 15 s | Well again after, seeds 1 to 10                       | Runs in which a page left | Lost commands, notifications | Most copies held in one second |
+| -------------------------------- | ------------------- | ----------------------------------------------------- | ------------------------- | ---------------------------- | ------------------------------ |
+| `main`                           | 0 of 10             | 75, 115, 120+, 120+, 120+, 120+, 95, 70, 120+, 120+ s | 5                         | 5,583, 5,688                 | 495 to 1,574                   |
+| Shorter life                     | 0 of 10             | 120+, 80, 120+, 65, 120+, 75, 120+, 70, 45, 65 s      | 7                         | 5,341, 5,491                 | 500 to 943                     |
+| Both, shorter life after ceiling | 5 of 10             | 25, 15, 10, 10, 120+, 10, 90, 15, 25, 35 s            | 1                         | 3,904, 4,029                 | 147 to 1,269                   |
+
+- 120+: not in time to the end of the 120 s watched. Before the silence every run had 100 % in time.
+- Both together are clearly better than `main` and than either alone, and fail the rule: 9 of 10 within 15 s, and nobody leaves. Three runs were bad for more than 30 s, one of them to the end.
+- In the five runs of both that passed, 147 to 597 copies were held at most; in the five that failed 1,052 to 1,269. 79 to 97 % of them were confirmations. The most tries a second over 5 s: 93 to 531 in the good, 979 to 1,303 in the
+  failed ones; `main` 1,466 to 1,669, shorter life alone 1,375 to 1,536.
+- The expectation written down before (shorter life alone fails in most runs, both pass in every run) holds for the first half only.
+- The layout changed during the silence in 30 of 30 runs. In 28 the returning player had another parent afterwards; in two (`main` seed 9, both seed 7) it had no open link yet 12 s after the return, and the jam came later. The page that
+  jammed was the new parent in 16 of 30.
+- The queue was paused for two minutes between two runs. A merge and a push ran for some seconds beside the end of one `main` run and one run of the shorter life (seed 2 of each).
