@@ -621,8 +621,9 @@ export class ALInboundStoreLane {
      * The first control claim of a batch sends every control message that batch reserved, and the
      * rest await that one send. The round is the array the selection returned, so a retried row in a later
      * batch never joins a finished round, and a claim absent from the selected batch sends
-     * alone. A batch failure retries each message alone: idempotent admission answers `duplicate` for a
-     * message the round already admitted, so partially admitted claims settle independently.
+     * alone. A batch failure retries each message alone, so partially admitted claims settle independently:
+     * idempotent admission answers `duplicate` for one the round already admitted, but an ACK the round sent in a
+     * bundle goes out once more by itself.
      */
     private async sendControlInRound(
         effect: ALPersistedInboundEffect,
