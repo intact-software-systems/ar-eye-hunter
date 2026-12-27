@@ -9,12 +9,8 @@ import { toOverlayInfoForSession, type RallarOverlayTopologySnapshot } from '@sh
 import { validateRallarGroupRef } from '@shared/api/rallar-validation.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
-import { isAcceptedRoomLayoutOverlay } from '@shared/repository/is-accepted-room-layout-overlay.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
-import {
-    compareOverlayLayoutIdentity,
-    toOverlayLayoutIdentity
-} from '@shared/repository/to-overlay-layout-identity.ts';
+import { compareOverlayLayoutIdentity } from '@shared/repository/to-overlay-layout-identity.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
 
@@ -165,7 +161,7 @@ function hydrateCurrentTopologyRoles(
     { view, room, sessionId, observations }: HydrateCurrentTopologyRolesInput
 ): CurrentTopologyRoleHydration {
     const current = readCurrentTopologyRoleObservations(view.overlayId);
-    const awaitsRoomState = isAcceptedLayoutAwaitingRoomState(view.acceptedSnapshot, current.accepted, room);
+    const awaitsRoomState = isAcceptedLayoutAwaitingRoomState(view.acceptedSnapshot, room);
     const setAccepted = awaitsRoomState
         ? overlaysRepository.setPlannedOverlayById
         : overlaysRepository.setCurrentAcceptedServerOverlayById;
@@ -195,19 +191,19 @@ function hydrateCurrentTopologyRoles(
 }
 
 /**
- * Whether the room state still names the layout the session holds, so the accepted layout the server states is ahead of
- * it. A session relays only over the layout its room state names: the held one stays accepted, and the newer one waits
- * beside it, as one received over the WebSocket does, until the room state names it.
+ * Whether the accepted layout the server states is ahead of the one the room state names. A session routes only over the
+ * layout its room state names, or over the one that layout replaced while it is missing: the newer one leaves the accepted
+ * slot as it is and waits as planned, as one received over the WebSocket does, until the room state names it.
  */
 function isAcceptedLayoutAwaitingRoomState(
     accepted: RallarOverlayTopologySnapshot | null,
-    held: OverlayInfo | undefined,
     room: GroupSnapshot
 ): boolean {
-    if (accepted === null || !isAcceptedRoomLayoutOverlay(held, room.group)) {
+    const named = room.group.acceptedLayoutIdentity;
+    if (accepted === null || named === null) {
         return false;
     }
-    const order = compareOverlayLayoutIdentity(toGroupLayoutIdentity(accepted), toOverlayLayoutIdentity(held));
+    const order = compareOverlayLayoutIdentity(toGroupLayoutIdentity(accepted), named);
     return order === 'dominates' || order === 'incomparable';
 }
 

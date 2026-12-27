@@ -596,10 +596,10 @@ metadata. They reject malformed authoritative bodies, missing or invalid
 metadata headers, and header/body revision disagreement. A room session refresh
 uses one exact group point read without a floor, then performs a best-effort
 exact topology read-through for an active local session and adopts the current
-server overlay. While the browser's group snapshot still names the accepted
-layout it holds, that layout stays accepted, and a newer accepted one from the
-read waits beside it until a group snapshot names it. Top-level room and people
-refreshes continue to use complete durable collections.
+server overlay. An accepted layout from the read that is ahead of the one the
+browser's group snapshot names waits as planned until a group snapshot names it,
+and the accepted slot stays as it was. Top-level room and people refreshes
+continue to use complete durable collections.
 
 Group presence and client presence converge independently. A new RTC peer needs
 both a lifecycle-selected authoritative server layout and live presence in that
