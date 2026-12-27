@@ -28,11 +28,11 @@ import type { ALReceiptPayload } from '@shared/al-contracts/al-control.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
-import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { createDefaultInMemoryALOutboundRuntimeStores, createVolatileALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
-import { ALInboundMessageRuntime, type ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
+import { ALInboundMessageRuntime, type ALInboundRuntimeStores, type ALVolatileInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { createDefaultALInboundRuntimeResources } from '@shared/alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import type { ALInboundReceiptProofs } from '@shared/alm/inbound/receipt-proof/sign-al-inbound-receipt-controls.ts';
 import type { ALOutboundRuntimeStores } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
@@ -71,6 +71,7 @@ import {
     type RtcOriginOverlayFixture
 } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import { openConnectingWebSocket, SimulatedWebSocket } from '../../shared/native-websocket-fixture.ts';
+import { createLeavingSessions } from '../../shared/services/ws-queue-box-server-receipt-fixture.ts';
 import { ROOM_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { attachTestWebSocket } from '../../shared/websocket/attach-test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
@@ -98,7 +99,15 @@ interface ReceiptLoopExpectation {
     readonly mode: 'receiver' | 'leader';
     readonly expectedRecipientPeerIds: readonly ('b' | 'c')[];
     readonly initialConfirmedPeerIds: readonly ('b' | 'c')[];
+    /** Whom the WS copy names: the expected recipients that had not confirmed to the origin when its RTC leg ended. */
+    readonly handedOverPeerIds: readonly ('b' | 'c')[];
     readonly delivered: Readonly<Record<'b' | 'c', readonly string[]>>;
+    /** What the server does with a room topic's copy; absent, it sends it live. */
+    readonly fanout?: 'outbox';
+    /** The fan-out of the policy the page read when it connected; absent, the server's own. */
+    readonly readFanout?: 'live-only';
+    /** A page that closes once it has admitted and confirmed the message, before its application is handed it. */
+    readonly closesBeforeDelivery?: 'b';
     /** The sequence the message takes on the origin's ordered track; absent, the message is unordered. */
     readonly orderedSeq?: number;
 }
@@ -107,6 +116,7 @@ const RECEIVER_EXPECTATION: ReceiptLoopExpectation = {
     mode: 'receiver',
     expectedRecipientPeerIds: ['b', 'c'],
     initialConfirmedPeerIds: ['b'],
+    handedOverPeerIds: ['c'],
     delivered: { b: ['{"start":true}'], c: ['{"start":true}'] }
 };
 
@@ -114,6 +124,7 @@ const LEADER_EXPECTATION: ReceiptLoopExpectation = {
     mode: 'leader',
     expectedRecipientPeerIds: ['c'],
     initialConfirmedPeerIds: [],
+    handedOverPeerIds: ['c'],
     delivered: { b: [], c: ['{"start":true}'] }
 };
 
@@ -135,6 +146,10 @@ interface ReceiptLoopServer {
     readonly engine: InboxOutboxEngine;
     readonly sockets: Readonly<Record<'a' | 'b' | 'c', SimulatedWebSocket>>;
     readonly receiptObservations: readonly WsQueueBoxServerReceiptObservation[];
+    /** The room as the server holds it from now on. */
+    readonly setRoom: (snapshot: GroupSnapshot) => void;
+    /** A session the server finds without a connection when it sends from its outbox, from now on. */
+    readonly disconnect: (peerId: string) => void;
 }
 
 interface ReceiptLoopOrigin {
@@ -231,11 +246,7 @@ describe('cross-carrier receipts', () => {
             await deliverRtcThenWs(loop);
             await Promise.all(expectation.expectedRecipientPeerIds.map((peerId) => loop.receivers[peerId].businessDelivery));
 
-            if (expectation.mode === 'receiver') {
-                const firstAck = readSubmittedAck(loop.receivers.b, 'b');
-                await returnAckToServer(loop, 'b', firstAck);
-                await loop.clock.advanceBy(100);
-            }
+            expect(loop.receivers.b.socket.sent).toEqual([]);
             const finalAck = readSubmittedAck(loop.receivers.c, 'c');
             expect(decodeALAckPayload(JSON.parse(finalAck.payload.resource)).ackedMsgId).toBe(loop.origin.handle.msgId);
             expect(readServerReceipts(loop.server).map((receipt) => receipt.phase)).toEqual(['admitted']);
@@ -244,7 +255,7 @@ describe('cross-carrier receipts', () => {
             const currentWsReceipt = await loop.origin.ws.outboundStores.admissionStore.readPendingAck(receiptRef);
             expect(currentWsReceipt).toMatchObject({
                 mode: expectation.mode,
-                expectedPeerIds: expectation.expectedRecipientPeerIds,
+                expectedPeerIds: expectation.handedOverPeerIds,
                 ackedPeerIds: [],
                 timeoutMs: 2_000,
                 maxAttempts: 3
@@ -271,8 +282,8 @@ describe('cross-carrier receipts', () => {
                 evidence: {
                     receiptMode: expectation.mode,
                     expectedRecipientPeerIds: expectation.expectedRecipientPeerIds,
-                    confirmedRecipientPeerIds: [],
-                    unconfirmedRecipientPeerIds: expectation.expectedRecipientPeerIds
+                    confirmedRecipientPeerIds: expectation.initialConfirmedPeerIds,
+                    unconfirmedRecipientPeerIds: expectation.handedOverPeerIds
                 }
             });
 
@@ -291,8 +302,8 @@ describe('cross-carrier receipts', () => {
                     status: 'delivered'
                 }),
                 after: expect.objectContaining({
-                    expectedRecipientPeerIds: expectation.expectedRecipientPeerIds,
-                    confirmedRecipientPeerIds: expectation.expectedRecipientPeerIds
+                    expectedRecipientPeerIds: expectation.handedOverPeerIds,
+                    confirmedRecipientPeerIds: expectation.handedOverPeerIds
                 }),
                 outcome: 'complete'
             }));
@@ -427,14 +438,11 @@ describe('cross-carrier receipts', () => {
         }
     );
 
-    it('times out naming c when both ACKs are submitted but only b reaches server ingress', async () => {
+    it('times out naming c, and keeps b that confirmed over RTC, when the ACK of c never reaches server ingress', async () => {
         const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
         const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
         await deliverRtcThenWs(loop);
-        const firstAck = readSubmittedAck(loop.receivers.b, 'b');
         readSubmittedAck(loop.receivers.c, 'c');
-        await returnAckToServer(loop, 'b', firstAck);
-        await loop.clock.advanceBy(100);
 
         expect(readServerReceipts(loop.server).map((receipt) => receipt.phase)).toEqual(['admitted']);
         expect(loop.origin.handle.lifecycle().state).toBe('transport-accepted');
@@ -442,8 +450,8 @@ describe('cross-carrier receipts', () => {
         await loop.clock.advanceBy(100);
 
         expect(readServerReceipts(loop.server)).toEqual([
-            expect.objectContaining({ phase: 'admitted', expectedRecipientPeerIds: ['b', 'c'], confirmedRecipientPeerIds: [] }),
-            expect.objectContaining({ phase: 'timed-out', expectedRecipientPeerIds: ['b', 'c'], confirmedRecipientPeerIds: ['b'] })
+            expect.objectContaining({ phase: 'admitted', expectedRecipientPeerIds: ['c'], confirmedRecipientPeerIds: [] }),
+            expect.objectContaining({ phase: 'timed-out', expectedRecipientPeerIds: ['c'], confirmedRecipientPeerIds: [] })
         ]);
         await returnReceiptToOrigin(loop, 'timed-out');
         expect(await ended).toMatchObject({ status: 'settled', lifecycle: { state: 'expired' } });
@@ -453,14 +461,153 @@ describe('cross-carrier receipts', () => {
         });
     });
 
+    // A page that leaves between the send and the hand-over is the only one missing, so the copy names nobody the server
+    // still holds: it forwards nothing, and the message ends at its deadline as a whole-room copy would end it.
+    it('names the leaver unconfirmed, and keeps b confirmed, when the only missing recipient left the room', async () => {
+        const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
+        const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        loop.server.setRoom(createOriginSnapshot(['a', 'b'], 4));
+        await handOverToServer(loop);
+        await loop.clock.advanceUntil(() => readServerReceipts(loop.server).length > 0);
+        await returnReceiptToOrigin(loop, 'admitted');
+        await loop.clock.advanceBy(loop.origin.delivery.message.constraints!.expiresAtMs! - Date.now());
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'timed-out');
+
+        expect(loop.server.sockets.b.sent).toEqual([]);
+        expect(loop.server.sockets.c.sent).toEqual([]);
+        expect(readServerReceipts(loop.server).map((receipt) => receipt.phase)).toEqual(['admitted', 'timed-out']);
+        expect(await ended).toMatchObject({
+            status: 'settled',
+            lifecycle: {
+                state: 'expired',
+                evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: ['c'] }
+            }
+        });
+    });
+
+    // b confirms when it admits the message, before its application has it. Its confirmation stands after b is gone, as it
+    // does for a message that RTC alone completes.
+    it('ends acknowledged for a page that confirmed over RTC and closed before its application had the message', async () => {
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, closesBeforeDelivery: 'b', delivered: { b: [], c: ['{"start":true}'] } });
+        const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        loop.server.setRoom(createOriginSnapshot(['a', 'c'], 4));
+        await exhaustRtcAndAdmitWsFallback(loop);
+        await deliverWsDuplicates(loop);
+        await returnAckToServer(loop, 'c', readSubmittedAck(loop.receivers.c, 'c'));
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'complete');
+
+        expect(await ended).toMatchObject({
+            status: 'settled',
+            lifecycle: { state: 'acknowledged', evidence: { confirmedRecipientPeerIds: ['b', 'c'], unconfirmedRecipientPeerIds: [] } }
+        });
+        expect(loop.receivers.b.delivered).toEqual([]);
+        expect(loop.server.sockets.b.sent).toEqual([]);
+    });
+
+    // The server stores this topic's copies, and may then record c outside: only a copy that names b too can complete.
+    it('hands the whole room over on a topic the server keeps in its outbox, and ends acknowledged when c is outside', async () => {
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, fanout: 'outbox', handedOverPeerIds: ['b', 'c'] });
+        const completed = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        loop.server.disconnect('c');
+        const submitted = await handOverToServer(loop);
+        const isCopy = (frame: string) => decodePersistedALMessage(frame).id.msgId === submitted.id.msgId;
+        await loop.clock.advanceUntil(() => loop.server.sockets.b.sent.some(isCopy));
+        await loop.receivers.b.ws.acceptIncomingMessage(decodePersistedALMessage(loop.server.sockets.b.sent.find(isCopy)!));
+        await loop.clock.advanceBy(100);
+        await returnAckToServer(loop, 'b', readSubmittedAck(loop.receivers.b, 'b'));
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'complete');
+
+        expect(submitted.proof).toBeDefined();
+        expect(await completed).toMatchObject({
+            status: 'settled',
+            lifecycle: {
+                state: 'acknowledged',
+                evidence: { confirmedRecipientPeerIds: ['b'], unconfirmedRecipientPeerIds: [], outsideAudienceRecipientPeerIds: ['c'] }
+            }
+        });
+    });
+
+    // A page keeps the policy it read when it connected, so one that read the topic as live before the server stored it
+    // still narrows. The receipt that names c outside comes only after the message has ended for its sender. A second copy asks the server
+    // for the same before the deadline, and its answer, an `admitted` receipt, already names c outside.
+    it('hears of the only missing recipient outside the audience at the deadline, too late, or sooner when it asks again', async () => {
+        const loop = await createReceiptLoop({ ...RECEIVER_EXPECTATION, fanout: 'outbox', readFanout: 'live-only' });
+        const ended = loop.origin.handle.wait({ until: ['acknowledged'] });
+        await deliverOriginalRtcMessage(loop);
+        loop.server.disconnect('c');
+        await handOverToServer(loop);
+        await loop.clock.advanceUntil(() => readServerReceipts(loop.server).length > 0);
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'admitted');
+        expect(readServerReceipts(loop.server)).toEqual([
+            expect.objectContaining({ phase: 'admitted', outsideAudienceRecipientPeerIds: [] })
+        ]);
+
+        await loop.server.sockets.a.receive(loop.origin.ws.socket.sent.at(-1)!);
+        await loop.clock.advanceBy(100);
+        expect(readServerReceipts(loop.server).at(-1)).toMatchObject({
+            phase: 'admitted',
+            confirmedRecipientPeerIds: [],
+            outsideAudienceRecipientPeerIds: ['c']
+        });
+
+        await loop.clock.advanceBy(loop.origin.delivery.message.constraints!.expiresAtMs! - Date.now());
+        expect((await ended).lifecycle.state).toBe('expired');
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'timed-out');
+        await loop.clock.advanceBy(100);
+
+        expect(readServerReceipts(loop.server).at(-1)).toMatchObject({ phase: 'timed-out', outsideAudienceRecipientPeerIds: ['c'] });
+        expect(loop.origin.handle.lifecycle()).toMatchObject({
+            state: 'expired',
+            evidence: {
+                confirmedRecipientPeerIds: ['b'],
+                unconfirmedRecipientPeerIds: [],
+                outsideAudienceRecipientPeerIds: ['c']
+            }
+        });
+        expect(loop.server.sockets.c.sent).toEqual([]);
+    });
+
+    // A receiver behind on the room holds the RTC copy, which names every recipient, until its room arrives.
+    it('delivers once, and confirms over WS, when the copy for the missing recipient meets a held RTC copy', async () => {
+        const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
+        const completed = loop.origin.handle.wait({ until: ['acknowledged'] });
+        const c = loop.receivers.c;
+        loop.origin.dispatch.send(loop.origin.delivery);
+        await loop.clock.advanceUntil(() => (['b', 'c'] as const).every((peerId) => loop.origin.rtc.channels[peerId]!.sent.length > 0));
+        const [copyOfB, copyOfC] = (['b', 'c'] as const).map((peerId) => loop.origin.rtc.channels[peerId]!.sent[0]!);
+        await loop.receivers.b.rtc.admitIncomingMessage(copyOfB!, { kind: 'rtc-peer', peerId: 'a' });
+        const held = await c.rtc.retainIncomingMessage(copyOfC!, { kind: 'rtc-peer', peerId: 'a' });
+        expect(held.kind).toBe('pending-admission');
+        await loop.clock.advanceUntil(() => loop.receivers.b.rtcControls.length > 0);
+        await loop.origin.rtc.manager.acceptControlMessage(loop.receivers.b.rtcControls[0]!);
+        await exhaustRtcAndAdmitWsFallback(loop);
+        const frame = loop.server.sockets.c.sent.find((sent) => decodePersistedALMessage(sent).id.msgId === loop.origin.handle.msgId)!;
+        expect((await c.ws.acceptIncomingMessage(decodePersistedALMessage(frame))).left).toBeUndefined();
+        await loop.clock.advanceBy(1_000);
+
+        expect(c.delivered).toEqual(['{"start":true}']);
+        await returnAckToServer(loop, 'c', readSubmittedAck(c, 'c'));
+        await loop.clock.advanceBy(100);
+        await returnReceiptToOrigin(loop, 'complete');
+        expect(await completed).toMatchObject({
+            status: 'settled',
+            lifecycle: { state: 'acknowledged', evidence: { confirmedRecipientPeerIds: ['b', 'c'], unconfirmedRecipientPeerIds: [] } }
+        });
+    });
+
     it('keeps an admitted ACK pending while submission is held and completes after releasing that work', async () => {
         const loop = await createReceiptLoop(RECEIVER_EXPECTATION);
         const completed = loop.origin.handle.wait({ until: ['acknowledged'] });
         loop.submission.holdFinalAck = true;
         await deliverRtcThenWs(loop);
-        const firstAck = readSubmittedAck(loop.receivers.b, 'b');
-        await returnAckToServer(loop, 'b', firstAck);
-        await loop.clock.advanceBy(100);
 
         const held = loop.submission.heldFinalAcks[0]!;
         expect(held).toBeDefined();
@@ -523,7 +670,7 @@ async function createReceiptLoop(
     const submission: ReceiptLoop['submission'] = { holdFinalAck: false, heldFinalAcks: [] };
     const room = createOriginSnapshot(['a', 'b', 'c'], 4);
     const snapshot = expectation.mode === 'leader' ? toOriginDirectedSnapshot(room, 'c', Date.now()) : room;
-    const server = await createReceiptLoopServer(snapshot);
+    const server = await createReceiptLoopServer(snapshot, expectation.fanout ?? 'live-only');
     const registry = new BrowserRallarDeliveryRegistry({
         timers: createDefaultTimers(),
         nowMs: Date.now,
@@ -543,6 +690,10 @@ async function createReceiptLoop(
         snapshot,
         gapDraw,
         receiptProofs,
+        closesBeforeDelivery: expectation.closesBeforeDelivery === 'b',
+        volatileStores: expectation.closesBeforeDelivery === 'b'
+            ? createVolatileALInboundRuntimeStores({ nowMs: Date.now, workNowMs: Date.now, namespace: 'receipt-loop/b/volatile' }, undefined)
+            : undefined,
         readSubmissionIneligibility: () => undefined
     });
     const c = await createReceiptLoopReceiver({
@@ -550,6 +701,8 @@ async function createReceiptLoop(
         snapshot,
         gapDraw,
         receiptProofs,
+        closesBeforeDelivery: false,
+        volatileStores: undefined,
         readSubmissionIneligibility: (message) => {
             if (!submission.holdFinalAck || message.payload.typeId !== AL_CONTROL_ACK_TYPE_ID) {
                 return undefined;
@@ -562,7 +715,9 @@ async function createReceiptLoop(
     return { clock, expectation, server, origin, receivers: { b, c }, submission };
 }
 
-async function createReceiptLoopServer(snapshot: GroupSnapshot): Promise<ReceiptLoopServer> {
+async function createReceiptLoopServer(snapshot: GroupSnapshot, fanout: 'live-only' | 'outbox'): Promise<ReceiptLoopServer> {
+    let room = snapshot;
+    const { left, filters } = createLeavingSessions();
     const socket = new JsonWebSocketServer();
     const sockets = { a: new SimulatedWebSocket('ws://server/a'), b: new SimulatedWebSocket('ws://server/b'), c: new SimulatedWebSocket('ws://server/c') };
     for (const [peerId, native] of Object.entries(sockets)) {
@@ -580,6 +735,7 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot): Promise<Receipt
         queueEngine: engine,
         inboundStores: createReceiptLoopInboundStores('server'),
         forwardsRoomScopedMessages: false,
+        capturedRecipientEligibilityFilters: fanout === 'outbox' ? filters : undefined,
         receiptObserver: (observation) => receiptObservations.push(observation),
         targetResolver: {
             requiresFrozenAudience: () => false,
@@ -595,11 +751,12 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot): Promise<Receipt
     registerReceiptLoopCleanup([() => service.dispose()]);
     new RallarServerWsRouter(service, {
         grantedTopics: new WsGrantedTopicSet(),
+        defaultFanout: fanout,
         authorizeRoomMessage: createGroupRoomWsAuthorizer({
             readPublicationAuthority: () => Promise.reject(new Error('A members topic reads no publication authority.')),
             readGroupSnapshot: (ref) => {
                 expect(ref).toEqual(ORIGIN_ROOM);
-                return snapshot;
+                return room;
             },
             readPreActivationAppData: () => 'allowed',
             nowEpochMs: Date.now
@@ -607,7 +764,17 @@ async function createReceiptLoopServer(snapshot: GroupSnapshot): Promise<Receipt
         nowEpochMs: Date.now
     }).install();
     engine.start();
-    return { engine, sockets, receiptObservations };
+    return {
+        engine,
+        sockets,
+        receiptObservations,
+        setRoom: (next) => {
+            room = next;
+        },
+        disconnect: (peerId) => {
+            left.add(peerId);
+        }
+    };
 }
 
 async function createReceiptLoopPeer(
@@ -662,6 +829,9 @@ interface ReceiptLoopReceiverInput {
     /** What the receiver's RTC lane draws for its gaps' stretch. */
     readonly gapDraw: number;
     readonly receiptProofs: ALInboundReceiptProofs;
+    readonly closesBeforeDelivery: boolean;
+    /** The memory pair a browser keeps volatile messages in; absent, one pair keeps every message. */
+    readonly volatileStores: ALVolatileInboundRuntimeStores | undefined;
     readonly readSubmissionIneligibility: WsQueueBoxClientService.Dependencies['readSubmissionIneligibility'];
 }
 
@@ -670,6 +840,7 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
     const peer = await createReceiptLoopPeer(peerId, () => {}, readSubmissionIneligibility);
     const delivered: string[] = [];
     const businessDelivery = Promise.withResolvers<void>();
+    const closed = Promise.withResolvers<void>();
     const rtcControls: ALMessage[] = [];
     peer.ws.onAnyInboxMessageDo('application', {
         onMessage: async (message) => {
@@ -695,6 +866,7 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
         ...createDefaultALInboundRuntimeResources({
             selfPeerId: peerId,
             stores: peer.inboundStores,
+            volatileStores: input.volatileStores,
             random: () => input.gapDraw,
             queueEngine: peer.engine,
             toInboxEntry: (message) => QueueBoxUtilities.toResourceEntryFromMsg(message, 'rtc-inbox', Temporal.Now.instant())
@@ -721,6 +893,10 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
             );
         },
         dispatchInboxEntry: async (entry) => {
+            if (input.closesBeforeDelivery) {
+                await closed.promise;
+                return;
+            }
             delivered.push(decodePersistedALMessage(entry.resource).payload.resource);
             businessDelivery.resolve();
         },
@@ -729,7 +905,7 @@ async function createReceiptLoopReceiver(input: ReceiptLoopReceiverInput): Promi
         },
         diagnostics: undefined
     });
-    registerReceiptLoopCleanup([() => rtc.dispose()]);
+    registerReceiptLoopCleanup([() => rtc.dispose(), () => closed.resolve()]);
     return { ...peer, rtc, delivered, rtcControls, businessDelivery: businessDelivery.promise };
 }
 
@@ -741,6 +917,7 @@ function createReceiptLoopOrigin(
     const middleware = createDefaultApiMiddlewareTestDouble({
         session: { sessionId: 'a' },
         middleware: {
+            wsTopicPolicy: { defaultFanout: expectation.readFanout ?? expectation.fanout ?? 'live-only' },
             qboxEngine: { wake: () => owners.ws.engine.wake() },
             webSocketQueueBox: { enqueueOutboxIfAbsent: (message) => owners.ws.ws.enqueueOutboxIfAbsent(message) },
             rtcRxStreamer: {
@@ -856,6 +1033,7 @@ async function deliverOriginalRtcMessage(loop: ReceiptLoop): Promise<void> {
     expect(loop.receivers.b.delivered).toEqual(loop.expectation.delivered.b);
     expect(loop.receivers.c.delivered).toEqual(loop.expectation.delivered.c);
     if (loop.expectation.mode === 'receiver') {
+        await loop.clock.advanceUntil(() => loop.receivers.b.rtcControls.length > 0);
         const firstRtcAck = loop.receivers.b.rtcControls.find((message) => message.payload.typeId === AL_CONTROL_ACK_TYPE_ID)!;
         expect(firstRtcAck).toBeDefined();
         await loop.origin.rtc.manager.acceptControlMessage(firstRtcAck);
@@ -913,6 +1091,11 @@ async function exhaustRtcReceipt(loop: ReceiptLoop): Promise<void> {
 }
 
 async function exhaustRtcAndAdmitWsFallback(loop: ReceiptLoop): Promise<void> {
+    await expectServerForwards(loop, await handOverToServer(loop));
+}
+
+/** The RTC leg ends its receipt unconfirmed, and the server receives the one copy the origin hands over. */
+async function handOverToServer(loop: ReceiptLoop): Promise<ALMessage> {
     const pollingEngines = [loop.server.engine, loop.origin.ws.engine, loop.receivers.b.engine, loop.receivers.c.engine];
     await Promise.all(pollingEngines.map((engine) => engine.stop()));
     await exhaustRtcReceipt(loop);
@@ -929,14 +1112,19 @@ async function exhaustRtcAndAdmitWsFallback(loop: ReceiptLoop): Promise<void> {
     expect(submittedFrames).toHaveLength(1);
     const submittedFrame = submittedFrames[0]!;
     const submitted = decodePersistedALMessage(submittedFrame);
-    expect(submitted).toEqual(decodePersistedALMessage(JSON.stringify(loop.origin.rtcAdmissions[0])));
+    expect(submitted).toEqual(toHandedOverCopy(loop));
     expect(submitted.constraints?.expiresAtMs).toBe(loop.origin.delivery.message.constraints?.expiresAtMs);
     expect(await loop.origin.rtc.resources.admissionStore.readPendingAck({ originPeerId: 'a', msgId: submitted.id.msgId })).toBeUndefined();
     await loop.server.sockets.a.receive(submittedFrame);
+    return submitted;
+}
+
+/** The server forwards the copy to whom it names and to nobody else, and the origin joins its receipt. */
+async function expectServerForwards(loop: ReceiptLoop, submitted: ALMessage): Promise<void> {
     const forwardedTo = (peerId: 'b' | 'c') =>
         loop.server.sockets[peerId].sent.some((frame) => decodePersistedALMessage(frame).id.msgId === submitted.id.msgId);
     // The server admits the signed WS copy after a real WebCrypto verify, which fake time alone does not wait for.
-    await loop.clock.advanceUntil(() => loop.expectation.expectedRecipientPeerIds.every(forwardedTo));
+    await loop.clock.advanceUntil(() => loop.expectation.handedOverPeerIds.every(forwardedTo));
     expect(
         loop.server.sockets.a.sent.map(decodePersistedALMessage)
             .filter((message) => message.id.msgId === submitted.id.msgId)
@@ -944,7 +1132,7 @@ async function exhaustRtcAndAdmitWsFallback(loop: ReceiptLoop): Promise<void> {
     for (const peerId of ['b', 'c'] as const) {
         const businessIds = loop.server.sockets[peerId].sent.map(decodePersistedALMessage)
             .filter((message) => message.id.msgId === submitted.id.msgId).map((message) => message.id.msgId);
-        expect(businessIds).toEqual(loop.expectation.expectedRecipientPeerIds.includes(peerId) ? [submitted.id.msgId] : []);
+        expect(businessIds).toEqual(loop.expectation.handedOverPeerIds.includes(peerId) ? [submitted.id.msgId] : []);
     }
     await returnReceiptToOrigin(loop, 'admitted');
     expect(loop.origin.handle.lifecycle()).toMatchObject({
@@ -953,14 +1141,28 @@ async function exhaustRtcAndAdmitWsFallback(loop: ReceiptLoop): Promise<void> {
             carrierFallback: { from: 'rtc', to: 'ws', reason: 'receipt-exhausted' },
             receiptMode: loop.expectation.mode,
             expectedRecipientPeerIds: loop.expectation.expectedRecipientPeerIds,
-            confirmedRecipientPeerIds: [],
-            unconfirmedRecipientPeerIds: loop.expectation.expectedRecipientPeerIds
+            confirmedRecipientPeerIds: loop.expectation.initialConfirmedPeerIds,
+            unconfirmedRecipientPeerIds: loop.expectation.handedOverPeerIds
         }
     });
 }
 
+/**
+ * The copy the origin hands to WS: a message with confirmed recipients names the rest and carries no publisher proof,
+ * which signed the whole audience; one that names the whole room goes as RTC admitted it.
+ */
+function toHandedOverCopy(loop: ReceiptLoop): ALMessage {
+    const admitted = decodePersistedALMessage(JSON.stringify(loop.origin.rtcAdmissions[0]));
+    if (loop.expectation.handedOverPeerIds.length === loop.expectation.expectedRecipientPeerIds.length) {
+        return admitted;
+    }
+    const { proof, ...unsigned } = admitted;
+    expect(proof).toBeDefined();
+    return { ...unsigned, targets: { ...admitted.targets!, recipientPeerIds: loop.expectation.handedOverPeerIds } } as ALMessage;
+}
+
 async function deliverWsDuplicates(loop: ReceiptLoop): Promise<void> {
-    for (const peerId of loop.expectation.expectedRecipientPeerIds) {
+    for (const peerId of loop.expectation.handedOverPeerIds) {
         const frame = loop.server.sockets[peerId].sent.find((frame) => decodePersistedALMessage(frame).id.msgId === loop.origin.handle.msgId)!;
         expect(frame).toBeDefined();
         const accepted = await loop.receivers[peerId].ws.acceptIncomingMessage(decodePersistedALMessage(frame));
@@ -1023,7 +1225,7 @@ async function returnReceiptToOrigin(loop: ReceiptLoop, phase: ALReceiptPayload[
     expect(decodeALReceiptPayload(JSON.parse(message.payload.resource))).toMatchObject({
         msgId: loop.origin.handle.msgId,
         originPeerId: 'a',
-        expectedRecipientPeerIds: loop.expectation.expectedRecipientPeerIds,
+        expectedRecipientPeerIds: loop.expectation.handedOverPeerIds,
         snapshotVersion: 4,
         phase
     });

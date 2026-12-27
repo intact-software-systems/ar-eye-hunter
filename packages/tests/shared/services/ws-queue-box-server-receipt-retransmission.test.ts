@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRoomScopedALMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { isRoomScopedALMessage, readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { newALNackControlMessage, newALRepairControlMessage } from '@shared/al-contracts/al-control.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
 import type { ALAdmissionWorkBackend } from '@shared/alm/al-admission-work-backend.ts';
@@ -172,6 +172,54 @@ describe('a receipt retry of a client\'s outbox-fanned send', () => {
             outsideAudienceRecipientPeerIds: ['r2']
         });
         expect([countCopies(server.sockets.r1, MSG), countCopies(server.sockets.r2, MSG)]).toEqual([1, 1]);
+    });
+
+    // A hand-over names the recipients that had not confirmed over RTC. Confirmations the server never saw cannot complete
+    // its receipt, so a copy that names the leaver alone ends at the deadline where one that names the room completes.
+    it.each([
+        { leaves: 'before its first sending', named: ['r1', 'r2'], phase: 'complete', confirmed: ['r1'] },
+        { leaves: 'before its first sending', named: ['r2'], phase: 'timed-out', confirmed: [] },
+        { leaves: 'before its resend', named: ['r1', 'r2'], phase: 'complete', confirmed: ['r1'] },
+        { leaves: 'before its resend', named: ['r2'], phase: 'timed-out', confirmed: [] }
+    ])('ends $phase for a copy naming $named when r2 loses its connection $leaves', async ({ leaves, named, phase, confirmed }) => {
+        const clock = installClock();
+        const { left, filters } = createLeavingSessions();
+        const server = await createRetransmissionServer(clock, {
+            outboundBackend: undefined,
+            recordBackend: undefined,
+            capturedRecipientEligibilityFilters: filters
+        });
+        const message = roomMessage({ msgId: MSG, originPeerId: ORIGIN, nowMs: clock.nowMs, lifetimeMs: LIFETIME_MS });
+        const targets = { mode: 'broadcast' as const, scope: 'room' as const, groupRef: readALTargetGroupRef(message), recipientPeerIds: named };
+        expect((await server.service.acceptIncomingMessage({ ...message, targets }, ORIGIN)).right?.kind).toBe('admitted');
+        const readHead = async () => {
+            await server.engine.runOnce();
+            return (await server.record.read(REF)).right;
+        };
+        if (leaves === 'before its resend') {
+            await expect.poll(async () => {
+                await server.engine.runOnce();
+                return countCopies(server.sockets.r2, MSG);
+            }).toBe(1);
+        }
+        left.add('r2');
+        if (named.includes('r1')) {
+            await server.service.acceptIncomingMessage(receiverAck({ msgId: MSG, originPeerId: ORIGIN, recipient: 'r1', nowMs: clock.nowMs }), 'r1');
+        }
+        clock.nowMs += leaves === 'before its resend' ? ACK_TIMEOUT_MS + 1 : 0;
+        await expect.poll(async () => (await readHead())?.tally.outsideAudienceRecipientPeerIds).toEqual(['r2']);
+
+        expect((await readHead())?.head.phase).toBe(phase === 'complete' ? 'complete' : 'open');
+        clock.nowMs += LIFETIME_MS;
+        await expect.poll(async () => (await readHead())?.head).toMatchObject({
+            phase,
+            confirmedRecipientPeerIds: confirmed,
+            outsideAudienceRecipientPeerIds: ['r2']
+        });
+        await expect.poll(async () => {
+            await server.engine.runOnce();
+            return readOriginTerminalReceipt([server.sockets.o], MSG)?.phase;
+        }).toBe(phase);
     });
 
     it('sends nothing more once the receipt has ended while the row\'s timer is still due', async () => {

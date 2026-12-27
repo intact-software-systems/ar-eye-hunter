@@ -246,6 +246,17 @@ function toReceiptExhaustedLifecycle(
 ): ALDeliveryLifecycle {
     const failed = toFailureLifecycle(previous, toReceiptExhaustedFailure(settlement), settlement.detail);
     const hopReceipt = !isALLogicalReceiptMode(settlement.mode);
+    const expectedPeerIds = [
+        ...settlement.confirmedPeerIds,
+        ...settlement.unconfirmedPeerIds,
+        ...settlement.refusedPeerIds,
+        ...settlement.outsideAudiencePeerIds
+    ];
+    // A server that never answered the handed-over copy names nobody, so what the left carrier knew stands.
+    if (!hopReceipt && failed.evidence.carrierFallback !== undefined && expectedPeerIds.length === 0) {
+        return { ...failed, evidence: { ...failed.evidence, receiptMode: settlement.mode } };
+    }
+    const confirmedBefore = hopReceipt ? [] : toConfirmedBeforeHandOver(failed.evidence, expectedPeerIds);
     return {
         ...failed,
         evidence: {
@@ -257,13 +268,8 @@ function toReceiptExhaustedLifecycle(
             unconfirmedHopPeerIds: hopReceipt
                 ? [...settlement.unconfirmedPeerIds]
                 : failed.evidence.unconfirmedHopPeerIds,
-            expectedRecipientPeerIds: [
-                ...settlement.confirmedPeerIds,
-                ...settlement.unconfirmedPeerIds,
-                ...settlement.refusedPeerIds,
-                ...settlement.outsideAudiencePeerIds
-            ],
-            confirmedRecipientPeerIds: [...settlement.confirmedPeerIds],
+            expectedRecipientPeerIds: [...confirmedBefore, ...expectedPeerIds],
+            confirmedRecipientPeerIds: [...confirmedBefore, ...settlement.confirmedPeerIds],
             unconfirmedRecipientPeerIds: [...settlement.unconfirmedPeerIds],
             refusedRecipientPeerIds: [...settlement.refusedPeerIds],
             outsideAudienceRecipientPeerIds: [...settlement.outsideAudiencePeerIds]
@@ -547,17 +553,33 @@ function toAcknowledgementEvidence(
     evidence: ALDeliveryEvidence,
     settlement: ALDeliveryAcknowledgementSettlement
 ): ALDeliveryEvidence {
+    const confirmedBefore = isALLogicalReceiptMode(settlement.mode)
+        ? toConfirmedBeforeHandOver(evidence, settlement.expectedRecipientPeerIds)
+        : [];
     return {
         ...evidence,
         receiptMode: settlement.mode,
         confirmedHopPeerIds: [...settlement.confirmedHopPeerIds],
         unconfirmedHopPeerIds: [...settlement.unconfirmedHopPeerIds],
-        expectedRecipientPeerIds: [...settlement.expectedRecipientPeerIds],
-        confirmedRecipientPeerIds: [...settlement.confirmedRecipientPeerIds],
+        expectedRecipientPeerIds: [...confirmedBefore, ...settlement.expectedRecipientPeerIds],
+        confirmedRecipientPeerIds: [...confirmedBefore, ...settlement.confirmedRecipientPeerIds],
         unconfirmedRecipientPeerIds: [...settlement.unconfirmedRecipientPeerIds],
         refusedRecipientPeerIds: [...settlement.refusedRecipientPeerIds],
         outsideAudienceRecipientPeerIds: [...settlement.outsideAudienceRecipientPeerIds]
     };
+}
+
+/**
+ * The recipients the left carrier's receipt confirmed, which the hand-over did not ask the server for: every confirmed
+ * recipient the new receipt does not expect. They stay confirmed beside it.
+ */
+function toConfirmedBeforeHandOver(
+    evidence: ALDeliveryEvidence,
+    expectedPeerIds: readonly string[]
+): readonly string[] {
+    return evidence.carrierFallback === undefined
+        ? []
+        : evidence.confirmedRecipientPeerIds.filter((peerId) => !expectedPeerIds.includes(peerId));
 }
 
 function toHopAcceptanceEvidence(

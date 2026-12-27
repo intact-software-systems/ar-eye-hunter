@@ -5,11 +5,13 @@ import {
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALAckAlgo, ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALSequenceTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
+import { isALLogicalReceiptMode } from '@shared/al-contracts/validate-al-ack-support.ts';
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliveryDurabilityDowngrade,
@@ -33,6 +35,7 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { isRallarServerWsLiveOnlyMessage } from '@shared/api/ws-topic-policy/is-rallar-server-ws-live-only-message.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import { isRallarServerWsRoomlessRoomTopicSend } from '@shared/api/ws-topic-policy/is-rallar-server-ws-roomless-room-topic-send.ts';
@@ -505,9 +508,27 @@ export class BrowserRallarMessageDispatch {
             message: result.message,
             context: delivery.context,
             readmit: async (turn) => {
-                await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
+                const missing = { ...wsLeg, message: this.toMissingRecipientsCopy(delivery.context, result.message) };
+                await this.writeTurnLeg(missing, { lifetime, turn }, this.readAdmissionRefusal(missing));
             }
         });
+    }
+
+    /**
+     * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender.
+     * One that the server does not send live only, or that this page stores, keeps its whole room. A receipt of the server's
+     * store may record a recipient outside, and then completes only by another's confirmation; a page that dies between the
+     * saves of its two carriers hands the message over again whole, which its WS store refuses beside a copy that differs.
+     * The topic policy is the one read at connect: this page does not notice when the server's changes.
+     */
+    private toMissingRecipientsCopy({ middleware }: ApiMiddleware, message: ALMessage): ALMessage {
+        const { wsTopicPolicy, webSocketQueueBox } = middleware;
+        const isLiveOnly = toRequestedDurability(message) === 'volatile' &&
+            isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '');
+        const evidence = this.input.deliveries.getHandle(message.id.msgId)?.lifecycle().evidence;
+        return isLiveOnly && evidence?.receiptMode !== undefined && isALLogicalReceiptMode(evidence.receiptMode)
+            ? toALMissingRecipientsMessage(message, evidence.confirmedRecipientPeerIds)
+            : message;
     }
 
     private readAdmissionRefusal(
