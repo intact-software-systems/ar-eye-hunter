@@ -67,8 +67,8 @@ Asked for by criterion 5 or by a ruling on the first rung, and owned by no row a
   50 players in five rooms be built and run twice before 1.0?"; the other option was "1.0 without this run", dropped from criterion 5 and stated
   openly. So two hosted `rtc` runs follow the 16; `ws` and the fallback at this size are stated as not run. Built in D1392, on `main` since 2026-12-26 (#1449, `0876cbbb6`): manifest 34, started only by hand, one publisher a room. Told by its commit: a local run of three rooms of five delivered 7,200 of 7,200. **The first of the two failed on 2026-12-27** (52117905643), before any room started: all 50 pages signed in at once, and some
   ran into the test's own time limit for signing in, which did not grow with the number of pages. No message was sent, so it says nothing about
-  delivery. Ruled by the maintainer the same day: "A", the test waits longer, then the run is tried again (told by the coordinating session; the change
-  is another session's). Two passed runs are still what D1392 asks for. D643's condition for trying it is met: make-before-break routing is on `main` since 2026-11-15 (#823,
+  delivery. Ruled by the maintainer the same day: "A: Allow the test about 2 minutes (my recommendation), then try again" (D1416,
+  on `main` with #1461, `46c9f3b51`). Two passed runs are still what D1392 asks for. D643's condition for trying it is met: make-before-break routing is on `main` since 2026-11-15 (#823,
   D645, which says so itself); its later repairs are #1040 (D792), #1124 (R6), D1352 (#1381) and D1373 (#1428). Not read hosted at 50 agents (P2:
   manifests 07 and 09).
 - **The band.** Criterion 5 asks for "two runs a point inside a declared band"; the campaign document has both runs "agree within a band
