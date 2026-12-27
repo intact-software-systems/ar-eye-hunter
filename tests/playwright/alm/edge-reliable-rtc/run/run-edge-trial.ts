@@ -63,6 +63,8 @@ export interface EdgeTrialRunInput {
     readonly meshMinSize: number;
     /** Undefined for a run that closes no link. */
     readonly closedLink: ClosedLinkPlan | undefined;
+    /** Whether each page notes its layouts, links and frames; a run that closes a link does so anyway. */
+    readonly observesLinks: boolean;
     /** The most links the server gives one page; fewer make a deeper tree. Its own default is 5. */
     readonly degreeLimit: number;
     readonly apiLogPath: string;
@@ -346,7 +348,8 @@ class EdgeTrialRoom {
             gapWaitMs,
             lossShare,
             cacheForgetShare,
-            observesLinks: this.input.closedLink !== undefined,
+            observesLinks: this.input.observesLinks || this.input.closedLink !== undefined,
+            closesLinks: this.input.closedLink !== undefined,
             apiBaseUrl: toAdvertisedBaseUrl(this.input),
             pageName: name,
             roomId: 'trial',

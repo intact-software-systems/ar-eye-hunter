@@ -1,7 +1,7 @@
 # Is an earlier hand-over to the server enough?
 
 A comparison for [reliable RTC delivery owned by the two ends](alm-edge-reliable-rtc.md), ruled in
-[D1374](../../docs/decisions/alm/d962-onwards.md#d1374). Three arms run in the trial's browser rooms:
+[D1409](../../docs/decisions/alm/d962-onwards.md#d1409). Three arms run in the trial's browser rooms:
 
 - **Today**, Rallar's default (`today-fallback`): RTC with the WebSocket as its fallback, three resends 2 s apart, then the server.
 - **Early** (`early-fallback`): the same, but the RTC leg of a send that has a fallback resends once and then hands over.
@@ -25,11 +25,15 @@ since shipping the change is not approved.
    uses half the CPU, and its median delivery takes 0.14 s in place of 0.35 s. The smaller change gives none of that. These are four rounds.
 6. **No arm lost a pair on the good network** or handed an application a message twice, in any counted round.
 
-**The recommendation below is withdrawn** ([D1380](../../docs/decisions/alm/d962-onwards.md#d1380)): rooms of 2 to 200 matter, and nothing here was measured above 30.
+7. **Later runs saw rooms of 15 pages collapse.** In one round at 15 pages the smaller change missed 1,254 pairs, with the
+   machine only 83 % busy. One page grew slow first, before the hand-overs. Handing over with no resend collapsed twice in seven rounds, Today once in 14 without a missed pair. That is too few to
+   say that an earlier hand-over collapses more often
+   ([below](#handing-over-at-the-first-missed-deadline-in-rotated-rounds)). The tables here leave that round out, since it is void by the rule.
 
-**Recommendation: the smaller change now, the new design later.** This is a judgement and not what the marks say. The long tail alone is no
-longer a reason for the larger plan. What is left for it is load in large rooms, plain `rtc`, no message data through the server, and a simpler
-relay. Before a go it needs a way past a slow RTC path, which the plan's fallback for the missing recipients could be.
+**Recommendation, changed after those runs: do not ship an earlier hand-over yet, with one resend or with none.** It works well in rooms of 7, on good
+and bad networks. At 30 pages it brought no gain and 2.6 times the server's data. At 15 pages the only collapses that lost pairs were under an earlier
+hand-over, and whether it plays a part in them is open. That should be settled first. Handing over only the recipients that are missing, as the plan intends, would lower the load; that was not tried.
+The new design had no collapse in its 12 runs at 15 and 30 pages, which is also too few to prove anything. This is a judgement.
 
 ## The comparison
 
@@ -225,7 +229,152 @@ Five runs each on seeds of cells 1 and 4, made after the main cells, so machine 
 | Told undelivered, one left         |             10 |         1 |           5 |           47 |                109 |        96 |
 
 **Handing over at the first missed deadline** looks better than one resend in both settings, at about 1.6 times the server traffic at 7 pages. It
-was not run at 15 or 30 pages, where a confirmation often takes longer than 2 s, nor on the poor network. It needs those runs before anyone chooses it.
+was not run at 15 or 30 pages, where a confirmation often takes longer than 2 s, nor on the poor network. The next part has those runs.
+
+## Handing over at the first missed deadline, in rotated rounds
+
+The marks and settings here were written and committed before the first of these runs. The two settings above suggested the question. Arms: Today, Early (one resend) and **Zero** (`deadline-fallback`, no resend: RTC ends at 2 s). Rotated, new seeds, the settings of the
+cells above.
+
+| Cell | Network, pages | A message a page every | Rounds | Seeds        | A pair counts when both stayed |
+| ---- | -------------- | ---------------------: | -----: | ------------ | -----------------------------: |
+| 6    | good, 15       |                  2.5 s |      6 | 1520 to 1525 |                            9 s |
+| 7    | good, 30, mesh |                   45 s |      5 | 1540 to 1544 |                            9 s |
+| 8    | poor, 7        |                    4 s |      6 | 1560 to 1565 |                           31 s |
+
+The rules for a void round are the same, each replaced once. A void round is also reported with the arm that was too busy, since a burst of hand-overs may be its cause.
+
+**Zero is better than Early** when, in every cell: it misses no more pairs and gives nothing twice; its time lost to late pairs is lower, with p at most
+0.05 in cells 6 and 8; its 99th percentile is not higher; the server sends on at most 1.5 times the data of Early; and its busiest page's CPU is at most
+1.1 times Early's.
+
+**Early is better** when Zero misses more pairs in any cell, or the server sends on more than twice Early's data in two cells, or Zero
+has more rounds that are void for a busy machine than Early.
+
+**Undecided** is everything else. Needless hand-overs are reported against the 10 % mark that Early already missed on poor.
+
+### Results
+
+Counted rounds. Cell 6 has 5 rounds and cell 7 has 4, since the replacements 1526 and 1545 were void too.
+
+| Figure                                     | 15 pages: Today |    Early |     Zero | 30 pages, mesh: Today |     Early |     Zero | poor, 7: Today |      Early |     Zero |
+| ------------------------------------------ | --------------: | -------: | -------: | --------------------: | --------: | -------: | -------------: | ---------: | -------: |
+| Pairs                                      |          31,508 |   31,523 |   31,500 |                 6,314 |     6,311 |    6,308 |          3,127 |      3,064 |    2,973 |
+| Missed; given twice                        |            0; 0 |     0; 0 |     0; 0 |                  0; 0 |      0; 0 |     0; 0 |           0; 0 |       0; 0 |     0; 0 |
+| Later than 0.5 s                           |             977 |      708 |    1,249 |                 2,446 |     3,024 |    2,872 |          2,817 |      2,699 |    2,565 |
+| Later than 3 s; than 5 s                   |        117; 106 |   158; 0 |     0; 0 |                 29; 7 |   129; 17 |    59; 2 |   1,429; 1,021 | 1,331; 263 | 409; 122 |
+| 99th percentile; slowest, s                |        2.1; 9.4 | 2.0; 4.9 | 2.1; 2.6 |              2.5; 9.4 | 3.8; 13.0 | 2.9; 5.4 |     11.5; 13.1 |   7.7; 9.7 | 6.3; 7.7 |
+| Time lost to late pairs, ms a pair         |              43 |       28 |       24 |                   208 |       344 |      300 |          3,269 |      2,274 |    1,473 |
+| Messages                                   |           2,578 |    2,579 |    2,575 |                   229 |       229 |      229 |            839 |        827 |      814 |
+| Handed over after RTC; of these all had it |          147; 0 |   192; 1 |   224; 2 |                 19; 0 |    70; 19 |  126; 58 |       649; 123 |   718; 166 | 749; 156 |
+| Data the server sent on a message          |            0.83 |     1.10 |     1.27 |                   2.3 |       8.5 |     15.4 |            4.1 |        4.5 |      4.9 |
+| RTC bytes a message                        |          87,456 |   85,127 |   85,503 |               608,455 |   599,032 |  551,254 |         34,959 |     25,846 |   15,884 |
+| Busiest page's CPU                         |            68 % |     68 % |     72 % |                  58 % |      69 % |     64 % |           43 % |       18 % |      8 % |
+
+- **By the marks, Early is better than Zero**, on a thin count: Zero had three runs void for a busy machine, Early two. Zero could not pass as "better" either: its gain in time
+  lost at 15 pages is not proven (p = 0.34), its 99th percentile there is higher (2,119 against 2,038 ms), and at 30 pages the server sent on 1.8 times Early's data where 1.5 was allowed.
+- **On the poor network Zero is the best of all arms**, with a third less time lost than Early (p = 0.016) and half the CPU.
+- **At 30 pages neither helps.** A confirmation often takes longer than 2 s there. Over all eight counted rounds at 30 pages Early lost more time to late pairs than
+  Today (253 against 191 ms a pair, p = 0.08) and the server sent on 2.6 times the data (p = 0.016).
+
+**The collapses.** Every run at 15 pages of both days in which more than 1,000 pairs took longer than 3 s, the void rounds included:
+
+| Arm   | Runs | Collapsed         | Pairs missed in them | Machine busy |
+| ----- | ---: | ----------------- | -------------------: | -----------: |
+| Today |   14 | 1: 1422           |                    0 |         88 % |
+| Early |   14 | 2: 1423, **1526** |             1; 1,254 |   96 %, 83 % |
+| Zero  |    7 | 2: 1520, 1526     |              29; 719 |   91 %, 91 % |
+| Ends  |    7 | none              |                    - |            - |
+
+- **Shown is that a collapse can happen, not that it is more frequent with an earlier hand-over.** The counts are within chance of each other: one-sided Fisher p = 0.5
+  for Early and 0.25 for Zero, each against Today.
+- **What the collapse in 1526 looked like under Early**, second by second:
+
+  | Seconds into the run | What happened                                                                                                                                        |
+  | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | 9                    | p16 joins and is linked to p5, as its fifth link                                                                                                     |
+  | 10 to 13             | Frames to p5 slow down, to 0.2 to 0.7 s at the median. No RTC leg has been handed over yet, and with this rule none can be before 4 s after its send |
+  | 13                   | p9 leaves, the only link of p15                                                                                                                      |
+  | 14 to 52             | A new layout comes, but p15 gets no message over RTC for 39 s                                                                                        |
+  | 16 on                | The burst: 16 of the first 20 hand-overs lack p15, 9 of them only p15. Each goes to the whole room                                                   |
+  | 20 to 30             | Frames to p5 take 3 to 7 s. The median hand-over now lacks 7 pages                                                                                   |
+  | 29                   | p5 leaves. The room does not recover, and RTC frames later fall to a tenth                                                                           |
+
+  1,208 of the 1,254 missed pairs belonged to messages that expired.
+- **So a slow page and a page without a link came first. The hand-over rule did not start it.** Whether the hand-overs then kept the room down, or only came along
+  with it, the records cannot tell. They hold no CPU by the second.
+- **Today's run of that seed is no like-for-like comparison.** The seed fixes when pages join and leave, not who sits where. Under Today p5 had two links and 37 % CPU,
+  under Early five and 94 %. At 13 s p10 left in place of p9, and the page that it cut off had RTC again 1.3 s later.
+  That Today stayed calm there says nothing about the rule.
+- The other four collapses were not traced step by step. What they share is under [pages that lose their only link](#pages-that-lose-their-only-link).
+- A second agent, which did not know these figures, recomputed this part's table, the counts of collapses and the trace with its own code. They agree.
+- 30 pages on this machine say less: there Today itself missed 18 and 50 pairs in the void rounds 1542 and 1545, at 98 % busy, Early 5 in 1440, and Zero and Ends none.
+- All pages share one machine here. With a processor each, a room may tip later, or not at all. A player on a slow device could still be the page that starts it.
+
+## Pages that lose their only link
+
+Asked by the owning session after round 1526, where p15 got nothing over RTC for 39 s. Counted over 174 stored runs of every arm, void ones included. **All of this is
+overlap and order in time, not cause.**
+
+**What was counted.** A page that leaves, and another page that had exchanged RTC data frames with that page alone in the 5 s before. The gap runs until a data frame from
+a third page comes out at it. The layout itself is not recorded, so "only link" means the only link seen in use. With 3 or 10 s in place of 5 s the same long gaps appear at 15 pages.
+
+| Room           | Cases | Median | 90th percentile |           Longest | Over 3 s | Over 10 s |
+| -------------- | ----: | -----: | --------------: | ----------------: | -------: | --------: |
+| 7, good        |    91 |  1.2 s |           1.5 s |             1.8 s |        0 |         0 |
+| 15, good       |   138 |  1.5 s |           2.3 s | 38.7 s, or longer |       16 |        14 |
+| 7, mobile-like |    67 |  2.9 s |           3.6 s |             5.0 s |       25 |         0 |
+| 7, poor        |    56 |  6.9 s |          12.6 s |            24.4 s |       56 |        14 |
+
+- Seven of the 14 long gaps at 15 pages had not ended when the page left or sending stopped, after 19 to 61 s. The median and the 90th percentile leave those out.
+- **At 30 pages the records cannot tell.** No case was found, but a page sends only every 45 s there, so a link can be open and unseen.
+- **Normally a page is back after about 1.5 s.** All 16 gaps over 3 s at 15 pages lie in the five collapsed runs, one of them Today's. Elsewhere the longest was 2.4 s.
+
+**What the 14 long gaps at 15 pages look like**
+
+| Possible cause                           | Fits the records?                                                                                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No new layout                            | No. One was accepted within about 2.5 s each time, as in the short gaps                                                                             |
+| A layout whose link did not open in time | Yes, all 14. No third page sent the page a data frame until the very end; seven links came into use late, seven not at all before the count stopped |
+| A link that opened and carried nothing   | No sign of it. Frames came within about 1.5 s of the last signalling step, where the gap ended                                                      |
+| The cut-off page was busy                | Not supported: 21 to 30 % CPU over its stay, as in short gaps. A busy page at the other end may add to it                                           |
+
+In 13 of the 14 nearly every own send of the cut-off page in the gap was refused with `no-route` and went to the server. The other had a second page that it could still send to.
+
+**The server held the signalling back.** A link opens after messages that go through the server. From the server taking such a message to passing it on, from the start of sending:
+
+| Runs at 15 pages           | Messages | Median wait | 90th percentile | Longest | Never passed on |
+| -------------------------- | -------: | ----------: | --------------: | ------: | --------------: |
+| 37 calm runs               |    1,939 |        1 ms |            2 ms |   1.0 s |             211 |
+| 1422, Today, collapsed     |       91 |        1 ms |            8 ms |   0.2 s |               7 |
+| 1423, Early, collapsed     |      185 |       1.0 s |          10.6 s |  19.1 s |              14 |
+| 1520, no resend, collapsed |      113 |       3.3 s |          16.9 s |  25.9 s |               1 |
+| 1526, no resend, collapsed |       87 |       5.9 s |          19.4 s |  28.2 s |              28 |
+| 1526, Early, collapsed     |      199 |       3.8 s |          21.6 s |  26.9 s |              40 |
+
+So under a collapse the page waits for a link, and the link waits for the same server that carries the handed-over messages. That these messages are what
+filled its queue is **inferred** and was not measured. If it holds, it would be the way in which hand-overs keep a room down. Today's collapse, 1422, shows no such wait.
+
+**Overlap with late pairs.** Pairs whose recipient was in such a gap when the message was sent:
+
+| Runs                           | Later than 3 s: all | In a gap | Later than 7 s: all | In a gap | Missed: all | In a gap |
+| ------------------------------ | ------------------: | -------: | ------------------: | -------: | ----------: | -------: |
+| 7, good: Today, 10 runs        |                 141 |       21 |                 126 |       21 |           0 |        0 |
+| 15, good: Today, 13 calm runs  |                 344 |       76 |                 314 |       74 |           0 |        0 |
+| 15, good: Early, 12 calm runs  |                 359 |      134 |                   0 |        0 |           0 |        0 |
+| 15, good: the 5 collapsed runs |              13,509 |    2,087 |               8,985 |    1,624 |       2,003 |      468 |
+| mobile-like: Today, 6 runs     |                 563 |       56 |                  45 |        5 |           0 |        0 |
+| poor: Today, 12 runs           |               2,988 |       96 |               1,487 |       44 |           0 |        0 |
+
+- About one in six of Today's late pairs at 7 pages and one in four at 15 fall in such a gap, all of them short ones. At 7 pages most late pairs went to a page that had just joined.
+- In the collapsed runs it is 15 % of the pairs later than 3 s and 23 % of the missed ones.
+- **The long gaps mostly came after the collapse had begun.** In four of the five runs the first burst of hand-overs came before the first gap over 3 s, in 1526 under Early at the
+  same moment. Under Today in 1422 a gap of 3.4 s ended 1.7 s before the burst.
+
+**What the records lack:** which link a layout gave a page and when it arrived there, when a connection opened, CPU by the second, and what filled the server's queue. A run with
+`edge-trial-link-observer.ts` could give the first two.
+
+A second agent recounted the gaps, their causes and the overlap blind, with its own code. The counts agree. It found the wait at the server, which was then counted again for the table above.
 
 ## A possible platform fault, not proven
 
@@ -253,3 +402,111 @@ It did not recompute the ranges or the two extra settings.
   and any hosted run.
 - The product change is commits `02e6694` and the one that corrects its comment; its first test is `1d63f49`.
 - The switch between the arms is in the trial alone: it bundles one page an arm with the constant replaced. It would not ship.
+
+## Trace of round 1526, second by second
+
+Early and Today on seed 1526, from the start of sending. The two rooms had different layouts, so the columns are not a like-for-like comparison. "Median hop" is the time from a
+data frame sent to its arrival at the next page. A row counts what happened in that second, so frames that arrive may have been sent in an earlier one. A second agent recomputed these columns with its own code, and they agree.
+
+| Second | Early: sent | Handed over: RTC end, no route | First copies by RTC, server | RTC frames sent, arrived | Median hop, ms | Today: sent | Handed over: RTC end, no route | First copies by RTC, server | RTC frames sent, arrived | Median hop, ms |
+| -----: | ----------: | -----------------------------: | --------------------------: | -----------------------: | -------------: | ----------: | -----------------------------: | --------------------------: | -----------------------: | -------------: |
+|      0 |           2 |                           0, 0 |                       10, 0 |                   14, 13 |              5 |           2 |                           0, 0 |                       12, 0 |                   16, 15 |              8 |
+|      1 |           6 |                           0, 0 |                       55, 0 |                   54, 53 |              7 |           6 |                           0, 0 |                       60, 0 |                   66, 62 |              7 |
+|      2 |           6 |                           0, 0 |                      106, 0 |                 105, 106 |              6 |           6 |                           0, 0 |                       90, 0 |                   85, 89 |              6 |
+|      3 |           4 |                           0, 0 |                       60, 0 |                   59, 60 |              4 |           4 |                           0, 0 |                       72, 0 |                   67, 68 |              4 |
+|      4 |           8 |                           0, 0 |                       89, 0 |                   92, 91 |              3 |           9 |                           0, 0 |                       79, 0 |                   87, 84 |              5 |
+|      5 |           4 |                           0, 0 |                       70, 0 |                   66, 67 |              3 |           3 |                           0, 0 |                       77, 0 |                   69, 72 |              3 |
+|      6 |           6 |                           0, 0 |                       53, 0 |                   58, 56 |              4 |           6 |                           0, 0 |                       54, 0 |                   58, 56 |              4 |
+|      7 |           6 |                           0, 0 |                       87, 0 |                   87, 88 |              8 |           6 |                           0, 0 |                       88, 0 |                   89, 87 |              7 |
+|      8 |           3 |                           0, 0 |                       43, 0 |                   38, 39 |             20 |           4 |                           0, 0 |                       62, 0 |                   61, 65 |              5 |
+|      9 |           9 |                           0, 0 |                       74, 0 |                   81, 78 |              7 |           8 |                           0, 0 |                       90, 0 |                   90, 87 |              6 |
+|     10 |           5 |                           0, 1 |                      75, 12 |                   77, 78 |              6 |           5 |                           0, 0 |                       96, 0 |                   93, 96 |              4 |
+|     11 |           6 |                           0, 0 |                       56, 2 |                   64, 58 |             12 |           6 |                           0, 0 |                       62, 0 |                   73, 72 |              4 |
+|     12 |           5 |                           0, 0 |                       84, 0 |                   90, 93 |              8 |           7 |                           0, 0 |                      111, 0 |                 106, 107 |              3 |
+|     13 |           5 |                           2, 0 |                       68, 2 |                   69, 65 |              7 |           4 |                           0, 1 |                      45, 13 |                   41, 41 |              3 |
+|     14 |           8 |                           0, 1 |                      52, 11 |                   68, 60 |              9 |           7 |                           0, 0 |                       77, 0 |                   80, 80 |              3 |
+|     15 |           4 |                           1, 0 |                       52, 1 |                   56, 59 |              6 |           5 |                           0, 0 |                       80, 0 |                   81, 81 |              4 |
+|     16 |           6 |                           4, 1 |                       34, 2 |                   43, 45 |              6 |           5 |                           1, 0 |                       43, 1 |                   48, 45 |              5 |
+|     17 |           5 |                           5, 0 |                      28, 17 |                   52, 49 |              9 |           7 |                           0, 0 |                      113, 0 |                 110, 113 |              4 |
+|     18 |           5 |                           5, 0 |                      101, 4 |                 116, 104 |             18 |           4 |                           0, 0 |                       52, 0 |                   52, 52 |              2 |
+|     19 |           7 |                           3, 1 |                      46, 14 |                   79, 70 |             60 |           7 |                           0, 0 |                       64, 0 |                   70, 67 |              5 |
+|     20 |           5 |                           4, 0 |                      24, 13 |                   49, 52 |             17 |           5 |                           0, 0 |                       84, 0 |                   84, 86 |              4 |
+|     21 |           4 |                           9, 1 |                       17, 6 |                   37, 35 |             12 |           5 |                           2, 0 |                       48, 1 |                   45, 45 |              5 |
+|     22 |           5 |                           5, 0 |                      32, 21 |                   40, 35 |             29 |           6 |                           0, 0 |                       75, 1 |                   82, 78 |             11 |
+|     23 |           5 |                           6, 0 |                      32, 27 |                   46, 42 |             10 |           6 |                           0, 0 |                       76, 0 |                   71, 74 |              7 |
+|     24 |           8 |                           2, 1 |                      43, 31 |                   74, 63 |             16 |           8 |                           0, 0 |                      106, 0 |                 108, 107 |              5 |
+|     25 |           5 |                           4, 0 |                      45, 17 |                   89, 90 |              7 |           4 |                           0, 0 |                       97, 0 |                   96, 99 |              3 |
+|     26 |           4 |                           8, 1 |                       34, 0 |                   72, 68 |              5 |           6 |                           0, 1 |                      25, 13 |                   22, 22 |              3 |
+|     27 |           5 |                           5, 0 |                       56, 1 |                   85, 92 |              4 |           6 |                           0, 0 |                       35, 0 |                   37, 37 |              2 |
+|     28 |           5 |                           7, 0 |                       40, 0 |                   51, 50 |              6 |           5 |                           0, 0 |                       77, 0 |                   82, 81 |              2 |
+|     29 |           8 |                           6, 1 |                      21, 19 |                   40, 33 |             17 |           8 |                           0, 0 |                      132, 0 |                 137, 134 |              4 |
+|     30 |           6 |                           1, 1 |                       35, 5 |                   46, 47 |              5 |           3 |                           0, 0 |                       80, 0 |                   75, 79 |              2 |
+|     31 |           4 |                           8, 2 |                       18, 0 |                   48, 44 |              5 |           6 |                           0, 0 |                       66, 0 |                   69, 67 |              4 |
+|     32 |           6 |                           4, 0 |                       47, 0 |                   66, 77 |              7 |           6 |                           0, 0 |                       83, 0 |                   83, 85 |              4 |
+|     33 |           6 |                           4, 2 |                       55, 0 |                   77, 73 |              7 |           5 |                           0, 0 |                       60, 0 |                   58, 58 |              5 |
+|     34 |           7 |                           2, 1 |                       39, 1 |                   88, 68 |             10 |           8 |                           3, 0 |                       68, 9 |                   73, 70 |              9 |
+|     35 |           5 |                           2, 1 |                       34, 2 |                   44, 46 |              6 |           3 |                           0, 0 |                       79, 0 |                   81, 78 |             11 |
+|     36 |           5 |                           8, 2 |                       29, 4 |                   50, 46 |              7 |           7 |                           0, 0 |                      100, 0 |                  97, 102 |              3 |
+|     37 |           5 |                           5, 0 |                      29, 16 |                   40, 38 |              9 |           6 |                           0, 0 |                       95, 0 |                   97, 98 |              3 |
+|     38 |           6 |                           5, 2 |                      18, 23 |                   27, 24 |              7 |           5 |                           0, 0 |                       63, 0 |                   63, 63 |              3 |
+|     39 |           7 |                           3, 1 |                      27, 28 |                   39, 31 |              5 |           7 |                           0, 0 |                       90, 0 |                   92, 91 |              5 |
+|     40 |           5 |                           4, 0 |                      15, 21 |                   19, 18 |              2 |           4 |                           0, 0 |                       58, 0 |                   63, 61 |              3 |
+|     41 |           5 |                           7, 2 |                      13, 34 |                   19, 19 |              3 |           7 |                           0, 0 |                       83, 0 |                   82, 83 |              5 |
+|     42 |           5 |                           4, 0 |                       28, 6 |                   32, 32 |              3 |           5 |                           3, 0 |                       73, 3 |                   71, 73 |              3 |
+|     43 |           6 |                           6, 1 |                      21, 10 |                   22, 22 |              2 |           5 |                           0, 0 |                       65, 0 |                   68, 68 |              4 |
+|     44 |           7 |                           4, 1 |                      23, 14 |                   29, 29 |              2 |           8 |                           0, 0 |                       99, 0 |                   98, 96 |              3 |
+|     45 |           5 |                           2, 0 |                      12, 32 |                   18, 17 |              3 |           3 |                           0, 0 |                       48, 0 |                   46, 48 |              6 |
+|     46 |           5 |                           7, 2 |                      15, 64 |                   19, 18 |              6 |           7 |                           0, 0 |                       59, 0 |                   66, 60 |              6 |
+|     47 |           5 |                           5, 0 |                      29, 61 |                   30, 32 |              3 |           5 |                           4, 0 |                       86, 0 |                   82, 86 |              6 |
+|     48 |           6 |                           6, 1 |                      21, 26 |                   22, 22 |              3 |           6 |                           0, 1 |                      51, 14 |                   52, 52 |              6 |
+|     49 |           7 |                           4, 1 |                      23, 31 |                   29, 29 |              3 |           7 |                           0, 0 |                      107, 0 |                 112, 110 |              6 |
+|     50 |           5 |                           3, 1 |                       9, 10 |                   11, 11 |              2 |           5 |                           0, 0 |                       94, 0 |                   88, 92 |              2 |
+|     51 |           5 |                           6, 1 |                      16, 25 |                   21, 21 |              3 |           7 |                           0, 0 |                       85, 0 |                   88, 87 |              4 |
+|     52 |           5 |                           4, 1 |                      56, 19 |                   63, 57 |             65 |           5 |                           0, 0 |                       64, 0 |                   65, 65 |              6 |
+|     53 |           5 |                           6, 3 |                      27, 15 |                   26, 30 |             12 |           5 |                           0, 0 |                       54, 0 |                   55, 54 |              7 |
+|     54 |           9 |                           2, 1 |                      46, 21 |                   52, 54 |              6 |           8 |                           0, 0 |                      102, 0 |                 106, 104 |              5 |
+|     55 |           4 |                           3, 2 |                       10, 8 |                   12, 12 |              4 |           4 |                           1, 0 |                       67, 1 |                   64, 67 |              3 |
+|     56 |           5 |                           5, 1 |                      19, 36 |                   36, 34 |              5 |           6 |                           1, 0 |                       70, 1 |                   78, 74 |              4 |
+|     57 |           5 |                           2, 1 |                      21, 25 |                   24, 26 |              3 |           5 |                           0, 0 |                       83, 0 |                   75, 79 |              3 |
+|     58 |           6 |                           8, 3 |                      20, 38 |                   29, 29 |              2 |           5 |                           0, 0 |                       46, 0 |                   47, 45 |              6 |
+|     59 |           8 |                           2, 1 |                      28, 38 |                   36, 36 |              5 |           7 |                           0, 0 |                       94, 0 |                 100, 100 |              7 |
+|     60 |           4 |                           4, 2 |                        8, 7 |                   16, 16 |              6 |           5 |                           3, 0 |                       67, 0 |                   64, 64 |              5 |
+|     61 |           5 |                           4, 2 |                      17, 21 |                   23, 23 |              4 |           6 |                           0, 0 |                       62, 0 |                   66, 65 |              7 |
+|     62 |           5 |                           4, 2 |                       6, 12 |                     7, 7 |              1 |           5 |                           0, 0 |                       94, 0 |                   89, 91 |              4 |
+|     63 |           6 |                           6, 2 |                       9, 37 |                   11, 11 |              1 |           6 |                           0, 0 |                       70, 0 |                   74, 74 |             11 |
+|     64 |           8 |                           2, 2 |                      11, 36 |                   14, 14 |              4 |           8 |                           0, 0 |                      115, 0 |                 118, 118 |              3 |
+|     65 |           4 |                           3, 2 |                       3, 57 |                     5, 5 |              1 |           5 |                           0, 0 |                       74, 0 |                   72, 69 |              5 |
+|     66 |           5 |                           4, 2 |                      11, 27 |                   15, 15 |              3 |           5 |                           0, 0 |                       73, 0 |                   72, 75 |              2 |
+|     67 |           5 |                           4, 2 |                        6, 7 |                     7, 7 |              6 |           5 |                           0, 0 |                       67, 0 |                   66, 66 |              4 |
+|     68 |           6 |                           5, 2 |                       9, 24 |                   12, 12 |              1 |           6 |                           0, 0 |                       78, 0 |                   78, 78 |              3 |
+|     69 |           8 |                           2, 2 |                      11, 19 |                   14, 14 |              3 |           7 |                           1, 0 |                       82, 1 |                   85, 84 |              2 |
+|     70 |           4 |                           2, 2 |                       3, 14 |                     7, 7 |              2 |           5 |                           0, 0 |                       67, 0 |                   66, 66 |              5 |
+|     71 |           5 |                           5, 2 |                       9, 26 |                   16, 16 |              3 |           5 |                           0, 0 |                       62, 0 |                   61, 62 |              4 |
+|     72 |           5 |                           3, 2 |                       7, 39 |                     5, 6 |              3 |           5 |                           0, 0 |                       64, 0 |                   65, 65 |              4 |
+|     73 |           6 |                           6, 4 |                        3, 4 |                     4, 4 |              3 |           6 |                           1, 0 |                       82, 0 |                   84, 84 |              3 |
+|     74 |           8 |                           3, 4 |                       5, 20 |                     6, 6 |              5 |           7 |                           0, 0 |                       87, 0 |                   88, 88 |              5 |
+|     75 |           5 |                           0, 3 |                       3, 52 |                     5, 5 |              2 |           6 |                           0, 0 |                       98, 0 |                 100, 100 |              4 |
+|     76 |           4 |                           4, 4 |                       2, 61 |                     4, 4 |              2 |           5 |                           0, 0 |                       68, 0 |                   66, 65 |              3 |
+|     77 |           5 |                           2, 3 |                       3, 85 |                     5, 5 |              3 |           6 |                           0, 0 |                       90, 0 |                   93, 94 |              3 |
+|     78 |           6 |                           3, 4 |                       3, 66 |                     4, 4 |              3 |           6 |                           0, 0 |                       74, 0 |                   76, 73 |              5 |
+|     79 |           8 |                           2, 4 |                       5, 67 |                     6, 6 |              2 |           6 |                           0, 0 |                       72, 0 |                   73, 75 |              4 |
+|     80 |           5 |                           0, 3 |                       3, 35 |                     5, 5 |              2 |           6 |                           0, 0 |                       90, 0 |                   88, 89 |              3 |
+|     81 |           4 |                           3, 2 |                      0, 145 |                     1, 1 |              2 |           4 |                           3, 0 |                       40, 3 |                   43, 43 |              4 |
+|     82 |           5 |                           2, 5 |                       5, 25 |                     8, 8 |              3 |           6 |                           0, 0 |                       90, 0 |                   87, 87 |              5 |
+|     83 |           6 |                           1, 4 |                       3, 11 |                     3, 3 |              2 |           6 |                           0, 0 |                       78, 0 |                   78, 78 |              3 |
+|     84 |           8 |                           4, 4 |                      5, 123 |                     7, 7 |              3 |           6 |                           0, 0 |                       68, 0 |                   69, 68 |              3 |
+|     85 |           5 |                           0, 3 |                       3, 10 |                     5, 5 |              1 |           6 |                           0, 0 |                       88, 0 |                   87, 88 |              2 |
+|     86 |           4 |                           3, 2 |                       4, 27 |                     7, 7 |              1 |           4 |                           4, 0 |                       44, 0 |                   48, 48 |              3 |
+|     87 |           5 |                           2, 3 |                       3, 23 |                     5, 5 |              5 |           6 |                           0, 0 |                       84, 0 |                   82, 82 |              3 |
+|     88 |           6 |                           3, 3 |                      4, 101 |                     7, 7 |              3 |           6 |                           0, 0 |                       79, 0 |                   78, 78 |              4 |
+|     89 |           8 |                           2, 3 |                       6, 25 |                     7, 7 |              3 |           6 |                           0, 0 |                       68, 0 |                   68, 67 |              3 |
+|     90 |           5 |                           1, 3 |                        8, 0 |                   11, 11 |              2 |           0 |                           0, 0 |                       11, 0 |                   10, 11 |              7 |
+|     91 |           4 |                           4, 2 |                       2, 44 |                     6, 6 |              8 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |
+|     92 |           5 |                           3, 2 |                       7, 14 |                     8, 8 |              3 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |
+|     93 |           6 |                           4, 3 |                       5, 29 |                     7, 7 |              1 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |
+|     94 |           8 |                           2, 3 |                       6, 61 |                   10, 10 |              2 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |
+|     95 |           5 |                           1, 3 |                       4, 23 |                     7, 7 |              2 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |
+|     96 |           4 |                           5, 3 |                       2, 23 |                     5, 5 |              1 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |
+|     97 |           5 |                           3, 2 |                       4, 11 |                     7, 7 |              3 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |
+|     98 |           6 |                           4, 3 |                       4, 22 |                     5, 5 |              3 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |
+|     99 |           1 |                           2, 1 |                       0, 23 |                     4, 4 |              9 |           0 |                           0, 0 |                        0, 0 |                     0, 0 |              - |

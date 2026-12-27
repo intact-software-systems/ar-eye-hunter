@@ -54,6 +54,7 @@ export interface SimulatedServerInput {
     readonly realm: SimulatedRealm;
     readonly degreeLimit: number;
     readonly meshMinSize: number;
+    readonly serverStatementMs: number;
     readonly bundleDirectory: string;
     readonly log: Console;
 }
@@ -72,8 +73,15 @@ export class SimulatedServer implements SimulatedApi {
     static async start(input: SimulatedServerInput): Promise<SimulatedServer> {
         const { realm } = input;
         let options: BunServeOptions | undefined;
+        let hasStarted = false;
         const globals = {
             ...realm.globals,
+            // The clock stands until the server has started, so its schema takes no time.
+            passStatementTime: async () => {
+                if (hasStarted) {
+                    await new Promise<void>((resolve) => realm.schedule(input.serverStatementMs, resolve));
+                }
+            },
             Response: createBunResponse(),
             console: input.log,
             navigator: { hardwareConcurrency: 4 },
@@ -104,6 +112,7 @@ export class SimulatedServer implements SimulatedApi {
         if (options === undefined) {
             throw new Error('The server started without serving');
         }
+        hasStarted = true;
         return new SimulatedServer(options);
     }
 
@@ -205,6 +214,16 @@ const KEEP_SOURCE_LOCATIONS: Plugin = {
         })
 };
 
+/** The server's database, with one that takes the time of each statement on the room's clock. */
+const TIMED_DATABASE: Plugin = {
+    name: 'timed-database',
+    setup: ({ onResolve }) =>
+        onResolve({ filter: /^@electric-sql\/pglite$/ }, ({ importer }) => {
+            const path = join(import.meta.dirname, 'timed-pglite.ts');
+            return importer === path ? undefined : { path };
+        })
+};
+
 async function bundleServer(directory: string, globalNames: readonly string[]): Promise<string> {
     const names = [...globalNames, 'globalThis'].join(', ');
     const sourceDirectory = join(REPOSITORY_ROOT, 'apps/api-v1/src');
@@ -218,7 +237,7 @@ async function bundleServer(directory: string, globalNames: readonly string[]): 
         target: 'es2022',
         write: false,
         logLevel: 'error',
-        plugins: [KEEP_SOURCE_LOCATIONS],
+        plugins: [TIMED_DATABASE, KEEP_SOURCE_LOCATIONS],
         banner: {
             js: `import { createRequire as createServerRequire } from 'node:module';\n` +
                 `const require = createServerRequire(${JSON.stringify(join(sourceDirectory, 'main.ts'))});\n` +

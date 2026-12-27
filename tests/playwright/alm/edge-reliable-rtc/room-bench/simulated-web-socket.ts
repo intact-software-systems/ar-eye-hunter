@@ -1,5 +1,5 @@
 import { SimulatedEventTarget } from './simulated-event-target.ts';
-import type { SimulatedNetwork, SimulatedTcpConnection } from './simulated-network.ts';
+import type { SimulatedNetwork } from './simulated-network.ts';
 import type { SimulatedRealm } from './simulated-realm.ts';
 import type { SimulatedApi, SimulatedServerSocket } from './simulated-server.ts';
 
@@ -16,8 +16,6 @@ const CONTROL_BYTES = 200;
 
 export interface SimulatedPageSockets {
     readonly WebSocket: object;
-    /** From now on the server hears of a closed socket only this much later. */
-    delayClosing(delayMs: number): void;
     /** Ends every socket that the page left open, as a closing tab does. */
     closeAll(): void;
 }
@@ -29,16 +27,6 @@ export function createSimulatedPageSockets(input: {
 }): SimulatedPageSockets {
     const { realm, network, server } = input;
     const open = new Set<SimulatedWebSocket>();
-    let closingDelayMs = 0;
-    /** On the room's clock, since the page may be gone by then. */
-    const writeClosing = ({ toServer }: SimulatedTcpConnection, arrive: () => void): void => {
-        if (closingDelayMs === 0) {
-            toServer.write(CONTROL_BYTES, arrive);
-        }
-        else {
-            realm.clock.schedule(closingDelayMs, () => toServer.write(CONTROL_BYTES, arrive));
-        }
-    };
 
     class SimulatedWebSocket extends SimulatedEventTarget {
         static readonly CONNECTING = CONNECTING;
@@ -84,7 +72,7 @@ export function createSimulatedPageSockets(input: {
                 return;
             }
             this.readyState = CLOSING;
-            writeClosing(this.connection, () => {
+            this.connection.toServer.write(CONTROL_BYTES, () => {
                 this.serverSocket?.receiveClose(code, reason);
                 this.connection.toPage.write(CONTROL_BYTES, () => this.end(code, reason));
             });
@@ -96,7 +84,7 @@ export function createSimulatedPageSockets(input: {
                 return;
             }
             this.readyState = CLOSED;
-            writeClosing(this.connection, () => {
+            this.connection.toServer.write(CONTROL_BYTES, () => {
                 this.serverSocket?.receiveClose(GOING_AWAY_CODE, '');
                 this.connection.close();
             });
@@ -145,9 +133,6 @@ export function createSimulatedPageSockets(input: {
     }
     return {
         WebSocket: SimulatedWebSocket,
-        delayClosing: (delayMs) => {
-            closingDelayMs = delayMs;
-        },
         closeAll: () => open.forEach((socket) => socket.abandon())
     };
 }

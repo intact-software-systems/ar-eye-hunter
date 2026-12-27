@@ -1,7 +1,7 @@
 # Does the relay cache pay on a real-world network?
 
 A check for [reliable RTC delivery owned by the two ends](alm-edge-reliable-rtc.md), ruled in
-[D1373](../../docs/decisions/alm/d962-onwards.md#d1373). It compares three arms in the trial's browser rooms:
+[D1408](../../docs/decisions/alm/d962-onwards.md#d1408). It compares three arms in the trial's browser rooms:
 
 - **F**, Rallar's default: RTC with the WebSocket as its fallback (`today-fallback`).
 - **B**, the two ends alone (`ends-only`).

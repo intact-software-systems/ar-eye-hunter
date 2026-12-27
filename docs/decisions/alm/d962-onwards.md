@@ -16211,7 +16211,7 @@ Card G, a dead tab's message, asked on its own after the six:
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1371 (a `local-checkpoint` message is itself saved, and sent again after a reload)
+- Other entries: D1406 (a `local-checkpoint` message is itself saved, and sent again after a reload)
 - Question: "Should the ledger live only in the page's memory, or survive a reload?" The ledger is the sender's and the
   receiver's record of what was sent, received and confirmed, for reliable RTC delivery that the two ends own instead of
   the relays.
@@ -16250,7 +16250,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Mark 2 as applied: a message is a wrong bad report only if every recipient that had it also stayed until the message ended.
   Claude narrowed it on 2026-12-25 without asking, after two stopped rounds had shown the other kind and before the
   counted runs. Read word for word, the ends-only arm fails it: 114 messages against 21 in the counted runs.
-- Corrected after a run with a closed link (D1372): a page that a detour reached could take the copy for one on its normal path and stop it
+- Corrected after a run with a closed link (D1407): a page that a detour reached could take the copy for one on its normal path and stop it
   beside an open way. A visited session that is on no recipient's path now shows the detour. That heals 778 of 1,004 calculated dead ends for one recipient.
   With every link open nothing changes. While pages change from one layout to the next these sends cost 0.1 to 5 % more copies.
   Pairs that arrived before are missed in a few cases, with pages that disagree about the layout or, for sends to seven, with one closed link (3 of 493,696),
@@ -16265,7 +16265,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial's pilot.
 
-### D1371
+### D1406
 
 - Date: 2026-12-25
 - Status: In force
@@ -16283,12 +16283,13 @@ Card G, a dead tab's message, asked on its own after the six:
 - Code and tests: none yet. That a receiver drops the repeat across the two carriers is not proven for the new design.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
+- Number: this entry was D1371 on its branch until 2026-12-27. `main` had given that id to another decision first.
 
-### D1372
+### D1407
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1370 (the trial's marks), D1371
+- Other entries: D1370 (the trial's marks), D1406
 - Question: "Should I start those two checks?" The checks: can the relay's receipt code go, and does the dead end of a closed link in a
   mesh happen in a real browser room.
 - Options: "Start those two checks"; "Stop the plan". Claude's temporary verdict on slice 1 was: promising, not proven, worth a small
@@ -16298,12 +16299,13 @@ Card G, a dead tab's message, asked on its own after the six:
   today's 8 s repairs instead. If both turn out well, the new design is next compared with an improved resend in today's path.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
+- Number: this entry was D1372 on its branch until 2026-12-27. `main` had given that id to another decision first.
 
-### D1373
+### D1408
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1370 (new runs were judged without the cache arm), D1372 (the two other checks)
+- Other entries: D1370 (new runs were judged without the cache arm), D1407 (the two other checks)
 - Question: "Should I start that as a third sub-session?" That is: compare Rallar's default with edge-owned delivery, with and without the
   relay cache, on a good, a mobile-like and a poor network, with the repository's network impairment relay.
 - Options: "Start the cache check"; "Not now".
@@ -16314,12 +16316,13 @@ Card G, a dead tab's message, asked on its own after the six:
   without the server as a second way. `plans/active/alm-edge-reliable-rtc-cache-network-check.md` has the figures.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
+- Number: this entry was D1373 on its branch until 2026-12-27. `main` had given that id to another decision first.
 
-### D1374
+### D1409
 
 - Date: 2026-12-25
 - Status: In force
-- Other entries: D1372 (the check that found the smaller change), D1373
+- Other entries: D1407 (the check that found the smaller change), D1408
 - Question, as put to the maintainer: "I'd compare the two before any go." The two are edge-owned delivery and a smaller change to today's
   path: `rtc-with-ws-fallback` hands a message to the server after one resend over RTC, where today it waits for three.
 - Options: none were listed.
@@ -16327,14 +16330,18 @@ Card G, a dead tab's message, asked on its own after the six:
   only. This is not an approval to ship it, nor a go for slice 2.
 - Result, 2026-12-26: "undecided" by the marks set before the runs. The smaller change removes the tail beyond 6 s and was best on the bad networks; the new design is
   far lighter in rooms of 30. `plans/active/alm-edge-reliable-rtc-early-handover.md` has the figures. Neither is approved to ship.
+- Later runs, 2026-12-26: at 30 pages the smaller change gained nothing and the server sent on 2.6 times the data. One round at 15 pages, void by the rule for a busy machine, collapsed under it and missed
+  1,254 pairs; an overloaded page and a page without a working link came first, so the hand-over did not start it, and whether it kept the room down is open. That session withdrew its
+  recommendation to ship it. The collapses are too few to rank the ways.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-25, in the session that ran the trial.
+- Number: this entry was D1374 on its branch until 2026-12-27. `main` had given that id to another decision first.
 
 ### D1380
 
 - Date: 2026-12-26
 - Status: In force
-- Other entries: D1374 (the comparison whose recommendation this sets aside)
+- Other entries: D1409 (the comparison whose recommendation this sets aside)
 - Question: "Shall I finish the cheaper fix in its own draft PR and park the new design?" Claude recommended it, with the new design to be taken up when
   rooms of about 30 matter.
 - Options: "Fix now, park design"; "Discuss first".
@@ -16352,6 +16359,16 @@ Card G, a dead tab's message, asked on its own after the six:
   can be trusted in part only. It reproduces the traffic between pages, and not how often messages are late (`plans/active/alm-edge-reliable-rtc-large-room-bench.md`). So the condition was not met.
 - Asked then: "Shall I start the smaller step 2, for traffic and lost messages only?", beside finding out first why the bench shows too few late messages. Decision, 2026-12-26: "start both in separate sub-sessions".
   The smaller step measures today's way only and can name no winner. Steps 3 and 4 still wait for the maintainer.
+- Asked the same day: "Shall I have that session build the trial, for measurement only?" The trial hands a message to the server for the recipients that are missing it, and not for the whole room.
+  Decision: "Build the trial". It is not approved to ship, and the rest of steps 3 and 4 still waits.
+- Answer of the second session, 2026-12-26 (`plans/active/alm-edge-reliable-rtc-bench-lateness.md`): messages come late when they are sent before the sender holds the layout that places a new player, or just after a player left. The bench is corrected and may be used
+  for the late share on the good network at 7 and 15 pages, within a factor of 2, and still not for delays on bad networks. Browser runs show leavers who vanish as in a crash.
+- Last judgement of the bench for lateness, 2026-12-27, by marks set first: it holds for the late share on the good network at 7 and 15 pages within a factor of 2. It may not be used for delays on bad networks, nor for the server's copies at 15 pages and more. Seeds used up: rounds 4000 to 5499, 7000 to 7051, 7101 to 7103 and those from 8000 on that its page lists.
+- Result of the first session, 2026-12-27 (`plans/active/alm-edge-reliable-rtc-large-room-today.md`): on the bench today's way lost nothing at 50, 100 and 200 pages. Its confirmations load one neighbour of a single sender past Claude's proposed line at 100 and 200. The maintainer has not ruled on that line.
+- Asked the same day: in a room of 200, who sends messages that everyone must confirm? Options: "A few, now and then"; "Everyone, regularly"; "Both must work"; "Don't know yet".
+  Decision: "Both must work". As the option said, every way is judged by the heavier case: all pages send such messages, one a second or more in the whole room.
+- Result of the trial for the missing recipients, 2026-12-27: the server sends on 57 to 92 % fewer copies on the good network and 26 % fewer on the poor one, and nothing was lost. Messages that the server or the page stores keep the whole room, since a narrowed copy could tell a wrong outcome there. Whether it ships is not decided.
+- Asked the same day: may the newest `main` come into the research branch, with nothing going into `main`? Decision: "Yes, after the runs". Today's figures are then measured again in part.
 - Database writes outside AppInbox: none.
 - Source: the maintainer in person, 2026-12-26, in the session that ran the trial.
 

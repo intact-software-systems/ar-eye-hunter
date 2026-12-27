@@ -84,6 +84,7 @@ export function createTrialRun(
             port: 18_091,
             meshMinSize: 16,
             closedLink: undefined,
+            observesLinks: false,
             degreeLimit: 5,
             apiLogPath: '',
             profilePathPrefix: undefined,
