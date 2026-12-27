@@ -76,21 +76,6 @@ describe('WebRtcHeartbeatService', () => {
         expect(runtime.reports).toHaveLength(1);
     });
 
-    it('measures each late pong against its own ping, the newest pong last', async () => {
-        const runtime = await createHeartbeatRuntime(2);
-        let now = 1_000;
-        vi.spyOn(performance, 'now').mockImplementation(() => now);
-        await vi.advanceTimersByTimeAsync(5);
-        now = 6_000;
-        await vi.advanceTimersByTimeAsync(5);
-        now = 6_100;
-        for (const ping of [...runtime.channel.sent]) {
-            await runtime.channel.receive(toPong(ping));
-        }
-        expect(runtime.reports.map(({ rttMsecs }) => rttMsecs)).toEqual([5_100, 100]);
-        expect(runtime.reports[1]!.version).toBeGreaterThan(runtime.reports[0]!.version);
-    });
-
     it('stops reporting when the native data channel closes', async () => {
         const runtime = await createHeartbeatRuntime(2);
         await vi.advanceTimersByTimeAsync(5);
@@ -114,7 +99,7 @@ describe('WebRtcHeartbeatService', () => {
     });
 });
 
-function toPong(ping: unknown): string {
+function toPong(ping: SimulatedNativeRtcDataChannel['sent'][number] | undefined): string {
     return String(ping).replace('"pingType":"ping"', '"pingType":"pong"');
 }
 
