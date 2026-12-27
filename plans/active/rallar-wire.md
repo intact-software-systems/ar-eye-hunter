@@ -474,7 +474,7 @@ slice's evidence select it.
   lands after ALM 1.0 and the hosted row of the upgrade rehearsal (ruled 2026-12-23).
   - **Head start, asked for by the maintainer on 2026-12-27.** RW7 stands: nothing that changes a byte lands before ALM 1.0. Two
     preparations are worth doing now, each proved by comparing every producer's exact text and signing input before and
-    after: one reader for a message's creation time (9 uses in 8 files), then one builder and one decoder for `resource`
+    after: one reader for a message's creation time (10 uses in 7 files, draft PR 1469), then one builder and one decoder for `resource`
     (about 20 hand-written producers and 28 parse sites). The types, proof classes, tests, recipes and documents wait,
     because they would go stale.
   - **300 B is not reachable with readable keys and `groupRef`** (Derived from recorded frames). A small note's envelope is 960 B
