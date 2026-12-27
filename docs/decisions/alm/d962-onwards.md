@@ -18029,16 +18029,20 @@ Card G, a dead tab's message, asked on its own after the six:
 - Also lost by it: the page's own live sends. In local runs a page that sent just after such a read reached nobody. The
   same happened when the room state already named a layout the page lacked: its own sends then go over the layout that one
   replaced (D1352), until the read put a still newer layout in its place.
-- Repair, where the layout is read: an accepted layout ahead of the one the room state names is kept as a layout received
-  over the WebSocket is, and the page's accepted layout stays as it was. The room state that names the newer one then
-  takes it. Nothing changes where frames are sent or passed on. A layout the server removed counts as the newer one too.
+- Repair, where the layout is read: an accepted layout ahead of the one the room state names, or not ordered with it,
+  waits as planned, and the page's accepted layout stays as it was. The room state that names the waiting one then takes
+  it. The rule for which layout frames go over is unchanged. A later layout the server removed does not take the held one
+  away either; the room state does that.
 - Effect until the room state arrives, as for a layout received over the WebSocket: the page does not yet take frames
   from a neighbour that only the newer layout names. Its old neighbours still send to it, because they relay over the
   replaced layout for 7.5 s (D645).
 - Unchanged: once the room state names another layout, the older one is relayed over only in the overlap of D645, once
   the page has the new one; a page whose room state names a layout it has not received passes nothing on
-  until it has it; a page takes what it reads when its room state names that layout, a later one, or none, as on a
-  first join; a read that states no accepted layout removes the held one. The limit of D1228 stays.
+  until it has it; a page accepts what it reads when its room state names that layout or none; a read that states no
+  accepted layout removes the held one. The limit of D1228 stays.
+- Changed for a first join: when the read is ahead of the room state, the layout waits as planned. It carried no frame
+  before the room state named it before this change either. In a room that is reconfiguring, its peers are now dialled
+  only then.
 - Database writes outside AppInbox: none.
 - Code and tests: `packages/shared-web/browser/state-read/hydrate-group-topology-overlays.ts`
   (`isAcceptedLayoutAwaitingRoomState`), `packages/tests/shared-web/state-read/rtc-relay-during-layout-read.test.ts`,

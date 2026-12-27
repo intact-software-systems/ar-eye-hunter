@@ -488,6 +488,81 @@ describe('group topology read-through', () => {
         expect(findAcceptedOverlayById(replaced.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
     });
 
+    it.each(['none', 'the held one'] as const)(
+        'keeps an awaited accepted layout that is incomparable with the held plan when the read plans %s',
+        async (plannedLayout) => {
+            const room = createGroupSnapshot('room-a', ['session-a', 'session-b']);
+            const held = createTopologySnapshot(room, { groupRevision: 1, presenceRevision: 1 }, 1);
+            const plan = createTopologySnapshot(room, { groupRevision: 3, presenceRevision: 2 }, 1);
+            const accepted = createTopologySnapshot(room, { groupRevision: 2, presenceRevision: 3 }, 1);
+            holdAcceptedLayout(room, held);
+            setPlannedOverlayById(plan.overlayId, toOverlayInfoForSession(plan, 'session-a'));
+
+            expect(await readThroughAccepted(room, plannedLayout === 'none' ? null : plan, accepted))
+                .toEqual([{ groupId: 'room-a', outcome: 'adopted' }]);
+            nameAcceptedLayout(room, accepted);
+
+            expect(findAcceptedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
+        }
+    );
+
+    it('drops a plan the read no longer states when it is ahead of the accepted layout that awaits the room state', async () => {
+        const room = createGroupSnapshot('room-a', ['session-a', 'session-b']);
+        const held = createTopologySnapshot(room, { groupRevision: 1, presenceRevision: 1 }, 1);
+        const accepted = createTopologySnapshot(room, { groupRevision: 2, presenceRevision: 2 }, 1);
+        const withdrawn = createTopologySnapshot(room, { groupRevision: 3, presenceRevision: 3 }, 1);
+        holdAcceptedLayout(room, held);
+        setPlannedOverlayById(withdrawn.overlayId, toOverlayInfoForSession(withdrawn, 'session-a'));
+
+        await readThroughAccepted(room, null, accepted);
+
+        expect(findPlannedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
+        nameAcceptedLayout(room, accepted);
+        expect(findAcceptedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
+    });
+
+    it('takes a layout planned before the read when the room state names it after the read stated a later one', async () => {
+        const room = createGroupSnapshot('room-a', ['session-a', 'session-b']);
+        const held = createTopologySnapshot(room, { groupRevision: 1, presenceRevision: 1 }, 1);
+        const between = createTopologySnapshot(room, { groupRevision: 2, presenceRevision: 2 }, 1);
+        const accepted = createTopologySnapshot(room, { groupRevision: 3, presenceRevision: 3 }, 1);
+        holdAcceptedLayout(room, held);
+        setPlannedOverlayById(between.overlayId, toOverlayInfoForSession(between, 'session-a'));
+
+        await readThroughAccepted(room, null, accepted);
+        nameAcceptedLayout(room, between);
+
+        expect(findAcceptedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(between.sourceGroupStateCausalRevision);
+    });
+
+    it('keeps the layout the room state names when the read states that a later one was removed', async () => {
+        const room = createGroupSnapshot('room-a', ['session-a', 'session-b']);
+        const held = createTopologySnapshot(room, { groupRevision: 1, presenceRevision: 1 }, 1);
+        const removed: RallarOverlayTopologySnapshot = {
+            ...createTopologySnapshot(room, { groupRevision: 2, presenceRevision: 2 }, 1),
+            state: 'removed',
+            nextHopsBySessionId: { 'session-a': [], 'session-b': [] }
+        };
+        holdAcceptedLayout(room, held);
+
+        expect(await readThroughAccepted(room, null, removed)).toEqual([{ groupId: 'room-a', outcome: 'adopted' }]);
+
+        expect(findAcceptedOverlayById(held.overlayId)?.sourceGroupStateCausalRevision).toEqual(held.sourceGroupStateCausalRevision);
+    });
+
+    it('takes a layout read on a first join once the room state, which named an older one, names it', async () => {
+        const room = createGroupSnapshot('room-a', ['session-a', 'session-b']);
+        const older = createTopologySnapshot(room, { groupRevision: 1, presenceRevision: 1 }, 1);
+        const accepted = createTopologySnapshot(room, { groupRevision: 2, presenceRevision: 2 }, 1);
+        groupStateSnapshotsRepository.setGroupStateSnapshot(withAcceptedLayout(room, older));
+
+        await readThroughAccepted(room, null, accepted);
+        expect(findPlannedOverlayById(accepted.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
+        nameAcceptedLayout(room, accepted);
+
+        expect(findAcceptedOverlayById(accepted.overlayId)?.sourceGroupStateCausalRevision).toEqual(accepted.sourceGroupStateCausalRevision);
+    });
+
     it('rejects topology views whose outer group or overlay id differs from the requested group', async () => {
         const groupA = createGroupSnapshot('room-a', ['session-a']);
         const groupB = createGroupSnapshot('room-b', ['session-a']);
