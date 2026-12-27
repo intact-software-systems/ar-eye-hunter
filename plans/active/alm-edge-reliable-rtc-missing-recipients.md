@@ -451,8 +451,9 @@ first mark it changes an outcome, so the choice is theirs: may `acknowledged` be
 ## Connections that drop and come back, on a topic that the server sends live only
 
 **Settings and marks, set before the counted runs.** Rounds 790 to 803, seeds 1790 to 1803. The arms are Today and Today narrowed, with the rule as built. 7 pages, one message a page
-a second for 90 s, then 32 s of waiting, good network, nobody joins or leaves. The drops are those of the part above, in the same order. Every page sends once a second, so each drop
-cuts its page off within a second of a send. These messages are also counted apart.
+every 1.5 s for 90 s, then 32 s of waiting, good network, nobody joins or leaves. The drops are those of the part above, in the same order. About two in three of them cut their page off
+within a second of a send. Those messages are also counted apart. Two pilots set the pace, one run an arm each: at one message a second the server used 77 and 80 % of a processor (round 786), at one
+every 1.5 s 58 and 53 % (round 787).
 
 **What is compared.** Only messages that were handed over after RTC's leg ended go another way in the two arms. The marks look at these alone. Messages that RTC refused at once go to the whole
 room in both arms. They stand beside as a control: a difference there comes from the room or from chance, not from the rule.
@@ -461,10 +462,11 @@ room in both arms. They stand beside as a control: a difference there comes from
   Any message given twice is worse too.
 - **Better:** fewer server copies over the whole run at p ≤ 0.05. Fewer messages told undelivered though all had them is a second gain, if it reaches p ≤ 0.05.
 - A difference that chance can explain is called "not shown", and never "equal".
-- The marks are read over all rounds and over those where the server used at most 90 % of a processor in both arms. Where the two differ, the second decides, because a full server measures this machine.
-  With fewer than five such rounds the answer is "undecided".
-- A round with a machine busier than 90 % is void and is not replaced.
+- A round is void for both arms when the server used more than 80 % of a processor while the room was sending, or the machine was busier than 90 %, in either. Void rounds are not replaced. With
+  fewer than five counted rounds the answer is "undecided".
+- Lost pairs are counted twice: all, and only those of a page whose own connections held for the 30 s that the message lived.
 - The live path never records anybody outside. So "no wrong end of the kind that the outbox can give" is certain before the runs and is no result.
+- **Beside the marks:** after each drop, whether the page gets a message again, and how it and the others list the room and its layout. This follows the side finding above. It is a look, not a test.
 
 ## The check of these figures
 
