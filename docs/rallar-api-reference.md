@@ -1412,7 +1412,9 @@ keeps the track's order (Ordering, Repair And Resynchronization, below).
 **Whom the server's copy names.** The recipients that have not confirmed to the
 sender when the hand-over runs (D1421). The handle still lists the whole frozen
 audience: who confirmed over RTC stays confirmed, beside those the server
-answers for. The copy names the whole frozen audience when the server
+answers for. A recipient that confirmed and whose page was loaded again since the
+send, or joined the room again, is named too: its session is the same, and what
+its page had in memory is gone. The copy names the whole frozen audience when the server
 stores the topic (`outbox`) or fans it out to nobody, when the sending page
 stores the message (`local-checkpoint`, `local-outbox`, `local-inbox`), when the
 message has a hop order (`orderingKey`), on a granted topic, under a `hop` or
