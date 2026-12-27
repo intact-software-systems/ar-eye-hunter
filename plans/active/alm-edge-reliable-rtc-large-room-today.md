@@ -101,6 +101,8 @@ it too. The **hand-over** is the sender giving the message to the server when RT
 | 2. The same, all pages send               | No problem                                            | No problem                          | Heavy: 87 to 140                                            |
 | 4. Truth on the good network              | None of its faults in 1,160 messages (at most 0.26 %) | None in 878 (at most 0.34 %)        | None in 132 (at most 2.3 %)                                 |
 
+- **Line 1 is the maintainer's choice since 2026-12-27** ("Use a quarter", passed on by the session that owns the plan): 94 kB a second is the limit, a quarter of an upload of 3 Mbit/s. It was Claude's proposal when the runs were made, and the figure has not changed. The other lines are still
+  proposals.
 - **Line 3, growth, is one figure for all sizes: heavy, no problem shown.** ACK frames a message grow with the room size to the power of 1.29 with all pages sending. The lines were 1.25 and 1.5. With one sender it is 1.26. All RTC bytes grow to the power
   of 1.47, because each data frame also gets longer.
 - **Line 5, truth on the bad networks: cannot be said.** Nothing was missed, given twice or told wrongly in 26 runs, and on a bad network that proves nothing on this bench.
