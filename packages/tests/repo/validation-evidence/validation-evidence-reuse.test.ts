@@ -69,6 +69,15 @@ describe('same-PR validation reuse', () => {
         });
     });
 
+    it('counts a run from before the list of build-affecting files changed', () => {
+        const fixture = createFixture({ evidence: { buildTreeDigest: 'a'.repeat(64) } });
+        const docsHead = commit(fixture.root, 'docs', { 'docs/guide.md': 'clarified\n' });
+        const codeHead = commit(fixture.root, 'code', { 'apps/example/main.ts': 'export const value = 2;\n' });
+
+        expect(select(fixture, docsHead)).toMatchObject({ reuse: true, reason: 'reusable-validation-evidence' });
+        expect(select(fixture, codeHead)).toMatchObject({ reuse: false, reason: 'build-tree-digest-mismatch' });
+    });
+
     it('reruns broad validation when build-affecting content changed', () => {
         const fixture = createFixture();
         const candidateHead = commit(fixture.root, 'code', {
@@ -156,10 +165,14 @@ describe('same-PR validation reuse', () => {
 
 interface Mutation {
     readonly artifact?: string;
-    readonly candidate?: Record<string, unknown>;
-    readonly evidence?: Record<string, unknown>;
+    readonly candidate?: Readonly<{ pullRequestNumber?: number; baseBranch?: string; }>;
+    readonly evidence?: Readonly<{ pullRequestNumber?: number; buildTreeDigest?: string; }>;
     readonly now?: string;
-    readonly run?: Record<string, unknown>;
+    readonly run?: Readonly<{
+        conclusion?: string;
+        repository?: Readonly<{ full_name: string; }>;
+        pull_requests?: readonly ReturnType<typeof pullRequest>[];
+    }>;
 }
 
 function createFixture(mutation: Mutation = {}) {
@@ -172,8 +185,8 @@ function createFixture(mutation: Mutation = {}) {
         'package.json': '{"name":"fixture"}\n',
         'apps/example/main.ts': 'export const value = 1;\n'
     });
-    const evidence = merge(
-        createValidationEvidence({
+    const evidence = {
+        ...createValidationEvidence({
             repoRoot: root,
             context: {
                 repository,
@@ -185,25 +198,23 @@ function createFixture(mutation: Mutation = {}) {
                 completedAt: '2026-08-13T09:08:00.000Z'
             }
         }),
-        mutation.evidence
-    );
-    const run = merge(
-        {
-            id: 4123,
-            run_attempt: 2,
-            head_sha: evidenceHead,
-            head_branch: 'feature',
-            path: workflowPath,
-            event: 'pull_request',
-            status: 'completed',
-            conclusion: 'success',
-            created_at: '2026-08-13T09:00:00.000Z',
-            updated_at: '2026-08-13T09:10:00.000Z',
-            repository: { full_name: repository },
-            pull_requests: [pullRequest(222)]
-        },
-        mutation.run
-    );
+        ...mutation.evidence
+    };
+    const run = {
+        id: 4123,
+        run_attempt: 2,
+        head_sha: evidenceHead,
+        head_branch: 'feature',
+        path: workflowPath,
+        event: 'pull_request',
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-08-13T09:00:00.000Z',
+        updated_at: '2026-08-13T09:10:00.000Z',
+        repository: { full_name: repository },
+        pull_requests: [pullRequest(222)],
+        ...mutation.run
+    };
     return { root, evidence, evidenceHead, run, artifact: mutation.artifact };
 }
 
@@ -263,21 +274,6 @@ function selectModeFromBase(
 
 function pullRequest(number: number) {
     return { number, base: { ref: 'main' }, head: { ref: 'feature' } };
-}
-
-function merge<T extends Record<string, any>>(base: T, mutation: Record<string, unknown> = {}): T {
-    return Object.fromEntries(
-        Object.entries(base).map(([key, value]) => [
-            key,
-            isRecord(value) && isRecord(mutation[key])
-                ? merge(value, mutation[key] as Record<string, unknown>)
-                : (mutation[key] ?? value)
-        ])
-    ) as T;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function commit(root: string, message: string, files: Readonly<Record<string, string>>): string {

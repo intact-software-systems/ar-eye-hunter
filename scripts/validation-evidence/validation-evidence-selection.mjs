@@ -97,14 +97,8 @@ function validateRunEvidence({ repoRoot, candidate, mainRef, run, source, buildT
     if (!isAncestor(repoRoot, evidence.head, candidate.head)) {
         return rejected('validation-evidence-head-is-not-ancestor');
     }
-    const sourceBuildTreeDigest = computeBuildAffectingTreeDigest({
-        repoRoot,
-        headSha: evidence.head
-    });
-    if (evidence.buildTreeDigest !== sourceBuildTreeDigest) {
-        return rejected('validation-evidence-source-digest-mismatch');
-    }
-    if (evidence.buildTreeDigest === buildTreeDigest) {
+    // Computed anew from the green head: the digest in the artifact may rest on an older list of build-affecting files.
+    if (computeBuildAffectingTreeDigest({ repoRoot, headSha: evidence.head }) === buildTreeDigest) {
         return { reuse: true, reason: 'reusable-validation-evidence', evidence };
     }
     const mainTree = readJoinedMainTree({

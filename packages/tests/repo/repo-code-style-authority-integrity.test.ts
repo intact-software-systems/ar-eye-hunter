@@ -77,9 +77,7 @@ describe('repo code style authority integrity', () => {
         const docsIndex = readRepo('docs/README.md');
         const canonicalStyle = readRepo(canonicalStylePath);
         const canonicalServiceWriting = readRepo(canonicalServiceWritingPath);
-        const packageJson = readJson('package.json') as {
-            scripts?: Readonly<Record<string, string>>;
-        };
+        const packageJson = readPackageManifest();
         const primaryCodeGoal = 'Code is written first for human developers.';
 
         expect(existsSync(path.join(repoRoot, canonicalStylePath))).toBe(true);
@@ -314,8 +312,12 @@ function readRepo(filePath: string): string {
     return readFileSync(path.join(repoRoot, filePath), 'utf8');
 }
 
-function readJson(filePath: string): unknown {
-    return JSON.parse(readRepo(filePath));
+function readPackageManifest(): PackageManifest {
+    return JSON.parse(readRepo('package.json')) as PackageManifest;
+}
+
+interface PackageManifest {
+    readonly scripts?: Readonly<Record<string, string>>;
 }
 
 function expectAll(haystack: string, needles: readonly string[]): void {

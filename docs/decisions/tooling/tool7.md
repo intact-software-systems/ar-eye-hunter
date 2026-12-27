@@ -12,7 +12,7 @@
 - Options: "Build both" and "Only the docs lane".
 - Decision: "Build both".
 - The lane: the Vitest project `docs` (`DOCUMENTATION_TESTS` in `vitest.config.ts`, `npm run test:unit:docs`) holds the tests
-  of what the documents say. It is the lane `docs` of `release-gate.yml`, and no other project runs its files.
+  of what the documents say, and the ALM carrier matrix test, which compares its matrix with the text of the documents. It is the lane `docs` of `release-gate.yml`, and no other project runs its files.
 - When an earlier green run counts: the build-affecting files of the candidate are, byte for byte, those that Git's own merge
   of the green head and the newest `main` commit in the candidate gives (`git merge-tree`). So a person resolved nothing but
   documents, and changed no code beside it. The run must still be a successful run of the same pull request, at most seven
@@ -22,8 +22,12 @@
   a build-affecting document included; a merged commit that is not on `main`; a `main` that changed a lockfile or `.nvmrc`; an
   expired, failed or missing earlier run; and whenever the merge cannot be computed.
 - What this gate no longer proves: that `main`'s new code and the pull request's code pass the broad suites together. Each has
-  passed them alone, and only the types are checked together. The same holds today for a pull request that is merged while
+  passed them on its own branch, and only the types are checked together. The same holds today for a pull request that is merged while
   behind `main`, which `AGENTS.md` allows. The first broad run of the joined code is then the one of the deployment on `main`.
+- What a session does: merge `main` and resolve the documents, and change nothing else in that merge. After a rebase, a squash
+  or an amend the green head is no longer in the candidate, and the broad gate runs.
+- Green runs from before this decision count too. The comparison is computed from the green head itself, so it does not
+  matter that the digest in an older artifact rests on an older list of build-affecting files.
 - A workflow that `main` changed does not call for the broad gate. The earlier run then used the older workflow, so a lane or a
   check that `main` added has not seen this pull request until the run on `main`. This includes the version of Bun, which the
   workflows name. 27 of the 207 commits on `main` since 20 December change a workflow, so a fallback for them would undo the

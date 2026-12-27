@@ -9,6 +9,7 @@ const markdownDocumentation = /\.mdx?$/u;
 // The documentation lane also runs beside reused evidence, so what only that lane reads is not here (TOOL7).
 export const exactBuildContractPaths = new Set([
     '.github/PULL_REQUEST_TEMPLATE.md',
+    '.nvmrc',
     'AGENTS.md',
     'CLAUDE.md',
     'docker-compose.yml',

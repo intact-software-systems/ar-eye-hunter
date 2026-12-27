@@ -50,6 +50,7 @@ describe('build-affecting tree', () => {
         ['agent contracts', 'AGENTS.md'],
         ['package metadata', 'package.json'],
         ['lockfiles', 'package-lock.json'],
+        ['the declared Node version', '.nvmrc'],
         ['TypeScript configuration', 'tsconfig.json'],
         ['Docker Compose configuration', 'docker-compose.yml'],
         ['root build scripts', 'no-js-files-outside-dist.sh'],
