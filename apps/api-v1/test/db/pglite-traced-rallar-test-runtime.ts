@@ -2,6 +2,7 @@ import type { Hono } from 'hono';
 import assert from 'node:assert/strict';
 import type { DecodeApiV1ConfigurationInput } from '../../src/configuration/decode-api-v1-configuration-source.ts';
 
+import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type {
@@ -13,18 +14,27 @@ import type {
 import defaults from '../../resources/configuration/defaults-config.json' with { type: 'json' };
 import type { ApiV1Runtime } from '../../src/composition/api-v1-runtime.ts';
 import { createDefaultRallarServer } from '../../src/composition/create-default-rallar-server.ts';
+import type { ApiV1Configuration } from '../../src/configuration/api-v1-configuration.ts';
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
+import {
+    createDefaultApiV1DatabaseLifecycle,
+    type ApiV1DatabaseLifecycle
+} from '../../src/db/api-v1-database-lifecycle.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from './api-v1-test-pglite-database.ts';
 
-/** The default server with its workers started, its REST routes on an in-process app, and no listener. */
-export interface PGliteTracedRallarServer {
+/** The default server on an in-process app, with no listener. */
+export interface TracedRallarServer {
     readonly rallar: RallarServerApplication<ApiV1Runtime, Hono>;
-    readonly sql: PGliteSql;
+    readonly sql: PSqlSql;
     readonly app: Hono;
     readonly stop: () => Promise<void>;
+}
+
+export interface PGliteTracedRallarServer extends TracedRallarServer {
+    readonly sql: PGliteSql;
 }
 
 export interface TracedRequest {
@@ -48,13 +58,50 @@ export async function preparePGliteTracedRallarServer(
     environmentSource: DecodeApiV1ConfigurationInput['environmentSource']
 ): Promise<PGliteTracedRallarServer> {
     const databaseLifecycle = await createApiV1TestPGliteDatabaseLifecycle();
+    const configuration = decodeTracedTestConfiguration({ environmentSource });
+    return { ...await prepareTracedRallarServer(configuration, databaseLifecycle), sql: databaseLifecycle.database };
+}
+
+/** The same server on the PostgreSQL that `DATABASE_URL` names when `RALLAR_POSTGRES_INTEGRATION=1`, else on PGlite. */
+export async function prepareIntegrationRallarServer(
+    environmentSource: DecodeApiV1ConfigurationInput['environmentSource'] & object
+): Promise<TracedRallarServer> {
+    if (process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1') {
+        return await preparePGliteTracedRallarServer(environmentSource);
+    }
+    const { secretsSource } = validDecodeApiV1ConfigurationInput();
+    const configuration = decodeTracedTestConfiguration({
+        environmentSource: {
+            ...environmentSource,
+            database: { mode: 'postgres', schemaInitialization: 'disabled', pubSub: 'postgres' }
+        },
+        secretsSource: { ...Object(secretsSource), databaseUrl: process.env['DATABASE_URL'] }
+    });
+    const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
+        database: configuration.database,
+        pgliteEvidence: configuration.blackBox.pgliteEvidence,
+        statementCensus: undefined
+    });
+    return await prepareTracedRallarServer(configuration, databaseLifecycle);
+}
+
+function decodeTracedTestConfiguration(
+    sources: Partial<Pick<DecodeApiV1ConfigurationInput, 'environmentSource' | 'secretsSource'>>
+): ApiV1Configuration {
+    return decodeApiV1Configuration({
+        ...validDecodeApiV1ConfigurationInput(),
+        ...sources,
+        defaultsSource: { ...defaults, observability: { ...defaults.observability, timingLogs: false } }
+    });
+}
+
+async function prepareTracedRallarServer(
+    configuration: ApiV1Configuration,
+    databaseLifecycle: ApiV1DatabaseLifecycle
+): Promise<TracedRallarServer> {
     const engineStopped = Promise.withResolvers<void>();
     const rallar = await createDefaultRallarServer({
-        configuration: decodeApiV1Configuration({
-            ...validDecodeApiV1ConfigurationInput(),
-            environmentSource,
-            defaultsSource: { ...defaults, observability: { ...defaults.observability, timingLogs: false } }
-        }),
+        configuration,
         databaseLifecycle: {
             ...databaseLifecycle,
             close: async () => {

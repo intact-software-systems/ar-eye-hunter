@@ -2,6 +2,7 @@ import type { TournamentMutationResult } from '@shared/api/tournaments/tournamen
 import { decodeTournamentMutationResult } from '@shared/api/tournaments/tournament-mutation-result.ts';
 import type { RallarServerAppInbox } from '../../rallar-server/rallar-server-app-inbox.ts';
 import { toAppInboxCommandAttempt } from '../app-inbox/app-inbox-contracts.ts';
+import { toAppInboxActorRequestId } from '../app-inbox/to-app-inbox-actor-request-id.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import { encodeJsonWireValue } from '../protocol/json-wire-identity.ts';
 import { decodeTournamentCommand } from './decode-tournament-command.ts';
@@ -22,7 +23,10 @@ export function registerTournamentInbox(
             data: encodeJsonWireValue(command),
             senderId: command.actor?.sessionId ?? 'tournament-clock'
         }),
-        toBinding: (command) => ({ contextId: computeSha256CanonicalJson(command.ref), resourceId: command.requestId }),
+        toBinding: (command) => ({
+            contextId: computeSha256CanonicalJson(command.ref),
+            resourceId: toAppInboxActorRequestId(command.requestId, command.actor?.principalId ?? null)
+        }),
         toLogicalCommand: (command) => encodeJsonWireValue({ ...command, materialized: null }),
         materialize: (command) => service.materialize(command),
         encodeResult: (result) => encodeJsonWireValue(result),
