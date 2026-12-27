@@ -500,8 +500,26 @@ A try costs about 0.75 ms of the lane (measured without browsers), so the lane i
 
 - **Way 1 alone fails, as expected. Both together had to pass in every run and did not:** the five others were well after 25, 25, 35, 90 and more than 120 s. By what I wrote before the runs, that refutes my expectation for both. Way 1 also held more than the 400 to 600 I expected.
 - **With both, the amount held divides the runs without overlap:** 147 to 597 in the five good ones, 1,052 to 1,269 in the five bad ones. That fits the bound counted without browsers, where 500 held is carried and 1,000 is not. It does not say which is cause and which is effect.
-- **Open: why more than 1,000 are held when confirmations end after 8 s.** Either far more new ones come than counted, or ended ones stay longer than they should. The runs had no recorder, so this cannot be told from them.
+- **Why more than 1,000 are held when confirmations end after 8 s:** not because ended ones stay on the lane; see below. New ones must have come faster than I counted.
 - **So no form of the lane repair is proposed for this case.**
+
+**Do ended confirmations leave a full lane in time? Yes; the patch has no fault here** (2026-12-27, without browsers, both patches together, one channel full throughout, own runs, not reviewed). Confirmations were put straight on the lane of a page with the memory store. A browser page uses the same store for them, as a confirmation is always volatile.
+
+| New a second | Held at once   | Condition                                                             | Tried after their end |
+| ------------ | -------------- | --------------------------------------------------------------------- | --------------------- |
+| 50           | 400            | The lane keeps up                                                     | 0                     |
+| 100          | 800            | The lane keeps up                                                     | 0                     |
+| 130          | 1,040          | The lane keeps up                                                     | 0                     |
+| 150          | 1,200          | The lane keeps up                                                     | 0                     |
+| 160          | 1,280          | The lane keeps up                                                     | 0                     |
+| 150          | 1,223 to 1,547 | 1 ms more for each try: the lane never catches up, about 650 a second | 0 of 16,068 tries     |
+| 150          | up to 1,474    | The same, and every 5 s the page stands still for 3 s                 | 0 of 13,308 tries     |
+
+- **The amount held is the new ones a second times 8 s.** So the 1,052 to 1,269 of the bad runs need 130 to 160 new ones a second. I had calculated at most 54. The recorder on `main` saw 40 to 200 a second in the first 10 s after the return. That it is so in the bad runs is inferred; the recorder run will show it.
+- **So the 30 runs judged a form that works as designed, and their verdict stands.** 8 s is too long for that many, or too many are made.
+- **Beside it: on a lane that never catches up some ended rows stay in memory,** 51 to 424 of 2,157 to 3,094 with the patches, 32 with the pauses. They are never tried, and the rows that stay were claimed just before their end (seen in one run, where I read their state). `main` does the same: 55 of 575 with a life of 8 s. They cost memory only, as far as seen; whether a later clean-up takes them was not looked at.
+- Not covered: the mesh with several pages at this amount. With pages in between, at most about 240 were held, also none tried after its end.
+- The instrument: `alm-shed-trial-patches/ended-confirmations-probe.test.ts.txt`. No failing test was needed, as nothing failed.
 
 **A restart, 2026-12-27, 03:18 UTC.** The container restarted after 7 harm sessions. Today's session of pair 4 was cut off without a result and is made again. The database was started again with the same settings, and nothing else changed.
 

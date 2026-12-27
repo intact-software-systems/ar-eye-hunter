@@ -1,0 +1,37 @@
+// Instrument, not a product test. Copy to packages/tests/shared/multicast/ of a tree with both patches; env: OUT, RATE, COST, LATE, S, LIFE.
+import { appendFileSync } from 'node:fs';
+import { it, vi } from 'vitest';
+import { newALAckControlMessage, parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { createDefaultInMemoryALOutboundRuntimeStores, createDefaultIndexedDbALOutboundRuntimeStores, createVolatileALOutboundMemory, createVolatileALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
+import { RateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { signTestALReceiptControl, toTestALAckPayload } from '../../al-control-test-payloads.ts';
+import { ROOM_PUBLICATION_CRYPTO } from '../signature/publication-crypto-fixtures.ts';
+import { createOriginSnapshot, createRtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
+const env = process.env; const R = Number(env.RATE ?? 150), COST = Number(env.COST ?? 1), LATE = Number(env.LATE ?? 0), S = Number(env.S ?? 20), LIFE = Number(env.LIFE ?? 8000);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)); const spin = (ms: number) => { const u = performance.now() + ms; while (performance.now() < u) { /* */ } };
+it('lane', { timeout: 200_000 }, async () => {
+    const o = { decodePrepared: decodeALOutboundTransportMessage, namespace: 'x', canonicalScope: 'x' }; const clocks = { nowMs: Date.now, workNowMs: Date.now };
+    const durable = env.STORE === 'idb' ? createDefaultIndexedDbALOutboundRuntimeStores(o as any) : createDefaultInMemoryALOutboundRuntimeStores({ ...o, nowMs: Date.now });
+    const volatileStores = createVolatileALOutboundRuntimeStores({ ...o, ...clocks }, createVolatileALOutboundMemory(clocks, undefined));
+    const page = createRtcOriginOverlayFixture({ snapshot: createOriginSnapshot(['a', 'b', 'c'], 4), nextHopPeerIds: ['b', 'c'], stores: durable as any, volatileStores: env.STORE === 'idb' ? undefined : volatileStores, rateLimiter: RateLimiter.init(1_000, 1_000_000) });
+    const ch = page.channels.b!.channel; const health = ch.readHealth(); const bufferedAmount = health.flowControl.highWatermarkBytes;
+    vi.spyOn(ch, 'readHealth').mockReturnValue({ ...health, bufferedAmount });
+    const tries: { id: string; at: number; end: number }[] = []; const born = new Map<string, number>();
+    vi.spyOn(ch, 'sendJson').mockImplementation((m: any) => { if (parseALControlMessage(m)) tries.push({ id: m.id.msgId, at: Date.now(), end: m.constraints.expiresAtMs }); spin(COST); return { status: 'dropped', bufferedAmount } as any; });
+    const signed = await signTestALReceiptControl(ROOM_PUBLICATION_CRYPTO, { type: 'ack', payload: toTestALAckPayload({ ackedMsgId: 'm', fromPeerId: 'a', toPeerId: 'b', originPeerId: 'b', logicalRecipientPeerId: 'a', carrier: 'rtc', status: 'delivered', observedAtEpochMs: Date.now() }) });
+    const box: any = env.STORE === 'idb' ? durable.workQueue : volatileStores.workQueue;
+    const out = (l: string) => appendFileSync(env.OUT!, l + '\n'); const refused: string[] = []; let made = 0; const start = Date.now(); let stop = false; let busy: Promise<unknown>[] = [];
+    out(`== ${JSON.stringify({ R, COST, LATE, S, LIFE, STORE: env.STORE ?? 'memory' })} box ${box?.constructor?.name} peek ${typeof box?.peekKeys}`);
+    const feed = (async () => { while (!stop) { const due = Math.floor((Date.now() - start) * R / 1000); if (made < due) { const ts = Date.now(); const batch = Array.from({ length: Math.min(due - made, 60) }, () => { made += 1; const m = newALAckControlMessage({ v: 4, msgId: `ack-${made}`, senderId: 'a', ts, traceId: 't' } as any, { ...signed.payload, ackedMsgId: `m-${made}` } as any); born.set(m.id.msgId, ts); return { ...m, constraints: { ...m.constraints, expiresAtMs: ts + LIFE } }; }); busy.push(page.manager.enqueueAllIfAbsent(batch as any).then((r) => r.forEach((x: any) => { if (x.verdict.kind !== 'admitted') refused.push(JSON.stringify(x.verdict).slice(0, 120)); }))); } await sleep(10); } })();
+    for (let s = 1; s <= S + LIFE / 1000 + 4; s += 1) {
+        await sleep(1000); if (s === S) stop = true; if (LATE > 0 && s % 5 === 0) spin(LATE);
+        const now = Date.now(); let r = 'n/a';
+        if (box.peekKeys) { const live = box.peekKeys().map((k: any) => box.peek(k)).filter((e: any) => e && ['NEW', 'RETRY', 'RESERVED'].includes(String(e.status))); const over = live.map((e: any) => now - Number(e.audit.expiryTs.epochMilliseconds)).filter((x: number) => x >= 0); const st: any = {}; live.forEach((e: any) => { if (now >= Number(e.audit.expiryTs.epochMilliseconds)) { const k = `${e.status}/${e.dequeueAudit.attempts}/${tries.some((x) => JSON.stringify(e.key).includes(x.id)) ? 'tried' : 'untried'}`; st[k] = (st[k] ?? 0) + 1; } }); r = `${live.length} ended ${over.length} longest ${Math.max(0, ...over)} ${JSON.stringify(st).slice(0, 160)}`; }
+        const last = tries.filter((x) => x.at > now - 1000);
+        out(`${((now - start) / 1000).toFixed(1)}s made ${made} rows ${r} | last s: tries ${last.length} ids ${new Set(last.map((x) => x.id)).size} past end ${last.filter((x) => x.at >= x.end).length}`);
+    }
+    if (box.peekKeys) { const e = box.peekKeys().map((k: any) => box.peek(k)).find((e: any) => ['NEW', 'RETRY', 'RESERVED'].includes(String(e.status))); if (e) { out('LEFT ' + JSON.stringify(e, (k, v) => k === 'resource' ? String(v).slice(0, 150) : v).slice(0, 900)); const mine = tries.filter((x) => String(e.resource).includes(x.id)); out('its tries ' + mine.length + ' last before end ms ' + (mine.length ? mine.at(-1)!.end - mine.at(-1)!.at : 'none')); } }
+    const p = tries.filter((x) => x.at >= x.end).map((x) => x.at - x.end);
+    out(`TOTAL made ${made} tried ids ${new Set(tries.map((x) => x.id)).size} tries ${tries.length} past the end ${p.length} most ${Math.max(0, ...p)} ms refused ${refused.length} ${refused[0] ?? ''}`);
+});
