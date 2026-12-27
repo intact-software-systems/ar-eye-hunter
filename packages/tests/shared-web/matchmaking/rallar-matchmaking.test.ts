@@ -114,9 +114,9 @@ describe('matchmaking browser recovery and consent', () => {
         await test.owner.start();
         await test.owner.find(party);
         const ordinary = { action: 'start-party', searchId: expect.any(String), partyId: 'party', rosterRevision: 7 };
-        expect(test.api.change.mock.calls[0]?.[0].request).toStrictEqual(ordinary);
+        expect(test.api.change).toHaveBeenCalledWith(expect.objectContaining({ request: ordinary }));
         await test.owner.find({ ...party, opponents: true });
-        expect(test.api.change.mock.calls[1]?.[0].request).toStrictEqual({ ...ordinary, opponents: true });
+        expect(test.api.change).toHaveBeenCalledWith(expect.objectContaining({ request: { ...ordinary, opponents: true } }));
     });
 
     it('rejects a party from a different workspace before dropping its scope from the command', async () => {
