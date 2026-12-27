@@ -245,3 +245,34 @@ A second reader computed the figures again from the raw runs with code of its ow
 before it wrote its code.
 
 A third reader reviewed the page against the question, the plan and the raw runs. No verdict changed. The headline said "a few pages" where one had been run and "nearly all confirmations" where it is a third to all, and the messages told failed stood only further down. All three are put right above.
+
+# Again on `main` of 2026-12-27
+
+**Status: running.** Everything down to "What came out" was committed before the first counted run.
+
+The runs above measured the code before #1399 and #1421, on the bench as it was at `0e00ac8b`. Both have changed. The bench was corrected: a page that closes vanishes after 68 ms and not 300 ms, a joiner and the server take the time that browsers were measured to take,
+and the planner gets round trips. So a part of the runs is repeated on two versions of the code, with the same corrected bench and the same seeds:
+
+| Name       | Code                                     | Commit     |
+| ---------- | ---------------------------------------- | ---------- |
+| **before** | The code measured above                  | `2f2dfb56` |
+| **main**   | The same with `main` of 2026-12-27 in it | `7f80ea38` |
+
+The bench's files, its settings and the packages are the same in both. Between the code measured above and "before" only the bench and tests differ. So "above" against "before" shows what the bench's correction did, and "before" against "main" what `main` did.
+
+| Cell | Pages | Who sends, how often | Rounds on `main` | The same rounds before |
+| ---- | ----: | -------------------- | ---------------- | ---------------------- |
+| A7   |     7 | every page, 1 s      | 9100 to 9102     | yes                    |
+| A30  |    30 | every page, 45 s     | 9120 to 9122     |                        |
+| A50  |    50 | every page, 45 s     | 9140 to 9142     | yes                    |
+| S50  |    50 | one page, 4 s        | 9160 to 9162     | yes                    |
+| A100 |   100 | every page, 90 s     | 9180 to 9182     |                        |
+| S100 |   100 | one page, 4 s        | 9200 to 9202     |                        |
+
+- All on the good network, with a join or a leave every 6.5 s, and all other settings as above. 27 runs. No round of 9100 to 9202 was used before.
+- **The lines are the ones above, unchanged.** Line 3, growth, was drawn through four sizes up to 200. Without 200 pages it is drawn through 30, 50 and 100 and compared with the same three sizes above, and gives no verdict of its own.
+- **A difference between "before" and "main"** is given for each seed. With three pairs, "changed" is said only when all three go the same way and the ranges over the rounds do not overlap. Otherwise the answer is "no change shown".
+- A void run is replaced once with the next unused round, on both versions where both are run.
+- Two old rounds, 5000 at 7 pages and 5060 at 50, are run on both versions first, to show what changed. They are not counted.
+
+## What came out
