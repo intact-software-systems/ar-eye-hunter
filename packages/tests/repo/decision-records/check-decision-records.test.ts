@@ -92,7 +92,7 @@ describe('npm run check:decision-records', () => {
         const checked = runCheck(root);
 
         expect(checked.status).toBe(1);
-        expect(checked.stderr).toContain(`D2 is gone from ${rangeFile}`);
+        expect(checked.stderr).toContain(`no line "### D2" is left; it was in ${rangeFile}`);
         expect(checked.stderr).not.toContain('--move');
     });
 
@@ -101,7 +101,7 @@ describe('npm run check:decision-records', () => {
         rmSync(path.join(root, 'docs/decisions/made-up/d3.md'));
         commitAll(root, 'change');
 
-        expect(runCheck(root).stderr).toContain('D3 is gone from docs/decisions/made-up/d3.md');
+        expect(runCheck(root).stderr).toContain('no line "### D3" is left; it was in docs/decisions/made-up/d3.md');
     });
 
     it.each([
@@ -114,7 +114,17 @@ describe('npm run check:decision-records', () => {
         const checked = runCheck(root);
 
         expect(checked.status).toBe(1);
-        expect(checked.stderr).toContain(`${id} in ${rangeFile} has lost its text`);
+        expect(checked.stderr).toContain(`${id} in ${rangeFile} has no text directly below its heading any more`);
+    });
+
+    it('reports an own file whose heading broke once', () => {
+        const root = createTopic({ 'docs/decisions/made-up/d3.md': toOwnFile('D3', 'Third.') });
+        commitFiles(root, { 'docs/decisions/made-up/d3.md': toOwnFile('D3', 'Third.').replace('### D3', '### D3: third') });
+
+        const { stderr } = runCheck(root);
+
+        expect(stderr).toContain('docs/decisions/made-up/d3.md has no line "### D3"');
+        expect(stderr).toContain('FAIL: decision record: 1 issues');
     });
 
     it('passes an entry that moved to another file', () => {
@@ -145,7 +155,7 @@ describe('npm run check:decision-records', () => {
         runGit(root, ['switch', '--quiet', 'topic']);
         runGit(root, ['merge', '--quiet', '--strategy', 'ours', '--message', 'merge', 'main']);
 
-        expect(runCheck(root).stderr).toContain('D3 is gone from docs/decisions/made-up/d3.md');
+        expect(runCheck(root).stderr).toContain('no line "### D3" is left; it was in docs/decisions/made-up/d3.md');
     });
 
     it('fails an id that names two entries only once the branch is joined with main', () => {

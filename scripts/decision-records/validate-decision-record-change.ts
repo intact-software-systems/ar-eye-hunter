@@ -36,13 +36,15 @@ export function validateDecisionRecordChange(change: DecisionRecordChange): read
             code: 'file-without-entry' as const,
             message: `${path} has no line "### ${id}", so a search does not find the decision`
         })),
-        ...change.lostEntries.map(({ id, path }) => ({
+        ...change.lostEntries.filter(({ path }) => !change.filesWithoutEntry.some((file) => file.path === path)).map((
+            { id, path }
+        ) => ({
             code: 'lost-entry' as const,
-            message: `${id} is gone from ${path}; a decision is never deleted, so restore its entry`
+            message: `no line "### ${id}" is left; it was in ${path}. A decision is never deleted`
         })),
         ...change.emptiedEntries.map(({ id, path }) => ({
             code: 'emptied-entry' as const,
-            message: `${id} in ${path} has lost its text; restore it`
+            message: `${id} in ${path} has no text directly below its heading any more`
         })),
         ...change.changedIndexLines.map(({ id, path, baseLine }) => ({
             code: 'index-line' as const,
