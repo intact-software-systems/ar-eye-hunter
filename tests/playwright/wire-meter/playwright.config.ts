@@ -48,26 +48,6 @@ const roomServers = [
         cwd: blackBoxDirectory
     }
 ];
-const townServers = [
-    {
-        command: 'npm --workspace grumpy-town run start:rallar',
-        cwd: root,
-        url: `http://localhost:${TOWN_API.listenPort}/api/config`,
-        env: {
-            GRUMPY_TOWN_RALLAR_PORT: String(TOWN_API.listenPort),
-            GRUMPY_TOWN_RALLAR_PUBLIC_URL: townApiBaseUrl
-        },
-        timeout: 60_000
-    },
-    {
-        command: 'npm run build -- --mode coarse-picture --outDir dist-coarse-picture && ' +
-            'npm exec -- vite preview --outDir dist-coarse-picture --host 127.0.0.1 --port 5182 --strictPort',
-        cwd: path.join(root, 'apps/grumpy-town'),
-        url: TOWN_PAGE_ORIGIN,
-        env: { VITE_RALLAR_API_BASE_URL: townApiBaseUrl },
-        timeout: 120_000
-    }
-];
 
 /** A measurement: one worker, so no other page competes for the CPU it measures. */
 export default defineConfig({
@@ -91,5 +71,25 @@ export default defineConfig({
             ]
         }
     },
-    webServer: isBudgetWorkloadsOnly() ? townServers : [...roomServers, ...townServers]
+    webServer: [
+        ...(isBudgetWorkloadsOnly() ? [] : roomServers),
+        {
+            command: 'npm --workspace grumpy-town run start:rallar',
+            cwd: root,
+            url: `http://localhost:${TOWN_API.listenPort}/api/config`,
+            env: {
+                GRUMPY_TOWN_RALLAR_PORT: String(TOWN_API.listenPort),
+                GRUMPY_TOWN_RALLAR_PUBLIC_URL: townApiBaseUrl
+            },
+            timeout: 60_000
+        },
+        {
+            command: 'npm run build -- --mode coarse-picture --outDir dist-coarse-picture && ' +
+                'npm exec -- vite preview --outDir dist-coarse-picture --host 127.0.0.1 --port 5182 --strictPort',
+            cwd: path.join(root, 'apps/grumpy-town'),
+            url: TOWN_PAGE_ORIGIN,
+            env: { VITE_RALLAR_API_BASE_URL: townApiBaseUrl },
+            timeout: 120_000
+        }
+    ]
 });

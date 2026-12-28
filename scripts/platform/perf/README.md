@@ -138,8 +138,8 @@ idle room, takes about TIME minutes, writes `tmp/perf/wire-meter/budget-report.m
   than the recorded frames compress to. The report still gives the figures of its window.
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
   frames took unchanged traffic down to about 500 B a frame.
-- The figure depends on the pace: a frame alone is about 437 B compressed, and everything else about 2,000 B a second however
-  many frames come. More frames a second lower the bytes a frame while the guest receives more, so the report gives both parts
+- The figure depends on the pace: a frame alone is about 440 B compressed, and everything else 1,800 to 2,070 B a second
+  however many frames come. More frames a second lower the bytes a frame while the guest receives more, so the report gives both parts
   and the total a second. Read them before you say what grew.
 - The check takes the server's default compression, `server-default` in the report. An inherited `RALLAR_WS_COMPRESSION`
   replaces it, and the report then names that value.

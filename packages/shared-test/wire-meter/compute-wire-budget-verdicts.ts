@@ -43,7 +43,7 @@ export interface WireBudgetVerdict {
  * The least part of what the recorded frames compress to that the connection must have counted. A count that missed bytes
  * would pass any limit. The recorder stamps a frame 10 to 55 ms after the proxy, so the frames at an edge of the window
  * can be in one count only: that took up to 1.7% off in the recorded windows. The smallest steady traffic beside the match
- * frames, the director's heartbeats, is 6%, so a proxy that misses it is caught.
+ * frames, the director's heartbeats, is over 5%, so a proxy that misses it is caught.
  */
 const MINIMUM_SHARE_OF_DERIVED_BYTES = 0.97;
 

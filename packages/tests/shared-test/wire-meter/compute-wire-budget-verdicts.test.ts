@@ -150,11 +150,12 @@ it('does not trust a connection count that misses bytes the frames had, and does
     expect(computeGuestOutcome({ wireBytes: 50_000, derivedBytes: 9_000 })).toBe('exceeded');
 });
 
-it('is never within on a byte count that is not there', () => {
-    const absent = undefined as unknown as number;
+it('is never within on a number that is broken or not there', () => {
+    // JSON text holds a broken number as null, and that is what a figure file then gives.
+    const fromFile = JSON.parse(JSON.stringify(toWindow({ wireBytes: NaN, derivedBytes: 9_000 }))) as WireFigures;
 
+    expect(computeOutcome(toRun(fromFile))).toBe('not-measured');
     expect(computeGuestOutcome({ wireBytes: NaN, derivedBytes: 9_000 })).toBe('not-measured');
-    expect(computeGuestOutcome({ wireBytes: absent, derivedBytes: 9_000 })).toBe('not-measured');
     expect(computeGuestOutcome({ wireBytes: 9_000, derivedBytes: NaN })).toBe('not-measured');
     expect(computeGuestOutcome({ wireBytes: 0, derivedBytes: 0 })).toBe('not-measured');
     expect(computeOutcome(toRun({ ...toWindow({ wireBytes: 9_000 }), windowMs: NaN }))).toBe('not-measured');
