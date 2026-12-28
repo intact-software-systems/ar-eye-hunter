@@ -62,3 +62,26 @@ These are assisted Chromium checks with synthetic drawings. Keep the [feature fr
 - The [trial bar](../../../src/controls/session/playback-bar.tsx) offered Place in world for a stationary draft. The exact-caption test failed. Place preview now identifies the same positioning step as in the workshop. Cancelling left no resident. Testing an edit or library copy offered no extra placement. The six-size replay also exposed a cropped trout after rotation. [Recheck the view](../../../../../packages/tests/fjordfall/play/drawing-arrival.test.ts) when it narrows. The whole trout fits after the change. The fin touches the header at 568 × 320.
 - The [movement chooser](../../../src/abilities/power-picker.tsx) described settings lost in a switch but left terrain requirements until later. The same movement rules now tell players when a change needs land, road or water. The drawing keeps its size. An automatic swimming copy can still shrink with a warning. Switching from swimming to walking kept the size, and the previous-home choice stayed available. The first hint left only 41% of Abilities visible on a 320 × 568 screen. After tightening the gaps, all three secondary buttons measured at least 44 × 44, fully visible at 320 × 568, 568 × 320 and 844 × 390.
 - The [tablet machine replay](../../../../../tests/playwright/fjordfall/machine-trial.spec.ts) undid Bounce, tested the delivery line and returned to the selected machine. Back reopened the parked trout, which an earlier explorer mistook for the live friend. Back to draft now names that destination. Play returned to the travelling companion. The world matched after an offline restart. The first revision could cycle between Build and the draft. The [second Back](../../../../../packages/tests/fjordfall/controls/creation-back.test.ts) reaches paper with the same draft through the button, Escape and browser history. An open tool still closes first. Edit creation wrapped the last letter onto a third line in the tablet inspector.
+
+## When the start screen stalls
+
+### Change summary
+
+The browser stayed on Opening Fjordfall while waiting for an offline installer that never responded. [Startup](../../../src/start.ts) now gives registration three seconds. A registered installer retains its original eight seconds in total. An already installed app still starts immediately.
+
+### Correctness validation
+
+The [first-visit checks](../../../../../tests/playwright/fjordfall/first-visit.spec.ts) use a local gzip server. The stalled-worker check failed at its original 11-second threshold before the change. It passed afterwards, as did offline reopening and the first-visit download budget. Separate probes delaying registration by 3.1 seconds or the application script by 3.5 seconds each saw 16 distinct assets downloaded once and an active worker. These two probes do not guarantee the same outcome for every network schedule.
+
+### Performance validation
+
+Chromium 156 with SwiftShader on a four-core container. Two cold, separate contexts per stalled case, measured from navigation commit to Start drawing becoming visible. Before used the intermediate bundle `index-DsDPzwPB.js`. After used `index-CH5xc2dr.js` and the revised registration guard. The first game request previously waited over eight seconds on the phone. Elapsed time includes downloading and running the game.
+
+| Stalled registration | Before, seconds | After, seconds | Difference in two-run means |
+| -------------------- | --------------- | -------------- | --------------------------- |
+| Phone 390 × 844      | 12.46, 11.61    | 7.65, 7.26     | 4.58 s earlier              |
+| Desktop 1366 × 768   | 13.38, 13.24    | 6.45, 6.58     | 6.79 s earlier              |
+
+### Remaining risk
+
+The observed improvement applies to a stalled installer. Healthy direct starts varied in both directions. The measured normal download was 1,951,490 compressed bytes. The earlier 1,951,159-byte result belongs to a different build. Do not infer hardware timings from browser emulation.
