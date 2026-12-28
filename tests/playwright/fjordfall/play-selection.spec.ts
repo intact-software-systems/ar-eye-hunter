@@ -141,7 +141,7 @@ test('grouped Powers do not strand a float on land', async ({ page }) => {
     await button(page, 'Float').click();
     await button(page, 'Apply changes').click();
     await expect(page.getByText('Ungroup before moving this creation to water.', { exact: true })).toBeVisible();
-    await button(page, 'Cancel').click();
+    await button(page, 'Discard edits').click();
     await expect(button(page, 'Ungroup')).toBeVisible();
 });
 

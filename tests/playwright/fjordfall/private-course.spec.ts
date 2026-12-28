@@ -132,7 +132,7 @@ test('testing an edit or a library copy does not offer another placement', async
     }
     await expect(button(page, 'Restart')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Place\b/ })).toHaveCount(0);
-    for (const action of ['Back', 'Cancel', 'Home screen', 'My library', 'Try a copy']) {
+    for (const action of ['Back', 'Discard edits', 'Home screen', 'My library', 'Try a copy']) {
         await button(page, action).click();
     }
     await expect(button(page, 'Restart')).toBeVisible();

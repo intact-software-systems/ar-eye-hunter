@@ -230,7 +230,7 @@ test('after a walk I can cancel the return and deliberately choose new water', a
     for (const name of ['Edit world', 'Powers', 'Swim', 'Preview previous home', 'Cancel']) {
         await button(page, name).click();
     }
-    await button(page, 'Cancel').click();
+    await button(page, 'Discard edits').click();
     expect((await worldFile(page)).world.objects).toEqual([walker]);
     for (const name of ['Close', 'Powers', 'Swim', 'New swim settings', 'Choose water', 'Move here']) {
         await button(page, name).click();

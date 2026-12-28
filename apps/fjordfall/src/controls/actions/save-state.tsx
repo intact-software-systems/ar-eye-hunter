@@ -21,17 +21,19 @@ export function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: 
             </button>
         );
     }
-    const { pending, placement, mode, noticeKind } = studio.snapshot();
+    const { pending, placement, mode, noticeKind, editing, status: worldStatus } = studio.snapshot();
     const status = resolveSaveStatus(studio);
     const creating = mode === 'Create';
     const failed = status === 'Retry' || status === 'Conflict' || status === 'Check draft';
     const preview = mode === 'Build' && pending && status === 'Saved';
-    const label = preview ? 'Preview' : status;
+    const canSaveVersion = creating && status === 'Saved';
+    const label = preview ? 'Preview' : canSaveVersion && editing ? 'Editing' : status;
+    const libraryHint = canSaveVersion ? 'Open My library to save a version' : undefined;
     let detail: string = label;
     if (studio.savingPlacement) {
         detail = pending && placement === 'move' ? 'Moving' : 'Saving copy';
     }
-    else if (creating && studio.snapshot().status === 'Saved' && !failed) {
+    else if (creating && worldStatus === 'Saved' && !failed && !editing) {
         detail = status === 'Saving' ? 'Saving draft' : 'Draft saved';
     }
 
@@ -45,9 +47,9 @@ export function SaveState({ studio, showWorlds }: { studio: Studio; showWorlds: 
         >
             {status === 'Retry' && <span>Failed</span>}
             <button
-                disabled={status !== 'Retry' && (!creating || status !== 'Saved')}
-                title={detail === 'Draft saved' ? 'Open My library to save a version' : undefined}
-                aria-description={detail === 'Draft saved' ? 'Open My library to save a version' : undefined}
+                disabled={status !== 'Retry' && !canSaveVersion}
+                title={libraryHint}
+                aria-description={libraryHint}
                 onClick={() => status === 'Retry' ? void studio.files.save() : showWorlds()}
                 aria-label={label}
             >

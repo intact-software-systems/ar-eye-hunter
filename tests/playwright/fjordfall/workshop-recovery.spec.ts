@@ -57,7 +57,7 @@ test('recover offline edits then transfer a tested creation without carrying the
         await button(other, 'Edit creation').click();
         await button(other, 'Shape').click();
         await expect(other.getByRole('slider', { name: 'Thickness', exact: true })).toHaveValue('16');
-        await button(other, 'Cancel').click();
+        await button(other, 'Discard edits').click();
         expect((await worldFile(other)).world.objects).toEqual(world.objects);
     }
     finally {
@@ -482,8 +482,7 @@ test('keep dark edges visible and all views reachable when turning a small phone
     await button(page, 'Edit six views').click();
     const dialog = page.getByRole('dialog', { name: 'Edit six views' });
     const top = dialog.getByLabel('Top blocks', { exact: true });
-    const contrast = await top.evaluate((node) => {
-        const canvas = node as HTMLCanvasElement;
+    const contrast = await top.evaluate((canvas: HTMLCanvasElement) => {
         const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
         let edges = 0;
         for (let i = 0; i < pixels.length; i += 4) {
@@ -873,7 +872,7 @@ test('paint a face and a face pattern, reopen the placed model and recover the e
     await button(page, 'Build tools').click();
     await button(page, 'Edit creation').click();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
-    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(button(page, 'Editing')).toBeVisible();
     await page.reload();
     await expect(page.getByLabel('Creation workshop')).toBeVisible();
     await button(page, 'Shape').click();

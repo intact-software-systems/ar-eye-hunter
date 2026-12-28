@@ -6,9 +6,12 @@ import { transportClip } from '../../../apps/fjordfall/src/parts/transport/trans
 import { SELF } from '../../../apps/fjordfall/src/rules/object-rule.ts';
 import { createObject, createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 import { validateWorld } from '../../../apps/fjordfall/src/world/world-file.ts';
+
+import { failDatabaseOpen } from './fail-database-open.ts';
 import { meet } from './meet-friends.ts';
 import {
     button,
+    holdWorldSave,
     picture,
     worldFile
 } from './studio-controls.ts';
@@ -174,6 +177,65 @@ test('leave a delivery line trial and rejoin the travelling trout without changi
     }
     await expect(companion).toContainText('Pebble');
     await expect(button(page, 'Send home')).toBeVisible();
+});
+
+test('discarding conveyor edits restores my private drawing without keeping an edited copy', async ({ page, context }) => {
+    await page.goto('/#studio');
+    await button(page, 'Try the trout').click();
+    await button(page, 'Make 3D').click();
+    const name = page.getByLabel('Object name');
+    await name.fill('Private trout');
+    await name.press('Enter');
+    await expect(page.getByText('Draft saved', { exact: true })).toBeVisible();
+    for (const action of ['Build', 'Landmarks', 'Village', 'Add delivery line', 'Machines', 'Delivery line']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    const original = (await worldFile(page)).world;
+    await button(page, 'Close').click();
+    await page.evaluate(holdWorldSave, false);
+    await button(page, 'Edit creation').click();
+    await expect(name).toHaveValue('Delivery line');
+    await expect(button(page, 'Saving')).toBeDisabled();
+    await failDatabaseOpen(page, 'fjordfall-workspaces', 'until-restored');
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await expect(button(page, 'Check draft')).toBeVisible();
+    await page.evaluate(() => document.dispatchEvent(new Event('restore-storage')));
+    await button(page, 'Retry draft save').click();
+    const editing = button(page, 'Editing');
+    await expect(editing).toHaveText('Editing');
+
+    await name.fill('Wrong belt');
+    await name.press('Enter');
+    const discard = button(page, 'Discard edits');
+    for (const [width, height] of [[844, 390], [390, 844], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        await button(page, width > height ? 'Powers' : 'Paint').click();
+        for (const action of [editing, discard]) {
+            await expect(action).toBeInViewport({ ratio: .99 });
+            expect(
+                await action.evaluate((node) => {
+                    const bounds = node.getBoundingClientRect();
+                    return node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight &&
+                        bounds.width >= 44 && bounds.height >= 44;
+                })
+            ).toBe(true);
+        }
+        await picture(page, 'edit-' + width);
+    }
+    await editing.click();
+    await expect(button(page, 'Save world')).toBeVisible();
+    await button(page, 'Close').click();
+    await discard.click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.evaluate(async () => (await navigator.serviceWorker.ready).active?.state);
+    await context.setOffline(true);
+    await page.reload();
+    expect((await worldFile(page)).world).toEqual(original);
+    await button(page, 'Close').click();
+    await button(page, 'Back to draft').click();
+    await expect(name).toHaveValue('Private trout');
+    await expect(page.getByText('Draft saved', { exact: true })).toBeVisible();
 });
 
 test('the route from Build to the draft stays readable on small screens', async ({ page }) => {
