@@ -299,6 +299,7 @@ export function useRunnerRecipesController({
     const isAnotherRunChosen = (runId: string): boolean => (getOperatorRunId() ?? runId) !== runId;
 
     const refreshReadiness = async (): Promise<void> => {
+        releaseUntypedAgentRunId();
         const request = readinessRequests.begin();
         setBusyAction('refresh-readiness');
         setApiProbe({ status: 'checking', detail: 'Checking API' });
@@ -721,7 +722,6 @@ export function useRunnerRecipesController({
         agentLaunchMessage,
         claimAgentRunId,
         typeAgentRunId,
-        releaseUntypedAgentRunId,
         setControlRunId,
         setControlRun,
         setAgentPrefix,

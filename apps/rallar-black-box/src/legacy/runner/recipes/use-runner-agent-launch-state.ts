@@ -20,8 +20,8 @@ export function useRunnerAgentLaunchState({
     const [agentRunId, setAgentRunId] = useState(
         control.runId ?? bootstrap.runId ?? 'manual-demo-run'
     );
-    // Absent while the Run ID field follows the control server. While a person is in the field, and after they typed
-    // a Run ID, the field is theirs and no server answer changes it.
+    // Absent while the Run ID field follows the control server. Once a person enters the field it is theirs, and no
+    // server answer changes it. Refresh lets go of it when they typed nothing or emptied it.
     const operatorRunIdRef = useRef<Readonly<{ runId: string; typed: boolean; }> | undefined>(undefined);
     const claimAgentRunId = (): void => {
         operatorRunIdRef.current ??= { runId: agentRunId.trim(), typed: false };
