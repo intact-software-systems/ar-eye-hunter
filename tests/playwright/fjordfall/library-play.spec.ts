@@ -12,6 +12,7 @@ import {
     button,
     hasDrawingAndWater,
     picture,
+    placementPrecision,
     worldFile
 } from './studio-controls.ts';
 
@@ -587,6 +588,46 @@ test('placing from Draw preserves a pending Build placement', async ({ page }) =
     await expect(page.getByRole('article').getByRole('alert')).toContainText(/cancel.*Build/, { timeout: 2000 });
     await button(page, 'Back to placement').click({ timeout: 2000 });
     await expect(button(page, 'Place')).toBeEnabled();
+});
+
+test('choose the higher resident when two copies share a spot', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const action of ['Try the trout', 'Make 3D', 'Place preview', 'Place here']) {
+        await button(page, action).click();
+    }
+    await expect(button(page, 'Saved')).toBeVisible();
+    const [ground] = (await worldFile(page)).world.objects;
+    await button(page, 'Close').click();
+    await openLibrary(page);
+    await button(page, 'Place draft copy').click();
+    await placementPrecision(page);
+    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill(String(ground.x));
+    await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill(String(ground.z));
+    await page.getByRole('spinbutton', { name: 'Height (m)' }).fill('4');
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const [, high] = (await worldFile(page)).world.objects;
+    expect(high).toMatchObject({ x: ground.x, z: ground.z, height: 4, name: ground.name });
+    await button(page, 'Close').click();
+    await openLibrary(page);
+    const choose = button(page, 'Choose resident in Fjordfall');
+    const emphasis = await choose.evaluate((node) => getComputedStyle(node).backgroundColor);
+    await choose.click();
+    await picture(page, 'stacked-residents');
+    await expect.soft(button(page, 'Hide residents in Fjordfall')).not.toHaveCSS('background-color', emphasis, {
+        timeout: 1500
+    });
+    const residents = page.getByRole('group', { name: /Creation 1 in Fjordfall/ });
+    await expect(residents.first()).toHaveAccessibleName(/Resident 1 .*height 0 m/i, { timeout: 2000 });
+    const upper = page.getByRole('group', { name: /Resident 2 .*height 4 m/i });
+    await upper.getByRole('button', { name: 'Edit in Fjordfall' }).click();
+    const name = page.getByLabel('Object name');
+    await name.fill('Sky trout');
+    await name.press('Enter');
+    await button(page, 'Apply changes').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await page.reload();
+    expect((await worldFile(page)).world.objects).toEqual([ground, { ...high, name: 'Sky trout' }]);
 });
 
 test('choose between residents of one drawing and return to a pending placement', async ({ page }) => {

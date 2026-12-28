@@ -15,7 +15,7 @@ interface PlacementActionsProps {
 interface ResidentControlsProps {
     readonly actions: LibraryActions;
     readonly item: WorldObject;
-    readonly multiple: boolean;
+    readonly ordinal: number | undefined;
     readonly locked: boolean;
     readonly destination: string;
 }
@@ -33,7 +33,7 @@ export function PlacementActions({ actions, linked, locked, review }: PlacementA
         <section>
             {available && multiple && (
                 <button
-                    className="primary"
+                    className={expanded ? undefined : 'primary'}
                     disabled={!canSwitchWorld(view)}
                     aria-expanded={expanded}
                     onClick={(event) => {
@@ -46,8 +46,12 @@ export function PlacementActions({ actions, linked, locked, review }: PlacementA
                 </button>
             )}
             {available && (!multiple || expanded) &&
-                linked.map((item) => (
-                    <ResidentControls key={item.id} {...{ actions, item, multiple, locked, destination }} />
+                linked.map((item, index) => (
+                    <ResidentControls
+                        key={item.id}
+                        ordinal={multiple ? index + 1 : undefined}
+                        {...{ actions, item, locked, destination }}
+                    />
                 ))}
             {view.mode === 'Play'
                 ? <small>Choose Edit world to place a copy or change placements.</small>
@@ -56,18 +60,23 @@ export function PlacementActions({ actions, linked, locked, review }: PlacementA
     );
 }
 
-function ResidentControls({ actions, item, multiple, locked, destination }: ResidentControlsProps) {
+function ResidentControls({ actions, item, ordinal, locked, destination }: ResidentControlsProps) {
     const { studio } = actions;
     const { label, separateView } = studio.resolveResidentPlay(item);
     const editable = canShowResidentAction(studio, 'Edit');
-    const subject = item.name + ' in ' + destination +
-        (multiple ? ' · (' + item.x.toFixed(1) + ', ' + item.z.toFixed(1) + ')' : '');
-    const primary = multiple ? undefined : 'primary';
+    const subject = item.name + ' in ' + destination;
+    const primary = ordinal === undefined ? 'primary' : undefined;
     return (
         <fieldset disabled={!canSwitchWorld(studio.snapshot())} className="library-resident">
             <legend>
                 <Thumbnail item={item} fit />
-                {subject}
+                {ordinal === undefined ? subject : (
+                    <>
+                        Resident {ordinal} · Height {Number((item.height ?? 0).toFixed(1))} m
+                        <br />
+                        {subject} · ({item.x.toFixed(1)}, {item.z.toFixed(1)})
+                    </>
+                )}
             </legend>
             <div className="library-actions">
                 {editable && (
