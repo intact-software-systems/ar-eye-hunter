@@ -707,7 +707,8 @@ would learn of a crash only when the browser and our timers give the old link
 up, after about 13 s. An announcement at or below the mark, or before there is
 a mark, changes nothing. It is never held and never given to the browser. A
 connection that an offer started announces nothing. An announcement is sent
-once; if it is lost, the old way remains.
+once; if it is lost, the old way remains. In a trace it counts as an ICE
+candidate sent and received that is never applied.
 
 An Offer or Answer can be lost, and the browser asks for an offer only once.
 The offering connection therefore sends its open offer again after 2 s, then

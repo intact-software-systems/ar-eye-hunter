@@ -1284,7 +1284,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     /**
      * The other page's connection waits for this page's first offer (D1423). A link to an earlier connection of that page
      * ends here, and its owner dials again, as after a superseded answer. Before there is a link, this page's offer
-     * reaches the waiting connection anyway.
+     * normally reaches the waiting connection anyway.
      */
     private takeAnnouncement(signal: QRtcIceCandidateSignal, appliedRemoteGeneration: number | undefined): void {
         if (
