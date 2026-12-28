@@ -33,6 +33,7 @@ import type { ALInboundAcknowledgementEvidence } from './control/al-inbound-ackn
 import type { ALInboundControlAdmissionResult } from './control/al-inbound-control-admission.ts';
 import { isALOriginAcknowledgement } from './control/is-al-origin-acknowledgement.ts';
 import { sendALInboundIdentityConflictNack } from './control/send-al-inbound-identity-conflict-nack.ts';
+import { toALControlHandOverAcceptance } from './control/to-al-control-hand-over-acceptance.ts';
 import { toALInboundRuntimeAdmissionFromControl } from './control/to-al-inbound-runtime-admission-from-control.ts';
 import { admitALInboundVolatileBudget } from './lane/admit-al-inbound-volatile-budget.ts';
 import type { ALInboundParkLosses } from './lane/al-inbound-park-losses.ts';
@@ -513,10 +514,8 @@ export class ALInboundMessageRuntime {
             Readonly<{ kind: 'pending-control' | 'storage-unavailable'; }>
         >
     ): Promise<ALInboundMessageRuntime.UnpersistedControl | undefined> {
-        const acceptance: ALControlAcceptance = admitted.kind === 'committed'
-            ? admitted.acceptance
-            : { handled: false, completedPendingAcks: [] };
-        const handedOver = this.disposed || isALControlIdentityConflict(admitted)
+        const acceptance = toALControlHandOverAcceptance(admitted);
+        const handedOver = this.disposed || acceptance === undefined
             ? undefined
             : await this.dependencies.onControlMessage?.(msg, acceptance) || undefined;
         await sendALInboundIdentityConflictNack(
