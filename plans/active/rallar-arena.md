@@ -103,6 +103,22 @@ independent behavior coverage. Check consumers first. Raise incompatible public
 contract changes separately. Review every touched file, including support files
 changed during cleanup, without expanding into unrelated code.
 
+## Implementation order and parallel work
+
+- **Waves 1–3.** Start phase 1 with Hub phase 1. Agree on Table and Relic
+  Hunters metadata once at the apps. Build browsing independently. Use
+  Relic Hunters for phase 2 scoped previews, then phase 3 Watch. Neither
+  needs Cards, Party or the independent Game Night host.
+- **Wave 4.** Start phase 4 with AR Eye Hunter. Add Hearts and Trivia
+  separately as Cards 5 and Party 5 deliver approved views after standalone
+  play. Each game supplies its projection while Arena builds its presentation.
+  Run the Game Night mixed-visibility exercise once together, checking each
+  available source before enabling it. Event integration grants no Watch access.
+- **Waves 5–6.** Start phase 5 with one source that has spectator support
+  and separate exhibition approval. Phase 6 needs authorized history and
+  revocation. Phase 7 can start with local favorites once game identities
+  are stable, independently of TV or replay.
+
 ## Phase 1 — Browse and launch a game
 
 1. Build a separately deployable React and Vite SPA under `apps/rallar-arena`
@@ -215,7 +231,7 @@ platform decision. Never enumerate workspaces or aggregate private room views.
 
 **Acceptance**
 
-Use the outsider browser in Game Night's mixed-visibility exercise. The
+For each ready source use the outsider browser in Game Night's mixed-visibility exercise. The
 public party and Relic Hunters bracket can appear alongside the static
 Hearts description. The private Hearts session, roster and hidden player
 must be absent from payloads, suggestions and results. Withdraw the party
@@ -225,7 +241,7 @@ One offline source cannot hide another source's results.
 
 For a separate public Hearts session, test listing with Watch disabled,
 then explicit spectator admission through Cards. Check that discovery
-creates no seat or membership. Repeat with Trivia. A public group
+creates no seat or membership. Repeat when Trivia is available. A public group
 offer must reveal no private quiz, even through counts or previews.
 Keep four-player Hearts and six-player Trivia out of tournament registration.
 The existing [tournament binding](../../packages/shared/api/tournaments/tournament-types.ts)
