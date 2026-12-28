@@ -405,7 +405,8 @@ Nothing here was run. The live system is not to be touched by a session, so this
 - **Page:** the live AR Eye Hunter, a private room, three guests, one match.
 - **Steps:**
   1. In a normal browser open `chrome://webrtc-internals`, then the game in two windows with separate profiles. Start a match. Both players see each other move.
-  2. Start a third browser that may not use UDP, and enter the same room. In Chrome the start option `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` is meant for that; it is to be tried on a local page first.
+  2. Start a third browser that may not use UDP, and enter the same room. In Chrome the start option `--force-webrtc-ip-handling-policy=disable_non_proxied_udp` does that. Tried on 2026-12-28 on a local page (Chromium 159, headless): the page offered no UDP address and got no connection to a normal browser; without the option both connected at once.
+     Whether such a browser then uses TURN over TCP or TLS was not tried; that is what this measurement is for. The option without `force-` had no effect.
      A firewall rule that blocks outgoing UDP for that browser is the surer way.
   3. Look for one minute: does the third player see the others move, and do they see the third?
   4. In the third browser's `chrome://webrtc-internals` read the chosen candidate pair of each connection: its type and its relay protocol.
