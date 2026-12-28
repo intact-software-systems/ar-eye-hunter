@@ -125,20 +125,13 @@ export class LocalNavigation {
         }
     };
 
-    skipInvitation() {
-        // The fragment pushed a new entry. Skip it now and again if Forward revisits it.
-        const history = this.browser.history;
-        history.replaceState({ ...history.state, skippedTableInvitation: true }, '');
-        history.back();
-    }
-
     private traverse = (event: PopStateEvent) => {
-        if (event.state?.skippedTableInvitation) {
-            this.browser.history.back();
-            return;
-        }
         const target: LocalEntry = event.state?.tableLocal;
         if (!target || !Object.hasOwn(depth, target.screen)) {
+            // Fragments add a history stop outside the local path, even after their URL is scrubbed.
+            if (this.screen !== 'library') {
+                this.browser.history.back();
+            }
             return;
         }
         const position = historyPosition(target);
@@ -171,7 +164,7 @@ export class LocalNavigation {
             this.departing = false;
         }
         if (this.overlay === 'resign' && target.overlay === 'resign') {
-            // Returning from an ignored invitation keeps the already-open prompt.
+            // Returning from an ignored fragment keeps the already-open prompt.
             return;
         }
         if (position > this.forwardLimit) {

@@ -196,3 +196,46 @@ test('an invitation during a leave prompt preserves its library destination', as
     await page.getByRole('button', { name: 'Leave', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
 });
+
+test('Leave reaches the library after a malformed alert during play', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.evaluate(() => {
+        location.hash = '#courtAlert=%7B';
+    });
+    await expect(page).toHaveURL('/');
+    await page.getByRole('button', { name: 'Game library' }).click();
+    await page.getByRole('button', { name: 'Leave', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
+});
+
+test('Stay preserves play after an unrecognized fragment', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: /^Column 1 / }).click();
+    await page.evaluate(() => {
+        location.hash = '#unrecognized';
+    });
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Stay' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+});
+
+test('a valid alert remains available without interrupting play or Back', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.evaluate(() => {
+        const alert = {
+            type: 'rallar-court-ready',
+            lobby: { applicationId: 'rallar-table', workspaceId: 'default', groupId: 'party' },
+            tag: crypto.randomUUID().replaceAll('-', ''),
+            offerRevision: 1
+        };
+        location.hash = new URLSearchParams({ courtAlert: JSON.stringify(alert) }).toString();
+    });
+    await expect(page.getByRole('button', { name: /Open table alert/ })).toBeVisible();
+    await expect(page).toHaveURL('/');
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Stay' })).toBeFocused();
+});

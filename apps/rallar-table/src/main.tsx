@@ -78,10 +78,6 @@ function RallarTable() {
             gameNightNavigation.takeAlert();
         }
         const invitation = gameNightNavigation.takeInvitation();
-        if (invitation && navigation) {
-            navigation.skipInvitation();
-            return;
-        }
         const next = invitation && invitationScreen(invitation);
         if (next && (!current || (current.mode === 'gathering' && next.mode === 'pair'))) {
             setCurrent(next);
@@ -90,7 +86,7 @@ function RallarTable() {
     useLayoutEffect(() => {
         window.addEventListener('hashchange', openInvitation);
         return () => window.removeEventListener('hashchange', openInvitation);
-    }, [current, navigation]);
+    }, [current]);
     function leave() {
         setOther(undefined);
     }
