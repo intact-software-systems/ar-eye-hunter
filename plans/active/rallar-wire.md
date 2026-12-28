@@ -464,7 +464,8 @@ slice's evidence select it.
   - A cost found by the review: the renewals also made the server look for members whose lease had ended, once a second. Without
     them a guest who drops out silently is announced 11.5 to 20.7 s after the cut instead of 10.2 to 11.6 s, and in a room of
     eight the pages behind that guest lose unrepaired messages for 17.5 s on average instead of 11.3 s. A room of four lost none.
-- **A silent dropout is noticed when the lease ends: being built, lands before the change above.** The same gap is on `main` in every
+- **A silent dropout is noticed when the lease ends: built (draft PR 1486), lands before the change above.** The maintainer decided on
+  2026-12-28: "Remove them at once" (RM12, which amends D914). The same gap is on `main` in every
   room without a director. Measured, room of eight, 11 s lease, 5 of 5 runs: the departure is published 9.6 to 28.6 s after the
   lease end, and unrepaired messages are lost until 20.2 to 39.2 s after the cut. Nobody looks until the layout is refreshed (about
   every 30 s) or the expiry sweep runs (every 60 s).
@@ -472,7 +473,10 @@ slice's evidence select it.
     decides. A prototype published within 0.2 s in 7 of 7 runs, and added no write and no statement at rest (3 runs a side).
   - Not chosen: a durable deadline (writes at rest; worth it only to notice a lone member), a sweep every 5 s (each API process scans
     every session), dead-link reports (none is sent with an 11 s lease, because the page drops the guest first).
-  - The prototype read each member's lease at each renewal. The build must read only ended ones, because rooms of 200 matter.
+  - The build reads only ended leases: 0.32 to 0.35 ms a renewal in a room of 200, against 0.28 to 0.30 before (Measured). At most eight
+    members announce one departure. Measured in five runs: published 0.14 to 0.42 s after the lease end, last loss 0.59 to 0.92 s.
+  - The price: a member who stalls past the lease and returns is now dropped and listed again within 0.5 s. Their own live updates
+    reach the others about 0.75 s later than on `main` (Measured, room of four, five runs a side).
 - **One receipt per message: closed, not worth it (2026-12-27).** Dropping `admitted` saves 34% of what a note sender receives,
   which is only 62 B a message on the wire, 0.28 KiB/s at 4.6 notes a second (Derived from one local run; receipts were
   99.8% of the sender's plain bytes, Measured). Any receipt ends the client's first-hop wait. Without `admitted` a recipient
