@@ -210,6 +210,8 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
         await fits(sculpt);
         const round = button(page, 'Try round body');
         await round.scrollIntoViewIfNeeded();
+        await fits(button(page, 'Blocky'));
+        await fits(button(page, 'Smooth'));
         await fits(round);
         await round.tap();
         await button(page, 'Cancel preview').tap();
