@@ -3,6 +3,8 @@ import { defineConfig } from 'vite';
 
 import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bundle-alias.ts';
 
+export const devPort = 5381;
+
 export default defineConfig({
     resolve: {
         alias: {
@@ -10,5 +12,5 @@ export default defineConfig({
             '@shared': fileURLToPath(new URL('../../packages/shared', import.meta.url))
         }
     },
-    server: { port: 5281, strictPort: true }
+    server: { port: devPort, strictPort: true }
 });

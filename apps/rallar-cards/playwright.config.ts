@@ -1,6 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
-const baseURL = 'http://127.0.0.1:5381';
+import { devPort } from './vite.config.ts';
+
+const baseURL = `http://127.0.0.1:${devPort}`;
+
 export default defineConfig({
     testDir: './browser',
     outputDir: '../../tmp/rallar-cards-playwright',
@@ -9,7 +12,7 @@ export default defineConfig({
         launchOptions: { executablePath: process.env.CHROMIUM_PATH }
     },
     webServer: {
-        command: 'npm run dev -- --host 127.0.0.1 --port 5381',
+        command: 'npm run dev -- --host 127.0.0.1',
         url: baseURL
     }
 });

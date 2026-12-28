@@ -1,7 +1,7 @@
 # Rallar Cards
 
 Run `npm --workspace rallar-cards run dev` from the repository root. Open
-`http://localhost:5281` to practise an opening lead or review a three-card
+`http://localhost:5381` to practise an opening lead or review a three-card
 pass with a fixed example hand. Select cards by touch, mouse or keyboard.
 Open **How to play** for the pilot rules.
 
@@ -28,4 +28,4 @@ after thirteen tricks and the previous totals in seat order.
 - `npm --workspace rallar-cards run build` type-checks and builds the app.
 - `npm --workspace rallar-cards run test:browser` exercises desktop keyboard
   and phone touch controls using Chromium. Set `CHROMIUM_PATH` to use a local
-  executable. The suite starts its own server on port 5381.
+  executable. Stop the Cards dev server first so the suite can use its port.
