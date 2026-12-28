@@ -11,6 +11,7 @@ import {
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
 import type { WelcomeProps } from './lobby.tsx';
+import type { GameNightChoices } from './pending-creation.ts';
 import {
     isNightGame,
     nightGames,
@@ -18,6 +19,7 @@ import {
     timedGame,
     turnSeconds
 } from './round.ts';
+import { matchedNight } from './table-layout.ts';
 import { tableRollout } from './table-rollout.ts';
 import { movedMessage } from './transfer/moved-guest.ts';
 import { ReceiveTransfer } from './transfer/receive-transfer.tsx';
@@ -27,6 +29,26 @@ interface AdmissionForm {
     readonly error: string;
     setBusy(value: boolean): void;
     submit(event: SubmitEvent<HTMLFormElement>): Promise<void>;
+}
+
+function readHostChoices(form: FormData, displayName: string): GameNightChoices | string {
+    const match = gameNightNavigation.match;
+    const game = match ? matchedNight.game : form.get('game');
+    if (!isNightGame(game)) {
+        return 'Choose an available game.';
+    }
+    const timed = match ? matchedNight.timed : game === timedGame && form.has('timed');
+    if (!isRoomGuestDisplayName(nightTitle(game, displayName, timed))) {
+        return 'Please shorten your display name to fit the game title.';
+    }
+    const layout = match
+        ? matchedNight.layout
+        : form.has('computer')
+        ? 'mixed'
+        : form.has('twoTables')
+        ? 'double'
+        : 'single';
+    return { match, game, displayName, layout, timed };
 }
 
 function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>): AdmissionForm {
@@ -43,21 +65,15 @@ function useAdmission({ entry, signal, entered }: WelcomeProps<'host' | 'join'>)
             setError('Enter a display name of up to 64 characters.');
             return;
         }
-        const game = entry.kind === 'host' ? form.get('game') : entry.game;
-        if (!isNightGame(game)) {
-            setError('Choose an available game.');
-            return;
-        }
-        const timed = game === timedGame && form.has('timed');
-        if (entry.kind === 'host' && !isRoomGuestDisplayName(nightTitle(game, displayName, timed))) {
-            setError('Please shorten your display name to fit the game title.');
+        const choices = entry.kind === 'host' ? readHostChoices(form, displayName) : entry;
+        if (typeof choices === 'string') {
+            setError(choices);
             return;
         }
         setBusy(true);
-        const layout = form.has('computer') ? 'mixed' : form.has('twoTables') ? 'double' : 'single';
-        const admission = entry.kind === 'host'
-            ? hostGameNight({ game, displayName, layout, timed }, signal)
-            : enterGameNight({ ...entry.invitation, displayName }, signal);
+        const admission = 'invitation' in choices
+            ? enterGameNight({ ...choices.invitation, displayName }, signal)
+            : hostGameNight(choices, signal);
         const next = await admission.catch((error) => gameNightFailure(toError(error)));
         if (signal.aborted) {
             return;
@@ -84,7 +100,9 @@ export function Welcome(props: WelcomeProps<'host' | 'join'>) {
             <h1>{entry.kind === 'host' ? 'Host Game Night' : 'Join Game Night'}</h1>
             <p>
                 {entry.kind === 'host'
-                    ? 'Invite up to five friends to a private lobby.'
+                    ? gameNightNavigation.match
+                        ? 'Checkers on two tables. Create your lobby to invite the other party.'
+                        : 'Invite up to five friends to a private lobby.'
                     : (
                         <>
                             Join the {nightGames[entry.game]} evening started by <bdi>{entry.host}</bdi>.
@@ -132,11 +150,12 @@ interface AdmissionFieldsProps {
 }
 
 function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
+    const chooseFormat = entry.kind === 'host' && !gameNightNavigation.match;
     const [twoTables, setTwoTables] = useState(false);
     const [canTime, setCanTime] = useState(false);
     return (
         <>
-            {entry.kind === 'host' && (
+            {chooseFormat && (
                 <label>
                     Game<select
                         name="game"
@@ -156,7 +175,7 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
             <label>
                 Display name<input name="name" required maxLength={64} autoComplete="nickname" disabled={busy} />
             </label>
-            {entry.kind === 'host' && (
+            {chooseFormat && (
                 <label className="night-size">
                     <input
                         type="checkbox"
