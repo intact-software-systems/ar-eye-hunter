@@ -28,7 +28,7 @@ import { toPathParameters } from './control-route-requests.ts';
 export interface RunAdminRouteDependencies {
     readonly controlService: Pick<
         RallarBlackBoxControlService,
-        'deleteRun' | 'enqueueCommand' | 'issueRunToken' | 'resetRun'
+        'deleteRun' | 'enqueueCommand' | 'issueRunToken' | 'readRunCreatedAtEpochMs' | 'resetRun'
     >;
     readonly security: Pick<ControlHttpSecurity, 'authorizeAdminRequest'>;
     readonly requestBody: ControlRequestBodyReader;
@@ -37,7 +37,7 @@ export interface RunAdminRouteDependencies {
     readonly now: () => number;
     readonly agentSockets: Pick<ControlAgentSockets, 'closeRun' | 'sendDispatchableCommands'>;
     readonly artifactRecorder: Pick<ControlArtifactRecorder, 'deleteRun'>;
-    readonly persistence: Pick<ControlSnapshotPersistence, 'persist'>;
+    readonly persistence: Pick<ControlSnapshotPersistence, 'persist' | 'persistNow' | 'saveRun'>;
     readonly responses: ControlHttpResponses;
 }
 
@@ -56,6 +56,16 @@ const RUN_PATH = /^\/runs\/([^/]+)$/;
 const RUN_RESET_PATH = /^\/runs\/([^/]+)\/reset$/;
 const RUN_COMMANDS_PATH = /^\/runs\/([^/]+)\/commands$/;
 const AGENT_TOKENS_PATH = /^\/runs\/([^/]+)\/agents\/([^/]+)\/tokens$/;
+/** Longer than any run; only deleting its run ends a token earlier. */
+const MAX_RUN_TOKEN_TTL_MS = 86_400_000;
+const RUN_NOT_SAVED: ControlHttpRejection = {
+    status: 503,
+    message: 'The run could not be saved, so no run token was issued.'
+};
+const DELETION_NOT_SAVED: ControlHttpRejection = {
+    status: 503,
+    message: 'The run was deleted, but this could not be saved: a restart can bring it back.'
+};
 const RUN_NOT_FOUND = toNotFoundRejection('Run not found.');
 
 export async function routeRunAdminRequest(
@@ -98,7 +108,9 @@ async function deleteRunRoute(
     if (deleted) {
         artifactRecorder.deleteRun(runId);
     }
-    persistence.persist();
+    if (!(await persistence.persistNow()) && deleted) {
+        return responses.rejection(DELETION_NOT_SAVED);
+    }
     return deleted ? responses.json({ deleted: true, runId }, 200) : responses.rejection(RUN_NOT_FOUND);
 }
 
@@ -156,18 +168,18 @@ async function issueAgentTokenRoute(
     }
 
     const body = await requestBody.readOptionalJsonBody(request);
-    return body.fold(
-        (rejection) => responses.rejection(rejection),
-        (value) => {
-            const token = controlService.issueRunToken({
-                runId,
-                agentId,
-                ttlMs: decodeRunTokenTtlMs(value, runTokenTtlMs)
-            });
-            persistence.persist();
-            return responses.json(token, 201);
-        }
-    );
+    if (body.left !== undefined) {
+        return responses.rejection(body.left);
+    }
+    const token = controlService.issueRunToken({
+        runId,
+        agentId,
+        ttlMs: decodeRunTokenTtlMs(body.right, runTokenTtlMs)
+    });
+    // The token names the run's creation, so a restarted server accepts it only when it knows this run.
+    const createdAtEpochMs = controlService.readRunCreatedAtEpochMs(runId);
+    const saved = createdAtEpochMs !== undefined && await persistence.saveRun({ runId, createdAtEpochMs });
+    return saved ? responses.json(token, 201) : responses.rejection(RUN_NOT_SAVED);
 }
 
 async function readAdmittedBulkRequest(
@@ -211,5 +223,5 @@ function decodeRunTokenTtlMs(body: unknown, defaultTtlMs: number): number {
         return defaultTtlMs;
     }
     const ttlMs = Number.parseInt(String(body.ttlMs), 10);
-    return Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : defaultTtlMs;
+    return Number.isFinite(ttlMs) && ttlMs > 0 ? Math.min(ttlMs, MAX_RUN_TOKEN_TTL_MS) : defaultTtlMs;
 }

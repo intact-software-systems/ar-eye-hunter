@@ -25,6 +25,8 @@ export interface StartedControlServer {
     readonly baseUrl: string;
     readonly storageDir: string;
     stop(): Promise<void>;
+    /** Ends the server as a crash does, without its last snapshot write. */
+    kill(): Promise<void>;
 }
 
 let loopbackBindAvailable: Promise<boolean> | undefined;
@@ -126,6 +128,10 @@ async function startControlServerOnce(
         storageDir,
         async stop() {
             await stopChild(child);
+        },
+        async kill() {
+            child.kill('SIGKILL');
+            await child.exited;
         }
     });
 }

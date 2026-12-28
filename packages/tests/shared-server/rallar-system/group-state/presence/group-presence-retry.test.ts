@@ -4,7 +4,7 @@ import { createTestGroupStateRepository } from '@shared-test/shared-server/creat
 import { describe, expect, it } from 'vitest';
 import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/fake-runtime-state-repository.ts';
 import { createTestGroupStateRuntime, createTestGroupStateService as createGroupStateService } from '../group-state-test-runtime.ts';
-import { SCOPE, seedGroup, seedPresenceSession, toGroupRef } from './group-presence-retry-test-runtime.ts';
+import { BASE_EPOCH_MS, SCOPE, seedGroup, seedPresenceSession, toGroupRef } from './group-presence-retry-test-runtime.ts';
 
 describe('Group presence lifecycle retry', () => {
     it('replays disconnectPresenceSession with generated timestamps without duplicating disconnect events', async () => {
@@ -12,7 +12,7 @@ describe('Group presence lifecycle retry', () => {
         await seedGroup(runtimeRepository, 'room-4');
         await seedPresenceSession(runtimeRepository, 'room-4');
 
-        let now = 4_000;
+        let now = BASE_EPOCH_MS + 4_000;
         const service = createTestGroupStateRuntime({
             runtimeRepository,
             now: () => now,
@@ -33,7 +33,7 @@ describe('Group presence lifecycle retry', () => {
             'session-1',
             request
         );
-        now = 9_000;
+        now = BASE_EPOCH_MS + 9_000;
         const second = await service.disconnectPresenceSession(
             SCOPE,
             groupRef.groupId,
@@ -65,7 +65,7 @@ describe('Group presence lifecycle retry', () => {
                     sessionId: 'session-1'
                 })
             )?.disconnectedAtEpochMs
-        ).toBe(4_000);
+        ).toBe(BASE_EPOCH_MS + 4_000);
         expect((await repository.listEvents(groupRef)).map((event) => event.eventType)).toEqual([
             'group-created',
             'session-connected',
@@ -81,13 +81,13 @@ describe('Group presence lifecycle retry', () => {
 
         const runtime = createTestGroupStateRuntime({
             runtimeRepository,
-            now: () => 5_000,
+            now: () => BASE_EPOCH_MS + 5_000,
             serviceId: 'group-service'
         });
 
         const snapshots = await runtime.maintenance.disconnectPresenceSessionsBySessionId(
             'session-1',
-            5_000
+            BASE_EPOCH_MS + 5_000
         );
 
         expect(snapshots).toHaveLength(1);
@@ -101,12 +101,12 @@ describe('Group presence lifecycle retry', () => {
 
         const runtime = createTestGroupStateRuntime({
             runtimeRepository,
-            now: () => 5_000,
+            now: () => BASE_EPOCH_MS + 5_000,
             serviceId: 'group-service'
         });
 
         await expect(
-            runtime.maintenance.disconnectPresenceSessionsBySessionIdWritten('session-1', 5_000)
+            runtime.maintenance.disconnectPresenceSessionsBySessionIdWritten('session-1', BASE_EPOCH_MS + 5_000)
         ).resolves.toMatchObject([
             {
                 result: {
@@ -216,7 +216,7 @@ describe('Group presence lifecycle retry', () => {
         const before = await repository.readSnapshot(groupRef);
         const service = createGroupStateService({
             runtimeRepository,
-            now: () => 2_000,
+            now: () => BASE_EPOCH_MS + 2_000,
             serviceId: 'group-service'
         });
 
@@ -224,8 +224,8 @@ describe('Group presence lifecycle retry', () => {
             principalId: 'alice',
             generationId: 'generation-session-1',
             publicationKey: null,
-            lastHeartbeatAtEpochMs: 2_000,
-            expiresAtEpochMs: Date.now() + 120_000,
+            lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 2_000,
+            expiresAtEpochMs: BASE_EPOCH_MS + 182_000,
             requestId: 'heartbeat-causal-revision',
             actorPrincipalId: 'alice'
         });
@@ -290,7 +290,7 @@ describe('Group presence lifecycle retry', () => {
         await seedPresenceSession(runtimeRepository, 'room-session-principal-invariant');
         const service = createGroupStateService({
             runtimeRepository,
-            now: () => 3_000,
+            now: () => BASE_EPOCH_MS + 3_000,
             serviceId: 'group-service'
         });
         await service.upsertMember(SCOPE, 'room-session-principal-invariant', 'bob', {
@@ -305,9 +305,9 @@ describe('Group presence lifecycle retry', () => {
                 generationId: 'bob-generation',
                 publicationKey: null,
                 connectionGenerationId: 'bob-ws-generation',
-                connectedAtEpochMs: 3_000,
-                lastHeartbeatAtEpochMs: 3_000,
-                expiresAtEpochMs: 60_000,
+                connectedAtEpochMs: BASE_EPOCH_MS + 3_000,
+                lastHeartbeatAtEpochMs: BASE_EPOCH_MS + 3_000,
+                expiresAtEpochMs: BASE_EPOCH_MS + 60_000,
                 actorPrincipalId: 'bob',
                 actorSessionId: 'session-1',
                 requestId: 'reassign-session-to-bob'

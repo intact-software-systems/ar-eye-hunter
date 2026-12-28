@@ -1,9 +1,5 @@
-import { AuthSessionPersistence } from '@shared-server/rallar-system/auth/persistence/auth-session-persistence.ts';
 import { mutationDescriptor } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { computeGroupStateDeltaEnvelope } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-effects.ts';
-import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
-import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
-import { writeGuardedViewPublication } from '@shared-server/rallar-system/websocket/outbox/guarded-view-publication.ts';
 import { changeRoomEvent, createRoomEvent, type RoomEvent } from '@shared/api/room-events/room-event.ts';
 import { expect, it } from 'vitest';
 import {
@@ -12,10 +8,10 @@ import {
     prepareMutation,
     requireMutationWrite,
     RETENTION_REF,
-    seedRetentionRoom
+    seedRetentionRoom,
+    type RetentionDatabaseFixture
 } from '../group-state/retention/group-retention-database-fixture.ts';
-
-type RetentionDatabaseFixture = Awaited<ReturnType<typeof createRetentionDatabaseFixture>>;
+import { commitEventChange } from './commit-event-change.ts';
 
 const COURT_REF = { ...RETENTION_REF, groupId: 'court-a' };
 
@@ -91,41 +87,9 @@ async function grantOrganizerPublication(fixture: RetentionDatabaseFixture): Pro
 async function writeEventCommand(
     fixture: RetentionDatabaseFixture,
     before: RoomEvent,
-    command: Parameters<typeof changeRoomEvent>[0]['command']
+    command: RoomEvent.Command
 ): Promise<RoomEvent> {
     const after = changeRoomEvent({ event: before, command, principalId: 'owner', nowEpochMs: fixture.nowEpochMs });
     await commitEventChange(fixture, { before, after, command });
     return after;
-}
-
-async function commitEventChange(
-    fixture: RetentionDatabaseFixture,
-    change: Pick<EventRoomAccessEffects.Input, 'before' | 'after' | 'command'>
-): Promise<void> {
-    const effects = new EventRoomAccessEffects({
-        groups: fixture.repository,
-        sessions: new AuthSessionPersistence(fixture.runtime),
-        serviceId: 'events',
-        finishedRetentionMs: 3_600_000
-    });
-    const writes = await effects.prepare({
-        ...change,
-        lobbyRef: RETENTION_REF,
-        actor: { principalId: 'owner', sessionId: 'owner-session' },
-        requestId: `test-${change.after.revision}`,
-        nowEpochMs: fixture.nowEpochMs,
-        traceId: 'trace'
-    });
-    const events = new RoomEventRepository(fixture.runtime);
-    const publication = events.prepare(await events.read(RETENTION_REF), change.after, [], {
-        createdAtEpochMs: fixture.nowEpochMs,
-        retentionMs: 3_600_000,
-        traceId: 'trace',
-        serviceId: 'events',
-        audience: ['owner']
-    });
-    await fixture.storage.sql.begin(async (transaction) => {
-        await writeGuardedViewPublication(transaction, publication);
-        await effects.write(transaction, writes);
-    });
 }
