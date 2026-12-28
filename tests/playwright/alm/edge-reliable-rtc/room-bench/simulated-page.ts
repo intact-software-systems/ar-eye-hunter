@@ -14,6 +14,8 @@ import { createRealmGlobal, type SimulatedApi } from './simulated-server.ts';
 import { createSimulatedPageSockets } from './simulated-web-socket.ts';
 import type { VirtualClock } from './virtual-clock.ts';
 
+/** Under which a profile names the page's code. */
+export const SIMULATED_PAGE_FILENAME = 'simulated-page.js';
 const REQUEST_HEADER_BYTES = 400;
 /**
  * What a joining page does itself before each of these requests, from the server's last answer on: the mean of 119 joins
@@ -83,9 +85,14 @@ export interface SimulatedPageInput {
     readonly programs: SimulatedPagePrograms;
 }
 
+export type SimulatedFrameListener = (way: 'in' | 'out', text: string) => void;
+
 /** One player's tab: the trial's own page, as the browser runs would load it, on a simulated browser. */
 export interface SimulatedPage {
     readonly page: EdgeTrialPage;
+    readonly realm: SimulatedRealm;
+    /** Tells each frame on the page's data channels from now on, outside the page's own work. */
+    watchFrames(tell: SimulatedFrameListener): void;
     readonly consoleErrors: readonly string[];
     /**
      * Ends the tab after `afterMs`, until which the page runs on. Measured in Chromium: a page whose browser context is
@@ -95,14 +102,18 @@ export interface SimulatedPage {
     close(afterMs: number): void;
 }
 
+export async function bundleSimulatedPage(): Promise<string> {
+    return await bundleBrowserScript({
+        ...EDGE_TRIAL_PAGE_ENTRY,
+        format: 'iife',
+        // The page puts counting classes in place of these, and all its code must then find those.
+        define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
+    });
+}
+
 export async function compileSimulatedPagePrograms(): Promise<SimulatedPagePrograms> {
     const [page, database] = await Promise.all([
-        bundleBrowserScript({
-            ...EDGE_TRIAL_PAGE_ENTRY,
-            format: 'iife',
-            // The page puts counting classes in place of these, and all its code must then find those.
-            define: { WebSocket: 'globalThis.WebSocket', RTCPeerConnection: 'globalThis.RTCPeerConnection' }
-        }),
+        bundleSimulatedPage(),
         bundleBrowserScript({
             stdin: {
                 contents: `export { IDBFactory, IDBKeyRange } from 'fake-indexeddb';`,
@@ -113,7 +124,7 @@ export async function compileSimulatedPagePrograms(): Promise<SimulatedPageProgr
         })
     ]);
     return {
-        page: compileFunction(page, [...PAGE_GLOBAL_NAMES], { filename: 'simulated-page.js' }) as PageProgram,
+        page: compileFunction(page, [...PAGE_GLOBAL_NAMES], { filename: SIMULATED_PAGE_FILENAME }) as PageProgram,
         database: compileFunction(`${database}\nreturn database;`, ['globalThis', 'setImmediate'], {
             filename: 'simulated-database.js'
         }) as DatabaseProgram
@@ -125,7 +136,18 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     const sockets = createSimulatedPageSockets({ realm, network: input.network, server: input.server });
     const connections = new Set<SimulatedPeerConnection>();
     // Of its own for each page: the trial's page counts frames by patching the prototype.
-    const DataChannel = class extends SimulatedDataChannel {};
+    let tellFrame: SimulatedFrameListener | undefined;
+    const DataChannel = class extends SimulatedDataChannel {
+        override send(text: string): void {
+            super.send(text);
+            tellFrame?.('out', text);
+        }
+
+        override accept(text: string): void {
+            tellFrame?.('in', text);
+            super.accept(text);
+        }
+    };
     const consoleErrors: string[] = [];
     const document = Object.assign(new SimulatedEventTarget(), {
         visibilityState: 'visible',
@@ -162,6 +184,10 @@ export function openSimulatedPage(input: SimulatedPageInput): SimulatedPage {
     input.programs.page(...PAGE_GLOBAL_NAMES.map((name) => global[name]));
     return {
         page: global[EDGE_TRIAL_GLOBAL] as EdgeTrialPage,
+        realm,
+        watchFrames: (tell) => {
+            tellFrame = tell;
+        },
         consoleErrors,
         close: (afterMs) => {
             input.clock.schedule(afterMs, () => {

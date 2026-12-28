@@ -1,6 +1,7 @@
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 
 import { createSimulatedCrypto } from './simulated-crypto.ts';
+import type { SimulatedProcessor } from './simulated-processor.ts';
 import type { VirtualClock } from './virtual-clock.ts';
 
 /** What the code of one page or of the server finds in place of the machine's clock, timers and randomness. */
@@ -20,6 +21,7 @@ export class SimulatedRealm {
     readonly random: () => number;
     readonly globals: SimulatedGlobals;
     private isClosed = false;
+    private processor: SimulatedProcessor | undefined;
 
     constructor(name: string, clock: VirtualClock, seed: number) {
         this.name = name;
@@ -36,12 +38,30 @@ export class SimulatedRealm {
         return this.isClosed;
     }
 
+    /** From now on this page's work takes time; without a processor it takes none. */
+    startProcessor(processor: SimulatedProcessor): void {
+        this.processor = processor;
+    }
+
     schedule(delayMs: number, run: () => void): () => void {
-        return this.clock.schedule(delayMs, () => {
-            if (!this.isClosed) {
+        let isCancelled = false;
+        const runUnlessEnded = () => {
+            if (!this.isClosed && !isCancelled) {
                 run();
             }
+        };
+        const cancel = this.clock.schedule(delayMs, () => {
+            if (this.processor === undefined) {
+                runUnlessEnded();
+            }
+            else {
+                this.processor.run(runUnlessEnded);
+            }
         });
+        return () => {
+            isCancelled = true;
+            cancel();
+        };
     }
 
     private createGlobals(): SimulatedGlobals {

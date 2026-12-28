@@ -71,7 +71,7 @@ interface OpenedPage {
     readonly simulated: SimulatedPage;
 }
 
-interface PresentPlayer extends OpenedPage {
+export interface PresentPlayer extends OpenedPage {
     readonly sessionId: string;
     readonly joinedAtMs: number;
     /** The start of the sending, or its own joining when that was later. */
@@ -186,7 +186,11 @@ export class SimulatedRoom {
         };
     }
 
-    private async formRoom(): Promise<void> {
+    getPlayers(): readonly PresentPlayer[] {
+        return this.present;
+    }
+
+    async formRoom(): Promise<void> {
         this.present.push(await this.join());
         while (this.present.length < this.input.pageCount) {
             const wave = Math.min(JOIN_WAVE, this.input.pageCount - this.present.length);

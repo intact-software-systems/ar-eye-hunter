@@ -15,6 +15,7 @@ export class VirtualClock {
     private currentMs: number;
     /** How many tasks have run; two runs of one seed agree on it. */
     taskCount = 0;
+    private tellSettled: (() => void) | undefined;
 
     constructor(startAtMs: number) {
         this.currentMs = startAtMs;
@@ -37,6 +38,11 @@ export class VirtualClock {
         return () => {
             task.run = undefined;
         };
+    }
+
+    /** Calls `tell` once, when the running task and all promises it left are done. */
+    whenTaskSettled(tell: () => void): void {
+        this.tellSettled = tell;
     }
 
     /** Runs every task due by `untilMs`, then stands there. */
@@ -71,6 +77,9 @@ export class VirtualClock {
             this.taskCount += 1;
             task.run();
             await settlePromises();
+            const { tellSettled } = this;
+            this.tellSettled = undefined;
+            tellSettled?.();
         }
     }
 
