@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { DequeueController, Reservator } from '@shared/queuebox/dequeue/dequeue-controller.ts';
 import { DequeueLaneFlight } from '@shared/queuebox/dequeue/dequeue-lane-flight.ts';
+import { FailedDequeueReleases } from '@shared/queuebox/dequeue/failed-dequeue-releases.ts';
+import { ResourceInboxLostReservationError } from '@shared/queuebox/queue-box-types.ts';
 
 type ScriptedLane = typeof Reservator.NEW | typeof Reservator.RETRY | typeof Reservator.TIMEOUT;
 
@@ -13,7 +15,7 @@ interface StandingLaneInput {
     readonly reservations: Readonly<Partial<Record<ScriptedLane, readonly (readonly string[] | Error)[]>>>;
     readonly exclusionKeys?: Readonly<Record<string, string>>;
     readonly failRelease?: (key: string) => Error | undefined;
-    readonly releaseFailureClock?: () => number;
+    readonly failedReleases?: FailedDequeueReleases<string, string>;
 }
 
 interface StandingLane {
@@ -222,12 +224,13 @@ describe('DequeueController standing flight', () => {
     it('holds the key of a row whose release failed until the caller forgets failures older than its hold', async () => {
         const failure = new Error('release lost its reservation');
         let nowMs = 1_000;
+        const failedReleases = new FailedDequeueReleases<string, string>({ nowEpochMs: () => nowMs, willRunAgain: () => false, log: createSilentLog() });
         const lane = createStandingLane({
             maxConcurrentComputes: 1,
             maxUnreleased: 1,
             reservations: { NEW: [['a']] },
             failRelease: (key) => key === 'a' ? failure : undefined,
-            releaseFailureClock: () => nowMs
+            failedReleases
         });
 
         await lane.pass();
@@ -237,12 +240,36 @@ describe('DequeueController standing flight', () => {
 
         expect(lane.flight.takeFirstError()).toBe(failure);
         expect(lane.flight.getUnreleasedKeys()).toEqual([]);
-        expect(lane.flight.getReleaseFailedKeys()).toEqual(['a']);
+        expect(failedReleases.getUnreleasedKeys()).toEqual(['a']);
         nowMs = 2_000;
-        lane.flight.forgetReleaseFailuresBefore(1_000);
-        expect(lane.flight.getReleaseFailedKeys()).toEqual(['a']);
-        lane.flight.forgetReleaseFailuresBefore(1_001);
-        expect(lane.flight.getReleaseFailedKeys()).toEqual([]);
+        failedReleases.forgetBefore(1_000);
+        expect(failedReleases.getUnreleasedKeys()).toEqual(['a']);
+        failedReleases.forgetBefore(1_001);
+        expect(failedReleases.getUnreleasedKeys()).toEqual([]);
+    });
+
+    it.each([
+        { ending: 'lost its claim', error: new ResourceInboxLostReservationError({ topicId: 'topic', contextId: 'context', resourceId: 'a' }, 1) },
+        { ending: 'failed again', error: new Error('Connection closed') }
+    ])('keeps the release of a newer claim when an older one of the same row $ending', async ({ error }) => {
+        const failedReleases = new FailedDequeueReleases<string, string>({
+            nowEpochMs: () => 1_000,
+            willRunAgain: () => false,
+            log: createSilentLog()
+        });
+        const older = Promise.withResolvers<string>();
+        const releaseNewer = vi.fn(async () => 'a');
+        failedReleases.add('a', () => older.promise);
+        const trying = failedReleases.tryAgain();
+        failedReleases.add('a', releaseNewer);
+        older.reject(error);
+        await trying;
+        expect(failedReleases.getUnreleasedKeys()).toEqual(['a']);
+
+        await failedReleases.tryAgain();
+
+        expect(releaseNewer).toHaveBeenCalledOnce();
+        expect(failedReleases.getUnreleasedKeys()).toEqual([]);
     });
 
     it('rejects the pass whose reservation failed while the rows already in flight still compute and release', async () => {
@@ -316,7 +343,7 @@ function createStandingLane(input: StandingLaneInput, admitsReservation: () => b
         maxUnreleased: input.maxUnreleased,
         keyedChainsFirst: input.keyedChainsFirst ?? true,
         toExclusionKey: (key) => input.exclusionKeys?.[key],
-        releaseFailureClock: input.releaseFailureClock,
+        failedReleases: input.failedReleases,
         retainSettlement: (settlement) => retained.push(settlement)
     });
     const budget = { maxToReserve: 2, maxNumToDequeue: 16, maxConcurrentComputes: input.maxConcurrentComputes };
