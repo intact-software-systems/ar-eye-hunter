@@ -1,0 +1,43 @@
+--- a/packages/tests/shared/multicast/rtc-origin-overlay-fixture.ts
++++ b/packages/tests/shared/multicast/rtc-origin-overlay-fixture.ts
+@@ -168,7 +168,7 @@
+ 
+ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInput): RtcOriginOverlayFixture {
+     const ready = { peerIds: input.nextHopPeerIds };
+-    const channels = Object.fromEntries(CHANNEL_PEER_IDS.map((peerId) => [peerId, createOpenChannel(peerId)]));
++    const channels = Object.fromEntries([...new Set([...CHANNEL_PEER_IDS, ...input.nextHopPeerIds])].map((peerId) => [peerId, createOpenChannel(peerId)]));
+     const connection = createConnectionService({ ready, connectedPeerIds: input.connectedPeerIds ?? [], channels });
+     const groups = input.groups ?? new LatestRepository<string, GroupSnapshot>();
+     groups.accept('room', input.snapshot);
+--- a/packages/tests/shared/wait-for-owned-queue-work.ts
++++ b/packages/tests/shared/wait-for-owned-queue-work.ts
+@@ -1,3 +1,5 @@
++import { setImmediate as realImmediate } from 'node:timers';
++import { vi } from 'vitest';
+ import { expect } from 'vitest';
+ 
+ import type { QueueBoxResourceEntryRepository } from '@shared/queuebox/queue-box-types.ts';
+@@ -13,7 +15,8 @@
+     queue: QueueBoxResourceEntryRepository,
+     isHeld: (entry: ResourceEntry) => boolean = () => false
+ ): Promise<void> {
+-    await expect.poll(async () => {
++    for (let round = 0; round < 5_000; round += 1) {
++        const owed = await (async () => {
+         const entries = await Promise.all((await queue.getAllKeys()).map((key) => queue.getItem(key)));
+         const nowMs = Date.now();
+         return entries.filter((entry) =>
+@@ -24,5 +27,12 @@
+                     entry.audit.expiryTs.epochMilliseconds > nowMs)
+             )
+         );
+-    }).toEqual([]);
++        })();
++        if (owed.length === 0) {
++            return;
++        }
++        await new Promise((resolve) => realImmediate(resolve));
++        await vi.advanceTimersByTimeAsync(0);
++    }
++    throw new Error('Owned work does not settle');
+ }

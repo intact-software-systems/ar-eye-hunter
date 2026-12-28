@@ -804,7 +804,7 @@ A page keeps a message for later ("retains" it) when all three tries to write it
 
 ### Checking a message once, a design on paper
 
-Nothing of this is built, and the coordinating session accepted that it is not. The figures come from throwaway copies in Chromium: page `n3` in a room of 30.
+Nothing of this is built, and the coordinating session accepted that it is not. The figures come from throwaway copies in Chromium: page `n3` in a room of 30 (instrument: `playground/alm/confirmation-capacity-replay/`).
 
 **What is repeated.** For each frame in or out a page checks a whole message about 18 times (205,740 checks, 5 publishers, 20 s).
 

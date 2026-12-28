@@ -1,0 +1,47 @@
+import { readFileSync, appendFileSync } from 'node:fs';
+import { describe, it, vi } from 'vitest';
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { createOriginReceiverMulticast, createOriginSnapshot, useFakeClock } from './rtc-origin-overlay-fixture.ts';
+import { createLayoutMesh, exchangeUntilQuiet, type LayoutMesh } from './rtc-layout-mesh-fixture.ts';
+const ALL = JSON.parse(readFileSync(process.env.LAYOUTS!, 'utf8')) as Record<string, Record<string, number[]>>;
+const name = (index: number, publisher: number) => index === publisher ? 'a' : `n${index}`;
+const real = performance.now.bind(performance);
+const statement = (m: ALMessage) => { const c = parseALControlMessage(m)! as any; return [c.type, c.payload.ackedMsgId ?? c.payload.msgId, c.payload.logicalRecipientPeerId, c.payload.status ?? c.payload.reason].join('|'); };
+function build(room: string, publisher: number): { mesh: LayoutMesh; tree: Record<string, string[]> } {
+    const layout = ALL[room]!; const tree: Record<string, string[]> = {};
+    for (const [index, hops] of Object.entries(layout)) tree[name(Number(index), publisher)] = hops.map((hop) => name(hop, publisher));
+    const ids = ['a', ...Object.keys(tree).filter((id) => id !== 'a')];
+    return { tree, mesh: createLayoutMesh({ snapshot: createOriginSnapshot(ids, 4), initialTree: tree, sessionIds: ids, openEdgePeerIds: (id) => tree[id]!, copyBudget: 10_000_000 }) };
+}
+const sentBy = (mesh: LayoutMesh, from: string, to: string) => (from === 'a' ? mesh.origin.channels[to]!.sent as readonly ALMessage[] : mesh.peers.get(from)!.getSent(to));
+const acks = (messages: readonly ALMessage[]) => messages.filter((m) => parseALControlMessage(m)?.type === 'ack');
+/** Every link carries what it has at once, then the next round: links of equal speed. */
+async function rounds(mesh: LayoutMesh): Promise<void> {
+    for (let moved = true; moved;) {
+        moved = false; const batch: { from: string; to: string; message: ALMessage }[] = [];
+        for (const [from, tos] of mesh.edges) for (const to of tos) {
+            const key = `${from}>${to}`; const sent = from === 'a' ? mesh.origin.channels[to]?.sent ?? [] : await mesh.peers.get(from)!.readSent(to);
+            for (const message of sent.slice(mesh.carriedCounts.get(key) ?? 0)) batch.push({ from, to, message });
+            mesh.carriedCounts.set(key, sent.length);
+        }
+        for (const { from, to, message } of batch) {
+            moved = true;
+            if (to !== 'a') await mesh.peers.get(to)!.receive(message, from);
+            else if (parseALControlMessage(message) !== undefined) await mesh.origin.manager.acceptControlMessage(message);
+        }
+        await vi.advanceTimersByTimeAsync(10);
+    }
+}
+async function pass(mesh: LayoutMesh, ms: number, step: number) { for (let t = 0; t < ms; t += step) { await vi.advanceTimersByTimeAsync(step); await rounds(mesh); } }
+
+describe('record', () => { useFakeClock();
+    const [room, page, list] = process.env.RECORD!.split(':') as [string, string, string];
+    for (const publisher of list.split(',').map(Number)) it(`${room} ${publisher}`, async () => {
+        const { mesh } = build(room, publisher); const v = mesh.peers.get(page)!; const receive = v.receive.bind(v); const got: unknown[] = [];
+        v.receive = async (message: ALMessage, from: string) => { got.push([from, message]); await receive(message, from); };
+        await mesh.origin.manager.enqueueIfAbsent(createOriginReceiverMulticast('m')); await pass(mesh, 1_000, 250);
+        const text = JSON.stringify({ publisher, got, sent: ALL[room]![page.slice(1)]!.map((to) => [name(to, publisher), sentBy(mesh, page, name(to, publisher)).flatMap((m) => m.payload.typeId.includes('.ack') ? Array.from({ length: JSON.parse(m.payload.resource).confirmations?.length ?? 1 }, () => 'ack') : ['copy'])]) }).replaceAll('"a"', `"n${publisher}"`);
+        appendFileSync(`${process.env.OUT}/rec-${room.replace('/', '-')}-${page}.jsonl`, text + '\n');
+    }, 600_000);
+});
