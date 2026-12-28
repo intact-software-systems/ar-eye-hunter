@@ -379,17 +379,17 @@ channel, the byte counters and these rules as guidance in `docs/`.
 
 ## Budgets
 
-The envelope and payload rows are confirmed (RW9). RW21 to RW23 set the 1 s idle row and the Grumpy Town row on the
+The envelope and payload rows are confirmed (RW9). RW26 sets the 1 s idle row and the Grumpy Town row on the
 wire. The other traffic rows are provisional: the maintainer confirms the numbers before any of them gates a run. Each budget is stated twice: bytes before compression, and bytes on the wire.
 
-| Budget                                                   | Now (Measured) | Proposed before compression                 | Proposed on the wire                            |
-| -------------------------------------------------------- | -------------- | ------------------------------------------- | ----------------------------------------------- |
-| Platform traffic to an idle member, 1 s presence renewal | ~10 KiB/s      | ≤ 6 KiB/s with HTTP (RW23, to be put again) | ≤ 2 KiB/s with HTTP                             |
-| Platform traffic to an idle member, default 20 s renewal | Not measured   | set after slice 1                           | set after slice 1                               |
-| Envelope around a small room message                     | ~1,010 B       | ≤ 300 B                                     | reported, no budget                             |
-| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N  | ≤ N + envelope                              | reported, no budget                             |
-| Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s      | set after slice 1                           | ≤ 850 B per match frame (RW22, to be put again) |
-| Platform traffic per member as a room grows from 2 to 8  | Not measured   | grows linearly                              | grows linearly                                  |
+| Budget                                                   | Now (Measured) | Proposed before compression          | Proposed on the wire                 |
+| -------------------------------------------------------- | -------------- | ------------------------------------ | ------------------------------------ |
+| Platform traffic to an idle member, 1 s presence renewal | ~10 KiB/s      | ≤ 7,500 B a renewal with HTTP (RW26) | ≤ 2,250 B a renewal with HTTP (RW26) |
+| Platform traffic to an idle member, default 20 s renewal | Not measured   | set after slice 1                    | set after slice 1                    |
+| Envelope around a small room message                     | ~1,010 B       | ≤ 300 B                              | reported, no budget                  |
+| Wire bytes for a payload of N bytes of JSON              | up to 2.4 × N  | ≤ N + envelope                       | reported, no budget                  |
+| Grumpy Town guest in a round, app protocol unchanged     | ~60 KiB/s      | set after slice 1                    | ≤ 700 B per match frame (RW26)       |
+| Platform traffic per member as a room grows from 2 to 8  | Not measured   | grows linearly                       | grows linearly                       |
 
 Both idle rows are for a two-member room. The Grumpy Town row's budget
 before compression is what the platform alone reaches (ruled 2026-12-23): slice 1's "platform levels
@@ -439,7 +439,7 @@ slice's evidence select it.
     because `caddy validate` accepts rules that compress too much or nothing.
   - Grumpy Town (1 s) and Dropworks (2.5 s) gain. AR Eye renews at the default 20 s. Relic uses the games host, which has no
     such rule; a short renewal there would need one.
-  - It lowers the wire bytes only: before compression a member still receives 5.4 KiB/s, within the 6 KiB/s of RW23.
+  - It lowers the wire bytes only.
   - Accepted (RW20): what the size of these compressed answers can reveal, the join code's hash included.
 - **The idle room measured again, 2026-12-28** (`main` at 450e00d0b2, 1 s renewal, three 60 s windows a size, the rollout's own Caddy
   configuration with TLS and HTTP/2 in the path, preflights counted; all Measured, medians of what one member receives):
@@ -450,7 +450,8 @@ slice's evidence select it.
   | 4       | 2,654 B         | 2.45        | 10,356 B                      | 9.57                      |
   | 8       | 3,829 B         | 3.48        | 16,736 B                      | 15.22                     |
 
-  - RW21 is met by a little. RW23 is not: 6.56 KiB/s against 6. The 5.4 KiB/s behind RW23 was too low; why is Unproven.
+  - RW21 was met by a little and RW23 was not: 6.56 KiB/s against 6. The 5.4 KiB/s behind RW23 was too low; why is Unproven. RW26
+    replaces both with limits a renewal.
   - HTTP is 97 to 99% of it: the renewal answer, and a preflight for each renewal because the request id is in its path.
   - Bytes a renewal is the better guard. With 100 ms more round trip the room of two fell 16% in KiB/s and changed 1% a renewal
     (one run), so a slower server would pass a limit per second. Between runs it varies by at most 0.6%.
@@ -563,18 +564,15 @@ slice's evidence select it.
   invitation secrets travel over HTTP only (read from the wire contracts, not captured). Reading either
   needs an observer of the encrypted frame sizes who also sends into the room. `shared` keeps nothing
   between messages, for a deployment that must rule it out. The maintainer accepted this (RW16).
-- **Rulings are recorded.** The rulings so far are RW1 to RW25 in `docs/decisions/wire.md`. Each
+- **Rulings are recorded.** The rulings so far are RW1 to RW26 in `docs/decisions/wire.md`. Each
   further ruling becomes the next `RW` entry, in the pull request that first
   acts on it.
 
 ## Decisions still open
 
 1. The traffic budgets that remain: the default 20 s renewal, growth from 2 to 8 members, and a Grumpy Town guest before
-   compression (RW5). RW21 to RW23 set the others. No run fails on a budget yet.
-   RW22 and RW23 go back to the maintainer, because the figures they were asked with were out of date. A Town guest receives
-   584 to 612 B per match frame on `main` 52c04e6ce (three runs, Measured), not 761 to 777, which predates PR 1401; 850 B would not
-   notice that change being undone. The 5.4 KiB/s of the idle row still had the WebSocket compressed; about 5.7 without
-   (Derived). A rate per second also depends on how fast the machine renews, so a figure per renewal is proposed.
+   compression (RW5). RW26 sets the others. Also whether a run
+   over a limit blocks a pull request: the check reports first, and the question is put after ten clean runs on `main`.
 2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
    CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
    (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the

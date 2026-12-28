@@ -25,11 +25,12 @@ meter and the two budgets.
 | [RW18](#rw18) | Refused messages are read up to a limit, then dropped unread                    | In force |
 | [RW19](#rw19) | Play may resume up to about 1 s later after a lost host on slow machines        | In force |
 | [RW20](#rw20) | Compressed heartbeat answers may hold the join code's hash                      | In force |
-| [RW21](#rw21) | The idle budget is 2 KiB/s on the wire and counts HTTP                          | In force |
-| [RW22](#rw22) | A Town guest receives at most 850 B per match frame on the wire                 | In force |
-| [RW23](#rw23) | Idle at a 1 s renewal: at most 6 KiB/s before compression                       | In force |
+| [RW21](#rw21) | The idle budget counts HTTP; its number is amended by RW26                      | In force |
+| [RW22](#rw22) | A Town guest's budget is per match frame; amended by RW26                       | In force |
+| [RW23](#rw23) | Idle has a budget before compression; amended by RW26                           | In force |
 | [RW24](#rw24) | Custom join codes and claimed room presence are limited                         | In force |
 | [RW25](#rw25) | The director's lease end stays in the room data and is not announced on renewal | In force |
+| [RW26](#rw26) | Idle and Town budgets are bytes per renewal and per match frame                 | In force |
 
 ### RW1
 
@@ -350,7 +351,7 @@ meter and the two budgets.
 ### RW21
 
 - Date: 2026-12-26
-- Status: In force
+- Status: In force; amended by RW26, which sets the number
 - Question: "The idle traffic budget: should the 2 KiB/s limit also count HTTP traffic such as heartbeats, not only WebSocket
   traffic?"
 - Options: count HTTP; or count the WebSocket only. The session recommended counting HTTP.
@@ -365,7 +366,7 @@ meter and the two budgets.
 ### RW22
 
 - Date: 2026-12-27
-- Status: In force
+- Status: In force; amended by RW26, which sets the number
 - Question: "Do you accept the two budgets: 850 bytes per Town match frame, and 6 KiB/s idle before compression?" This entry is
   the first of the two; RW23 is the second.
 - Options: accept both; discuss them first. The session recommended accepting both.
@@ -381,7 +382,7 @@ meter and the two budgets.
 ### RW23
 
 - Date: 2026-12-27
-- Status: In force
+- Status: In force; amended by RW26, which sets the number
 - Question and options: as in RW22, whose question names both budgets.
 - Decision: "Accept both budgets". An idle member of a two-member room that renews each second receives at most 6 KiB/s before
   compression, WebSocket and HTTP together, headers included. RW21 sets the same row on the wire.
@@ -423,3 +424,29 @@ meter and the two budgets.
   asked again before the merge.
 - Code and tests: draft PR 1474, not merged. Two claimants give one director; that takeover is no slower is not shown yet
 - Source: the maintainer's answer in the session that ran the compression trial
+
+### RW26
+
+- Date: 2026-12-28
+- Status: In force
+- Other entries: amends the numbers of RW21, RW22 and RW23
+- Question: "Do you accept these three budgets?" They were put with the measurement as "Idle room of two, compressed: 2,250 B per
+  renewal", "Idle room of two, before compression: 7,500 B per renewal" and "Grumpy Town match message, compressed: 700 B".
+- Options: "Accept all three", recommended; "Keep the 6 KiB limit", which first needs lighter renewals.
+- Decision: "Accept all three".
+  - An idle member of a two-member room that renews each second receives at most 2,250 B on the wire and 7,500 B before
+    compression for each renewal, WebSocket and HTTP together, headers and preflights included.
+  - Everything a moving Grumpy Town guest receives over the WebSocket, divided by the match frames it received, is at most 700 B on
+    the wire.
+- Reason: the earlier numbers rested on figures that were too low (idle, 5.4 KiB/s before compression) or out of date (Town, 761 to
+  777 B). Measured on 2026-12-28, room of two, three 60 s windows on `main` at 450e00d0b2 with the rollout's Caddy configuration, TLS
+  and HTTP/2 in the path: 2,047 to 2,060 B on the wire and 7,068 to 7,074 B before compression a renewal. Town: 584 to 612 B a frame,
+  three runs at 52c04e6ce.
+  - The limits stand 6 to 15% above the highest of these runs. They catch a setback and ask for no new saving.
+  - A renewal, not a second, because a slower connection renews less often: 100 ms more round trip lowered the figure per second by
+    16% and moved the one per renewal by 1% (one run).
+- At one renewal a second the idle limits equal 2.2 and 7.3 KiB/s, looser than RW21 and RW23.
+- Not decided: whether a run over a limit blocks a pull request; until the maintainer answers, the check only reports. Nor the budgets
+  of larger rooms, of the 20 s renewal, and of a Town guest before compression (RW5).
+- Code and tests: none yet
+- Source: the maintainer's answer in the session of the Rallar Wire plan
