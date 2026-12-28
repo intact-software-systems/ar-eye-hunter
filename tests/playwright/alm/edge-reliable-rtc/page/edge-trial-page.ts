@@ -33,6 +33,8 @@ import { TodaySendEnds } from './today-send-ends.ts';
 const FORGET_STREAM_AFTER_MS = 60_000;
 const CACHE_POLICY = { maxAgeMs: 10_000, maxBytes: 3_000_000, maxFramesPerAnswer: 64 };
 const MAX_OPEN_MESSAGES = 1_000;
+/** More than any trial room has pages, so a newcomer finds a place beside one that just left. RTC takes 256 recipients. */
+const MAX_ROOM_MEMBERS = 257;
 const ROOM_SCOPE = { applicationId: 'edge-trial', workspaceId: 'default' };
 
 interface LinkFaults {
@@ -272,7 +274,7 @@ const page: EdgeTrialPage = {
                 groupId: input.roomId,
                 displayName: input.roomId,
                 joinMode: 'open',
-                maxMembers: 200
+                maxMembers: MAX_ROOM_MEMBERS
             });
         }
         // The listeners stand before the join, so no message to this page finds none.
