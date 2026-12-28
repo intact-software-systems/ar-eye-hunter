@@ -451,3 +451,28 @@ export class SimulatedNativeRtcPeerConnection extends EventTarget implements RTC
         }
     }
 }
+
+export class NativeIceCandidateEvent extends Event implements RTCPeerConnectionIceEvent {
+    readonly candidate: RTCIceCandidate;
+
+    constructor(candidate: string) {
+        super('icecandidate');
+        this.candidate = {
+            candidate,
+            address: null,
+            component: null,
+            foundation: null,
+            port: null,
+            priority: null,
+            protocol: null,
+            relatedAddress: null,
+            relatedPort: null,
+            sdpMLineIndex: null,
+            sdpMid: null,
+            tcpType: null,
+            type: null,
+            usernameFragment: null,
+            toJSON: () => ({ candidate })
+        };
+    }
+}

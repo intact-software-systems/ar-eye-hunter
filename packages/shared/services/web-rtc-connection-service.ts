@@ -598,7 +598,11 @@ export class WebRtcConnectionService {
 
     private toSignalingProtocol(): QRtcSignalingTransportCallbacks {
         return {
-            onOpen: async () => {},
+            onOpen: async () => {
+                for (const { connection } of this.livePeers()) {
+                    connection.sendUnwrittenSignals();
+                }
+            },
             onClose: async () => {},
             onError: async () => {
                 console.error('Signaling transport error');

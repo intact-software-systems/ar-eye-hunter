@@ -27,6 +27,7 @@ import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signal
 
 import {
     installNativeRtcRuntime,
+    NativeIceCandidateEvent,
     SimulatedNativeRtcPeerConnection
 } from './native-rtc-connection-fixture.ts';
 import {
@@ -1814,29 +1815,4 @@ function createPeerInput(isPolite: boolean): QRtcPeerConnection.InputDto {
         isPolite,
         connectionGeneration: 7
     };
-}
-
-class NativeIceCandidateEvent extends Event implements RTCPeerConnectionIceEvent {
-    readonly candidate: RTCIceCandidate;
-
-    constructor(candidate: string) {
-        super('icecandidate');
-        this.candidate = {
-            candidate,
-            address: null,
-            component: null,
-            foundation: null,
-            port: null,
-            priority: null,
-            protocol: null,
-            relatedAddress: null,
-            relatedPort: null,
-            sdpMLineIndex: null,
-            sdpMid: null,
-            tcpType: null,
-            type: null,
-            usernameFragment: null,
-            toJSON: () => ({ candidate })
-        };
-    }
 }

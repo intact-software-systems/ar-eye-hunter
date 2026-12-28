@@ -273,6 +273,8 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     private signalingLifetime = new AbortController();
     private outstandingOfferId: string | undefined;
     private offerResendTimer: ReturnType<typeof setTimeout> | undefined;
+    /** What met a closed socket, in order, with the newest copy of the offer alone. */
+    private unwrittenSignals: readonly QRtcSignal[] = [];
     /**
      * The newest remote connection generation whose Offer or Answer this connection applied. It is kept across
      * `reset()`, so a superseded remote connection's offer stays refused and its candidates dropped while this
@@ -477,6 +479,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.status.canTrickleIceCandidates = null;
         this.hasLocalDataChannel = false;
         this.answeredOfferIds.clear();
+        this.unwrittenSignals = [];
         pc.onnegotiationneeded = () => {
             const run = this.signalingChain.then(() => this.sendLocalOffer(pc));
             this.signalingChain = run.catch((caught) => {
@@ -560,8 +563,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     /**
      * Sends the offer, and sends it again until it is answered or taken back. Nothing else repairs a lost offer or
      * answer: `onnegotiationneeded` cannot fire again while the offer is open. The wait for the next copy starts with
-     * the send, so exactly the outstanding offer has a timer. A copy that meets a closed socket is lost like
-     * any other; the next one is due at its own time. A copy carries the candidates gathered by then.
+     * the send, so exactly the outstanding offer has a timer. A copy carries the candidates gathered by then.
      */
     private async sendOffer(pc: RTCPeerConnection, offerId: string, attempt: number): Promise<void> {
         const description = pc.localDescription;
@@ -582,6 +584,26 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
                 candidate: null
             }
         });
+    }
+
+    /**
+     * Sends once more what met a closed socket, now that it is open. Nothing else sends a candidate again, and two peers
+     * behind NATs do not connect without the candidates of both. An offer goes only while it is open, and keeps the time
+     * of its next copy: the server drops what arrives before the page is back in its room.
+     */
+    sendUnwrittenSignals(): void {
+        const pc = this.status.pc;
+        const unwritten = this.unwrittenSignals;
+        this.unwrittenSignals = [];
+        if (!pc) {
+            return;
+        }
+        for (const signal of unwritten) {
+            if (signal.signalType !== QRtcSignalingType.Offer || signal.offerId === this.outstandingOfferId) {
+                this.sendSignal(pc, signal)
+                    .catch((caught) => console.warn('RTC signal was not sent again', toError(caught)));
+            }
+        }
     }
 
     private clearOutstandingOffer(): void {
@@ -1404,8 +1426,18 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         }
         catch (caught) {
             this.diagnostics.outboundSignalingErrorCount++;
+            if (isNoRoute(toQRtcSignalingAdmission(toError(caught)))) {
+                this.keepUnwritten(signal);
+            }
             throw caught;
         }
+    }
+
+    private keepUnwritten(signal: QRtcSignal): void {
+        const kept = signal.signalType === QRtcSignalingType.Offer
+            ? this.unwrittenSignals.filter(({ signalType }) => signalType !== QRtcSignalingType.Offer)
+            : this.unwrittenSignals;
+        this.unwrittenSignals = [...kept, signal];
     }
 
     private recordOutboundSignal(signalType: QRtcSignalingType): void {
@@ -1547,6 +1579,11 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             applyRtcMediaPolicy(pc, policy);
         }
     }
+}
+
+function isNoRoute(admission: QRtcSignalingAdmission): boolean {
+    return admission.outcome === 'rejected' && admission.verdict.kind === 'unroutable' &&
+        admission.verdict.reason === 'no-route';
 }
 
 function isAnnouncement(candidate: RTCIceCandidateInit): boolean {

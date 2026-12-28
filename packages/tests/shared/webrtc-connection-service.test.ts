@@ -10,6 +10,7 @@ import {
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { isPeerSetupStarted, WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { QRtcSignalingAdmissionError } from '@shared/webrtc/qrtc-signaling-admission.ts';
 import {
     QRtcSignalingChannel,
     QRtcSignalingMessage,
@@ -21,6 +22,7 @@ import {
 import {
     createNativeRtcConnectionFixture,
     installNativeRtcRuntime,
+    NativeIceCandidateEvent,
     NativeRtcConnectionFixture,
     NativeRtcRuntime
 } from './native-rtc-connection-fixture.ts';
@@ -202,6 +204,28 @@ describe('WebRtcConnectionService signaling and creation', () => {
         expect(result.left?.kind).toBe('signal-handle-failed');
         expect(runtime.createdConnections).toHaveLength(0);
         expect(fixture.service.readPeerConnectionAttemptBudgetDiagnostics().consumedCount).toBe(0);
+    });
+
+    it('sends what met a closed socket once the socket is open again: the newest open offer, and each candidate', async () => {
+        const fixture = createFixture();
+        const connect = vi.spyOn(fixture.signaler, 'connect');
+        await fixture.service.connectSignaler();
+        const send = vi.spyOn(fixture.signaler, 'send').mockRejectedValue(
+            new QRtcSignalingAdmissionError({ kind: 'unroutable', reason: 'no-route', detail: 'closed' }, 'signal-1', 'closed')
+        );
+        fixture.service.ensurePeerConnectionStarted('z-peer', true);
+        const native = fixture.nativePeer('z-peer');
+        await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+        await native.onicecandidate?.call(native, new NativeIceCandidateEvent('candidate-1'));
+        await native.onicecandidate?.call(native, new NativeIceCandidateEvent('candidate-2'));
+        send.mockRestore();
+        const { callbacks } = connect.mock.calls[0]![0];
+
+        await callbacks.onOpen('a-self', 'token');
+        await callbacks.onOpen('a-self', 'token');
+
+        expect(fixture.sentSignals.map(({ signalType, payload }) => payload.candidate?.candidate ?? signalType))
+            .toEqual(['Offer', 'candidate-1', 'candidate-2']);
     });
 
     it('rejects another recipient and ignores self signals and missing-peer answers', async () => {
