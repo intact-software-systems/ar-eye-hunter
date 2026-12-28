@@ -1874,7 +1874,7 @@ await poses.send(pose, { resourceId: 'avatar', ttlMs });
 It is called when the player `peerId` tells this page that it kept nothing of
 the channel for 3 s and refused at least three values as expired. While that lasts it tells again after at least 30 s and
 at most 60 s, at random, and later if its turns are taken. `lateByMs` is how far past its deadline the newest
-refused value came, by the clock that refused it, at most 60 000.
+refused value came, by the clock that refused it.
 
 - **The largest hole: over `rtc`, and on the RTC leg of `rtc-with-ws-fallback`,
   a player behind a relay that drops the expired copy sees nothing and reports
@@ -1897,15 +1897,15 @@ refused value came, by the clock that refused it, at most 60 000.
   `ttlMs` has nothing to stretch there.
 - **A player reports once a second at most, whatever it lost.** One report is for
   one channel and names up to 256 senders that the player lost on it, so a second
-  channel, or more senders, wait for the next second.
+  channel, or more senders, wait for the next second, and go with the player's next refused copy after it.
 - **A sender is told of ten players at once, and of ten a second after that.**
   The server drops what is over, and those it drops report again after 30 to 60 s.
 - The report goes over `ws` whatever carried the values, and can be lost. The
   server hands it on only between two sessions of the room the values were sent
   in, on a granted topic only from a session that may receive it, and only to a
   sender connected to the same API process. Values sent without a room are not reported.
-- The latest callback declared for a topic and type stands, for every room; a
-  declaration without one changes nothing, and what it throws is logged. Rallar
+- The latest callback declared for a topic and type stands, for every room, and
+  is not told which room a loss is about; a declaration without one changes nothing, and what it throws is logged. Rallar
   Game's live channel (`livePublication`) cannot declare it today.
 
 What it does not cover is on the [limits page](./rallar-alm-limits.md#carriers).

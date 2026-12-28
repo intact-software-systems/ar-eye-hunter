@@ -6,6 +6,9 @@ live lifetime trial (D1383, `alm-live-lifetime-trial.md`), section 7. Nothing me
 **Sections 1 to 3 describe the first form, with one sender a report.** Section 8 replaced that: a report now names one channel and up to 256 of its senders, each with its own `lateByMs`, its `msgId` is its own, and the server hands each named sender a report that names it alone.
 The points on turns, on what the NACK is about and on the 199 s of section 3 hold for the first form only. The rest stands.
 
+**Four more rules of sections 1 to 3 went on 2026-12-28, after a review for simplicity.** The turns have no fixed order. The number of streams a page holds has no bound. A late second copy of a kept value, and a late value that a newer one had replaced, count as refused, while each kept value still ends the count.
+A report that waits for its turn goes with the next refused copy and not by a timer. The measurements of sections 7 and 9 were taken before that and were not repeated in browsers; [the room simulation](../../packages/tests/shared/alm/inbound/none-kept/al-none-kept-streams.test.ts) was run again.
+
 ## 1. The rule
 
 - A page judges each stream of `live` values by its sender and its channel (topic and type): when it last kept a value, and which copies it has refused as

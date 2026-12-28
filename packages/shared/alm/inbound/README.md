@@ -548,11 +548,10 @@ values it keeps none of; the WS server hands each origin's socket its part at it
 listener (`onNoneKeptDo`) before admission, so neither side stores anything of it. A copy that arrives over RTC is
 refused `unauthorized`. Each carrier's runtime tells what it decided about a data message to `onDataAdmission`; in a
 browser both tell the WS client's one [`ALNoneKeptReporter`](./none-kept/al-none-kept-reporter.ts), whose rule is
-[`ALNoneKeptStreams`](./none-kept/al-none-kept-streams.ts). An expired copy is `not-admitted` with the reason `expired`. When the
-store still holds a record that its value was admitted, or a newer one that replaced it, it also states the drop code
-`duplicate` or `superseded`, read from the store and not from the plan, which over RTC refuses every late copy for its
-proof; such a copy does not count. Any other expired RTC copy that could count, a live value without a receipt that names
-this page, counts only once the RTC receiver has checked its origin's signature.
+[`ALNoneKeptStreams`](./none-kept/al-none-kept-streams.ts). An expired copy (`not-admitted` with the reason
+`expired`) counts as refused, a second copy of a kept value too, and each kept value ends the count. An expired RTC copy
+that could count, a live value without a receipt that names this page, counts only once the RTC receiver has checked its
+origin's signature.
 
 **A parked control (R1b, ruled 2026-11-29).** A control whose commit lost is retained as `admit-control` work under
 `toALInboundPendingControlId` (sender and control id), which holds one control. A repeat of the parked control,

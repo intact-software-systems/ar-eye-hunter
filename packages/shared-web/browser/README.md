@@ -417,8 +417,8 @@ Message ownership is concentrated under [`messages/`](./messages/):
 - A live channel's `onNoneKept` is owned in
   [`messages/none-kept/browser-none-kept-losses.ts`](./messages/none-kept/browser-none-kept-losses.ts). It keeps the
   callback of each topic and type, which a receiver's report names, and nothing of the values sent: the report itself says
-  how far past its deadline the refused value came. `BrowserTypedMessageChannels` declares it, and each connect is attached by the
-  `none-kept-losses` lifecycle participant. On the receiving side the connect's WS client owns the one reporter
+  how far past its deadline the refused value came. `BrowserTypedMessageChannels` declares it, and the
+  `none-kept-losses` lifecycle participant attaches each connect. On the receiving side the connect's WS client owns the one reporter
   ([`ALNoneKeptReporter`](../../shared/alm/inbound/none-kept/al-none-kept-reporter.ts)); the RTC receiver tells it what it
   decided through `onDataAdmission` (`initialise-browser-middleware.ts`).
 - Edge order is owned in [`messages/edge-order/`](./messages/edge-order/). A room channel declared
