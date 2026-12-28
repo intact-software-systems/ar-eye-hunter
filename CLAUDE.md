@@ -406,8 +406,8 @@ parallel:
 A broad ready run starts only the lanes the pull request can change (TOOL9). `branch-release-gate.yml`'s
 `lane-selection` job looks up each path changed since the merge base with `main`, never with the pull
 request's own base branch, in the one table `scripts/lane-selection/lanes-by-changed-path.ts`, and passes the
-union to both gates. A path without a row runs every lane, `checks`, `unit-tooling` and `docs` always run,
-and a skipped lane that was not selected counts as success. When the selection fails, no lane runs and
+union to both gates. Markdown that is not build-affecting adds no lane. A path without a row runs every
+lane, `checks`, `unit-tooling` and `docs` always run, and a skipped lane that was not selected counts as success. When the selection fails, no lane runs and
 `Branch Release Gate result` fails. When a test says that a lane reads a file whose row leaves the lane out, add the
 lane to that row (`scripts/lane-selection/README.md`).
 

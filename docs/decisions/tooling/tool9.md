@@ -16,6 +16,10 @@
   matches decides, and the lanes of all changed paths add up. A path without a row runs every lane: a new app, a shared
   package or a loose file in `packages/tests/` does. So a change of tests runs their whole lanes, and a change of one game
   runs that game's lanes and the unit tests, without a mode for either.
+- Beyond the maintainer's two ideas: a Markdown file that `isBuildAffectingPath` says no build and no test beside
+  the lane `docs` reads asks for no lane beside those that always run. TOOL7 already leaves such a file out of the digest of
+  a green run; this applies the same function to a first run. It is a commit of its own, so it can be reverted alone; such a
+  file then runs what it ran before, every lane but the ALM full scope, and no game lane for a file in `docs/`.
 - What always runs: the static checks, `unit-tooling` and `docs`, beside the Governance Gate. The static checks hold the type
   check of every workspace and of the tests, so a lane left out is still type checked. `unit-tooling` holds the tests that
   list the folder of every app or package.
@@ -41,9 +45,22 @@
   run fewer lanes than before, which saves about 5,200 of 83,100 runner minutes (6 %). A run of every lane is about 385 runner
   minutes. The other 193 commits run what they ran before. The figures count one run a commit, where a pull request often has
   several. The time of the lane `docs` is assumed to be 1.2 minutes, and the lane of Rallar Table, which is newer, is not in it.
-- How much sooner a pull request is done: hardly. Of six pull requests that were looked at, five also change a document, and a
-  document runs nearly every lane. One of the six would end half a minute sooner and the others no sooner. That runs also wait less
-  for a free runner is likely, but it was not measured.
+- With the rule for Markdown, 59 of the 228 commits would run fewer lanes, which saves about 12,800 runner minutes (15 %).
+- How much sooner a pull request is done, in expected minutes to the result while runners are free. Each figure is an
+  estimate: the slowest selected lane in that pull request's own run, and about 1.3 minutes around it.
+
+  | Changed                                | Every lane | Selected lanes |
+  | -------------------------------------- | ---------- | -------------- |
+  | unit tests only (#1223)                | 23.4       | 14.2           |
+  | browser tests of one game only (#1424) | 20.7       | 20.7           |
+  | Grumpy Town (#1397)                    | 21.2       | 20.3           |
+  | AR Eye Hunter (#1357)                  | 24.6       | 24.6           |
+  | Relic Hunters (#1191)                  | 20.6       | 14.4           |
+  | documents only (#1427)                 | 20.5       | 7.6 to 12      |
+
+  AR Eye Hunter finishes no sooner, because its own browser lanes are the slowest of all. Five of these six also change a
+  document; without the rule for Markdown none of the six would finish more than half a minute sooner. That runs also wait
+  less for a free runner is likely, but it was not measured.
 - Reason, as the question or the chosen option gives it: "faster build times".
 - Code and tests: `scripts/lane-selection/lanes-by-changed-path.ts`, `scripts/lane-selection/read-lane-selection.ts`,
   `scripts/validation-evidence/validation-evidence-selection.mjs`, `.github/workflows/branch-release-gate.yml`,

@@ -110,18 +110,31 @@ describe('lane selection by changed path', () => {
         'packages/relic-hunters/rules.ts',
         'packages/ar-eye-hunter/simulation.ts',
         'packages/tests/a-new-package/rules.test.ts',
-        'plans/active/plan.md'
+        'playground/alm/measurements.json'
     ])('leaves only the full ALM scope out for %s', (changedPath) => {
         expect(select(changedPath)).toEqual(everyLaneExcept('alm-full'));
     });
 
     it.each([
-        'docs/guide.md',
-        'apps/api-v1/notes.md',
+        'docs/production-deployment.md',
+        'apps/api-v1/src/configuration/README.md',
         'scripts/hosted-rallar/controller/run.sh',
         '.github/workflows/hetzner-supported-distributed-manifests.yml'
     ])('leaves the full ALM scope and the games out for %s', (changedPath) => {
         expect(select(changedPath)).toEqual(everyLaneExcept('alm-full', ...GAME_LANES));
+    });
+
+    it.each([
+        'docs/guide.md',
+        'plans/active/plan.md',
+        'packages/tests/a-new-package/notes.md',
+        'apps/new-game/README.md'
+    ])('runs only the lanes that always run for %s, a document no build or test beside them reads', (changedPath) => {
+        expect(select(changedPath)).toEqual([]);
+    });
+
+    it('adds nothing for such a document beside a changed game app', () => {
+        expect(select('docs/guide.md', 'apps/grumpy-town/src/main.tsx')).toEqual(['unit', 'grumpy-town']);
     });
 
     it('names each changed path with the lanes it asks for', () => {

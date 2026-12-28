@@ -1,3 +1,4 @@
+import { isBuildAffectingPath } from '../validation-evidence/build-affecting-tree.mjs';
 import { ALWAYS_RUN_LANES, LANES, LANES_BY_CHANGED_PATH, type Lane } from './lanes-by-changed-path.ts';
 
 interface DecidingPath {
@@ -25,5 +26,9 @@ export function resolveLaneSelection(changedPaths: readonly string[]): LaneSelec
 }
 
 function resolvePathLanes(path: string): DecidingPath['lanes'] {
+    // A document that no build and no test beside the documentation lane reads. The digest of reused evidence leaves it out too.
+    if (/\.mdx?$/u.test(path) && !isBuildAffectingPath(path)) {
+        return [];
+    }
     return LANES_BY_CHANGED_PATH.find((row) => row.paths.some((pattern) => pattern.test(path)))?.lanes ?? 'every lane';
 }
