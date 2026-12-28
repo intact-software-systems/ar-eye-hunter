@@ -257,7 +257,31 @@ COMMIT;" 2>&1
 	printf '%s' "${rows}"
 }
 
+# Expose only the digest of the CRDT override. Without it the running replica uses its build's profile.
+inspect_crdt_policy() {
+	local pid digest
+	pid="$(systemctl show --property MainPID --value "$1")" || return 1
+	[[ "${pid}" =~ ^[0-9]+$ ]] || return 1
+	if [[ "${pid}" == 0 ]]; then
+		printf null
+		return
+	fi
+	digest="$(LC_ALL=C awk -v RS='\0' '
+		/^RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON=/ {
+			sub(/^[^=]*=/, "")
+			if (++found > 1 || !length) exit 1
+			printf "%s", $0
+		}
+	' "${RALLAR_PROC_ROOT:-/proc}/${pid}/environ" | sha256sum)" || return 1
+	if [[ "${digest}" == "$(printf '' | sha256sum)" ]]; then
+		printf null
+	else
+		printf '"%s"' "${digest%% *}"
+	fi
+}
+
 inspect_services() {
+	local policy policy_digests='{}'
 	local control_state postgres_state caddy_state headless_state
 	local control_process headless_process services processes
 	local api_replica_service api_replica_states='{}' api_replica_processes='{}' replica_state replica_process
@@ -271,6 +295,9 @@ inspect_services() {
 		for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 			replica_state="$(inspect_service_state "${api_replica_service}")" || return 1
 			replica_process="$(inspect_service_process "${api_replica_service}")" || return 1
+			policy="$(inspect_crdt_policy "${api_replica_service}")" || return 1
+			policy_digests="$(jq -cn --argjson acc "${policy_digests}" --arg service "${api_replica_service}" \
+				--argjson digest "${policy}" '$acc + {($service): $digest}')" || return 1
 			api_replica_states="$(jq -cn --argjson acc "${api_replica_states}" --arg service "${api_replica_service}" \
 				--arg state "${replica_state}" '$acc + {($service): $state}')" || return 1
 			api_replica_processes="$(jq -cn --argjson acc "${api_replica_processes}" --arg service "${api_replica_service}" \
@@ -288,7 +315,8 @@ inspect_services() {
 		--arg headless "${headless_state}" --argjson apiReplicas "${api_replica_states}" \
 		'{control: $control, postgres: $postgres, caddy: $caddy, headless: $headless, apiReplicas: $apiReplicas}')" || return 1
 	processes="$(jq -cn --argjson apiReplicas "${api_replica_processes}" --argjson control "${control_process}" \
-		--argjson headless "${headless_process}" '{apiReplicas: $apiReplicas, control: $control, headless: $headless}')" || return 1
+		--argjson headless "${headless_process}" --argjson crdtPolicySha256 "${policy_digests}" \
+		'{apiReplicas: $apiReplicas, control: $control, headless: $headless, crdtPolicySha256: $crdtPolicySha256}')" || return 1
 	jq -cn --argjson services "${services}" --argjson processes "${processes}" '{services: $services, processes: $processes}'
 }
 
