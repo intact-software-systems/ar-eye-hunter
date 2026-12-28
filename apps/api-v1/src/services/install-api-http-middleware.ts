@@ -12,7 +12,7 @@ import {
     STATE_SNAPSHOT_READ_EXPOSED_HEADERS
 } from '../routes/state-snapshot-read/state-snapshot-read-exposed-headers.ts';
 import { createHttpTimingMiddleware } from './http-timing-middleware.ts';
-import { createStateApiResilienceMiddleware } from './state-api-resilience-middleware.ts';
+import { createStateApiResilienceMiddleware } from './state-api/state-api-resilience-middleware.ts';
 
 export interface InstallApiHttpMiddlewareInput {
     readonly http: ApiV1HttpConfiguration;

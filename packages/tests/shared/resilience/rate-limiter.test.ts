@@ -240,3 +240,28 @@ describe('RateLimiter reading the tokens it holds', () => {
         expect(limiter.computeTokensAt(t0 + 5_000)).toBe(10);
     });
 });
+
+describe('RateLimiter given tokens back', () => {
+    const t0 = 1_791_883_286_000;
+
+    it('holds a returned spend again, and never more than its capacity', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+        expect(limiter.allowAt(t0, 10)).toBe(true);
+
+        limiter.giveBackAt(t0, 4);
+        expect(limiter.computeTokensAt(t0)).toBe(4);
+
+        limiter.giveBackAt(t0 + 500, 4);
+        expect(limiter.computeTokensAt(t0 + 500)).toBe(10);
+    });
+
+    it('takes nothing for an amount that is no number of at least 0', () => {
+        const limiter = RateLimiter.initWithTs(1_000, 10, t0);
+        expect(limiter.allowAt(t0, 5)).toBe(true);
+
+        limiter.giveBackAt(t0, -5);
+        limiter.giveBackAt(t0, Number.NaN);
+
+        expect(limiter.computeTokensAt(t0)).toBe(5);
+    });
+});
