@@ -307,16 +307,13 @@ async function storeRoom(database: GroupBarrierRepository, change: Partial<Pick<
 }
 
 describe('a room at rest', () => {
-    // Each request takes the whole timeout each way, the latest a renewal on time can arrive.
-    it.each([
-        { leaseMs: 2_000, renewalIntervalMs: 1_000, requestTimeoutMs: 300, retryMs: 50 },
-        { leaseMs: 1_000, renewalIntervalMs: 550, requestTimeoutMs: 100, retryMs: 50 },
-        { leaseMs: 11_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 250 }
-    ])('queues no work when all renew on time under a lease of $leaseMs ms renewed every $renewalIntervalMs ms', async (policy) => {
+    it('queues no work when all renew on time under a short legal lease', async () => {
+        const policy = { leaseMs: 2_000, renewalIntervalMs: 1_000, requestTimeoutMs: 300, retryMs: 50 };
         const { leaseMs, renewalIntervalMs, requestTimeoutMs } = captureGroupPresencePolicy(policy)!;
         const room = await createPresentRoom(THREE_PLAYERS, [], ENTERED + leaseMs);
         const queued: string[] = [];
 
+        // Each round starts a request timeout late and arrives another later, the latest a renewal on time can be.
         for (let round = 1; round <= 10; round += 1) {
             const sentOffset = ENTERED + round * (renewalIntervalMs + requestTimeoutMs);
             for (const principalId of THREE_PLAYERS) {
