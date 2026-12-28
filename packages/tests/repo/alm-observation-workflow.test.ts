@@ -2,7 +2,6 @@ import { load } from 'js-yaml';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
 import { ALM_CONFORMANCE_CARRIERS } from '@shared-test/rallar-bb-test/conformance/alm/alm-conformance-carriers.ts';
@@ -219,18 +218,13 @@ describe('ALM conformance lane workflows', () => {
         }
     });
 
-    it('runs the full scope as a blocking Release Gate lane on PostgreSQL, only when its caller asks', () => {
+    it('runs the full scope as a blocking Release Gate lane on PostgreSQL, never before a deployment', () => {
         const steps = gateLane.steps ?? [];
         const migration = steps.findIndex((step) => step.run === 'npm run db:migrate');
         const laneStep = steps.findIndex((step) => step.uses === ALM_LANE_ACTION);
 
-        expect(releaseGate.on.workflow_call?.inputs.alm_full_scope).toEqual({
-            description: 'Run the ALM conformance lane full scope over every carrier',
-            required: false,
-            default: false,
-            type: 'boolean'
-        });
-        expect(gateLane.if).toBe('${{ inputs.alm_full_scope }}');
+        // What it starts for is proved in lane-selection-workflow.test.ts.
+        expect(gateLane.if).toContain('github.event_name == \'pull_request\' &&');
         expect(gateLane['continue-on-error']).toBeUndefined();
         expect([...steps, ...laneSteps].filter((step) => step['continue-on-error'] !== undefined)).toEqual([]);
         expect(gateLane['timeout-minutes']).toBe(observationLane['timeout-minutes']);
@@ -241,28 +235,10 @@ describe('ALM conformance lane workflows', () => {
         expect(steps[laneStep].with).toEqual(observationLane.steps?.find((step) => step.uses === ALM_LANE_ACTION)?.with);
     });
 
-    it('asks for the full scope from the Branch Release Gate\'s own detection, and never from the deploy', () => {
+    it('starts no observation of the lane from the Branch Release Gate or the deploy', () => {
         const branchGate = readWorkflow('.github/workflows/branch-release-gate.yml');
         const deploy = readWorkflow('.github/workflows/deploy.yml');
-        const detection = branchGate.jobs['alm-changes'];
-        const release = branchGate.jobs['release-gate'];
 
-        expect(Object.keys(branchGate.jobs).filter((jobId) => jobId.startsWith('alm-'))).toEqual(['alm-changes']);
-        expect(detection.name).toBe('Detect ALM lane changes');
-        expect(detection.if).toBe('${{ !cancelled() && github.event.pull_request.draft == false }}');
-        expect(detection.outputs).toEqual({ run_full_scope: '${{ steps.detect.outputs.run_full_scope }}' });
-        expect(readCheckout(detection).with).toEqual({ ref: '${{ github.event.pull_request.head.sha }}', 'fetch-depth': 0 });
-        expect(detection.steps?.find((step) => step.id === 'detect')?.run).toBe(
-            'node scripts/alm-lane-selection.mjs --base "${{ github.event.pull_request.base.sha }}"' +
-                ' --head "${{ github.event.pull_request.head.sha }}"'
-        );
-        expect(toNeeds(release)).toContain('alm-changes');
-        // A failed detection leaves the output empty, which runs the full scope.
-        for (const [runFullScope, asked] of [['true', true], ['false', false], ['', true]] as const) {
-            expect(isFullScopeAsked(release.with?.alm_full_scope, runFullScope), runFullScope).toBe(asked);
-        }
-        expect(Object.keys(deploy.jobs).filter((jobId) => jobId.startsWith('alm-'))).toEqual([]);
-        expect(deploy.jobs['release-gate'].with).not.toHaveProperty('alm_full_scope');
         for (const workflow of [branchGate, deploy]) {
             expect(Object.values(workflow.jobs).filter((job) => job.uses === ALM_WORKFLOW)).toEqual([]);
         }
@@ -443,20 +419,6 @@ describe('navigation report observation workflow', () => {
         }
     });
 });
-
-/**
- * Evaluates the caller's `alm_full_scope` for one detection output. It compares two strings, where the expression
- * language and JavaScript agree.
- */
-function isFullScopeAsked(value: string | undefined, runFullScope: string): boolean {
-    const expression = /^\$\{\{([\s\S]+)\}\}$/u.exec(value ?? '')?.[1];
-    if (expression === undefined) {
-        throw new Error(`Unsupported expression: ${value}`);
-    }
-    return runInNewContext(expression.replace(/needs\.([\w-]+)/gu, 'needs["$1"]'), {
-        needs: { 'alm-changes': { outputs: { run_full_scope: runFullScope } } }
-    }) === true;
-}
 
 /** The names a lane job of the matrix uploads its results under, for one commit. */
 function toLaneUploadNames(entry: AlmObservationMatrixEntry, sha: string): readonly string[] {
