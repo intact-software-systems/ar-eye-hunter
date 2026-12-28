@@ -1,0 +1,40 @@
+import { expect, test } from '@playwright/test';
+import { createGameNight } from '../game-night/guest-lobby.ts';
+import { pairDisplay } from '../game-night/pair-display.ts';
+import { addPlayers } from './knockout.ts';
+
+test.use({ trace: 'off', video: 'off', screenshot: 'off' });
+test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
+
+test('a physical result waits for both players and a host witness before advancing', async ({ page, browser }) => {
+    await createGameNight(page, 1, 'checkers');
+    const tv = await browser.newPage();
+    await pairDisplay(tv, page);
+    await page.getByRole('button', { name: 'Tournament Night' }).click();
+    await page.getByRole('button', { name: 'Open registration' }).click();
+    await addPlayers(page, ['Ari', 'Bea', 'Cam', 'Dan']);
+    await expect.soft(page.getByText(/Estimated finish.*physical board/i)).toBeVisible({ timeout: 2000 });
+    await page.getByRole('button', { name: 'Lock draw' }).click();
+    await expect.soft(page.getByText(/use a physical board/i)).toHaveCount(2, { timeout: 2000 });
+    await page.getByRole('button', { name: 'Call match 1 · Physical board' }).click({ timeout: 3000 });
+    const table = page.getByRole('region', { name: 'Table 1', exact: true });
+    await table.getByLabel('Ari reports').selectOption('1');
+    await table.getByRole('button', { name: 'Record Ari' }).click();
+    await expect(table.getByText('Recorded · Ari won')).toBeVisible();
+    await expect(table.getByRole('button', { name: 'Record Ari' })).toBeDisabled({ timeout: 2000 });
+    await expect(table.getByText('Awaiting confirmation')).toBeVisible();
+    await table.getByLabel('Bea reports').selectOption('2');
+    await table.getByRole('button', { name: 'Record Bea' }).click();
+    await expect(table.getByText('Disputed result')).toBeVisible();
+    await expect(tv.getByText(/Table 1 · Physical board/)).toBeVisible({ timeout: 4000 });
+    await expect(tv.getByText('Disputed result')).toBeVisible();
+    await expect(table.getByRole('button', { name: 'Witness agreement' })).toHaveCount(0);
+    await table.getByLabel('Bea reports').selectOption('1');
+    await table.getByRole('button', { name: 'Record Bea' }).click();
+    await expect(page.getByText(/Won · Ari/)).toHaveCount(0);
+    await table.getByRole('button', { name: 'Witness agreement' }).click();
+    await expect(page.getByText('Won · Ari · Physical board')).toBeVisible();
+    await expect(page.getByText('Ari vs Winner of 2')).toBeVisible();
+    await expect(tv.getByText(/Complete · Physical board/)).toBeVisible();
+    await tv.close();
+});

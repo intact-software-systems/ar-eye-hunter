@@ -1384,12 +1384,10 @@ and it has no status list.
 - The byte sizes the game fixtures send (the AR Eye and position frames) are
   stated nowhere. Measure them in one small task; the first campaign rung sends
   those sizes (D643).
-- The changed-range style check (`scripts/check-changed-repo-style.mjs`) scans
-  the whole base and the whole head for its per-file rules. A range that
-  touches a navigation product source also builds the type-checked program at
-  both (`navigationProductChanged` in `computeChangedFindings`). Ruled by the
-  maintainer (2026-11-13): scan the changed files only, then scan base and head
-  in parallel.
+- The changed-range style check (`scripts/check-changed-repo-style.mjs`) builds the
+  type-checked program of the whole head for a range that touches a navigation
+  product source, and that of the whole base when a navigation finding then looks
+  new. Ruled by the maintainer (2026-11-13): scan base and head in parallel.
 - A queue retry's due time (`next_ts`) is written from the application clock
   (`PSqlQueueBox.releaseEntries`, `Temporal.Now.instant`) and compared with the
   database's `now()` by the claim predicate (`toEligibleRowPredicate`). Two
@@ -1624,6 +1622,10 @@ and it has no status list.
 - AR Eye Hunter can show the arena its player just left again until the next connection, when the platform reports its
   rooms between Leave without a connection and the page's change to "rejoining" (`rooms.onChange` in
   `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser.
+- A leave of a room could name the stay it means. Today it belongs to the account: someone who left on a device without a
+  network, and then entered the same room on another one, is taken out of it when the first device tells its leave
+  (D1415). The page keeps such a leave for AR Eye Hunter and Relic Hunters (D1205). A repair gives the leave the stay it
+  ends, and the server ends no later one; it concerns every game, and starts with a red test on the route.
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
   `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.
@@ -1762,10 +1764,6 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
-- A registered player who presses "Leave town" in Grumpy Town without a connection reads a raw error such as "Failed to
-  fetch", and the page then returns to that town (`online-session.ts`, `leaveTown`; `track-account-town-recovery.ts`).
-  AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). Found in a review by code and unit
-  probes on 2026-12-26 (D1395). During a round the error is behind the game.
 - In a Grumpy Town lobby a start that is lost when the host loses sight of a player could wait up to 10 s for the same
   players to be ready again, instead of asking the host to press again (option A of D1411). Not chosen: it needs a time
   limit, and a round can start by itself. With five server stalls of 1.8 s in a row a second press was needed in 7 of 60
@@ -1776,6 +1774,9 @@ and it has no status list.
   to reload until the next press. The page copies what the new lobby shows and not what the player chose
   (`pending-choice.ts`, `resolveReadyChoiceInLobby`). Reproduced in the simulated town on 2026-12-27; the first two are
   older than D1411. A repair carries the choice itself into the new lobby and starts with a red test.
+- A player of Grumpy Town whose session has ended and who presses "Join town" gets the sign-in form without a reason:
+  room entry takes the server's 401 as a failed entry. Found with a scratch test in the review of D1410 on 2026-12-27;
+  by reading it is older than that change.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
   refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).

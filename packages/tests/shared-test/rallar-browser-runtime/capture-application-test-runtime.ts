@@ -141,7 +141,7 @@ export function createCaptureController(): RallarBlackBoxControlService {
         dependencies: {
             now: () => 1_000,
             createCommandId: () => 'unused',
-            createRunToken: () => 'unused',
+            createRunTokenId: () => 'unused',
             toDistributedRunRollup,
             timingSink: undefined
         },
@@ -150,7 +150,8 @@ export function createCaptureController(): RallarBlackBoxControlService {
             allowedCommandKinds: undefined,
             commandRateLimitMax: 100,
             commandRateLimitWindowMs: 1_000,
-            runtimeRetentionBounds: { results: 10, events: 10, heartbeats: 10, reports: 10, commands: 10, stats: 10 }
+            runtimeRetentionBounds: { results: 10, events: 10, heartbeats: 10, reports: 10, commands: 10, stats: 10 },
+            runTokenSecret: 'unused'
         }
     });
 }

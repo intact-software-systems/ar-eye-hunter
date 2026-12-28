@@ -460,6 +460,32 @@
       }
     },
     {
+      "name": "aCustomJoinCodeWithFewerThanTwelveCharactersIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/join-code/rotate/requests/joincode-owner-rotates-short-{runId}",
+        "headers": {
+          "Authorization": "{ownerAuthHeader}",
+          "x-client-id": "{ownerClientId}"
+        },
+        "body": {
+          "joinCode": "short-code-1"
+        }
+      },
+      "expect": {
+        "status": 400,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "api-mutation-request-invalid",
+          "status": 400,
+          "message": "Group rotateGroupJoinCode joinCode must have at least 12 letters A-Z or digits"
+        }
+      }
+    },
+    {
       "name": "aWrongCodeIsRefused",
       "type": "http",
       "connection": "api",

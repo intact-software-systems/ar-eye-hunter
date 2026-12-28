@@ -1,33 +1,38 @@
 # Decision Records
 
-The repository's architecture, contract and design decisions, one index per area. Code, tests and
+The repository's architecture, contract and design decisions, by area. Code, tests and
 documents cite a decision by its id; the record says what was decided, when, why where the source
 says why, and where it is carried out.
 
 | Area                                       | Index                            | Entries                        | Ids                       |
 | ------------------------------------------ | -------------------------------- | ------------------------------ | ------------------------- |
-| ALM, the application-level multicast layer | [alm.md](alm.md)                 | [`alm/`](alm/), by id range    | `D1` onwards, bare `D<n>` |
+| ALM, the application-level multicast layer | [alm.md](alm.md)                 | [`alm/`](alm/)                 | `D1` onwards, bare `D<n>` |
 | Fjordfall, the creative sandbox            | [fjordfall.md](fjordfall.md)     | [`fjordfall/`](fjordfall/)     | `FJ1` onwards             |
 | Game assets                                | [game-assets.md](game-assets.md) | [`game-assets/`](game-assets/) | `GA1` onwards             |
 | Tournaments                                | [tournaments.md](tournaments.md) | [`tournaments/`](tournaments/) | `TN1` onwards             |
 | Black-box testing                          | [black-box.md](black-box.md)     | [black-box.md](black-box.md)   | `BB1` onwards             |
+| Rallar Table                               | [rallar-table.md][table]         | [rallar-table.md][table]       | `RT1` onwards             |
 | WebRTC                                     | [rtc.md](rtc.md)                 | [rtc.md](rtc.md)               | `RTC1` onwards            |
 | Repository tooling                         | [tooling.md](tooling.md)         | [tooling.md](tooling.md)       | `TOOL1` onwards           |
+| Rooms                                      | [rooms.md](rooms.md)             | [rooms.md](rooms.md)           | `RM1` onwards             |
 
 ## Looking a decision up
 
 Every entry is a level-3 heading that is its id alone, so one search finds it, whichever file of
-the area holds it. The heading's anchor is the id in lower case, and the area's index links each id
-to its file:
+the area holds it. The heading's anchor is the id in lower case:
 
 ```sh
 grep -rn '^### D515$' docs/decisions/          # the entry
 grep -rnw 'D515' docs/decisions/                 # the entry, and later entries that name it
 grep -rnw 'D515' packages apps tests             # where the code cites it
+grep -rn '^# ' docs/decisions/alm/               # the titles of the entries with a file of their own
 ```
 
-The index (`alm.md`) gives every id a one-line title and its status. From a question rather than
-an id, search the text: `grep -rni 'hop order' docs/decisions/alm/`. The "Code and tests" lines
+An entry has a file of its own (`alm/d1432.md`), with its title as the first heading. The entries
+from before that rule share files, in ALM by id range, and the area's index (`alm.md`) lists their
+titles. The index is closed: it takes no new line, and the statuses in it are those of the day it was
+closed; the entry's own status line is the current one. From a question rather than an id, search the
+text: `grep -rni 'hop order' docs/decisions/`. The "Code and tests" lines
 lead from an entry to the code only for ids the code cites or the entry names; the other way, from
 a file to its decisions, is a search for the ids the file cites.
 
@@ -42,6 +47,8 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 ## Entry format
 
 ```markdown
+# The decision in one line
+
 ### D<n>
 
 - Date: the day it was decided
@@ -83,13 +90,30 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 
 ## The rule
 
-- One index per area. A new area takes its own index, its own entries and an id prefix that no
-  other area uses, so a citation in code names one decision.
+- A new area takes a folder of its own, a row in the table above and an id prefix that no other area
+  uses, so a citation in code names one decision.
 - An id is never renumbered, reused or deleted.
-- A new decision takes the next id in its area and goes into the area's last entries file; that
-  file is split by id range when it nears 384 KiB, so GitHub still renders it. The index gains its
-  line. A decision that changes an earlier one is a new entry; the earlier entry keeps its text,
-  and its status line names the new id.
+- A new decision takes the next id in its area and a file of its own, `<area>/<id>.md` with the id in
+  lower case. No file that others edit too gains a line for it, so two pull requests that each record a
+  decision do not conflict, and two that take the same id add the same file, which Git reports (TOOL6).
+  The next id is the one after the highest on any branch, open pull requests included:
+
+  ```sh
+  git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+  git for-each-ref --format='%(refname)' refs/remotes/origin |
+    xargs -I{} git grep -hoE '^### D[0-9]+$' {} -- docs/decisions/ | sort -Vu | tail -1
+  ```
+
+  If a check or a conflict shows that an id is taken, the later pull request takes a new one: rename the
+  file, change its `###` heading, and change the citations of it in that pull request.
+- A decision that changes an earlier one is a new entry; the earlier entry keeps its text, and its
+  status line names the new id. Only that line changes, not the closed index.
+- `npm run check:decision-records` holds this, as a phase of the Governance Gate: a new entry outside
+  its own file, without a title or with more than its id in the heading, an added or changed index line, an entry that is gone or has lost its text, and an id with two
+  entries in the branch or in the tree that merging it into `origin/main` gives, all fail. It reads commits, not uncommitted
+  edits. With `-- --move` it moves the branch's new entries into their own files, titles and links included, and undoes its
+  edits of the index. Where that could lose text it writes nothing and says what to do by hand. A branch from before this
+  rule follows the steps in [TOOL6](tooling/tool6.md#tool6). A new area may start with all its first entries in one file.
 - Carry decisions only: architecture, contracts and design. One-off process rulings (merge
   approvals, budget raises, scheduling, rounds that ask a question again) stay in their pull
   requests.
@@ -132,3 +156,5 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 - **D1096 onwards** are added one at a time, each by the pull request that records it.
 - From D795 on, each quoted answer was checked, by script, to occur word for word in the source
   lines the entry cites, or for D1060 to D1067 to equal the answer the maintainer gave.
+
+[table]: rallar-table.md

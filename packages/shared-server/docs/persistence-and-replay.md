@@ -203,8 +203,8 @@ authorised socket generation. Its owner is
   rooms from the pass until then and is present again once its page declares it.
   After an ordered stop the same holds for the delayed closes, 20 s after the stop
   or at the replacement's start, whichever is later.
-- **Stated limits:** presence declared without a socket ends by the lease its
-  client named, 24 h when it named none; a pushed change whose queued work the
+- **Stated limits:** room presence declared without a socket ends by the lease its
+  client named, 24 h when it named none and never later than that; a pushed change whose queued work the
   lost server had claimed can lag by the outbox lease, five minutes; once a
   socket's close is recorded, a delayed presence naming its generation that the
   generation policy admits is refused whatever its stamp (D793), and a replay of
@@ -538,7 +538,9 @@ shape to `resource_inbox_results`.
 An AppInbox claim holds a 60 s reservation lease
 (`APP_INBOX_RESERVATION_LEASE_MS`); both outboxes keep the five-minute default.
 A claim that outlives its lease is reclaimed by the TIMEOUT lane for a new
-attempt. There is no heartbeat and no lease renewal. The abandoned attempt's
+attempt. A row whose release failed, as when the database goes out of reach
+while it runs, is released again once the database answers (D1431).
+There is no heartbeat and no lease renewal. The abandoned attempt's
 late finish fails its attempt guard and rolls back, so a transactional handler
 never commits twice, but a handler that writes its result outside its own
 transaction may run again and replace that result. The work of one delivery must

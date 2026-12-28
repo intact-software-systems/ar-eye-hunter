@@ -614,13 +614,13 @@ test('renders credential-trust truth when a URL-selected control rejects Resolve
         await fulfillExecuteJsonResponse(route, { error: 'Broker must not be called.' }, 500);
     });
     const control = await installExecuteControlFixture(context, {
-        controlRoute: 'https://untrusted-control.test/**',
+        controlRoute: 'http://127.0.0.1:5999/**',
         snapshot: createExecuteLiveSnapshot()
     });
 
     await page.goto(
         `${EXECUTE_ROUTE}&controlRunId=execute-control-a` +
-            '&controlUrl=https%3A%2F%2Funtrusted-control.test%2Fcontrol'
+            '&controlUrl=http%3A%2F%2F127.0.0.1%3A5999%2Fcontrol'
     );
     await page
         .locator('[data-execute-action-runway]')
@@ -889,6 +889,8 @@ test('keeps failed Cancel focus trapped and disables dialog motion when requeste
         page.locator('[data-execute-run-status] [data-error-kind="http"]')
     ).toContainText('Cancellation conflict from control truth.');
     await expect(dialog).toBeFocused();
+    // The message is shown while the request ends. Until then both buttons are disabled and Tab stays on the dialog.
+    await expect(dialog.getByRole('button', { name: 'Cancel run', exact: true })).toBeEnabled();
 
     await page.keyboard.press('Shift+Tab');
     await expect(

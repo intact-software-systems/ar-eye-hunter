@@ -209,6 +209,16 @@ describe('scheduled-session browser ownership', () => {
         await test.owner.act('confirm-standby', null, previous);
         expect(test.owner.getState().sessions[0]?.participation).toBe('waiting');
     });
+    it('tells a list that was not read from an empty one', async () => {
+        const test = new ScheduleBrowserFixture();
+        expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: false });
+        test.api.list.mockRejectedValueOnce(new ApiHttpError('GET', '/sessions', 503, 'Unavailable'));
+        await test.owner.start();
+        expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: false, error: expect.stringContaining('503') });
+        test.api.list.mockResolvedValue({ sessions: [], nextKey: null });
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ sessions: [], sessionsRead: true, error: null });
+    });
     it('does not poll and refreshes from a scoped notification or foreground restoration', async () => {
         vi.useFakeTimers();
         const test = new ScheduleBrowserFixture();

@@ -54,8 +54,50 @@ describe('QRtcPeerConnection', () => {
         vi.useRealTimers();
     });
 
+    describe('the first offer of two pages (D1422)', () => {
+        const sentTypes = (signals: readonly QRtcSignalingMessage[]) => signals.map(({ signalType }) => signalType);
+
+        it('leaves it to the other page when this one gives way, and offers its own media after answering', async () => {
+            const { peer, native, sentSignals } = createPeerFixture(true);
+            await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+
+            expect(sentSignals).toEqual([]);
+            expect(native.signalingState).toBe('stable');
+
+            await peer.receiveSignal(createRemoteOffer('first-offer', REMOTE_GENERATION, 'first-offer-sdp'));
+            await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+
+            expect(sentTypes(sentSignals)).toEqual(['Answer', 'Offer']);
+            expect(peer.readDiagnostics().politeOfferRollbackCount).toBe(0);
+        });
+
+        it('leaves it to the other page again on the connection that a reset starts', async () => {
+            const { peer, sentSignals } = createPeerFixture(true);
+            await peer.receiveSignal(createRemoteOffer('first-offer', REMOTE_GENERATION, 'first-offer-sdp'));
+            peer.reset();
+            peer.connect();
+            const replacement = readNativeConnection(peer);
+            await replacement.onnegotiationneeded?.call(replacement, new Event('negotiationneeded'));
+
+            expect(sentTypes(sentSignals)).toEqual(['Answer']);
+        });
+
+        it.each([
+            { page: 'gives way and created a data channel', isPolite: true, createsChannel: true },
+            { page: 'does not give way', isPolite: false, createsChannel: false }
+        ])('makes it when this page $page', async ({ isPolite, createsChannel }) => {
+            const { peer, native, sentSignals } = createPeerFixture(isPolite);
+            if (createsChannel) {
+                peer.createDataChannel('own-channel');
+            }
+            await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+
+            expect(sentTypes(sentSignals)).toEqual(['Offer']);
+        });
+    });
+
     it('does not apply a previous offer answer to a successive local offer', async () => {
-        const { peer, native } = createPeerFixture(true);
+        const { peer, native } = createPeerFixture(false);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         await peer.receiveSignal({
             signalType: QRtcSignalingType.Answer,
@@ -107,7 +149,7 @@ describe('QRtcPeerConnection', () => {
         { blockedOperation: 'native-offer', replacementOfferId: 'offer-1' },
         { blockedOperation: 'outbound-offer', replacementOfferId: 'offer-2' }
     ])('negotiates after reset while the retired $blockedOperation remains unresolved', async ({ blockedOperation, replacementOfferId }) => {
-        const { peer, native, sentSignals } = createPeerFixture(true);
+        const { peer, native, sentSignals } = createPeerFixture(false);
         const started = Promise.withResolvers<void>();
         const retiredOperation = Promise.withResolvers<void>();
         onTestFinished(() => retiredOperation.resolve());
@@ -146,7 +188,7 @@ describe('QRtcPeerConnection', () => {
     });
 
     it('does not emit an offer whose native creation finished after reset', async () => {
-        const { peer, native, sentSignals } = createPeerFixture(true);
+        const { peer, native, sentSignals } = createPeerFixture(false);
         const started = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
         const setLocalDescription = native.setLocalDescription.bind(native);
@@ -167,6 +209,7 @@ describe('QRtcPeerConnection', () => {
 
     it('echoes the accepted remote offer and invalidates a politely rolled back local offer', async () => {
         const { peer, native, sentSignals } = createPeerFixture(true);
+        await peer.receiveSignal(createRemoteOffer('first-offer', 1, 'first-offer-sdp'));
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         await peer.receiveSignal({
             signalType: 'Offer',
@@ -187,8 +230,12 @@ describe('QRtcPeerConnection', () => {
                 candidate: null
             }
         });
-        expect(native.receivedDescriptions).toEqual([{ type: 'offer', sdp: 'remote-offer' }]);
+        expect(native.receivedDescriptions).toEqual([
+            { type: 'offer', sdp: 'first-offer-sdp' },
+            { type: 'offer', sdp: 'remote-offer' }
+        ]);
         expect(sentSignals).toMatchObject([
+            { signalType: 'Answer', offerId: 'first-offer' },
             { signalType: 'Offer', offerId: 'offer-1' },
             { signalType: 'Answer', offerId: 'remote-offer-id' },
             { signalType: 'Offer', offerId: 'offer-2' }
@@ -206,7 +253,17 @@ describe('QRtcPeerConnection', () => {
     });
 
     it.each(['Offer', 'Answer'] as const)('retires queued signals and post-native work when reset interrupts %s application', async (signalType) => {
-        const { peer, native, sentSignals } = createPeerFixture(true);
+        // Only the page that gives way applies an offer over its own, and only after it answered a first one.
+        const givesWay = signalType === 'Offer';
+        const { peer, native, sentSignals } = createPeerFixture(givesWay);
+        const negotiateFirst = async () => {
+            if (givesWay) {
+                await peer.receiveSignal(createRemoteOffer('first-offer', 1, 'first-offer-sdp'));
+            }
+        };
+        const firstAnswer = givesWay ? [{ signalType: 'Answer', offerId: 'first-offer' }] : [];
+        const firstDescription = givesWay ? [{ type: 'offer', sdp: 'first-offer-sdp' }] : [];
+        await negotiateFirst();
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         const started = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
@@ -261,7 +318,8 @@ describe('QRtcPeerConnection', () => {
         await retiredCalls;
         expect(replacement.receivedDescriptions).toEqual([]);
         expect(replacement.receivedCandidates).toEqual([]);
-        expect(sentSignals).toHaveLength(1);
+        expect(sentSignals).toHaveLength(firstAnswer.length + 1);
+        await negotiateFirst();
         await replacement.onnegotiationneeded?.call(replacement, new Event('negotiationneeded'));
         await peer.receiveSignal({
             signalType: 'Answer',
@@ -272,13 +330,15 @@ describe('QRtcPeerConnection', () => {
                 candidate: null
             }
         });
-        expect(replacement.receivedDescriptions).toEqual([{ type: 'answer', sdp: 'replacement-answer' }]);
+        expect(replacement.receivedDescriptions).toEqual([...firstDescription, { type: 'answer', sdp: 'replacement-answer' }]);
         release.resolve();
-        await vi.waitFor(() => expect(native.receivedDescriptions).toHaveLength(1));
+        await vi.waitFor(() => expect(native.receivedDescriptions).toHaveLength(firstDescription.length + 1));
         expect(replacement.signalingState).toBe('stable');
-        expect(replacement.receivedDescriptions).toEqual([{ type: 'answer', sdp: 'replacement-answer' }]);
+        expect(replacement.receivedDescriptions).toEqual([...firstDescription, { type: 'answer', sdp: 'replacement-answer' }]);
         expect(sentSignals).toMatchObject([
+            ...firstAnswer,
             { signalType: 'Offer', offerId: 'offer-1' },
+            ...firstAnswer,
             { signalType: 'Offer', offerId: 'offer-2' }
         ]);
     });
@@ -296,7 +356,7 @@ describe('QRtcPeerConnection', () => {
                     await release.promise;
                 }
             },
-            createPeerInput(true),
+            createPeerInput(false),
             new DeterministicRtcOfferIds()
         );
         onTestFinished(() => {
@@ -318,7 +378,7 @@ describe('QRtcPeerConnection', () => {
     });
 
     it('does not send an answer when reset interrupts native answer creation', async () => {
-        const { peer, native, sentSignals } = createPeerFixture(true);
+        const { peer, native, sentSignals } = createPeerFixture(false);
         const started = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
         const nativeFinished = Promise.withResolvers<void>();
@@ -373,7 +433,7 @@ describe('QRtcPeerConnection', () => {
     });
 
     it('consumes a matching answer only after native application succeeds', async () => {
-        const { peer, native } = createPeerFixture(true);
+        const { peer, native } = createPeerFixture(false);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         const failure = new Error('Native answer application failed');
         vi.spyOn(native, 'setRemoteDescription').mockRejectedValueOnce(failure);
@@ -391,7 +451,7 @@ describe('QRtcPeerConnection', () => {
     });
 
     it('observes a late native rejection after the retired caller has settled', async () => {
-        const { peer, native } = createPeerFixture(true);
+        const { peer, native } = createPeerFixture(false);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         const started = Promise.withResolvers<void>();
         const application = Promise.withResolvers<void>();
@@ -419,7 +479,7 @@ describe('QRtcPeerConnection', () => {
 
     it('negotiates offers, forwards ICE candidates, and dispatches remote events', async () => {
         const onConnected = vi.fn(async () => {});
-        const { peer, native, sentSignals } = createPeerFixture(true, { onConnected });
+        const { peer, native, sentSignals } = createPeerFixture(false, { onConnected });
         const seenDataChannels: string[] = [];
         const seenTracks: string[] = [];
         const seenStreams: string[] = [];
@@ -526,7 +586,7 @@ describe('QRtcPeerConnection', () => {
             creationEpochMs: Date.now,
             resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
         });
-        const { native } = createPeerFixture(true, {}, new DeterministicRtcOfferIds(), signaler);
+        const { native } = createPeerFixture(false, {}, new DeterministicRtcOfferIds(), signaler);
 
         const offer = native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         await vi.advanceTimersByTimeAsync(0);
@@ -715,6 +775,7 @@ describe('QRtcPeerConnection', () => {
     it('refuses a generation below one it applied through a polite rollback', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const { peer, native, sentSignals } = createPeerFixture(true, {}, createRecordingDependencies(events));
+        peer.createDataChannel('own-channel');
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         await peer.receiveSignal(createRemoteOffer('current-offer', 20, 'current-offer-sdp'));
         await peer.receiveSignal(createRemoteOffer('superseded-offer', 19, 'superseded-offer-sdp'));
@@ -892,6 +953,7 @@ describe('QRtcPeerConnection', () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const { peer, native, sentSignals } = createPeerFixture(true, {}, createRecordingDependencies(events));
         const applications = recordCandidateApplications(native);
+        await peer.receiveSignal(createRemoteOffer('first-offer', 30, 'first-offer-sdp'));
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         await peer.receiveSignal(createRemoteAnswer('offer-1', 50, 'answer-sdp'));
         await peer.receiveSignal(createRemoteCandidate('answering-candidate', 50));
@@ -906,6 +968,7 @@ describe('QRtcPeerConnection', () => {
         expect(applications).toEqual([{ candidate: 'answering-candidate', remoteSdp: 'answer-sdp' }]);
         expect(readNativeConnection(peer).receivedCandidates).toEqual([{ candidate: 'replacement-candidate' }]);
         expect(sentSignals.map((signal) => [signal.signalType, signal.connectionGeneration])).toEqual([
+            ['Answer', 7],
             ['Offer', 7],
             ['Answer', 7]
         ]);
@@ -913,7 +976,7 @@ describe('QRtcPeerConnection', () => {
 
     it('holds the answering connection candidates until its answer, then applies those of its generation to it', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
-        const { peer, native } = createPeerFixture(true, {}, createRecordingDependencies(events));
+        const { peer, native } = createPeerFixture(false, {}, createRecordingDependencies(events));
         const applications = recordCandidateApplications(native);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         await peer.receiveSignal(createRemoteCandidate('first-answering-candidate', 50));
@@ -1210,7 +1273,7 @@ describe('QRtcPeerConnection', () => {
                 throw terminal;
             }
         };
-        const peer = new QRtcPeerConnection(signaler, createPeerInput(true), new DeterministicRtcOfferIds());
+        const peer = new QRtcPeerConnection(signaler, createPeerInput(false), new DeterministicRtcOfferIds());
         onTestFinished(() => {
             peer.reset();
         });
@@ -1291,7 +1354,7 @@ describe('QRtcPeerConnection', () => {
         const runtime = installNativeRtcRuntime();
         onTestFinished(() => runtime.dispose());
         const signaler: QRtcSignalingSender = { send: async () => {} };
-        const peer = new QRtcPeerConnection(signaler, createPeerInput(true), new DeterministicRtcOfferIds());
+        const peer = new QRtcPeerConnection(signaler, createPeerInput(false), new DeterministicRtcOfferIds());
         onTestFinished(() => {
             peer.reset();
         });
@@ -1395,7 +1458,7 @@ describe('QRtcPeerConnection', () => {
                 return pendingSend.promise;
             }
         };
-        const peer = new QRtcPeerConnection(signaler, createPeerInput(true), new DeterministicRtcOfferIds());
+        const peer = new QRtcPeerConnection(signaler, createPeerInput(false), new DeterministicRtcOfferIds());
         const failures: QRtcPeerConnection.SignalingFailure[] = [];
         peer.connect({ onSignalingFailed: (failure) => failures.push(failure) });
         const native = runtime.createdConnections[0];

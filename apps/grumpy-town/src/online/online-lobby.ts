@@ -30,6 +30,7 @@ export class OnlineLobby {
         this.match = new OnlineMatch({
             root,
             browser: rallar,
+            selectedTown: () => this.session.selectedTown(),
             pageReload: townPageReload,
             onLeave: () => {
                 void this.session.leaveTown();

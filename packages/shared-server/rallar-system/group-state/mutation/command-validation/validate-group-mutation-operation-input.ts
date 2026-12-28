@@ -12,6 +12,7 @@ import {
 } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { formatRallarValidation, validateRallarWsUserTopicId } from '@shared/api/rallar-validation.ts';
 import type { JsonWireObject, JsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import { validateCustomJoinCode } from '../../policy/group-join-code.ts';
 import type { GroupMutationCommand } from '../group-mutation-contracts.ts';
 import {
     isGroupInputRecord,
@@ -22,6 +23,9 @@ import {
 import { validateGroupLobbyInput } from './validate-group-lobby-input.ts';
 import { validateGroupMetadataInput } from './validate-group-metadata-input.ts';
 import { validateGroupLifecyclePolicyInputShape } from './validate-group-lifecycle-policy-input-shape.ts';
+
+/** A refused grant's text names its first problem in at most this many characters. */
+const MAX_GRANT_ISSUE_LENGTH = 512;
 
 interface GroupMutationOperationInput {
     readonly operation: GroupMutationCommand['operation'];
@@ -152,6 +156,9 @@ export function validateGroupMutationOperationInput(
         if (!(error instanceof TypeError)) throw error;
         issues.push(error);
     }
+    if (operation === 'rotateGroupJoinCode') {
+        return [...issues, ...validateCustomJoinCode(input.joinCode)];
+    }
     if (operation === 'connectGroup') {
         return [...issues, ...validateExpectedLayout(input.expectedLayout)];
     }
@@ -214,9 +221,10 @@ function validateUserTopicIdInput(
 /** D494: the creator's declared grant, each key one exact user topic naming publish, subscribe or both, at most 64. */
 export function validateCreationPublicationGrants(value: JsonWireValue | undefined): readonly TypeError[] {
     return decodeGroupPublicationTopicGrants(value).fold(
-        (
-            issues
-        ) => [new TypeError(`Group createGroup publicationGrants is invalid: ${formatRallarValidation(issues)}`)],
+        (issues) => {
+            const issue = formatRallarValidation(issues.slice(0, 1)).slice(0, MAX_GRANT_ISSUE_LENGTH);
+            return [new TypeError(`Group createGroup publicationGrants is invalid: ${issue}`)];
+        },
         () => []
     );
 }

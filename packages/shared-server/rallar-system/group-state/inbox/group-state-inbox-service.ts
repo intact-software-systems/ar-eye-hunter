@@ -269,12 +269,13 @@ export class GroupStateInboxService {
         enqueue: AuthenticatedGroupMutationEnqueue,
         authority: IssuedAuthSession
     ): Promise<Either<AppInboxFailure, GroupStateInboxDurableResult>> {
+        const data = encodeAppInboxCommand(enqueue.data, 'Group mutation AppInbox command');
         const authorized = await this.authorizeAuthenticatedGroupMutation(enqueue, authority);
         const { traceId, ...command } = enqueue;
         const received: AppInboxEnqueue = {
             ...command,
             authority: encodeAppInboxCommand(authorized, 'Group mutation AppInbox authority'),
-            data: encodeAppInboxCommand(enqueue.data, 'Group mutation AppInbox command')
+            data
         };
         const storedPlaceholder: AppInboxEnqueue = {
             type: received.type,

@@ -4,7 +4,6 @@ import {
     readDistributedRun,
     readDistributedRuns
 } from '../../../control-run-manager/control-distributed-run-endpoints.ts';
-import { createDefaultControlEndpointRequest } from '../../../control-run-manager/control-endpoint-request.ts';
 import { toControlFailureMessage } from '../../../control-run-manager/control-request-failure.ts';
 import {
     readControlRunSnapshot,
@@ -15,6 +14,7 @@ import {
     DISTRIBUTED_ANALYSIS_SNAPSHOT_BOUNDS,
     RUN_MANAGER_SNAPSHOT_BOUNDS
 } from '../shared/control-snapshot-bounds.ts';
+import { useRunnerControlEndpointRequest } from '../shared/runner-control-access.tsx';
 import { useLatestRequestGuard } from '../shared/use-latest-request-guard.ts';
 import type { DistributedRecipeBuilderModel } from './use-distributed-recipe-builder.ts';
 import type { DistributedRecipesRemoteStateModel } from './use-distributed-recipes-remote-state.ts';
@@ -32,6 +32,7 @@ export function useDistributedRecipesSelectionActions({
     remote,
     builder
 }: DistributedRecipesSelectionActionsInput) {
+    const toControlEndpointRequest = useRunnerControlEndpointRequest();
     const requests = useLatestRequestGuard();
     const {
         baseUrl,
@@ -51,7 +52,7 @@ export function useDistributedRecipesSelectionActions({
         diagnosticSelectionAuthority
     } = remote;
     const { distributedRunId, setDistributedRunId } = builder;
-    const controlEndpoint = createDefaultControlEndpointRequest({ baseUrl, token });
+    const controlEndpoint = toControlEndpointRequest({ baseUrl, token });
 
     const refresh = async (
         preferredRunId = selectedRunId,

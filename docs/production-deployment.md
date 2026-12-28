@@ -32,6 +32,8 @@ using the Worker named in the app's `cloudflare.config.ts`:
 | `apps/relic-hunters-v1` | `relic-hunters-v1` | `https://relic.rallar.intactss.com` |
 | `apps/grumpy-town`      | `grumpy-town`      | `https://api.rallar.intactss.com`   |
 | `apps/dropworks`        | `dropworks`        | `https://api.rallar.intactss.com`   |
+| `apps/fjordfall`        | `fjordfall`        | `https://api.rallar.intactss.com`   |
+| `apps/rallar-table`     | `rallar-table`     | `https://api.rallar.intactss.com`   |
 
 Each Worker is served at `https://<worker>.intact-software-systems.workers.dev`.
 A new web app joins by committing its `cloudflare.config.ts` and adding a matrix
@@ -39,6 +41,13 @@ entry; `packages/tests/hetzner/deploy-release-gate.test.ts` fails while an app
 with a Cloudflare configuration has no entry. Its origin also belongs in the API
 CORS defaults in `scripts/hosted-rallar/controller/rallar-public-spa-env.sh`,
 which take effect at the next Hetzner rollout.
+
+Fjordfall uses `VITE_RALLAR_API_BASE_URL` for hosted builds and the same-origin Vite proxy locally.
+If the controller overrides `RALLAR_API_CORS_ORIGINS`, include
+`https://fjordfall.intact-software-systems.workers.dev` in that list. For online rooms, library and
+copy sharing, verify the hosted API permits the three document types and scopes listed in
+[`apps/fjordfall/start-rallar.ts`](../apps/fjordfall/start-rallar.ts). Deploying the SPA leaves API
+access policies unchanged.
 
 Only the deploy step receives `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account.

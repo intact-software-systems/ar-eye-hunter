@@ -1,0 +1,11 @@
+{
+  "id": "feather-wing",
+  "sourceRevision": "1",
+  "rights": "Original faceted wing and patterned feather panels created with Codex for reuse in Rallar games.",
+  "bounds": {
+    "min": [-0.36, 0, -0.06],
+    "max": [0.36, 1, 0.06]
+  },
+  "pivot": "base-centre",
+  "budget": { "bytes": 49152, "triangles": 400, "materials": 1 }
+}

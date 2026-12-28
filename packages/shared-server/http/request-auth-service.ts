@@ -1,8 +1,14 @@
 import { type AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import { type IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+
+import { toDatabaseFailureResponse } from './database-failure-response.ts';
 
 const BEARER_PREFIX = 'Bearer ';
+
+/** By request: the client a login check accepted it for. The state quota counts the request by that client. */
+const acceptedClientIds = new WeakMap<object, string>();
 
 export interface ApiAuthCredentialProof {
     readonly accessToken: string;
@@ -53,6 +59,15 @@ export function authorizationDenied(
     return new RequestAuthFailure({ kind: 'authorization', code, status: 403, message });
 }
 
+/** Every check that accepts a request's login, an account's or a guest's, records its client here. */
+export function setAcceptedClientId(request: object, clientId: string): void {
+    acceptedClientIds.set(request, clientId);
+}
+
+export function getAcceptedClientId(request: object): string | undefined {
+    return acceptedClientIds.get(request);
+}
+
 export function readApiAuthCredentialProof(request: {
     header(name: string): string | undefined;
 }): ApiAuthCredentialProof | undefined {
@@ -86,6 +101,7 @@ export async function requireApiAuthSession(
         throw unauthorized('Access token does not match x-client-id');
     }
 
+    setAcceptedClientId(request, session.clientId);
     return session;
 }
 
@@ -105,14 +121,18 @@ export function toAuthErrorResponse(
     },
     error: unknown
 ): Response {
-    const message = error instanceof Error ? error.message : String(error);
+    const failure = toError(error);
+    const databaseFailure = toDatabaseFailureResponse(context, failure);
+    if (databaseFailure !== undefined) {
+        return databaseFailure;
+    }
     const status = error instanceof RequestAuthFailure
         ? error.status
         : 400;
-    return context.json({ error: message }, status);
+    return context.json({ error: failure.message }, status);
 }
 
-function readBearerToken(authorization?: string): string | undefined {
+export function readBearerToken(authorization?: string): string | undefined {
     if (!authorization?.startsWith(BEARER_PREFIX)) {
         return undefined;
     }

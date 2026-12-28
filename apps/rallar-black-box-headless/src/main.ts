@@ -11,7 +11,8 @@ if (!root) {
 const agent = createDefaultRallarBlackBoxBrowserControlAgent({
     search: window.location.search,
     env: (import.meta as { env?: Record<string, string | undefined>; }).env ?? {},
-    hash: window.location.hash
+    hash: window.location.hash,
+    hostname: window.location.hostname
 });
 
 const statusView = new HeadlessStatusView(root, () => agent.getSnapshot());
