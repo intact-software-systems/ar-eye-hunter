@@ -1,11 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+import { PartyPanel } from '@shared-react/party-panel.tsx';
+import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
+import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
+import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+
 import { playerCounts } from './catalogue.ts';
+import { tableRollout } from './game-night/table-rollout.ts';
 import { PlayerCount } from './game-setup.tsx';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
-
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
 import { readInvitation } from './read-invitation.ts';
 import { TableInvitation } from './table-invitation.tsx';
+import { scope } from './table-participants.ts';
 import type { TableRoom } from './table-room.ts';
 import { useLobby } from './use-lobby.ts';
 
@@ -60,44 +68,44 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
             </p>
             {error && <p role="alert">{error}</p>}
             <fieldset disabled={busy}>
-                {user
-                    ? (
-                        <>
-                            <div className="account">
-                                Signed in as {user}
-                                {!table && (
-                                    <button
-                                        className="link"
-                                        onClick={signOut}
-                                    >
-                                        Sign out
-                                    </button>
-                                )}
-                            </div>
-                            {table
-                                ? <Waiting table={table} ready={() => setReady(true)} />
-                                : (
-                                    props.friends
-                                        ? null
-                                        : (
-                                            <ChooseTable
-                                                game={props.game}
-                                                link={editedLink ?? (invitation ? props.link : '')}
-                                                editLink={(value) => {
-                                                    clearError();
-                                                    setEditedLink(value);
-                                                }}
-                                                enter={enter}
-                                            />
-                                        )
-                                )}
-                        </>
-                    )
-                    : <Account login={login} />}
+                {!user && <Account login={login} />}
+                {user && (
+                    <div className="account">
+                        Signed in as {user}
+                        {!table && <button className="link" onClick={signOut}>Sign out</button>}
+                    </div>
+                )}
+                {user && table && <Waiting table={table} ready={() => setReady(true)} />}
+                {user && !table && !props.friends && (
+                    <ChooseTable
+                        game={props.game}
+                        link={editedLink ?? (invitation ? props.link : '')}
+                        editLink={(value) => {
+                            clearError();
+                            setEditedLink(value);
+                        }}
+                        enter={enter}
+                    />
+                )}
+                {user && !table && props.friends && tableRollout.parties && <AccountParty key={user} />}
             </fieldset>
             {user && !table && props.friends && <OpponentsPanel key={user} enter={enter} busy={busy} />}
         </main>
     );
+}
+
+function AccountParty() {
+    const [party] = useState(() => RallarParty.createBrowser(rallar, { scope }));
+    const [friends] = useState(() => {
+        const entry = RallarRoomEntry.createBrowser(rallar, { scope });
+        return RallarFriends.createBrowser(rallar, entry, { scope });
+    });
+    useEffect(() => {
+        void friends.start();
+        return () => friends.stop();
+    }, [friends]);
+
+    return <PartyPanel owner={party} friends={friends} />;
 }
 
 function Account({ login }: { readonly login: (form: FormData, register: boolean) => void; }) {

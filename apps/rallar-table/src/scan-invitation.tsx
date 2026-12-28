@@ -45,7 +45,7 @@ export function ScanInvitation({ cancel, open }: ScanProps) {
             <form onSubmit={submit} onInput={() => setInvalid(false)}>
                 <label>
                     Invitation link
-                    <input name="invitation" required autoComplete="off" inputMode="url" spellCheck={false} />
+                    <input autoFocus name="invitation" required autoComplete="off" inputMode="url" spellCheck={false} />
                 </label>
                 {invalid && <p role="alert">Invalid invitation. Paste the full link for this Rallar Table site.</p>}
                 <button className="primary">Continue</button>

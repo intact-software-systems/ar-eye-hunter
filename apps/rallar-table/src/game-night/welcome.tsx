@@ -173,7 +173,14 @@ function AdmissionFields({ entry, busy }: AdmissionFieldsProps) {
                 </label>
             )}
             <label>
-                Display name<input name="name" required maxLength={64} autoComplete="nickname" disabled={busy} />
+                Display name<input
+                    autoFocus={entry.kind === 'join'}
+                    name="name"
+                    required
+                    maxLength={64}
+                    autoComplete="nickname"
+                    disabled={busy}
+                />
             </label>
             {chooseFormat && (
                 <label className="night-size">
