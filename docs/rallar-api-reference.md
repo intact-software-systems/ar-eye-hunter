@@ -1227,15 +1227,19 @@ the lifetime, and a sending page does not (D1199). Without a calibrated server t
 refused, not called expired (D1166).
 
 A send whose settings can never do what they ask throws at the call, before a
-handle opens, with an issue that names the setting (D1384):
+handle opens, with an issue that names the setting (D1384, D1402):
 
-| Setting                                                            | Issue                                                         |
-| ------------------------------------------------------------------ | ------------------------------------------------------------- |
-| `ttlMs: 0`, on a reply too                                         | `$.ttlMs` `expires-at-once`                                   |
-| `ttlHops: 0`, or `qos.expiry.opts.ttlHops: 0`                      | `$.ttlHops` or `$.qos.expiry.opts.ttlHops`, `expires-at-once` |
-| `qos.expiry` `fresh-until` with `maxStalenessMs: 0`                | `$.qos.expiry.opts.maxStalenessMs` `expires-at-once`          |
-| `fanoutLimit: 0` on `rtc`, `rtc-with-ws-fallback` or `ws-then-rtc` | `$.fanoutLimit` `invalid-fanout-limit`                        |
-| every session of `recipientPeerIds` also in `exceptPeerIds`        | `$.recipientPeerIds` `empty-audience`                         |
+| Setting                                                                                           | Issue                                                         |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `ttlMs: 0`, on a reply too                                                                        | `$.ttlMs` `expires-at-once`                                   |
+| `ttlHops: 0`, or `qos.expiry.opts.ttlHops: 0`                                                     | `$.ttlHops` or `$.qos.expiry.opts.ttlHops`, `expires-at-once` |
+| `qos.expiry` `fresh-until` with `maxStalenessMs: 0`                                               | `$.qos.expiry.opts.maxStalenessMs` `expires-at-once`          |
+| `fanoutLimit: 0` on `rtc`, `rtc-with-ws-fallback` or `ws-then-rtc`                                | `$.fanoutLimit` `invalid-fanout-limit`                        |
+| every session of `recipientPeerIds` also in `exceptPeerIds`                                       | `$.recipientPeerIds` `empty-audience`                         |
+| a `peerId` on `sendRtc` or `messages.rtc.send`, which TypeScript misses in a variable or a spread | `$.peerId` `unsupported`                                      |
+
+`sendRtc` and `messages.rtc.send` go to a room. To reach one session over RTC, use
+a channel's `send(payload, { peerId, strategy: 'rtc' })`.
 
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
