@@ -2032,6 +2032,6 @@ and it has no status list.
   channel, which Rallar sees but cannot take back, and two thirds are beyond it. The latest-wins stage
   replaces a frame only before it hands it over, and it does not look at the channel. Ideas, not tested: hand the
   next frame over only when the channel has nearly emptied, or send frames on a lane that is neither ordered
-  nor repeated. Sending less was measured and is not built (D1439): links just below the limit at which
+  nor repeated. Sending less was measured and is not built for pages that keep up (D1439): links just below the limit at which
   messages move to the server seemed to be the worst case, so either idea needs its own comparison, on slow devices too.
   Start at "Where a frame waits" in `playground/alm/alm-ar-eye-full-upload.md`.

@@ -1,11 +1,11 @@
 # AR Eye Hunter: fewer positions only while the director's upload is full
 
-**Build neither** of the two changes tried here (D1439). The maintainer was asked "May a session build and measure for AR Eye Hunter that the director sends fewer positions only while their upload is full?" and answered on 27 December 2026:
+**Build neither of the two changes tried here for pages that keep up; for a busy device it is open** (D1439). The maintainer was asked "May a session build and measure for AR Eye Hunter that the director sends fewer positions only while their upload is full?" and answered on 27 December 2026:
 "Build and measure". This is the measurement. The code of the trial is not in the repository.
 
 - **Sending half as often while the upload is full** helps at 1.25 Mbit/s, gains nothing over today at 1.0, and at 0.75 it is about 43 points worse than today: 38 % of the director's position frames arrive within a second, not 81 %.
 - **Not sending the director's own position twice** was thought to be free. It is not: at 1.0 Mbit/s 48 % arrive in time, not 77 %, and a player who joins late sees the director 2.6 s after the other guest on average, today at once.
-- **This holds for pages that keep up.** On a machine over 90 % busy, where the pages send a fifth fewer frames, today's way fell to 32 % at 1.0 Mbit/s, and sending half as often, always, reached 95 %. See [On a busy machine the comparison turns](#on-a-busy-machine-the-comparison-turns).
+- **A busy device is another case, and open.** On a machine over 90 % busy, where the pages send a fifth fewer frames, today's way fell to 32 % at 1.0 Mbit/s, and sending half as often, always, reached 95 %. See [On a busy machine the comparison turns](#on-a-busy-machine-the-comparison-turns).
 - **The lead for later:** an old position frame should not hold up a newer one. See [Where a frame waits](#where-a-frame-waits-on-paper-only).
 
 It follows #1413, a trial that is not merged: there a sender moves to the server path for a minute while a link is full, the "server path hold". Its way R changes AR Eye Hunter instead and sends half the position frames on every network. The figures of every run are in [`alm-ar-eye-full-upload-values.csv`](alm-ar-eye-full-upload-values.csv).
@@ -112,7 +112,7 @@ at 1.0 Mbit/s were known by then. Both rows run after the series, five repeats e
 
 ## Results
 
-**Neither part is to be built as it is.** Sending less while the upload is full helps at 1.0 and 1.25 Mbit/s when it is compared with D, but at 0.75 Mbit/s it is about 43 points worse than today. And the part that was thought to be free, not sending the director's own position twice, is itself harmful when the upload is full and when a player joins late.
+**Neither part is to be built as it is for pages that keep up.** Sending less while the upload is full helps at 1.0 and 1.25 Mbit/s when it is compared with D, but at 0.75 Mbit/s it is about 43 points worse than today. And the part that was thought to be free, not sending the director's own position twice, is itself harmful when the upload is full and when a player joins late.
 
 165 runs on 27 and 28 December 2026: 160 counted, five per row and way, and the five of the first LARGE, void because they proved nothing. None failed, and none was over the limit of 85 % (busiest run 76 % on average). The tables can be recomputed from the values file, see [The values](#the-values).
 An independent check of the first 155 runs wrote its own scripts from the raw files and came to the same figures; where it found a row that proved nothing, the row was run again. LARGE2 and SHORT2 are such repeats, see [What the check found](#what-the-check-found).
@@ -287,7 +287,7 @@ A share by path is the sum of its counts over the five lines. A difference with 
 
 ### Recommendation
 
-1. **Build neither part.** Leave the director as it is today.
+1. **Build neither part for pages that keep up.** Leave the director as it is today.
 2. Before anyone sends less on a slow device, measure one that cannot keep the full rate: there the comparison may turn.
 3. If the full upload is taken up again, begin with where a frame waits and not with how many are sent: a frame that is older than the next one should not hold it up, and the switch to the server path should not depend on a surplus. That concerns the platform and is a question of its own.
 4. The arena's layout and the old events in every snapshot are the next plain candidate inside the game, with its own rules and runs.
