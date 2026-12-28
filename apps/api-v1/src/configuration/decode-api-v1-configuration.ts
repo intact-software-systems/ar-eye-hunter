@@ -10,6 +10,7 @@ import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutatio
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { orderCrdtDocumentPolicies } from '../crdt/order-crdt-document-policies.ts';
 import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
@@ -668,19 +669,16 @@ function decodeCrdt(
     const value = decoder.sourceValue('crdt.documentTypePolicies');
     try {
         const policies = decodeRallarCrdtDocumentTypePolicies(value);
-        const keys = policies.map(toCrdtPolicyKey);
-        if (new Set(keys).size !== keys.length) {
+        const documentTypePolicies = orderCrdtDocumentPolicies(policies);
+        if (!documentTypePolicies) {
             decoder.sourceIssue(
                 'crdt.documentTypePolicies',
                 'duplicate-policy',
                 'CRDT document type policies must not contain duplicate scopes.'
             );
+            return { documentTypePolicies: [] };
         }
-        return {
-            documentTypePolicies: [...policies].sort((left, right) =>
-                toCrdtPolicyKey(left).localeCompare(toCrdtPolicyKey(right))
-            )
-        };
+        return { documentTypePolicies };
     }
     catch {
         decoder.sourceIssue(
@@ -705,22 +703,6 @@ function decodeWsCapacityLimits(
         return WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
     }
     return decoded.right!;
-}
-
-function toCrdtPolicyKey(
-    policy: Readonly<{
-        applicationId?: string;
-        workspaceId?: string;
-        scope?: string;
-        documentType: string;
-    }>
-): string {
-    return [
-        policy.applicationId ?? '*',
-        policy.workspaceId ?? '*',
-        policy.scope ?? 'any',
-        policy.documentType
-    ].join('\u0000');
 }
 
 function decodeBlackBox(
