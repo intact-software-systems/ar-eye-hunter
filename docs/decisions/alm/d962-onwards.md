@@ -17435,7 +17435,7 @@ Card G, a dead tab's message, asked on its own after the six:
   opens that late in played rooms was not measured.
 - Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
   the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
-- Code: `createDirectorSnapshotAcceptance` in
+- Code: `createDirectorArenaAcceptance` in
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
 - Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
 - Database writes outside AppInbox: none.
