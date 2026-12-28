@@ -60,6 +60,7 @@ export namespace MatchmakingRepository {
 
     export interface Current {
         readonly pool: MatchmakingPool;
+        readonly partySearches: readonly MatchmakingPartySearch[];
         readonly searchId: string | null;
         readonly finished: MatchmakingFinished | null;
     }
@@ -179,7 +180,7 @@ export class MatchmakingRepository {
         const finished = searchId === null || active !== undefined
             ? null
             : await this.readFinished({ ...input, searchId });
-        return { pool, searchId: active?.searchId ?? finished?.searchId ?? null, finished };
+        return { pool, partySearches, searchId: active?.searchId ?? finished?.searchId ?? null, finished };
     }
 
     async readFinished(input: MatchmakingRepository.FinishedRead): Promise<MatchmakingFinished | null> {

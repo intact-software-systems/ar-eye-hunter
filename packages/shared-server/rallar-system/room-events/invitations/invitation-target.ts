@@ -10,7 +10,12 @@ import {
     type FriendConsent
 } from './account-party.ts';
 import type { EventInvitationService } from './event-invitation-service.ts';
-import { readEventInvitation, sameSource, type EventInvitationRecord } from './event-invitation-store.ts';
+import {
+    GUEST_INVITATION_LIFETIME_MS,
+    readEventInvitation,
+    sameSource,
+    type EventInvitationRecord
+} from './event-invitation-store.ts';
 import {
     readGuestParty,
     readInvitationEvent,
@@ -55,7 +60,7 @@ async function readOpening(
         return null;
     }
     const event = await readInvitationEvent(deps, request.lobby, now);
-    if (!event || event.guestHosted !== ('groupId' in source)) {
+    if (!event || event.stored.opposingInvitationId || event.guestHosted !== ('groupId' in source)) {
         return null;
     }
     let recipient: PartyRef | null = null;
@@ -86,7 +91,7 @@ async function readOpening(
         organizerSessionId: request.action === 'open' ? request.organizerSessionId : command.sessionId,
         status: recipient ? 'pending' : 'pairing',
         claims: [],
-        expiresAtEpochMs: capturedAtEpochMs + (recipient ? deps.friendLifetimeMs : 900_000)
+        expiresAtEpochMs: capturedAtEpochMs + (recipient ? deps.friendLifetimeMs : GUEST_INVITATION_LIFETIME_MS)
     };
     return { record, sender, event, before: null, consent };
 }
@@ -121,7 +126,11 @@ export async function readTarget(
         readSource(deps, value.sender, now),
         readInvitationEvent(deps, value.lobby, now)
     ]);
-    if (!sender || !event || sender.revision !== value.senderRevision || event.revision !== value.eventRevision) {
+    if (
+        !sender || !event ||
+        (event.stored.opposingInvitationId && event.stored.opposingInvitationId !== invitationId) ||
+        sender.revision !== value.senderRevision || event.revision !== value.eventRevision
+    ) {
         return null;
     }
     return { record: { ...value, recipient }, sender, event, before: entry, consent: null };

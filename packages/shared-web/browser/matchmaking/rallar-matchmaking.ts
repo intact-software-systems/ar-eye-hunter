@@ -1,35 +1,27 @@
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import type {
     MatchmakingMutationResult,
-    MatchmakingRefusal,
     MatchmakingRequest
 } from '@shared/api/matchmaking/matchmaking-request.ts';
-import { decodeMatchmakingSnapshot, type MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
+import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import type { PartyRosterView } from '@shared/api/parties/party-view.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+
 import { AuthenticatedResource } from '../api/authenticated-resource.ts';
 import { subscribeViewInvalidations } from '../api/subscribe-view-invalidations.ts';
 import type { SubscribeViewRecovery } from '../api/subscribe-view-recovery.ts';
 import { BrowserActivity } from '../browser-activity.ts';
 import type { RallarRoomEntry } from '../rooms/entry/rallar-room-entry.ts';
-import { matchmakingHttpApi } from './matchmaking-http-api.ts';
-
-const REFUSAL_MESSAGES: Readonly<Record<MatchmakingRefusal, string>> = {
-    unauthorized: 'Sign in again to find players.',
-    'search-not-current': 'Your search changed. Review its current state before continuing.',
-    'party-required': 'Search with your party, or leave it to search alone.',
-    'party-changed': 'Your party changed. Review its roster before searching again.',
-    'party-leader-required': 'Only the party leader can start a group search.',
-    'party-member-away': 'Everyone in your party must be present before searching.',
-    'search-capacity': 'Matchmaking is busy. Please try a new search shortly.',
-    'search-ended': 'This search has ended. Start a new search to find players.'
-};
+import { assertMatchmakingAccountScope, matchmakingHttpApi, resolveMatchmakingResult } from './matchmaking-http-api.ts';
 
 export namespace RallarMatchmaking {
     export interface Config {
         readonly scope: StateScope;
+    }
+    export interface PartySearch extends Pick<PartyRosterView, 'ref' | 'rosterRevision'> {
+        readonly opponents?: true;
     }
     export interface Api {
         read(input: AuthenticatedResource.ReadInput): Promise<MatchmakingSnapshot>;
@@ -70,34 +62,40 @@ export class RallarMatchmaking extends AuthenticatedResource<MatchmakingSnapshot
     constructor(dependencies: RallarMatchmaking.Dependencies, config: RallarMatchmaking.Config) {
         super(dependencies, { scope: config.scope, changeResult: 'read', subscribeRefresh: dependencies.onChanged }, {
             async read(attempt) {
-                const snapshot = decodeMatchmakingSnapshot(await dependencies.api.read(attempt));
+                const snapshot = await dependencies.api.read(attempt);
                 assertMatchmakingAccountScope(snapshot, attempt);
                 return snapshot;
             },
             async change(attempt) {
                 const result = await dependencies.api.change(attempt);
-                assertMatchmakingAccountScope(result, attempt);
-                if (result.requestId !== attempt.requestId) {
-                    throw new TypeError('Matchmaking result belongs to another request');
-                }
-                return result.code === null ? null : REFUSAL_MESSAGES[result.code];
+                return resolveMatchmakingResult(result, attempt);
             }
         });
         this.entry = dependencies.entry;
         this.createId = dependencies.createId;
     }
 
-    find(party?: Pick<PartyRosterView, 'ref' | 'rosterRevision'>): Promise<void> {
-        const state = this.getState().view?.state;
-        if (state === undefined || state.status === 'searching' || state.status === 'confirming') {
+    find(party?: RallarMatchmaking.PartySearch): Promise<void> {
+        const { view } = this.getState();
+        if (!view || view.state.status === 'searching' || view.state.status === 'confirming') {
             return Promise.resolve();
         }
+        if (party && !isSameGroupScope(party.ref, view.scope)) {
+            this.setError('Select a party in this game and workspace.');
+            return Promise.resolve();
+        }
+
         const searchId = this.createId();
-        return this.act(
-            party === undefined
-                ? { action: 'start', searchId }
-                : { action: 'start-party', searchId, partyId: party.ref.partyId, rosterRevision: party.rosterRevision }
-        );
+        if (!party) {
+            return this.act({ action: 'start', searchId });
+        }
+        return this.act({
+            action: 'start-party',
+            searchId,
+            partyId: party.ref.partyId,
+            rosterRevision: party.rosterRevision,
+            ...(party.opponents && { opponents: party.opponents })
+        });
     }
 
     confirm(): Promise<void> {
@@ -134,14 +132,5 @@ export class RallarMatchmaking extends AuthenticatedResource<MatchmakingSnapshot
         finally {
             this.finishOperation(attempt);
         }
-    }
-}
-
-function assertMatchmakingAccountScope(
-    value: Pick<MatchmakingSnapshot, 'scope' | 'principalId'>,
-    attempt: AuthenticatedResource.ReadInput
-): void {
-    if (!isSameGroupScope(value.scope, attempt.scope) || value.principalId !== attempt.session.clientId) {
-        throw new TypeError('Matchmaking response belongs to another account or scope');
     }
 }

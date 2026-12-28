@@ -100,15 +100,31 @@ describe('PR handoff admission', () => {
         }
     );
 
-    it.each([
-        { draft: false, cancelled: true, governanceResult: 'cancelled', mode: 'broad' },
-        { draft: false, cancelled: false, governanceResult: 'failure', mode: 'broad' }
-    ])('still concludes an unsuccessful ready run: %j', (scenario) => {
+    it.each(['validation-evidence', 'release-gate', 'games-release-gate', 'navigation-report-observation', 'rtc-observation-integrity'])(
+        'starts %s without waiting for the Governance Gate',
+        (job) => {
+            expect([readHandoffWorkflow().jobs[job].needs ?? []].flat()).not.toContain('governance-gate');
+        }
+    );
+
+    it('concludes a cancelled ready run without starting the suites', () => {
         const workflow = readHandoffWorkflow();
+        const scenario = { draft: false, cancelled: true, governanceResult: 'cancelled', mode: 'broad' };
 
         expect(isAdmitted(workflow.jobs['release-gate'].if, scenario)).toBe(false);
         expect(isAdmitted(workflow.jobs['games-release-gate'].if, scenario)).toBe(false);
         expect(isAdmitted(workflow.jobs['branch-release-result'].if, scenario)).toBe(true);
+    });
+
+    it('concludes a ready run whose Governance Gate failed, and leaves no evidence of it', () => {
+        const workflow = readHandoffWorkflow();
+        const scenario = { draft: false, cancelled: false, governanceResult: 'failure', mode: 'broad' };
+        const result = workflow.jobs['branch-release-result'];
+
+        expect(isAdmitted(workflow.jobs['publish-validation-evidence'].if, scenario)).toBe(false);
+        expect(isAdmitted(result.if, scenario)).toBe(true);
+        expect([result.needs ?? []].flat()).toContain('governance-gate');
+        expect(readStep(result, 'Conclude Branch Release Gate').run).toContain('--governance-result "${{ needs.governance-gate.result }}"');
     });
 
     it.each([

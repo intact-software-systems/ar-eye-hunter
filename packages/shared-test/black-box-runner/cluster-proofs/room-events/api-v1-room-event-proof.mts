@@ -16,6 +16,7 @@ import { runManagedClusterProof, type ManagedClusterProof } from '../run-managed
 import { proveEventGuestTransfers } from './prove-event-guest-transfers.mts';
 import { proveEventOrganizerRecovery } from './prove-event-organizer-recovery.mts';
 import { nearbyProofEnvironment, proveNearbyRooms } from './prove-nearby-rooms.ts';
+import { proveOpposingParties } from './prove-party-matchmaking.ts';
 import { proveScheduledGuestReservations } from './prove-scheduled-guest-reservations.mts';
 import { proveGuestEventCreation } from './prove-temporary-room-creation.mts';
 import { proveWeeklySessionSeries } from './prove-weekly-session-series.mts';
@@ -55,6 +56,12 @@ async function runEventNight({ plans, controls, databaseUrl }: ManagedClusterPro
     const [worker, first, second] = plans;
     assert.ok(worker && first && second);
     await proveNearbyRooms({ host: first.baseUrl, visitor: second.baseUrl, withdrawal: worker.baseUrl });
+    await proveOpposingParties({
+        request(path, options) {
+            const node = options.method === 'POST' ? first : options.method === 'PUT' ? second : worker;
+            return fetch(node.baseUrl + path, options);
+        }
+    });
     await proveGuestEventCreation(first.baseUrl, second.baseUrl);
     const users = new ApiV1RtcTopologyProofApi({
         admin: { username: 'admin', password: 'admin' },
@@ -436,9 +443,7 @@ if (import.meta.main) {
     const artifacts = await runManagedClusterProof({
         applicationNamePrefix: 'room-event',
         environmentOverrides: {
-            RALLAR_NEARBY_JSON: nearbyProofEnvironment(),
-            RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: '{"pickup-event":{}}',
-            RALLAR_EVENT_INVITATION_SCOPES_JSON: '[{"applicationId":"pickup-event","workspaceId":"nearby-proof"}]',
+            ...nearbyProofEnvironment(),
             RALLAR_EVENT_HANDOVER_WINDOW_MS: '5000'
         },
         runScenario: runEventNight
