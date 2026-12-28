@@ -10,8 +10,9 @@
   Analyse". What they had read about it: "It should be the whole lane those tests belong to, plus the general checks."
 - Options: "Build both too" and "Only the test-only rule".
 - Decision: "Build both too".
-- The second idea came after that answer, as one more idea: "Another oportunity. If changes are isolated to a SPA, build only
-  that?". The coordinating session joined it to this work. No question was put about it, so the answer above does not cover it.
+- The second idea is the maintainer's own and came after that answer: "Another oportunity. If changes are isolated to a SPA,
+  build only that?". The coordinating session joined it to this work and told the maintainer so, who did not object. No card was
+  put about it, so the answer above does not cover it.
 - The rule: `scripts/lane-selection/lanes-by-changed-path.ts` says for each path which lanes it can change. The first row that
   matches decides, and the lanes of all changed paths add up. A path without a row runs every lane: a new app, a shared
   package or a loose file in `packages/tests/` does. So a change of tests runs their whole lanes, and a change of one game
@@ -26,9 +27,11 @@
 - The comparison is always with the merge base with `main`, never with the base branch of the pull request. A stacked pull
   request that is retargeted to `main` keeps its tree and reuses its evidence (TOOL7), so that evidence must cover everything
   it changes on `main`. A stacked pull request can therefore run more lanes than before.
-- A green run counts for a later head only when it ran every lane that head selects. A pull request that undoes what `main`
-  changed has the tree of its green run and changes more on `main` than that run covered; it runs the broad gate.
-- When the selection fails or is cancelled, no lane runs and `Branch Release Gate result` fails. A lane that was not selected
+- The evidence of a green run names the lanes its selection gave, and is published only when both gates succeeded with them. The
+  run counts for a later head only when that list holds every lane the head selects, by the table and the `main` of that moment.
+  So a pull request that undoes what `main` changed, or whose lanes a corrected row extends, runs the broad gate. Evidence from
+  before this decision names no lanes and does not count.
+- When the selection of a broad run fails or is cancelled, no lane runs and `Branch Release Gate result` fails. A lane that was not selected
   is skipped, and that counts as success. A selected lane that is skipped or fails does not.
 - What it replaces: the step that detected game changes and `scripts/alm-lane-selection`. Their answers for product paths
   stay: a change of the platform alone runs no game lane, and what cannot change the ALM lane does not run its full scope.

@@ -65,7 +65,7 @@ export function selectReusableValidationEvidence({ repoRoot, candidate, mainRef,
             nowTime
         });
         const result = validated.reuse &&
-                !coversSelectedLanes({ repoRoot, mainRef, greenHead: run.head_sha, head: candidate.head })
+                !ranSelectedLanes(validated.evidence, readLaneSelection({ repoRoot, mainRef, head: candidate.head }))
             ? rejected('validation-evidence-lacks-selected-lanes')
             : validated;
         if (result.reuse) {
@@ -120,10 +120,9 @@ function validateRunEvidence({ repoRoot, candidate, mainRef, run, source, buildT
         : rejected('build-tree-digest-mismatch');
 }
 
-/** A green run counts only for the lanes it ran, and a candidate can change more on `main` with the same tree (TOOL9). */
-function coversSelectedLanes({ repoRoot, mainRef, greenHead, head }) {
-    const covered = readLaneSelection({ repoRoot, mainRef, head: greenHead }).lanes;
-    return readLaneSelection({ repoRoot, mainRef, head }).lanes.every((lane) => covered.includes(lane));
+/** With the same tree a candidate can change more on `main` than the run covered, and the table can have changed (TOOL9). */
+function ranSelectedLanes(evidence, { lanes }) {
+    return lanes.every((lane) => evidence.lanes.includes(lane));
 }
 
 function validateTrustedRun(run, candidate) {

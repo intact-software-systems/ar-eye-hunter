@@ -192,9 +192,7 @@ jobs:
       - name: Resolve games gate outcome
         id: resolve
         run: |
-          if [[ "${{ needs.lane-selection.result }}" != "success" ]]; then
-            echo "result=failure" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ needs.validation-evidence.outputs.mode }}" != "broad" ]]; then
+          if [[ "${{ needs.validation-evidence.outputs.mode }}" != "broad" ]]; then
             echo "result=skipped" >> "$GITHUB_OUTPUT"
           elif [[ "${{ needs.lane-selection.outputs.run_games }}" == "false" ]]; then
             echo "result=skipped" >> "$GITHUB_OUTPUT"
@@ -219,9 +217,10 @@ jobs:
     needs:
       - governance-gate
       - validation-evidence
+      - lane-selection
       - release-gate
       - games-release-result
-    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' && needs.release-gate.result == 'success' && needs.games-release-result.outputs.result != 'failure' && needs.validation-evidence.outputs.mode == 'broad' }}
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.governance-gate.result == 'success' && needs.lane-selection.result == 'success' && needs.release-gate.result == 'success' && (needs.games-release-result.outputs.result == 'success' || needs.games-release-result.outputs.result == 'skipped') && needs.validation-evidence.outputs.mode == 'broad' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -243,13 +242,14 @@ jobs:
           --run-id "$GITHUB_RUN_ID"
           --run-attempt "$GITHUB_RUN_ATTEMPT"
           --head "${{ github.event.pull_request.head.sha }}"
+          --lanes '${{ needs.lane-selection.outputs.lanes }}'
           --completed-at "$(date -u +'%Y-%m-%dT%H:%M:%S.000Z')"
-          --output ".artifacts/validation-evidence/validation-evidence-v2.json"
+          --output ".artifacts/validation-evidence/validation-evidence-v3.json"
       - name: Upload validation evidence
         uses: actions/upload-artifact@v7
         with:
-          name: validation-evidence-v2
-          path: .artifacts/validation-evidence/validation-evidence-v2.json
+          name: validation-evidence-v3
+          path: .artifacts/validation-evidence/validation-evidence-v3.json
           if-no-files-found: error
           retention-days: 7
 

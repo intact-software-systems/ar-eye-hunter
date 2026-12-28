@@ -16,8 +16,8 @@
 - When an earlier green run counts: the build-affecting files of the candidate are, byte for byte, those that Git's own merge
   of the green head and the newest `main` commit in the candidate gives (`git merge-tree`). So a person resolved nothing but
   documents, and changed no code beside it. The run must still be a successful run of the same pull request, at most seven
-  days old, with its own evidence; a run that reused another one leaves no evidence, so reuse does not chain. It must also have run
-  every lane the candidate selects (TOOL9). Then the
+  days old, with its own evidence; a run that reused another one leaves no evidence, so reuse does not chain. Its evidence must name every
+  lane the candidate selects (TOOL9). Then the
   Governance Gate, the lane `docs` and `npm run typecheck` run on the candidate, and `Branch Release Gate result` needs all three.
 - When the broad gate runs: a candidate that undoes what `main` changed, and so changes more on `main` than the green run
   covered; a code line changed by hand in the merge commit or after it; a conflict in a build-affecting file,
@@ -26,12 +26,16 @@
 - What this gate no longer proves: that `main`'s new code and the pull request's code pass the broad suites together. Each has
   passed them on its own branch, and only the types are checked together. The same holds today for a pull request that is merged while
   behind `main`, which `AGENTS.md` allows. The first broad run of the joined code is then the one of the deployment on `main`.
+- A merge of `main` without any conflict counts too, not only one that needed documents resolved. A pull request with a green run
+  of at most seven days therefore gets no second broad run when it takes `main` in, as long as the rules above hold.
 - What a session does: merge `main` and resolve the documents, and change nothing else in that merge. After a rebase, a squash
   or an amend the green head is no longer in the candidate, and the broad gate runs.
-- Green runs from before this decision count too. The comparison is computed from the green head itself, so it does not
-  matter that the digest in an older artifact rests on an older list of build-affecting files.
-- A workflow that `main` changed does not call for the broad gate. The earlier run then used the older workflow, so a lane or a
-  check that `main` added has not seen this pull request until the run on `main`. This includes the version of Bun, which the
+- Green runs from before TOOL9 do not count: their evidence names no lanes. An open pull request needs one new broad run after
+  it takes TOOL9 in. The comparison is computed from the green head itself, so an older list of build-affecting files behind
+  the digest in an artifact does not matter.
+- A workflow that `main` changed does not call for the broad gate. The earlier run then used the older workflow, so a
+  check that `main` added to a lane has not seen this pull request until the run on `main`. A new lane that the candidate
+  selects does call for it, because the earlier evidence does not name that lane. This includes the version of Bun, which the
   workflows name. 27 of the 207 commits on `main` since 20 December change a workflow, so a fallback for them would undo the
   rule on most days; one changed `package-lock.json`, and that does fall back, because every suite then runs on other packages.
 - What counts as build-affecting: every file except Markdown and `performance-observations/`, so 3D assets, configuration and

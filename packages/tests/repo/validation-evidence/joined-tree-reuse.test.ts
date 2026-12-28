@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { ALWAYS_RUN_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import { createValidationEvidence } from '../../../../scripts/validation-evidence/validation-evidence-record.mjs';
 import { selectReusableValidationEvidence } from '../../../../scripts/validation-evidence/validation-evidence-selection.mjs';
 
@@ -120,9 +121,10 @@ describe('reuse after main was merged into the pull request', () => {
     });
 });
 
-/** The pull request changed one tooling test and passed the few lanes that can change; `main` then changed shared code. */
+/** The evidence of a run names the lanes it ran. Here a tooling test changed, so only the lanes that always run did. */
 describe('reuse of a run that ran only some lanes', () => {
     const toolingTest = 'packages/tests/repo/rule.test.ts';
+    const lanes = ALWAYS_RUN_LANES;
 
     it.each([
         {
@@ -141,7 +143,31 @@ describe('reuse of a run that ran only some lanes', () => {
         commitOnMain(pullRequest.root, { [sharedCode]: lines('first', 'changed on main') });
         revert(pullRequest.root);
 
-        expect(select(pullRequest, readHead(pullRequest.root))).toMatchObject({ reuse: false, reason: 'validation-evidence-lacks-selected-lanes' });
+        expect(select(pullRequest, readHead(pullRequest.root), { lanes }))
+            .toMatchObject({ reuse: false, reason: 'validation-evidence-lacks-selected-lanes' });
+    });
+
+    it('runs the broad gate when the table now asks for a lane that the run left out', () => {
+        const pullRequest = createPullRequestOf({ 'apps/grumpy-town/src/main.tsx': 'export {};\n' });
+        commitOnMain(pullRequest.root, { 'docs/guide.md': 'the row now names the lane\n' });
+        const candidate = mergeMain(pullRequest, {});
+
+        expect(select(pullRequest, candidate, { lanes: [...ALWAYS_RUN_LANES, 'grumpy-town'] }))
+            .toMatchObject({ reuse: false, reason: 'validation-evidence-lacks-selected-lanes' });
+        expect(select(pullRequest, candidate, { lanes: [...ALWAYS_RUN_LANES, 'grumpy-town', 'unit'] })).toMatchObject({ reuse: true });
+    });
+
+    it('runs the broad gate when main took the whole pull request and the candidate undoes what main changed', () => {
+        const pullRequest = createPullRequestOf({ [toolingTest]: 'export {};\n' });
+        runGit(pullRequest.root, ['switch', '--quiet', 'main']);
+        runGit(pullRequest.root, ['merge', '--quiet', '--ff-only', 'feature']);
+        commit(pullRequest.root, { [sharedCode]: lines('first', 'changed on main') });
+        runGit(pullRequest.root, ['switch', '--quiet', 'feature']);
+        runGit(pullRequest.root, ['merge', '--quiet', '--no-ff', '--no-edit', 'main']);
+        const candidate = commit(pullRequest.root, { [sharedCode]: lines('first', 'last') });
+
+        expect(select(pullRequest, candidate, { lanes }))
+            .toMatchObject({ reuse: false, reason: 'validation-evidence-lacks-selected-lanes' });
     });
 
     it('counts the run when main was merged and the same lanes can change', () => {
@@ -149,7 +175,7 @@ describe('reuse of a run that ran only some lanes', () => {
         commitOnMain(pullRequest.root, { [sharedCode]: lines('first', 'changed on main') });
         runGit(pullRequest.root, ['merge', '--quiet', '--no-edit', 'main']);
 
-        expect(select(pullRequest, readHead(pullRequest.root))).toMatchObject({ reuse: true });
+        expect(select(pullRequest, readHead(pullRequest.root), { lanes })).toMatchObject({ reuse: true });
     });
 
     it('counts the run when main took a part of the pull request, so fewer lanes can change', () => {
@@ -167,6 +193,8 @@ interface PullRequestFixture {
 }
 
 interface SelectionCircumstances {
+    /** The lanes the green run ran; every lane when it says nothing. */
+    readonly lanes?: readonly string[];
     readonly mainRef?: string;
     readonly now?: string;
     readonly conclusion?: string;
@@ -235,6 +263,7 @@ function select({ root, greenHead }: PullRequestFixture, head: string, circumsta
             runId: 4123,
             runAttempt: 1,
             head: greenHead,
+            lanes: circumstances.lanes ?? LANES,
             completedAt: '2026-08-13T09:08:00.000Z'
         }
     });

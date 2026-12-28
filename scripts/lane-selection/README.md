@@ -8,7 +8,7 @@ A ready pull request runs only the lanes of the Branch Release Gate that its cha
 - `resolve-lane-selection.ts` joins the lanes of all changed paths. Before the table it asks `isBuildAffectingPath`
   (`scripts/validation-evidence/build-affecting-tree.mjs`): Markdown that is not build-affecting adds no lane.
 - `read-lane-selection.ts` reads what a head changes since its merge base with `main`. The evidence selection asks it too: an
-  earlier green run counts only for the lanes it ran.
+  earlier green run counts only when its evidence names every lane this gives.
 - `select-lanes.ts` is what the job `lane-selection` runs. It prints which paths decided. See what a branch would run:
 
   ```sh
