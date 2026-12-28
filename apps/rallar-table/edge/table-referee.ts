@@ -1,8 +1,13 @@
+import type * as Cloudflare from '@cloudflare/workers-types/index.ts';
 import { DurableObject } from 'cloudflare:workers';
 import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { createTableHost } from '../server/create-table-host.ts';
 import { EdgeSocket } from './edge-socket.ts';
 
+declare const WebSocketPair: typeof Cloudflare.WebSocketPair;
+declare const Request: typeof Cloudflare.Request;
+declare const Response: typeof Cloudflare.Response;
+declare const fetch: typeof Cloudflare.fetch;
 declare const TABLE_API_TARGET: string;
 const upstream = TABLE_API_TARGET;
 const sockets = new Set([
@@ -17,7 +22,7 @@ const sockets = new Set([
 export class TableReferee extends DurableObject {
     private readonly host = createTableHost(upstream);
 
-    async fetch(request: Request) {
+    async fetch(request: Cloudflare.Request) {
         const pair = new WebSocketPair();
         pair[1].accept();
         this.host.connect(new EdgeSocket(pair[1]), new URL(request.url).pathname);
@@ -26,12 +31,12 @@ export class TableReferee extends DurableObject {
 }
 
 interface Environment {
-    REFEREE: DurableObjectNamespace<TableReferee>;
-    ASSETS: Fetcher;
+    REFEREE: Cloudflare.DurableObjectNamespace<TableReferee>;
+    ASSETS: Cloudflare.Fetcher;
 }
 
 export default {
-    async fetch(request: Request, env: Environment) {
+    async fetch(request: Cloudflare.Request, env: Environment) {
         const url = new URL(request.url);
         const origin = request.headers.get('Origin');
         if (origin && origin !== url.origin) {

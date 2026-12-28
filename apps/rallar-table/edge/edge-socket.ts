@@ -1,3 +1,4 @@
+import type { WebSocket } from '@cloudflare/workers-types/index.ts';
 import { EventEmitter } from 'node:events';
 
 export class EdgeSocket extends EventEmitter {
