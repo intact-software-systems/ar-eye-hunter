@@ -9,14 +9,13 @@ import type { GroupRef } from '@shared/api/group-types.ts';
 import { isApiMutationRequestId } from '@shared/api/mutation/api-mutation-request.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 
-import type { GameNightVisit } from './event.ts';
-import { gameNightNavigation } from './game-night-navigation.ts';
-import { forgetGameNightVisit } from './game-night-visits.ts';
+import type { GameNightVisit, InvitedGameNightVisit } from './event.ts';
+import { gameNightNavigation, readPartyId } from './game-night-navigation.ts';
+import { forgetRoomVisit } from './game-night-visits.ts';
 
-export interface GameNightAdmission {
-    readonly visit: GameNightVisit;
-    readonly pendingRequestId?: string;
-}
+export type GameNightAdmission =
+    | { readonly visit: GameNightVisit; readonly pendingRequestId?: never; }
+    | { readonly visit: InvitedGameNightVisit; readonly pendingRequestId: string; };
 
 export async function readAdmission(lobby: GroupRef): Promise<GameNightAdmission | undefined> {
     const guest = new GuestRoomRequests(lobby, 'room');
@@ -31,16 +30,19 @@ export async function readAdmission(lobby: GroupRef): Promise<GameNightAdmission
     catch {
         return;
     }
-    if (
-        !isApiJsonObject(saved) || !isRoomGuestDisplayName(saved.displayName) ||
-        !isGuestInvitationVerifier(saved.invitationSecret)
-    ) {
+    if (!isApiJsonObject(saved) || !isRoomGuestDisplayName(saved.displayName)) {
+        return;
+    }
+    if (saved.invitationSecret === null && saved.pendingRequestId === undefined) {
+        return { visit: { lobby, displayName: saved.displayName, invitationSecret: null } };
+    }
+    if (!isGuestInvitationVerifier(saved.invitationSecret)) {
         return;
     }
     const visit = { lobby, displayName: saved.displayName, invitationSecret: saved.invitationSecret };
     return isApiMutationRequestId(saved.pendingRequestId)
         ? { visit, pendingRequestId: saved.pendingRequestId }
-        : { visit };
+        : { visit: { ...visit, sourceParty: readPartyId(saved.sourceParty) } };
 }
 
 export async function saveAdmission(admission: GameNightAdmission, signal: AbortSignal) {
@@ -54,10 +56,19 @@ export async function saveAdmission(admission: GameNightAdmission, signal: Abort
 
 function toSavedAdmission({ visit, pendingRequestId }: GameNightAdmission) {
     const { displayName, invitationSecret } = visit;
-    return JSON.stringify({ displayName, invitationSecret, pendingRequestId });
+    const sourceParty = visit.invitationSecret === null || pendingRequestId ? undefined : visit.sourceParty;
+    return JSON.stringify({ displayName, invitationSecret, pendingRequestId, sourceParty });
 }
 
-export async function startAdmission(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightAdmission> {
+export async function saveApprovedVisit(lobby: GroupRef, displayName: string, signal: AbortSignal) {
+    const access = await new GuestEventTransfer(lobby).savedAccess();
+    if (!access) {
+        throw new Error('Missing approved Game Night access.');
+    }
+    await saveAdmission({ visit: { lobby, displayName, invitationSecret: null } }, signal);
+}
+
+export async function startAdmission(visit: InvitedGameNightVisit, signal: AbortSignal): Promise<GameNightAdmission> {
     // Only an explicit Join can create a new proof or request.
     const guest = new GuestRoomRequests(visit.lobby, 'room');
     await guest.proof();
@@ -70,12 +81,13 @@ export async function startAdmission(visit: GameNightVisit, signal: AbortSignal)
 // The high-level transfer join omits displayName. Keep its proof and grant store for named admissions.
 export async function readAdmissionAccess(admission: GameNightAdmission, signal: AbortSignal) {
     const { visit, pendingRequestId } = admission;
-    const { lobby, displayName, invitationSecret } = visit;
+    const { lobby } = visit;
     let access = await new GuestEventTransfer(lobby).savedAccess();
-    if (!pendingRequestId) {
+    if (pendingRequestId === undefined) {
         return access;
     }
     if (!access) {
+        const { displayName, invitationSecret } = visit;
         const guest = new GuestRoomRequests(lobby, 'room');
         const guestSecret = await browserCredentialStore.read(guest.key);
         if (!isGuestInvitationVerifier(guestSecret)) {
@@ -91,7 +103,7 @@ export async function readAdmissionAccess(admission: GameNightAdmission, signal:
         catch (error) {
             if (error instanceof Error && isDefinitiveApiMutationFailure(error)) {
                 await browserCredentialStore.removeIfEqual(guest.key + '.table-visit', toSavedAdmission(admission));
-                await forgetGameNightVisit(lobby.groupId);
+                await forgetRoomVisit('game-night', lobby.groupId);
             }
             throw error;
         }

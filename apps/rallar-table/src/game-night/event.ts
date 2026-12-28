@@ -7,6 +7,7 @@ import {
 } from '@shared-web/browser/rooms/entry/temporary-room-creation.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { validateRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
@@ -22,7 +23,7 @@ import {
 } from './game-night-admission.ts';
 import { gameNightFailure } from './game-night-failure.ts';
 import { gameNightNavigation } from './game-night-navigation.ts';
-import { forgetGameNightVisit, writeGameNightVisit } from './game-night-visits.ts';
+import { forgetRoomVisit, writeRoomVisit } from './game-night-visits.ts';
 import {
     gameNightCapacity,
     readCreationAttempt,
@@ -62,15 +63,18 @@ export type GameNightEntry =
         readonly visit: GameNightVisit;
     };
 
-export interface GameNightVisit extends GameNightInvitation {
+export interface InvitedGameNightVisit extends GameNightInvitation {
     readonly displayName: string;
+    readonly sourceParty?: string;
 }
 
-export async function openGameNight(link: string, signal: AbortSignal): Promise<GameNightEntry> {
-    const invitation = link ? readGameNightInvitation(link) : undefined;
-    if (link && !invitation) {
-        return { kind: 'unavailable', message: 'Invalid Game Night invitation. Ask the host for a new link.' };
-    }
+export type GameNightVisit = InvitedGameNightVisit | {
+    readonly lobby: GroupRef;
+    readonly displayName: string;
+    readonly invitationSecret: null;
+};
+
+export async function setupTableGuest(signal: AbortSignal) {
     await rallar.setup({
         ...scope,
         apiBaseUrl: location.origin,
@@ -82,6 +86,14 @@ export async function openGameNight(link: string, signal: AbortSignal): Promise<
             signal
         }
     });
+}
+
+export async function openGameNight(link: string, signal: AbortSignal): Promise<GameNightEntry> {
+    const invitation = link ? readGameNightInvitation(link) : undefined;
+    if (link && !invitation) {
+        return { kind: 'unavailable', message: 'Invalid Game Night invitation. Ask the host for a new link.' };
+    }
+    await setupTableGuest(signal);
     const groupId = invitation ? invitation.lobby.groupId : gameNightNavigation.active;
     if (typeof groupId !== 'string' || !validateRallarRouteId(groupId).ok) {
         return { kind: 'host' };
@@ -103,7 +115,7 @@ export async function openGameNight(link: string, signal: AbortSignal): Promise<
 }
 
 async function missingVisit(groupId: string): Promise<GameNightEntry> {
-    await forgetGameNightVisit(groupId);
+    await forgetRoomVisit('game-night', groupId);
     return { kind: 'unavailable', message: 'Reopen your Game Night invitation to join again.' };
 }
 
@@ -127,6 +139,7 @@ export async function hostGameNight(
     retryRequestId?: string
 ): Promise<GameNightEntry> {
     let recovery: Extract<GameNightEntry, { kind: 'pending' | 'invalid' | 'unavailable'; }> | undefined;
+    let sourceParty: string | undefined;
     const creation = new TemporaryRoomCreation(scope, {
         async readOrCreate(key, candidate) {
             const attempt = await readCreationAttempt(key, candidate, retryRequestId);
@@ -135,6 +148,7 @@ export async function hostGameNight(
                 throw new DOMException('Cannot replay this Game Night.', 'AbortError');
             }
             recovery = attempt.entry;
+            sourceParty = recovery.sourceParty;
             if (
                 recovery.choices.game !== choices.game || recovery.choices.displayName !== choices.displayName ||
                 recovery.choices.layout !== choices.layout || recovery.choices.timed !== choices.timed
@@ -162,13 +176,18 @@ export async function hostGameNight(
         }
         return recovery;
     }
-    const visit = { lobby: created.room, invitationSecret: created.invitationSecret, displayName: choices.displayName };
+    const visit = {
+        lobby: created.room,
+        invitationSecret: created.invitationSecret,
+        displayName: choices.displayName,
+        sourceParty
+    };
     await saveAdmission({ visit }, signal);
     await creation.clear();
     return connectGameNight({ visit }, signal);
 }
 
-export async function enterGameNight(visit: GameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
+export async function enterGameNight(visit: InvitedGameNightVisit, signal: AbortSignal): Promise<GameNightEntry> {
     return connectGameNight(await startAdmission(visit, signal), signal);
 }
 
@@ -180,18 +199,22 @@ export async function connectGameNight(
     const { visit } = admission;
     const { lobby, displayName } = visit;
     signal.throwIfAborted();
-    await writeGameNightVisit(lobby.groupId, Date.now());
+    await writeRoomVisit('game-night', lobby.groupId, Date.now());
     let access;
     try {
         access = await readAdmissionAccess(admission, signal);
     }
     catch (error) {
-        if (error instanceof ApiHttpError && error.status === 400) {
+        if (visit.invitationSecret !== null && error instanceof ApiHttpError && error.status === 400) {
             return previewGameNight(visit, signal);
         }
         throw error;
     }
     if (!access) {
+        if (visit.invitationSecret === null) {
+            await forgetRoomVisit('game-night', lobby.groupId);
+            return { kind: 'unavailable', message: 'Your access has ended. Ask the host to let you join again.' };
+        }
         const missing = await missingVisit(lobby.groupId);
         return invitation ? previewGameNight(invitation, signal) : missing;
     }
@@ -211,7 +234,7 @@ export async function connectGameNight(
                 ? previewGameNight(invitation, signal, 'moved')
                 : { kind: 'unavailable', message: movedMessage };
         }
-        await forgetGameNightVisit(lobby.groupId);
+        await forgetRoomVisit('game-night', lobby.groupId);
         return failure;
     }
 }

@@ -1,10 +1,20 @@
-import { expect, test } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
+import {
+    hostParty,
+    members,
+    visitParty
+} from './gathering/households.ts';
 import {
     admit,
     copyInvitation,
     createGameNight,
     expectVisitor,
+    hostGameNight,
     join,
     openInvitation
 } from './guest-lobby.ts';
@@ -110,10 +120,8 @@ test('a pending admission survives a lost reply and cold launch with the same re
     await host.close();
 });
 
-test('a quota failure saving a visit leaves a same-tab way back to the guest lobby', async ({ page, browser }) => {
-    const host = await browser.newPage();
-    await createGameNight(host);
-    await page.addInitScript(() => {
+function denyVisitWrites(page: Page) {
+    return page.addInitScript(() => {
         const put = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function (...args) {
             if (this.transaction.db.name === 'rallar-custom-data') {
@@ -122,12 +130,44 @@ test('a quota failure saving a visit leaves a same-tab way back to the guest lob
             return put.apply(this, args);
         };
     });
+}
+
+test('a quota failure saving a visit leaves a same-tab way back to the guest lobby', async ({ page, browser }) => {
+    const host = await browser.newPage();
+    await createGameNight(host);
+    await denyVisitWrites(page);
     await admit(page, await copyInvitation(host), 'Bea');
     await page.getByRole('button', { name: 'Back to library' }).click();
     await page.getByRole('button', { name: 'Resume Game Night' }).click();
     await expectVisitor(page);
     await host.close();
 });
+
+if (process.env.TABLE_PARTIES !== 'false') {
+    test('an admitted party guest can enter and resume in this tab when shortcut storage is full', async ({ page, browser }) => {
+        const host = await browser.newPage();
+        try {
+            const address = '192.0.2.41';
+            const party = 'Blue house';
+            await hostParty(host, party, address);
+            await denyVisitWrites(page);
+            await visitParty({ address, party, host, phone: page, player: 'Bea' });
+            await page.getByRole('button', { name: 'Back to library' }).click();
+            await hostGameNight(page);
+            await expect(page.getByRole('heading', { name: 'Game Night lobby' })).toBeVisible();
+            await page.getByRole('button', { name: 'Back to library' }).click();
+            await page.getByRole('button', { name: 'Resume party' }).click();
+            await expect(page.getByRole('heading', { name: party, exact: true })).toBeVisible();
+            await expect(members(host)).toHaveCount(2);
+            await page.getByRole('button', { name: 'Back to library' }).click();
+            await page.getByRole('button', { name: 'Resume Game Night' }).click();
+            await expect(page.getByRole('button', { name: 'Close Game Night' })).toBeVisible();
+        }
+        finally {
+            await host.close();
+        }
+    });
+}
 
 test('refused guest admission leaves no lobby to resume', async ({ page, browser }) => {
     const host = await browser.newPage();
