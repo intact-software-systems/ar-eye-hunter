@@ -1540,7 +1540,7 @@ and it has no status list.
   promotion (`pending` never reports it), a heartbeat that drops or restores a
   session or the presence expiry reconciliation that runs every 60 s
   (`DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS`,
-  `packages/shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts`),
+  `packages/shared-server/rallar-system/presence/session-expiry.ts`),
   a page whose cache lapsed and was restored at the same revision, a page whose
   cache dropped the room after an earlier cell's `held` event and did not
   restore it, an un-tagged late event of an earlier cell that matches a wait
