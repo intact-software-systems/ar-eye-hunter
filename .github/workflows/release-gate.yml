@@ -139,6 +139,10 @@ jobs:
         with:
           bun: 'true'
 
+      # Tests start this image; its first download must not count against their time limits.
+      - name: Fetch the PostgreSQL image
+        run: docker pull --quiet postgres:16
+
       - name: Run tooling unit tests
         run: npm run test:unit:tooling
 
