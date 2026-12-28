@@ -4,15 +4,22 @@ import type {
     ManagedApiServerLifecycleControls,
     ManagedApiServerPlan
 } from '../../managed-api/with-managed-api-server-plans.mts';
-import type { ProofDatabaseRelay } from './proof-database-relay.mts';
+import {
+    countUpReplicaLinks,
+    type ManagedAdminRealtimeReader
+} from '../replica-link/managed-admin-realtime-reader.mts';
+import type { ProofDatabaseRelay } from './relays/proof-database-relay.mts';
+import type { ProofLinkRelay } from './relays/proof-link-relay.mts';
 import type { SessionOwnershipProofPostgres } from './session-ownership-proof-postgres.mts';
 import { SESSION_OWNERSHIP_PROCESSES, type SessionOwnershipProofSocket } from './session-ownership-proof-socket.mts';
-import { pauseFor } from './wait-for-outcome.mts';
+import { pauseFor, waitForOutcome } from './wait-for-outcome.mts';
 
 /** How often a pause that caught an open transaction is made again: such transactions last milliseconds. */
 const PAUSE_ATTEMPT_LIMIT = 20;
 /** How long PostgreSQL has to take in what a process sent just before its pause, and a process to go on after one. */
 const PAUSE_SETTLE_MS = 25;
+/** How long the links of the process behind the relay have to come up: the others dial it at most 2 s apart. */
+const LINKS_UP_TIMEOUT_MS = 10_000;
 
 export namespace SessionOwnershipProcessFaults {
     export interface Input {
@@ -22,6 +29,8 @@ export namespace SessionOwnershipProcessFaults {
         readonly plans: readonly ManagedApiServerPlan[];
         readonly controls: ManagedApiServerLifecycleControls;
         readonly databaseRelay: ProofDatabaseRelay;
+        readonly linkRelay: ProofLinkRelay;
+        readonly realtime: ManagedAdminRealtimeReader;
         readonly database: SessionOwnershipProofPostgres;
     }
 }
@@ -90,16 +99,24 @@ export class SessionOwnershipProcessFaults {
     }
 
     /**
-     * Restarts the process behind the proof's database relay, where it stays until the faults are restored. Its
-     * sockets close with it, so a scenario does this before it connects anything. Answers when the process was ready.
+     * Restarts the process behind the proof's relays, its database connections and its replica links, where it stays until
+     * the faults are restored. Its sockets close with it, so a scenario does this before it connects anything. Answers
+     * when the process was ready.
      */
     async routeThroughDatabaseRelay(apiProcess: SessionOwnershipProofSocket.Process): Promise<number> {
         const plan = this.#toPlan(apiProcess);
         this.#faulted.add(apiProcess);
         await this.#input.controls.stop(plan.port, 'graceful');
         const relayedUrl = this.#input.databaseRelay.toRelayedUrl(plan.env.DATABASE_URL!);
-        await this.#start(apiProcess, { ...plan.env, DATABASE_URL: relayedUrl });
-        return Date.now();
+        const linkAddress = this.#input.linkRelay.toRelayedAddress(plan.env.RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS!);
+        await this.#start(apiProcess, {
+            ...plan.env,
+            DATABASE_URL: relayedUrl,
+            RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS: linkAddress
+        });
+        const readyAtEpochMs = Date.now();
+        await this.#waitForRelayedLinks();
+        return readyAtEpochMs;
     }
 
     /** Partitions every process behind the relay from the database until the faults are restored. */
@@ -108,18 +125,61 @@ export class SessionOwnershipProcessFaults {
         return Date.now();
     }
 
-    /** Loses every notice to the processes behind the relay; their queries and their lease renewals go on. */
+    /** The database answers the process behind the relay nothing more, and refuses it nothing, until it is restored. */
+    silenceDatabase(): void {
+        this.#input.databaseRelay.silence();
+    }
+
+    /**
+     * Loses every notice to the process behind the relay, whichever way it goes; its queries and its lease renewals go
+     * on. What goes over a replica link is encrypted, so the notices on it are lost with the link itself.
+     */
     loseNotices(): void {
+        this.loseNotifies();
+        this.#input.linkRelay.cut();
+    }
+
+    /** Loses every NOTIFY to the process behind the relay. Its replica links go on and carry the notices. */
+    loseNotifies(): void {
         this.#input.databaseRelay.loseNotices();
     }
 
-    /** Holds every notice to the processes behind the relay back until they are restored. */
-    holdNotices(): void {
-        this.#input.databaseRelay.holdNotices();
+    /** The database refuses the process behind the relay each NOTIFY of a claim or a release, and takes everything else. */
+    refuseNotifies(): void {
+        this.#input.databaseRelay.refuseSessionRouteNotices();
     }
 
-    restoreNotices(): void {
+    takeNotifies(): void {
+        this.#input.databaseRelay.takeSessionRouteNotices();
+    }
+
+    /** How many NOTIFYs of the session's claim or release were refused. */
+    countRefusedNotifies(sessionId: string): number {
+        return this.#input.databaseRelay.getRefusedSessionRouteNotices()
+            .filter((notice) => notice.includes(sessionId)).length;
+    }
+
+    /** Ends every link of the process behind the relay and lets none come up until they are restored. */
+    cutLinks(): void {
+        this.#input.linkRelay.cut();
+    }
+
+    /** Holds every NOTIFY to the process behind the relay back until they are restored, and breaks its links until then. */
+    holdNotices(): void {
+        this.#input.databaseRelay.holdNotices();
+        this.#input.linkRelay.cut();
+    }
+
+    /** What was held back arrives now; what was lost stays lost. */
+    async restoreNotices(): Promise<void> {
         this.#input.databaseRelay.restoreNotices();
+        await this.restoreLinks();
+    }
+
+    /** Lets the links of the process behind the relay come up again; resolves once every running process has its own. */
+    async restoreLinks(): Promise<void> {
+        this.#input.linkRelay.restore();
+        await this.#waitForRelayedLinks();
     }
 
     /**
@@ -128,6 +188,7 @@ export class SessionOwnershipProcessFaults {
      */
     async restore(): Promise<void> {
         this.#input.databaseRelay.restore();
+        this.#input.linkRelay.restore();
         for (const apiProcess of this.#faulted) {
             const { port } = this.#toPlan(apiProcess);
             if (this.#input.controls.getState(port) === 'suspended') {
@@ -143,6 +204,22 @@ export class SessionOwnershipProcessFaults {
     /** The log the process writes now: its own since a fault of this scenario started it, else the run's. */
     getLogPath(apiProcess: SessionOwnershipProofSocket.Process): string {
         return this.#logPaths.get(apiProcess) ?? this.#toPlan(apiProcess).logPath;
+    }
+
+    async #waitForRelayedLinks(): Promise<void> {
+        const running = this.#input.plans.filter(({ port }) => this.#input.controls.getState(port) === 'running');
+        await this.#input.realtime.waitUntil(
+            running,
+            ({ replicaLinks }) => countUpReplicaLinks(replicaLinks) === running.length - 1,
+            LINKS_UP_TIMEOUT_MS
+        );
+        // A process can still dial the one that ran behind the relay before, until it reads its peers again.
+        await waitForOutcome(() => this.#input.linkRelay.countLinks() === running.length - 1, LINKS_UP_TIMEOUT_MS);
+        assert.equal(
+            this.#input.linkRelay.countLinks(),
+            running.length - 1,
+            'The links run through the proof\'s relay'
+        );
     }
 
     async #start(apiProcess: SessionOwnershipProofSocket.Process, env: Record<string, string>): Promise<void> {

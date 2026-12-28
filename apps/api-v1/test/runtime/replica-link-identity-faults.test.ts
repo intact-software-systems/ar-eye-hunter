@@ -3,7 +3,7 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
 import { createReplicaLinkPeerVerifier } from '@shared-server/rallar-system/replica-link/create-replica-link-peer-verifier.ts';
 import { REPLICA_LINK_DEFAULT_TIMING, REPLICA_LINK_HEARTBEAT_TIMEOUT_MS } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
-import { REPLICA_LINK_MAX_FRAME_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import { REPLICA_LINK_MAX_FRAME_BYTES, REPLICA_LINK_PROTOCOL_VERSION } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import type { ReplicaLinkCredential } from '@shared-server/rallar-system/replica-link/replica-link-identity-port.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
@@ -119,7 +119,7 @@ function dial(port: number, tls: ReplicaLinkTlsMaterial = hostTls): Promise<Dial
     });
 }
 
-const helloAs = (streamId: string) => ({ kind: 'hello', protocolVersion: 2, streamId, peerStreamId: ACCEPTOR });
+const helloAs = (streamId: string) => ({ kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId, peerStreamId: ACCEPTOR });
 
 /** Says hello as the dialing process and answers the challenge with what `toCredential` makes of its nonce. */
 async function claim(dialed: Dialed, toCredential: (nonce: string) => ReplicaLinkCredential): Promise<void> {
@@ -131,7 +131,7 @@ async function claim(dialed: Dialed, toCredential: (nonce: string) => ReplicaLin
 }
 
 const subjectOf = (nonce: string, dialerStreamId = DIALER) => ({
-    protocolVersion: 2,
+    protocolVersion: REPLICA_LINK_PROTOCOL_VERSION,
     dialerStreamId,
     acceptorStreamId: ACCEPTOR,
     nonce
@@ -146,7 +146,7 @@ describe('the accepting end of a replica link over the Bun socket port, asked fo
         const dialed = await dial(port);
         await claim(dialed, honest);
 
-        expect(await dialed.next('hello')).toEqual({ kind: 'hello', protocolVersion: 2, streamId: ACCEPTOR, peerStreamId: DIALER });
+        expect(await dialed.next('hello')).toEqual({ kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId: ACCEPTOR, peerStreamId: DIALER });
         expect(service.getLinkStates()).toMatchObject([{ peerStreamId: DIALER, status: 'up' }]);
         expect(service.getRefusalCounts()).toEqual(NONE);
     });

@@ -660,6 +660,10 @@ by hand.
 | `/etc/rallar-replica-link/link.crt` | `root:root` `0644`             | The certificate, for `127.0.0.1`, 2 years |
 | `/etc/rallar-replica-link/ca.crt`   | `root:root` `0644`             | The authority's certificate               |
 
+Each certificate starts a day before it is made. A server refuses one that has not
+started by its own clock, and a clock can be set back a little just after the
+certificate was made.
+
 A server listens for links on `127.0.0.1` at its HTTP port plus 100. A game server
 has no peer, so it listens and holds no link.
 
@@ -670,15 +674,31 @@ expired certificate, so run a rollout then. A certificate is good for at least o
 year after the last rollout, not two, and nobody sees the warning unless someone runs
 that script: on a host without rollouts, run it now and then.
 
-Did the links come up? Each API replica logs `status` `up` once per other replica:
+Did the links come up? The rollout does not check this: it ends green with links down, and
+`07-status-controller.sh` does not show it. Each API replica logs `status` `up` once per
+other replica; with three replicas look for six such lines, two from each:
 
 ```sh
 journalctl -u 'rallar-api-v1*' --since '-10 min' --no-pager | grep '"api-v1.replica-link"'
 ```
 
-For up to two minutes after a rollout `replicaLinks` in
-`GET /api/admin/operations/realtime` also lists the stopped processes as links that
-are down.
+Or ask each replica on the host itself, `http://127.0.0.1:8080`, `:8081` and `:8082`, with an
+administrator's access token and client id:
+
+```sh
+curl -s -H "authorization: Bearer ${TOKEN}" -H "x-client-id: ${CLIENT_ID}" \
+	http://127.0.0.1:8080/api/admin/operations/realtime
+```
+
+Good is `replicaLinks.links` with two entries, both `up`. The public address reaches any one
+of the three. A replica that stays stopped is listed as down for up to two minutes.
+
+A build with [#1460](https://github.com/intact-software-systems/ar-eye-hunter/pull/1460) and one
+before it make no link with each other. Never run both: roll back with the workflow, which
+stops all and starts all, and revert on `main`, as the next push rolls forward again.
+
+`rallar-replica-link.sh` issues for `127.0.0.1` only. For servers on separate hosts there is no
+script yet.
 
 To replace the authority, for example when its key may have been read, remove the
 folder `/etc/rallar/replica-link-ca` and run a rollout. All servers of the host

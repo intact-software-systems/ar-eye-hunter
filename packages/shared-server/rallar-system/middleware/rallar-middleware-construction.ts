@@ -124,13 +124,13 @@ export interface CreateRallarMiddlewareOptions {
     readonly inboundStores?: ALInboundRuntimeStores;
     /**
      * The instance-local memory pair a volatile message is admitted and delivered from; `undefined` keeps every
-     * message in `inboundStores`. `keepsVolatileMessageInMemory` chooses which volatile messages stay here.
+     * message in `inboundStores`, as a server beside other instances must: another instance proves an ACK and reads
+     * an oversized live notice's message from the shared store.
      */
     readonly inboundVolatileStores: ALVolatileInboundRuntimeStores | undefined;
     readonly outboundStores?: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
     readonly wsDeliveryDiagnostics?: WsDeliveryDiagnosticsSink;
     readonly wsOutboundDiagnostics?: ALOutboundRuntimeDiagnosticsSink;
-    readonly wsInboundDiagnostics?: ALInboundRuntimeDiagnosticsSink;
     readonly wsReceiptObserver?: WsQueueBoxServerReceiptObserver;
     /** The WS server's count of the receipts it loses; absent, the server counts them in a counter of its own. */
     readonly wsReceiptLosses?: WsQueueBoxServerReceiptLosses;
@@ -177,12 +177,6 @@ export interface CreateRallarMiddlewareOptions {
         InstallLiveWsNoticeSubscriberInput,
         'inboundStores' | 'resolveBroadRecipientSessionIds' | 'sendToTargetsWithResult'
     >;
-    /**
-     * Which volatile messages a WS server admits and delivers from its memory pair. Absent on a single instance: every
-     * volatile message. On a cluster only an instance-local one may, since another instance proves an ACK and reads an
-     * oversized live notice's message from the shared store.
-     */
-    readonly keepsVolatileMessageInMemory?: (message: ALMessage) => boolean;
     /**
      * The receipt record the WS server counts receipts in, which every instance of one deployment shares. Required, so
      * no composition that shares its other stores falls back to a record of its own.

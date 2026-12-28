@@ -150,7 +150,6 @@ function createGroupSetupMutation(sql: PGliteSql): ApiV1MutationRuntime {
     const completion = defaults.appInbox.completionWait;
     return createApiV1MutationRuntime({
         database: sql,
-        endingReadDatabase: sql,
         serviceId: 'pglite-ordinary-setup',
         wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
         authCredentialSecret: 'group-setup-test-secret'.repeat(2),

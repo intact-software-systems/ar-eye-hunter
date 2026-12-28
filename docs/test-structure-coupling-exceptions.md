@@ -7099,6 +7099,51 @@ moved or changed test.
       "summary": "The deploy workflow's Cloudflare matrix lists exactly the apps that carry a Cloudflare configuration, each to the Worker that configuration names.",
       "semanticCoverage": "packages/tests/hetzner/deploy-release-gate.test.ts#deploys every app that carries a Cloudflare configuration to its configured Worker",
       "coverageRelation": "The test lists the apps directory, loads each app's Cloudflare configuration module and compares the Workers it names with the deploy matrix."
+    },
+    {
+      "id": "rtc-signal-room-read-outage-reported-once",
+      "domain": "RTC signal room check",
+      "owner": "Rallar realtime maintainers",
+      "summary": "A room whose read fails while RTC signals wait for it is reported in one line for the whole outage, by the name and code of its first error; the room's next outage after a read that succeeded is reported again, and no line carries the query or its values.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#have the outage of their room's read reported once for all of them, by the name and code of its first error alone",
+      "coverageRelation": "The test fails four reads in a row of each of two rooms, one with two signals waiting, lets both succeed, fails one read more, and then reads which signals arrived and every line written to the error log.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "console.error, the process log the RTC signal room check writes a failed room read to",
+        "observableEffect": "An operator reads the line in the process's error output; the signals arrive late and nothing else names the error.",
+        "requiredConstraint": "Exactly one line for each outage of a room's read, and one more for its next outage.",
+        "failureRationale": "A failed read is made again four times a second for as long as signals wait, so a line for each would fill the log in a database outage; the delivered signals are the same either way."
+      }
+    },
+    {
+      "id": "rtc-signal-room-check-stop-reports-no-read",
+      "domain": "RTC signal room check",
+      "owner": "Rallar realtime maintainers",
+      "summary": "A stopped RTC signal room check reports no read that ends with a closed connection.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#are dropped when the process stops: no room is read any more, and what the end of a read says is not reported",
+      "coverageRelation": "The test stops the room check while two reads are under way, lets both end with a closed connection, and reads what became of the signals and the error log.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "console.error, the process log the RTC signal room check writes a failed room read to",
+        "observableEffect": "An operator reads the process's error output after an ordinary stop.",
+        "requiredConstraint": "No line for a read that ends after the check was stopped.",
+        "failureRationale": "The signals are refused in either case, so only the log shows that a normal stop would be reported as a database fault."
+      }
+    },
+    {
+      "id": "composed-api-stop-reports-no-rtc-signal-room-read",
+      "domain": "RTC signal room check",
+      "owner": "Rallar realtime maintainers",
+      "summary": "The composed API stops the RTC signal room check before its database closes, so an ordinary stop reports no failed room read.",
+      "semanticCoverage": "apps/api-v1/test/composition/rtc-signal-room-reads.test.ts#the composed API that stops while signals wait for their rooms reports no failed read",
+      "coverageRelation": "The test stops the composed API's background tasks while two room reads are under way, then ends those reads as the closing database does, and reads the error log.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "console.error, the process log the RTC signal room check writes a failed room read to",
+        "observableEffect": "An operator reads the process's error output after an ordinary stop.",
+        "requiredConstraint": "No line at all during and after the stop of a healthy process.",
+        "failureRationale": "With the two stopped in the other order every other result of the stop is the same, and each restart would log a database fault that did not happen."
+      }
     }
   ],
   "entries": [
@@ -14955,6 +15000,50 @@ moved or changed test.
       "owner": "Rallar operations maintainers",
       "rationale": "Listing the apps directory is the inventory the matrix must equal, so a new app with a Cloudflare configuration enters the comparison automatically.",
       "semanticCoverage": "packages/tests/hetzner/deploy-release-gate.test.ts#deploys every app that carries a Cloudflare configuration to its configured Worker"
+    },
+    {
+      "id": "test-structure-coupling-35ec2c8adca43c15",
+      "path": "apps/api-v1/test/composition/rtc-signal-room-reads.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "composed-api-stop-reports-no-rtc-signal-room-read",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "Only the log shows that the check was stopped before the database closed.",
+      "semanticCoverage": "apps/api-v1/test/composition/rtc-signal-room-reads.test.ts#the composed API that stops while signals wait for their rooms reports no failed read"
+    },
+    {
+      "id": "test-structure-coupling-5c7eb1111b0747cf",
+      "path": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "rtc-signal-room-read-outage-reported-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "The mapped call list is the requirement itself: two lines for two rooms after eight failed reads, each with the error's name and code only.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#have the outage of their room's read reported once for all of them, by the name and code of its first error alone"
+    },
+    {
+      "id": "test-structure-coupling-9996f3d68a78d812",
+      "path": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "rtc-signal-room-read-outage-reported-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "The total shows that the next outage of a room is reported again and that nothing was reported in between.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#have the outage of their room's read reported once for all of them, by the name and code of its first error alone"
+    },
+    {
+      "id": "test-structure-coupling-78cca97e29df1423",
+      "path": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "rtc-signal-room-check-stop-reports-no-read",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "Only the log distinguishes a silent stop from one that reports the reads it ended.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#are dropped when the process stops: no room is read any more, and what the end of a read says is not reported"
     }
   ]
 }

@@ -2,6 +2,7 @@ import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-syst
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
+import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { createBunReplicaLinkSocketPort } from '../../src/runtime/create-bun-replica-link-socket-port.ts';
@@ -9,7 +10,7 @@ import { createBunReplicaLinkSocketPort } from '../../src/runtime/create-bun-rep
 /**
  * One end of a replica link as a process of its own, for a test that kills or freezes it:
  * `bun replica-link-peer-process.ts <own stream id> <own port> <peer stream id> <peer port>`, with its TLS
- * material as JSON in `REPLICA_LINK_TEST_TLS`. It prints one line when it listens and one per link state change.
+ * material as JSON in `REPLICA_LINK_TEST_TLS`. It prints one line when it listens and one per link state change, and sends each signal back.
  */
 const [ownStreamId, ownPort, peerStreamId, peerPort] = process.argv.slice(2);
 const tlsJson = process.env['REPLICA_LINK_TEST_TLS'];
@@ -44,6 +45,13 @@ const service = new ReplicaLinkService(
         onLinkStateChanged: (state) => console.log(JSON.stringify(state))
     }
 );
+// Every signal it receives goes back to its sender.
+service.onSignalDo(({ scope, message }) => {
+    const { right } = decodeALMessageValue(message);
+    if (right !== undefined) {
+        service.sendSignal({ scope, message: right });
+    }
+});
 await service.start();
 service.setPeers([{ streamId: peerStreamId, address: `wss://127.0.0.1:${peerPort}` }]);
 console.log('listening');

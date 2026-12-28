@@ -142,6 +142,17 @@ describe('API-v1 runner options and process plans', () => {
         expect(() => parseApiV1BlackBoxArgs(args)).toThrow(/secondary|tertiary/i);
     });
 
+    it.each([
+        ['mutual-tls', ['--backend=postgres']],
+        ['disabled', ['--backend=pglite-memory']],
+        ['disabled', ['--backend=pglite-file']],
+        [undefined, ['--backend=postgres', '--recipes-only']]
+    ])('tells the recipes that the servers it starts have the replica link mode %s with %j', (mode, args) => {
+        const env = toApiV1BlackBoxEnvironment(parseApiV1BlackBoxArgs(args), {});
+
+        expect(env.RALLAR_BB_REPLICA_LINK_MODE).toBe(mode);
+    });
+
     it('keeps recipes-only mode free of server and migration side effects', () => {
         expect(parseApiV1BlackBoxArgs(['--recipes-only'])).toMatchObject({
             backend: 'postgres',

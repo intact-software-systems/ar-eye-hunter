@@ -1,14 +1,15 @@
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { encodeClientStateStorageKeyPart } from '@shared-server/rallar-system/client-state/persistence/client-state-storage-key-codec.ts';
 import { PSqlGroupStateEventRepository } from '@shared-server/rallar-system/state-events/postgres/p-sql-group-state-event-repository.ts';
-import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
 import { WS_OUTBOX_PROVENANCE_NAMESPACE } from '@shared-server/rallar-system/websocket/outbox/ws-outbox-provenance.ts';
 import { PSqlRuntimeStateRepository } from '@shared-server/runtime-state/postgres/p-sql-runtime-state-repository.ts';
+import type { RuntimeStateReadBatchSelection, RuntimeStateReadBatchSelector } from '@shared-server/runtime-state/read-batch/runtime-state-read-batch.ts';
 import type {
     RuntimeStateEntry,
     RuntimeStateEntryPageOptions,
     RuntimeStateOptimisticTransactionalRepositoryLike
 } from '@shared-server/runtime-state/runtime-state-repository.ts';
+import { AppTopics, EnqueuedType } from '@shared/api/api-config.ts';
 import type { ClientSessionRef } from '@shared/api/client-types.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
@@ -188,7 +189,6 @@ interface CreatePostgresGroupRuntimeInput {
     readonly sql: PostgresSql;
     readonly barrier: GroupPresenceReadBarrier;
     readonly atEpochMs: number;
-    readonly barrierNamespace?: string;
     readonly applicationId?: string;
     readonly attemptCount?: number;
 }
@@ -198,7 +198,6 @@ export function createPostgresGroupRuntime(input: CreatePostgresGroupRuntimeInpu
         runtimeRepository: new BarrierGroupPSqlRuntimeStateRepository({
             sql: input.sql,
             barrier: input.barrier,
-            barrierNamespace: input.barrierNamespace,
             applicationId: input.applicationId
         }),
         groupStateEventStoreFor: createPostgresGroupStateEventStore,
@@ -257,29 +256,27 @@ namespace BarrierGroupPSqlRuntimeStateRepository {
     export interface Input {
         readonly sql: PSqlSql;
         readonly barrier: GroupPresenceReadBarrier;
-        readonly barrierNamespace?: string;
         readonly applicationId?: string;
     }
 }
 
 class BarrierGroupPSqlRuntimeStateRepository extends PSqlRuntimeStateRepository {
     private readonly barrier: GroupPresenceReadBarrier;
-    private readonly barrierNamespace: string;
     private readonly applicationId?: string;
 
     constructor(input: BarrierGroupPSqlRuntimeStateRepository.Input) {
         super(input.sql);
         this.barrier = input.barrier;
-        this.barrierNamespace = input.barrierNamespace ?? 'group-state:sessions';
         this.applicationId = input.applicationId;
     }
 
-    override async findEntry(namespace: string, key: string): Promise<RuntimeStateEntry | undefined> {
-        const entry = await super.findEntry(namespace, key);
-        if (namespace === this.barrierNamespace) {
-            await this.barrier.arrive();
-        }
-        return entry;
+    /** The read a mutation is computed from: its caller goes on once every participant has read the same state. */
+    override async readRuntimeStateBatch(
+        selectors: readonly RuntimeStateReadBatchSelector[]
+    ): Promise<readonly RuntimeStateReadBatchSelection[]> {
+        const selections = await super.readRuntimeStateBatch(selectors);
+        await this.barrier.arrive();
+        return selections;
     }
 
     override async findAllEntries(namespace: string): Promise<readonly RuntimeStateEntry[]> {
