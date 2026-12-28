@@ -29,7 +29,9 @@ holds the investigation. The diagnostic work landed on `main` in
 Reproduce measurements with those instruments present on both sides of a comparison, so
 both revisions must include `d879dbef0d`.
 
-**Scope.** Ruled on 2026-12-19: this is its own track after ALM 1.0. It changes none of the exit
+**Scope.** Ruled on 2026-12-19: this is its own track after ALM 1.0. The maintainer on 2026-12-28: "I think we
+should go ahead with the ready PRs once the evidence is clear and the branches are green. We don't have to wait for
+1.0 cleared." So its pull requests merge when they are ready, before 1.0 too. It changes none of the exit
 criteria in [the readiness plan](alm-v1-production-readiness.md). Until a slice here lands, an RTC
 signal that expires in the server's queue under load stays a stated limit of 1.0. Each slice that
 ships adds its own rows to the carrier matrix, its cells to the conformance lane and its entries
@@ -430,14 +432,20 @@ Each is asked again at the point it names, so neither has an entry in the decisi
    carry no real messages yet. The repository states no machine prices, so I cannot give you the
    cost." Options: "Not now, after real traffic (Recommended)", "Not now, plus a free ping", "Yes,
    two new machines now", "No hosted run for this track". Answer: "Not now, after real traffic
-   (Recommended)". It is asked again when real signals travel over the links.
+   (Recommended)". Asked again on 2026-12-28, with step 1 live and its five hosted recipes green: "shall
+   we rent two machines to measure the link between servers over a real network?" Options: "When servers
+   separate (Recommended)", "Yes, measure now", "Never for this plan". Answer: "When servers separate
+   (Recommended)": it is asked again when the place of separate servers is decided, and measured there. Until
+   then all links stay inside one machine.
 2. The regions. Asked: "Where will the separate API servers be? The free test showed that a link
    never comes up when the round trip between two servers is about 200 ms or more (0 of 6 links at
    200, 240 and 300 ms). At 160 ms it still connects, but needs almost the full 1 second allowed.
    Connecting shares its time limit with the 1,000 ms heartbeat. Your two regions today are
    Falkenstein (API) and Helsinki (games)." Options: "Same region or within Europe (Recommended)",
-   "Several continents", "Not decided yet". Answer: "Not decided yet". It is asked again before the
-   first real traffic.
+   "Several continents", "Not decided yet". Answer: "Not decided yet". Asked again on 2026-12-28, before step
+   1 merged. Options: "Near each other (Recommended)" (one data centre or nearby places, for example all in
+   Europe), "Different continents", "Not decided yet". Answer: "I haven't decided, but most likely A." It is
+   asked again before separate servers are set up. The links stay made for nearby servers.
 
 D1257 answers the order of slices 2 and 3: slice 3's link is built first. D1250 answers whether the
 lease may carry an address; the incarnation needs no column, the row's key is one.
@@ -1775,14 +1783,13 @@ outbox (step 2). Application events still take the inbox on both sides (step 4),
    the maintainer's standing instruction; the maintainer has not ruled on it and can overrule it.
 3. The heartbeat timeout is 1,000 ms for now (D1263). False "down" reports over a real network, and
    in an API process under its own load, are not counted yet.
-4. The measurement over a real network: "Not now, after real traffic (Recommended)" (quoted with
-   its options under "Ruled on review, and still to be asked"). It is asked again when real signals
-   travel over the links. No hosted run is authorized by this document.
+4. The measurement over a real network: "When servers separate (Recommended)" (quoted with
+   its options under "Ruled on review, and still to be asked"). No hosted run is authorized by this document.
 5. Settled: the six settings are required with `RALLAR_DB_PUBSUB=postgres`
    ([D1271](../../docs/decisions/alm/d1271.md#d1271)). So no server on the profiles `prod` and
    `prod-hardened` starts without link certificates: the API's processes and the game servers that
    embed the API, both of which a merge deploys by itself. The deploy scripts give each of them the
-   certificates and the settings (D1274, D1275). Step 1 merges last, in this order:
+   certificates and the settings (D1274, D1275). Step 1 merged last, in this order:
    1. #1382, merged (`a0839fefe`) and live on the API and the pages.
    2. #1376, merged (`afc142671`).
    3. #1402, merged (`49f0f4669`) and live on the API and the game servers since 2026-12-26: link
@@ -1790,16 +1797,16 @@ outbox (step 2). Application events still take the inbox on both sides (step 4),
    4. #1429, merged (`ab5be7a19`): "Each build in its own folder" above, so that a process that restarts after
       a refused rollout never runs this build beside the old one.
    5. #1451, the one-second memory of a room (D1278), which step 1 stands on.
-   6. Step 1.
-6. Where the separate API servers will be: "Not decided yet" (quoted in the same place). It is asked
-   again before the first real traffic, so before step 1 merges. Regions whose round trip is near 200 ms or more need a
+   6. Step 1, #1460, merged (`a6312107b`) and live on the API since 2026-12-28.
+6. Where the separate API servers will be: not decided, most likely near each other (quoted in the same place). It is
+   asked again before they are set up. Regions whose round trip is near 200 ms or more need a
    handshake bound of their own first; the measurement is above.
 
 ## Roadmap and qualification
 
 Slice 3's link came first (D1257): authenticated links between the API processes. After it, slice 2 and slice 3's traffic are one
 sequence (D1269; "Traffic: one sequence for slices 2 and 3"). Its first step, which sends every RTC signal
-straight from its arrival, locally and over the links, is built and measured.
+straight from its arrival, locally and over the links, is built, measured and live (#1460).
 Beyond it the outcomes are shared paced release, bounded multicast and room fan-out, authorized
 direct RTC (signed, as ruled), and operational
 qualification. Demonstrate the same contract in a non-RTC application. The browser's one-time admission
