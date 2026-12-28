@@ -59,6 +59,7 @@ const RETRYABLE_CODES = new Set([
 
 const TERMINAL_POLICY_BY_CODE = new Map<string, TerminalAppInboxErrorPolicy>([
     ['app-inbox-malformed-command', { status: 400, queueFailure: 'operational' }],
+    ['app-inbox-command-too-large', { status: 400, queueFailure: 'command-rejected' }],
     ['app-inbox-idempotency-conflict', { status: 409, queueFailure: 'command-rejected' }],
     ['app-inbox-lifecycle-rejected', { status: 409, queueFailure: 'command-rejected' }],
     ['client-mutation-idempotency-conflict', { status: 409, queueFailure: 'command-rejected' }],

@@ -34,7 +34,14 @@ export async function readAdmission(lobby: GroupRef): Promise<GameNightAdmission
         return;
     }
     if (saved.invitationSecret === null && saved.pendingRequestId === undefined) {
-        return { visit: { lobby, displayName: saved.displayName, invitationSecret: null } };
+        return {
+            visit: {
+                lobby,
+                displayName: saved.displayName,
+                invitationSecret: null,
+                sourceParty: readPartyId(saved.sourceParty)
+            }
+        };
     }
     if (!isGuestInvitationVerifier(saved.invitationSecret)) {
         return;
@@ -56,7 +63,7 @@ export async function saveAdmission(admission: GameNightAdmission, signal: Abort
 
 function toSavedAdmission({ visit, pendingRequestId }: GameNightAdmission) {
     const { displayName, invitationSecret } = visit;
-    const sourceParty = visit.invitationSecret === null || pendingRequestId ? undefined : visit.sourceParty;
+    const sourceParty = pendingRequestId ? undefined : visit.sourceParty;
     return JSON.stringify({ displayName, invitationSecret, pendingRequestId, sourceParty });
 }
 

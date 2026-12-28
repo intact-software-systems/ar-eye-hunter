@@ -602,6 +602,137 @@
       }
     },
     {
+      "name": "deriveLongName",
+      "type": "set",
+      "output": "longName",
+      "transform": {
+        "concat": [
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        ]
+      }
+    },
+    {
+      "name": "deriveLongerName",
+      "type": "set",
+      "output": "longerName",
+      "transform": {
+        "concat": [
+          {
+            "path": "outputs.longName"
+          },
+          {
+            "path": "outputs.longName"
+          },
+          {
+            "path": "outputs.longName"
+          },
+          {
+            "path": "outputs.longName"
+          },
+          {
+            "path": "outputs.longName"
+          },
+          {
+            "path": "outputs.longName"
+          },
+          {
+            "path": "outputs.longName"
+          },
+          {
+            "path": "outputs.longName"
+          }
+        ]
+      }
+    },
+    {
+      "name": "deriveNameAboveQueueLimit",
+      "type": "set",
+      "output": "nameAboveQueueLimit",
+      "transform": {
+        "concat": [
+          {
+            "path": "outputs.longerName"
+          },
+          {
+            "path": "outputs.longerName"
+          },
+          {
+            "path": "outputs.longerName"
+          },
+          {
+            "path": "outputs.longerName"
+          },
+          {
+            "path": "outputs.longerName"
+          }
+        ]
+      }
+    },
+    {
+      "name": "commandTooLargeForTheQueueIsRejected",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/bb-group-policy-command-size-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "groupId": "command-size-{runId}",
+          "displayName": "{nameAboveQueueLimit}",
+          "kind": "room",
+          "joinMode": "open",
+          "createdByPrincipalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 400,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "app-inbox-command-too-large",
+          "status": 400
+        }
+      }
+    },
+    {
+      "name": "refusedCommandLeavesItsRequestIdFree",
+      "type": "http",
+      "connection": "primary",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/requests/bb-group-policy-command-size-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "groupId": "command-size-{runId}",
+          "displayName": "Command size {runId}",
+          "kind": "room",
+          "joinMode": "open",
+          "createdByPrincipalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 201,
+        "body": {
+          "group": {
+            "groupId": "command-size-{runId}"
+          }
+        }
+      }
+    },
+    {
       "name": "strictConfirmationGroupWasNotCreated",
       "type": "http",
       "connection": "primary",

@@ -24,6 +24,17 @@ their parties and compare the two original rosters. Repeat with discovery disabl
 party links. Record counts, timing, device and browser versions and any steps that failed.
 Leave rollout disabled if the test requires a shared event secret or a fresh party after play.
 
+## Match two parties on separate networks
+
+With nearby discovery off and [matching enabled](README.md#find-an-opponent), gather three
+players on one network and two on another. Keep party links inside each home. Cancel a search,
+start again and accept a match without exchanging links between hosts. Let one guest stay home
+and join later. Queue two people from the same party first. Verify separate tables and move
+one offer to a fresh phone using the transfer link and code. Confirm each gets an opponent
+from the other house. Play, reload, resume, release and change opponents. Return to both
+original gatherings. Record wait times, release order and any failed steps without identifiers.
+Keep rollout off until the physical phones pass.
+
 ## Check installation and return
 
 Use a separate evening for this check. On both phones open **Install Rallar Table**

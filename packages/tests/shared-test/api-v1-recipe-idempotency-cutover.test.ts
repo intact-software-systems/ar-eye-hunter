@@ -169,6 +169,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'govauth-guest-leave-{runId}'
     },
     {
+        actionNames: ['commandTooLargeForTheQueueIsRejected', 'refusedCommandLeavesItsRequestIdFree'],
+        file: `${apiV1RecipeDirectory}/api-v1-group-lifecycle-policy.json`,
+        kind: 'sequential-replay',
+        requestId: 'bb-group-policy-command-size-{runId}'
+    },
+    {
         actionNames: [
             'firstCrdtHttpMutation',
             'rejectChangedCrdtHttpIntent',
