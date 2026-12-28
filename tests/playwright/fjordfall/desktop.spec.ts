@@ -336,7 +336,11 @@ test('a private workshop link is protected when deleting its destination', async
 
 test('reject a mismatched index during an offline install', async ({ page, context }) => {
     let mismatch = false;
-    await context.route('**/index.html', async (route) => {
+    await context.route('**/', async (route) => {
+        if (route.request().isNavigationRequest()) {
+            await route.continue();
+            return;
+        }
         mismatch = true;
         await route.fulfill({ status: 200, contentType: 'text/html', body: '<title>different build</title>' });
     });
