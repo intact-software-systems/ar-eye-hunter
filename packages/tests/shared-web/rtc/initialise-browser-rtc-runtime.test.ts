@@ -142,6 +142,25 @@ describe('browser RTC runtime composition', () => {
         ]);
     });
 
+    it.each([
+        { change: 'set 10 minutes back', clockChangeMs: -600_000, heldMs: 31_000, answeredCount: 0 },
+        { change: 'set a minute forward', clockChangeMs: 60_000, heldMs: 1_000, answeredCount: 1 }
+    ])('keeps an offer for its own time when the device\'s clock is $change', async ({ clockChangeMs, heldMs, answeredCount }) => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const startup = await startRtcRuntimeWithStartupOffer('off');
+
+        vi.setSystemTime(Date.now() + clockChangeMs);
+        await vi.advanceTimersByTimeAsync(heldMs);
+        await nameStartupPeerInRoom(startup);
+        await vi.advanceTimersByTimeAsync(0);
+
+        const answered = startup.nativeRuntime.createdConnections.filter((native) => native.receivedDescriptions.length > 0);
+        expect(answered).toHaveLength(answeredCount);
+    });
+
     it('disposes only diagnostic scope when the original signaling connection rejects', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const failure = new Error('private-connect-failure');

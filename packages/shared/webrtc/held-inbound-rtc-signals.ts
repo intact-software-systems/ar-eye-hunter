@@ -27,7 +27,7 @@ export namespace HeldInboundRtcSignals {
     }
 
     export interface Dependencies {
-        /** The clock and timer that end a hold and look at the holds again. */
+        /** Elapsed time, which ends a hold and looks at the holds again. */
         readonly timers: Timers;
         /** The server's time a signal's deadline is judged by; undefined while none is known. */
         readonly readServerExpiryEpochMs: () => number | undefined;

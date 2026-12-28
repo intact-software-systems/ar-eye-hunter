@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AL_VOLATILE_SESSION_LIMITS } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 import { decodeRtcSignalingEnvelope } from '@shared/webrtc/decode-rtc-signaling-message.ts';
 import { MAX_HELD_RTC_ICE_CANDIDATES } from '@shared/webrtc/flush-rtc-ice-candidate-queue.ts';
 import {
@@ -121,7 +121,7 @@ it('hands on the rest when the decision about one of them, or its receiver, fail
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
     const received: string[] = [];
     const holds = new HeldInboundRtcSignals({
-        timers: createDefaultTimers(),
+        timers: createDefaultElapsedTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         isAdmittedNow: ({ fromId }) => {
             if (fromId === 'undecided') {
@@ -185,24 +185,6 @@ it('keeps a signal 30 s at most, whatever deadline its sender named', async () =
     expect(fixture.received).toEqual([]);
 });
 
-it('judges the deadline by the server\'s time when the device\'s clock is an hour ahead', () => {
-    const received: string[] = [];
-    const deviceTimers = createDefaultTimers();
-    const holds = new HeldInboundRtcSignals({
-        timers: { ...deviceTimers, nowMs: () => deviceTimers.nowMs() + 3_600_000 },
-        readServerExpiryEpochMs: () => Date.now(),
-        isAdmittedNow: () => true,
-        receive: async ({ signal }) => {
-            received.push(signal.fromId);
-        }
-    });
-    holds.hold(toHeldSignal('z-peer', 'offer-1', { ttlMs: 30_000 }));
-
-    holds.releaseAdmitted();
-
-    expect(received).toEqual(['z-peer']);
-});
-
 it('drops a new signal of a peer that has its share held, and still keeps one of another peer', () => {
     const fixture = createHeldSignalsFixture();
     for (let index = 0; index < MAX_HELD_RTC_ICE_CANDIDATES; index += 1) {
@@ -263,7 +245,7 @@ function createHeldSignalsFixture(): HeldSignalsFixture {
     const admittedPeerIds = new Set<string>();
     const received: string[] = [];
     const holds = new HeldInboundRtcSignals({
-        timers: createDefaultTimers(),
+        timers: createDefaultElapsedTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         isAdmittedNow: ({ fromId }) => admittedPeerIds.has(fromId),
         receive: async ({ signal }) => {

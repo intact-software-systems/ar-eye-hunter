@@ -123,7 +123,10 @@ export namespace WebRtcConnectionService {
          * start above every generation this one gives, or the session's peers refuse its connections as older ones.
          */
         readonly firstConnectionGeneration: number;
-        /** Times the backed-off release of a setup whose offer failed (decision RTC2), on the clock of `nowEpochMs`. */
+        /**
+         * Elapsed time, which a change of the device's clock does not move. It times the backed-off release of a setup
+         * whose offer failed (decision RTC2) and how long a refused peer's signal is held.
+         */
         readonly timers: Timers;
         readonly peerAdmission: PeerAdmission;
     }
