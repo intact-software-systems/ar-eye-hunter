@@ -10,6 +10,8 @@ on:
   schedule:
     - cron: '37 4 * * *'
   workflow_dispatch:
+  push:
+    branches: [claude/wire-budget-pace-trial]
 
 permissions:
   contents: read
@@ -30,6 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     # The three runs take four minutes on a 4-core machine; each test may take six, besides its servers.
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3]
 
     steps:
       - name: Checkout repo
@@ -54,3 +60,11 @@ jobs:
           else
             echo '**NOT MEASURED**: the job ended before the check wrote a verdict.' >>"$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Keep the figures
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: wire-figures-${{ matrix.repeat }}
+          path: tmp/perf/wire-meter
+          retention-days: 3
