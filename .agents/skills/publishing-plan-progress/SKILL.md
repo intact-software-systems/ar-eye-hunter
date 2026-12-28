@@ -34,7 +34,9 @@ conversations, mergeability, and merged state are authoritative.
 
 Run `npm run pr:delivery -- status` before broad final validation. If it reports
 `REPAIR_CONFLICT`, repair the conflicting source first and restart from status. Do not spend time on
-governance or broad validation before resolving the real conflict.
+governance or broad validation before resolving the real conflict. Resolve it with a merge of `main`,
+not a rebase, and change nothing else in that merge: when a person resolved only documents, the
+earlier green run still counts (TOOL7).
 
 When GitHub reports `BEHIND` but still reports the PR mergeable, continue the current state. Do not
 update the branch, merge `main`, or rebase merely to follow base movement. Re-review compatibility

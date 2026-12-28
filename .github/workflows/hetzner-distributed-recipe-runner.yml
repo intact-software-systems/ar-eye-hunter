@@ -142,9 +142,10 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      # The requested ref can be older than this workflow, as in a rollback, so the rule by which the run restarts the API
-      # and the check of its manifest come from this workflow's own commit.
-      - name: Checkout the restart rule and the manifest check
+      # The requested ref can be older than this workflow, as in a rollback, so the rule by which the run restarts the API,
+      # the check of its manifest, the start of its workers, which need run tokens, and the export of its journals come from
+      # this workflow's own commit.
+      - name: Checkout this workflow's own controller scripts
         uses: actions/checkout@v7
         with:
           path: .rallar-workflow
@@ -441,23 +442,28 @@ jobs:
           chmod 600 ~/.ssh/config
 
       - name: Copy controller scripts and manifest
+        id: controller_scripts
         shell: bash
         env:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
           HETZNER_USER: ${{ secrets.HETZNER_USER }}
+          DISTRIBUTED_RUN_ID: ${{ steps.ids.outputs.distributed_run_id }}
           MANIFEST_PATH: ${{ steps.manifest_materialization.outputs.manifest_path }}
         run: |
           set -euo pipefail
           ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" \
-            bash -s <<'REMOTE'
+            bash -s -- "${DISTRIBUTED_RUN_ID}" <<'REMOTE'
           set -euo pipefail
           rallar_script_dir="${HOME}/rallar-controller"
+          # An earlier run of the same id can have left its journals here, and this run copies what it finds.
+          rm -rf -- "/tmp/rallar-distributed-operations/${1:?}"
           rm -rf "${rallar_script_dir}"
           mkdir -p "${rallar_script_dir}"
           REMOTE
           scp -i ~/.ssh/hetzner -r scripts/hosted-rallar/controller/. \
             "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
-          for script in rallar-api-rollout-cause.sh rallar-control-server.sh; do
+          for script in rallar-api-rollout-cause.sh rallar-public-rollout.sh 09-start-headless-workers.sh \
+            rallar-control-server.sh rallar-headless-worker-env.sh rallar-build-folders.sh 17-export-run-journals.sh 22-export-own-run-journals.sh; do
             scp -i ~/.ssh/hetzner ".rallar-workflow/scripts/hosted-rallar/controller/${script}" \
               "${HETZNER_USER}@${HETZNER_HOST}:~/rallar-controller/"
           done
@@ -493,7 +499,6 @@ jobs:
           RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL: ${{ inputs.browser_log_level }}
           RALLAR_BLACK_BOX_HEADLESS_ENTRY: ${{ inputs.headless_entry }}
           RALLAR_BLACK_BOX_BROWSER_ENGINE: ${{ inputs.browser_engine }}
-          RALLAR_BLACK_BOX_CONTROL_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}
           RALLAR_BLACK_BOX_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN || secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}
           RALLAR_BLACK_BOX_CONTROL_URL: ${{ inputs.control_url }}
           RALLAR_CONTROL_HTTP_URL: ${{ inputs.control_http_url }}
@@ -556,7 +561,6 @@ jobs:
             printf 'RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL=%s\n' "$(quote "${RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL}")"
             printf 'RALLAR_BLACK_BOX_HEADLESS_ENTRY=%s\n' "$(quote "${RALLAR_BLACK_BOX_HEADLESS_ENTRY}")"
             printf 'RALLAR_BLACK_BOX_BROWSER_ENGINE=%s\n' "$(quote "${RALLAR_BLACK_BOX_BROWSER_ENGINE}")"
-            printf 'RALLAR_BLACK_BOX_CONTROL_TOKEN=%s\n' "$(quote "${RALLAR_BLACK_BOX_CONTROL_TOKEN}")"
             printf 'RALLAR_BLACK_BOX_CONTROL_READ_TOKEN=%s\n' "$(quote "${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN}")"
             printf 'RALLAR_BLACK_BOX_CONTROL_URL=%s\n' "$(quote "${RALLAR_BLACK_BOX_CONTROL_URL}")"
             printf 'RALLAR_CONTROL_HTTP_URL=%s\n' "$(quote "${RALLAR_CONTROL_HTTP_URL}")"
@@ -612,6 +616,7 @@ jobs:
           set +a
           source ./rallar-deployment-readiness.sh
           source ./rallar-api-rollout-cause.sh
+          source ./rallar-public-rollout.sh
 
           bool_enabled() {
             local value="${1:-0}"
@@ -656,7 +661,7 @@ jobs:
             fi
             echo "RALLAR_WORKER_LIFECYCLE_STARTED=true"
             ./10-stop-headless-workers.sh || true
-            ./08-rollout-controller.sh
+            run_rallar_public_rollout
             echo "Rollout completed; skipping duplicate Playwright install during headless worker start."
             RALLAR_INSTALL_PLAYWRIGHT=0
             export RALLAR_INSTALL_PLAYWRIGHT
@@ -746,7 +751,7 @@ jobs:
 
           run_phase_started_at="@$(date -u +%s)"
           export_run_journals() {
-            ./17-export-run-journals.sh \
+            ./22-export-own-run-journals.sh \
               --since "${run_phase_started_at}" \
               --output-dir "/tmp/rallar-distributed-operations/${RALLAR_DISTRIBUTED_RUN_ID}" ||
               echo "Run journal export failed with code $?." >&2
@@ -814,7 +819,7 @@ jobs:
             'cd "${HOME}/rallar-controller" && ./21-start-api-replicas.sh'
 
       - name: Copy run journals
-        if: always() && inputs.operator_phase != 'prepare' && steps.manifest_materialization.outcome == 'success'
+        if: always() && inputs.operator_phase != 'prepare' && steps.controller_scripts.outcome == 'success'
         shell: bash
         env:
           HETZNER_HOST: ${{ secrets.HETZNER_HOST }}
@@ -866,6 +871,7 @@ jobs:
           name: hetzner-distributed-${{ steps.ids.outputs.distributed_run_id }}
           path: .artifacts/hetzner-distributed/${{ steps.ids.outputs.distributed_run_id }}
           if-no-files-found: warn
+          retention-days: 7
 
       - name: Check distributed artifact availability
         id: artifact_status
@@ -970,6 +976,7 @@ jobs:
           name: hetzner-distributed-analysis-${{ steps.ids.outputs.distributed_run_id }}
           path: .artifacts/hetzner-distributed/${{ steps.ids.outputs.distributed_run_id }}/analysis
           if-no-files-found: warn
+          retention-days: 7
 
       - name: Generate Hetzner operation diagnostics
         id: operation_diagnostics
@@ -1030,6 +1037,7 @@ jobs:
           name: hetzner-operation-${{ steps.ids.outputs.distributed_run_id }}
           path: .artifacts/hetzner-operation/${{ steps.ids.outputs.distributed_run_id }}
           if-no-files-found: error
+          retention-days: 7
 
       - name: Stop headless browsers
         if: always() && inputs.stop_after_run && inputs.agent_source != 'external' && steps.run_recipe.outputs.worker_lifecycle_started == 'true'

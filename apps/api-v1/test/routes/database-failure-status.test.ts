@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, spyOn, test, type
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
 import { AUTH_SESSIONS_BY_TOKEN_NAMESPACE } from '@shared-server/rallar-system/auth/persistence/auth-storage-keys.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
@@ -13,7 +14,9 @@ import {
     type PGliteTracedRallarServer
 } from '../db/pglite-traced-rallar-test-runtime.ts';
 import {
+    ROOM_REF,
     ROUTE_REQUEST_BODIES,
+    ROUTES_OF_A_ROOM_GUEST,
     ROUTES_OF_THE_SESSION_ALONE,
     ROUTES_WITHOUT_DATABASE,
     TEST_SCOPE,
@@ -107,6 +110,14 @@ const UNAVAILABLE: ExpectedAnswer = { status: 503, body: /The service is tempora
 const VALUE_REFUSED: ExpectedAnswer = { status: 400, body: /holds a value that cannot be stored/ };
 const FAILED: ExpectedAnswer = { status: 500, body: /failed unexpectedly/ };
 
+type Caller = Pick<AuthSession, 'clientId' | 'accessToken'>;
+
+/** The nearby routes ask the server for the address of the caller. */
+const CONNECTION = { requestIP: () => ({ address: '192.0.2.1', family: 'IPv4', port: 4200 }) };
+
+const NEARBY = JSON.stringify({ scopes: [TEST_SCOPE], policy: { mode: 'direct', secret: 'nearby-secret-of-the-test-server-1' } });
+const EVENT_FORMAT = { activity: 'match', capacity: 4, courtCapacities: [2, 2] };
+
 interface TestRoute {
     readonly name: string;
     readonly method: string;
@@ -118,20 +129,40 @@ describe('a route whose database fails', () => {
     let server: PGliteTracedRallarServer;
     let administrator: AuthSession;
     let account: AuthSession;
+    let guest: Caller;
     let logged: Mock<typeof console.error>;
 
     beforeAll(async () => {
-        server = await preparePGliteTracedRallarServer({
-            authentication: { adminClientIds: ['reader'] },
-            group: {
-                guestEventPoliciesByApplication: { [TEST_SCOPE.applicationId]: {} },
-                temporaryRoomPoliciesByApplication: { [TEST_SCOPE.applicationId]: {} }
+        server = await preparePGliteTracedRallarServer(
+            {
+                authentication: { adminClientIds: ['reader'] },
+                group: {
+                    eventInvitationScopes: [TEST_SCOPE],
+                    guestEventPoliciesByApplication: {
+                        [TEST_SCOPE.applicationId]: { maximumCourts: 2, maximumCapacity: 4, defaultCapacity: 4 }
+                    },
+                    temporaryRoomPoliciesByApplication: { [TEST_SCOPE.applicationId]: {} }
+                },
+                matchmaking: {
+                    policiesByApplication: {
+                        [TEST_SCOPE.applicationId]: {
+                            players: 2,
+                            searchTimeoutMs: 120_000,
+                            confirmationTimeoutMs: 30_000,
+                            maxSearching: 16,
+                            eventFormats: [EVENT_FORMAT]
+                        }
+                    }
+                },
+                stateApi: { strictReadAuthorization: true }
             },
-            stateApi: { strictReadAuthorization: true }
-        }, database.toServerDatabase);
+            database.toServerDatabase,
+            { nearby: NEARBY }
+        );
         server.rallar.mountWebSocket(server.app).mountRest(server.app).start();
         administrator = await issueTracedTestSession(server.rallar.runtime, 'reader');
         account = await issueTracedTestSession(server.rallar.runtime, 'visitor');
+        guest = await toRoomGuestCredential(ROOM_REF, 'c'.repeat(64));
     });
     afterAll(async () => {
         await server.stop();
@@ -158,7 +189,7 @@ describe('a route whose database fails', () => {
 
     async function readAnswer(
         { method, path, body }: Pick<TestRoute, 'method' | 'path'> & { readonly body: ApiJsonValue; },
-        caller: AuthSession | undefined
+        caller: Caller | undefined
     ): Promise<{ readonly status: number; readonly body: string; }> {
         const response = await server.app.request(path, {
             method,
@@ -168,7 +199,7 @@ describe('a route whose database fails', () => {
                 ...(caller && { authorization: `Bearer ${caller.accessToken}`, 'x-client-id': caller.clientId })
             },
             ...(method === 'GET' ? {} : { body: JSON.stringify(body) })
-        });
+        }, CONNECTION);
         return { status: response.status, body: await response.text() };
     }
 
@@ -185,7 +216,7 @@ describe('a route whose database fails', () => {
                     method,
                     path: toRouteRequestPath(path, administrator),
                     body: ROUTE_REQUEST_BODIES.get(name) ?? {}
-                }, administrator));
+                }, ROUTES_OF_A_ROOM_GUEST.has(name) ? guest : administrator));
             if (answer.status !== expected.status || !expected.body.test(answer.body)) {
                 others.push(`${name} answers ${answer.status}: ${answer.body.slice(0, 200)}`);
             }
@@ -243,7 +274,8 @@ describe('a route whose database fails', () => {
 
     test('lists only routes that are mounted', () => {
         assert.deepEqual(
-            [...ROUTES_WITHOUT_DATABASE.keys(), ...ROUTES_OF_THE_SESSION_ALONE.keys(), ...ROUTE_REQUEST_BODIES.keys()]
+            [ROUTES_WITHOUT_DATABASE, ROUTES_OF_THE_SESSION_ALONE, ROUTES_OF_A_ROOM_GUEST, ROUTE_REQUEST_BODIES]
+                .flatMap((routes) => [...routes.keys()])
                 .filter((listed) => !listRoutes().some(({ name }) => name === listed)),
             []
         );

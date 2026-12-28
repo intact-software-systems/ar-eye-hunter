@@ -418,7 +418,7 @@ describe('GroupStateInboxService authenticated authority', () => {
                         scope: SCOPE,
                         groupId,
                         request: {
-                            joinCode: 'MATRIX42',
+                            joinCode: 'MATRIXCODE42',
                             expiresAtEpochMs: harness.nowEpochMs + 120_000,
                             ...ownerActor,
                             requestId: 'matrix-rotate-code'

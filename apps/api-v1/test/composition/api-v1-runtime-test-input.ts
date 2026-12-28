@@ -6,6 +6,7 @@ import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests
 import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/client-state/test-disconnected-session-retention.ts';
 import type { CreateApiV1RuntimeInput } from '../../src/composition/create-api-v1-runtime.ts';
 import type { ApiV1DatabaseNotificationPort } from '../../src/db/api-v1-database-lifecycle.ts';
+import { readDatedWith } from '../../src/db/dated-database-read.ts';
 import { createLocalQueuePubSubBus } from '../../src/db/local-queue-pubsub-bridge.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 
@@ -54,7 +55,7 @@ export function createApiV1RuntimeTestInput(
     const identity = crypto.randomUUID();
     return {
         database,
-        endingReadDatabase: database,
+        readDated: (read) => readDatedWith(database, read),
         isDatabaseReachable: undefined,
         backgroundTasks,
         serviceId: `api-${identity}`,
@@ -78,6 +79,7 @@ export function createApiV1RuntimeTestInput(
         groupFormationRecomputeDebounceMs: 250,
         groupFormationRecomputeMaxWaitMs: 1000,
         databasePubSubMode: 'postgres',
+        databaseConnections: 5,
         databaseNotification: notification,
         topologyReplay: { mode: 'disabled', queueWorkers: 'disabled' },
         topologyDelivery: TEST_TOPOLOGY_DELIVERY,

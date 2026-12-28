@@ -21,7 +21,7 @@ export namespace WsQueueBoxServerSenderCapacity {
         readonly counts: WsQueueBoxServerCapacityCounts;
         /** How long the server's stores keep an ordering track after its last message: the ordering TTL. */
         readonly trackHoldMs: number;
-        /** A relay-only signal: best-effort, acknowledged by no one, small. */
+        /** An RTC signal, of any size: it is in no store, and the connection gate bounds it. */
         readonly isExemptSignal: (message: ALMessage) => boolean;
     }
 

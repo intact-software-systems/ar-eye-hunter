@@ -1511,14 +1511,26 @@ the run: nothing was measured.
   send of the same publisher, and the refusing page neither logged a copy of the frame nor committed one. It counts
   only if it was of the first copy the page got, by the order of the page's own log: a page that first refused the frame
   for another reason lost it. One reason is passed over: "Awaiting the required room snapshot version", with which a page
-  holds a frame back until it knows the room's version and takes it again later (D1313). A
-  subscriber's missing frame is overtaken if its own page logged such a refusal. If its page logged no copy and no
+  holds a frame back until it knows the room's version and takes it again later (D1313).
+  A page can also drop a frame it has taken in, when it takes a newer one in before its application has the older. No
+  admission row names that, so it counts only where the page's own log shows all of this (D1418): it took the frame in
+  once and logged no copy of it; a newer frame of the same publisher was already waiting there for the room's version; and
+  the page took that one in at most 20 ms after this one and handed it to its application. In 17 hosted runs a page showed a frame at most 18 ms after it took it in. A newer frame that came only later proves nothing: one follows every
+  frame. A
+  subscriber's missing frame is overtaken if its own page logged such a refusal or drop. If its page logged no copy and no
   admission of the frame, of any outcome, it is overtaken only where all of this holds:
-  - an agent above it on its path from the publisher logged the refusal, over the layout that page had accepted, and
+  - an agent above it on its path from the publisher logged the refusal or drop, over the layout that page had accepted, and
     over each one it accepted within one publish interval after it; every agent between them missed the frame too;
   - no agent that had the frame, the publisher, a churner and a page that committed it among them, had an edge to it
     in force from the moment it had the frame until one publish interval later;
-  - no agent that could have brought it the frame missed it unexplained;
+  - no agent that could have brought it the frame missed it unexplained. Where refusals alone explain it, that is each
+    agent with an edge to it that is no farther from the publisher in the same layout. Where it takes a dropped frame to
+    explain it, that is each one the publisher reaches without passing this subscriber, over the edges of all those
+    layouts together;
+  - where it takes a dropped frame to explain it: the newer frame of every page that dropped it and has an edge to this
+    subscriber, and of the page the verdict names for it, reached this subscriber;
+  - nothing shows that the page that dropped the frame may have passed it on first. An admission that names it as the
+    sender, or names none, shows that, and so does an edge to a page that logs no admissions;
   - no agent with an edge to it in any layout in force in the frame's window, however far that agent is from the
     publisher, is one whose admissions the judge does not have, but for the frame's own publisher;
   - every publisher, stable subscriber and churner of the room had an accepted layout throughout, from the frame's send
@@ -1528,9 +1540,9 @@ the run: nothing was measured.
     logged admissions: a copy over `ws` reaches every page without a path, and a page's arrivals name the carrier of
     its first copy alone.
 
-  A page routes over the layout it accepted last and, for a time, over the one before. For an agent that had the frame
-  the judge takes that time to be 7.5 s, half the API's default overlap of 15 s, which can only add losses; no run
-  records the API's own value. For a refusing page it takes the accepted layout alone, since the old one's edge proves
+  A page routes over the layout it accepted last and, for a time, over those before: for at least half the API's
+  overlap, and longer while a page of the room needs one of them (D1439). No log states when that ended. So for an agent
+  that had the frame the judge counts every layout it had accepted until then, which can only add losses. For a refusing page it takes the accepted layout alone, since the old one's edge proves
   nothing. A holder's removed layout counts like a replaced one. An accepted edge counts as in force although its lane
   may still be opening, so a frame missed for that reason is a loss.
 - **Overtaken needs `almDiagnostics` `true` or `'admissions'`.** The verdict reads the setting each page applied from

@@ -1,0 +1,175 @@
+import { openCourtAlertClick } from '@shared-web/browser/rooms/events/court-alert-click.ts';
+import { courtReadyNotification } from '@shared-web/browser/rooms/events/court-alert-notification.ts';
+
+import { scope } from '../table-participants.ts';
+
+declare const self: ServiceWorkerGlobalScope;
+
+// The production build supplies the release. Development has no immutable bundle.
+declare const tableRelease: {
+    readonly version: string;
+    readonly assets: Readonly<Record<string, string>>;
+};
+
+const prefix = 'rallar-table-library-';
+const release = typeof tableRelease === 'undefined' ? undefined : tableRelease;
+const cacheName = prefix + release?.version;
+
+self.addEventListener('install', (event) => {
+    if (release) {
+        event.waitUntil(
+            writeLibrary(release.assets).catch((error) => {
+                // Reject incomplete updates so the working library stays active. On first install,
+                // notifications and the retry page remain useful even if storage is denied.
+                if (self.registration.active) {
+                    throw error;
+                }
+            })
+        );
+    }
+});
+
+// Let updates wait for open games to finish before the new worker takes over.
+self.addEventListener('activate', (event) => event.waitUntil(activateLibrary()));
+
+self.addEventListener('message', (event) => {
+    if (event.data === 'table:match-calls' && event.source && 'id' in event.source) {
+        event.ports[0]?.postMessage(event.source.id);
+    }
+    if (event.data === 'table:check-alert-support') {
+        event.ports[0]?.postMessage('table:can-open-alert');
+    }
+});
+
+self.addEventListener('push', (event) => {
+    const notification = courtReadyNotification(event.data?.json());
+    const { lobby } = notification.options.data;
+    if (lobby.applicationId === scope.applicationId && lobby.workspaceId === scope.workspaceId) {
+        event.waitUntil(self.registration.showNotification('Your table is ready', {
+            ...notification.options,
+            body: 'Open Game Night to check your seat.'
+        }));
+    }
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const call = event.notification.data;
+    if (call?.kind === 'table:match-call') {
+        event.waitUntil(openMatchCall(call.clientId, call.tag));
+        return;
+    }
+    event.waitUntil(openCourtAlertClick({
+        scope: self.registration.scope,
+        // The browser may deny access on property read. Keep that read inside the SDK storage boundary.
+        get storage() {
+            return self.caches;
+        },
+        message: event.notification.data,
+        windows: () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }),
+        openWindow: (url) => self.clients.openWindow(url)
+    }));
+});
+
+self.addEventListener('fetch', (event) => {
+    const { request } = event;
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== self.location.origin) {
+        return;
+    }
+    if (request.mode === 'navigate' && url.pathname === '/') {
+        const network = fetch(request);
+        event.respondWith(network.catch(readOfflineLibrary));
+        if (release) {
+            event.waitUntil(network.then(repairLibrary, () => undefined));
+        }
+    }
+    else if (release && url.pathname !== '/' && !url.search && Object.hasOwn(release.assets, url.pathname)) {
+        event.respondWith(fetch(request).catch(async () => await readAsset(url.pathname) ?? Response.error()));
+    }
+});
+
+async function repairLibrary(response: Response) {
+    if (release && response.ok && !await readAsset('/')) {
+        await writeLibrary(release.assets).catch(() => undefined);
+    }
+}
+
+async function writeLibrary(assets: Readonly<Record<string, string>>) {
+    const requests = Object.entries(assets).map(([path, integrity]) =>
+        new Request(path, {
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'reload',
+            integrity
+        })
+    );
+    const library = await self.caches.open(cacheName);
+    await library.addAll(requests);
+}
+
+async function activateLibrary() {
+    await self.clients.claim();
+    if (!release || !await readAsset('/')) {
+        return;
+    }
+    for (const name of await self.caches.keys()) {
+        if (name.startsWith(prefix) && name !== cacheName) {
+            await self.caches.delete(name);
+        }
+    }
+}
+
+async function readAsset(path: string) {
+    try {
+        return await self.caches.match(path, { cacheName });
+    }
+    catch {
+        return undefined;
+    }
+}
+
+async function readOfflineLibrary(): Promise<Response> {
+    if (release) {
+        const library = await readAsset('/');
+        if (library) {
+            return library;
+        }
+    }
+    return offlinePage();
+}
+
+async function openMatchCall(clientId: string, tag: string) {
+    const tab = await self.clients.get(clientId);
+    if (tab && 'focus' in tab && typeof tab.focus === 'function') {
+        tab.postMessage({ kind: 'table:match-call', tag });
+        // A background tab can still receive the call when browser policy denies focus.
+        await tab.focus().catch(() => undefined);
+    }
+}
+
+function offlinePage(): Response {
+    return new Response(
+        `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rallar Table · Offline</title>
+<style>
+body { color:#082f21; background:#fcf7ed; margin:15vh auto; width:min(85%,28rem); font:18px/1.5 system-ui }
+h1 { font: bold 2.5rem Georgia,serif }
+button { padding:.7em 1.4em; font:inherit; color:#fcf7ed; background:#082f21; border:0; border-radius:11px }
+</style>
+<main>
+<p>Rallar Table</p>
+<h1>You’re offline</h1>
+<p>Reconnect to the network to open your table.</p>
+<button onclick="location.reload()">Retry</button>
+</main>
+</html>`,
+        {
+            status: 503,
+            headers: { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' }
+        }
+    );
+}

@@ -31,7 +31,7 @@ afterEach(() => vi.restoreAllMocks());
 describe('owned RTC signaling observations', () => {
     it('distinguishes pending native application from the caller and native return', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
-        const { peer, native } = createObservedPeer((event) => events.push(event), () => 123, true);
+        const { peer, native } = createObservedPeer((event) => events.push(event), () => 123, false);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         const started = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
@@ -63,7 +63,7 @@ describe('owned RTC signaling observations', () => {
 
     it('records retirement as the accepted release while observing late rejection without replacing the peer', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
-        const { peer, native, runtime } = createObservedPeer((event) => events.push(event), () => 0, true);
+        const { peer, native, runtime } = createObservedPeer((event) => events.push(event), () => 0, false);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         const started = Promise.withResolvers<void>();
         const application = Promise.withResolvers<void>();
@@ -95,7 +95,7 @@ describe('owned RTC signaling observations', () => {
 
     it('records a late native return on the retired capture without applying it to its replacement', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
-        const { peer, native, runtime } = createObservedPeer((event) => events.push(event), () => 2, true);
+        const { peer, native, runtime } = createObservedPeer((event) => events.push(event), () => 2, false);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         const started = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
@@ -132,7 +132,7 @@ describe('owned RTC signaling observations', () => {
     it('does not relabel an accepted application release when reset reenters before listener cleanup', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const record = vi.fn<RtcSignalingDiagnostics['record']>();
-        const fixture = createObservedPeer(record, () => 1, true);
+        const fixture = createObservedPeer(record, () => 1, false);
         const { peer } = fixture;
         record.mockImplementation((event) => {
             events.push(event);
@@ -151,7 +151,7 @@ describe('owned RTC signaling observations', () => {
 
     it('retains the actual combined answer eligibility without exposing the outstanding offer', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
-        const { peer, native } = createObservedPeer((event) => events.push(event), () => 12, true);
+        const { peer, native } = createObservedPeer((event) => events.push(event), () => 12, false);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         await peer.receiveSignal(answer('stale-offer'));
         expect(native.receivedDescriptions).toEqual([]);
@@ -197,7 +197,7 @@ describe('owned RTC signaling observations', () => {
                     throw new Error('private-clock');
                 }
                 return 3;
-            }, true);
+            }, false);
             await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
             const original = new Error('original-native-failure');
             vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -336,6 +336,7 @@ describe('owned RTC signaling observations', () => {
     it('records the actual rollback pair, local answer and direct ICE return without retaining native data', async () => {
         const events: RtcSignalingDiagnostics.Event[] = [];
         const { peer, native } = createObservedPeer((event) => events.push(event), () => 7, true);
+        await peer.receiveSignal(offer('first', 'private-first-offer'));
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
         await peer.receiveSignal({
             signalType: 'Offer',
@@ -348,7 +349,10 @@ describe('owned RTC signaling observations', () => {
             connectionGeneration: 1,
             payload: { description: null, candidate: { candidate: 'private-ice' } }
         });
-        expect(native.receivedDescriptions).toEqual([{ type: 'offer', sdp: 'private-offer' }]);
+        expect(native.receivedDescriptions).toEqual([
+            { type: 'offer', sdp: 'private-first-offer' },
+            { type: 'offer', sdp: 'private-offer' }
+        ]);
         expect(native.localDescription?.type).toBe('answer');
         expect(native.receivedCandidates).toEqual([{ candidate: 'private-ice' }]);
         for (const disposition of ['rollback-and-remote-description-returned', 'local-answer-description-returned', 'ice-added']) {
@@ -463,13 +467,13 @@ function signalEnvelope() {
     } as const;
 }
 
-function offer() {
+function offer(offerId = 'remote', sdp = 'private-offer') {
     return {
         ...signalEnvelope(),
         signalType: 'Offer',
-        offerId: 'remote',
+        offerId,
         connectionGeneration: 1,
-        payload: { description: { type: 'offer', sdp: 'private-offer' }, candidate: null }
+        payload: { description: { type: 'offer', sdp }, candidate: null }
     } as const;
 }
 

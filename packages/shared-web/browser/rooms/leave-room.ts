@@ -313,8 +313,7 @@ async function writeRelayDrain(input: DrainRoomRelayInput): Promise<StateGroupWo
  * The mark a later room snapshot shows, for an answer that does not show it. An answer naming the layout the relay holds
  * waits for it: the server judged the drain by that layout too, and the presence summary that shows the mark has not
  * run yet. An answer naming another accepted layout answers null at once: the answer is read after the drain committed,
- * so the server judged the drain by a newer layout, one the session has not accepted yet and relays nothing in, and no
- * mark will come.
+ * so the server judged the drain by a newer layout, one that has not reached this session, and no mark will come.
  */
 async function waitForLaterDrainMark(
     input: DrainRoomRelayInput,

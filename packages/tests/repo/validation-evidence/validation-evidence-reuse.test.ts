@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import { createValidationEvidence } from '../../../../scripts/validation-evidence/validation-evidence-record.mjs';
 import { selectReusableValidationEvidence, selectValidationEvidence } from '../../../../scripts/validation-evidence/validation-evidence-selection.mjs';
 
@@ -67,6 +68,15 @@ describe('same-PR validation reuse', () => {
             reason: 'reusable-validation-evidence',
             evidence: fixture.evidence
         });
+    });
+
+    it('counts a run from before the list of build-affecting files changed', () => {
+        const fixture = createFixture({ evidence: { buildTreeDigest: 'a'.repeat(64) } });
+        const docsHead = commit(fixture.root, 'docs', { 'docs/guide.md': 'clarified\n' });
+        const codeHead = commit(fixture.root, 'code', { 'apps/example/main.ts': 'export const value = 2;\n' });
+
+        expect(select(fixture, docsHead)).toMatchObject({ reuse: true, reason: 'reusable-validation-evidence' });
+        expect(select(fixture, codeHead)).toMatchObject({ reuse: false, reason: 'build-tree-digest-mismatch' });
     });
 
     it('reruns broad validation when build-affecting content changed', () => {
@@ -142,6 +152,15 @@ describe('same-PR validation reuse', () => {
             'untrusted-validation-evidence-identity'
         ],
         ['malformed artifact', { artifact: '{not json}\n' }, 'malformed-validation-evidence'],
+        [
+            'an artifact of the version that names no lanes',
+            { evidence: { schemaVersion: 'validation-evidence-v2', lanes: undefined } },
+            'malformed-validation-evidence'
+        ],
+        ['an artifact without lanes', { evidence: { lanes: undefined } }, 'malformed-validation-evidence'],
+        ['an artifact with an empty lane list', { evidence: { lanes: [] } }, 'malformed-validation-evidence'],
+        ['an artifact whose lanes are one text', { evidence: { lanes: 'unit' } }, 'malformed-validation-evidence'],
+        ['an artifact with a lane that is no name', { evidence: { lanes: ['unit', 1] } }, 'malformed-validation-evidence'],
         ['expired artifact', { now: '2026-08-21T10:01:00.000Z' }, 'expired-validation-evidence']
     ])('does not reuse evidence from %s', (_name, mutation, reason) => {
         const fixture = createFixture(mutation as Mutation);
@@ -156,10 +175,16 @@ describe('same-PR validation reuse', () => {
 
 interface Mutation {
     readonly artifact?: string;
-    readonly candidate?: Record<string, unknown>;
-    readonly evidence?: Record<string, unknown>;
+    readonly candidate?: Readonly<{ pullRequestNumber?: number; baseBranch?: string; }>;
+    readonly evidence?: Readonly<
+        { pullRequestNumber?: number; buildTreeDigest?: string; schemaVersion?: string; lanes?: string | readonly (string | number)[]; }
+    >;
     readonly now?: string;
-    readonly run?: Record<string, unknown>;
+    readonly run?: Readonly<{
+        conclusion?: string;
+        repository?: Readonly<{ full_name: string; }>;
+        pull_requests?: readonly ReturnType<typeof pullRequest>[];
+    }>;
 }
 
 function createFixture(mutation: Mutation = {}) {
@@ -172,8 +197,8 @@ function createFixture(mutation: Mutation = {}) {
         'package.json': '{"name":"fixture"}\n',
         'apps/example/main.ts': 'export const value = 1;\n'
     });
-    const evidence = merge(
-        createValidationEvidence({
+    const evidence = {
+        ...createValidationEvidence({
             repoRoot: root,
             context: {
                 repository,
@@ -182,28 +207,27 @@ function createFixture(mutation: Mutation = {}) {
                 runId: 4123,
                 runAttempt: 2,
                 head: evidenceHead,
+                lanes: LANES,
                 completedAt: '2026-08-13T09:08:00.000Z'
             }
         }),
-        mutation.evidence
-    );
-    const run = merge(
-        {
-            id: 4123,
-            run_attempt: 2,
-            head_sha: evidenceHead,
-            head_branch: 'feature',
-            path: workflowPath,
-            event: 'pull_request',
-            status: 'completed',
-            conclusion: 'success',
-            created_at: '2026-08-13T09:00:00.000Z',
-            updated_at: '2026-08-13T09:10:00.000Z',
-            repository: { full_name: repository },
-            pull_requests: [pullRequest(222)]
-        },
-        mutation.run
-    );
+        ...mutation.evidence
+    };
+    const run = {
+        id: 4123,
+        run_attempt: 2,
+        head_sha: evidenceHead,
+        head_branch: 'feature',
+        path: workflowPath,
+        event: 'pull_request',
+        status: 'completed',
+        conclusion: 'success',
+        created_at: '2026-08-13T09:00:00.000Z',
+        updated_at: '2026-08-13T09:10:00.000Z',
+        repository: { full_name: repository },
+        pull_requests: [pullRequest(222)],
+        ...mutation.run
+    };
     return { root, evidence, evidenceHead, run, artifact: mutation.artifact };
 }
 
@@ -224,6 +248,8 @@ function select(
             currentRunId: 5000,
             ...mutation.candidate
         },
+        // The fixture has no commit of main that the pull request lacks.
+        mainRef: fixture.evidenceHead,
         runs: [fixture.run],
         readArtifact: () => fixture.artifact ?? `${JSON.stringify(fixture.evidence)}\n`,
         now: mutation.now ?? '2026-08-13T10:00:00.000Z'
@@ -251,6 +277,8 @@ function selectModeFromBase(
             head: candidateHead,
             currentRunId: 5000
         },
+        // The fixture has no commit of main that the pull request lacks.
+        mainRef: fixture.evidenceHead,
         runs: [fixture.run],
         readArtifact: () => `${JSON.stringify(fixture.evidence)}\n`,
         now: '2026-08-13T10:00:00.000Z'
@@ -259,21 +287,6 @@ function selectModeFromBase(
 
 function pullRequest(number: number) {
     return { number, base: { ref: 'main' }, head: { ref: 'feature' } };
-}
-
-function merge<T extends Record<string, any>>(base: T, mutation: Record<string, unknown> = {}): T {
-    return Object.fromEntries(
-        Object.entries(base).map(([key, value]) => [
-            key,
-            isRecord(value) && isRecord(mutation[key])
-                ? merge(value, mutation[key] as Record<string, unknown>)
-                : (mutation[key] ?? value)
-        ])
-    ) as T;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function commit(root: string, message: string, files: Readonly<Record<string, string>>): string {

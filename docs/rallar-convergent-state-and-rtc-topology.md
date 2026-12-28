@@ -596,8 +596,10 @@ metadata. They reject malformed authoritative bodies, missing or invalid
 metadata headers, and header/body revision disagreement. A room session refresh
 uses one exact group point read without a floor, then performs a best-effort
 exact topology read-through for an active local session and adopts the current
-server overlay. Top-level room and people refreshes continue to use complete
-durable collections.
+server overlay. An accepted layout from the read that is ahead of the one the
+browser's group snapshot names, or incomparable with it, waits as planned until
+a group snapshot names it, and the accepted slot stays as it was. Top-level room
+and people refreshes continue to use complete durable collections.
 
 Group presence and client presence converge independently. A new RTC peer needs
 both a lifecycle-selected authoritative server layout and live presence in that
@@ -689,6 +691,25 @@ side the new instance waits for the remote's offer. A remote that alternates
 higher offers with lower answers ends `connect-exhausted` with the budget's
 cooldown, so the replacements are bounded.
 
+Two pages do not both make a first offer. The page with the higher session id
+makes the data channels and offers. The other page, which gives way when offers
+collide, waits for that offer and answers it. Its own microphone or camera goes
+into the answer when the offer has a line for it, and otherwise into its own
+next offer. Only a page that made a data channel itself is exempt
+([D1422](decisions/alm/d1422.md)). Later offers can still collide.
+
+The page that gives way announces itself each time it dials: one empty ICE
+candidate that names no media section, with the generation of its connection
+([D1423](decisions/alm/d1423.md)). An offering page that is linked to an earlier
+connection of that page reports its connection closed with the termination
+issuer `superseded-remote`, and the group manager dials again. Otherwise it
+would learn of a crash only when the browser and our timers give the old link
+up, after about 13 s. An announcement at or below the mark, or before there is
+a mark, changes nothing. It is never held and never given to the browser. A
+connection that an offer started announces nothing. An announcement is sent
+once; if it is lost, the old way remains. In a trace it counts as an ICE
+candidate sent and received that is never applied.
+
 An Offer or Answer can be lost, and the browser asks for an offer only once.
 The offering connection therefore sends its open offer again after 2 s, then
 after 4, 8, 16 and each further 32 s, until it is answered, rolled back or its
@@ -700,6 +721,14 @@ only an open offer of its own collides with an offer. A copy is marked. The side
 that sends the offers drops a copy while it has no connection to that page,
 because the copy can belong to a connection from before a reload. At set-up the
 30 s establishment timeout stays behind this as the last resort.
+
+A peer whose native connection reports `connected` counts as down when its SCTP
+association is closed and none of its channels is open. A page that goes away
+ends its channels and its association at once, seconds before the connection
+says so. An association that reads closed below an open channel is a working
+link: Chromium keeps that value when the handshake failed once and then
+succeeded with the peer's next native connection
+([D1421](decisions/alm/d1421.md)).
 
 An offer below the mark stays refused rather than replacing the instance:
 replacing would tear down the instance negotiating with the newest remote

@@ -9,6 +9,7 @@ import type { ControlHttpRejection, ControlHttpResponses } from '../http/control
 import type { ControlHttpSecurity } from '../http/control-http-security.ts';
 import type { ControlRequestBodyReader } from '../http/control-request-body.ts';
 import { ADMIN_TOKEN_REJECTION, toBadRequestRejection, toControlServiceRejection } from './control-route-errors.ts';
+import { toPathParameters } from './control-route-requests.ts';
 import {
     decodeDistributedRunCancelReason,
     decodeDistributedRunManifestRequest
@@ -43,20 +44,21 @@ export async function routeDistributedRunAdminRequest(
     url: URL,
     dependencies: DistributedRunAdminRouteDependencies
 ): Promise<Response | undefined> {
-    const actionMatch = DISTRIBUTED_RUN_ACTION_PATH.exec(url.pathname);
+    const [distributedRunId, action] = toPathParameters(url.pathname, DISTRIBUTED_RUN_ACTION_PATH) ?? [];
     const isCollectionPath = url.pathname === '/distributed-runs' ||
         url.pathname === '/distributed-runs/resolve-targets';
-    if (request.method !== 'POST' || (!actionMatch && !isCollectionPath)) {
+    if (request.method !== 'POST' || (distributedRunId === undefined && !isCollectionPath)) {
         return undefined;
     }
     if (!(await dependencies.security.authorizeAdminRequest(request, url))) {
         return dependencies.responses.rejection(ADMIN_TOKEN_REJECTION);
     }
 
-    if (actionMatch) {
-        const distributedRunId = decodeURIComponent(actionMatch[1]);
-        const action = actionMatch[2] as DistributedRunActionRequest['action'];
-        return await mutateDistributedRunRoute({ request, distributedRunId, action }, dependencies);
+    if (distributedRunId !== undefined) {
+        return await mutateDistributedRunRoute(
+            { request, distributedRunId, action: action as DistributedRunActionRequest['action'] },
+            dependencies
+        );
     }
     return url.pathname === '/distributed-runs'
         ? await createDistributedRunRoute(request, dependencies)

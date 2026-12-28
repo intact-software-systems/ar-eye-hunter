@@ -1384,12 +1384,10 @@ and it has no status list.
 - The byte sizes the game fixtures send (the AR Eye and position frames) are
   stated nowhere. Measure them in one small task; the first campaign rung sends
   those sizes (D643).
-- The changed-range style check (`scripts/check-changed-repo-style.mjs`) scans
-  the whole base and the whole head for its per-file rules. A range that
-  touches a navigation product source also builds the type-checked program at
-  both (`navigationProductChanged` in `computeChangedFindings`). Ruled by the
-  maintainer (2026-11-13): scan the changed files only, then scan base and head
-  in parallel.
+- The changed-range style check (`scripts/check-changed-repo-style.mjs`) builds the
+  type-checked program of the whole head for a range that touches a navigation
+  product source, and that of the whole base when a navigation finding then looks
+  new. Ruled by the maintainer (2026-11-13): scan base and head in parallel.
 - A queue retry's due time (`next_ts`) is written from the application clock
   (`PSqlQueueBox.releaseEntries`, `Temporal.Now.instant`) and compared with the
   database's `now()` by the claim predicate (`toEligibleRowPredicate`). Two
@@ -1542,7 +1540,7 @@ and it has no status list.
   promotion (`pending` never reports it), a heartbeat that drops or restores a
   session or the presence expiry reconciliation that runs every 60 s
   (`DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS`,
-  `packages/shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts`),
+  `packages/shared-server/rallar-system/presence/session-expiry.ts`),
   a page whose cache lapsed and was restored at the same revision, a page whose
   cache dropped the room after an earlier cell's `held` event and did not
   restore it, an un-tagged late event of an earlier cell that matches a wait
@@ -1624,6 +1622,10 @@ and it has no status list.
 - AR Eye Hunter can show the arena its player just left again until the next connection, when the platform reports its
   rooms between Leave without a connection and the page's change to "rejoining" (`rooms.onChange` in
   `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser.
+- A leave of a room could name the stay it means. Today it belongs to the account: someone who left on a device without a
+  network, and then entered the same room on another one, is taken out of it when the first device tells its leave
+  (D1415). The page keeps such a leave for AR Eye Hunter and Relic Hunters (D1205). A repair gives the leave the stay it
+  ends, and the server ends no later one; it concerns every game, and starts with a red test on the route.
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
   `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.
@@ -1762,12 +1764,31 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
-- Grumpy Town says nothing about a lost connection in its lobby and on the guest
-  page; in a round it does. Read in code on 2026-12-23 (D1199, #1268).
-- Grumpy Town's guest page drops the reason when it cannot connect
-  (`open-guest-match.ts`): a guest refused for a slow connection reads "Your seat
-  is saved. Reconnect to play." and not that the connection is too slow. Read in
-  code on 2026-12-24 (D1199, #1268).
+- In a Grumpy Town lobby a start that is lost when the host loses sight of a player could wait up to 10 s for the same
+  players to be ready again, instead of asking the host to press again (option A of D1411). Not chosen: it needs a time
+  limit, and a round can start by itself. With five server stalls of 1.8 s in a row a second press was needed in 7 of 60
+  runs.
+- In Grumpy Town the "Ready" of a player who only watches the round is not always kept for the next lobby (D1411). A
+  "Not ready" from a page that lost its graphics and its connection for less than the host notices is never sent, so the
+  next round can start with that page. A press that crosses "New round" is lost, and the page then does not count as safe
+  to reload until the next press. The page copies what the new lobby shows and not what the player chose
+  (`pending-choice.ts`, `resolveReadyChoiceInLobby`). Reproduced in the simulated town on 2026-12-27; the first two are
+  older than D1411. A repair carries the choice itself into the new lobby and starts with a red test.
+- A player of Grumpy Town whose session has ended and who presses "Join town" gets the sign-in form without a reason:
+  room entry takes the server's 401 as a failed entry. Found with a scratch test in the review of D1410 on 2026-12-27;
+  by reading it is older than that change.
+- Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
+  refused for a slow connection reads "Grumpy Town could not be
+  reached." and not that the connection is too slow. Read in code (D1199, #1268).
+- Should AR Eye Hunter bring a player back into their arena after a reload when they also have a scheduled session open in
+  the panel? Creating a session opens it too. The page then keeps the session's preview as its destination and not the
+  arena. The player stands outside; the page tells them only about the session ("You are a room member. Enter the lobby when
+  it opens…") and not about the arena. "Return" under "Recent rooms" brings them back in one press. Seen in Chromium on
+  `main` without any outage: 3 of 3 reloads, "Return" tried once. Relic Hunters enters its room again in the same case, 2 of
+  2. Found on 2026-12-27 while testing #1456.
+- Dropworks, as decided by the coordinating session and not as a defect (D1412): a page opened while the server is down
+  tries its first connect once (`enter-workshop.ts`, `startWorkshopSession`, read in code and not run). The other three
+  games go on trying.
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199, #1268).
@@ -1780,13 +1801,36 @@ and it has no status list.
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
-- In Grumpy Town a returned page can stay on "Connection paused" while the round goes on for the others, until the
-  round ends. Its own "interrupted" mark, set after 28.5 s without an agreement, is cleared by a later appointment only,
-  not when the same host simply goes on (`town-match-recovery-window.ts`, `confirm`). Seen in a simulated town only: two
-  players, the guest's connection closed and back after 28.6 to 29 s; and the guest away while the host's page is loaded
-  again, where both agreed after 164 s, or 4 s with the mark cleared by any confirmed play.
-  `town-match-recovery-window.test.ts` holds the present rule on purpose, so its reason has to be found first. To be
-  repaired before a page keeps trying to return (D1375).
+- In a Grumpy Town round of two, a guest who is cut off and back just before the round ends (28.5 s after the loss) often
+  finds it ended although both are there, and its screen can stay on "Connection paused" while the host plays on. Two
+  causes: the guest reports what it confirmed last only after its own stall, so the host waits in vain; and its own
+  "interrupted" mark is cleared by a later appointment only, not when the same host goes on
+  (`town-match-recovery-window.ts`, `confirm`). A repair was built and reviewed, and not taken over: it replaces a rule
+  that `town-match-recovery-window.test.ts` holds on purpose, and browsers showed no benefit (decided by the coordinating
+  session, 2026-12-26). The rule came with the first version (#832), with no reason found.
+  - Simulation only, 324 runs, the round goes on for both:
+
+    | Guest back after | Now       | With the repair |
+    | ---------------- | --------- | --------------- |
+    | 27.0 to 28.1 s   | 46 of 144 | 108 of 144      |
+    | 28.2 to 29.6 s   | 2 of 180  | 36 of 180       |
+
+    The screen stayed paused in 25 of the 324 now and in none with it. No round that goes on now was lost.
+  - Chromium, by the time the guest's socket was open again:
+
+    | Socket open | Now      | With the repair |
+    | ----------- | -------- | --------------- |
+    | by 27.7 s   | 17 of 20 | 7 of 8          |
+    | later       | 0 of 7   | 0 of 3          |
+
+    The paused screen occurred in no browser run.
+  - The design: a guest remembers the state its host named last in a `recover` message, and reports its own confirmed state
+    without waiting while the two are the same and the round runs; and any state that is confirmed clears a guest's mark, a
+    host's never. Both are needed: with the second alone the guest looks well, reports nothing, and the host ends the round
+    2 s later.
+  - Its known price: a guest whose host has given up too can see the running round for up to 2 s before "Round
+    interrupted".
+  - To be taken up again if a screen that stays paused is seen in a browser, or if a browser series shows the gain.
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
   says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
@@ -1945,10 +1989,6 @@ and it has no status list.
     had them, and ordered streams got slower when the layout was late too.
   - Three of six players are dropped at once: 10 of 343 deliveries took over 5 s, up to 9.0 s. The cause is not known, and
     the prototype does not help (13 of 378).
-- A page that reconnects takes its room layout away and accepts the same one again, because the server writes the new room
-  revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. The version alone is not enough to go by: with no
-  earlier layout stored the server starts again at 1 (read in the code). With D1354
-  the runs lost no update to it.
 - Shorten the silence when a player who passes updates on closes the tab. In a room of 15 pages in a tree, one update a
   second each, 759 closings in 40 runs (2026-12-25, one machine with 4 cores, `main` with and without D1354):
   - 111 closings, about 1 in 7, came with silences over 2.5 s, where 1 s is normal: 3.0 s in the median, 5.2 s at the
@@ -1964,12 +2004,6 @@ and it has no status list.
     does not: no `pagehide` listener of `packages/shared-web/browser` leaves the room (read in the code). A page that
     closes cannot wait, so the time to win is in the new layout and the links it needs.
   - Not measured: a faster stream, and whether the updates of the gap could have gone another way.
-- D1369's leftover: a new number with the same neighbours (a new room name, a changed kind or degree setting) within 7.5
-  s of a real change still ends the use of the layout before, and a message can be lost or come late. In one forced
-  double change, 0.49 s apart, 14 pages missed a message because the open link of the layout before was not used; with
-  D1359 it waits for the new link instead. Comparing the neighbours alone would cover it with less code; then `takes
-  each of two published layouts in turn when both arrive before the snapshot that names the first` fails, cause not
-  examined, and D1369's test for a newer number with the same neighbours has to change.
 - Relic Hunters' room list can show "1 player" for a room its owner has just left. It was still so 14 s after the leave in
   13 of 20 leaves, and in 7 more it corrected itself after at most 35 s (Chromium, in-memory server, 2026-12-26). AR Eye
   Hunter reads the room list after a leave: 0 of 20. The page already reads the right answer when it leaves:

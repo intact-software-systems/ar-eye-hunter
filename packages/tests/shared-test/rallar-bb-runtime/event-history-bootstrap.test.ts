@@ -31,7 +31,12 @@ describe('event history bootstrap', () => {
         expect(bootstrap.issues.length).toBeGreaterThan(0);
     });
     it('constructs the persistent simulated agent with the actual launch policy', () => {
-        const agent = createDefaultRallarBlackBoxBrowserControlAgent({ search: '?eventHistory=recent&eventHistoryMaxEvents=2', env: {}, hash: '' });
+        const agent = createDefaultRallarBlackBoxBrowserControlAgent({
+            search: '?eventHistory=recent&eventHistoryMaxEvents=2',
+            env: {},
+            hash: '',
+            hostname: 'localhost'
+        });
         expect(agent.getSnapshot().state.eventHistory.policy).toEqual({ mode: 'recent', maxEvents: 2 });
     });
 });

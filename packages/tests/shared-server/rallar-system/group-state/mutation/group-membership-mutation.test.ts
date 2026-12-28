@@ -173,6 +173,40 @@ describe('group membership mutation computation', () => {
         expect(await memberStatus(runtime, 'unban-room', 'bob')).toBe('active');
     });
 
+    it.each(['invited', 'active', 'removed'] as const)('changes nothing when a member who is %s is unbanned', async (status) => {
+        const runtime = new GroupBarrierRepository();
+        await seedOpenGroup(runtime, 'unbanned-room');
+        const service = createService(runtime, 2_000);
+        if (status === 'invited') {
+            await service.upsertMember(SCOPE, 'unbanned-room', 'bob', {
+                status: 'invited',
+                actorPrincipalId: 'alice',
+                requestId: 'invite-bob'
+            });
+        }
+        else {
+            await service.joinGroup(SCOPE, 'unbanned-room', {
+                actorPrincipalId: 'bob',
+                requestId: 'join-bob'
+            });
+        }
+        if (status === 'removed') {
+            await service.removeGroupMember(SCOPE, 'unbanned-room', 'bob', {
+                actorPrincipalId: 'alice',
+                requestId: 'remove-bob'
+            });
+        }
+        const before = await requireSnapshot(runtime, 'unbanned-room');
+
+        await service.unbanGroupMember(SCOPE, 'unbanned-room', 'bob', {
+            actorPrincipalId: 'alice',
+            requestId: 'unban-bob'
+        });
+
+        expect(await memberStatus(runtime, 'unbanned-room', 'bob')).toBe(status);
+        expect(await requireSnapshot(runtime, 'unbanned-room')).toEqual(before);
+    });
+
     it('still lets an ordinary member leave and rejoin', async () => {
         const runtime = new GroupBarrierRepository();
         await seedOpenGroup(runtime, 'ordinary-leave-room');

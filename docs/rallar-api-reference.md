@@ -280,7 +280,8 @@ error is rethrown.
 previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
-`purgeAfterEpochMs`, and `lifecyclePolicy`. `joinMode` is one of `open`,
+`purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
+`description` 4,096, and a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
 group with the `optimistic` preset, exactly as before.
@@ -438,7 +439,7 @@ of the replaced-layout overlap, and only then writes its departure, so `rooms.le
 after the room's re-plan. The drain's own answer can precede the presence summary that shows the mark, so the room's
 later snapshot may be the first to show it. A refused or failed drain leaves at once, and so does an answer without the
 mark that names an accepted layout other than the one the session holds: the server judged the drain by that newer
-layout, in which the session relays nothing. A mark or promotion not seen within 5 s of the drain's answer
+layout, so no mark will come. A mark or promotion not seen within 5 s of the drain's answer
 (`RELAY_DRAIN_PROMOTION_CAP_MS`) leaves then. A session the layout forwards nothing through leaves at once.
 
 An abort of the operation ends the drain, not the leave: the departure (the presence disconnect, then the membership
@@ -553,8 +554,8 @@ reconnects before that stays present throughout, and a player who does not come
 back leaves the room then. With one server, its
 replacement closes the old sessions once the old lease has lapsed. A connect
 the lost server accepted but never upgraded ends after detection plus the time to
-run one close. Presence declared without a socket ends by the lease its client
-named, 24 h when it named none. See "WebSocket connection holders" in
+run one close. Room presence declared without a socket ends by the lease its client
+named, 24 h when it named none and never later than that. See "WebSocket connection holders" in
 `packages/shared-server/docs/persistence-and-replay.md` for the bound's parts
 and the stated limits.
 
@@ -854,7 +855,9 @@ any automatic re-plan is.
 Join-code rotation is currently exposed through lower-level API integration and
 workflow helpers. The plaintext code is returned only by the rotation response;
 the group snapshot stores verifier metadata. Codes are reusable until expiry,
-and rotation invalidates the previous code.
+and rotation invalidates the previous code. A custom code needs at least 12
+letters A-Z or digits, and the room keeps the first 12; a shorter one is refused
+`400`. A code that was set earlier admits until it expires or is replaced.
 
 Set `RALLAR_STATE_STRICT_READ_AUTH` to `1` or `true` (`0` or `false` turns it off; any other value is a configuration error) on API-v1 to
 align authenticated list/snapshot/event reads with full-state group read
@@ -1224,6 +1227,21 @@ calibration allows. So a receiving page loses its uncertainty, at most 1 s, from
 the lifetime, and a sending page does not (D1199). Without a calibrated server time, an RTC send that has a deadline is
 refused, not called expired (D1166).
 
+A send whose settings can never do what they ask throws at the call, before a
+handle opens, with an issue that names the setting (D1384, D1402):
+
+| Setting                                                                                           | Issue                                                         |
+| ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `ttlMs: 0`, on a reply too                                                                        | `$.ttlMs` `expires-at-once`                                   |
+| `ttlHops: 0`, or `qos.expiry.opts.ttlHops: 0`                                                     | `$.ttlHops` or `$.qos.expiry.opts.ttlHops`, `expires-at-once` |
+| `qos.expiry` `fresh-until` with `maxStalenessMs: 0`                                               | `$.qos.expiry.opts.maxStalenessMs` `expires-at-once`          |
+| `fanoutLimit: 0` on `rtc`, `rtc-with-ws-fallback` or `ws-then-rtc`                                | `$.fanoutLimit` `invalid-fanout-limit`                        |
+| every session of `recipientPeerIds` also in `exceptPeerIds`                                       | `$.recipientPeerIds` `empty-audience`                         |
+| a `peerId` on `sendRtc` or `messages.rtc.send`, which TypeScript misses in a variable or a spread | `$.peerId` `unsupported`                                      |
+
+`sendRtc` and `messages.rtc.send` go to a room. To reach one session over RTC, use
+a channel's `send(payload, { peerId, strategy: 'rtc' })`.
+
 A room send's `contextId` is its room id, which is also its default. The
 browser refuses a room send whose `contextId` names anything else at the call,
 on every strategy and on both lanes: `send()` throws one `$.contextId` issue,
@@ -1398,7 +1416,7 @@ left, and a retry whose own copy is held is charged as any retry. At submission 
 holds every message, controls included.
 
 **A hand-over to WS (`rtc-with-ws-fallback`).** An RTC leg admitted and then
-handed over keeps its msgId, its deadline, its frozen audience and the
+handed over keeps its msgId, its deadline and the
 sequence its admission fixed, and its handle's `evidence.carrierFallback`
 names `from: 'rtc'`, `to: 'ws'` and the reason: `not-ready` (three consecutive
 attempts), `receipt-exhausted`, `not-yet-in-sync-exhausted`, or `track-order`
@@ -1408,6 +1426,23 @@ handle reads `submitted`, and a send WS never takes reads `expired` at its
 deadline, as the same send over `ws` alone does: nothing is sent after the
 deadline, even if the WS leg recovers. A handed-over send on an ordered track
 keeps the track's order (Ordering, Repair And Resynchronization, below).
+
+**Whom the server's copy names.** The recipients that have not confirmed to the
+sender when the hand-over runs (D1440). The handle still lists the whole frozen
+audience: who confirmed over RTC stays confirmed, beside those the server
+answers for. A recipient that confirmed and whose page was loaded again since the
+send, or joined the room again, is named too: its session is the same, and what
+its page had in memory is gone. The copy names the whole frozen audience when the server
+stores the topic (`outbox`) or fans it out to nobody, when the sending page
+stores the message (`local-checkpoint`, `local-outbox`, `local-inbox`), when the
+message has a hop order (`orderingKey`), on a granted topic, under a `hop` or
+`subtree` receipt, when the page holds no state of the room at that moment, and
+when nobody has confirmed. A message that RTC refused at
+once names no recipients at all: the server takes who is in the room at that
+moment. An edge-ordered message is narrowed. The page reads the topic policy
+once, when it connects; a WebSocket that reopens does not read it again. So a
+topic that a restarted server newly stores is still taken for live until the
+page is loaded again or calls connect again.
 
 Each decision, a drop, a deferral or a hand-over, is stated as a `congestion`
 outbound diagnostic naming its carrier, cause, action, priority and message
@@ -1722,7 +1757,7 @@ none refused; the answer itself ends nothing and hands nothing
 to WS, and a receipt whose every recipient answered `not-subscribed` stays open
 until it is exhausted (`failed`, `failure.kind: 'receipt-exhausted'`). When
 `rtc-with-ws-fallback` hands an admitted RTC leg to WS, the WS server keeps the
-frozen set as the receipt's expected set and sends only to its own audience, so
+recipients its copy names as the receipt's expected set and sends only to its own audience, so
 the carriers can disagree: a frozen session that never subscribes is recorded
 outside at the WS dequeue when the room holds it connected, as RTC's
 `not-subscribed` answer records it, and one the room does not hold connected
@@ -1774,7 +1809,7 @@ A `live` channel declares a required `publication` policy,
 `{ cadenceMs, retainNewest, drain: { messages, bytes } }`: every field is a
 positive safe integer within `AL_PUBLICATION_POLICY_LIMITS` (a cadence of at
 most 60 000 ms, `retainNewest` and `drain.messages` at most 64, `drain.bytes`
-at most 4 MiB), and no field has a default. `publication` on a `command` or
+from 512, below which no live message fits, to 4 MiB), and no field has a default. `publication` on a `command` or
 `notification` channel is refused `$.publication` `unsupported`, a live channel
 without it `missing-publication`, and a live channel with a durability other
 than `volatile` `$.durability` `invalid-durability`. A live send is
@@ -2448,8 +2483,9 @@ addressee is the server before it is checked; its payload is still fixed, and on
 an edge-ordered channel its position in the peer's stream taken, at the call, so
 a later `ws` or `rtc` send to that peer comes after it. A send to any other peer then takes the RTC peer checks (ruled 2026-12-09). Either route addresses the room, and the room's reference, that the page gave at the call, even if the page's rooms changed during the connect: a send to another peer called in no room is refused `missing-room`, and one whose room had no reference at the call is refused `missing-room-ref`. A `world` send on `rtc` is
 admitted on RTC, refused there, and its handle ends `rejected` with refusal
-`unsupported`. An RTC leg handed to WS keeps its audience (D80): once the RTC
-origin has frozen it, WS carries the frozen multicast verbatim; handed over
+`unsupported`. An RTC leg handed to WS never reaches beyond its audience (D80): once
+the RTC origin has frozen it, WS carries the frozen multicast, whole or less the
+recipients that have confirmed (D1440, A hand-over to WS, above); handed over
 before its freeze, it goes as the principal broadcast naming its room or the
 listed room broadcast it was sent as.
 
@@ -3690,7 +3726,8 @@ if (readiness.status === 'open' || readiness.status === 'partial') {
 ```
 
 Browser RTC enables a bounded initial-establishment budget by default: six
-attempts, 180 seconds total, and a 30 second cooldown after exhaustion. The
+attempts, 180 seconds total, and a 30 second cooldown after exhaustion. After 30
+seconds without an attempt, the next one starts a new budget. The
 shared service exposes `WebRtcConnectionService.PeerLaneOpenStatus: 'exhausted'` and
 `WebRtcConnectionService.PeerConnectionLeft.kind: 'connect-exhausted'`; the browser facade keeps
 `RallarWaitForOpenStatus` compatible by returning `status: 'failed'` with reason
@@ -3851,7 +3888,7 @@ admission (because no neighbour's link is open, or as `circuit-open`,
 resumed it; otherwise a recipient RTC misses gets nothing, except that a neighbour whose link opens
 before the send expires gets it then. The RTC copy waits for no readiness and no
 lane (`waitForReady: false`, `openTimeoutMs: 0`) under the caller's `rtcKey` and
-`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`. Each recipient is listed once, no
+`rtcMaxAgeMs`; the WS copy lives `wsTtlMs`, from 1. Each recipient is listed once, no
 recipient means no send, a failed RTC send leaves every recipient to WS, a
 `signal` that aborts starts no further copy, and a WS send that throws rejects
 the call. The result names `rtcPeerIds`, the recipients whose lane accepted the
@@ -4421,7 +4458,7 @@ Optional:
 - `createAppAuthInboxService`, `createAppAdminInboxService`, and
   `createAppCrdtInboxService`: configured feature inbox factories.
 - `appInboxDequeueOptions`.
-- `wsDeliveryDiagnostics`, `wsOutboundDiagnostics`, `wsInboundDiagnostics`.
+- `wsDeliveryDiagnostics`, `wsOutboundDiagnostics`.
 - `rtcTopologyPublicationRepository`, `rtcTopologyExecutionRepository`,
   `rtcTopologyDelivery`, `rtcTopologyReplay`.
 - `queuePubSubBridge`, `readiness`, `healthFailure`.
@@ -4581,17 +4618,34 @@ Read routes:
   warning because these metrics are process-local in multi-server deployments. Each `almReceipts.diagnostics.messages`
   entry carries a required `traceId`, the trace of the message's latest receipt fact. `alm.deliveredMarkers` counts
   the unexpired delivered markers in the shared Postgres store; when that read fails, the whole response fails.
-  `replicaLinks` is this process's links to the other API processes (they carry no traffic yet): `mode` is
-  `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, otherwise `mutual-tls`;
-  `links` has one entry per other process with a valid delivery stream lease and a link address
-  (`peerStreamId`, `status` `up` or `down`, `forMs`, and `reason` while down or `roundTripMs` while up);
+  `rtcSignals.counts` is what became of the RTC signals (offers, answers, ICE candidates) this process took since it
+  started: `accepted` from its own clients, `received` over a link, `written` to a socket here, `forwarded`, one for
+  each link a signal was sent over, `notHere`, the received ones whose recipient is not connected here, and `dropped`
+  by reason. A dropped signal is not tried again: `expired` (its deadline passed, on the way or while it
+  waited for a read of its room), `not-members` (sender and recipient are not both current members of the room it names), `lease-not-valid` (this process may not serve the
+  recipient's connection), `not-written` (the recipient's connection is here and did not get it: its socket is closing or over its byte
+  bound, its login expired, or it belongs to another scope), `recipient-not-here` (and
+  this process has no link), `link-down`, `link-full` (the peer has not answered for 8 MiB, or for 6 MiB of the same sender) and `too-large`, each one
+  for each link, `pair-full` (512 of one sender to one recipient waited), `process-full` (the signals that wait
+  in this process hold 64 MiB), `invalid` and `failed`. `waiting` is what waits in this process at the moment of the read,
+  for a read of its room or behind another signal of its pair: how many `signals`, and the memory they take in `bytes`.
+  `lateRoomReads` counts the room reads whose answer came a second or more after they were sent to the database, so that
+  it let no signal pass.
+  `replicaLinks` is this process's links to the other API processes, which carry those signals: `mode` is
+  `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, which `RALLAR_DB_PUBSUB=postgres`
+  requires, otherwise `mutual-tls`;
+  `links` has one entry per other process with a valid delivery stream lease and a link address, for each address
+  the newest (`peerStreamId`, `status` `up` or `down`, `forMs`, and `reason` while down or `roundTripMs` while up);
   `refusals` counts the inbound connections the process closed without making them a link, by cause (`busy`,
   `silent`, `hello-refused`, `unknown-peer`, `proof-refused`, `verifier-refused`, `out-of-turn`,
   `frame-too-large`), since it started; `proofRefusals` splits the `proof-refused` count by what was wrong
   (`not-a-certificate`, `wrong-authority`, `not-yet-valid`, `expired`, `bad-signature`), and the process logs
   one line per refused proof (`api-v1.replica-link-proof-refused`, with the stream id claimed and the cause).
-  A connection that TLS itself refused is not counted. A process that
-  stopped without retiring its lease stays listed, `down`, until the lease expires.
+  A connection that TLS itself refused is not counted. `notices` counts the notices this process sent the others about
+  sessions that move, one for each link: how many were `sent`, and how many `dropped` by the reasons `link-down`
+  and `link-full`. A claim also goes as a PostgreSQL NOTIFY; a release goes only back the way its claim came. A claim
+  that nobody answers is repeated, which makes good a dropped claim or release. A process that
+  stopped stays listed, `down`, until its lease expires or a new process registers with its address.
 - `GET /api/admin/operations/state` and
   `GET /api/admin/operations/state/apps/:applicationId/workspaces/:workspaceId`
   return client, group, and state-event aggregates.

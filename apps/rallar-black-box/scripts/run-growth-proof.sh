@@ -184,11 +184,13 @@ split_api_output() {
 }
 
 start_api_processes() {
-	local ordinal port
+	local ordinal port link_settings
 	for ((ordinal = 1; ordinal <= ${#API_PORTS[@]}; ordinal++)); do
 		port="${API_PORTS[ordinal - 1]}"
+		link_settings="$(bun run --no-env-file \
+			packages/shared-test/black-box-runner/managed-api/print-managed-replica-link-environment.mts "$OUT_DIR" "$port")"
 		log "starting API process $ordinal on http://127.0.0.1:${port}"
-		start_api_process "$port" > >(split_api_output "$ordinal") 2>&1 &
+		start_api_process "$port" "$link_settings" > >(split_api_output "$ordinal") 2>&1 &
 		API_PIDS+=($!)
 	done
 	for port in "${API_PORTS[@]}"; do
@@ -196,7 +198,9 @@ start_api_processes() {
 	done
 }
 
+# The port, and the shell exports of its replica link settings.
 start_api_process() {
+	eval "$2"
 	exec env \
 		RALLAR_API_CONFIGURATION_PROFILE=prod-in-memory \
 		RALLAR_SQL_BACKEND=postgres \

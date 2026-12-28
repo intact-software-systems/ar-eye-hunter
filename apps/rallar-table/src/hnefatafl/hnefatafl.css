@@ -1,0 +1,73 @@
+[data-game="hnefatafl"] .colour0, .tafl .attacker {
+    background: radial-gradient(#b4a697 18%, #201619 21%, #47312b 60%, #1d100c 64%);
+}
+[data-game="hnefatafl"] .colour1, .tafl .defender {
+    background: radial-gradient(#db9632 18%, #fff4de 21%, #fce8bf 60%, #b58e60 64%);
+}
+.tafl {
+    width: min(100%, max(260px, calc(90dvh - 116px)));
+    container-type: inline-size;
+    color: #fff0cf;
+}
+.tafl .board-frame {
+    width:100%;
+    padding: 4.4%;
+    background: repeating-linear-gradient(6deg,#f7c17d12,#2509042b 2px,transparent 6px),linear-gradient(140deg,#55240f,#905532,#56220e);
+    box-shadow: inset 0 2px 4px #ffc17e9c,0 6px #3c1a0f,0 18px 30px #0019;
+}
+.tafl .board {
+    background:repeating-linear-gradient(2deg,#fff6dc26,#84321413 2px,transparent 5px),linear-gradient(110deg,#d09a5a,#ecbe83,#cf8f4e);
+    box-shadow: 0 0 0 2px #311a12,0 0 0 4px #cf985c;
+}
+.tafl .squares {
+    grid-template-columns:repeat(11,1fr);
+    grid-template-rows:repeat(11,1fr);
+}
+.tafl .squares button {
+    box-shadow:inset 0 0 0 .75px #54291196;
+}
+.tafl .escape, .tafl .throne {
+    background:#813215ab;
+}
+.tafl .escape:before,.tafl .throne:before {
+    position:absolute;
+    content:"";
+    width:45%;
+    aspect-ratio:1;
+    transform:rotate(45deg);
+    border:3px double #ffdfa0;
+}
+.tafl .throne:before {
+    border-radius:50%;
+}
+.tafl .rank,.tafl .file {
+    position:absolute;
+    font:600 2.1cqw system-ui;
+    color:#ffefc6;
+    text-shadow:0 1px 1px #200c02;
+}
+.tafl .rank {left:-37%}
+.tafl .file {top:108%}
+.tafl .target:after,.tafl .chosen:after {
+    box-shadow:0 0 0 1.5px #5c280a;
+}
+.tafl .target:after {
+    background:#165540;
+    border-color:#165540;
+    box-shadow:0 0 0 2px #fff4b1;
+}
+.tafl .king {
+    color:#ffd151;
+    background:#8c240d;
+    font:700 4cqw system-ui;
+    border-color:#ffc461;
+    z-index:1;
+}
+.tafl canvas {
+    filter:drop-shadow(1px 2px 1px #29100080);
+}
+.tafl-count {
+    margin-top:16px;
+    text-align:center;
+    font-weight:600;
+}

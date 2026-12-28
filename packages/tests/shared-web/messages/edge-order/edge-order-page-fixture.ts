@@ -213,6 +213,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         resolveRoomRef: (room) => typeof room !== 'string' ? room : unresolvedRoomIds.has(room) ? undefined : { ...EDGE_ORDER_TEST_ROOM, groupId: room },
         resolveRoomSendFence: (_room, explicit) => ({ minSnapshotVersion: explicit, rosterVersion: undefined }),
         readMessageMaxPayloadBytes: () => input.maxPayloadBytes ?? 64 * 1024,
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined,
         readInboundDiagnostics: () => (event) => diagnostics.push(event)
     });

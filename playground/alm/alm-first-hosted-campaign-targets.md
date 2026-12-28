@@ -217,7 +217,8 @@ From D642 and the addendum's "After Slice 9":
    ratio are required parameters; a figures record of what a point asked for beside what its run observed; and two
    local runs on `rtc`, three agents in one room and six agents in two rooms of two publishers each
    (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`). The stretch rung's shape, five rooms of
-   ten, is hosted manifest 34 (D1392) and has not run hosted. Since then the
+   ten, is hosted manifest 34 (D1392). Its first hosted run ended at the sign-in, before any room was complete; the
+   start's limits now grow with the number of pages (D1416). Since then the
    family has seeded loss, membership and subscription churn, a granted topic, and a rate at and above the publication
    cadence with its lateness measured, fifteen local points in all (#953, #995, #1009, #1031). Hosted manifest 25, the
    granted room of five, names each grantee by its agent, and the materialiser resolves the principals from a file

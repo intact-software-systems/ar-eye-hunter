@@ -1,5 +1,7 @@
 # Black-box testing decisions
 
+This list is closed. A new decision has a file of its own in `docs/decisions/black-box/`, as [the record's README](README.md#the-rule) says.
+
 | Id          | Decision                                               | Status                   |
 | ----------- | ------------------------------------------------------ | ------------------------ |
 | [BB1](#bb1) | Coordinate mixed RTC sends through the test controller | In force, amended by BB2 |

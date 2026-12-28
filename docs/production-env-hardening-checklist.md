@@ -27,6 +27,10 @@ names and configuration paths without reporting secret values.
   `admin` is rejected). Administrator identities must be non-demo identities:
   `prod-hardened` rejects only `admin`, while `prod` rejects every
   bundled client ID in `apps/api-v1/resources/authorised-clients.json`.
+- Set the six `RALLAR_REPLICA_LINK_*` variables, also for one process: both
+  profiles use PostgreSQL pub/sub, and the server does not start without them
+  ([Replica Links](./environment-variables.md#replica-links)). The hosted deploy
+  scripts set them.
 - Keep the `DATABASE_URL` supplied by the host's local PostgreSQL database
   available at runtime. Store
   `RALLAR_AUTH_CREDENTIAL_SECRET`, `METERED_API_KEY`, and
@@ -37,6 +41,8 @@ names and configuration paths without reporting secret values.
   [Environment Variables](./environment-variables.md). Do not set
   `ENVIRONMENT`, unprefixed server `API_BASE_URL`, or removed formation and
   dissemination settings.
+- Keep IPv6 disabled on the hosts: limits per address count the whole address, so IPv6 needs counting by its first
+  64 bits first.
 
 ## Relic Server Production
 

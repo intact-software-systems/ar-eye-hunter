@@ -86,6 +86,104 @@ moved or changed test.
   "version": 1,
   "contracts": [
     {
+      "id": "matchmaking-reject-foreign-scope",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "No command may leave the browser for an out-of-scope party.",
+      "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#rejects a party from a different workspace before dropping its scope from the command",
+      "coverageRelation": "A leader submits a party whose workspace differs from the active one.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Search mutation HTTP client",
+        "observableEffect": "A leader submits a party whose workspace differs from the active one.",
+        "requiredConstraint": "No command may leave the browser for an out-of-scope party.",
+        "failureRationale": "Sending the bare party ID would target the active workspace without the original scope."
+      }
+    },
+    {
+      "id": "matchmaking-refused-opponent-retry",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Send only the original search and its identical retry.",
+      "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#retries the same opponent request and explains a size refusal without falling back to ordinary seats",
+      "coverageRelation": "A lost response leads to explicit retry and a definitive size refusal.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Search mutation HTTP client",
+        "observableEffect": "A lost response leads to explicit retry and a definitive size refusal.",
+        "requiredConstraint": "Send only the original search and its identical retry.",
+        "failureRationale": "An extra search could silently enroll the party in ordinary matchmaking."
+      }
+    },
+    {
+      "id": "matched-event-host-consent",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Rendering the proposal must never start hosting.",
+      "semanticCoverage": "packages/tests/shared-react/event-matchmaking-panel.test.ts#only offers hosting to the chosen manager and requires explicit consent for the proposed activity",
+      "coverageRelation": "The selected host views a proposal before deciding whether to accept it.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Host event action",
+        "observableEffect": "The selected host views a proposal before deciding whether to accept it.",
+        "requiredConstraint": "Rendering the proposal must never start hosting.",
+        "failureRationale": "Calling the hosting action before a click would commit a shared event without consent."
+      }
+    },
+    {
+      "id": "matched-event-host-recovery",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Only the initial request and the matching retry may reach the service.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#recovers the exact host request with the source credential on its original endpoint after a lost response",
+      "coverageRelation": "Reloading recovers the original host request after a lost response.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Temporary event creation POST",
+        "observableEffect": "Reloading recovers the original host request after a lost response.",
+        "requiredConstraint": "Only the initial request and the matching retry may reach the service.",
+        "failureRationale": "A changed proposal or private invitation must not replace a pending event."
+      }
+    },
+    {
+      "id": "matched-event-private-recovery",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Only the first private request may reach the server.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#cannot silently resume an ordinary creation as a matched event",
+      "coverageRelation": "An ordinary request loses its response and the caller then proposes a matched event.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Temporary event creation POST",
+        "observableEffect": "An ordinary request loses its response and the caller then proposes a matched event.",
+        "requiredConstraint": "Only the first private request may reach the server.",
+        "failureRationale": "Replaying a different format would change the invitation without host consent."
+      }
+    },
+    {
+      "id": "matched-event-credential-scope",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Send no request without a credential for the requested scope.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#sends nothing when the gathering credential is missing or the specified source is outside the scope",
+      "coverageRelation": "The requested gathering has no local credential and a different workspace has one.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Temporary event creation POST",
+        "observableEffect": "The requested gathering has no local credential and a different workspace has one.",
+        "requiredConstraint": "Send no request without a credential for the requested scope.",
+        "failureRationale": "A cross-workspace credential disclosure is harmful even if the server refuses the event."
+      }
+    },
+    {
+      "id": "hosted-api-compresses-only-heartbeats",
+      "domain": "Hosted API answers",
+      "owner": "Rallar platform maintainers",
+      "summary": "Of all operations in the published API document, the hosted Caddy compresses exactly the two heartbeats.",
+      "semanticCoverage": "packages/tests/hetzner/hosted-api-compression.test.ts#answers the two heartbeats in %s and every other operation of the API plain",
+      "coverageRelation": "Every operation of the document is sent through a real Caddy that runs the written Caddyfile, and the encoding of each answer is observed."
+    },
+    {
       "id": "explorer-held-material-release",
       "domain": "Character material lifecycle",
       "owner": "Rallar game asset maintainers",
@@ -279,6 +377,66 @@ moved or changed test.
         "observableEffect": "These outbound API ports initiate authoritative save creation, gameplay commands and reset work.",
         "requiredConstraint": "Spectator bootstrap and controls initiate none of these mutation requests; existing snapshot reads remain allowed.",
         "failureRationale": "An undefined local snapshot or unchanged player count can coexist with a rejected, pending or completed remote write request. The API-port observations exclude unauthorized work independently of rendered state."
+      }
+    },
+    {
+      "id": "invitation-replay-clock",
+      "domain": "Room invitations and admission",
+      "owner": "Rallar room maintainers",
+      "summary": "Neither delivery may sample a new invitation deadline.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/room-events/invitations/account-event-invitation.test.ts#resolves retained invitation receipts and conflicts before sampling a new invitation clock",
+      "coverageRelation": "An exact replay returns the stored receipt and a changed request returns a conflict.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Invitation command clock",
+        "observableEffect": "An exact replay returns the stored receipt and a changed request returns a conflict.",
+        "requiredConstraint": "Neither delivery may sample a new invitation deadline.",
+        "failureRationale": "Resampling would bind a retained command to a later decision time and could reopen expired access."
+      }
+    },
+    {
+      "id": "invitation-stop-deadline",
+      "domain": "Room invitations and admission",
+      "owner": "Rallar room maintainers",
+      "summary": "Stopping must suppress the scheduled HTTP refresh.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/events/event-invitations.test.ts#rechecks a pending invitation at its deadline and cancels the next deadline on stop",
+      "coverageRelation": "The owner stops before the replacement invitation expires.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Invitation HTTP client",
+        "observableEffect": "The owner stops before the replacement invitation expires.",
+        "requiredConstraint": "Stopping must suppress the scheduled HTTP refresh.",
+        "failureRationale": "An expired timer could fetch a private invitation after its organizer left."
+      }
+    },
+    {
+      "id": "nearby-cross-workspace-selection",
+      "domain": "Room invitations and admission",
+      "owner": "Rallar room maintainers",
+      "summary": "Only the initial selection request may leave the browser.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts#refuses selection outside the requested scope before creating guest proof",
+      "coverageRelation": "The handle resolves to a room in another workspace.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Nearby selection and admission HTTP client",
+        "observableEffect": "The handle resolves to a room in another workspace.",
+        "requiredConstraint": "Only the initial selection request may leave the browser.",
+        "failureRationale": "Another request could disclose guest proof to the wrong workspace."
+      }
+    },
+    {
+      "id": "nearby-ended-admission",
+      "domain": "Room invitations and admission",
+      "owner": "Rallar room maintainers",
+      "summary": "Send exactly two status requests across the retry and two further polling intervals.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts#retries a temporary failure but stops watching when approved access has ended",
+      "coverageRelation": "The first poll receives a temporary failure and the retry observes an ended visit.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Nearby status HTTP client",
+        "observableEffect": "The first poll receives a temporary failure and the retry observes an ended visit.",
+        "requiredConstraint": "Send exactly two status requests across the retry and two further polling intervals.",
+        "failureRationale": "Stopping early loses the retry and polling after the terminal state keeps a revoked visit active on the network."
       }
     },
     {
@@ -6941,9 +7099,131 @@ moved or changed test.
       "summary": "The deploy workflow's Cloudflare matrix lists exactly the apps that carry a Cloudflare configuration, each to the Worker that configuration names.",
       "semanticCoverage": "packages/tests/hetzner/deploy-release-gate.test.ts#deploys every app that carries a Cloudflare configuration to its configured Worker",
       "coverageRelation": "The test lists the apps directory, loads each app's Cloudflare configuration module and compares the Workers it names with the deploy matrix."
+    },
+    {
+      "id": "rtc-signal-room-read-outage-reported-once",
+      "domain": "RTC signal room check",
+      "owner": "Rallar realtime maintainers",
+      "summary": "A room whose read fails while RTC signals wait for it is reported in one line for the whole outage, by the name and code of its first error; the room's next outage after a read that succeeded is reported again, and no line carries the query or its values.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#have the outage of their room's read reported once for all of them, by the name and code of its first error alone",
+      "coverageRelation": "The test fails four reads in a row of each of two rooms, one with two signals waiting, lets both succeed, fails one read more, and then reads which signals arrived and every line written to the error log.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "console.error, the process log the RTC signal room check writes a failed room read to",
+        "observableEffect": "An operator reads the line in the process's error output; the signals arrive late and nothing else names the error.",
+        "requiredConstraint": "Exactly one line for each outage of a room's read, and one more for its next outage.",
+        "failureRationale": "A failed read is made again four times a second for as long as signals wait, so a line for each would fill the log in a database outage; the delivered signals are the same either way."
+      }
+    },
+    {
+      "id": "rtc-signal-room-check-stop-reports-no-read",
+      "domain": "RTC signal room check",
+      "owner": "Rallar realtime maintainers",
+      "summary": "A stopped RTC signal room check reports no read that ends with a closed connection.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#are dropped when the process stops: no room is read any more, and what the end of a read says is not reported",
+      "coverageRelation": "The test stops the room check while two reads are under way, lets both end with a closed connection, and reads what became of the signals and the error log.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "console.error, the process log the RTC signal room check writes a failed room read to",
+        "observableEffect": "An operator reads the process's error output after an ordinary stop.",
+        "requiredConstraint": "No line for a read that ends after the check was stopped.",
+        "failureRationale": "The signals are refused in either case, so only the log shows that a normal stop would be reported as a database fault."
+      }
+    },
+    {
+      "id": "composed-api-stop-reports-no-rtc-signal-room-read",
+      "domain": "RTC signal room check",
+      "owner": "Rallar realtime maintainers",
+      "summary": "The composed API stops the RTC signal room check before its database closes, so an ordinary stop reports no failed room read.",
+      "semanticCoverage": "apps/api-v1/test/composition/rtc-signal-room-reads.test.ts#the composed API that stops while signals wait for their rooms reports no failed read",
+      "coverageRelation": "The test stops the composed API's background tasks while two room reads are under way, then ends those reads as the closing database does, and reads the error log.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "console.error, the process log the RTC signal room check writes a failed room read to",
+        "observableEffect": "An operator reads the process's error output after an ordinary stop.",
+        "requiredConstraint": "No line at all during and after the stop of a healthy process.",
+        "failureRationale": "With the two stopped in the other order every other result of the stop is the same, and each restart would log a database fault that did not happen."
+      }
     }
   ],
   "entries": [
+    {
+      "id": "test-structure-coupling-e94d8e51dd3edd8b",
+      "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matchmaking-reject-foreign-scope",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Sending the bare party ID would target the active workspace without the original scope.",
+      "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#rejects a party from a different workspace before dropping its scope from the command"
+    },
+    {
+      "id": "test-structure-coupling-4d6bf15258f70094",
+      "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matchmaking-refused-opponent-retry",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "An extra search could silently enroll the party in ordinary matchmaking.",
+      "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#retries the same opponent request and explains a size refusal without falling back to ordinary seats"
+    },
+    {
+      "id": "test-structure-coupling-8b2913860e149721",
+      "path": "packages/tests/shared-react/event-matchmaking-panel.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matched-event-host-consent",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Calling the hosting action before a click would commit a shared event without consent.",
+      "semanticCoverage": "packages/tests/shared-react/event-matchmaking-panel.test.ts#only offers hosting to the chosen manager and requires explicit consent for the proposed activity"
+    },
+    {
+      "id": "test-structure-coupling-6cd7cafb1ab226d0",
+      "path": "packages/tests/shared-web/rooms/matched-event-creation.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matched-event-host-recovery",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "A changed proposal or private invitation must not replace a pending event.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#recovers the exact host request with the source credential on its original endpoint after a lost response"
+    },
+    {
+      "id": "test-structure-coupling-b535964c9b6a8469",
+      "path": "packages/tests/shared-web/rooms/matched-event-creation.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matched-event-private-recovery",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Replaying a different format would change the invitation without host consent.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#cannot silently resume an ordinary creation as a matched event"
+    },
+    {
+      "id": "test-structure-coupling-b670c3135394c4ff",
+      "path": "packages/tests/shared-web/rooms/matched-event-creation.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matched-event-credential-scope",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "A cross-workspace credential disclosure is harmful even if the server refuses the event.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#sends nothing when the gathering credential is missing or the specified source is outside the scope"
+    },
+    {
+      "id": "test-structure-coupling-759b8e78b9964a59",
+      "path": "packages/tests/hetzner/hosted-api-compression.test.ts",
+      "kind": "production-source-read",
+      "contract": "hosted-api-compresses-only-heartbeats",
+      "disposition": "durable-boundary",
+      "boundary": "security",
+      "owner": "Rallar platform maintainers",
+      "rationale": "Reads the published API document for the list of operations to send, so that a new operation is covered without a change to the test.",
+      "semanticCoverage": "packages/tests/hetzner/hosted-api-compression.test.ts#answers the two heartbeats in %s and every other operation of the API plain"
+    },
     {
       "id": "test-structure-coupling-b46af45432ac0036",
       "path": "packages/tests/game-assets/adaptive-models.test.ts",
@@ -7097,6 +7377,50 @@ moved or changed test.
       "owner": "Rallar browser SDK maintainers",
       "rationale": "Measuring browser requests before the cutoff proves that the skewed wall clock and maximum-delay timer do not send an early authorization read.",
       "semanticCoverage": "packages/tests/shared-web/rooms/room-access-purge.test.ts#confirms a far purge cutoff with storage lag of %i ms"
+    },
+    {
+      "id": "test-structure-coupling-991db362423bc672",
+      "path": "packages/tests/shared-server/rallar-system/room-events/invitations/account-event-invitation.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "invitation-replay-clock",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Resampling would bind a retained command to a later decision time and could reopen expired access.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/room-events/invitations/account-event-invitation.test.ts#resolves retained invitation receipts and conflicts before sampling a new invitation clock"
+    },
+    {
+      "id": "test-structure-coupling-4acc72351c25b30a",
+      "path": "packages/tests/shared-web/rooms/events/event-invitations.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "invitation-stop-deadline",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "An expired timer could fetch a private invitation after its organizer left.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/events/event-invitations.test.ts#rechecks a pending invitation at its deadline and cancels the next deadline on stop"
+    },
+    {
+      "id": "test-structure-coupling-1a388ca80ab5eaec",
+      "path": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "nearby-cross-workspace-selection",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Another request could disclose guest proof to the wrong workspace.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts#refuses selection outside the requested scope before creating guest proof"
+    },
+    {
+      "id": "test-structure-coupling-4525266d98f9f15a",
+      "path": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "nearby-ended-admission",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Stopping early loses the retry and polling after the terminal state keeps a revoked visit active on the network.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/nearby/nearby-admission.test.ts#retries a temporary failure but stops watching when approved access has ended"
     },
     {
       "id": "test-structure-coupling-148d69ee35cac94a",
@@ -13402,7 +13726,7 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#recovers confirmation, binds commands to the recovered search, and enters only a committed destination"
     },
     {
-      "id": "test-structure-coupling-4d6bf15258f70094",
+      "id": "test-structure-coupling-e21badfde30dee8f",
       "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "matchmaking-ambiguous-command-blocks-replacement",
@@ -13413,7 +13737,7 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#keeps the exact command after an ambiguous response and blocks a replacement search until retry resolves"
     },
     {
-      "id": "test-structure-coupling-e21badfde30dee8f",
+      "id": "test-structure-coupling-bdf4179a445b4f3b",
       "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "matchmaking-timeout-never-auto-requeues",
@@ -13468,7 +13792,7 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#ignores background invalidations, refreshes on return and stops without cancelling the durable search"
     },
     {
-      "id": "test-structure-coupling-e94d8e51dd3edd8b",
+      "id": "test-structure-coupling-8833aae7f5093abe",
       "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "matchmaking-invalidation-lifecycle",
@@ -14676,6 +15000,50 @@ moved or changed test.
       "owner": "Rallar operations maintainers",
       "rationale": "Listing the apps directory is the inventory the matrix must equal, so a new app with a Cloudflare configuration enters the comparison automatically.",
       "semanticCoverage": "packages/tests/hetzner/deploy-release-gate.test.ts#deploys every app that carries a Cloudflare configuration to its configured Worker"
+    },
+    {
+      "id": "test-structure-coupling-35ec2c8adca43c15",
+      "path": "apps/api-v1/test/composition/rtc-signal-room-reads.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "composed-api-stop-reports-no-rtc-signal-room-read",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "Only the log shows that the check was stopped before the database closed.",
+      "semanticCoverage": "apps/api-v1/test/composition/rtc-signal-room-reads.test.ts#the composed API that stops while signals wait for their rooms reports no failed read"
+    },
+    {
+      "id": "test-structure-coupling-5c7eb1111b0747cf",
+      "path": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "rtc-signal-room-read-outage-reported-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "The mapped call list is the requirement itself: two lines for two rooms after eight failed reads, each with the error's name and code only.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#have the outage of their room's read reported once for all of them, by the name and code of its first error alone"
+    },
+    {
+      "id": "test-structure-coupling-9996f3d68a78d812",
+      "path": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "rtc-signal-room-read-outage-reported-once",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "The total shows that the next outage of a room is reported again and that nothing was reported in between.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#have the outage of their room's read reported once for all of them, by the name and code of its first error alone"
+    },
+    {
+      "id": "test-structure-coupling-78cca97e29df1423",
+      "path": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "rtc-signal-room-check-stop-reports-no-read",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar realtime maintainers",
+      "rationale": "Only the log distinguishes a silent stop from one that reports the reads it ended.",
+      "semanticCoverage": "packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-read.test.ts#are dropped when the process stops: no room is read any more, and what the end of a read says is not reported"
     }
   ]
 }

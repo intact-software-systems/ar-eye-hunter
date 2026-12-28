@@ -1,6 +1,6 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
-import { assertRoomGuestSeat, readRoomGuestRequest } from '@shared-server/http/room-guest-request.ts';
+import { readRoomGuestRequest, requireRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
 import type { RttMeasurementInfo } from '@shared/api/api-config.ts';
 import type {
     GraphDiagnosticReadOptions,
@@ -234,7 +234,7 @@ async function readGroupTopologyViewRoute(
             if (!await availableGuestSnapshot(snapshot, deps.now(), deps.isTemporaryGroupAvailable)) {
                 throw authorizationDenied('Event access has ended.');
             }
-            assertRoomGuestSeat(guest, snapshot, deps.now());
+            requireRoomGuestSeat({ request: c.req, guest, snapshot, nowEpochMs: deps.now() });
         }
         else {
             await assertCanReadGroupSnapshot(c.req, deps, snapshot);

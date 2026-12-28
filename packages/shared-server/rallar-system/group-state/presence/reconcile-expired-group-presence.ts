@@ -3,8 +3,6 @@ import type { Timers } from '@shared/resilience/timers.ts';
 import { startDrainableRepeating } from '@shared/resilience/timing/start-drainable-repeating.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-export const DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS = 60_000;
-
 export interface PresenceExpiryServices {
     readonly appClientInboxService: Pick<RallarMiddlewareRuntime['appClientInboxService'], 'enqueueExpiredSessions'>;
     readonly groupStateInboxService: Pick<

@@ -10,6 +10,7 @@ import {
 } from '../../../../../../apps/api-v1/scripts/perf/alm-room-send/instance/create-room-send-instance.ts';
 import type { RoomSendClock } from '../../../../../../apps/api-v1/scripts/perf/alm-room-send/room-send-clock.ts';
 import type { ApiV1DatabaseLifecycle } from '../../../../../../apps/api-v1/src/db/api-v1-database-lifecycle.ts';
+import { readDatedWith } from '../../../../../../apps/api-v1/src/db/dated-database-read.ts';
 
 const INPUT: RoomSendInstanceInput = {
     instanceIndex: 1,
@@ -64,7 +65,7 @@ describe('createRoomSendInstance', () => {
         const instance = await createRoomSendInstance(INPUT, CONFIG, {
             lifecycle: {
                 database: database.sql,
-                endingReadDatabase: database.sql,
+                readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
                 isReachable: undefined,
@@ -85,7 +86,7 @@ describe('createRoomSendInstance', () => {
         const instance = await createRoomSendInstance(INPUT, CONFIG, {
             lifecycle: {
                 database: createCountingSql().sql,
-                endingReadDatabase: createCountingSql().sql,
+                readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
                 isReachable: undefined,
@@ -113,7 +114,7 @@ describe('createRoomSendInstance', () => {
         const instance = await createRoomSendInstance(INPUT, CONFIG, {
             lifecycle: {
                 database: createCountingSql().sql,
-                endingReadDatabase: createCountingSql().sql,
+                readDated: async (read) => await readDatedWith(createCountingSql().sql, read),
                 notification: { notify: async () => undefined, listen: async () => undefined },
                 readiness: Promise.resolve(),
                 isReachable: undefined,
@@ -133,7 +134,7 @@ describe('createRoomSendInstance', () => {
         let closes = 0;
         const lifecycleWithoutNotifications: ApiV1DatabaseLifecycle = {
             database: createUnusedSql(),
-            endingReadDatabase: createUnusedSql(),
+            readDated: async (read) => await readDatedWith(createUnusedSql(), read),
             notification: null,
             readiness: Promise.resolve(),
             isReachable: undefined,

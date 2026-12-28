@@ -65,4 +65,49 @@ describe('RtcPeerConnectionAttemptBudget', () => {
         nowEpochMs += 1;
         expect(budget.hasTimeLeft('peer-a')).toBe(false);
     });
+
+    describe('a peer nobody dials for a while', () => {
+        interface QuietPeer {
+            readonly name: string;
+            readonly attempts: number;
+            /** How long each attempt runs before it ends without a connection. */
+            readonly attemptMs: number;
+            /** The time without an attempt between two of them. */
+            readonly betweenMs: number;
+            /** The time without an attempt before the peer is wanted again. */
+            readonly quietMs: number;
+            readonly refused: boolean;
+        }
+
+        const QUIET_PEERS: readonly QuietPeer[] = [
+            { name: 'one failed attempt, wanted again after a long quiet time', attempts: 1, attemptMs: 3_000, betweenMs: 0, quietMs: 60_000, refused: false },
+            { name: 'every attempt failed, wanted again after a whole cooldown', attempts: 3, attemptMs: 1_000, betweenMs: 0, quietMs: 5_000, refused: false },
+            { name: 'every attempt failed, wanted again before a whole cooldown', attempts: 3, attemptMs: 1_000, betweenMs: 0, quietMs: 4_999, refused: true },
+            { name: 'tried without a stop past the total duration', attempts: 2, attemptMs: 5_000, betweenMs: 0, quietMs: 0, refused: true },
+            { name: 'wanted on and off with less than a cooldown between', attempts: 2, attemptMs: 1_000, betweenMs: 4_500, quietMs: 4_500, refused: true }
+        ];
+
+        it.each(QUIET_PEERS)('$name: refused is $refused', (peer) => {
+            let nowEpochMs = 1_000;
+            const budget = new RtcPeerConnectionAttemptBudget({
+                nowEpochMs: () => nowEpochMs,
+                readPolicy: () => POLICY,
+                onExhausted: () => {}
+            });
+            for (let attempt = 0; attempt < peer.attempts; attempt++) {
+                nowEpochMs += attempt === 0 ? 0 : peer.betweenMs;
+                budget.consume('peer-a');
+                nowEpochMs += peer.attemptMs;
+                budget.endAttempt('peer-a');
+            }
+            nowEpochMs += peer.quietMs;
+
+            const wouldRefuse = budget.wouldRefuse('peer-a');
+            const refusal = budget.consume('peer-a');
+
+            expect(wouldRefuse).toBe(peer.refused);
+            expect(refusal !== undefined).toBe(peer.refused);
+            expect(budget.readPeer('peer-a')?.attempts).toBe(peer.refused ? peer.attempts : 1);
+        });
+    });
 });
