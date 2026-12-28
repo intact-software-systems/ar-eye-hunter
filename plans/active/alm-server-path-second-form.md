@@ -51,9 +51,11 @@ and half are late, because the game's other lanes, which have no server path, fi
 - It holds only while the server answers: when nothing came from the server for 2 s the page asks, and when nothing comes within 2 s more, `live` goes as today until the server is heard again.
 - No setting, no public surface, no change on the wire.
 
-**Does the per-recipient fallback ([plan](alm-per-recipient-fallback.md), sections 5 and 12) do part of this better?** AR Eye's session found that 4 to 14 % of the due frames at 1.0 Mbit/s and more went to one player only, 98 % of them because one of two links
-was full. The second form covers that, since one standing link is enough. The per-recipient way would leave the good link in use, but costs the server the same rows, needs a second leg for each send, and in rooms of 5 or more only sees direct neighbours. It
-stays the way for a link that never opens, which this switch does not see.
+**Does the per-recipient fallback ([plan](alm-per-recipient-fallback.md), section 5; not built) do part of this better?** AR Eye's session found that 4 to 14 % of the due frames at 1.0 Mbit/s and more went to one player only, 98 % of them because one of two links
+was full. The second form covers that, since one standing link is enough. The per-recipient way would leave the good link in use. But for a sender of 5 messages a second it costs the server about the same: about 25 rows inserted, 15 updated and 12 deleted a second for the one player,
+calculated from the 5, 3 and 2 to 3 rows a message measured for a room send over the server (row X4 of the first form's comparison, `playground/alm/alm-server-path-hold-comparison.md`, 3 and 7 players). It also needs a second leg for each send, and in rooms of 5 or more it only sees direct neighbours.
+It stays the way for a link that never opens, which this switch does not see: on `main` 1ee562edc a player whose peer links never open gets none of the `live` messages of a page that has another link open (2 runs with 3
+players in Chromium, 27 December, no added loss; D1359 states this loss).
 
 **What it cannot do:** a relay with a full link holds messages of others, and their senders do not see it. So in rooms of 5 or more it helps the weak player's own `live`, not what passes through that player.
 
