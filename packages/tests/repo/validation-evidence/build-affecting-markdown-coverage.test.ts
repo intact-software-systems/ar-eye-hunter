@@ -25,6 +25,7 @@ const markdownPattern = /\.mdx?$/u;
 const stringLiteralPattern = /(['"`])((?:(?!\1)[^\\\n]|\\.)*?)\1/gu;
 // These tests name the document only for a file they write into a temporary repository.
 const fixtureOnlyMarkdownReferences: readonly MarkdownReference[] = [
+    { testPath: 'packages/tests/repo/decision-records/check-decision-records.test.ts', markdownPath: 'docs/decisions/rooms.md' },
     { testPath: 'packages/tests/repo/repo-style-reviewed-dispositions.test.ts', markdownPath: 'README.md' },
     { testPath: 'packages/tests/repo/validation-evidence/build-affecting-tree.test.ts', markdownPath: 'docs/rallar-api-reference.md' }
 ];
