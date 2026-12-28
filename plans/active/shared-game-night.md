@@ -96,7 +96,16 @@ publication attempts after a roster, host or audience change. A new host
 cannot restore another person's consent. Use existing invalidation and access
 mechanisms. Never send a private record and depend on the UI to conceal it.
 
-### Delivery across the four plans
+### Public websites and event access
+
+[Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522) lists approved applications. The
+[Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) website teaches developers using
+isolated examples. Neither website participates in an evening. A visitor
+can find the host app without discovering a single event. The signed-in
+**Public** audience above applies to live resources only. Never export a
+listing, invitation, player alias or display grant to static site content.
+
+### Delivery across the game plans
 
 - **Game Night** owns the shared audience terminology, host journey and
   cross-origin exercise. Phases 1–2 prove existing controls and admission
@@ -263,6 +272,9 @@ different game for each allocation.
 The host uses the same game-owned descriptions as Arena, including the
 owning application, activity key and supported entry point. Resolve destinations
 from trusted deployment settings. Neither SPA assigns alternative game IDs.
+An app landing page in Hub cannot establish activity support or authorize a
+return destination. Use the game's supported entry points even when neither
+public website is deployed.
 Keep descriptive metadata separate from live listings and room admission.
 Reuse [event formats](../../packages/shared/api/matchmaking/event-match.ts)
 and [matchmaking policy](../../packages/shared/api/matchmaking/matchmaking-policy.ts)
@@ -345,7 +357,10 @@ a matching display name establishes access.
 Run Checkers and Hearts together across separate origins. Test waiting
 guest transfer, rejection of the former device, signed-in players, blocked
 navigation, installed-app return, grant replay, wrong destination, event closure
-and a lost result acknowledgement followed by restart. Show one seat and one
+and a lost result acknowledgement followed by restart. Open the same app
+from its public landing link while an offer is pending. That visit cannot accept the offer,
+redeem a launch or redirect through a caller-supplied return URL.
+Show one seat and one
 score after recovery. Verify that unrelated application traffic remains isolated.
 
 ## Phase 6 — Host the evening in Game Night
