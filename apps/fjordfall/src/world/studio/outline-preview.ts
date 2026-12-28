@@ -1,0 +1,173 @@
+import { jsonEquals } from '@shared/repository/state-utils.ts';
+
+import type { OutlineOption } from '../../drawing/forms/outline-options.ts';
+import { canAdjustOutlineDepth, type OutlineChoice } from '../../drawing/forms/outline-volume.ts';
+import { computeOutlineRegions, type OutlineRegion } from '../../drawing/outline-regions.ts';
+import type { Drawing } from '../../layers/drawing-layers.ts';
+import { repairOutline } from '../../layers/repair-outline.ts';
+import type { WorldObject } from '../fjord-world.ts';
+import { update } from './edit-blocks.ts';
+import { changeOutlineChoice, type OutlineEdit } from './outline-choice.ts';
+import {
+    createOutlinePreview,
+    polishPreview,
+    protectionReason,
+    type ToyChoice
+} from './preview-shapes.ts';
+import type { StudioSession } from './studio-session.ts';
+
+export type ToyShape = 'Sculpt' | 'Plush' | 'Blocky' | 'Fan out' | 'Deep band' | 'Full body';
+
+export interface OutlinePreview {
+    readonly returnToShapes?: OutlinePreview;
+    readonly model: WorldObject;
+    readonly polish?: ToyChoice & {
+        readonly after: WorldObject;
+        readonly canProject: boolean;
+        readonly choices: readonly { readonly name: ToyShape; readonly model: WorldObject; }[];
+    };
+    readonly options: readonly OutlineOption[];
+    readonly choice: OutlineChoice;
+    readonly regions: readonly OutlineRegion[];
+    readonly previous: readonly OutlineChoice[];
+    readonly repair: ReturnType<typeof repairOutline> | undefined;
+    readonly joined: boolean;
+    readonly blocked: string;
+}
+
+export function suggestOutline(item: WorldObject, drawing: Drawing) {
+    const regions = computeOutlineRegions(drawing);
+    // Separate windows don't form a single body.
+    const painted = drawing.grid.filter(Boolean).length;
+    const hasBody = regions.some((region) => !region.keepOpen && region.pixels.length * 10 >= painted);
+    if (!hasBody || protectionReason(item, drawing)) {
+        return;
+    }
+    return createOutlinePreview(item, drawing, { regions, round: false });
+}
+
+export function canTryRoundBody(item: WorldObject, drawing: Drawing) {
+    return canAdjustOutlineDepth(drawing) && !protectionReason(item, drawing);
+}
+
+export function previewRoundBody(item: WorldObject, drawing: Drawing) {
+    if (canTryRoundBody(item, drawing)) {
+        return createOutlinePreview(item, drawing, { regions: computeOutlineRegions(drawing), round: true });
+    }
+}
+
+type PreviewAction =
+    | ToyShape
+    | OutlineEdit
+    | 'open'
+    | 'try-round'
+    | 'cancel'
+    | 'accept'
+    | 'try shapes'
+    | 'polish'
+    | 'compare'
+    | 'front';
+
+export function canPolishPreview(preview: OutlinePreview) {
+    return !preview.polish && !preview.blocked && !preview.choice.thickness && preview.choice.profile === 'Soft';
+}
+
+function originalPreview(preview: OutlinePreview | undefined) {
+    const original = preview?.polish?.previous;
+    if (original && preview) {
+        const { name, forward } = preview.model;
+        return { ...original, model: { ...original.model, name, forward } };
+    }
+}
+
+export function outline(session: StudioSession, action: PreviewAction) {
+    const { outline: preview, draft, draftSource, mode, busy, revision } = session.view;
+    if (action === 'cancel') {
+        session.publish({ outline: preview?.returnToShapes ?? originalPreview(preview), notice: '' });
+        return;
+    }
+    if (session.room || !draft || !draftSource || mode !== 'Create' || busy || revision || session.archiving) {
+        return;
+    }
+    if (action === 'polish' || action === 'try shapes') {
+        if ((!preview || canPolishPreview(preview)) && canTryRoundBody(draft, draftSource)) {
+            session.publish({
+                outline: polishPreview(draft, draftSource, {
+                    flatPaint: action === 'try shapes',
+                    previous: preview,
+                    front: false,
+                    shape: 'Sculpt'
+                }),
+                notice: '',
+                tool: 'Orbit',
+                partTool: undefined
+            });
+        }
+        return;
+    }
+    if (action === 'open' || action === 'try-round') {
+        const outline = action === 'try-round'
+            ? previewRoundBody(draft, draftSource)
+            : createOutlinePreview(draft, draftSource, { regions: computeOutlineRegions(draftSource), round: false });
+        if (outline) {
+            const next = preview?.polish ? { ...outline, returnToShapes: preview } : outline;
+            session.publish({ outline: next, notice: '', tool: 'Orbit', partTool: undefined });
+        }
+        return;
+    }
+    if (!preview) {
+        return;
+    }
+    if (
+        action === 'front' || action === 'Sculpt' || action === 'Plush' || action === 'Blocky' ||
+        action === 'Fan out' || action === 'Deep band' || action === 'Full body' || action === 'compare'
+    ) {
+        selectToy(session, preview, action);
+        return;
+    }
+    if (preview.polish && (action !== 'accept' || preview.model.sketch !== preview.polish.after.sketch)) {
+        return;
+    }
+    if (action !== 'accept') {
+        const next = changeOutlineChoice(preview, draftSource, action);
+        session.publish({ outline: next, notice: '' });
+        return;
+    }
+    acceptOutline(session, preview, draft);
+}
+function acceptOutline(session: StudioSession, preview: OutlinePreview, draft: WorldObject) {
+    if (preview.blocked) {
+        session.message(preview.blocked);
+        return;
+    }
+    if (jsonEquals(preview.model, draft)) {
+        session.publish({ outline: undefined, notice: '' });
+        return;
+    }
+    update(session, preview.model);
+}
+
+function selectToy(session: StudioSession, preview: OutlinePreview, action: ToyShape | 'front' | 'compare') {
+    const { draft, draftSource } = session.view;
+    const { polish } = preview;
+    if (!polish || !draft || !draftSource) {
+        return;
+    }
+    if (action === 'front' && (!polish.canProject || polish.shape === 'Blocky')) {
+        return;
+    }
+    if (action === 'front') {
+        session.publish({ outline: polishPreview(draft, draftSource, { ...polish, front: !polish.front }) });
+        return;
+    }
+    const shape = action === 'compare' ? polish.shape : action;
+    const after = polish.choices.find((option) => option.name === shape)?.model;
+    if (!after) {
+        return;
+    }
+    const original = action === 'compare' && preview.model.sketch === after.sketch;
+    const model = original
+        ? originalPreview(preview)?.model ?? draft
+        : { ...after, name: draft.name, forward: draft.forward };
+    session.publish({ outline: { ...preview, model, polish: { ...polish, shape, after } } });
+}

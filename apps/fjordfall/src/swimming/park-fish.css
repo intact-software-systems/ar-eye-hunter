@@ -1,0 +1,66 @@
+.park-fish {
+    position: absolute;
+    inset: 0;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.park-fish:active { cursor: grabbing; }
+.park-fish:focus-visible { outline: 3px solid var(--mint); outline-offset: -3px; }
+.park-fish span {
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    max-width: calc(100% - 16px);
+    padding: 4px 8px;
+    background: #091829eb;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 14px;
+    pointer-events: none;
+}
+dialog.swim-workshop .swim-window:has(.park-fish) { min-height: clamp(200px, 45dvh, 440px); }
+.swim-window:has(.swim-size) .park-fish span { top: 48px; }
+
+.water-tools { display:grid; gap:6px; min-width:0; }
+.dive-actions { display:flex; gap:6px; }
+.dive-actions button { flex:1; font-size:14px; padding:4px; }
+
+@media (max-height:720px) and (orientation:portrait) {
+    dialog.swim-workshop .swim-window:has(.park-fish) { min-height:34dvh; }
+    .water-tools .release-controls output { font-size:13px; }
+}
+
+@media (orientation:landscape) and (min-width:540px) {
+    dialog.swim-workshop[open]:has(.park-fish) {
+        display:grid;
+        grid-template-columns: minmax(0,1fr) minmax(290px,45%);
+        grid-template-rows: auto minmax(0,1fr) auto;
+        height:min(94dvh,600px);
+        gap:6px;
+        padding:8px;
+    }
+    .swim-workshop:has(.park-fish) .workshop-session > .row:first-child,
+    .swim-workshop:has(.park-fish) .release-actions { grid-column: 1/-1; }
+    dialog.swim-workshop .swim-window:has(.park-fish) { min-height:0; }
+    .swim-workshop:has(.park-fish) .water-tools { overflow:auto; align-content:start; }
+    .water-tools .release-controls output { font-size:12px; }
+    .water-tools .release-controls button { padding:2px; font-size:13px; }
+}
+@media (orientation:landscape) and (max-height:360px) {
+    .swim-workshop:has(.park-fish) .water-tools { gap: 4px; }
+    .water-tools > small { font-size: 12px; line-height: 1.2; }
+}
+@media (min-width:950px) {
+    .water-tools:has(.release-controls + fieldset) { display:contents; }
+}
+
+.release-actions.swim-keep {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+}
+.release-actions.swim-keep button {
+    min-height: 44px;
+    padding: 3px;
+    overflow-wrap: anywhere;
+}

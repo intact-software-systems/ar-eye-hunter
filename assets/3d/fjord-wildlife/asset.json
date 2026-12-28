@@ -1,0 +1,11 @@
+{
+  "id": "fjord-wildlife",
+  "sourceRevision": "1",
+  "rights": "Original artwork created with Codex for reuse in Rallar games. No third-party assets.",
+  "bounds": {
+    "min": [-2.92, 0, -4.795],
+    "max": [2.92, 2.58, 4.795]
+  },
+  "pivot": "base-centre",
+  "budget": { "bytes": 196608, "triangles": 1800, "materials": 1 }
+}
