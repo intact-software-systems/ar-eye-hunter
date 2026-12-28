@@ -102,11 +102,11 @@
 }
 
 .local-table .board-frame {
-    width: min(100%, calc(94dvh - 220px));
+    width: min(100%, max(304px, calc(94dvh - 220px)));
 }
 
 .local-table .four-rack {
-    width: min(94%, calc(94dvh - 200px));
+    width: min(94%, max(304px, calc(94dvh - 200px)));
     margin: min(10%, 6vh) 0 min(6%, 4vh);
 }
 

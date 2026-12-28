@@ -143,6 +143,27 @@ test('Checkers keeps opposing seats on a landscape tablet, then both face the co
     await expect(page.getByRole('listitem').last()).toHaveText('b6–a5');
 });
 
+for (
+    const { game, title, target } of [
+        { game: 'Checkers', title: checkersTitle, target: /^a3 / },
+        { game: 'Four in a Row', title: /Four in a Row/, target: /^Column 1 / }
+    ]
+) {
+    test(`${game} keeps playable targets on landscape phones`, async ({ page }) => {
+        await chooseLocalGame(page, title);
+        await page.getByRole('button', { name: /Start game/ }).click();
+        const move = page.getByRole('button', { name: target });
+        await expect(move).toBeEnabled();
+        for (const viewport of [{ width: 568, height: 320 }, { width: 844, height: 390 }]) {
+            await page.setViewportSize(viewport);
+            const box = await move.boundingBox();
+            expect.soft(box!.width).toBeGreaterThanOrEqual(32);
+            expect.soft(box!.height).toBeGreaterThanOrEqual(32);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+        }
+    });
+}
+
 function readOrientation(label: Element) {
     const matrix = new DOMMatrix();
     for (let node: Element | null = label; node; node = node.parentElement) {
