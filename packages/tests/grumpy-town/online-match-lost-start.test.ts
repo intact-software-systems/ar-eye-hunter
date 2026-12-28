@@ -71,6 +71,7 @@ it('tells the host under the controls that a pressed start was lost, until the h
     const online = new OnlineMatch({
         root,
         browser: { ...facade, rooms: { ...facade.rooms, selected: () => room } },
+        selectedTown: () => room,
         pageReload: startPageReloadAtSafePoint({ pageReload: createSignallingPageReload(), reload: () => {}, tabStorage: createTabStorage() }),
         onLeave: () => {},
         onSolo: () => {}
