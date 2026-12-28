@@ -660,6 +660,10 @@ by hand.
 | `/etc/rallar-replica-link/link.crt` | `root:root` `0644`             | The certificate, for `127.0.0.1`, 2 years |
 | `/etc/rallar-replica-link/ca.crt`   | `root:root` `0644`             | The authority's certificate               |
 
+Each certificate starts a day before it is made. A server refuses one that has not
+started by its own clock, and a clock can be set back a little just after the
+certificate was made.
+
 A server listens for links on `127.0.0.1` at its HTTP port plus 100. A game server
 has no peer, so it listens and holds no link.
 

@@ -10077,6 +10077,10 @@ Record, the question as it was put and the answer, word for word:
 - Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
   - The authority lasts 3,650 days, a leaf 730. A rollout issues a new leaf when less than 365 days
     are left, and a new authority when the present one would end before a new leaf.
+  - Both start one day before they are made (added 2026-12-28, by the session that repaired the release
+    gate). A process refuses a certificate that has not started by its own clock, and that clock can be
+    behind the one that made it: after a clock is set back, or on another host. The check itself is
+    unchanged. `openssl` starts a certificate at the present second unless told otherwise.
   - The authority's key stays in `/etc/rallar/replica-link-ca`, for root only. The leaf is in
     `/etc/rallar-replica-link`, readable by the group `rallar`.
   - The processes of a host share the leaf. It names `127.0.0.1`, and each process listens at its

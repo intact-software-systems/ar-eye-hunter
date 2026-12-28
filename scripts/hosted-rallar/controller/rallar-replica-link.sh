@@ -120,26 +120,21 @@ is_rallar_replica_link_certificate_usable() {
 create_rallar_replica_link_authority() (
 	umask 077
 	authority_dir="$1"
-	cat >"${authority_dir}/ca.cnf" <<'EOF_CONFIG'
-[req]
-prompt = no
-distinguished_name = name
-x509_extensions = authority
-[name]
-CN = Rallar replica link authority
-[authority]
+	cat >"${authority_dir}/authority.ext" <<'EOF_CONFIG'
 basicConstraints = critical,CA:TRUE,pathlen:0
 keyUsage = critical,keyCertSign
 subjectKeyIdentifier = hash
 EOF_CONFIG
-	run_rallar_openssl_quietly req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
-		-config "${authority_dir}/ca.cnf" -days "${RALLAR_REPLICA_LINK_AUTHORITY_DAYS}" \
-		-keyout "${authority_dir}/ca.key" -out "${authority_dir}/ca.crt"
+	run_rallar_openssl_quietly req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+		-subj '/CN=Rallar replica link authority' -keyout "${authority_dir}/ca.key" -out "${authority_dir}/ca.csr" || exit 1
+	sign_rallar_replica_link_request "${authority_dir}" "${authority_dir}/ca.csr" "${authority_dir}/ca.crt" \
+		-selfsign -extfile "${authority_dir}/authority.ext" -days "${RALLAR_REPLICA_LINK_AUTHORITY_DAYS}"
 )
 
-issue_rallar_replica_link_certificate() (
+# Leaves the key and the certificate, link.key and link.crt, beside the authority's.
+create_rallar_replica_link_certificate() (
 	umask 077
-	authority_dir="$1" link_dir="$2"
+	authority_dir="$1"
 	cat >"${authority_dir}/link.ext" <<EOF_CONFIG
 basicConstraints = critical,CA:FALSE
 keyUsage = critical,digitalSignature
@@ -148,13 +143,47 @@ subjectAltName = IP:${RALLAR_REPLICA_LINK_HOSTNAME}
 EOF_CONFIG
 	run_rallar_openssl_quietly req -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
 		-subj '/CN=Rallar replica link' -keyout "${authority_dir}/link.key" -out "${authority_dir}/link.csr" || exit 1
-	run_rallar_openssl_quietly x509 -req -in "${authority_dir}/link.csr" -CA "${authority_dir}/ca.crt" \
-		-CAkey "${authority_dir}/ca.key" -set_serial "0x$(openssl rand -hex 16)" \
-		-days "${RALLAR_REPLICA_LINK_CERTIFICATE_DAYS}" -extfile "${authority_dir}/link.ext" -out "${authority_dir}/link.crt" || exit 1
+	sign_rallar_replica_link_request "${authority_dir}" "${authority_dir}/link.csr" "${authority_dir}/link.crt" \
+		-cert "${authority_dir}/ca.crt" -extfile "${authority_dir}/link.ext" -days "${RALLAR_REPLICA_LINK_CERTIFICATE_DAYS}"
+)
+
+# Signs with the authority's key. Every certificate of the links starts a day before it is made: a server refuses one
+# that has not started by its own clock, which can be behind the clock that made it. The days count from now.
+# `openssl ca` is the only command of OpenSSL before 3.4 that takes a start; its database is of no use here.
+sign_rallar_replica_link_request() {
+	local authority_dir="$1" request="$2" certificate="$3" start
+	shift 3
+	start="$(print_rallar_replica_link_start)" || return 1
+	: >"${authority_dir}/issued.txt" || return 1
+	openssl rand -hex 16 >"${authority_dir}/serial.txt" || return 1
+	cat >"${authority_dir}/issue.cnf" <<EOF_CONFIG || return 1
+[ca]
+default_ca = issue
+[issue]
+database = ${authority_dir}/issued.txt
+serial = ${authority_dir}/serial.txt
+new_certs_dir = ${authority_dir}
+default_md = sha256
+policy = any_name
+[any_name]
+commonName = supplied
+EOF_CONFIG
+	run_rallar_openssl_quietly ca -batch -notext -config "${authority_dir}/issue.cnf" \
+		-keyfile "${authority_dir}/ca.key" -in "${request}" -out "${certificate}" -startdate "${start}" "$@"
+}
+
+# The second form is for macOS, where developers make certificates for local servers.
+print_rallar_replica_link_start() {
+	date -u -d '1 day ago' +%Y%m%d%H%M%SZ 2>/dev/null || date -u -v-1d +%Y%m%d%H%M%SZ
+}
+
+issue_rallar_replica_link_certificate() {
+	local authority_dir="$1" link_dir="$2"
+	create_rallar_replica_link_certificate "${authority_dir}" || return 1
 	install -m 0644 -o root -g root "${authority_dir}/ca.crt" "${link_dir}/ca.crt" &&
 		install -m 0640 -o root -g rallar "${authority_dir}/link.key" "${link_dir}/link.key" &&
 		install -m 0644 -o root -g root "${authority_dir}/link.crt" "${link_dir}/link.crt"
-)
+}
 
 # openssl reports progress on stderr also when it succeeds; only a failure's text is of use.
 run_rallar_openssl_quietly() {

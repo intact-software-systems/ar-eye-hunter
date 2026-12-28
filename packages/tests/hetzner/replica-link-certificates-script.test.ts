@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -99,6 +99,19 @@ function replaceKey(keyPath: string): void {
     execFileSync('openssl', ['genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-out', keyPath], { stdio: 'ignore' });
 }
 
+/** Whether a peer whose clock is `behindHours` behind takes the host's certificate and the authority it is given. */
+function isTakenByClockBehind(host: CertificateHost, behindHours: number): boolean {
+    const attime = String(Math.floor(Date.now() / 1_000) - behindHours * 3_600);
+    return spawnSync('openssl', [
+        'verify',
+        '-attime',
+        attime,
+        '-CAfile',
+        path.join(host.linkDir, 'ca.crt'),
+        path.join(host.linkDir, 'link.crt')
+    ]).status === 0;
+}
+
 function daysUntil(date: string): number {
     return Math.round((Date.parse(date) - Date.now()) / DAY_MS);
 }
@@ -122,6 +135,13 @@ describe('the replica link certificates of a host', () => {
         expect(readExtensions(path.join(host.linkDir, 'link.crt'))).toBe(
             'X509v3 Basic Constraints: critical CA:FALSE X509v3 Key Usage: critical Digital Signature'
         );
+    });
+
+    it('is taken at once by a clock that is up to a day behind the one of the host that made it, and no further', async (context) => {
+        const host = await createCertificateHost(context);
+        await host.ensure();
+
+        expect([0, 1, 23, 25].map((hours) => isTakenByClockBehind(host, hours))).toEqual([true, true, true, false]);
     });
 
     it('keeps the authority key to root and lets only the service group read the link key', async (context) => {
