@@ -38,9 +38,9 @@ afterEach(() => {
 });
 
 describe('inbound control whose outbound store cannot persist it', () => {
-    // Recorded gap: the first attempt already committed the inbound admission, so the retry completes without handing
-    // the control to the outbound owner again; the receipt timeout and the peer's re-ACK heal it.
-    it('retries the admit-control replay claim once and completes it without a second hand-over', async () => {
+    // The first attempt already committed the inbound admission, so the retry is refused there; the outbound owner still
+    // needs the control, which settles its own copy.
+    it('retries the admit-control replay claim and hands the control over again until its outbound owner has it', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
         const stores = createDefaultInMemoryALInboundRuntimeStores();
         await seedPendingAcknowledgement(stores);
@@ -51,7 +51,7 @@ describe('inbound control whose outbound store cannot persist it', () => {
         const handedOver: string[] = [];
         const { runtime } = createRuntime(stores, async (msg) => {
             handedOver.push(msg.id.msgId);
-            return UNPERSISTED;
+            return handedOver.length === 1 ? UNPERSISTED : undefined;
         });
 
         const pending = await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
@@ -59,9 +59,9 @@ describe('inbound control whose outbound store cannot persist it', () => {
         expect(pending.right).toEqual({ kind: 'pending-admission' });
         await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
         expect(handedOver).toEqual(['control-ack']);
-        vi.setSystemTime(Date.now() + 600_000);
+        vi.setSystemTime(Date.now() + 60_000);
         await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
-        expect(handedOver).toEqual(['control-ack']);
+        expect(handedOver).toEqual(['control-ack', 'control-ack']);
     });
 
     // The carrier still reads an unhandled control; the diagnostic says it was storage, not a foreign control.
