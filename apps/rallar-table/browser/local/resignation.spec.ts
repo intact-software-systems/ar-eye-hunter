@@ -10,7 +10,6 @@ test.beforeEach(async ({ page }) => {
     await page.getByRole('button', { name: 'Same Screen' }).click();
     await page.getByLabel('Player 1').fill('Ari');
     await page.getByLabel('Player 2').fill('Bea');
-    await page.getByRole('button', { name: /Start game/ }).click();
 });
 
 // A normal locator click would wait for the modal to disappear.
@@ -23,6 +22,7 @@ async function center(control: Locator) {
 }
 
 test('a board click cannot change who resigns', async ({ page }) => {
+    await page.getByRole('button', { name: /Start game/ }).click();
     const column = await center(page.getByRole('button', { name: /^Column 1 / }));
     await page.getByRole('button', { name: 'Resign', exact: true }).click();
     await page.mouse.click(column.x, column.y);
@@ -32,6 +32,7 @@ test('a board click cannot change who resigns', async ({ page }) => {
 });
 
 test('Library cannot open a second prompt during resignation', async ({ page }) => {
+    await page.getByRole('button', { name: /Start game/ }).click();
     const library = page.getByRole('button', { name: 'Game library' });
     const target = await center(library);
     const resign = page.getByRole('button', { name: 'Resign', exact: true });
@@ -46,6 +47,7 @@ test('Library cannot open a second prompt during resignation', async ({ page }) 
 });
 
 test('resignation focuses Cancel and Escape restores the turn', async ({ page }) => {
+    await page.getByRole('button', { name: /Start game/ }).click();
     const resign = page.getByRole('button', { name: 'Resign', exact: true });
     await resign.click();
     const prompt = page.getByRole('dialog', { name: /Resign/ });
@@ -53,4 +55,21 @@ test('resignation focuses Cancel and Escape restores the turn', async ({ page })
     await page.keyboard.press('Escape');
     await expect(resign).toBeFocused();
     await expect(page.getByRole('status')).toContainText('Ari’s turn');
+});
+
+test('Forward cannot reopen a cancelled resignation during the next handoff', async ({ page }) => {
+    await page.getByRole('button', { name: 'Pass and play' }).click();
+    await page.getByRole('button', { name: /Start game/ }).click();
+    const resign = page.getByRole('button', { name: 'Resign', exact: true });
+    await resign.click();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await expect(resign).toBeFocused();
+    await page.getByRole('button', { name: /^Column 1 / }).click();
+    const ready = page.getByRole('button', { name: /Ready.*Bea/ });
+    await expect(ready).toBeVisible();
+
+    await page.goForward();
+    await ready.click();
+    await expect(page.getByRole('status')).toContainText('Bea’s turn');
+    await expect(page.getByRole('listitem')).toHaveCount(1);
 });

@@ -176,8 +176,8 @@ export class LocalNavigation {
         else {
             history.pushState(state, '');
         }
-        // Replacing a round leaves its previous prompts in browser history.
-        this.forwardLimit = historyPosition(entry);
+        // A resignation belongs to the player who opened it. Forward cannot renew that intent.
+        this.forwardLimit = entry.overlay === 'resign' ? depth[entry.screen] : historyPosition(entry);
         this.display(entry);
     }
 
