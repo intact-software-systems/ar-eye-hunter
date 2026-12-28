@@ -57,6 +57,15 @@ One weak player, whose whole traffic passes one queue in each direction. "Mostly
 - **Rooms of 2 to 200:** only 2, 3, 5 and 8 are run. Anything beyond is calculated from the counted traffic and says so.
 - Everything is one machine without loss and without added delay, unless a condition names it. No phone, no mobile network.
 
+### Changes on 2026-12-28, after the pilots and before any counted run
+
+Seen in one run each, none of them counted:
+
+- **K1 as first tried was too weak.** It kept the connection only if a frame had come since the last clock request. One gap of 2 s then still ended it, once with fallback and twice in 10 minutes over `ws`. **K1 is now: the 50 s rule goes.** A connection that brings nothing is found by the rule beside it, four clock requests without any frame, which does not change.
+- **The slow host:** at 1.5 s a guest took over after 67 s under K1 and 62 s on `main`. But under K1 the old host went on saying "You host" for 48 s, so the room had two. The server had ended its presence, and the page did not know. **Added to what must not get worse, as 2b: the time with two hosts is at most 5 s longer than A's largest.**
+- **K2 is now plainer than first written:** the 50 s rule stays, but only for a page that is the appointed director of a room. That page loses its connection as today, another player takes over, and it comes back as a player who then stays. Nothing is handed over by a new message, and hosting cannot swing: the page that came back does not host, so the rule no longer applies to it.
+- What K2 costs is known beforehand: a slow player who hosts is still away once. That is reported as its own row, in the share of the bad time and in Dropworks.
+
 ### Differences from the trial before
 
 - The server runs with `RALLAR_DB_PUBSUB=disabled`. Since #1460 links between servers need certificates, and here there is one server.
