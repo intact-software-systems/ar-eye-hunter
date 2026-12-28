@@ -5,10 +5,17 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import {
+    WIRE_BUDGET_REPORT_NAME,
+    WIRE_FIGURES_DIRECTORY
+} from '../../../tests/playwright/wire-meter/wire-meter-services.ts';
+
 interface WorkflowStep {
     readonly name: string;
     readonly if?: string;
     readonly run?: string;
+    readonly uses?: string;
+    readonly with?: Readonly<Record<string, string | number>>;
     readonly 'continue-on-error'?: boolean;
 }
 
@@ -32,16 +39,17 @@ afterEach(() => {
     rmSync(workingDirectory, { recursive: true, force: true });
 });
 
-/** Runs the publishing step's own script as the runner does, and returns the job summary. */
-function publishVerdict(): string {
+/** Runs the publishing step's own script as the runner does. */
+function publishVerdict(): Readonly<{ summary: string; stdout: string; }> {
     const stepSummary = path.join(workingDirectory, 'step-summary.md');
     const script = job.steps.find(({ name }) => name === 'Publish the verdict')?.run ?? '';
-    const { status } = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
+    const { status, stdout } = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
         cwd: workingDirectory,
+        encoding: 'utf8',
         env: { ...process.env, GITHUB_STEP_SUMMARY: stepSummary }
     });
     expect(status).toBe(0);
-    return readFileSync(stepSummary, 'utf8');
+    return { summary: readFileSync(stepSummary, 'utf8'), stdout };
 }
 
 describe('wire budget observation workflow', () => {
@@ -49,7 +57,7 @@ describe('wire budget observation workflow', () => {
         const others = readdirSync(automationRoot, { recursive: true, encoding: 'utf8' })
             .filter((file) => /\.ya?ml$/u.test(file) && path.basename(file) !== WORKFLOW_NAME);
 
-        expect(Object.keys(workflow.on)).toEqual(['schedule', 'workflow_dispatch']);
+        expect(Object.keys(workflow.on).toSorted()).toEqual(['schedule', 'workflow_dispatch']);
         expect(others).toContain('workflows/branch-release-gate.yml');
         expect(others.filter((file) => readFileSync(path.join(automationRoot, file), 'utf8').includes(WORKFLOW_NAME)))
             .toEqual([]);
@@ -62,12 +70,25 @@ describe('wire budget observation workflow', () => {
         expect(job.steps.find(({ name }) => name === 'Publish the verdict')?.if).toBe('${{ always() }}');
     });
 
-    it('publishes the report, and says "not measured" when the check wrote none', () => {
-        expect(publishVerdict()).toContain('NOT MEASURED');
+    it('publishes the report the check writes, and says "not measured" when it wrote none', () => {
+        const missing = publishVerdict();
+        expect(missing.summary).toContain('NOT MEASURED');
+        expect(missing.stdout).toMatch(/^::warning title=Wire budget NOT MEASURED::/u);
 
         rmSync(path.join(workingDirectory, 'step-summary.md'));
-        mkdirSync(path.join(workingDirectory, 'tmp/perf/wire-meter'), { recursive: true });
-        writeFileSync(path.join(workingDirectory, 'tmp/perf/wire-meter/budget-report.md'), '## Within: a budget\n');
-        expect(publishVerdict()).toBe('## Within: a budget\n');
+        mkdirSync(path.join(workingDirectory, WIRE_FIGURES_DIRECTORY), { recursive: true });
+        writeFileSync(
+            path.join(workingDirectory, WIRE_FIGURES_DIRECTORY, WIRE_BUDGET_REPORT_NAME),
+            '## within: a budget\n'
+        );
+        expect(publishVerdict()).toEqual({ summary: '## within: a budget\n', stdout: '' });
+    });
+
+    it('keeps the figures of every run, also of a red one, and nothing else, for two weeks', () => {
+        const uploads = job.steps.filter(({ uses }) => uses?.startsWith('actions/upload-artifact@'));
+
+        expect(uploads.map((step) => [step.if, step.with?.path, step.with?.['retention-days']])).toEqual([
+            ['${{ always() }}', WIRE_FIGURES_DIRECTORY, 14]
+        ]);
     });
 });

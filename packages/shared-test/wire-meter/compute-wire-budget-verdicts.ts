@@ -1,30 +1,37 @@
 import { computeReceivedPerMessage } from './compute-received-per-message.ts';
-import type { WireFigures } from './compute-wire-figures.ts';
+import type { WireDirectionFigures, WireFigures, WireMemberFigures } from './compute-wire-figures.ts';
 import type { WireBudget } from './wire-budgets.ts';
 
 export type WireBudgetOutcome = 'within' | 'exceeded' | 'not-measured';
 
 export interface WireBudgetRun {
     readonly run: number;
-    /** Empty for a run that failed, whatever it wrote before. */
+    /** Not judged, whatever it wrote before it failed. */
+    readonly failed: boolean;
     readonly windows: readonly WireFigures[];
 }
 
-export interface MeasuredWireBudgetRun {
-    readonly run: number;
-    readonly outcome: Exclude<WireBudgetOutcome, 'not-measured'>;
-    readonly wireBytesPerMessage: number;
-    readonly plainBytesPerMessage: number;
+/** What the budget's member received in a run's window. A figure per message is undefined when none came. */
+export interface WireBudgetRunFigures {
+    readonly compression: string;
     readonly messagesPerSecond: number;
+    /** Everything received, for each message. */
+    readonly wireBytesPerMessage: number | undefined;
+    readonly plainBytesPerMessage: number | undefined;
+    readonly wireBytesPerSecond: number;
+    /** The next two are derived: they say whether the messages or the traffic beside them grew. */
+    readonly deflatedBytesPerMessage: number | undefined;
+    readonly otherDeflatedBytesPerSecond: number;
 }
 
-export interface UnmeasuredWireBudgetRun {
+export interface WireBudgetRunVerdict {
     readonly run: number;
-    readonly outcome: 'not-measured';
-    readonly reason: string;
+    readonly outcome: WireBudgetOutcome;
+    /** Why the run was not judged; undefined for one that was. */
+    readonly refusal: string | undefined;
+    /** Also of a refused run; undefined when it wrote no window of the budget's member. */
+    readonly figures: WireBudgetRunFigures | undefined;
 }
-
-export type WireBudgetRunVerdict = MeasuredWireBudgetRun | UnmeasuredWireBudgetRun;
 
 export interface WireBudgetVerdict {
     readonly budget: WireBudget;
@@ -33,10 +40,14 @@ export interface WireBudgetVerdict {
 }
 
 /**
- * The connection's bytes may lie this far below what the recorded frames compress to. More is a count that missed bytes,
- * which would pass any limit. In the recorded runs the two were within 1%.
+ * The least part of what the recorded frames compress to that the connection must have counted. A count that missed bytes
+ * would pass any limit. The recorder stamps a frame 10 to 55 ms after the proxy, so the frames at an edge of the window
+ * can be in one count only: that took up to 1.7% off in the recorded windows. The smallest steady traffic beside the match
+ * frames, the director's heartbeats, is over 4%, so a proxy that misses it is caught.
  */
-const MINIMUM_SHARE_OF_DERIVED_BYTES = 0.98;
+const MINIMUM_SHARE_OF_DERIVED_BYTES = 0.97;
+
+const RUN_FAILED = 'it failed, see its log';
 
 export function computeWireBudgetVerdicts(
     budgets: readonly WireBudget[],
@@ -56,34 +67,56 @@ function computeOutcome(runs: readonly WireBudgetRunVerdict[]): WireBudgetOutcom
     return runs.length > 0 && runs.every(({ outcome }) => outcome === 'within') ? 'within' : 'not-measured';
 }
 
-function computeRunVerdict(budget: WireBudget, { run, windows }: WireBudgetRun): WireBudgetRunVerdict {
-    const toUnmeasured = (reason: string): UnmeasuredWireBudgetRun => ({ run, outcome: 'not-measured', reason });
+function computeRunVerdict(budget: WireBudget, { run, failed, windows }: WireBudgetRun): WireBudgetRunVerdict {
     const window = windows.find(({ workload }) => workload === budget.workload);
     const member = window?.members.find(({ role }) => role === budget.role);
     if (window === undefined || member === undefined) {
-        return toUnmeasured(`It failed, or wrote no window "${budget.workload}" with a ${budget.role}: see its log.`);
+        const refusal = failed ? RUN_FAILED : `it wrote no window "${budget.workload}" with a ${budget.role}`;
+        return { run, outcome: 'not-measured', refusal, figures: undefined };
     }
 
-    const { captured, connectionByteLength } = member.directions.received;
-    if (connectionByteLength < MINIMUM_SHARE_OF_DERIVED_BYTES * captured.deflated) {
-        return toUnmeasured(
-            `The connection counted ${connectionByteLength} B, less than the ${captured.deflated} B its frames compress to.`
-        );
-    }
-
-    const { messageCount, bytesPerMessage } = computeReceivedPerMessage([member], budget.messageTopicId);
-    const messagesPerSecond = messageCount / (window.windowMs / 1000);
-    const { minimum, maximum } = budget.plausibleMessagesPerSecond;
-    if (bytesPerMessage === undefined || messagesPerSecond < minimum || messagesPerSecond > maximum) {
-        return toUnmeasured(
-            `It received ${messagesPerSecond.toFixed(1)} messages a second, outside ${minimum} to ${maximum}.`
-        );
-    }
+    const figures = computeRunFigures(budget, window, member);
+    const refusal = failed ? RUN_FAILED : computeRefusal(budget, member.directions.received, figures);
+    const isWithin = figures.wireBytesPerMessage !== undefined &&
+        figures.wireBytesPerMessage <= budget.maximumBytesPerMessage;
     return {
         run,
-        outcome: bytesPerMessage.connection > budget.maximumBytesPerMessage ? 'exceeded' : 'within',
-        wireBytesPerMessage: bytesPerMessage.connection,
-        plainBytesPerMessage: bytesPerMessage.captured,
-        messagesPerSecond
+        outcome: refusal !== undefined ? 'not-measured' : isWithin ? 'within' : 'exceeded',
+        refusal,
+        figures
     };
+}
+
+function computeRunFigures(
+    { messageTopicId }: WireBudget,
+    window: WireFigures,
+    member: WireMemberFigures
+): WireBudgetRunFigures {
+    const { captured, connectionByteLength } = member.directions.received;
+    const seconds = window.windowMs / 1000;
+    const { messageCount, bytesPerMessage } = computeReceivedPerMessage([member], messageTopicId);
+    return {
+        compression: window.compression,
+        messagesPerSecond: messageCount / seconds,
+        wireBytesPerMessage: bytesPerMessage?.connection,
+        plainBytesPerMessage: bytesPerMessage?.captured,
+        wireBytesPerSecond: connectionByteLength / seconds,
+        deflatedBytesPerMessage: bytesPerMessage?.alone,
+        otherDeflatedBytesPerSecond: (captured.deflated - messageCount * (bytesPerMessage?.alone ?? 0)) / seconds
+    };
+}
+
+/** Why the figures cannot be judged. The conditions name what must hold, so that a missing or broken number is refused. */
+function computeRefusal(
+    { plausibleMessagesPerSecond: { minimum, maximum } }: WireBudget,
+    { captured, connectionByteLength }: WireDirectionFigures,
+    { messagesPerSecond }: WireBudgetRunFigures
+): string | undefined {
+    const isCountWhole = captured.deflated > 0 &&
+        connectionByteLength >= MINIMUM_SHARE_OF_DERIVED_BYTES * captured.deflated;
+    if (!isCountWhole) {
+        return `the connection counted ${connectionByteLength} B and its frames compress to ${captured.deflated} B`;
+    }
+    const isPacePlausible = messagesPerSecond >= minimum && messagesPerSecond <= maximum;
+    return isPacePlausible ? undefined : `it received fewer than ${minimum} or more than ${maximum} a second`;
 }

@@ -1,22 +1,21 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { TOWN_MATCH_TOPIC_ID } from '../../../packages/shared-test/wire-meter/wire-budgets.ts';
-import { startTownMatch } from '../grumpy-town/match-browser.ts';
-import { TOWN_API, TOWN_PAGE_ORIGIN } from './wire-meter-services.ts';
+import { decodeMatchWire, startTownMatch } from '../grumpy-town/match-browser.ts';
+import { computeWalkedShare, type WalkLeg } from './compute-walked-share.ts';
+import { isBudgetWorkloadsOnly, TOWN_API, TOWN_PAGE_ORIGIN } from './wire-meter-services.ts';
 import { WireMeter } from './wire-meter.ts';
 
 const WINDOW_MS = 20_000;
-/** Turning this often keeps a player off the walls: one that walks on stands at a wall after 2 to 7 s. */
+/** Turning this often keeps a player off the walls. */
 const TURN_MS = 2_000;
-/** Players who turned covered 29 or more between the turns. One that walked on into the nearest wall covered 5. */
-const MINIMUM_WALKED_DISTANCE = 15;
-
-/** What a page showed at the turns of its player. */
-interface Walk {
-    readonly distance: number;
-    /** The carriers of the last live frame: poses from the host, controls from the guest. */
-    readonly liveCarriers: readonly string[];
-}
+/** Six recorded walks gave 0.8 to 1: a player is held up for a leg or two in some. Two walks with one dead key gave 0.4. */
+const MINIMUM_WALKED_SHARE = 0.6;
+/**
+ * Live frames count as match frames but are small, about 300 B, so each one lowers the bytes per frame by about 1.6.
+ * Four stay within 1%. Six recorded windows had none, and a round without RTC gets about 150.
+ */
+const MAXIMUM_LIVE_FRAMES = 4;
 
 test.use({ baseURL: TOWN_PAGE_ORIGIN, viewport: { width: 390, height: 844 }, hasTouch: true });
 
@@ -25,22 +24,32 @@ test('a Grumpy Town round of two, standing still and then moving', async ({ brow
     try {
         const host = await (await meter.openMemberContext(browser, 'host')).newPage();
         const guest = await (await meter.openMemberContext(browser, 'guest')).newPage();
+        const liveFrameTimesMs = recordLiveFramesOverWebSocket(guest);
         await startTownMatch([host, guest]);
         // Without a GPU the game sends more or fewer match frames from run to run, so they pace the window.
-        await meter.writeWindow({ workload: 'town-still', windowMs: WINDOW_MS, pacingTopicId: TOWN_MATCH_TOPIC_ID });
+        if (!isBudgetWorkloadsOnly()) {
+            await meter.writeWindow({
+                workload: 'town-still',
+                windowMs: WINDOW_MS,
+                pacingTopicId: TOWN_MATCH_TOPIC_ID
+            });
+        }
 
         const windowEnd = new AbortController();
-        const [, ...walks] = await Promise.all([
+        const [window, ...walks] = await Promise.all([
             meter.writeWindow({ workload: 'town-moving', windowMs: WINDOW_MS, pacingTopicId: TOWN_MATCH_TOPIC_ID })
                 .finally(() => windowEnd.abort()),
             walkBackAndForth(host, windowEnd.signal),
             walkBackAndForth(guest, windowEnd.signal)
         ]);
-        for (const { distance, liveCarriers } of walks) {
-            expect(distance, 'the player walked through the window').toBeGreaterThan(MINIMUM_WALKED_DISTANCE);
-            // Over the WebSocket the small live frames count as match frames and lower the bytes per frame.
-            expect(new Set(liveCarriers), 'live frames went over RTC').toEqual(new Set(['rtc']));
+        for (const legs of walks) {
+            expect(computeWalkedShare(legs, window), 'the players walked through the window')
+                .toBeGreaterThan(MINIMUM_WALKED_SHARE);
         }
+        expect(
+            liveFrameTimesMs.filter((atMs) => atMs >= window.fromMs && atMs < window.toMs).length,
+            'the live frames went over RTC'
+        ).toBeLessThanOrEqual(MAXIMUM_LIVE_FRAMES);
         for (const page of [host, guest]) {
             await expect(page.locator('#online-game')).toHaveAttribute('data-phase', 'playing');
         }
@@ -50,20 +59,31 @@ test('a Grumpy Town round of two, standing still and then moving', async ({ brow
     }
 });
 
-async function walkBackAndForth(page: Page, stop: AbortSignal): Promise<Walk> {
+/** When the page received a live frame over its WebSocket, from before it opens. */
+function recordLiveFramesOverWebSocket(page: Page): readonly number[] {
+    const timesMs: number[] = [];
+    page.on('websocket', (socket) =>
+        socket.on('framereceived', ({ payload }) => {
+            const kind = decodeMatchWire(payload)?.action.kind;
+            if (kind === 'poses' || kind === 'controls') {
+                timesMs.push(Date.now());
+            }
+        }));
+    return timesMs;
+}
+
+async function walkBackAndForth(page: Page, stop: AbortSignal): Promise<readonly WalkLeg[]> {
     const game = page.locator('#online-game');
     const readX = async () => Number(await game.getAttribute('data-x'));
-    const liveCarriers: string[] = [];
-    let distance = 0;
-    let lastX = await readX();
+    const legs: WalkLeg[] = [];
+    let x = await readX();
     while (!stop.aborted) {
-        for (const key of ['KeyD', 'KeyA']) {
-            await page.keyboard.press(key, { delay: TURN_MS });
-            const x = await readX();
-            distance += Math.abs(x - lastX);
-            lastX = x;
-            liveCarriers.push(await game.getAttribute('data-live-send') ?? 'none');
-        }
+        const key = legs.length % 2 === 0 ? 'KeyD' : 'KeyA';
+        const fromMs = Date.now();
+        await page.keyboard.press(key, { delay: TURN_MS });
+        const nextX = await readX();
+        legs.push({ fromMs, toMs: Date.now(), distanceAlongKey: key === 'KeyD' ? nextX - x : x - nextX });
+        x = nextX;
     }
-    return { distance, liveCarriers };
+    return legs;
 }
