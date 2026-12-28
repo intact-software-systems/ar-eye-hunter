@@ -11472,9 +11472,8 @@ Record, the question as it was put and the answer, word for word:
   - 1,500 random histories against the code before: no step with less than before, 3,642 with more.
 - Cost: 333 bytes in the browser (brotli). Memory of the four kept layouts, measured with four links a player: 22 KiB in a
   room of 15, 126 KiB in a room of 100.
-- Not built: the second half of D1230's fix, forwarding over every replaced layout still in its window. A page still
-  forwards over the accepted layout and the one replaced last, not over the open connections of the layout before. That
-  code stays on branch `claude/rtc-replaced-layout-overlap`.
+- Not built here, and built since by D1439: the second half of D1230's fix, forwarding over every replaced layout still in
+  its window. That code stays on branch `claude/rtc-replaced-layout-overlap`.
 - Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
   might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbade.
   D1439 has built it since: every session keeps its layout until the named one works.
@@ -11488,7 +11487,7 @@ Record, the question as it was put and the answer, word for word:
   was not run with this one. That a member who left receives nothing is shown by the random histories, not on pages.
   With more than four layouts between two room states the oldest is dropped.
 - Code and tests: `overlays-repository.ts` and `compute-accepted-layout-transitions.ts` in `packages/shared/repository/`;
-  `compute-rtc-outbound-carrier-availability.ts` and `room-authority/resolve-rtc-replaced-layout-context.ts` in
+  `compute-rtc-outbound-carrier-availability.ts` and `room-authority/resolve-rtc-replaced-layout-context.ts` (deleted by D1439) in
   `packages/shared/multicast/`; `overlays-repository-layout-transitions.test.ts`, two of whose tests expected the old
   behaviour, `rtc-own-send-over-replaced-layout.test.ts` and `rtc-frame-between-layouts.test.ts`.
 - Database writes outside AppInbox: none.
@@ -16052,7 +16051,7 @@ Card G, a dead tab's message, asked on its own after the six:
   itself with the room's size, sometimes later than the join, but in 15,600 plans of 400 random rooms the neighbours then
   stayed the same only in rooms of two, where one direct link is all there is. Rooms with reported dead links and rooms
   with their own size settings were not among them. While the room state names a stamp whose layout has not arrived, the
-  slot is empty as in D1352.
+  slot was empty as in D1352; since D1439 it keeps the layout held before.
 - Code and tests: `compute-accepted-layout-transitions.ts` and `overlays-repository.ts` in `packages/shared/repository/`;
   `overlays-repository-layout-transitions.test.ts` and `rtc-layout-late-link-delivery.test.ts`.
 - Database writes outside AppInbox: none.
@@ -18016,7 +18015,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1401
 
 - Date: 2026-12-27
-- Status: In force. The maintainer's answer.
+- Status: In force; amended by D1439 (a page whose room state names a layout it has not received goes on over the layout it
+  holds). The maintainer's answer.
 - Question: "Should I have this bug repaired before the remaining runs?"
 - Options: "A: Repair it first (my recommendation). The page keeps the old plan until it can use the new one. A small
   change in one place. Tests, merge and rollout first; run 13 is repeated and then come 14 to 16, on the new version."
@@ -18042,13 +18042,13 @@ Card G, a dead tab's message, asked on its own after the six:
   from a neighbour that only the newer layout names. Its old neighbours still send to it, because they relay over the
   replaced layout for 7.5 s (D645).
 - Unchanged: once the room state names another layout, the older one is relayed over only in the overlap of D645, once
-  the page has the new one; a page whose room state names a layout it has not received passes nothing on
-  until it has it; a page accepts what it reads when its room state names that layout or none; a read that states no
+  the page has the new one (every replaced one since D1439); a page whose room state names a layout it has not received
+  passed nothing on until it had it, which D1439 has ended; a page accepts what it reads when its room state names that layout or none; a read that states no
   accepted layout removes the held one. The limit of D1228 stays.
 - Changed for a first join and a return: when the read is ahead of the room state, the layout waits as planned. Before
   this change too it carried no frame until the room state named it. In a room that is reconfiguring, its peers are now
   dialled only then.
-- Not repaired and not ruled: the room state can name a layout before the page has it. The page then waits for the push of
+- Not repaired here, and ruled since by D1439: the room state can name a layout before the page has it. The page then waited for the push of
   that layout, and a live frame that waits can be replaced by a newer one. In local runs of manifest 32 with 15 pages and
   server pushes 0.9 s late, 4 frames were lost by this alone in 529 returns, all in the runs before the repair; with
   pushes 0.25 s late, none in 367.

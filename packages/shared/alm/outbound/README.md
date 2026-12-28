@@ -1625,7 +1625,7 @@ For an own send ([`RtcOriginDispatchPlanner`](../../multicast/dispatch-plan/rtc-
 
 - It waits for every closed child of the layout it goes out over, also with no child's channel open, whatever other
   channels the page has. With no channel open at all, a stored or receipted one waits for the children of the replaced
-  layout too, in the first half of the overlap. Only a leg with a fallback carrier then hands it over at once, also when the last channel
+  layouts too, while those are still forwarded over. Only a leg with a fallback carrier then hands it over at once, also when the last channel
   closes between the leg's check and the admission's plan. It has no route without an accepted layout or in one that
   gives the page no child. With every child past the bound a volatile send without a receipt has none; a stored or
   receipted one is planned to every child while no channel is open at all, and its rows are tried again. With only a
