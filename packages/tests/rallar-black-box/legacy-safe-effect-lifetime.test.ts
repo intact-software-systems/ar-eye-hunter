@@ -24,6 +24,8 @@ import { RunnerFleetPanel } from '../../../apps/rallar-black-box/src/legacy/runn
 import { RunnerRecipesPanel } from '../../../apps/rallar-black-box/src/legacy/runner/recipes/RunnerRecipesPanel.tsx';
 import { RunManagerPanel } from '../../../apps/rallar-black-box/src/legacy/runner/run-manager/RunManagerPanel.tsx';
 import { RunnerRunsPanel } from '../../../apps/rallar-black-box/src/legacy/runner/runs/runner-runs-panel.tsx';
+import { RunnerControlAccessProvider } from '../../../apps/rallar-black-box/src/legacy/runner/shared/runner-control-access.tsx';
+import { TRUSTED_RECIPE_CONSOLE_CONTROL_CREDENTIAL_POLICY } from '../../../apps/rallar-black-box/src/recipe-console/control/control-credential-policy.ts';
 import { resolveRallarBlackBoxBootstrapConfig, type RallarBlackBoxBootstrapConfig } from '../../shared-test/rallar-bb-test/browser-control-agent-config.ts';
 import type { RallarBlackBoxTestState } from '../../shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 
@@ -196,6 +198,66 @@ describe('legacy safe-surface effect lifetime', () => {
         });
 
         expect(paths).not.toContain('/runs/control-a');
+    });
+
+    it('keeps the Recipes panel while the operator types a control address that is not one', async () => {
+        globalThis.fetch = vi.fn(async () => jsonResponse({ runs: [] })) as typeof globalThis.fetch;
+        await act(async () => {
+            root.render(createElement(RunnerRecipesPanel, {
+                state: baseState(),
+                bootstrap: bootstrapConfig(),
+                control: controlSnapshot('control-a'),
+                globalValues: globalValues(),
+                busy: false,
+                runState: 'idle',
+                onDistributedRunStarted: vi.fn(),
+                onOpenTab: vi.fn()
+            }));
+            await flushAsyncWork();
+        });
+        const address = [...container.querySelectorAll('input')].find((input) => input.value.startsWith('http'))!;
+
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address, 'localhost:5180');
+            address.dispatchEvent(new Event('input', { bubbles: true }));
+            await flushAsyncWork();
+        });
+
+        expect(address.value).toBe('localhost:5180');
+        expect(container.contains(address)).toBe(true);
+    });
+
+    it.each([
+        ['Run Manager', () => createElement(RunManagerPanel, { state: baseState(), bootstrap: bootstrapConfig(), control: controlSnapshot('control-a') })],
+        ['Fleet', () => createElement(RunnerFleetPanel, { bootstrap: bootstrapConfig(), control: controlSnapshot('control-a'), globalValues: globalValues() })]
+    ])('reads runs for the signed-in operator in %s', async (_name, component) => {
+        const answered: string[] = [];
+        globalThis.fetch = vi.fn(async (input, init) => {
+            if (String(input).endsWith('/api/black-box/control-token')) {
+                const now = Date.now();
+                return jsonResponse({ tokenType: 'Bearer', token: 'operator', issuedAtEpochMs: now, expiresAtEpochMs: now + 86_400_000, ttlMs: 86_400_000 });
+            }
+            if (new Headers(init?.headers).get('authorization') !== 'Bearer operator') {
+                return new Response('{}', { status: 401 });
+            }
+            answered.push(new URL(String(input)).pathname);
+            return jsonResponse({ runs: [], reports: [] });
+        }) as typeof globalThis.fetch;
+
+        await act(async () => {
+            root.render(createElement(
+                RunnerControlAccessProvider,
+                {
+                    apiBaseUrl: 'https://api.example.test',
+                    authSession: { username: 'op', accessToken: 'session', clientId: 'op', sessionId: 'op', expiresAtEpochMs: 1 },
+                    credentialPolicy: TRUSTED_RECIPE_CONSOLE_CONTROL_CREDENTIAL_POLICY
+                },
+                component()
+            ));
+            await flushAsyncWork();
+        });
+
+        await vi.waitFor(() => expect(answered).not.toHaveLength(0));
     });
 
     it('stops Runs initial distributed refresh chaining after unmount', async () => {

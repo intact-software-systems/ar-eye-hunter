@@ -193,15 +193,14 @@ test('control service hardens command enqueueing and run tokens', () => {
         { code: 'command-rate-limited', message: 'Command rate limit exceeded.' }
     );
 
-    const token = service.issueRunToken({
+    service.issueRunToken({
         runId: 'run-1',
         agentId: 'agent-1',
         ttlMs: 5
     });
     assertJsonEquals(service.hasActiveRunToken('run-1', 'agent-1'), true);
-    assertJsonEquals(service.validateRunToken('run-1', 'agent-1', token.token), true);
     now += 6;
-    assertJsonEquals(service.validateRunToken('run-1', 'agent-1', token.token), false);
+    assertJsonEquals(service.hasActiveRunToken('run-1', 'agent-1'), false);
 });
 
 test('control service stores Rallar identity metadata on register and heartbeat', () => {
@@ -447,6 +446,7 @@ test('control service compacts recipe run results while preserving distributed r
 test('control service compact result failure counts include all composite child failures', () => {
     const service = createRallarBlackBoxControlService(toControlServiceInput());
     service.receiveClientEnvelope(toRegisterEnvelope({ completedCommandIds: [] }));
+    service.enqueueCommand({ runId: 'run-1', agentId: 'agent-1', commandId: 'loop-1', command: { kind: 'health' } });
     const failedChildren = Array.from({ length: 25 }, (_, index) => ({
         commandId: `child-${index}`,
         commandIndex: index,

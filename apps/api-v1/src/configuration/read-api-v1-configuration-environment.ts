@@ -56,6 +56,7 @@ interface EnvironmentSetting {
 
 const SECRET_SETTING_KEYS = [
     ['DATABASE_URL', 'databaseUrl'],
+    ['RALLAR_NEARBY_JSON', 'nearby'],
     ['RALLAR_AUTH_CREDENTIAL_SECRET', 'authenticationCredentialSecret'],
     ['RALLAR_WEB_PUSH_VAPID_JSON', 'webPushVapid'],
     ['METERED_API_KEY', 'meteredApiKey'],
@@ -179,6 +180,11 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         name: 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',
         decode: decodeJson,
         apply: (source, value) => source.group.guestEventPoliciesByApplication = value
+    },
+    {
+        name: 'RALLAR_EVENT_INVITATION_SCOPES_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.eventInvitationScopes = value
     },
     {
         name: 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',

@@ -209,12 +209,42 @@ These secrets are read separately and never belong in committed JSON:
 - `DATABASE_URL`
 - `RALLAR_AUTH_CREDENTIAL_SECRET`
 - `METERED_API_KEY`
+- [Nearby discovery secret](#event-invitations-and-nearby-discovery) (optional)
 - `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`
 - `RALLAR_WEB_PUSH_VAPID_JSON`
 
 Errors and startup summaries report only safe source names, paths, modes, URLs, origins, and applied
 override names. They never contain secret values, credential-bearing database URLs, secret lengths,
 or derived fingerprints.
+
+## Event invitations and nearby discovery
+
+The operational override `RALLAR_EVENT_INVITATION_SCOPES_JSON` enables guest pairing and
+friend delivery independently of nearby discovery. The default list is empty. Set the same
+array of distinct scope pairs on every replica, for example
+`[{"applicationId":"rallar-table","workspaceId":"default"}]`.
+
+Removing a scope disables new invitations, decisions and claims. It leaves existing event visits
+under ordinary room moderation. Temporary room creation and event hosting retain their own policies.
+
+Nearby discovery defaults to disabled. Set the same `RALLAR_NEARBY_JSON` deployment secret
+on every participating replica so they agree on network matches. Its JSON object has two fields.
+
+- `scopes` is a nonempty array of distinct `applicationId` and `workspaceId` pairs.
+- `policy` requires a dedicated, randomly generated `secret` of at least 32 characters
+  without leading or trailing whitespace and a `mode` matching the deployment.
+
+Use `direct` only when the API accepts connections directly from visitors. Forwarding headers
+disable matching for that request. Behind a proxy, use `trusted-proxy` and include
+`trustedProxyAddresses` in `policy`, a nonempty list of distinct IP addresses of immediate
+peers. Verify that each proxy overwrites `X-Forwarded-For` with a single observed client IP.
+Other peers and forwarded chains cannot participate. Leave discovery off if the source of that
+address is uncertain.
+
+The network lookup rotates on the UTC hour. A host may disappear until its next renewal.
+A shared network address only helps find a gathering. Joining still requires admission.
+
+## Configuration ownership
 
 Import the specific owner directly. There is deliberately no configuration barrel, fallback
 reader, compatibility alias, or legacy profile selector.

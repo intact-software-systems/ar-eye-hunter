@@ -1,6 +1,6 @@
 # ALM decisions, D962 to later
 
-Part of the ALM decision record. The index, with every id's title and status, is [`docs/decisions/alm.md`](../alm.md); the format and the rule are in [the README](../README.md).
+Part of the ALM decision record. Their titles are listed in [`docs/decisions/alm.md`](../alm.md), and this file takes no new entry; the format and the rule are in [the README](../README.md).
 
 ### D962
 
@@ -18437,3 +18437,59 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/grumpy-town/account-town-recovery.test.ts`,
   `packages/tests/shared-react/disconnection/use-long-reconnect.test.ts`.
 - Source: D1376; the coordinating session's messages of 2026-12-26 to the working session.
+
+### D1396
+
+- Date: 2026-12-26
+- Status: In force
+- Question: what does the access key of the control server for test runs cover?
+- Options: not recorded
+- Decision, approved by the maintainer: reading runs takes an operator's key, and joining a run as an agent takes a run token.
+  The server listens on `127.0.0.1` only, and Caddy serves it over HTTPS. The command in the systemd unit says
+  all three.
+- As built:
+  - A run token is signed, with the secret that signs operator tokens and an audience of its own. It names its run, the
+    run's creation, its agent and its end time. So it lasts over a restart of the server, and does nothing to a later run
+    of the same name. The creation time is in milliseconds.
+  - A reset keeps the run, its connected agents and their tokens. A deletion ends the tokens. An agent that is
+    connected stays so when its token ends, or when a cleanup of old runs by an operator deletes its run.
+  - Price: one run token alone cannot be withdrawn. Weighed against it was a stored hash of each token, which a crash
+    between two writes of the runs would lose.
+  - A run is written before its first token is answered, and a deletion before it is answered.
+  - `09-start-headless-workers.sh`, the GitHub agents, the consoles and the mixed RTC agents issue one token per agent.
+    It lasts as long as the run may take, or a day where no run ends the agent.
+  - The server refuses to start when it asks for run tokens and has no secret to sign them with.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-server/http/black-box-run-token.ts`,
+  `apps/rallar-black-box-control-server/src/control-snapshot-persistence.ts` (`saveRun`),
+  `scripts/hosted-rallar/controller/rallar-control-server.sh`, `scripts/hosted-rallar/controller/rallar-bun-runtime.sh`,
+  `apps/rallar-black-box-control-server/test/control-run-token-lifetime.test.ts`,
+  `packages/tests/hetzner/control-run-tokens-script.test.ts`,
+  `apps/rallar-black-box-control-server/test/control-access-check.test.ts`
+- Source: the maintainer's answer of 2026-12-26, relayed by the coordinating session.
+
+### D1398
+
+- Date: 2026-12-26
+- Status: In force
+- Question: which addresses may a link to the black-box pages name?
+- Options: not recorded
+- Decision, agreed with the coordinating session: `controlUrl`, `apiBaseUrl` and `reportUploadUrl` of a link are used
+  only when the address has an origin the page was built with, or when the page and the address are both loopback.
+  Otherwise the page keeps its own address, says so, and starts no agent.
+- As built:
+  - One rule, `dropForeignLaunchAddresses`, in the reader that the operator page and the headless page share. Origins
+    are compared after parsing: scheme, host and port, with WebSocket and HTTP addresses of one server alike. A relative
+    address and one with a user name are not used.
+  - An address the operator types on the page is the operator's own choice, and the rule does not touch it. An agent page
+    opened from there has its address in its link, so it starts only when the typed address is one the page was built with
+    or both are loopback.
+  - The two stored drafts that hold an address have a new version.
+  - A page that serves other addresses than its own has to be built with them (`VITE_RALLAR_*`). The hosted build takes
+    the API and the control server; a report address of its workers is on one of these two.
+  - The control server decides who may join a run.
+- Database writes outside AppInbox: none.
+- Code and tests: `packages/shared-test/rallar-bb-test/browser-control-agent/drop-foreign-launch-addresses.ts`,
+  `packages/tests/shared-test/drop-foreign-launch-addresses.test.ts`,
+  `tests/playwright/rallar-black-box/link-address.spec.ts`
+- Source: the coordinating session, 2026-12-26.

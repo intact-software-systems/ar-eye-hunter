@@ -1,4 +1,10 @@
+import { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/nearby-admission-service.ts';
+import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
+import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
+import { EventInvitationService } from '@shared-server/rallar-system/room-events/invitations/event-invitation-service.ts';
+import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import type { Hono } from 'hono';
+import { randomBytes } from 'node:crypto';
 
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
@@ -25,7 +31,6 @@ import type { ApiV1DatabaseLifecycle } from '../db/api-v1-database-lifecycle.ts'
 import { API_V1_QUEUE_BOX_KEY_CHANNEL } from '../db/api-v1-queue-pubsub-bridge.ts';
 import { createLocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
 import { startPostgresQueryTiming } from '../db/start-postgres-query-timing.ts';
-import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
 import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
 import { createApiV1MiddlewareResilience } from '../middleware-resilience.ts';
 import type { PartyRouteDependencies } from '../parties/register-party-routes.ts';
@@ -56,7 +61,7 @@ import {
     type ApiV1AdminServices,
     type CreateApiV1AdminServicesInput
 } from './create-api-v1-admin-services.ts';
-import { createApiV1FriendsServices } from './create-api-v1-friends-services.ts';
+import { createApiV1FriendsServices, type ApiV1FriendsServices } from './create-api-v1-friends-services.ts';
 import { createApiV1MatchmakingServices } from './create-api-v1-matchmaking-services.ts';
 import { createApiV1PartyServices } from './create-api-v1-party-services.ts';
 import { createApiV1RouteInstallers, type CreateApiV1RouteInstallersInput } from './create-api-v1-route-installers.ts';
@@ -420,9 +425,37 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     const { series, roomEvents } = createDefaultApiV1EventServices(rest, runtimeStateRepository);
     const { tournaments, parties } = createDefaultApiV1CompetitionServices(rest, runtimeStateRepository);
     const { admin, crdtAdminMutations } = createDefaultApiV1AdminServices(rest);
+    const discovery = {
+        appInbox: runtime.appInbox,
+        runtime: runtimeStateRepository,
+        groups: runtime.topologyServices.groupStateRepository,
+        events: new RoomEventRepository(runtimeStateRepository),
+        authSessions: runtime.authSessionRepository,
+        nowEpochMs,
+        timing: rest.timing
+    };
+    const admission = {
+        ...discovery,
+        serviceId: myServerId,
+        finishedRetentionMs: configuration.appInbox.finishedRetentionMs
+    };
     return createDefaultApiV1RouteInstallers({
         configuration,
         runtime,
+        nearbyAdmissions: new NearbyAdmissionService(admission),
+        eventInvitations: new EventInvitationService({
+            ...admission,
+            scopes: configuration.group.eventInvitationScopes,
+            mutations: runtime.groupStateService,
+            parties: new PartyRepository(runtimeStateRepository, nowEpochMs),
+            profiles: friends.profiles,
+            friends: friends.service,
+            friendLifetimeMs: configuration.friends.invitationLifetimeMs
+        }),
+        nearby: new NearbyService({
+            ...discovery,
+            createHandle: () => randomBytes(32).toString('hex')
+        }),
         admin,
         crdtLogRepository,
         crdtAdminMutations,
@@ -571,9 +604,12 @@ interface DefaultApiV1RouteInstallersInput {
     readonly crdtLogRepository: PSqlCrdtLogRepository;
     readonly crdtAdminMutations: CrdtAdminMutations;
     readonly authUserRepository: AuthUserRepository;
-    readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
+    readonly friends: ApiV1FriendsServices;
+    readonly eventInvitations: EventInvitationService;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
     readonly series: GroupSessionSeriesService;
+    readonly nearby: NearbyService;
+    readonly nearbyAdmissions: NearbyAdmissionService;
     readonly roomEvents: TemporaryEventService;
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
@@ -589,6 +625,9 @@ function createDefaultApiV1RouteInstallers({
     friends,
     matchmaking,
     series,
+    nearby,
+    nearbyAdmissions,
+    eventInvitations,
     roomEvents,
     tournaments,
     parties,
@@ -596,12 +635,27 @@ function createDefaultApiV1RouteInstallers({
     nowEpochMs
 }: DefaultApiV1RouteInstallersInput) {
     const topology = runtime.topologyServices;
+    const access = {
+        groupStateService: runtime.groupStateService,
+        nowEpochMs,
+        isTemporaryGroupAvailable: topology.groupStateRepository.isTemporaryGroupAvailable.bind(
+            topology.groupStateRepository
+        )
+    };
     return createApiV1RouteInstallers({
+        eventInvitations: { service: eventInvitations, scopes: configuration.group.eventInvitationScopes, access },
         runtime,
         topology,
         admin,
         crdtLogRepository,
         crdtMutations: crdtAdminMutations,
+        nearby: {
+            configuration: configuration.nearby,
+            service: nearby,
+            nowEpochMs,
+            admissions: nearbyAdmissions,
+            access
+        },
         friends,
         matchmaking,
         series,
