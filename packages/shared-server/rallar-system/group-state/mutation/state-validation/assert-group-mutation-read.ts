@@ -41,6 +41,7 @@ import { assertGroupMutationIdempotencyRecord } from './assert-group-mutation-re
 
 const GROUP_MUTATION_READ_KEYS = [
     'lobbyState',
+    'tournamentCompetitors',
     'sessionViewAudience',
     'sessionIntent',
     'sessionReservations',
@@ -65,6 +66,7 @@ const GROUP_MUTATION_READ_KEYS = [
     'authorityPresenceSessions',
     'authorityPresenceSessionEntries',
     'presenceSummary',
+    'lapsedPresenceSessionIds',
     'targetPublicationGrant',
     'targetTopicSubscription',
     'targetClientSessions',

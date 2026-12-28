@@ -291,6 +291,12 @@ export class RtcSignedPublicationCarrier {
             await this.#dependencies.publicationVerifier.verifyPublicationProof(msg, this.#dependencies.clock);
     }
 
+    /** Whether its origin signed a frame that is past its deadline, which no plan judges. */
+    async isSignedByItsOrigin(msg: ALMessage): Promise<boolean> {
+        const { publicationVerifier, clock } = this.#dependencies;
+        return await publicationVerifier.isSignedByItsOrigin(msg, clock.nowMs());
+    }
+
     /**
      * A frame its room refused keeps the room's refusal. A frame that must carry a proof, and a proof on a frame that
      * needs none, is judged by the publication admission on a plan its room authorized, or with no readable snapshot (a

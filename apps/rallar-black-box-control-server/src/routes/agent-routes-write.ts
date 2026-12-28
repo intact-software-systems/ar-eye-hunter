@@ -12,10 +12,8 @@ import type { ControlSnapshotPersistence } from '../control-snapshot-persistence
 import type { ControlHttpRejection, ControlHttpResponses } from '../http/control-http-responses.ts';
 import { toControlRequestToken, type ControlHttpSecurity } from '../http/control-http-security.ts';
 import type { ControlRequestBodyReader } from '../http/control-request-body.ts';
-import type { BrowserCommandDestinationPolicy } from '../validate-browser-command-destination.ts';
 import {
     decodeCommandRequest,
-    toDestinationAdmittedRequest,
     type CommandRequest
 } from './command-request-codec.ts';
 import {
@@ -33,7 +31,6 @@ export interface AgentWriteRouteDependencies {
     readonly controlService: Pick<RallarBlackBoxControlService, 'enqueueCommand' | 'receiveClientEnvelope'>;
     readonly security: Pick<ControlHttpSecurity, 'authorizeRunToken'>;
     readonly requestBody: ControlRequestBodyReader;
-    readonly commandDestinations: BrowserCommandDestinationPolicy;
     readonly agentSockets: Pick<ControlAgentSockets, 'sendDispatchableCommands' | 'requestResultRelease'>;
     readonly artifactRecorder: Pick<ControlArtifactRecorder, 'record' | 'readResultReceipts'>;
     readonly persistence: Pick<ControlSnapshotPersistence, 'persist'>;
@@ -78,7 +75,7 @@ async function enqueueAgentCommandRoute(
     dependencies: AgentWriteRouteDependencies
 ): Promise<Response> {
     const { agentSockets, controlService, persistence, responses } = dependencies;
-    const enqueued = (await readAdmittedCommandRequest(request, dependencies))
+    const enqueued = (await readCommandRequest(request, dependencies))
         .flatMap<ControlHttpRejection, ControlCommandEnvelope>(
             toRejected,
             (commandRequest) =>
@@ -94,18 +91,14 @@ async function enqueueAgentCommandRoute(
     );
 }
 
-async function readAdmittedCommandRequest(
+async function readCommandRequest(
     request: Request,
-    { commandDestinations, requestBody }: Pick<AgentWriteRouteDependencies, 'commandDestinations' | 'requestBody'>
+    { requestBody }: Pick<AgentWriteRouteDependencies, 'requestBody'>
 ): Promise<Either<ControlHttpRejection, CommandRequest>> {
     return (await requestBody.readJsonBody(request))
         .flatMap<ControlHttpRejection, CommandRequest>(
             toRejected,
             (body) => decodeCommandRequest(body).mapLeft(toBadRequestRejection)
-        )
-        .flatMap<ControlHttpRejection, CommandRequest>(
-            toRejected,
-            (commandRequest) => toDestinationAdmittedRequest(commandRequest, commandDestinations)
         );
 }
 

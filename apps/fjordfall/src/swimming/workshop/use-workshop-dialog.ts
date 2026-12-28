@@ -74,7 +74,7 @@ export function useWorkshopDialog(props: DraftProps) {
     const dialog = useRef<HTMLDialogElement>(null);
     const { studio } = props;
     const { loading, parked, clearParked, save } = useWaterSpot(props);
-    const [visit, start] = useState<Pick<SessionProps, 'resume' | 'designAtReturn'>>();
+    const [visit, start] = useState<Pick<SessionProps, 'resume' | 'designAtReturn' | 'fromPaper'>>();
     const paper = useRef(false);
     const editing = !!studio.snapshot().editing;
     const [recipe, change] = useState<SwimRecipe>(firstSwim);
@@ -95,7 +95,7 @@ export function useWorkshopDialog(props: DraftProps) {
         if (!editing) {
             props.audio.cue('Release');
         }
-        start({ resume, designAtReturn: parked?.design ?? undefined });
+        start({ resume, fromPaper: paper.current, designAtReturn: parked?.design ?? undefined });
         dialog.current?.showModal();
     }
     useEffect(() => {

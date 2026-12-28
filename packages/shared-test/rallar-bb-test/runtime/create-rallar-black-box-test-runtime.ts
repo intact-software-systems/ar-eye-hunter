@@ -1,4 +1,3 @@
-import { notifyListener } from '@shared-web/browser/messages/rallar-listener-delivery.ts';
 import { Either } from '@shared/resilience/Either.ts';
 
 import { computeAssertCommandOutcome } from '../assert/compute-assert-command-outcome.ts';
@@ -52,6 +51,7 @@ import type {
     ResultReleaseRequest
 } from '../result-release/result-release-protocol.ts';
 import { waitForEvent, type WaitForEventInput } from '../wait/wait-for-event.ts';
+import { createInitialRuntimeState } from './create-initial-runtime-state.ts';
 import {
     computeAppendedEventHistory,
     computeRetainedEventHistory,
@@ -75,11 +75,14 @@ import {
     isTargetedRuntimeClose,
     isTopLevelResourceExecution,
     resolveRuntimeCleanupRefusal,
+    toAssignmentChangedOutcome,
+    toForeignAddressOutcome,
     toInvalidRecipeOutcome,
     toTerminalCleanupReason,
     type ResultCachePolicy
 } from './runtime-command-outcomes.ts';
-import { computeAppendedResultHistory, createRuntimeResultHistory } from './runtime-result-history.ts';
+import { computeAppendedResultHistory } from './runtime-result-history.ts';
+import { RuntimeStateListeners } from './runtime-state-listeners.ts';
 import type { RallarBlackBoxRecipeStats } from './runtime-stats-contracts.ts';
 import { sleepWithAbort } from './sleep-with-abort.ts';
 import { STATS_READING_FAILED_TOPIC, STATS_TOPIC } from './stats-topics.ts';
@@ -99,6 +102,8 @@ export interface CreateRallarBlackBoxTestRuntimeInput extends PageStatsReader.In
     readonly idFactory: (prefix: string) => string;
     readonly commandRunner?: RallarBlackBoxTestCommandRunner;
     readonly cleanup?: RallarBlackBoxTestRuntimeCleanup;
+    /** What the configuration of a control server may not set; a runtime without one contacts no server. */
+    readonly validateControlServerConfig?: (config: RallarBlackBoxTestConfig) => readonly string[];
 }
 
 export type CreateRallarBlackBoxTestRuntimeOptions = Partial<CreateRallarBlackBoxTestRuntimeInput>;
@@ -125,6 +130,7 @@ export function createDefaultRallarBlackBoxTestRuntime(
             ((prefix) => prefix === 'runtime-instance' ? crypto.randomUUID() : `${prefix}-${sequence++}`),
         commandRunner: options.commandRunner,
         cleanup: options.cleanup,
+        validateControlServerConfig: options.validateControlServerConfig,
         readAlmUsage: options.readAlmUsage,
         readCongestionCounters: options.readCongestionCounters,
         readRtcPaths: options.readRtcPaths
@@ -135,6 +141,7 @@ namespace InMemoryRallarBlackBoxTestRuntime {
     export interface LoadedRecipe {
         readonly recipe: RallarBlackBoxTestRecipe;
         readonly recipeBodyId: string;
+        readonly fromControlServer: boolean;
     }
 
     export interface ExecutionRecipes {
@@ -155,7 +162,12 @@ namespace InMemoryRallarBlackBoxTestRuntime {
         readonly control: RallarBlackBoxTestEvent.ControlExecution | undefined;
     }
 
-    export interface RunCommandInput extends EventOwnership {
+    export interface CommandOwnership extends EventOwnership {
+        /** Also true for a recipe the control server loaded and the page runs. */
+        readonly fromControlServer: boolean;
+    }
+
+    export interface RunCommandInput extends CommandOwnership {
         readonly scope: CommandScope;
         readonly command: RallarBlackBoxTestCommand;
         readonly cachePolicy: ResultCachePolicy;
@@ -173,7 +185,7 @@ namespace InMemoryRallarBlackBoxTestRuntime {
         readonly outcome: RallarBlackBoxTestCommandOutcome;
     }
 
-    export interface CommandAdmission extends EventOwnership {
+    export interface CommandAdmission extends CommandOwnership {
         readonly scope: CommandScope;
         readonly eventHistoryRunOverride: boolean;
         readonly eventHistory: RallarBlackBoxEventHistoryPolicy | undefined;
@@ -202,9 +214,7 @@ namespace InMemoryRallarBlackBoxTestRuntime {
 
 class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
     private readonly dependencies: CreateRallarBlackBoxTestRuntimeInput;
-    private readonly listeners = new Set<RallarBlackBoxTestStateListener>();
-    private readonly pendingNotifications: RallarBlackBoxTestState[] = [];
-    private notifying = false;
+    private readonly listeners = new RuntimeStateListeners();
     private readonly usedBarrierIds = new Set<string>();
     private currentState: RallarBlackBoxTestState;
     private controlIdentity: ControlClientIdentity | undefined;
@@ -325,7 +335,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         for (const event of released.ownedResultEvents) {
             this.ownedResultEvents.add(event);
         }
-        this.notify();
+        this.listeners.notify(this.currentState);
         return {
             ...toResultReleaseOutcome(
                 request.requestId,
@@ -362,11 +372,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
     }
 
     subscribe(listener: RallarBlackBoxTestStateListener): () => void {
-        this.listeners.add(listener);
-        notifyListener(listener, this.currentState);
-        return () => {
-            this.listeners.delete(listener);
-        };
+        return this.listeners.subscribe(listener, this.currentState);
     }
 
     recordEvent(event: RallarBlackBoxTestRuntimeEventInput): void {
@@ -397,7 +403,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
                 }
             }
         };
-        this.notify();
+        this.listeners.notify(this.currentState);
     }
 
     recordEventCaptureGap(reason: string): void {
@@ -409,7 +415,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             ...this.currentState,
             eventHistory: { ...history, capture: { ...history.capture, status: 'gap', reason } }
         };
-        this.notify();
+        this.listeners.notify(this.currentState);
     }
 
     async run(
@@ -453,6 +459,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             cacheOwner,
             resultRootCommandId: accepted.commandId,
             control: identity && Object.freeze({ ...identity, rootCommandId: accepted.commandId }),
+            fromControlServer: identity !== undefined,
             loadedRecipe,
             executionRecipes: owned?.executionRecipes ?? { loadedRecipe },
             recipeExecution
@@ -518,20 +525,14 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
     private toCommandAdmission(
         input: InMemoryRallarBlackBoxTestRuntime.RunCommandInput
     ): InMemoryRallarBlackBoxTestRuntime.CommandAdmission {
-        const { command, captureSequence, cacheOwner, control, resultRootCommandId } = input;
+        const { command, cachePolicy, ...admission } = input;
+        const loadedRecipe = command.kind === 'recipe.run' && command.recipe === undefined
+            ? input.loadedRecipe
+            : undefined;
         return {
-            scope: input.scope,
-            captureSequence,
-            resultRootCommandId,
-            eventHistory: input.eventHistory,
-            eventHistoryRunOverride: input.eventHistoryRunOverride,
-            cacheOwner,
-            control,
-            loadedRecipe: command.kind === 'recipe.run' && command.recipe === undefined
-                ? input.loadedRecipe
-                : undefined,
-            executionRecipes: input.executionRecipes,
-            recipeExecution: input.recipeExecution
+            ...admission,
+            fromControlServer: input.fromControlServer || loadedRecipe?.fromControlServer === true,
+            loadedRecipe
         };
     }
 
@@ -724,7 +725,6 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         }
         switch (command.kind) {
             case 'configure':
-                admission.captureSequence.configure(command.config);
                 return this.configure(command.config, admission);
             case 'recipe.load':
                 return this.loadRecipe(command.recipe, admission);
@@ -747,8 +747,15 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
 
     private configure(
         config: RallarBlackBoxTestConfig,
-        ownership: InMemoryRallarBlackBoxTestRuntime.EventOwnership
+        admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission
     ): RallarBlackBoxTestCommandOutcome {
+        const issues = admission.fromControlServer
+            ? this.dependencies.validateControlServerConfig?.(config) ?? []
+            : [];
+        if (issues.length > 0) {
+            return toForeignAddressOutcome(issues);
+        }
+        admission.captureSequence.configure(config);
         this.currentConfig = toMergedRuntimeConfig(this.currentConfig, config);
         if (config.eventHistory !== undefined) {
             this.configuredEventHistory = Object.freeze({ ...config.eventHistory });
@@ -763,7 +770,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             topic: 'rallar.bb.configured',
             severity: 'info',
             payload: redactedConfig
-        }, ownership);
+        }, admission);
         return { status: 'ok', value: { config: redactedConfig }, nextStatus: 'configured' };
     }
 
@@ -775,7 +782,11 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         if (issues.length > 0) {
             return toInvalidRecipeOutcome(issues);
         }
-        const accepted = { recipe, recipeBodyId: this.dependencies.idFactory('recipe-body') };
+        const accepted = {
+            recipe,
+            recipeBodyId: this.dependencies.idFactory('recipe-body'),
+            fromControlServer: ownership.fromControlServer
+        };
         if (ownership.cacheOwner !== this.cacheOwner) {
             return toAssignmentChangedOutcome();
         }
@@ -944,7 +955,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         this.loadedRecipe = undefined;
         this.ownedRecipeExecutions.clear();
         admission.executionRecipes.loadedRecipe = undefined;
-        this.notify();
+        this.listeners.notify(this.currentState);
         return outcome
             ? { ...outcome, nextStatus: 'idle' }
             : { status: 'ok', value: { reset: true }, nextStatus: 'idle' };
@@ -1061,7 +1072,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
 
     private async cleanupOwnedResources(
         input: RallarBlackBoxTestCleanupInput,
-        ownership: InMemoryRallarBlackBoxTestRuntime.EventOwnership
+        ownership: InMemoryRallarBlackBoxTestRuntime.CommandOwnership
     ): Promise<void> {
         const { cacheOwner } = ownership;
         if (cacheOwner !== this.cacheOwner) {
@@ -1099,12 +1110,13 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
     }
 
     private toCommandContext(
-        ownership: InMemoryRallarBlackBoxTestRuntime.EventOwnership,
+        ownership: InMemoryRallarBlackBoxTestRuntime.CommandOwnership,
         captureSequence?: RecipeCaptureSequence,
         sendCommandId?: string
     ): RallarBlackBoxTestCommandContext {
         const admittedState = this.currentState;
         return {
+            fromControlServer: ownership.fromControlServer,
             rtcCapture: captureSequence?.get(),
             waitForLayout: sendCommandId ? createLayoutWait(sendCommandId, this.toBarrierPorts(ownership)) : undefined,
             state: () => this.currentState,
@@ -1144,42 +1156,26 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
         admission: InMemoryRallarBlackBoxTestRuntime.CommandAdmission,
         childScope: CommandScope = 'nested'
     ): LoopCommandExecution.Ports & ParallelCommandExecution.Ports {
-        const { captureSequence, cacheOwner, control } = admission;
+        const runChild = (
+            command: RallarBlackBoxTestCommand,
+            captureSequence: RecipeCaptureSequence,
+            scope: CommandScope
+        ) => this.runCommand({
+            ...admission,
+            command,
+            scope,
+            cachePolicy: 'bypass',
+            captureSequence,
+            loadedRecipe: admission.executionRecipes.loadedRecipe,
+            recipeExecution: undefined
+        });
         return {
             now: this.dependencies.now,
             sleep: this.dependencies.sleep,
-            runChildCommand: (command) =>
-                this.runCommand({
-                    command,
-                    scope: childScope,
-                    cachePolicy: 'bypass',
-                    eventHistory: admission.eventHistory,
-                    eventHistoryRunOverride: admission.eventHistoryRunOverride,
-                    captureSequence,
-                    cacheOwner,
-                    resultRootCommandId: admission.resultRootCommandId,
-                    control,
-                    loadedRecipe: admission.executionRecipes.loadedRecipe,
-                    executionRecipes: admission.executionRecipes,
-                    recipeExecution: undefined
-                }),
+            runChildCommand: (command) => runChild(command, admission.captureSequence, childScope),
             forkChildCommands: () => {
-                const groupCapture = captureSequence.fork();
-                return (command) =>
-                    this.runCommand({
-                        command,
-                        scope: 'nested',
-                        cachePolicy: 'bypass',
-                        eventHistory: admission.eventHistory,
-                        eventHistoryRunOverride: admission.eventHistoryRunOverride,
-                        captureSequence: groupCapture,
-                        cacheOwner,
-                        resultRootCommandId: admission.resultRootCommandId,
-                        control,
-                        loadedRecipe: admission.executionRecipes.loadedRecipe,
-                        executionRecipes: admission.executionRecipes,
-                        recipeExecution: undefined
-                    });
+                const groupCapture = admission.captureSequence.fork();
+                return (command) => runChild(command, groupCapture, 'nested');
             },
             cancelRequested: () => this.cancellationController.signal.aborted,
             abortSignal: () => this.cancellationController.signal
@@ -1237,7 +1233,7 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             input,
             true
         );
-        this.notify();
+        this.listeners.notify(this.currentState);
         return result;
     }
 
@@ -1305,32 +1301,12 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
             this.ownedResultEvents.add(created);
         }
         this.currentState = { ...this.currentState, ...computeAppendedEventHistory(this.currentState, created) };
-        this.notify();
+        this.listeners.notify(this.currentState);
     }
 
     private setState(patch: Partial<RallarBlackBoxTestState>): void {
         this.currentState = { ...this.currentState, ...patch };
-        this.notify();
-    }
-
-    private notify(): void {
-        this.pendingNotifications.push(this.currentState);
-        if (this.notifying) {
-            return;
-        }
-        this.notifying = true;
-        try {
-            let state = this.pendingNotifications.shift();
-            while (state) {
-                for (const listener of this.listeners) {
-                    notifyListener(listener, state);
-                }
-                state = this.pendingNotifications.shift();
-            }
-        }
-        finally {
-            this.notifying = false;
-        }
+        this.listeners.notify(this.currentState);
     }
 
     private toCommandWithId(command: RallarBlackBoxTestCommand): CommandWithId {
@@ -1340,21 +1316,4 @@ class InMemoryRallarBlackBoxTestRuntime implements RallarBlackBoxTestRuntime {
     private toRedacted<T>(value: T): T {
         return redactRallarBlackBoxValue(value, this.currentConfig?.redaction);
     }
-}
-
-function createInitialRuntimeState(eventHistory: RallarBlackBoxTestState['eventHistory']): RallarBlackBoxTestState {
-    return {
-        eventHistory,
-        resultHistory: createRuntimeResultHistory(),
-        connection: { connected: false, peerCount: undefined, laneHealth: undefined },
-        status: 'idle',
-        commandHistory: [],
-        events: [],
-        failures: [],
-        resultCache: {}
-    };
-}
-
-function toAssignmentChangedOutcome(): RallarBlackBoxTestCommandOutcome {
-    return toInvalidRecipeOutcome(['Control assignment changed before this command could execute.']);
 }

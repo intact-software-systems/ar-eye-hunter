@@ -498,7 +498,7 @@ test('a flight challenge survives a private flight and a long press opens tools'
     await button(page, 'Fly').click();
     await button(page, 'Try Fly').click();
     await button(page, 'Keep ability').click();
-    await expect(page.getByText(/Flight · Bring into my world/)).toBeVisible();
+    await expect(page.getByText(/Flight · Place preview/)).toBeVisible();
 });
 
 test('challenge hints leave all workspace controls clickable', async ({ page }) => {

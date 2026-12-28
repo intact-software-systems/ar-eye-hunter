@@ -1,8 +1,41 @@
 import { expect, test } from '@playwright/test';
 
-import { button } from './studio-controls.ts';
+import { button, picture } from './studio-controls.ts';
 
 const sizes = [[320, 480], [320, 568], [390, 780], [480, 320], [512, 320], [568, 320], [844, 390]];
+
+test('Build keeps Edit creation readable beside four full-size touch targets', async ({ page }) => {
+    await page.goto('/#studio');
+    for (const step of ['Try the trout', 'Make 3D', 'Place preview', 'Place here', 'Build tools']) {
+        await button(page, step).click();
+    }
+    for (const [width, height] of [[820, 1180], [320, 568], [480, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'selection-' + width);
+        for (const name of ['Repeat', 'Powers', 'Edit creation', 'Hide tools', 'Expand tools']) {
+            const action = button(page, name);
+            await expect(action).toBeInViewport({ ratio: .99 });
+            const size = await action.evaluate((node) => {
+                const rect = node.getBoundingClientRect();
+                const label = document.createRange();
+                label.selectNodeContents(node);
+                return {
+                    width: rect.width,
+                    height: rect.height,
+                    clipped: node.scrollWidth > node.clientWidth || node.scrollHeight > node.clientHeight,
+                    lines: label.getClientRects().length
+                };
+            });
+            expect(size.width, name).toBeGreaterThanOrEqual(44);
+            expect(size.height, name).toBeGreaterThanOrEqual(44);
+            expect.soft(size.clipped, name + ' at ' + width).toBe(false);
+            if (name === 'Edit creation') {
+                expect.soft(size.lines, name + ' at ' + width).toBeLessThanOrEqual(2);
+            }
+        }
+    }
+});
+
 for (const [width, height] of sizes) {
     test(
         'keep selected Build actions aligned and the world clear at ' + width + 'x' + height,

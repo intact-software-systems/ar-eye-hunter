@@ -36,6 +36,7 @@ import {
     type RallarRoomStateStorePort
 } from '@shared-web/browser/rooms/room-state-store.ts';
 import { subscribeRoomTransportTarget } from '@shared-web/browser/rooms/room-transport-target-observation.ts';
+import { readServedReplacedNeighborPeerIds } from '@shared-web/browser/rtc/read-served-replaced-neighbor-peer-ids.ts';
 import { browserTabSession, type BrowserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import {
     createRallarLifecycleCoordinator,
@@ -202,12 +203,15 @@ export function createBrowserStateComposition(
         resolveDefaultRoom,
         resolveRoomTransportTarget: (room) => {
             const snapshot = roomStateStore.findGroupSnapshot(room);
+            const acceptedOverlay = snapshot && roomLayoutSlots.readAccepted(snapshot.group);
+            const connected = input.runtime.readMiddleware();
             return resolveBrowserRoomTransportTarget({
                 sessionId: readSession()?.sessionId,
                 snapshot,
-                acceptedOverlay: snapshot
-                    ? roomLayoutSlots.readAccepted(snapshot.group)
-                    : undefined
+                acceptedOverlay,
+                replacedNeighborPeerIds: connected && snapshot && acceptedOverlay
+                    ? readServedReplacedNeighborPeerIds(connected, snapshot, acceptedOverlay)
+                    : []
             });
         },
         subscribeRoomTransportTarget: (room, listener) =>

@@ -349,6 +349,7 @@ function createMutationRead(): GroupMutationRead {
         authorityPresenceSessions: [],
         authorityPresenceSessionEntries: [],
         presenceSummary: null,
+        lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
         sessionReservations: null,
         checkpoint: null,
@@ -362,6 +363,7 @@ function createMutationRead(): GroupMutationRead {
         activeMembers: null,
         plannedLayoutRow: null,
         lobbyState: null,
+        tournamentCompetitors: null,
         targetMoveClaim: null,
         connectTriggerLatch: null,
         acceptedLayoutRow: null

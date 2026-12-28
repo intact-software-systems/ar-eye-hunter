@@ -60,7 +60,11 @@ dialog.swim-workshop .swim-window:has(.park-fish) { min-height: clamp(200px, 45d
     gap: 4px;
 }
 .release-actions.swim-keep button {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.1;
     min-height: 44px;
     padding: 3px;
     overflow-wrap: anywhere;
 }
+.release-actions.swim-keep button small { color: inherit; }
