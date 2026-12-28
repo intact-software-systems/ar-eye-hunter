@@ -1,4 +1,4 @@
-import { describe, expect, it, onTestFinished, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodeALControlMessage, newALNackControlMessage, type ALNackPayload, type ALNackRefusedChannel } from '@shared/al-contracts/al-control.ts';
@@ -125,11 +125,20 @@ describe('a none-kept NACK', () => {
 
     it('is read from no other control, whose payload is not decoded for it', () => {
         const other = toControl(toTestALNackPayload({ msgId: 'value-9', fromPeerId: 'receiver', toPeerId: 'origin', reason: 'expired' }));
-        const parse = vi.spyOn(JSON, 'parse');
-        onTestFinished(() => parse.mockRestore());
+        let isPayloadRead = false;
+        const watched: ALMessage = {
+            ...other,
+            payload: {
+                ...other.payload,
+                get resource() {
+                    isPayloadRead = true;
+                    return other.payload.resource;
+                }
+            }
+        };
 
-        expect(readALNoneKeptReport(other)).toBeUndefined();
-        expect(parse).not.toHaveBeenCalled();
+        expect(readALNoneKeptReport(watched)).toBeUndefined();
+        expect(isPayloadRead).toBe(false);
     });
 });
 

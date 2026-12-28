@@ -29,42 +29,52 @@ describe('a live channel\'s onNoneKept', () => {
 
     it('is each channel\'s own, and a channel without one hears nothing', () => {
         const page = createSenderPage();
-        const onNoneKept = vi.fn();
-        page.messages.room({ ...LIVE_POSES, onNoneKept });
+        const losses: RallarLiveNoneKept[] = [];
+        page.messages.room({ ...LIVE_POSES, onNoneKept: (loss) => losses.push(loss) });
         page.messages.room({ ...LIVE_POSES, topicId: 'room.silent' });
 
         page.hearNoneKept(toReport({ refusedChannel: { ...REFUSED_CHANNEL, topicId: 'room.silent' } }));
 
-        expect(onNoneKept).not.toHaveBeenCalled();
+        expect(losses).toEqual([]);
     });
 
     it('is the latest one declared for the topic and type', () => {
         const page = createSenderPage();
-        const earlier = vi.fn();
-        const latest = vi.fn();
-        page.messages.room({ ...LIVE_POSES, onNoneKept: earlier });
-        page.messages.room({ ...LIVE_POSES, onNoneKept: latest });
+        const heard: string[] = [];
+        page.messages.room({ ...LIVE_POSES, onNoneKept: () => heard.push('earlier') });
+        page.messages.room({ ...LIVE_POSES, onNoneKept: () => heard.push('latest') });
         page.messages.room(LIVE_POSES);
 
         page.hearNoneKept(toReport());
 
-        expect([earlier.mock.calls.length, latest.mock.calls.length]).toEqual([0, 1]);
+        expect(heard).toEqual(['latest']);
     });
 
     it('is called for each report, and what it throws is logged and stops nothing', () => {
-        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-        onTestFinished(() => logged.mockRestore());
-        const page = createSenderPage();
-        const onNoneKept = vi.fn(() => {
-            throw new Error('application failure');
+        const logged: unknown[] = [];
+        const consoleError = vi.spyOn(console, 'error').mockImplementation((_, error) => {
+            logged.push(error);
         });
-        page.messages.room({ ...LIVE_POSES, onNoneKept });
+        onTestFinished(() => consoleError.mockRestore());
+        const page = createSenderPage();
+        const failures: Error[] = [];
+        page.messages.room({
+            ...LIVE_POSES,
+            onNoneKept: ({ peerId }) => {
+                const failure = new Error(`application failure at ${peerId}`);
+                failures.push(failure);
+                throw failure;
+            }
+        });
 
         page.hearNoneKept(toReport());
         page.hearNoneKept(toReport({ fromPeerId: 'receiver-2', logicalRecipientPeerId: 'receiver-2' }));
 
-        expect(onNoneKept).toHaveBeenCalledTimes(2);
-        expect(logged).toHaveBeenCalledTimes(2);
+        expect(failures.map(({ message }) => message)).toEqual([
+            'application failure at receiver',
+            'application failure at receiver-2'
+        ]);
+        expect(logged).toEqual(failures);
     });
 });
 

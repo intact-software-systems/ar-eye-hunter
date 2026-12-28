@@ -473,7 +473,10 @@ describe('the inbound stores a connect hands its two carriers', () => {
 describe('what the RTC receiver decides about a value', () => {
     it('is told to the connect\'s WS client, whose one reporter judges both carriers', async () => {
         const { connected, rxStreamerInput } = await connectWithCarrierDoubles(OPTIONS, NO_DECLARATIONS);
-        const recorded = vi.spyOn(connected.middleware.webSocketQueueBox, 'recordDataAdmission');
+        const recorded: unknown[] = [];
+        vi.spyOn(connected.middleware.webSocketQueueBox, 'recordDataAdmission').mockImplementation((...told) => {
+            recorded.push(told);
+        });
         const value: ALMessage = {
             id: { v: 4, msgId: 'value-1', ts: 1, senderId: 'peer', traceId: 'trace-rtc-value' },
             route: { topicId: 'room.live', resourceId: 'avatar', contextId: 'room' },
@@ -482,7 +485,7 @@ describe('what the RTC receiver decides about a value', () => {
 
         rxStreamerInput.onDataAdmission?.(value, { kind: 'not-admitted', reason: 'expired' });
 
-        expect(recorded.mock.calls).toEqual([[value, { kind: 'not-admitted', reason: 'expired' }]]);
+        expect(recorded).toEqual([[value, { kind: 'not-admitted', reason: 'expired' }]]);
     });
 });
 
