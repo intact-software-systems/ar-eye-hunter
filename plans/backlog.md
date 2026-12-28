@@ -2026,3 +2026,12 @@ and it has no status list.
   field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
   parameter of `assertPersistedALQos`, its test, and the exception in
   `docs/rallar-alm-upgrade-rule.md`.
+- An old position frame of AR Eye Hunter should not hold up a newer one. While the director's upload is full (0.75
+  and 1.0 Mbit/s, three players), a frame over a peer link arrives after 1.2 to 1.7 s at the median, and a newer
+  one had been sent before 96 to 99 % of them arrived. By an estimate a third of the wait is in the browser's
+  channel, which Rallar sees but cannot take back, and two thirds are beyond it. The latest-wins stage
+  replaces a frame only before it hands it over, and it does not look at the channel. Ideas, not tested: hand the
+  next frame over only when the channel has nearly emptied, or send frames on a lane that is neither ordered
+  nor repeated. Sending less was measured and is not built (D1439): links just below the limit at which
+  messages move to the server were the worst case, so either idea needs its own comparison, on slow devices too.
+  Start at "Where a frame waits" in `playground/alm/alm-ar-eye-full-upload.md`.
