@@ -5,6 +5,7 @@ import { readRateLimiter } from '@shared-server/http/rate-limit-service.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import { toRoomGuestCredential } from '@shared-server/rallar-system/auth/credentials/room-guest-credential.ts';
+import type { GuestEventCreation } from '@shared-server/rallar-system/room-events/guest-event-creation.ts';
 import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { countGroupPlayers } from '@shared/api/group-spectating.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
@@ -18,10 +19,16 @@ import {
     type GuestEventPolicy,
     type TemporaryRoomPolicy
 } from '@shared/api/room-guests/temporary-room-policy.ts';
-import type { CreateGuestEvent, CreateTemporaryRoom } from '@shared/api/room-guests/temporary-room.ts';
+import {
+    decodeGuestEventMatch,
+    type CreateGuestEvent,
+    type CreateTemporaryRoom,
+    type GuestEventMatch
+} from '@shared/api/room-guests/temporary-room.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { RateLimiterPolicy } from '@shared/resilience/rate-limiter.ts';
 
+import { requireGatheringSession } from '../../matchmaking/read-matchmaking-actor.ts';
 import { toApiMutationRateLimitResponse, toApiMutationRouteFailure } from '../../routes/api-mutation-route-failure.ts';
 import { readApiRequestTraceId } from '../../services/read-api-request-trace-id.ts';
 import { toGroupStateRouteScope, type GroupStateRouteDependencies } from '../group-state-route-contracts.ts';
@@ -33,10 +40,9 @@ type GuestCreationPolicy =
     | { readonly kind: 'temporary-room'; readonly policy: TemporaryRoomPolicy; }
     | { readonly kind: 'guest-event'; readonly policy: GuestEventPolicy; };
 
-interface GuestCreationRequest extends CreateTemporaryRoom {
+interface GuestCreationRequest
+    extends CreateTemporaryRoom, Partial<Pick<CreateGuestEvent, 'courtCapacities' | 'lifetimeMs' | 'match'>> {
     readonly requestId: string;
-    readonly courtCapacities?: CreateGuestEvent['courtCapacities'];
-    readonly lifetimeMs?: number;
 }
 
 interface GuestEventCourtsInput {
@@ -93,12 +99,12 @@ async function createGuestEvent(context: Context, dependencies: GroupStateRouteD
         if (prepared instanceof Response) {
             return prepared;
         }
-        const { creation, courts, credential } = prepared;
+        const { creation, courts, credential, match } = prepared;
         if (!courts) {
             throw new TypeError('Guest event creation requires courts.');
         }
         const result = await dependencies.createGuestEvent.submit({
-            command: { ...creation, courts },
+            command: { ...creation, courts, ...(match && { match }) },
             traceId: readApiRequestTraceId(context)
         });
         if (result.left) {
@@ -182,16 +188,16 @@ async function prepareGuestCreation(
     }
     const { policy } = grant;
     const request = await readGuestCreationRequest(context, kind);
+    const match = request.match === undefined
+        ? undefined
+        : await readEventHost(context, dependencies, decodeGuestEventMatch(request.match, scope));
     const capacity = resolveTemporaryRoomCapacity(policy, request.capacity);
     const digest = await hashRoomInvitationSecret(
         JSON.stringify([kind, scope.applicationId, scope.workspaceId, request.requestId, request.guestSecret])
     );
     const roomRef = { ...scope, groupId: (kind === 'guest-event' ? 'event-' : 'temporary-') + digest };
     const credential = await toRoomGuestCredential(roomRef, request.guestSecret);
-    const lifetimeMs = request.lifetimeMs === undefined ? policy.lifetimeMs : request.lifetimeMs;
-    if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1000 || lifetimeMs > policy.lifetimeMs) {
-        throw new TypeError('Requested lifetime is outside the application policy.');
-    }
+    const lifetimeMs = resolveGuestLifetime(policy, request.lifetimeMs);
     const courts = grant.kind === 'guest-event'
         ? toGuestEventCourts({
             groupId: roomRef.groupId,
@@ -225,7 +231,26 @@ async function prepareGuestCreation(
             accessTokenDigest: await hashAuthSecret(credential.accessToken)
         }
     };
-    return { creation, credential, courts };
+    return { creation, credential, courts, match };
+}
+
+function resolveGuestLifetime(policy: GuestCreationPolicy['policy'], lifetimeMs = policy.lifetimeMs): number {
+    if (!Number.isSafeInteger(lifetimeMs) || lifetimeMs < 1000 || lifetimeMs > policy.lifetimeMs) {
+        throw new TypeError('Requested lifetime is outside the application policy.');
+    }
+    return lifetimeMs;
+}
+
+async function readEventHost(
+    context: Context,
+    dependencies: GroupStateRouteDependencies,
+    proposal: GuestEventMatch
+): Promise<NonNullable<GuestEventCreation['match']>> {
+    const session = await requireGatheringSession(context, proposal.source, {
+        readSnapshot: (ref) => dependencies.groupStateService.readCurrentSnapshot(ref),
+        nowEpochMs: dependencies.nowEpochMs
+    });
+    return { ...proposal, principalId: session.clientId, sessionId: session.sessionId };
 }
 
 async function readGuestCreationRequest(
@@ -235,7 +260,7 @@ async function readGuestCreationRequest(
     const request = await readGroupStateRouteRequest<Partial<GuestCreationRequest>>(context);
     const allowed = ['requestId', 'guestSecret', 'invitationVerifier', 'displayName', 'capacity'];
     if (kind === 'guest-event') {
-        allowed.push('courtCapacities', 'lifetimeMs');
+        allowed.push('courtCapacities', 'lifetimeMs', 'match');
     }
     if (
         !isGuestInvitationVerifier(request.guestSecret) || !isGuestInvitationVerifier(request.invitationVerifier) ||

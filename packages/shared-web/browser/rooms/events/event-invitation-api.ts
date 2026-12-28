@@ -28,8 +28,7 @@ import { toStateScopeHttpPath } from '../../api/state-http-path.ts';
 import { browserCredentialStore } from '../../auth/browser-credential-store.ts';
 import { guestRoomProofKey, GuestRoomRequests } from '../entry/guest-room-requests.ts';
 import type { EventInvitations } from './event-invitations.ts';
-import { saveEventGuestAccess } from './guest-event-access.ts';
-import { GuestEventTransfer } from './guest-event-transfer.ts';
+import { readGuestEventSession, saveEventGuestAccess } from './guest-event-access.ts';
 
 const outcomes = {
     open: 'pairing',
@@ -41,14 +40,6 @@ const outcomes = {
     revoke: 'revoked',
     claim: 'admitted'
 } as const;
-
-async function guestSession(room: GroupRef): Promise<AuthSession> {
-    const access = await new GuestEventTransfer(room).savedAccess();
-    if (!access) {
-        throw new Error('Return to your room before using this invitation.');
-    }
-    return { ...access, guestRoom: room, username: access.clientId };
-}
 
 function refusal(result: EventInvitationResult, action: EventInvitations.Action['action'], invitationId?: string) {
     if (invitationId !== undefined && result.invitationId !== invitationId) {
@@ -87,7 +78,7 @@ export class EventInvitationApi
 
     private async sourceSession(active: AuthSession) {
         if ('groupId' in this.source) {
-            return guestSession(this.source);
+            return readGuestEventSession(this.source, this.baseUrl);
         }
         if (active.guestRoom) {
             throw new Error('Sign in to use your account party.');
@@ -184,7 +175,7 @@ export class EventInvitationApi
             const response = await this.submit(submission, request);
             return refusal(decodeEventInvitationResult(response), request.action, invitationId);
         }
-        const organizer = await guestSession(request.lobby);
+        const organizer = await readGuestEventSession(request.lobby, this.baseUrl);
         const key = this.pairingKey(this.source, invitationId);
         await browserCredentialStore.write(key, request.pairingSecret);
         const response = await this.submit(submission, { ...request, organizerToken: organizer.accessToken });
@@ -202,6 +193,9 @@ export class EventInvitationApi
         request: Extract<EventInvitations.Action, { action: 'claim'; }>
     ) {
         const guest = new GuestRoomRequests(request.lobby, 'room');
+        if (guest.baseUrl !== this.baseUrl) {
+            return 'Return to the original application before claiming a place.';
+        }
         const key = guest.key + '.invitation.' + JSON.stringify([source.groupId, submission.session.clientId]);
         const candidate = JSON.stringify({
             requestId: submission.requestId,

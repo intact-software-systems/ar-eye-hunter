@@ -123,7 +123,7 @@ export async function readInvitationEvent(
     return {
         organizer: organizerId,
         validBeforeEpochMs: Math.min(deadline, organizer.guestLease?.expiresAtEpochMs ?? deadline),
-        revision: computeSha256CanonicalJson(managerTerm(organizer)),
+        revision: organizerRevision(organizer),
         guestHosted: guestHosted === true,
         title: group.displayName,
         available: group.maxMembers === null ? null : Math.max(0, group.maxMembers - countGroupPlayers(snapshot)),
@@ -138,6 +138,10 @@ export async function readInvitationEvent(
             fenceRuntimeStateEntry(ROOM_EVENTS_NAMESPACE, event.entry)
         ]
     };
+}
+
+export function organizerRevision(organizer: GroupMember): string {
+    return computeSha256CanonicalJson(managerTerm(organizer));
 }
 
 // On handover the event writes a new owner stamp tied to its revision, even if the clock did not advance.

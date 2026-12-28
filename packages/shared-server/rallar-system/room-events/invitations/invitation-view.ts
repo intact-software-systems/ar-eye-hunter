@@ -1,5 +1,6 @@
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventInvitationView } from '@shared/api/room-events/event-invitation.ts';
+
 import { computeSha256CanonicalJson } from '../../protocol/compute-sha256-canonical-json.ts';
 import { sameSource } from './event-invitation-store.ts';
 import type { InvitationActor } from './invitation-command.ts';
@@ -35,7 +36,8 @@ export function invitationView(read: InvitationRead): EventInvitationView | null
     }
     const side = party === sender ? 'sender' : 'recipient';
     const other = side === 'sender' ? recipient : sender;
-    const matchingCode = recipient && event.guestHosted
+    const { matchedActivity } = event.stored;
+    const matchingCode = recipient && event.guestHosted && !matchedActivity
         ? computeSha256CanonicalJson({
             invitationId: record.invitationId,
             recipient: record.recipient,
@@ -56,7 +58,12 @@ export function invitationView(read: InvitationRead): EventInvitationView | null
         side,
         leader,
         matchingCode,
-        counterpart: other ? ('label' in other && typeof other.label === 'string' ? other.label : other.leader) : null,
+        ...(matchedActivity && { matchedActivity }),
+        counterpart: !other || matchedActivity
+            ? null
+            : 'label' in other && typeof other.label === 'string'
+            ? other.label
+            : other.leader,
         lobby: record.lobby,
         title: event.title,
         available: event.available,

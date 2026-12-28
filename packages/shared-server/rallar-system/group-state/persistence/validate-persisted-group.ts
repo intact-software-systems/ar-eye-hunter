@@ -40,7 +40,8 @@ import {
     requirePositiveSafeInteger,
     requireRecord
 } from '../group-state-validation-primitives.ts';
-import { validatedRoomGuestFields, hasValidRoomGuestLease } from '@shared/api/room-guests/invitation.ts';
+import { assertGroupMemberFields } from '@shared/api/authoritative-state/assert-group-member-fields.ts';
+import { validatedRoomGuestFields } from '@shared/api/room-guests/invitation.ts';
 import { requireUnitRate } from '../require-unit-rate.ts';
 import { validateStoredGroupActivationStatus } from './validate-stored-group-activation-status.ts';
 
@@ -83,22 +84,6 @@ const STORED_GROUP_KEYS = [
 ] as const;
 
 const FORMATION_OUTCOME_KEYS = ['outcome', 'observedRate', 'atEpochMs', 'formationEpoch'] as const;
-
-const STORED_MEMBER_KEYS = [
-    'applicationId',
-    'workspaceId',
-    'groupId',
-    'principalId',
-    'role',
-    'status',
-    'joined',
-    'updated',
-    'left',
-    'removed',
-    'banned',
-    'invitedByPrincipalId',
-    'invitationExpiresAtEpochMs'
-] as const;
 
 export function validateStoredGroup(group: unknown, ref: GroupRef): asserts group is Group {
     const value = requireRecord(group, 'Stored group value');
@@ -262,19 +247,8 @@ export function validateStoredMember(
     label: string
 ): asserts member is GroupMember {
     const value = requireRecord(member, `${label} value`);
-    assertExactKeys(value, [...STORED_MEMBER_KEYS, 'guestLease'], `${label} value`);
-    if (value.guestLease !== undefined && !hasValidRoomGuestLease(value)) {
-        throw new TypeError('Stored room guest lease is invalid.');
-    }
-    assertRequiredKeys(value, STORED_MEMBER_KEYS, `${label} value`);
+    assertGroupMemberFields(value, label);
     validateScopedRecord(value, ref, label);
-    requireNonEmptyString(value.principalId, `${label} principalId`);
-    requireOneOf(value.role, ['owner', 'admin', 'member', 'spectator'], `${label} role`);
-    requireOneOf(
-        value.status,
-        ['invited', 'pending', 'active', 'left', 'removed', 'banned'],
-        `${label} status`
-    );
     if (value.joined !== null) {
         validateAuditStamp(value.joined, `${label} joined`);
     }
@@ -284,23 +258,6 @@ export function validateStoredMember(
             validateAuditStamp(value[key], `${label} ${key}`);
         }
     }
-    const lifecycleKey = DEPARTED_GROUP_MEMBER_STATUSES.find((terminal) => terminal === value.status) ?? null;
-    for (const terminal of DEPARTED_GROUP_MEMBER_STATUSES) {
-        if ((terminal === lifecycleKey) !== (value[terminal] !== null)) {
-            throw new TypeError(`${label} terminal lifecycle audits are inconsistent`);
-        }
-    }
-    if ((value.status === 'invited' || value.status === 'pending') && value.joined !== null) {
-        throw new TypeError(`${label} invited/pending member joined must be null`);
-    }
-    if (value.status === 'active' && value.joined === null) {
-        throw new TypeError(`${label} active member joined is required`);
-    }
-    nullableNonEmptyString(value.invitedByPrincipalId, `${label} invitedByPrincipalId`);
-    nullablePositiveSafeInteger(
-        value.invitationExpiresAtEpochMs,
-        `${label} invitationExpiresAtEpochMs`
-    );
 }
 
 export function validatePersistedGroup(value: unknown, ref: GroupRef): asserts value is Group {

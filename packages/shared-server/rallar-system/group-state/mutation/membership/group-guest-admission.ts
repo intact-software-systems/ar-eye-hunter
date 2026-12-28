@@ -1,6 +1,11 @@
-import type { Group, GroupMember, GroupRef } from '@shared/api/group-types.ts';
+import type {
+    Group,
+    GroupMember,
+    GroupRef
+} from '@shared/api/group-types.ts';
 import { isGuestInvitationVerifier, isRoomGuestDisplayName } from '@shared/api/room-guests/invitation.ts';
 import { isBase64UrlOfByteLength } from '@shared/encoding/base64url.ts';
+
 import { computeSha256CanonicalJson } from '../../../protocol/compute-sha256-canonical-json.ts';
 import type { JsonWireObject } from '../../../protocol/json-wire-identity.ts';
 import type { GroupMutationCommand, GroupMutationIngressFacts } from '../group-mutation-contracts.ts';
@@ -25,9 +30,10 @@ export function isGuestPrincipalId(principalId: string): boolean {
     return /^guest-[0-9a-f]{64}$/u.test(principalId);
 }
 
-export function isGuestAdmissionGroup(group: Group): boolean {
+export function isGuestAdmissionGroup(group: Group, source: 'nearby' | 'invite' = 'nearby'): boolean {
     return group.kind === 'room' && (group.eventRoom
-        ? group.eventRoom.guestHosted === true && group.eventRoom.lobbyGroupId === group.groupId
+        ? group.eventRoom.guestHosted === true && group.eventRoom.lobbyGroupId === group.groupId &&
+            (!group.eventRoom.opposing || source === 'invite')
         : group.temporaryPlayerRoom === true);
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
-import { invitationScope, proveEventInvitations } from './prove-event-invitations.ts';
+import { eventMatchProofPolicy, invitationScope, proveEventInvitations } from './prove-event-invitations.ts';
 
 import { toApiMutationRequestPath } from '@shared/api/mutation/api-mutation-request.ts';
 import {
@@ -9,7 +9,7 @@ import {
     decodeNearbyApplicants
 } from '@shared/api/nearby/nearby-admission.ts';
 import { decodeNearbyRoomResult, type NearbyRoomRequest } from '@shared/api/nearby/nearby-room.ts';
-import { isTemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
+import { isTemporaryRoomAdmission, type TemporaryRoomAdmission } from '@shared/api/room-guests/temporary-room.ts';
 
 export interface NearbyProofOrigins {
     readonly host: string;
@@ -21,15 +21,21 @@ const scope = invitationScope;
 const base = '/api/state/apps/' + scope.applicationId + '/workspaces/' + scope.workspaceId;
 const firstHouse = { 'x-forwarded-for': '192.0.2.12' };
 
-export function nearbyProofEnvironment(): string {
-    return JSON.stringify({
-        scopes: [scope],
-        policy: {
-            mode: 'trusted-proxy',
-            trustedProxyAddresses: ['127.0.0.1', '::1'],
-            secret: randomBytes(32).toString('hex')
-        }
-    });
+export function nearbyProofEnvironment() {
+    return {
+        RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON: eventMatchProofPolicy,
+        RALLAR_STATE_STRICT_READ_AUTH: 'true',
+        RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON: JSON.stringify({ [scope.applicationId]: {} }),
+        RALLAR_EVENT_INVITATION_SCOPES_JSON: JSON.stringify([scope]),
+        RALLAR_NEARBY_JSON: JSON.stringify({
+            scopes: [scope],
+            policy: {
+                mode: 'trusted-proxy',
+                trustedProxyAddresses: ['127.0.0.1', '::1'],
+                secret: randomBytes(32).toString('hex')
+            }
+        })
+    };
 }
 
 export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<void> {
@@ -45,6 +51,12 @@ export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<voi
     assert.equal(response.status, 200);
     const admission = await response.json();
     assert.ok(isTemporaryRoomAdmission(admission));
+    await proveAdvertisement(origins, admission, true);
+    const matched = await proveEventInvitations(origins);
+    await proveAdvertisement(origins, matched, false);
+}
+
+async function connectHost(origins: NearbyProofOrigins, admission: TemporaryRoomAdmission) {
     const { access, room } = admission;
     const path = base + '/groups/' + room.groupId;
     const headers = {
@@ -69,11 +81,12 @@ export async function proveNearbyRooms(origins: NearbyProofOrigins): Promise<voi
     );
     await presence.body?.cancel();
     assert.equal(presence.status, 200);
-    await proveAdvertisement(origins, path, headers);
-    await proveEventInvitations(origins);
+
+    return { path, headers };
 }
 
-async function proveAdvertisement(origins: NearbyProofOrigins, path: string, headers: Record<string, string>) {
+async function proveAdvertisement(origins: NearbyProofOrigins, admission: TemporaryRoomAdmission, allowed: boolean) {
+    const { path, headers } = await connectHost(origins, admission);
     const publish = async (origin: string, body: NearbyRoomRequest, requestId: string) => {
         const result = await fetch(origin + toApiMutationRequestPath(path + '/nearby', requestId), {
             method: 'POST',
@@ -86,6 +99,10 @@ async function proveAdvertisement(origins: NearbyProofOrigins, path: string, hea
     const requestId = crypto.randomUUID();
     const request = { action: 'advertise', label: 'Blue table' } as const;
     const active = await publish(origins.host, request, requestId);
+    if (!allowed) {
+        assert.equal(active.status, 'unavailable');
+        return;
+    }
     assert.ok(active.status === 'active');
     assert.deepEqual(await publish(origins.visitor, request, requestId), active);
     const search = async (headers: Record<string, string>) => {

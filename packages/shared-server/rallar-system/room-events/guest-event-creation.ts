@@ -5,9 +5,12 @@ import {
     requireRecord,
     requireString
 } from '@shared/api/exact-object-decoding.ts';
+import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { decodeEventCourts } from '@shared/api/room-events/decode-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { decodeGuestEventMatch, type GuestEventMatch } from '@shared/api/room-guests/temporary-room.ts';
 import { decodeExactGroupRef } from '@shared/encoding/decode-exact-group-ref.ts';
+
 import {
     assertTemporaryGroupCreation,
     toTemporaryGroupCreationCommand,
@@ -17,6 +20,7 @@ import {
 /** Only the guest-hosting ingress derives these scoped identities and transport verifiers. */
 export interface GuestEventCreation extends TemporaryGroupCreation {
     readonly courts: readonly RoomEvent.CourtSetup[];
+    readonly match?: GuestEventMatch & { readonly principalId: string; readonly sessionId: string; };
 }
 
 export function decodeGuestEventCreation(value: unknown): GuestEventCreation {
@@ -34,7 +38,7 @@ export function decodeGuestEventCreation(value: unknown): GuestEventCreation {
             'guestTransport',
             'courts'
         ],
-        optional: ['displayName'],
+        optional: ['displayName', 'match'],
         label: 'Guest event creation'
     });
     requireString(row.requestId, 'Guest creation request');
@@ -50,13 +54,24 @@ export function decodeGuestEventCreation(value: unknown): GuestEventCreation {
     requireExactKeys(transport, ['sessionId', 'accessTokenDigest'], 'Guest host transport');
     requireString(transport.sessionId, 'Host session');
     requireString(transport.accessTokenDigest, 'Host token digest');
+    const roomRef = decodeExactGroupRef(row.roomRef, 'Guest event lobby');
+    let match: GuestEventCreation['match'];
+    if (row.match !== undefined) {
+        const { principalId, sessionId, ...proposal } = requireRecord(row.match, 'Guest event host');
+        match = {
+            ...decodeGuestEventMatch(proposal, roomRef),
+            principalId: assertValidRallarRouteId(principalId),
+            sessionId: assertValidRallarRouteId(sessionId)
+        };
+    }
     const creation = {
-        roomRef: decodeExactGroupRef(row.roomRef, 'Guest event lobby'),
+        roomRef,
+        ...(match && { match }),
         requestId: row.requestId,
         principalId: row.principalId,
-        capacity: Number(row.capacity),
-        lifetimeMs: Number(row.lifetimeMs),
-        emptyReturnWindowMs: Number(row.emptyReturnWindowMs),
+        capacity: row.capacity,
+        lifetimeMs: row.lifetimeMs,
+        emptyReturnWindowMs: row.emptyReturnWindowMs,
         invitationVerifier: row.invitationVerifier,
         guestTransport: { sessionId: transport.sessionId, accessTokenDigest: transport.accessTokenDigest },
         courts: decodeEventCourts(row.courts),
