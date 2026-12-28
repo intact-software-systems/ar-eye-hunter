@@ -6,7 +6,7 @@ back, and the staying page dials again at once. The rule below for fault A is no
 page takes a fresh native connection for a newer offer ([D1317](../../docs/decisions/alm/d962-onwards.md#d1317)).
 The text below is as it was on 2026-12-23. The maintainer ruled on 2026-12-23 that 1.0
 states the slow return as a limit and has no repair for it
-([D1240](../../docs/decisions/alm/d962-onwards.md#d1240)).
+([D1240](../../docs/decisions/alm/d962-onwards.md#d1240)), and on 2026-12-28 that the repair of fault B is part of 1.0.
 [D1239](../../docs/decisions/alm/d962-onwards.md#d1239) records why the first repair was dropped.
 
 ## In short
