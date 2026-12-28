@@ -798,7 +798,8 @@ Steps, each its own pull request, a test red first:
    is held is kept until the peer is admitted or the candidate ends.
    Built for RTC signals ([D1424](../../docs/decisions/alm/d1424.md#d1424)); see "Step 3, as it is built" below.
 4. The application event, once its questions below are answered: on an immediate topic the
-   router writes first and runs the handler without awaiting it (D1251).
+   router writes first and runs the handler without awaiting it (D1251). The direct path keeps no receipt, no order and
+   no stored copy, so it must refuse a message that asks for a receipt, an order or durability.
 5. The composed proof and the measurement. This step owns what "Done when" and Scope ask for in
    the same change: the new lane cell, the public API snapshot, the browser bundle check, the
    carrier matrix row, and the entries of the limits page and the developer guide. Steps 2 to 4 run
@@ -1764,7 +1765,8 @@ answer.
 #### Step 3, as it is built
 
 For RTC signals, in the recipient's page. [D1424](../../docs/decisions/alm/d1424.md#d1424) has the decision, all
-figures and the limits.
+figures and the limits. It was built before step 2: the two are independent, and step 2 waits for a ruling of the
+maintainer.
 
 | Task                                                                                                                                                | Proved by                                                                                                                                                                   |
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -47,28 +47,42 @@ export function SwimRelease(
                 />
                 <DiveTools trial={trial} drawingLoop={drawingLoop} setDrawingLoop={setDrawingLoop} routes={routes} />
                 <span>Preview · {world.name} · {fish.swim.mode}</span>
-                <small>
-                    Keep here to steer, release to watch from shore or place to edit. Your original stays in{' '}
-                    {view.world.name}.
-                </small>
+                <small>All three save a copy. Your original stays in {view.world.name}.</small>
                 {!!fish.disabledRules?.length && <small role="status">Reconnect missing rule targets in Build.</small>}
             </div>
             <div className="release-actions swim-keep">
-                <button className="primary" disabled={disabled} onClick={() => release('Become')}>
-                    Keep here{size && <small>· {size}</small>}
-                </button>
-                <button
-                    aria-label={size ? undefined : 'Release fish'}
-                    disabled={disabled}
-                    onClick={() => release(true)}
-                >
+                <ReleaseAction effect="Steer" disabled={disabled} onClick={() => release('Become')}>
+                    {size ? 'Keep here · ' + size : 'Keep here'}
+                </ReleaseAction>
+                <ReleaseAction effect="Watch" disabled={disabled} onClick={() => release(true)}>
                     {size ? 'Release at ' + size : 'Release fish'}
-                </button>
-                <button disabled={disabled} onClick={() => release(false)}>
+                </ReleaseAction>
+                <ReleaseAction effect="Edit" disabled={disabled} onClick={() => release(false)}>
                     {size ? 'Place at ' + size : 'Place in world'}
-                </button>
+                </ReleaseAction>
             </div>
         </>
+    );
+}
+
+interface ReleaseActionProps {
+    readonly effect: 'Steer' | 'Watch' | 'Edit';
+    readonly disabled: boolean;
+    readonly onClick: () => void;
+    readonly children: string;
+}
+
+function ReleaseAction({ effect, children, disabled, onClick }: ReleaseActionProps) {
+    return (
+        <button
+            className={effect === 'Steer' ? 'primary' : undefined}
+            disabled={disabled}
+            aria-description={effect}
+            onClick={onClick}
+        >
+            {children}
+            <small aria-hidden="true">{effect}</small>
+        </button>
     );
 }
 

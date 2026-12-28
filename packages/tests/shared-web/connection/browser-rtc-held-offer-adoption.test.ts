@@ -1,5 +1,9 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 
+import {
+    closeBrowserTransportResources,
+    type CloseBrowserTransportResources
+} from '@shared-web/browser/connection/close-browser-transport-resources.ts';
 import { createBrowserRtcPeerAdmission } from '@shared-web/browser/connection/create-browser-rtc-peer-admission.ts';
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
@@ -25,6 +29,8 @@ import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 interface HeldOfferRuntime {
     readonly nativeRuntime: NativeRtcRuntime;
     readonly socket: TestWebSocket;
+    /** What the page closes when its connect ends. */
+    readonly transport: CloseBrowserTransportResources.Input;
     readonly manager: WebRtcGroupManager;
     readonly acceptedOverlays: LatestRepository<string, OverlayInfo>;
     readonly group: GroupSnapshot;
@@ -117,6 +123,28 @@ it('answers an offer that met the attempt cooldown as soon as the cooldown ends'
     expect(runtime.nativeRuntime.createdConnections[1]!.localDescription?.type).toBe('answer');
 });
 
+it.each([
+    { moment: 'already held', isDecided: true },
+    // The attempt budget's refusal comes after the turn that takes the offer, and so after the close.
+    { moment: 'was still deciding about', isDecided: false }
+])('starts no connection for an offer it $moment when the page closed its transports', async ({ isDecided }) => {
+    const runtime = await createHeldOfferRuntime();
+    runtime.acceptedOverlays.set(toScopedOverlayId(runtime.group.group), acceptedOverlay(runtime.group));
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.nativeRuntime.createdConnections[0]!.close();
+    await vi.advanceTimersByTimeAsync(1);
+
+    runtime.socket.receive(toOfferEnvelope('refused-offer'));
+    if (isDecided) {
+        await vi.advanceTimersByTimeAsync(0);
+    }
+    const closing = closeBrowserTransportResources(runtime.transport);
+    await vi.advanceTimersByTimeAsync(ATTEMPT_COOLDOWN_MS + HELD_MS);
+    await closing;
+
+    expect(runtime.nativeRuntime.createdConnections).toHaveLength(1);
+});
+
 async function createHeldOfferRuntime(): Promise<HeldOfferRuntime> {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const nativeRuntime = installNativeRtcRuntime();
@@ -193,7 +221,13 @@ async function createHeldOfferRuntime(): Promise<HeldOfferRuntime> {
     }
     socket.open();
     await connecting;
-    return { nativeRuntime, socket, manager, acceptedOverlays, group };
+    const transport: CloseBrowserTransportResources.Input = {
+        webRtcGroupManager: manager,
+        webRtcConnectionService: connectionService,
+        qboxEngine: queueEngine,
+        webSocketQueueBox: queueBoxClient
+    };
+    return { nativeRuntime, socket, transport, manager, acceptedOverlays, group };
 }
 
 function readRemoteOfferSdps(runtime: HeldOfferRuntime): readonly (string | undefined)[] {

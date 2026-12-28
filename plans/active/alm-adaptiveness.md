@@ -683,6 +683,8 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
   36 settings a carrier, those with a stream below a quarter of the mean went from 18 to 0 on `rtc` and from 36 to 1 on `ws`, where a stream can still wait minutes in
   other settings. The uneven shares left on `ws`, the meaning of a `semantic-key` receipt, and `fanoutLimit`, which always keeps the same first neighbours, are stated on the
   limits page.
+- Added to part 1 on 2026-12-26, asked on its own and refused at the call: a `peerId` on `sendRtc`, which sent to the whole
+  room (D1402).
 - Both parts are built, and the slice stays open for three follow-ups, each its own pull request, in this order:
   1. A receipted send whose stated list leaves nobody who is in the room reads `rejected` instead of `acknowledged`, on
      every carrier. The maintainer answered "A: Reject chosen lists" on 2026-12-26. Alone in the room, or with everyone

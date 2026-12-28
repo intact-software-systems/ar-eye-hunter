@@ -35,7 +35,8 @@ import { useHomeViews } from './home-view.tsx';
 import { LagoonDemo } from './lagoon-demo.tsx';
 import { LagoonLife } from './lagoon-life.tsx';
 import lagoon from './lagoon.avif';
-import { Continue, RecentProjects } from './project-cards.tsx';
+import { Continue } from './project-cards.tsx';
+import { RecentProjects } from './recent-projects.tsx';
 import { WorldChooser } from './world-chooser.tsx';
 import './home-screen.css';
 
@@ -96,9 +97,15 @@ export function HomeScreen({ studio, audio, enter, resume, resumeCue }: HomeProp
                 enter={enter}
                 explore={explore}
             />
-            {returning && <RecentProjects home={home} studio={studio} locked={locked} open={open} />}
+            {returning && (
+                <RecentProjects home={home} studio={studio} locked={locked} open={open} suspended={!!resumeCue} />
+            )}
             {view.notice && (
-                <button className="notice" role="alert" onClick={() => studio.message('')}>
+                <button
+                    className="notice"
+                    role="alert"
+                    onClick={() => studio.message('')}
+                >
                     {view.notice}
                     <X />
                 </button>

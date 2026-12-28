@@ -1,4 +1,5 @@
 import type { TownMatchAction, TownMatchFrame } from './match-protocol.ts';
+import type { TownMatchSession } from './town-match-session.ts';
 import type { TownMatchState } from './town-match.ts';
 
 /** Something a player chose that no confirmed checkpoint shows yet, and the session that chose it. */
@@ -36,11 +37,62 @@ export function isChoiceStillPossible(choice: PendingTownChoice, setting: Pendin
     }
 }
 
+/** Whether a player last pressed "Ready" or "Not ready" in the lobby of this match. */
+export interface TownReadyChoice {
+    readonly matchId: string;
+    readonly ready: boolean;
+}
+
+/**
+ * Whether a confirmed lobby shows something else than its player chose, with no choice on its way. A host that loses sight
+ * of a player for a moment takes them out, and back in as not ready, and a change of host can drop a choice (D1411).
+ */
+export function isReadyChoiceForgotten(
+    choice: TownReadyChoice | undefined,
+    state: TownMatchState | undefined,
+    localId: string | undefined
+): boolean {
+    const local = state?.members.find((member) => member.id === localId);
+    return choice !== undefined && local !== undefined && state?.phase === 'lobby' &&
+        state.matchId === choice.matchId && local.ready !== choice.ready;
+}
+
+/** The choice while no confirmed state shows it, and none has made it pointless. */
+export function resolvePendingChoice(
+    choice: PendingTownChoice | undefined,
+    state: TownMatchState,
+    localId: string | undefined
+): PendingTownChoice | undefined {
+    return choice && !isChoiceSettled(choice.frame.action, state, localId) ? choice : undefined;
+}
+
+/** The ready choice this action makes, also while the page is not connected, or else the one before it. */
+export function resolveReadyChoice(
+    action: TownMatchSession.Intent,
+    state: TownMatchState | undefined,
+    previous: TownReadyChoice | undefined
+): TownReadyChoice | undefined {
+    return action.kind === 'ready' && state ? { matchId: state.matchId, ready: action.ready } : previous;
+}
+
+/** A new lobby takes over the choice of a player who only watched the round, and starts the others as not ready. */
+export function resolveReadyChoiceInLobby(
+    choice: TownReadyChoice | undefined,
+    { matchId, phase, members }: TownMatchState,
+    localId: string | undefined
+): TownReadyChoice | undefined {
+    const local = members.find((member) => member.id === localId);
+    return choice && local && phase === 'lobby' && matchId !== choice.matchId
+        ? { matchId, ready: local.ready }
+        : choice;
+}
+
 /** Whether the confirmed state already shows what the player chose, or no longer has room for it. */
-export function isChoiceSettled(action: TownMatchAction, state: TownMatchState, localId: string | undefined): boolean {
+function isChoiceSettled(action: TownMatchAction, state: TownMatchState, localId: string | undefined): boolean {
     switch (action.kind) {
         case 'ready':
-            return state.members.find((member) => member.id === localId)?.ready === action.ready;
+            return state.members.find((member) => member.id === localId)?.ready === action.ready ||
+                (state.phase !== 'lobby' && state.participants.some((player) => player.id === localId));
         case 'start':
             return state.phase !== 'lobby';
         case 'extend':

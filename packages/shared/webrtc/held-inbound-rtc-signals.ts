@@ -27,7 +27,7 @@ export namespace HeldInboundRtcSignals {
     }
 
     export interface Dependencies {
-        /** The clock and timer that end a hold and look at the holds again. */
+        /** Elapsed time, which ends a hold and looks at the holds again. */
         readonly timers: Timers;
         /** The server's time a signal's deadline is judged by; undefined while none is known. */
         readonly readServerExpiryEpochMs: () => number | undefined;
@@ -49,44 +49,54 @@ interface HeldSignal extends HeldInboundRtcSignals.Signal {
 export class HeldInboundRtcSignals {
     private readonly held = new Set<HeldSignal>();
     private readonly dependencies: HeldInboundRtcSignals.Dependencies;
-    private releasing = false;
     private cancelRecheck: (() => void) | undefined;
+    private closed = false;
 
     constructor(dependencies: HeldInboundRtcSignals.Dependencies) {
         this.dependencies = dependencies;
     }
 
-    /** False when a limit is reached and the signal was dropped. */
-    hold({ envelope, signal }: HeldInboundRtcSignals.Signal): boolean {
+    /** Every answer but `held` means that the signal was dropped. */
+    hold({ envelope, signal }: HeldInboundRtcSignals.Signal): 'held' | 'over-limit' | 'closed' {
+        if (this.closed) {
+            return 'closed';
+        }
         this.deleteExpired();
         const bytes = computeALMessageEnvelopeBytes(envelope).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
         if (!this.hasRoomFor(signal.fromId, bytes)) {
-            return false;
+            return 'over-limit';
         }
         this.held.add({ envelope, signal, bytes, expireAtMs: this.toExpireAtMs(envelope) });
         this.startRecheck();
-        return true;
+        return 'held';
     }
 
     /**
      * Hands on, oldest first, every held signal whose peer is admitted when its turn comes. One that is handed on can
-     * change what admits the next, and can end here again; a release that starts meanwhile leaves the rest to this one.
+     * change what admits the next, and can end here again.
      */
     releaseAdmitted(): void {
-        if (this.releasing) {
-            return;
-        }
-        this.releasing = true;
         this.deleteExpired();
-        for (const held of [...this.held]) {
-            this.releaseIfAdmitted(held);
-        }
-        this.releasing = false;
+        this.releaseEach([...this.held]);
+    }
+
+    /** `releaseAdmitted` for the signals of `peerId` alone; every other peer's stay held. */
+    releaseAdmittedOf(peerId: string): void {
+        this.deleteExpired();
+        this.releaseEach([...this.held].filter((held) => held.signal.fromId === peerId));
+    }
+
+    /** Drops what is held, and holds nothing from now on. */
+    close(): void {
+        this.closed = true;
+        this.held.clear();
         this.stopRecheckWhenEmpty();
     }
 
-    dropAll(): void {
-        this.held.clear();
+    private releaseEach(oldestFirst: readonly HeldSignal[]): void {
+        for (const held of oldestFirst) {
+            this.releaseIfAdmitted(held);
+        }
         this.stopRecheckWhenEmpty();
     }
 

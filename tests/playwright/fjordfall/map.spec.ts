@@ -102,6 +102,7 @@ test('tap the bridge marker or place a keyboard pin, with reachable controls aft
     await canvas.click({ position: { x: box.width / 2, y: box.height * 28 / 60 } });
     const places = page.getByLabel('Landmark');
     await expect(places.locator('option:checked')).toHaveText('Bridge', { timeout: 1200 });
+    await expect(places.getByRole('option', { name: 'Bridge', exact: true })).toHaveCount(1, { timeout: 1000 });
     await canvas.press('ArrowLeft');
     await expect(places.locator('option:checked')).toHaveText('Map pin');
     if (test.info().project.name === 'phone') {

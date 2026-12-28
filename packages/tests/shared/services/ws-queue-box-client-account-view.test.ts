@@ -94,7 +94,7 @@ describe('WS client account view ingress', () => {
         const entered = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
         onTestFinished(() => release.resolve());
-        test.service.onInboxMessageDo(AppTopics.viewInvalidated, {
+        test.service.onAllInboxMessagesDo({
             onMessage: async () => {
                 entered.resolve();
                 await release.promise;

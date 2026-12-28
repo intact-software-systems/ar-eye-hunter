@@ -9,7 +9,7 @@ const WINDOW_MS = 30_000;
 const TOTAL_DURATION_MS = 180_000;
 
 /** The page with the higher id offers and creates the data channel; the other one answers, as in the browser. */
-async function createPages(maxPeerConnections = 10) {
+async function createPages({ maxPeerConnections = 10, cooldownMs = 30_000 } = {}) {
     vi.useFakeTimers({ now: 1_000 });
     const runtime = installNativeRtcRuntime();
     const createPage = (sessionId: string) =>
@@ -25,7 +25,7 @@ async function createPages(maxPeerConnections = 10) {
                     enabled: true,
                     maxAttempts: 6,
                     maxTotalDurationMs: TOTAL_DURATION_MS,
-                    cooldownMs: 30_000
+                    cooldownMs
                 },
                 peerEstablishmentTimeout: { enabled: true, timeoutMs: WINDOW_MS }
             },
@@ -120,8 +120,24 @@ it('keeps an offer that arrives in the cooldown for the peer that starts when th
     expect(answering.nativePeer('z').receivedDescriptions).toEqual([offer.payload.description]);
 });
 
+it('keeps an offer that arrives in a longer cooldown for 30 s, however often it is looked at', async () => {
+    const { answering, createOffer } = await createPages({ cooldownMs: 45_000 });
+    for (let attempt = 1; attempt <= 6; attempt++) {
+        answering.service.ensurePeerConnectionStarted('z');
+        answering.nativePeer('z').close();
+    }
+    answering.service.ensurePeerConnectionStarted('z');
+    await answering.receive(await createOffer());
+
+    await vi.advanceTimersByTimeAsync(45_000);
+    answering.service.ensurePeerConnectionStarted('z');
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(answering.nativePeer('z').receivedDescriptions).toEqual([]);
+});
+
 it('keeps an offer that arrives in the cooldown while the page has its maximum number of peers', async () => {
-    const { answering, createOffer } = await createPages(1);
+    const { answering, createOffer } = await createPages({ maxPeerConnections: 1 });
     for (let attempt = 1; attempt <= 6; attempt++) {
         answering.service.ensurePeerConnectionStarted('z');
         answering.nativePeer('z').close();

@@ -244,7 +244,7 @@ describe('WebRtcConnectionService signaling and creation', () => {
         expect(runtime.createdConnections).toHaveLength(1);
     });
 
-    it.each([false, 'deny', { decision: 'deny', reason: 'not-desired' }] satisfies WebRtcConnectionService.PeerCreationDecision[])(
+    it.each([false, 'deny'] satisfies WebRtcConnectionService.InboundPeerCreationDecision[])(
         'denies inbound creation without attempts for policy %j',
         async (decision) => {
             const fixture = createFixture(budgetInput(), { ...UNGATED_TEST_PEER_ADMISSION, decideInbound: () => decision });
@@ -258,10 +258,7 @@ describe('WebRtcConnectionService signaling and creation', () => {
     it('creates no peer and spends no attempt while inbound peer admission is transient', async () => {
         const fixture = createFixture(budgetInput(), {
             ...UNGATED_TEST_PEER_ADMISSION,
-            decideInbound: () => ({
-                decision: 'retry',
-                reason: 'stage-layout-mismatch'
-            })
+            decideInbound: () => 'retry'
         });
         await fixture.service.connectSignaler();
 

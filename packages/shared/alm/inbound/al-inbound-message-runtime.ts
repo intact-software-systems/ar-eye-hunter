@@ -210,6 +210,11 @@ export namespace ALInboundMessageRuntime {
         readonly forwardMessage?: (input: ForwardMessageInputDto) => Promise<void | 'completed' | 'retry'>;
         /** Absence means a retried copy of an admitted message is never forwarded again. */
         readonly forwardRetriedCopy?: (copy: RetriedCopy) => Promise<void | 'completed' | 'retry'>;
+        /**
+         * Whom the lane passed the message on to over a layout it has replaced since, while it waited for the named one
+         * (D1439); `undefined` for any other message. Absence means the lane waits for no layout.
+         */
+        readonly readHeldRouteServedPeerIds?: (msg: ALMessage) => readonly string[] | undefined;
         /** Absence means the configured transport can forward every message. */
         readonly canForwardMessage?: (msg: ALMessage) => boolean;
         /** Absence means no relay here ever loses its recorded parent, so only the origin re-parents a row. */

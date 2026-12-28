@@ -28,7 +28,6 @@ import {
 } from '../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '../alm/inbound/al-inbound-resync-required.ts';
 import {
-    type ALInboundConsumerInvocation,
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
 import { toALInboundSourcePeerId } from '../alm/inbound/al-inbound-source-validation.ts';
@@ -234,7 +233,7 @@ export class WsQueueBoxClientService {
         OnOutboxWebSocketMessageCallback
     >();
 
-    private readonly onInboxMessageCallbacks: Map<string, OnInboxMessageCallback> = new Map();
+    private onAllInboxMessagesCallback: OnInboxMessageCallback | undefined;
 
     private readonly onAnyInboxMessageCallbacks: Map<string, OnInboxMessageCallback> = new Map();
 
@@ -323,8 +322,8 @@ export class WsQueueBoxClientService {
                 orderingObserver: 'addressed',
                 receiptProofs: { kind: 'carrier-authenticated' },
                 planIncomingMessage: (msg, source, observations) => this.planIncomingMessage(msg, source, observations),
-                canDispatchMessage: (message) => this.hasInboxConsumer(message),
-                dispatchInboxEntry: async (entry, plan) => await this.dispatchInboxEntry(entry, plan),
+                canDispatchMessage: () => this.hasInboxConsumer(),
+                dispatchInboxEntry: async (entry) => await this.dispatchInboxEntry(entry),
                 sendControlMessages: async (msgs) => {
                     await this.handoffControlMessages(msgs);
                 },
@@ -458,27 +457,15 @@ export class WsQueueBoxClientService {
         return this.onOutboxMessageCallbacks.delete(id);
     }
 
-    onInboxMessageDo(
-        id: string,
-        callback: OnInboxMessageCallback
-    ): WsQueueBoxClientService {
-        this.onInboxMessageCallbacks.set(id, callback);
-        this.dependencies.inboundRuntime.queueEngine.wake();
-        return this;
-    }
-
     onAllInboxMessagesDo(
         callback: OnInboxMessageCallback,
         forceUpdate: boolean = false
     ): WsQueueBoxClientService {
-        if (
-            !forceUpdate &&
-            this.onInboxMessageCallbacks.has(WsQueueBoxClientService.ALL_IN)
-        ) {
+        if (!forceUpdate && this.onAllInboxMessagesCallback !== undefined) {
             throw new Error('Cannot set multiple Ws inbox callbacks for ALL_IN');
         }
 
-        this.onInboxMessageCallbacks.set(WsQueueBoxClientService.ALL_IN, callback);
+        this.onAllInboxMessagesCallback = callback;
         this.dependencies.inboundRuntime.queueEngine.wake();
         return this;
     }
@@ -499,10 +486,6 @@ export class WsQueueBoxClientService {
     onDirectMessageDo(topicId: string, callback: OnDirectWebSocketClientMessageCallback): WsQueueBoxClientService {
         this.directMessages.onDirectMessageDo(topicId, callback);
         return this;
-    }
-
-    removeInboxMessageCallback(id: string): boolean {
-        return this.onInboxMessageCallbacks.delete(id);
     }
 
     removeAnyInboxMessageCallback(id: string): boolean {
@@ -663,71 +646,30 @@ export class WsQueueBoxClientService {
         return 'sent';
     }
 
-    private hasInboxConsumer(message: ALMessage): boolean {
-        return this.onInboxMessageCallbacks.has(message.payload.typeId) ||
-            this.onInboxMessageCallbacks.has(WsQueueBoxClientService.ALL_IN) ||
-            this.onAnyInboxMessageCallbacks.size > 0;
+    private hasInboxConsumer(): boolean {
+        return this.onAllInboxMessagesCallback !== undefined || this.onAnyInboxMessageCallbacks.size > 0;
     }
 
-    private async dispatchInboxEntry(
-        entry: ResourceEntry,
-        plan: ALMessageHandlingPlan
-    ): Promise<void | 'retry'> {
+    /** The consumer of all messages, then every any-message consumer; the first that asks for a retry ends the pass. */
+    private async dispatchInboxEntry(entry: ResourceEntry): Promise<void | 'retry'> {
         const message = decodePersistedALMessage(entry.resource);
         this.requireInboxDeliveryTime(entry, message);
-        const exact = this.onInboxMessageCallbacks.get(message.payload.typeId);
-        const selected = exact ??
-            (plan.ownership.exclusive ? this.onInboxMessageCallbacks.get(WsQueueBoxClientService.ALL_IN) : undefined);
-        const selectedResult = exact === undefined
-            ? await this.dispatchWithoutExactConsumer(message, entry, selected)
-            : await this.dispatchExactConsumer(message, entry, exact);
-        if (selectedResult === 'retry') {
+        this.recordAbsentConsumer(message);
+        if (this.closed || !this.hasInboxConsumer()) {
             return 'retry';
         }
-        if (this.closed) {
+        if (await this.onAllInboxMessagesCallback?.onMessage(message, entry) === 'retry') {
             return 'retry';
         }
-        const wildcard = plan.ownership.exclusive
-            ? undefined
-            : this.onInboxMessageCallbacks.get(WsQueueBoxClientService.ALL_IN);
-        if (await this.dispatchSharedInboxConsumers(message, entry, wildcard) === 'retry') {
-            return 'retry';
-        }
-
-        if (
-            selected === undefined &&
-            wildcard === undefined &&
-            this.onAnyInboxMessageCallbacks.size === 0
-        ) {
-            return 'retry';
-        }
-    }
-
-    /** The wildcard consumer, then every any-message consumer; the first that asks for a retry ends the pass. */
-    private async dispatchSharedInboxConsumers(
-        message: ALMessage,
-        entry: ResourceEntry,
-        wildcard: OnInboxMessageCallback | undefined
-    ): Promise<'retry' | undefined> {
-        if (wildcard !== undefined) {
-            this.requireInboxDeliveryTime(entry, message);
-            const wildcardResult = await wildcard.onMessage(message, entry);
-            if (wildcardResult === 'retry') {
-                return 'retry';
-            }
-        }
-
         for (const callback of this.onAnyInboxMessageCallbacks.values()) {
             if (this.closed) {
                 return 'retry';
             }
             this.requireInboxDeliveryTime(entry, message);
-            const callbackResult = await callback.onMessage(message, entry);
-            if (callbackResult === 'retry') {
+            if (await callback.onMessage(message, entry) === 'retry') {
                 return 'retry';
             }
         }
-        return undefined;
     }
 
     private async notifyAnyInboxConsumers(message: ALMessage): Promise<void> {
@@ -744,47 +686,15 @@ export class WsQueueBoxClientService {
         }
     }
 
-    private async dispatchWithoutExactConsumer(
-        message: ALMessage,
-        entry: ResourceEntry,
-        selected: OnInboxMessageCallback | undefined
-    ): Promise<void | 'retry'> {
-        const nowMs = this.dependencies.inboundRuntime.workClock.nowMs();
-        this.recordConsumerInvocation(message, nowMs, { selection: 'absent', outcome: 'not-invoked' });
-        return await selected?.onMessage(message, entry);
-    }
-
-    private async dispatchExactConsumer(
-        message: ALMessage,
-        entry: ResourceEntry,
-        selected: OnInboxMessageCallback
-    ): Promise<void | 'retry'> {
-        const beganAtMs = this.dependencies.inboundRuntime.workClock.nowMs();
-        let result: void | 'retry';
-        try {
-            result = await selected.onMessage(message, entry);
-        }
-        catch (error) {
-            this.recordConsumerInvocation(message, beganAtMs, { selection: 'exact-type', outcome: 'threw' });
-            throw error;
-        }
-        this.recordConsumerInvocation(message, beganAtMs, {
-            selection: 'exact-type',
-            outcome: result === 'retry' ? 'retry' : 'returned'
-        });
-        return result;
-    }
-
-    private recordConsumerInvocation(
-        message: ALMessage,
-        beganAtMs: number,
-        result: Pick<ALInboundConsumerInvocation, 'selection' | 'outcome'>
-    ): void {
-        recordWsQueueBoxClientConsumerInvocation(this.dependencies.inboundDiagnostics, {
+    private recordAbsentConsumer(message: ALMessage): void {
+        const { inboundDiagnostics, inboundRuntime } = this.dependencies;
+        const nowMs = inboundRuntime.workClock.nowMs();
+        recordWsQueueBoxClientConsumerInvocation(inboundDiagnostics, {
             message,
-            ...result,
-            beganAtMs,
-            settledAtMs: this.dependencies.inboundRuntime.workClock.nowMs()
+            selection: 'absent',
+            outcome: 'not-invoked',
+            beganAtMs: nowMs,
+            settledAtMs: nowMs
         });
     }
 

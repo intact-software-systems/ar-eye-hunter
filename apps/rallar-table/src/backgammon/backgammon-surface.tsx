@@ -9,11 +9,12 @@ interface SurfaceProps {
     readonly from: number | undefined;
     readonly available: ReadonlySet<number>;
     readonly seat: Seat;
+    readonly orientation: Seat;
     readonly select: (index: number) => void;
 }
 
-export function BackgammonSurface({ preview, from, available, seat, select }: SurfaceProps) {
-    const stacks = toStacks(preview, seat);
+export function BackgammonSurface({ preview, from, available, seat, orientation, select }: SurfaceProps) {
+    const stacks = toStacks(preview, orientation);
     const { canvas, visible } = useBoardScene(stacks, loadScene);
     return (
         <div className="gammon-frame">
@@ -54,9 +55,9 @@ export function BackgammonSurface({ preview, from, available, seat, select }: Su
     );
 }
 
-function toStacks(position: Position, seat: Seat): Stack[] {
+function toStacks(position: Position, orientation: Seat): Stack[] {
     const stacks = position.points.map((value, index): Stack => {
-        const point = seat === 0 ? index : 23 - index;
+        const point = orientation === 0 ? index : 23 - index;
         const bottom = point < 12;
         const column = bottom ? 11 - point : point - 12;
         return {
@@ -68,7 +69,7 @@ function toStacks(position: Position, seat: Seat): Stack[] {
         };
     });
     for (const owner of [0, 1] as const) {
-        stacks.push({ index: bar, bottom: owner === seat, column: 6, owner, count: position.bar[owner] });
+        stacks.push({ index: bar, bottom: owner === orientation, column: 6, owner, count: position.bar[owner] });
     }
     return stacks;
 }

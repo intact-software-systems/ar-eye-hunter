@@ -68,24 +68,26 @@ describe('a relay that reads the layout again after its WebSocket reopened', () 
         expect(frames.map((frame) => readCopies(page.readSent('d'), frame))).toEqual([1, 1, 1]);
     });
 
-    it('sends no frame over the older layout after the overlap once its room state names the newer one', async () => {
-        const [frame] = await createRelayedFrames('b', [createLiveFrame(1)]);
+    it('passes a live frame on however long the layout its room state names takes, and over the older one no more past the overlap', async () => {
+        const [beforeLayout, pastOverlap] = await createRelayedFrames('b', [1, 2].map(createLiveFrame));
         const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
         page.server.state = { ...page.server.state, snapshot: createRoom(CURRENT, REPLACING), isLayoutReadable: false };
         await receiveRoom(page);
-        await vi.advanceTimersByTimeAsync(computeReplacedLayoutForwardingMs(REPLACED_LAYOUT_OVERLAP_MS));
+        await vi.advanceTimersByTimeAsync(REPLACED_LAYOUT_OVERLAP_MS);
 
-        page.startReceive(frame!, 'b');
+        page.startReceive(beforeLayout!, 'b');
         await settle();
-        expect(readCopies(page.readSent('d'), frame!)).toBe(0);
+        expect(readCopies(page.readSent('d'), beforeLayout!)).toBe(1);
 
         page.server.state = { ...page.server.state, isLayoutReadable: true };
         await readReplacingLayout(page, PAGE_AT_END);
+        expect(readAcceptedLayoutRevision()).toEqual(REPLACING);
+        await vi.advanceTimersByTimeAsync(computeReplacedLayoutForwardingMs(REPLACED_LAYOUT_OVERLAP_MS));
+        page.startReceive(pastOverlap!, 'b');
         await settle();
 
-        expect(readAcceptedLayoutRevision()).toEqual(REPLACING);
-        expect(readCopies(page.delivered, frame!)).toBe(1);
-        expect(readCopies(page.readSent('d'), frame!)).toBe(0);
+        expect([beforeLayout!, pastOverlap!].map((frame) => readCopies(page.delivered, frame))).toEqual([1, 1]);
+        expect([beforeLayout!, pastOverlap!].map((frame) => readCopies(page.readSent('d'), frame))).toEqual([1, 0]);
     });
 });
 

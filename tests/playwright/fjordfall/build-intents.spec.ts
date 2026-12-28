@@ -104,7 +104,7 @@ for (const [intent, action] of [['Machines', 'Edit creation'], ['Rules', 'Make a
             await page.getByText('More actions', { exact: true }).click();
         }
         await button(page, action).click();
-        await button(page, 'Cancel').click();
+        await button(page, action === 'Edit creation' ? 'Discard edits' : 'Cancel').click();
         await button(page, intent === 'Rules' ? 'Back to Rules' : 'Deselect').click();
         await expect(creation).toBeFocused();
         await expect(button(page, intent)).toHaveAttribute('aria-pressed', 'true');

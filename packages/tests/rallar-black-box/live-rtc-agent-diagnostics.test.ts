@@ -738,7 +738,7 @@ describe('actual RTC consumer evidence', () => {
         ]);
     });
 
-    it.each(['returned', 'retry', 'threw', 'not-invoked'])('retains literal %s with no arbitrary content', (outcome) => {
+    it.each(['returned', 'threw', 'not-invoked'])('retains literal %s with no arbitrary content', (outcome) => {
         const selection = outcome === 'not-invoked' ? 'absent' : 'exact-type';
         const history = toNotificationHistory(
             toSignalingRow({

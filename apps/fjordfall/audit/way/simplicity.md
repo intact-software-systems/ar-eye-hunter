@@ -4,7 +4,42 @@
 
 [Cold baseline and paired journeys](simplicity/baseline.md) · [Live surface inventory](surfaces/README.md) · [Scripted route comparisons](simplicity/route-comparisons.md)
 
-This is the starting review and the protocol for the full live audit. It uses recorded screenshots and journeys. It does not claim a new walkthrough of every branch. The Atlas previously sampled 951 phone and 1,013 tablet transition groups. Those are observations of label changes, not counts of distinct screens or duplicate actions. A button can change a drawing without changing the screen at all.
+[Revised walkthrough and remaining choices](simplicity/walkthrough.md) · [First independent replay](simplicity/replay.md) · [Integrated challenge](simplicity/full.md)
+
+[No Instructions](simplicity/silent.md) · [Wrong Turn](simplicity/route-comparisons.md#wrong-turn--integrated-checks) · [Anything, Anywhere](simplicity/anywhere.md)
+
+**Keep the freeze.** The independent software trials missed required goals. Guided repeats explain what happened and do not replace misses.
+
+| Challenge                        | Desktop | Portrait phone | Landscape phone | Tablet |
+| -------------------------------- | ------- | -------------- | --------------- | ------ |
+| Simplicity                       | 8/10    | 9/10           | 10/10           | 10/10  |
+| Anything, Anywhere               | 8/10    | 8/10           | 8/10            | 9/10   |
+| No Instructions                  | —       | 8/10           | —               | 8/10   |
+| Wrong Turn, initial scripted run | —       | 22/23          | —               | 19/23  |
+
+Desktop missed the required rock task in Simplicity. Every layout missed the required hand-drawn fish in Anything, Anywhere. Rescue rotation was checked separately. Counting it as required during each independent attempt lowers No Instructions to 7/10 on both sizes. Each Wrong Turn check passed at least once after retries.
+
+### Which choice leads where?
+
+| Player goal                   | What to choose                           | What changes                                                                                                                            |
+| ----------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Finish what I started         | Continue                                 | Returns to the current task. My library lets me choose a different drawing or resident.                                                 |
+| Decide where it will live     | Place preview, then Place here           | The preview can be cancelled. Move here changes the home of an existing creation.                                                       |
+| Visit without relocating      | Visit nearby or Swim nearby              | Visit puts the explorer by the creation. Swim nearby takes a swimmer to water near a landmark. Keep here deliberately changes its home. |
+| Control it                    | Steer it or Swim as it                   | These act on a resident that can move. Free flight moves the camera. All four players gave a stationary fish wings in goal 8.           |
+| Make the car float            | Float → Keep ability, or Switch to Float | Adding kept Drive on desktop. Switching removed Drive on landscape phone. Both players predicted the result correctly.                  |
+| Try an idea without saving it | Try it, then Back                        | Returns to the editor. Discard edits abandons an uncommitted solo resident edit.                                                        |
+
+## What remains open
+
+The [feature freeze](../../../../docs/decisions/fjordfall/fj175.md#fj175) stays in force. The [walkthrough](simplicity/walkthrough.md#choosing-a-home-before-saving) records the placement, flight and shape comparisons. The [map decision](../../../../docs/decisions/fjordfall/fj180.md#fj180) preserves precise taps and explains a different release location.
+
+1. **Which tree, and how do I leave it?** The [integrated challenge](simplicity/full.md) recorded a neighbouring pine twice. The reference shows too little of the surrounding terrain to distinguish the trees reliably. Go alone also left three birds stationary. The [perch controls](../../src/controls/session/home-spot.tsx) now give the lift-off input for touch, keyboard or controller. Tree recognition remains open.
+2. **How close am I to the rock?** A desktop launch saved 13.42 m from the landmark after the player moved the pin. The corrected open-water directions reached 7 m in a guided replay. Retain the independent miss.
+3. **What did I save?** Two players could not predict whether cancelling a resident edit left a separate draft. The solo editor now says Editing and Discard edits. Discard restores the earlier drawing. Arrival waits for the workspace before declaring success. A delayed save still postpones drawing again.
+4. **Which one is mine?** Two synthetic residents shared the name Pebble. The unstriped one could be identified by its appearance. The word “yesterday” alone provided no usable cue. Repeat with a real return before inferring recognition from the synthetic trial.
+
+The house move and Undo restored the same object in the phone and desktop trials. All 13 [interaction budgets](budgets.md) passed in both sizes on the integrated build. Physical phone and iPad observations and unaided human sessions remain pending.
 
 ## What the evidence already tells us
 

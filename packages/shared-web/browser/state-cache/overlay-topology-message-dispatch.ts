@@ -217,9 +217,8 @@ function adoptAcceptedOverlay(
     input: AdoptOverlayTopologyInput,
     overlay: ReturnType<typeof toOverlayInfoForSession>
 ): Pick<AdoptOverlayTopologyResult, 'outcome' | 'changed'> {
-    const outcome = input.adoption === 'current-state'
-        ? overlaysRepository.setCurrentAcceptedServerOverlayById(input.topology.overlayId, overlay)
-        : overlaysRepository.setAcceptedOverlayById(input.topology.overlayId, overlay);
+    // The room names exactly this layout, so it takes the place of a held one it is incomparable with too.
+    const outcome = overlaysRepository.setCurrentAcceptedServerOverlayById(input.topology.overlayId, overlay);
     const removedPlanned = overlaysRepository.removePlannedOverlayByIdIfReachedBy(
         input.topology.overlayId,
         toGroupLayoutIdentity(input.topology)

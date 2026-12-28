@@ -42,7 +42,6 @@ export interface NativeRtcConnectionFixture {
     readonly service: WebRtcConnectionService;
     readonly signaler: QRtcSignalingTransport;
     readonly sentSignals: readonly QRtcSignalingMessage[];
-    /** Senders of the signals a hold release asked the transport to bring due; none is redelivered, so each stays held. */
     receive(message: QRtcSignalingMessage): Promise<void>;
     receiveResource(resource: string, senderId?: string): Promise<void>;
     nativePeer(peerId: string): SimulatedNativeRtcPeerConnection;

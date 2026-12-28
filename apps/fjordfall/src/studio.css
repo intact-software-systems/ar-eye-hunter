@@ -1034,14 +1034,14 @@ dialog.field-guide[open] > .row:first-child {
 }
 
 .selection-actions[data-powers=true] {
-    grid-template-columns:repeat(5,minmax(44px,1fr));
+    grid-template-columns:repeat(5,minmax(min-content,1fr));
 }
 .selection-actions[data-powers=true] > button,
 .selection-actions[data-powers=true] > .sheet button {
     min-width:44px;
     min-height:44px;
+    padding-inline:0;
     font-size:13px;
-    overflow-wrap:anywhere;
 }
 .build .inspector.collapsed:has(.selection-actions[data-powers=true]) { padding-inline: 4px; }
 .collapsed .selection-actions[data-powers=true] { grid-template-columns: minmax(44px, 1fr) 44px; }
