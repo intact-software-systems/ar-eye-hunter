@@ -51,16 +51,29 @@ export class TablePresence {
         return this.owner !== '' && this.principal === this.owner;
     }
 
-    async hostEpoch(series: string | undefined, signal: AbortSignal) {
+    async hostEpoch(
+        { series, resuming }: { readonly series?: string; readonly resuming?: boolean; },
+        signal: AbortSignal
+    ) {
         const previous = this.dependencies.director();
-        if (previous.appointment && !series) {
+        if (resuming ? !previous.appointment : previous.appointment && !series) {
             return 'The previous host state is gone. Leave and create a new game.';
         }
+        // The first heartbeat can arrive after reload. currentDirector still gates play on freshness.
         const status = previous.appointment ? previous : await this.dependencies.appoint(signal);
         if (!status.isDirector || status.appointment?.principalId !== this.owner) {
             return 'Unable to appoint the host. Leave and create a new game.';
         }
         return status.appointment.epoch;
+    }
+
+    hostSnapshot<P extends TurnState>(snapshot: TableSnapshot<P> | undefined): TableSnapshot<P> | undefined {
+        if (
+            snapshot && sameParticipant(this.localParticipant(), this.currentDirector()) &&
+            this.dependencies.director().appointment?.epoch === snapshot.epoch
+        ) {
+            return snapshot;
+        }
     }
 
     private participants(): readonly TableParticipant[] | undefined {

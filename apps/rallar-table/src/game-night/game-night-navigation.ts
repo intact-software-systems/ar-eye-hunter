@@ -18,7 +18,14 @@ export function readPartyId(value: ApiJsonValue | undefined): string | undefined
     return typeof value === 'string' && validateRallarRouteId(value).ok ? value : undefined;
 }
 
+export interface FriendVisit {
+    readonly groupId: string;
+    readonly principalId: string;
+    readonly series: string;
+}
+
 interface Destination {
+    readonly friendTable?: FriendVisit;
     readonly gameNight?: string;
     readonly sourceParty?: string;
     readonly match?: GuestEventMatch;
@@ -58,7 +65,39 @@ class GameNightNavigation {
         return this.match?.source.groupId ?? readPartyId(this.current.sourceParty);
     }
 
-    shortcut(query: URLSearchParams, nearbyEnabled: boolean, partiesEnabled: boolean): GameNightScreen | undefined {
+    get friendTable() {
+        const visit = this.current.friendTable;
+        if (
+            visit && typeof visit.groupId === 'string' && validateRallarRouteId(visit.groupId).ok &&
+            typeof visit.principalId === 'string' && visit.principalId && typeof visit.series === 'string'
+        ) {
+            return visit;
+        }
+    }
+
+    rememberFriendTable(visit: FriendVisit | undefined) {
+        const previous = this.current.friendTable;
+        if (
+            previous?.groupId === visit?.groupId && previous?.principalId === visit?.principalId &&
+            previous?.series === visit?.series
+        ) {
+            return;
+        }
+        const destination = { ...this.current, friendTable: visit };
+        try {
+            this.replace(destination);
+        }
+        catch {
+            // History is optional. A failed write must not interrupt live turns or prevent leaving.
+            this.current = destination;
+        }
+    }
+
+    shortcut(
+        query: URLSearchParams,
+        nearbyEnabled: boolean,
+        partiesEnabled: boolean
+    ): GameNightScreen | { readonly mode: 'friend'; readonly link: string; } | undefined {
         if (this.active || this.current.match) {
             return { mode: 'night', link: '' };
         }
@@ -68,6 +107,9 @@ class GameNightNavigation {
         const groupId = query.get('party');
         if (partiesEnabled && groupId) {
             return { mode: 'gathering', action: 'resume', value: groupId };
+        }
+        if (this.friendTable) {
+            return { mode: 'friend', link: '' };
         }
     }
 
