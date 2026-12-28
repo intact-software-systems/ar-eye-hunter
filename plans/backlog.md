@@ -818,8 +818,8 @@ fault that was only read before building its repair.
   has not completed hands its work back too, but follows no dispatch: only a dropped plan or a disabled local
   delivery reach it. An admission's expiry refresh or a control row written during the completion no longer
   does: the completion is guarded on its position and its slot alone. In-process subscribers that are not
-  idempotent per message id are where a repeat would show (on the WS server: router handlers and proxies, an
-  ordered RTC signal's relay, an ordered RTT sample, game and app topic handlers with no msgId-keyed command).
+  idempotent per message id are where a repeat would show (on the WS server: router handlers and proxies,
+  an ordered RTT sample, game and app topic handlers with no msgId-keyed command).
   Measured under load through the WS server with ordered arrivals (D784): in 13 runs none of the 1 to 200
   messages a run was handed twice, no completion took a third attempt, and each of the 22 lost writes, every one
   to an admission's expiry refresh of the track's progress row, was won at the next attempt.
