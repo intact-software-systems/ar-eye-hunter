@@ -178,6 +178,25 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         expect(TestWebSocket.instances.flatMap(({ sent }) => sent).map(readSentPayload)).toEqual([createCandidateSignal('after')]);
     });
 
+    it('fails a signal with no-route once its service is closed, and stores nothing', async () => {
+        const service = createSignalingQueueBox();
+        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        });
+        const socket = await openSignalingConnection(transport, createSignalingObservations().callbacks);
+        await service.close();
+
+        const failure = await transport.send(createSignalingPayload()).catch((caught: Error) => caught);
+
+        expect(toQRtcSignalingAdmission(failure as Error)).toMatchObject({
+            outcome: 'rejected',
+            verdict: { kind: 'unroutable', reason: 'no-route' }
+        });
+        expect(socket.sent).toEqual([]);
+        expect(await service.outbox.getAllKeys()).toEqual([]);
+    });
+
     it('refuses a signal over the payload limit, and one for a socket with too much unsent', async () => {
         const service = createSignalingQueueBox();
         const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {

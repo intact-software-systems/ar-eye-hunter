@@ -60,11 +60,11 @@ to its connection in the socket's turn since step 3 ([D1424](../../docs/decision
 Everything else live still takes the old path: an application's event goes through the shared inbox, a worker and a PostgreSQL notice.
 
 ```text
-RTC signal, since step 1
-Browser outbox → WS ingress → room of the last second, else one read → route decision in memory
+RTC signal, since steps 1, 2 and 3
+Browser's socket in the calling turn → WS ingress → room of the last second, else one read → route decision in memory
   here      → socket
   elsewhere → every replica link → route decision in memory → socket
-Recipient's socket → its callback in the same turn, since step 3
+Recipient's socket → its callback in the same turn
 
 Other live unicast, today
 Browser outbox → WS ingress → shared inbox → worker → router
@@ -713,15 +713,14 @@ step that deletes it:
 
 | Hop               | What queues or awaits                                                              | Recorded today                                                                                              | Deleted by step |
 | ----------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | --------------- |
-| Browser sender    | `QRtcPeerConnection`'s one outbound chain                                          | A candidate waits out an offer's 250 ms admission retry pause                                               | 2               |
-| Browser sender    | The signaling adapter's `send`, through the outbox admission                       | 3 outbox rows; the socket is written after the send has returned, before any timer                          | 2               |
 | Server, app event | The shared store, three room authorizations, the topic's handlers, then the notice | 23 SQL statements and one notice; waits behind a handler, dropped by the work queue at the end of its 30 s  | 4, 6            |
 | Recipient browser | An application event: inbound admission and work loop                              | Handed on after the socket's message turn, before any timer; a later message waits behind a running handler | 4               |
 
 The steps in the last column are those of the one sequence under "Traffic: one sequence for slices 2
 and 3" (D1269), which are not this slice's own numbers. Step 1 is built
 and deleted the three server rows of a signal: it is delivered in the turn its frame arrived. Step 3 is
-built and deleted the recipient browser's rows of a signal. What is left between the socket and the native
+built and deleted the recipient browser's rows of a signal. Step 2 is built and deleted the sender's two rows: the
+frame is in the socket when `send` is called, before it is awaited. What is left between the socket and the native
 connection is that connection's own chain of native calls, which no longer holds back another peer's.
 
 No baseline records a number of microtask turns. The count differs from one message to the next on
@@ -787,10 +786,9 @@ Steps, each its own pull request, a test red first:
    are read first; whether they are that budget is not established. `not-here` goes over the links
    of slice 3 (see "Where step 1 runs before slice 3" below).
 2. Browser sender: every RTC signal goes straight to the socket, past the outbox and the outbound
-   chain. A closed socket reads `failed`, `no-route`, in the calling turn. That this covers offers and
-   answers too, and not ICE candidates alone, is this plan's reading: the server already takes all three
-   kinds on one path ([D1270](../../docs/decisions/alm/d1270.md#d1270)). The maintainer ruled that
-   for the server; the browser side is not ruled.
+   chain. A closed socket reads `failed`, `no-route`, in the calling turn. All three kinds, as on the
+   server ([D1270](../../docs/decisions/alm/d1270.md#d1270)); ruled by the maintainer on 2026-12-28.
+   Built ([D1427](../../docs/decisions/alm/d1427.md#d1427)); see "Step 2, as it is built" below.
 3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
    turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
    is held is kept until the peer is admitted or the candidate ends.
@@ -849,7 +847,7 @@ finds it needs one stops and puts the question as the mutation doctrine requires
 
 What slice 2 can be measured by here, without PostgreSQL 17 or the 75-agent rig: whether the frame
 is in the socket when the call returns, the statements of the application event (23 today), the
-outbox rows (3 today), the wait behind a blocked worker and behind the offer's pause, and repeated
+outbox rows of a signal (3 before step 2, none now), the wait behind a blocked worker, and repeated
 hand-overs. The queue age of the paired 75-agent runs is measured on three processes, where the
 publication is most of the worker's time, so slice 2 alone is not read against it. Queue age and
 time to connected on one replica need the rig.
@@ -1439,7 +1437,7 @@ step 1, because step 1 raises the link protocol.
 | # | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                         | From                                                      | Deleted                                                                                                       | Done when                                                                                                                                                                                                                                                                        |
 | - | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1 | Every RTC signal (offer, answer, ICE candidate; D1270) is sent straight from its arrival on the sending process: to the socket when the recipient is here, else over every link (D1258) with a bounded send that never waits and drops and counts (D1259). Before that it waits for one thing only, the read of its room (D1256, D1279). The receiving process writes it straight to the socket. No `commitWork`, no engine wake. | slice 2 step 1, for all three signals; slice 3 steps 4, 5 | for every signal: the stored admission, the work row, and the awaited publication in the relay with its cases | A local run of three processes carries real signals from ingress over the link and is compared with today's figures above: statements per signal (zero database operations on the path but the room read, D1279), latency, order. A frozen peer never holds more than the bound. |
-| 2 | Browser sender: every RTC signal (offer, answer, ICE candidate) goes straight to the socket. The plan's reading of D1270; the browser side is not ruled                                                                                                                                                                                                                                                                           | slice 2 step 2                                            | as slice 2 says                                                                                               | as slice 2 says                                                                                                                                                                                                                                                                  |
+| 2 | Browser sender: every RTC signal (offer, answer, ICE candidate) goes straight to the socket. Built (D1427)                                                                                                                                                                                                                                                                                                                        | slice 2 step 2                                            | as slice 2 says                                                                                               | as slice 2 says                                                                                                                                                                                                                                                                  |
 | 3 | Recipient browser: an immediate frame is handed to its callback in the socket's turn. Built for RTC signals (D1424)                                                                                                                                                                                                                                                                                                               | slice 2 step 3                                            | as slice 2 says                                                                                               | as slice 2 says                                                                                                                                                                                                                                                                  |
 | 4 | The application event on an immediate topic (D1251); other unicasts for a recipient elsewhere over the links, large ones without a stored copy                                                                                                                                                                                                                                                                                    | slice 2 step 4; slice 3 step 6                            | the stored-key path for unicasts on links                                                                     | No `pg_notify` and no receiver read per unicast in the statement log.                                                                                                                                                                                                            |
 | 5 | The lease fence and D1254 on the link's receive side; failed links in the cluster proofs. For RTC signals step 1 did this: the receiving process asks its session route and its lease, the RTC signal proof has a frozen, a killed and a stopped process, and the ownership scenarios send RTC signals. Left: the same for the unicasts of step 4                                                                                 | slice 3 step 7                                            | nothing                                                                                                       | The session-ownership scenarios pass with traffic on the links.                                                                                                                                                                                                                  |
@@ -1699,8 +1697,8 @@ the figures behind each bound.
 - **A step back.** The plan's aim is a live path without an inbox, whose cost does not grow with the load of the database.
   For RTC signals that holds on the server now: busy connections delay a burst by the wait of one or two room reads and lose
   nothing, where three processes lost nine of ten signals before. What still ties a signal to the database is that
-  one read, because the room list in memory can name a session that has left. What is left of the inbox is in the browser
-  (step 2; step 3 has since taken it out of the recipient's page) and for every other live message (step 4).
+  one read, because the room list in memory can name a session that has left. Steps 2 and 3 have since taken a signal out
+  of the browser's outbox and inbox; every other live message still takes them (step 4).
 
 **A reconnect of the whole room, 2026-12-27.** Three processes, all connections of the room are gone for 25 s and come back at
 the same moment. Every pair came up again: the last of 150 members' after 13 to 18 s (three runs), of 200 members' after 19 to
@@ -1735,7 +1733,6 @@ answer.
 - The browser sends an unanswered offer again after about 2 s (#1382,
   [RTC3](../../docs/decisions/rtc.md#rtc3)). With a page or a build from before RTC3 a lost offer or answer
   costs about 30 s at set-up, and a later negotiation is not repaired.
-- The browser's own outbox still handles a signal (step 2). Its inbox did until step 3 (D1424).
 - A process so busy that it answers no ping for a second loses its links for a moment, and with them the signals sent
   meanwhile. Seen in one of three reconnects of 200 members on a 4-core machine that ran everything; whether a longer silence should
   be allowed (D1263: 1,000 ms for now) needs a hosted measurement.
@@ -1758,11 +1755,34 @@ answer.
 - An order across two routes: a pair's signals keep their order on one route; when the sender moves to
   another process nothing orders what it sent before and after.
 
+#### Step 2, as it is built
+
+For RTC signals, in the sender's page. [D1427](../../docs/decisions/alm/d1427.md#d1427) has the ruling, all figures and
+the limits.
+
+| Task                                                                                                                                                                    | Proved by                                                                                                                                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The connection writes each signal to the socket in the calling turn, or the send fails there.                                                                           | Unit tests: the frame is in the socket when `send` returns; a closed or congested socket and an oversized signal are refused, and nothing is stored or written later.              |
+| What met a closed socket is kept in memory and sent once when the socket opens: in order, at most 64 for a connection, dropped with that connection.                    | `rtc-signals-over-a-closed-socket.test.ts`: the order, the bound, a removed peer, a late refusal, an interrupted peer, and both steps together with a page that holds the signals. |
+| Delete what it replaces: the outbox path of a signal, the 250 ms admission retry, its wake, the outbound chain, and the diagnostic readers of a signal's outbox commit. | Type checks and the tests that stay.                                                                                                                                               |
+| Compare main with steps 2 and 3 together in Chromium, in turns.                                                                                                         | 24 pairs, 2 rooms of 16 pages, and 12 to 18 tries of each half-lost socket case, on each side.                                                                                     |
+
+Every pair and link of the completed runs came up on both sides. Without a fault the time until a pair is ready did not change
+(1.51 s). When the socket was half lost for 0.5 s after the answer, behind NATs, the pair was ready after 0.8 s where it took 2.2 s
+in the median; at the offer it was 2.1 s and 2.2 s, because the server drops the signals of a page that is not back in its room.
+
+A step back: no RTC signal passes an inbox or outbox any more, from the page that sends it to the page that takes it. Application
+events still do (step 4).
+
+Open after this step: a camera switched on while the socket is closed for 5 s is seen by the other player after about
+14 s (14.3 to 14.8 s), before this step and after it. The offer that is made meanwhile, or the copy sent at the reopen before
+the server has the page back in its room, is repaired only by its next copy, and that copy's wait doubles while the socket
+is closed. Not part of this step.
+
 #### Step 3, as it is built
 
 For RTC signals, in the recipient's page. [D1424](../../docs/decisions/alm/d1424.md#d1424) has the decision, all
-figures and the limits. It was built before step 2: the two are independent, and step 2 waits for a ruling of the
-maintainer.
+figures and the limits.
 
 | Task                                                                                                                                                | Proved by                                                                                                                                                                   |
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1775,8 +1795,7 @@ In a pair the offer reached the native connection 3.0 ms after its socket messag
 that dial at once it was 10 ms where it was 205 ms. The time until a room is ready hardly changed (3.8 s, 3.9 s before),
 because it is the join and the room layout that take it. Every pair and every link came up on both sides.
 
-A step back: the recipient's inbox is out of the path of a signal. What is left of an inbox on that path is the sender's
-outbox (step 2). Application events still take the inbox on both sides (step 4), and can use the same direct hand-over.
+A step back: the recipient's inbox is out of the path of a signal. Application events still take the inbox on both sides (step 4), and can use the same direct hand-over.
 
 ### Still open
 
@@ -1815,9 +1834,7 @@ sequence (D1269; "Traffic: one sequence for slices 2 and 3"). Its first step, wh
 straight from its arrival, locally and over the links, is built, measured and live (#1460).
 Beyond it the outcomes are shared paced release, bounded multicast and room fan-out, authorized
 direct RTC (signed, as ruled), and operational
-qualification. Demonstrate the same contract in a non-RTC application. The browser's one-time admission
-retry for offers and answers stays until step 2 replaces it for all three kinds of signal; do not let it apply to a
-signal sent the immediate way. Prioritize correctness over increasing reach.
+qualification. Demonstrate the same contract in a non-RTC application. Prioritize correctness over increasing reach.
 
 | Stage                             | Required evidence                                                                                                                                              |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |

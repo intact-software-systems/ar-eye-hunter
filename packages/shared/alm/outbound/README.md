@@ -1573,14 +1573,16 @@ and `subtree` the hop lists are the classes, so a hop's completion alone states 
 `duplicate`, states nothing. A WS
 client names no hop; at the WS server each recipient session is its own hop, complete once confirmed.
 
-An RTT heartbeat is not one of these entries.
-[`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes it
+An RTT heartbeat, a dead-link report and an RTC signal (D1427) are not among these entries.
+[`WsQueueBoxClientService.sendLive`](../../services/ws-queue-box-client-service.ts) writes each
 straight to an open socket -- the same bytes `enqueueOutboxIfAbsent` sends today -- with no
-admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing; a lost
-heartbeat costs nothing because the next one, latest-value telemetry, simply replaces it.
+admission read, bundle, work row, or retry. A closed socket answers `'socket-closed'` rather than throwing, and a socket
+that holds 256 KiB unsent (`AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES`) answers `'congested'`; nothing is written in either
+case. What the refusal costs is its sender's matter: the next heartbeat replaces a lost one, the dead-link reporter
+tries its report again after a second, and an RTC connection keeps the signals that met a closed socket and sends them
+when it is open.
 `sendLive` also bypasses the WS submission-readiness fault port, so a harness `not-ready` hold
-never delays an RTT heartbeat; that is acceptable only because the heartbeat is latest-value
-telemetry that no conformance scenario holds or asserts on.
+delays none of the three; no conformance scenario holds or asserts on them.
 
 ### Addressed sends on RTC
 

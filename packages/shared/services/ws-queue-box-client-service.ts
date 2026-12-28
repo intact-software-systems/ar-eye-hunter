@@ -633,7 +633,7 @@ export class WsQueueBoxClientService {
 
     /**
      * One message straight to an open socket in the calling turn: no admission, work row or retry. For messages whose
-     * sender repairs a lost one itself, or sends a newer one that replaces it.
+     * sender can lose one: it repairs it, sends a newer one, or states the loss.
      */
     sendLive(message: ALMessage): WsQueueBoxClientService.LiveSendResult {
         if (!this.isSocketOpen()) {
