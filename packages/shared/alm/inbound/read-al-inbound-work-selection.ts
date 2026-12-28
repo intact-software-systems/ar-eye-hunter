@@ -61,6 +61,8 @@ interface ALInboundWorkSelection {
     /** The decoded envelope of every claimable `send-control` row, by queue slot. */
     readonly controlSends: ReadonlyMap<ResourceEntryKeyString, ALInboundClaimedControlSend>;
     readonly scan: ALInboundWorkScan;
+    /** The page read any row, one held back or not due among them. */
+    readonly holdsRow: boolean;
     /** The page holds work a batch can claim: the only page a probe answers "ready now" for. */
     readonly readyNow: boolean;
     /**
@@ -141,6 +143,8 @@ export interface ALInboundWorkSelector {
      * it reads pages until one holds work it can claim, or until the rotation is back at the head of NEW.
      */
     readNextReadyAtMs(port: ALWorkQueuePort, nowMs: number): Promise<number | undefined>;
+    /** Whether the last probe read any row, one it held back or that is not due among them. */
+    hasProbedRow(): boolean;
     selectReady(port: ALWorkQueuePort, pageSize: number): Promise<ALWorkReadySelection>;
     /**
      * What this batch's own eligibility read observed for the row it claimed, so the delivery that
@@ -205,6 +209,7 @@ async function readALInboundWorkSelection(
         claimableEffects: eligibility.claimableEffects,
         effectKinds: eligibility.effectKinds,
         controlSends: eligibility.controlSends,
+        holdsRow: page.entries.length > 0,
         readyNow: claimableNow,
         scan: {
             cursor: page.nextCursor,
@@ -347,6 +352,7 @@ export function createALInboundWorkSelector(
     let claimedControlSends: readonly ALInboundClaimedControlSend[] = [];
     return {
         readNextReadyAtMs: (port, nowMs) => readALInboundNextReadyAtMs(page, port, nowMs),
+        hasProbedRow: () => page.hasWalkedRow(),
         selectReady: async (port, pageSize) => {
             const claimed = await readALInboundClaimedSelection({
                 page,
