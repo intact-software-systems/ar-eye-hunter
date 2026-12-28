@@ -72,6 +72,38 @@ it('decides each signal when its turn comes, since the one before it can take th
     expect(fixture.received).toEqual(['z-1']);
 });
 
+it('keeps a peer\'s signals in the order they arrived when receiving another peer\'s admits and releases that peer', () => {
+    const fixture = createHeldSignalsFixture();
+    fixture.hold('y-peer', 'y-1');
+    fixture.hold('z-peer', 'z-1');
+    fixture.hold('y-peer', 'y-2');
+    fixture.admittedPeerIds.add('z-peer');
+    fixture.onReceive = (offerId) => {
+        if (offerId === 'z-1') {
+            fixture.admittedPeerIds.add('y-peer');
+            fixture.holds.releaseAdmittedOf('y-peer');
+        }
+    };
+
+    fixture.holds.releaseAdmitted();
+
+    expect(fixture.received).toEqual(['z-1', 'y-1', 'y-2']);
+});
+
+it('hands on the signals of one peer alone when only that peer is released', () => {
+    const fixture = createHeldSignalsFixture();
+    fixture.hold('y-peer', 'y-1');
+    fixture.hold('z-peer', 'z-1');
+    fixture.hold('z-peer', 'z-2');
+    fixture.admittedPeerIds.add('y-peer').add('z-peer');
+
+    fixture.holds.releaseAdmittedOf('z-peer');
+    expect(fixture.received).toEqual(['z-1', 'z-2']);
+
+    fixture.holds.releaseAdmitted();
+    expect(fixture.received).toEqual(['z-1', 'z-2', 'y-1']);
+});
+
 it('keeps a signal that is refused again when it is handed on, without handing it on in the same release', () => {
     const fixture = createHeldSignalsFixture();
     fixture.hold('z-peer', 'z-1');

@@ -49,7 +49,6 @@ interface HeldSignal extends HeldInboundRtcSignals.Signal {
 export class HeldInboundRtcSignals {
     private readonly held = new Set<HeldSignal>();
     private readonly dependencies: HeldInboundRtcSignals.Dependencies;
-    private releasing = false;
     private cancelRecheck: (() => void) | undefined;
 
     constructor(dependencies: HeldInboundRtcSignals.Dependencies) {
@@ -70,23 +69,28 @@ export class HeldInboundRtcSignals {
 
     /**
      * Hands on, oldest first, every held signal whose peer is admitted when its turn comes. One that is handed on can
-     * change what admits the next, and can end here again; a release that starts meanwhile leaves the rest to this one.
+     * change what admits the next, and can end here again.
      */
     releaseAdmitted(): void {
-        if (this.releasing) {
-            return;
-        }
-        this.releasing = true;
         this.deleteExpired();
-        for (const held of [...this.held]) {
-            this.releaseIfAdmitted(held);
-        }
-        this.releasing = false;
-        this.stopRecheckWhenEmpty();
+        this.releaseEach([...this.held]);
+    }
+
+    /** `releaseAdmitted` for the signals of `peerId` alone; every other peer's stay held. */
+    releaseAdmittedOf(peerId: string): void {
+        this.deleteExpired();
+        this.releaseEach([...this.held].filter((held) => held.signal.fromId === peerId));
     }
 
     dropAll(): void {
         this.held.clear();
+        this.stopRecheckWhenEmpty();
+    }
+
+    private releaseEach(oldestFirst: readonly HeldSignal[]): void {
+        for (const held of oldestFirst) {
+            this.releaseIfAdmitted(held);
+        }
         this.stopRecheckWhenEmpty();
     }
 

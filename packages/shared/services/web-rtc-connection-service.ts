@@ -744,7 +744,8 @@ export class WebRtcConnectionService {
         const started = this.startPeerIfAbsent(peerId, isInitiator);
         if (started.right?.outcome === 'setup-started') {
             started.right.peer.connection.announce();
-            this.releaseHeldInboundSignals();
+            // Another peer's signals wait: a pass that dials has counted its free places, and the new peer frees none.
+            this.heldInboundSignals.releaseAdmittedOf(peerId);
         }
         return started;
     }

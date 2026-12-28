@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
     createBrowserRtcPeerAdmission
@@ -12,6 +12,7 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { HELD_INBOUND_RTC_SIGNAL_RECHECK_MS } from '@shared/webrtc/held-inbound-rtc-signals.ts';
 import { QRtcSignalingChannel, QRtcSignalingMsgType, QRtcSignalingType, type QRtcSignalingMessage } from '@shared/webrtc/qrtc-signaling-contracts.ts';
 import {
     createNativeRtcConnectionFixture,
@@ -405,6 +406,31 @@ describe('browser RTC peer admission', () => {
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...newPeers]);
         });
 
+        it.each(['accepted', 'planned'] as const)(
+            'a layout (%s) that names more peers than the cap fills the cap in its own order, whatever offers of its last peers are held',
+            async (layout) => {
+                vi.useFakeTimers();
+                onTestFinished(() => {
+                    vi.useRealTimers();
+                });
+                const dialled = ['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8', 'a9'];
+                const overCap = ['c1', 'c2', 'c3'];
+                const runtime = await createFullCapRuntime({ accepted: [], planned: [] });
+                for (const peerId of overCap) {
+                    await runtime.connection.receive(offer(peerId));
+                }
+
+                await adoptUnpacedRoomLayout(runtime, layout, [...dialled, ...overCap]);
+                expect(sortedKnownPeerIds(runtime)).toEqual(dialled);
+
+                await vi.advanceTimersByTimeAsync(HELD_INBOUND_RTC_SIGNAL_RECHECK_MS);
+                expect(sortedKnownPeerIds(runtime)).toEqual(dialled);
+
+                await runtime.connection.receive(offer('c1'));
+                expect(sortedKnownPeerIds(runtime)).toEqual(dialled);
+            }
+        );
+
         it('with no peer the cap could close for it, such an offer at the cap is refused, not held', async () => {
             const fullAccepted = [...accepted, ...early];
             const runtime = await createFullCapRuntime({ accepted: fullAccepted, planned: fullAccepted });
@@ -526,6 +552,28 @@ async function adoptSecondRoomLayout(runtime: AdmissionRuntime, acceptedPeerIds:
         ...acceptedOverlay(active),
         nextHopSessionIds: acceptedPeerIds
     });
+    await runtime.manager.acceptGroupUpdate(active);
+}
+
+/** Adopts a room whose `layout` names `peerIds`, all of which one reconcile pass may dial. */
+async function adoptUnpacedRoomLayout(
+    runtime: AdmissionRuntime,
+    layout: 'accepted' | 'planned',
+    peerIds: readonly string[]
+): Promise<void> {
+    const room = createGroupSnapshotFixture({
+        applicationId: 'app-1',
+        workspaceId: 'workspace-1',
+        groupId: 'unpaced-room',
+        sessionIds: ['a-self', ...peerIds]
+    });
+    const memberPolicy = { ...room.group.memberPolicy, maxConcurrentEdgeSetups: peerIds.length };
+    const active: GroupSnapshot = {
+        ...room,
+        group: { ...room.group, lifecycleState: 'active', formationEpoch: 1, memberPolicy }
+    };
+    const overlays = layout === 'accepted' ? runtime.acceptedOverlays : runtime.plannedOverlays;
+    overlays.set(toScopedOverlayId(active.group), { ...acceptedOverlay(active), nextHopSessionIds: peerIds });
     await runtime.manager.acceptGroupUpdate(active);
 }
 
