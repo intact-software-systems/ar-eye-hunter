@@ -12,7 +12,9 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await drawBoot(page);
-    for (const name of ['Wake up', 'Save to album', 'Back to editing', 'Keep movement', 'Place in world', 'Place']) {
+    for (
+        const name of ['Wake up', 'Save to album', 'Back to editing', 'Keep movement', 'Place preview', 'Place here']
+    ) {
         await button(page, name).click();
     }
     const { world } = await worldFile(page);
@@ -49,9 +51,9 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await context.setOffline(true);
     await page.reload();
     const projects = page.getByRole('region', { name: 'Recent projects' }).getByRole('button');
-    await expect(projects).toHaveCount(2);
-    await expect(projects.last().getByAltText('Home portrait')).toBeVisible();
-    await expect(projects.first().getByAltText('Home portrait')).toHaveCount(0);
+    await expect(projects).toHaveCount(1);
+    await expect(projects.getByAltText('Home portrait')).toBeVisible();
+    await expect(resume.getByAltText('Home portrait')).toHaveCount(0);
     await expect(resume).not.toContainText(landmark);
     await picture(page, 'namesakes');
     for (
@@ -69,7 +71,7 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     ) {
         await button(page, name).click();
     }
-    await projects.last().click();
+    await projects.click();
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
     await expect(resume).toContainText(landmark);
@@ -88,8 +90,8 @@ test('a missing landmark falls back to the world and a fresh choice', async ({ p
         const name of [
             'Try the trout',
             'Make 3D',
-            'Place in world',
-            'Place',
+            'Place preview',
+            'Place here',
             'Worlds',
             'Home',
             'My view of home',

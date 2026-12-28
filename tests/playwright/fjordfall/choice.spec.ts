@@ -109,7 +109,7 @@ test('temporary choices survive switching worlds when local preference storage i
     await button(page, 'Edit world').click();
     await button(page, 'Worlds').click();
     await button(page, 'Home').click();
-    await button(page, 'Open Fjordfall').click();
+    await button(page, 'Continue').click();
     await button(page, 'Enter world').click();
     await button(page, 'Play menu').click();
     await expect(button(page, 'Show residents')).toBeVisible();

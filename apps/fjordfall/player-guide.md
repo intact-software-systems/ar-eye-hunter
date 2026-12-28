@@ -63,7 +63,14 @@ Switching projects or reloading ends that run. In **Play → Design**,
 **Back to worlds** keeps your design until you close the chooser.
 
 Choose **Create** (Start drawing on your first visit, Draw new when returning)
-to open a canvas. Tap a recent project or **Continue** to resume.
+to open a canvas. **Continue** reopens the world and task shown on the card.
+**Place preview** lets you finish placing a new creation. **Move preview**
+lets you finish moving an existing one.
+
+Recent projects open other worlds. A shortcut for your current world appears
+when it gives you a different choice. **Fold tools** opens the workshop with
+its tray closed. **Play here** visits your world while your drawing waits.
+**Play from start** starts a fresh visit. To keep steering, use **Continue**.
 Tap **Home** in the upper left of Draw, Create, Build or Play to return to the opening screen.
 In a shared room, you can save a copy or cancel before leaving. **Worlds → Home** also works in a solo editor.
 You can open [the editor directly](http://localhost:5181/#studio).
