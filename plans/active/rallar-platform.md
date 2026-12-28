@@ -33,6 +33,23 @@ own Hearts and Trivia. Their drafts describe future case studies. A demo
 never joins a real event, reads a hand or answer, or acquires a display
 grant. Use synthetic content and private, temporary sessions throughout.
 
+## Implementation order and parallel work
+
+- **Waves 1–2.** Publish the phase 1 task alongside Hub and Arena browsing.
+  Use that same approved source for phase 2 agent discovery. Give Hub the
+  canonical lesson URL when published. No directory build is required.
+- **Wave 3.** Run phase 3 alongside the Game Night launch pilot and Party
+  display work. Verify isolated guest admission, live delivery, limits and
+  expiry first. Reuse existing room operations without taking a dependency
+  on event grants or display pairing. Keep documentation available if the
+  demo cannot open.
+- **Wave 4.** Expand phase 4 only after the first demo proves isolation and
+  recovery. Hub navigation can proceed independently.
+- **Wave 5.** Begin phase 5 with a shipped Table feature. Other case studies
+  depend on the specific feature being released and approved. Reuse the
+  app owner's destination and existing recipe without waiting for the
+  entire game roadmap.
+
 ## Phase 1 — Answer one developer question end to end
 
 1. Build a static landing page and one permanent task page for connecting
