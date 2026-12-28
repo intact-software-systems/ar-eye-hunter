@@ -20,11 +20,11 @@ const TOWN_MATCH_FRAME_BUDGET: WireBudget = {
     role: 'guest',
     messageTopicId: TOWN_MATCH_TOPIC_ID,
     maximumBytesPerMessage: 700,
-    // Recorded: 7.1 to 12.2 a second, and 8.1 to 10.5 in nine runs on GitHub's machines, which gave 619 to 662 B. A frame alone
-    // is about 440 B and all other traffic 1,800 to 2,070 B a second at any pace, so unchanged traffic is about 665 to 700 B a
-    // frame at 8 a second and 560 to 580 B at 15, and passes the limit somewhere between 7 and 8. A host's
-    // agreement takes at most 15 sends a second (D1237); more means that live poses left RTC for the WebSocket, whose small
-    // frames took six such runs down to about 500 B, a fifth too low.
+    // Recorded: 7.1 to 12.2 a second; nine runs on GitHub's machines had 8.1 to 10.5 and 619 to 662 B. A frame alone is 415 to
+    // 445 B and all other traffic 1,800 to 2,070 B a second at any pace. So unchanged traffic is about 640 to 700 B a frame at 8
+    // a second and 535 to 585 B at 15, and on a slower machine it can pass the limit. A host's agreement takes at most 15 sends
+    // a second (D1237); more means that live poses left RTC for the WebSocket, whose small frames took nine such runs down to
+    // about 480 to 500 B, a fifth too low.
     plausibleMessagesPerSecond: { minimum: 8, maximum: 15 }
 };
 

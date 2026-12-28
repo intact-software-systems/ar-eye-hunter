@@ -128,7 +128,7 @@ first: to compare before and after a change, copy that folder away before the se
 `npm run perf:wire:budgets` checks the accepted limits in `packages/shared-test/wire-meter/wire-budgets.ts`. Today that is
 one: all that a moving Grumpy Town guest receives over the WebSocket is at most 700 B on the wire for each match frame
 (RW26). It plays the moving Town window three times, without the window of standing still and without the servers of the
-idle room, takes about TIME minutes, writes `tmp/perf/wire-meter/budget-report.md`, and exits with 0 only when every budget is
+idle room, takes about two and a half minutes, writes `tmp/perf/wire-meter/budget-report.md`, and exits with 0 only when every budget is
 **within**.
 
 - **Exceeded**: at least one run was above the limit. A median would hide it, and the limit already stands above the highest
@@ -137,10 +137,12 @@ idle room, takes about TIME minutes, writes `tmp/perf/wire-meter/budget-report.m
   it failed, when its match frames came slower or faster than the budget states, or when the proxy counted more than 3% less
   than the recorded frames compress to. The report still gives the figures of its window.
 - Too many match frames would be a false pass: when RTC fails, the live poses go over the WebSocket too, and the many small
-  frames took unchanged traffic down to about 500 B a frame.
-- The figure depends on the pace: a frame alone is about 440 B compressed, and everything else 1,800 to 2,070 B a second
+  frames took unchanged traffic down to 480 to 500 B a frame.
+- The figure depends on the pace: a frame alone is 415 to 445 B compressed, and everything else 1,800 to 2,070 B a second
   however many frames come. More frames a second lower the bytes a frame while the guest receives more, so the report gives both parts
   and the total a second. Read them before you say what grew.
+- Without the 20 s of standing still first, the window lies earlier in the round, and the same traffic read about 20 B a frame
+  lower (six runs: 601 to 625 B). Do not compare its figures with those of `npm run perf:wire`.
 - The check takes the server's default compression, `server-default` in the report. An inherited `RALLAR_WS_COMPRESSION`
   replaces it, and the report then names that value.
 - It does not see HTTP, RTC, what the players send, or a room of more than two.
