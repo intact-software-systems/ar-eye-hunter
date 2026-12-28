@@ -68,6 +68,7 @@ import {
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
 import { toALControlHandOverAcceptance } from '../control/to-al-control-hand-over-acceptance.ts';
+import { toALControlReplayOutcome } from '../control/to-al-control-replay-outcome.ts';
 import { toALInboundRuntimeAdmissionFromControlReplay } from '../control/to-al-inbound-runtime-admission-from-control.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -711,7 +712,7 @@ export class ALInboundStoreLane {
             payload,
             Either.ofRight(toALInboundRuntimeAdmissionFromControlReplay(replayed.admitted, handedOver))
         );
-        return this.disposed || handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
+        return toALControlReplayOutcome({ replayed, handedOver, isLaneEnded: this.disposed });
     }
 
     /** The row keeps only the carrier the control arrived on, so a replay names no hop. */

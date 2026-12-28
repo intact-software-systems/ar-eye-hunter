@@ -99,11 +99,17 @@ describe('inbound control whose outbound store cannot persist it', () => {
         const stores = createDefaultInMemoryALInboundRuntimeStores();
         await seedPendingAcknowledgement(stores);
         vi.spyOn(stores.admissionStore, 'commitBundle').mockResolvedValueOnce('conflict');
+        const offered = Promise.withResolvers<void>();
+        const closed = Promise.withResolvers<void>();
         const { runtime } = createRuntime(stores, async () => {
-            void runtime.dispose();
+            offered.resolve();
+            await closed.promise;
         });
 
         await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+        await offered.promise;
+        void runtime.dispose();
+        closed.resolve();
         await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['RETRY']);
         vi.setSystemTime(Date.now() + 60_000);
         const handedOver: string[] = [];
