@@ -31,10 +31,7 @@ import type { RtcSignalDelivery } from '@shared-server/rallar-system/communicati
 import { RtcSignalRoomCheck } from '@shared-server/rallar-system/communication/rtc-signal-room-check.ts';
 import { GroupLobbyExpiry } from '@shared-server/rallar-system/group-state/lobby/group-lobby-expiry.ts';
 import type { GroupPolicyCapacityConfig } from '@shared-server/rallar-system/group-state/policy/group-membership-admission-policy.ts';
-import {
-    DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS,
-    startPresenceExpiryReconciliation
-} from '@shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts';
+import { startPresenceExpiryReconciliation } from '@shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts';
 import {
     startGroupRetentionReconciliation
 } from '@shared-server/rallar-system/group-state/retention/reconcile-group-retention.ts';
@@ -65,6 +62,7 @@ import {
 } from '@shared-server/rallar-system/observability/alm-receipt-diagnostics.ts';
 import { createRallarPSqlReleaseTiming } from '@shared-server/rallar-system/observability/p-sql-release-timing.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import { DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS } from '@shared-server/rallar-system/presence/session-expiry.ts';
 import type { AppInboxCompletionNoticeChannel } from '@shared-server/rallar-system/queue-pubsub/app-inbox-completion-notice.ts';
 import { RtcRttInboxService } from '@shared-server/rallar-system/rtc-rtt/inbox/rtc-rtt-inbox-service.ts';
 import {

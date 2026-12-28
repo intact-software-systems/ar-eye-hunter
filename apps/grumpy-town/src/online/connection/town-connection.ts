@@ -102,6 +102,11 @@ export class TownConnection {
         this.wayBack.resume();
     }
 
+    /** Whether the page is on its way to the server by itself, also before its player is told. */
+    isReturning(): boolean {
+        return this.state.kind === 'returning';
+    }
+
     /** The player is connected and has left what could not be reached. */
     settle(): void {
         if (this.state.kind === 'lost' || this.state.kind === 'replaced') {
