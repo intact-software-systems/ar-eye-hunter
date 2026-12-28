@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Rallar Platform · Realtime browser applications</title>
+    <link rel="stylesheet" href="/style.css">
+  </head>
+  <body>
+    <header><strong>Rallar</strong> Platform <a href="/connect/">Developer guide ↗</a></header>
+    <main>
+      <div class="hero">
+        <div>
+          <span>Browser development</span>
+          <h1>Two browsers.<br>One room.</h1>
+          <p>
+            Rallar brings people together in a shared space. Learn how a position sent from one
+            browser can move a marker in another.
+          </p>
+          <a class="action" href="/connect/">Read the recipe →</a>
+        </div>
+        <figure>
+          <svg
+            viewBox="0 0 420 320"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <defs>
+              <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+                <circle cx="3" cy="3" r="1" fill="currentColor" stroke="none" />
+              </pattern>
+            </defs>
+            <rect width="420" height="320" fill="url(#grid)" opacity=".4" />
+            <g fill="#154c40">
+              <rect x="25" y="47" width="154" height="126" rx="10" />
+              <rect x="241" y="147" width="154" height="126" rx="10" />
+            </g>
+            <path d="M25 73H179M241 173H395M38 60h5m5 0h5m5 0h5m191 100h5m5 0h5m5 0h5" />
+            <path d="M103 122C260 10 158 310 317 218" stroke-dasharray="5 6" />
+            <g fill="#ecff83" stroke="#154c40">
+              <path d="M85 106l43 15-17 7-7 19z" />
+              <circle cx="317" cy="218" r="10" />
+            </g>
+            <circle cx="317" cy="218" r="22" />
+          </svg>
+          <figcaption>01 &nbsp; / &nbsp; A position update between peers</figcaption>
+        </figure>
+      </div>
+      <section class="details">
+        <div>
+          <span>01 / Scope</span><h2>Join a room</h2>
+          <p>Give both participants access to the same room in one application and workspace.</p>
+        </div>
+        <div>
+          <span>02 / Delivery</span><h2>Send a position</h2>
+          <p>Let a newer value replace an older one while it waits to be sent.</p><a
+            href="/connect/#source"
+          >Inspect source ↗</a>
+        </div>
+        <div>
+          <span>03 / Evidence</span><h2>Check the limits</h2>
+          <p>Run the existing browser library tests to see what happens when updates compete.</p><a
+            href="/connect/#verify"
+          >Verify behavior ↗</a>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

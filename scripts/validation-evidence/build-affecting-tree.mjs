@@ -18,6 +18,7 @@ export const exactBuildContractPaths = new Set([
     'docs/repo-code-style-exceptions.md',
     'docs/repo-human-style-guide.md',
     'docs/test-structure-coupling-exceptions.md',
+    'examples/room-live-channel/README.md',
     'packages/shared-rtc-bench/README.md',
     'packages/shared-test/rallar-bb-test/docs/schema-compatibility-guide.md',
     'tests/playwright/README.md'

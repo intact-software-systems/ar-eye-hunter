@@ -55,6 +55,12 @@
     "reason": "Verifies the externally deployed SPA and its configured API through visible sign-in and Quick Join. Requires an explicit HTTPS deployment URL and provisioned test-account credentials; local CI runs the separate two-browser full-stack journey."
   },
   {
+    "paths": ["apps/rallar-platform/browser"],
+    "owner": "Rallar Platform",
+    "command": "npm --workspace rallar-platform run test:browser",
+    "reason": "Check built developer pages with scripts disabled and verify static routing in Chromium."
+  },
+  {
     "paths": [
       "tests/playwright/grumpy-town/camera-pinch.spec.ts",
       "tests/playwright/grumpy-town/guest-capacity.spec.ts",
