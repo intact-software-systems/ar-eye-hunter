@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
+import { FriendsPanel } from '@shared-react/friends-panel.tsx';
 import { PartyPanel } from '@shared-react/party-panel.tsx';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
+import { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
 
 import { playerCounts } from './catalogue.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
@@ -96,16 +98,15 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
 
 function AccountParty() {
     const [party] = useState(() => RallarParty.createBrowser(rallar, { scope }));
-    const [friends] = useState(() => {
-        const entry = RallarRoomEntry.createBrowser(rallar, { scope });
-        return RallarFriends.createBrowser(rallar, entry, { scope });
-    });
-    useEffect(() => {
-        void friends.start();
-        return () => friends.stop();
-    }, [friends]);
-
-    return <PartyPanel owner={party} friends={friends} />;
+    const [entry] = useState(() => RallarRoomEntry.createBrowser(rallar, { scope }));
+    const [friends] = useState(() => RallarFriends.createBrowser(rallar, entry, { scope }));
+    const [sessions] = useState(() => RallarScheduledSessions.createBrowser(rallar, entry, { scope }));
+    return (
+        <>
+            <FriendsPanel owner={friends} sessions={sessions} enabled={true} roomRef={null} scope={scope} />
+            <PartyPanel owner={party} friends={friends} />
+        </>
+    );
 }
 
 function Account({ login }: { readonly login: (form: FormData, register: boolean) => void; }) {
