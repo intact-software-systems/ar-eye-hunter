@@ -1,13 +1,15 @@
 import { hasValidArenaRematch } from '@ar-eye-hunter/arena-rematch.ts';
-import type { Dispatch, SetStateAction } from 'react';
+import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { useCallback } from 'react';
 
 import {
     GAME_PROTOCOL,
     type ArenaEvent,
     type ArenaMatchState,
-    type ArenaSnapshot
+    type ArenaSnapshot,
+    type MatchStartedAccepted
 } from '@ar-eye-hunter/arena-contracts.ts';
+import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { type GameRealtimeMessage } from '../../arena-contracts.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
@@ -21,6 +23,7 @@ interface ArenaDirectorMessageAcceptanceInput
     extends
         ArenaDirectorPeerMessageInput,
         Pick<ArenaStateAcceptance, 'acceptEyeAttack' | 'acceptPickup' | 'acceptPlayerHit'> {
+    readonly holdsOwnArenaRef: RefObject<boolean>;
     readonly setError: Dispatch<SetStateAction<string | undefined>>;
     readonly setActiveEvent: Dispatch<SetStateAction<ArenaEvent | undefined>>;
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;
@@ -103,11 +106,15 @@ function acceptArenaDirectorMatchUpdate(
     }
     const previous = input.arenaSnapshotRef.current;
     if (message.kind === 'director-match-started') {
-        if (!previous || message.accepted.revision < previous.revision) {
+        const arena = previous ?? openArenaForMatch(input, message.accepted);
+        if (!arena || message.accepted.revision < arena.revision) {
             return true;
         }
+        if (!previous) {
+            input.holdsOwnArenaRef.current = true;
+        }
         input.setArenaSnapshot({
-            ...previous,
+            ...arena,
             revision: message.accepted.revision,
             match: message.accepted.match,
             activeEvent: {
@@ -139,6 +146,21 @@ function acceptArenaDirectorMatchUpdate(
     }
 
     return false;
+}
+
+/**
+ * The arena of a page that has none when a match starts. A player without a direct connection is sent no snapshot, but
+ * the start reaches it over the WebSocket (D1430). Undefined once that match is over: the start came too late.
+ */
+function openArenaForMatch(
+    input: ArenaDirectorMessageAcceptanceInput,
+    { match }: MatchStartedAccepted
+): ArenaSnapshot | undefined {
+    const roomId = input.roomIdRef.current;
+    const nowEpochMs = input.nowMs();
+    return roomId === undefined || match.endsAtEpochMs <= nowEpochMs
+        ? undefined
+        : toArenaSnapshot(createInitialArenaState(undefined, nowEpochMs), roomId, nowEpochMs);
 }
 
 function hasEndedMatch(snapshot: ArenaSnapshot, match: ArenaMatchState): boolean {
