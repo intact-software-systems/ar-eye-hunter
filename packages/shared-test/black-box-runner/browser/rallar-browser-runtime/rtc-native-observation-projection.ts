@@ -56,6 +56,7 @@ const ISSUERS = [
     'disconnect-peer',
     'native-closed',
     'superseded-answer',
+    'superseded-remote',
     'replacement-unanswered',
     'lane-wait-cleanup',
     'unusable-peer-replacement',

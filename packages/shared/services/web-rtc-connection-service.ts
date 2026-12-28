@@ -699,7 +699,7 @@ export class WebRtcConnectionService {
     ): Promise<WebRtcConnectionService.PeerConnectionResult> {
         try {
             const signal = decodeRtcSignal(message);
-            const connected = this.ensurePeerConnectionStarted(peerId);
+            const connected = this.startPeerIfAbsent(peerId, !this.admission.isAnsweringSide(peerId));
             if (connected.left) {
                 return connected;
             }
@@ -729,6 +729,14 @@ export class WebRtcConnectionService {
         peerId: string,
         isInitiator: boolean = !this.admission.isAnsweringSide(peerId)
     ): WebRtcConnectionService.PeerConnectionResult {
+        const started = this.startPeerIfAbsent(peerId, isInitiator);
+        if (started.right?.outcome === 'setup-started') {
+            started.right.peer.connection.announce();
+        }
+        return started;
+    }
+
+    private startPeerIfAbsent(peerId: string, isInitiator: boolean): WebRtcConnectionService.PeerConnectionResult {
         this.observations.beginBatch();
         try {
             if (peerId === this.input.sessionId) {
