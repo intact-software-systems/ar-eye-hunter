@@ -85,3 +85,11 @@ Chromium 156 with SwiftShader on a four-core container. Two cold, separate conte
 ### Remaining risk
 
 The observed improvement applies to a stalled installer. Healthy direct starts varied in both directions. The measured normal download was 1,951,490 compressed bytes. The earlier 1,951,159-byte result belongs to a different build. Do not infer hardware timings from browser emulation.
+
+## What still competes for attention
+
+The expanded Build inspector offers **Powers**, **Abilities → Fly** and **What if it flew?** for the same subject. The [experiment](../../../src/abilities/what-if.tsx) identifies its private preview after opening. The [ability editor](../../../src/abilities/ability-editor.tsx) directs walkers and swimmers to Powers. A player deciding where to start still has to infer which flight choice previews a variation and which changes the resident. Compare these effects before consolidating them.
+
+The [independent replay](replay.md) also found two different meanings of “here” in swimming. Check the intended rock against the proposed spot before saving. The other repeated point of confusion was a rounded body that still had a Blocky surface.
+
+The five-action Build row previously broke Edit creation across three lines. The first failing browser test now passes at tablet and both compact sizes. Independent product and code review found no blocker in that change or the registration guard. The integrated production build at afa2f1eec passed the row check, installation size and asset uniqueness, startup with a stalled worker, offline play after closing the installer and a return from a machine trial to the same companion with the original world intact. Two earlier mobile attempts to click within six seconds on a normal cold start timed out. These remain separate from worker registration.
