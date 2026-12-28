@@ -36,6 +36,12 @@ carry different permissions.
 These are separate proposals. Check what has shipped before each integration.
 After standalone play, Game Night and Arena integration can proceed independently.
 A public description needs neither a running match nor a cross-app launch grant.
+[Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522) can list the Party app after
+standalone release. Arena can describe Trivia separately. The
+[Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) website can demonstrate shared
+time using an isolated room and synthetic data. Keep question packs, answer
+keys and game invitations out of both websites. The controller lesson cannot
+serve as a Trivia host, a game spectator or a Game Night paired screen.
 
 Follow [AGENTS.md](../../AGENTS.md) and the [repository standard](../../.agents/skills/rallar-code-writing/references/repo-code-style.md).
 Trace behavior from each public operation to its owner and tests. Keep policy
@@ -56,7 +62,9 @@ incompatible public contract changes separately.
    Use [temporary room creation](../../packages/shared-web/browser/rooms/entry/temporary-room-creation.ts),
    [guest redemption](../../packages/shared-web/browser/rooms/entry/redeem-guest-invitation.ts)
    and [scoped room entry](../../packages/shared-web/browser/rooms/entry/rallar-room-entry.ts).
-   Offer a QR invitation and paste fallback through existing controls. Keep
+   Use shared invitation controls where available. For local QR rendering
+   reuse `uqr` as [Table does](../../apps/rallar-table/src/table-invitation.tsx).
+   Provide a paste fallback without importing Table's component. Keep
    guest credentials out of presentation state. A standalone game has no
    court claim or Game Night queue.
 2. Show admitted players and let the authorized host start. Bind the roster
@@ -153,7 +161,7 @@ Every phone remains independently usable without a display.
 
 Apply the Game Night audience choices. Default new sessions to **Private**.
 Offer **Unlisted** only when the direct link's actual access is clear.
-**Public** requires explicit publication to eligible viewers in the named
+**Public** requires explicit publication to eligible signed-in viewers in the named
 game and workspace. Keep **Show me in Discover** off for every player.
 Listing, admission, watching, exhibition and replay are independent decisions.
 
@@ -162,7 +170,9 @@ Listing, admission, watching, exhibition and replay are independent decisions.
 Run the full release exercise with six phones and one TV. Inspect every
 recipient's messages before and after reveal. Revoke the TV mid-question,
 verify the stale display clears and finish on phones. Confirm a private game
-never appears in discovery. Test an actual phone returning after suspension.
+never appears in discovery. Compare the public app URL with a private invitation.
+Only the invitation can preview that room and joining needs a separate
+action. Test an actual phone returning after suspension.
 
 ## Phase 4 — Bring the group together through Game Night
 
