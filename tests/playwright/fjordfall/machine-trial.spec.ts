@@ -181,7 +181,8 @@ test('leave a delivery line trial and rejoin the travelling trout without changi
 
 test('discarding conveyor edits restores my private drawing without keeping an edited copy', async ({ page, context }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     const name = page.getByLabel('Object name');
     await name.fill('Private trout');
@@ -240,7 +241,7 @@ test('discarding conveyor edits restores my private drawing without keeping an e
 
 test('the route from Build to the draft stays readable on small screens', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Build']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Build']) {
         await button(page, name).click();
     }
     const back = button(page, 'Back to draft');

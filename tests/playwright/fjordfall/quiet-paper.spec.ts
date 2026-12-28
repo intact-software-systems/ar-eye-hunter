@@ -38,7 +38,7 @@ test('first marks leave space for drawing with a single 3D route', async ({ page
     await button(page, 'Start drawing').click();
     const paper = page.getByLabel('Drawing canvas');
     await paper.click();
-    await expect(button(page, 'Try the trout')).toBeHidden();
+    await expect(button(page, 'Draw mine')).toBeHidden();
     for (const name of ['Create 3D', 'Place drawing', 'Animate', 'Rectangle', 'Layers', 'Clear']) {
         await expect(button(page, name)).toBeHidden({ timeout: 1000 });
     }
@@ -155,7 +155,7 @@ for (const [width, height] of [[480, 320], [320, 568]]) {
     test(`expanded tools keep the changed drawing usable alongside Resume 3D at ${width} × ${height}`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Draw', 'Eraser']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Draw', 'Eraser']) {
             await button(page, name).click();
         }
         const canvas = page.getByLabel('Drawing canvas');

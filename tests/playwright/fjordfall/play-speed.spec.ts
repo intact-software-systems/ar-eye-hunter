@@ -6,7 +6,8 @@ test('slow and freeze solo play without queuing actions or changing saved settin
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Launch as…',

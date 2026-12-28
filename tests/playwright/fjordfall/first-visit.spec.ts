@@ -96,7 +96,7 @@ test(
             await page.reload();
             await expect(lagoon).toHaveJSProperty('naturalWidth', 1672);
             await button(page, 'Start drawing').click();
-            await expect(button(page, 'Try the trout')).toBeVisible();
+            await expect(button(page, 'Draw mine')).toBeVisible();
         }
         finally {
             close();

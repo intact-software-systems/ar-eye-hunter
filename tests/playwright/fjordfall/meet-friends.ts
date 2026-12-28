@@ -15,7 +15,7 @@ export async function meetFromDrawing(page: Page, name?: string) {
 }
 
 async function drawTrout(page: Page, name?: string) {
-    for (const action of ['Try the trout', 'Make 3D', 'Bring to life', 'Make a friend']) {
+    for (const action of ['Ideas', 'Use starter', 'Make 3D', 'Bring to life', 'Make a friend']) {
         await button(page, action).click();
     }
     if (name) {

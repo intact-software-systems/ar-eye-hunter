@@ -103,7 +103,8 @@ test('choose the farther of two creations in line and play near it', async ({ pa
 
 test('parked Build work survives opening another resident’s actions in Play', async ({ page }) => {
     await page.getByRole('navigation').getByRole('button', { name: 'Draw', exact: true }).click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'More tools').click();
     await button(page, 'Place drawing').click();
     await button(page, 'Back one stage').click();

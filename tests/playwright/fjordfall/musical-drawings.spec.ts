@@ -13,7 +13,8 @@ import {
 import { openEditorSettings } from './worlds-controls.ts';
 
 async function compose(page: Page) {
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Make 3D').click();
     await button(page, 'Powers').click();
     await button(page, 'Make music').click();

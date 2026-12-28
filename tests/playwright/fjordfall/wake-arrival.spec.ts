@@ -13,7 +13,7 @@ for (const move of ['Swim', 'Walk', 'Fly']) {
         await page.setViewportSize({ width: 320, height: 568 });
         await page.emulateMedia({ reducedMotion: move === 'Fly' ? 'no-preference' : 'reduce' });
         await page.goto('/');
-        for (const name of ['Choose world', 'Blank world', 'Try the trout', 'Wake up', 'Swing', 'Turn left']) {
+        for (const name of ['Choose world', 'Blank world', 'Ideas', 'Use starter', 'Wake up', 'Swing', 'Turn left']) {
             await button(page, name).click();
         }
         await picture(page, 'reply');
@@ -79,7 +79,8 @@ test('short path from a first stroke to a deliberate reply', async ({ page }) =>
 
 test('closing offline between archive and arrival leaves one drawing after retry', async ({ page, context }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const paper = (await worldFile(page)).world;
     await button(page, 'Close').click();
@@ -141,7 +142,7 @@ test('closing offline between archive and arrival leaves one drawing after retry
 for (const exit of ['Escape', 'Browser Back', 'Change movement']) {
     test(exit + ' returns from choosing how to play to the same preview', async ({ page }) => {
         await page.goto('/');
-        for (const name of ['Start drawing', 'Try the trout', 'Wake up', 'Swing', 'Choose how to play']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Wake up', 'Swing', 'Choose how to play']) {
             await button(page, name).click();
         }
         await expect(button(page, 'Swim now')).toBeVisible();
@@ -165,7 +166,7 @@ for (const exit of ['Escape', 'Browser Back', 'Change movement']) {
 
 test('a save error keeps the copy warning beside the available moves', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Wake up', 'Swing', 'Choose how to play']) {
+    for (const name of ['Ideas', 'Use starter', 'Wake up', 'Swing', 'Choose how to play']) {
         await button(page, name).click();
     }
     await failDatabaseOpen(page, 'fjordfall-library', 'once');

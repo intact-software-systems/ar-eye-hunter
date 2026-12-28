@@ -83,7 +83,8 @@ function useLaunchStudio({ studio, source, back, cancel, travel, travelPreview }
         : travel?.model ?? source;
     const [kind, choose] = useState<LaunchKind | undefined>(travel?.kind);
     const view = studio.snapshot();
-    const worlds = [view.world, ...view.worlds.filter((o) => o.id !== view.world.id)].filter((o) => !o.game);
+    const others = view.worlds.filter((world) => !world.game && world.id !== view.world.id);
+    const worlds = travelPreview === 'choose' || view.world.game ? others : [view.world, ...others];
     const selection = { kind, source, model, companion };
     const { friendLocked, another, choice, cancelPlacement, error, select, clearError } = useLaunchPlacement({
         studio,

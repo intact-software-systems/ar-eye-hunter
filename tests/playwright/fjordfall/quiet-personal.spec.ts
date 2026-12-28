@@ -30,7 +30,15 @@ test('my private postcards replace my library and return to its launcher', async
 test('decorate my companion’s house in the same edge panel', async ({ page }) => {
     await page.goto('/#studio');
     for (
-        const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Make a friend', 'Here · Fjordfall', 'My companion']
+        const name of [
+            'Ideas',
+            'Use starter',
+            'Make 3D',
+            'Bring to life',
+            'Make a friend',
+            'Here · Fjordfall',
+            'My companion'
+        ]
     ) {
         await button(page, name).click();
     }

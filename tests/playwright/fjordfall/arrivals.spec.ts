@@ -4,7 +4,8 @@ import { button, place, worldFile } from './studio-controls.ts';
 
 test('save and reopen a drawing that rings on arrival', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Advanced rules · 0').click();
     await button(page, 'Add rule').click();

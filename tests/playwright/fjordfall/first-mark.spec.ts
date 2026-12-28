@@ -15,13 +15,15 @@ test('short landscape screens keep the starters below usable paper', async ({ pa
     await button(page, 'Start drawing').click();
     const paper = page.getByLabel('Drawing canvas');
     await expect(paper).toBeVisible();
+    await expect(page.getByRole('button', { name: /trout/i })).toHaveCount(0, { timeout: 1000 });
+    await expect(button(page, 'Draw mine')).toHaveText('Draw mine');
     for (const [width, minimum] of [[568, 164], [480, 116]] as const) {
         await page.setViewportSize({ width, height: 320 });
         await expect(page.getByText('Draw here. It moves as one.')).toBeInViewport();
         await picture(page, 'landscape-paper-' + width);
         const bounds = (await paper.boundingBox())!;
         expect(Math.min(bounds.width, bounds.height)).toBeGreaterThanOrEqual(minimum);
-        for (const name of ['Draw mine', 'Try the trout', 'Ideas']) {
+        for (const name of ['Draw mine', 'Ideas']) {
             const starter = button(page, name);
             await expect(starter).toBeInViewport({ ratio: 1 });
             expect((await starter.boundingBox())!.y).toBeGreaterThanOrEqual(bounds.y + bounds.height);
@@ -90,7 +92,7 @@ test('a first mark needs no setup and comes back with the corner dot offline', a
     expect((await worldFile(page)).world.sketch.grid).toEqual(expected);
 });
 
-test('fold the tool rail for a wider short landscape board and reopen on the same brush', async ({ page }) => {
+test('folding tools keeps full landscape paper and frees portrait space without changing the brush', async ({ page }) => {
     await page.setViewportSize({ width: 480, height: 320 });
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
@@ -102,12 +104,19 @@ test('fold the tool rail for a wider short landscape board and reopen on the sam
         const box = (await board.boundingBox())!;
         return Math.min(box.height, box.width);
     };
-    const original = await size();
+    const landscape = await size();
+    expect(landscape).toBeGreaterThanOrEqual(276);
     await button(page, 'Hide drawing tools').click({ timeout: 1800 });
-    expect(await size()).toBeGreaterThan(original + 30);
+    await expect(button(page, 'Rectangle')).toBeHidden();
+    expect(await size()).toBeCloseTo(landscape, 0);
     await mark(page, 63, 63);
-    await button(page, 'More tools').click();
-    await expect(button(page, 'Brush')).toHaveAttribute('aria-pressed', 'true');
-    expect(await size()).toBeCloseTo(original, 0);
     await expect(button(page, 'Undo')).toBeEnabled();
+    await page.setViewportSize({ width: 320, height: 480 });
+    const folded = await size();
+    await button(page, 'More tools').click();
+    await expect(button(page, 'Rectangle')).toBeInViewport({ ratio: 1 });
+    await expect(button(page, 'Brush')).toHaveAttribute('aria-pressed', 'true');
+    expect(folded).toBeGreaterThan(await size() + 30);
+    await page.setViewportSize({ width: 480, height: 320 });
+    expect(await size()).toBeCloseTo(landscape, 0);
 });

@@ -6,9 +6,7 @@ import {
     ChevronRight,
     Circle,
     Eraser,
-    Fish,
     Lightbulb,
-    Maximize,
     Minus,
     PaintBucket,
     PanelLeftClose,
@@ -40,7 +38,6 @@ import { MaterialPicker } from '../materials/picker/material-picker.tsx';
 import type { Studio } from '../world/studio.ts';
 import { DrawingBoard } from './board/drawing-board.tsx';
 import { tools } from './board/stroke.ts';
-import { createTrout } from './create-trout.ts';
 import { DrawingIdeas } from './drawing-ideas.tsx';
 import { createSketch, type Sketch } from './extrusion.ts';
 import { ChallengeGoalContext } from './guide/challenge-hints.tsx';
@@ -367,11 +364,8 @@ function DrawingSurface(
                 />
                 {empty && !started && (
                     <div className="guide">
-                        <button aria-label="Draw mine" title="Hide ideas and focus the paper" onClick={focusPaper}>
-                            <Maximize />
-                        </button>
-                        <button onClick={() => studio.paint(createTrout())}>
-                            <Fish />Try the trout
+                        <button title="Hide ideas and focus the paper" onClick={focusPaper}>
+                            <Pencil />Draw mine
                         </button>
                         {!studio.selection && (
                             <button className="more-starters" aria-haspopup="dialog" onClick={starters}>

@@ -39,7 +39,8 @@ test('a world keeps its own landmark and private portrait offline, even beside a
     await resume.click();
     expect((await worldFile(page)).world).toEqual(world);
     await button(page, 'New world').click();
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await button(page, 'Worlds').click();
     const title = page.getByRole('textbox', { name: 'Name', exact: true });
     await title.fill(world.name);
@@ -108,7 +109,7 @@ test('Continue shows the unfinished trout instead of the world portrait and land
     }
     const resume = button(page, 'Continue');
     await expect(resume.getByAltText('Home portrait')).toBeVisible();
-    for (const name of ['Continue', 'Draw another', 'Try the trout', 'Make 3D']) {
+    for (const name of ['Continue', 'Draw another', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, name).click();
     }
     const title = page.getByLabel('Object name', { exact: true });
@@ -135,7 +136,8 @@ test('a missing landmark falls back to the world and a fresh choice', async ({ p
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Place preview',
             'Place here',
@@ -176,7 +178,7 @@ test('an unavailable album cannot erase a portrait while changing the landmark',
         };
     });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Worlds', 'Home', 'My view of home']) {
+    for (const name of ['Ideas', 'Use starter', 'Worlds', 'Home', 'My view of home']) {
         await button(page, name).click();
     }
     await expect(page.getByRole('alert')).toContainText('Cannot access this album');
@@ -189,7 +191,8 @@ test('opening the editor retries a portrait the home screen could not load', asy
     await page.goto('/#studio');
     for (
         const name of [
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Wake up',
             'Save to album',
             'Back to editing',

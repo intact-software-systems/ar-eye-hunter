@@ -53,7 +53,7 @@ for (const width of [480, 568]) {
             });
         }
         await page.goto('/');
-        for (const action of ['Start drawing', 'Try the trout', 'Make 3D', 'Paint']) {
+        for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Paint']) {
             await button(page, action).tap();
         }
         await expect(button(page, 'Saved')).toBeVisible();
@@ -102,7 +102,7 @@ test('Larger text stays inside paper tools and Wake controls', async ({ page }) 
 
 test('large text leaves the workshop categories, Back and placement reachable after rotating', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Start drawing', 'Try the trout', 'Make 3D']) {
+    for (const action of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D']) {
         await button(page, action).tap();
     }
     const name = page.getByLabel('Object name', { exact: true });
@@ -155,7 +155,7 @@ for (const selector of ['button', ':root, button']) {
     test('Focus fits the return hint and Painted side with large ' + selector, async ({ page }) => {
         await page.setViewportSize({ width: 480, height: 320 });
         await page.goto('/#studio');
-        for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+        for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape']) {
             await button(page, name).tap();
         }
         await page.addStyleTag({ content: selector + ' {font-size:20px !important}' });
@@ -176,7 +176,7 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+    for (const name of ['Ideas', 'Use starter', 'Make 3D', 'Shape']) {
         await button(page, name).tap();
     }
     const canvas = page.getByLabel('Creation workshop', { exact: true });

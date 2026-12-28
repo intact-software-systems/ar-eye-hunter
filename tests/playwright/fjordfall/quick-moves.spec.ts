@@ -4,7 +4,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 test('Powers points to swimming and the trout highlights Swim now in the starting fjord', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Powers']) {
+    for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Powers']) {
         await button(page, name).click();
     }
     const life = button(page, 'Bring to life');
@@ -48,7 +48,7 @@ for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
             await page.setViewportSize(move === 'Walk' ? { width: 320, height: 568 } : { width: 568, height: 320 });
         }
         await page.goto('/');
-        for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring to life', move + ' now']) {
+        for (const name of ['Start drawing', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life', move + ' now']) {
             const control = button(page, name);
             if (name === move + ' now') {
                 for (const action of ['Fly now', 'Drive now', 'Walk now', 'Crawl now', 'Swim now']) {
@@ -92,7 +92,7 @@ for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
 test('dry land explains why Swim now needs a new Archipelago', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
-    for (const name of ['Choose world', 'Blank world', 'Try the trout', 'Make 3D', 'Bring to life']) {
+    for (const name of ['Choose world', 'Blank world', 'Ideas', 'Use starter', 'Make 3D', 'Bring to life']) {
         await button(page, name).click();
     }
     const swim = button(page, 'Swim in new Archipelago');
@@ -114,7 +114,8 @@ test('Drive blocks quick swimming and points to Abilities', async ({ page }) => 
     for (
         const name of [
             'Start drawing',
-            'Try the trout',
+            'Ideas',
+            'Use starter',
             'Make 3D',
             'Bring to life',
             'Drive',

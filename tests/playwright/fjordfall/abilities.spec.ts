@@ -3,7 +3,8 @@ import { button, picture, place, worldFile } from './studio-controls.ts';
 
 test('a car can keep Float after a trial then choose a real water home', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     for (const action of ['Drive', 'Keep ability', 'Float', 'Try Float', 'Keep ability']) {
         await button(page, action).click();
@@ -25,7 +26,7 @@ test('a car can keep Float after a trial then choose a real water home', async (
 
 test('a dry world blocks a Float move until another spot is chosen', async ({ page }) => {
     await page.goto('/');
-    for (const action of ['Choose world', 'Blank world', 'Try the trout']) {
+    for (const action of ['Choose world', 'Blank world', 'Ideas', 'Use starter']) {
         await button(page, action).click();
     }
     await place(page);
@@ -41,7 +42,8 @@ test('a dry world blocks a Float move until another spot is chosen', async ({ pa
 
 test('reopening Float keeps Try above Remove and leaves the original on land after Cancel', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     for (const action of ['Float', 'Keep ability', 'Float']) {
         await button(page, action).click();
@@ -59,7 +61,8 @@ test('reopening Float keeps Try above Remove and leaves the original on land aft
 
 test('try, go back, keep and undo', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await picture(page, 'abilities');
     await button(page, 'Drive').click();
@@ -76,7 +79,8 @@ test('try, go back, keep and undo', async ({ page }) => {
 
 test('audition a sound without saving it, then launch, change camera and land', async ({ page }) => {
     await page.goto('/#studio');
-    await button(page, 'Try the trout').click();
+    await button(page, 'Ideas').click();
+    await button(page, 'Use starter').click();
     await place(page);
     await button(page, 'Play sound').click();
     await page.getByRole('combobox', { name: 'Sound', exact: true }).selectOption('Chime');
