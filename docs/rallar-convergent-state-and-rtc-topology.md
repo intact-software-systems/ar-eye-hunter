@@ -703,6 +703,14 @@ that sends the offers drops a copy while it has no connection to that page,
 because the copy can belong to a connection from before a reload. At set-up the
 30 s establishment timeout stays behind this as the last resort.
 
+A peer whose native connection reports `connected` counts as down when its SCTP
+association is closed and none of its channels is open. A page that goes away
+ends its channels and its association at once, seconds before the connection
+says so. An association that reads closed below an open channel is a working
+link: Chromium keeps that value when the handshake failed once and then
+succeeded with the peer's next native connection
+([D1421](decisions/alm/d1421.md)).
+
 An offer below the mark stays refused rather than replacing the instance:
 replacing would tear down the instance negotiating with the newest remote
 connection and bring back the reordering defect the offer generation exists to

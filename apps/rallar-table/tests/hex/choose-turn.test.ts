@@ -4,6 +4,8 @@ import { chooseTurn } from '../../src/hex/choose-turn.ts';
 import { hex, type Position } from '../../src/hex/hex.ts';
 import type { Seat } from '../../src/table-match.ts';
 
+// Expert needs about 4 s for the 30 positions on a free runner, too near the default limit of 5 s for a slower one.
+const searchTimeLimitMs = 20_000;
 const levels = ['Beginner', 'Easy', 'Medium', 'Hard', 'Expert'] as const;
 
 it.each(levels)('%s fills the only gap to connect or stop the other side', (level) => {
@@ -58,7 +60,7 @@ it.each(levels)('%s returns legal turns across 30 fixed opening, middle and late
     }
     samples.sort((left, right) => left - right);
     console.info(level, 'Hex search ms', { median: (samples[14] + samples[15]) / 2, p95: samples[28], max: samples[29] });
-});
+}, searchTimeLimitMs);
 
 function createPosition(red: readonly number[], blue: readonly number[], side: Seat): Position {
     const board = Array<Seat | null>(121).fill(null);

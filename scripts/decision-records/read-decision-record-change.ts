@@ -4,6 +4,7 @@ import { readMergeBase } from '../repository-changes/read-git-changes.mjs';
 import {
     readDecisionEntries,
     readDecisionIndexLines,
+    readEntriesWithoutText,
     readInexactHeadings,
     readOwnFilePaths,
     readTitledPaths,
@@ -30,6 +31,10 @@ export interface DecisionRecordChange {
     readonly inexactHeadings: readonly DecisionEntry[];
     /** Files named for an entry that do not hold its heading. */
     readonly filesWithoutEntry: readonly DecisionEntry[];
+    /** Entries of the merge base that this branch no longer has, in any file. */
+    readonly lostEntries: readonly DecisionEntry[];
+    /** Entries that had text at the merge base and have only their heading now. */
+    readonly emptiedEntries: readonly DecisionEntry[];
     /** Lines of an existing area's index that this branch adds or changes. */
     readonly changedIndexLines: readonly ChangedIndexLine[];
     /** Entry headings of the tree that merging this branch into the base gives. */
@@ -54,6 +59,8 @@ export function readDecisionRecordChange(repoRoot: string, base: string): Decisi
             !baseIds.has(id) && areaByPrefix.has(toIdPrefix(id))
         ),
         filesWithoutEntry: readFilesWithoutEntry(repoRoot).filter(({ id }) => areaByPrefix.has(toIdPrefix(id))),
+        lostEntries: readLostEntries(repoRoot, baseEntries),
+        emptiedEntries: readEmptiedEntries(repoRoot, mergeBase, baseIds),
         changedIndexLines: readChangedIndexLines(repoRoot, mergeBase),
         joinedEntries: readDecisionEntries(repoRoot, joined.tree),
         conflictsWithBase: joined.conflicts
@@ -77,6 +84,20 @@ function readNewEntries(
 function readFilesWithoutEntry(repoRoot: string): readonly DecisionEntry[] {
     const held = new Set(readDecisionEntries(repoRoot, 'HEAD').map(toEntryKey));
     return readOwnFilePaths(repoRoot, 'HEAD').filter((file) => !held.has(toEntryKey(file)));
+}
+
+function readLostEntries(repoRoot: string, baseEntries: readonly DecisionEntry[]): readonly DecisionEntry[] {
+    const headIds = new Set(readDecisionEntries(repoRoot, 'HEAD').map(({ id }) => id));
+    return baseEntries.filter(({ id }) => !headIds.has(id));
+}
+
+function readEmptiedEntries(
+    repoRoot: string,
+    mergeBase: string,
+    baseIds: ReadonlySet<string>
+): readonly DecisionEntry[] {
+    const emptyAtBase = new Set(readEntriesWithoutText(repoRoot, mergeBase).map(({ id }) => id));
+    return readEntriesWithoutText(repoRoot, 'HEAD').filter(({ id }) => baseIds.has(id) && !emptyAtBase.has(id));
 }
 
 /** Only a file that lists entries at the merge base is a closed index; a new area may write what it likes. */

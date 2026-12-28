@@ -5685,7 +5685,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1256
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1278
 - Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
   D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
   holds for a signal as well); D1252 (no public result name is added).
@@ -5781,8 +5781,8 @@ The question and its options, word for word as put to the maintainer:
   - Order ruled by the maintainer, 2026-12-26, shown the figures below beside "the check and the follow-up at once" and
     "the check without a follow-up": "A: check now, then memory (Recommended)". The check is merged first and the
     follow-up is built directly after it.
-  - The follow-up is not built. It belongs to [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380).
-    A member that just left would pass for up to that second.
+  - The follow-up is D1278 ([#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380)).
+    A member that just left passes for up to that second.
   - Its reason to exist is a mass reconnect, measured on 2026-12-26: every member of one room lost its connection for 25 s
     and came back at once. One API process and one PostgreSQL 16 shared a 4-core machine with the pages, which a script
     played: ten links for each member, an offer or an answer with three candidates each, unanswered offers sent again as

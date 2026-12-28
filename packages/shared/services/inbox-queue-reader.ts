@@ -99,6 +99,11 @@ export class InboxQueueReader {
         if (this.newLaneHeldRows !== undefined && this.flightEntryListener === undefined) {
             throw new TypeError('An AppInbox standing flight requires a flight entry listener');
         }
+        this.reader = new QueueMessageReader(inbox, {
+            enqueueType: InboxQueueReader.INBOX_ENQUEUE_TYPE,
+            creationNow,
+            dequeueOptions
+        });
         this.flight = this.newLaneHeldRows === undefined
             ? undefined
             : new DequeueLaneFlight({
@@ -106,14 +111,9 @@ export class InboxQueueReader {
                 maxUnreleased: this.newLaneHeldRows,
                 keyedChainsFirst: true,
                 toExclusionKey: dequeueOptions.toComputeExclusionKey,
-                releaseFailureClock: this.nowEpochMs,
+                failedReleases: this.reader.failedReleases,
                 retainSettlement: (settlement) => this.retainFlightSettlement(settlement)
             });
-        this.reader = new QueueMessageReader(inbox, {
-            enqueueType: InboxQueueReader.INBOX_ENQUEUE_TYPE,
-            creationNow,
-            dequeueOptions
-        });
     }
 
     registerTopics(topics: readonly string[]): void {
@@ -153,6 +153,20 @@ export class InboxQueueReader {
     /** Whether a row's release failed since the last pass: the next pass rethrows that error before it claims anything. */
     hasFlightErrorToRethrow(): boolean {
         return this.flight?.isStopped() ?? false;
+    }
+
+    /** When a row whose release failed is released again at the earliest; undefined while there is none. */
+    getNextReleaseTryAtMs(): number | undefined {
+        return this.reader.failedReleases.getNextTryAtMs();
+    }
+
+    /** True once a row was released: it may run again at once, so no wait on the rows in flight holds it back. */
+    async tryFailedReleasesAgain(): Promise<boolean> {
+        const hasFreedRow = await this.reader.failedReleases.tryAgain();
+        if (hasFreedRow) {
+            this.resetFlightSettlementWait();
+        }
+        return hasFreedRow;
     }
 
     /** Takes the release error the next pass would rethrow, for an owner that runs no further pass. */
