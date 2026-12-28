@@ -16,14 +16,16 @@ eligible game in Arena. Standalone play must still work with Game Night and Aren
 The [shared Game Night plan](https://github.com/intact-software-systems/ar-eye-hunter/pull/1508)
 defines the common audience choices and the second SPA milestone.
 The [Arena plan](https://github.com/intact-software-systems/ar-eye-hunter/pull/1517)
-defines what visitors can discover. Both are proposals. Verify the capabilities
+defines what visitors can discover. [Rallar Party](https://github.com/intact-software-systems/ar-eye-hunter/pull/1521)
+owns the later Trivia integration. The games share platform operations and
+privacy tests without importing one another's game code. Verify the capabilities
 present in the target branch before starting each integration.
 
 | Owner      | Responsibilities                                                                                        | Delivery boundary                                                                                                             |
 | ---------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Cards      | Card presentation, rules, deal, private views, game controls and native scores                          | Cards phases 1–3 deliver Game Night phase 4 once. Use the same release exercise in both plans.                                |
 | Rallar     | Identity, rooms, admission, transport, game authority protocol, event grants and match result contracts | Consume the controls and checks proven in Game Night phases 1–2. Report a missing shared behavior to its existing owner.      |
-| Game Night | Activity selection, seat allocation, launch, return, paired displays and evening points                 | Cards phase 4 supplies the destination for Game Night phase 5. Phase 6 changes the host only.                                 |
+| Game Night | Activity selection, offer presentation, launch, return, paired displays and evening points              | Cards phase 4 supplies the destination for Game Night phase 5. Phase 6 changes the host only.                                 |
 | Arena      | Browse games, present approved listings and link to game-owned spectator views                          | Cards phase 5 supplies safe descriptions and applies Arena phases 1, 3 and 4. Arena TV requires separate exhibition approval. |
 
 Cards phases 1–3 own the standalone pilot. Game Night phase 4 verifies
@@ -166,7 +168,7 @@ Cards and build both independently. This completes the Game Night phase 4 pilot.
 ## Phase 4 — Join a shared Game Night
 
 Cards supplies the four-seat Hearts option from the same game description
-used for discovery. The host alone claims and releases the event court via
+used for discovery. Each player accepts their own offer in the host UI through
 [room events](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts).
 The court stays in the host scope. Accept a destination match
 only through the approved cross-application exchange for the player, role and
@@ -175,7 +177,9 @@ If delegation is unavailable, retain standalone invitations and omit the
 integrated launch. Pass the existing native result through the authorized
 server path for the bound occurrence. Cards never interprets host points,
 claims a second offer or accepts a client-uploaded result. Game Night owns
-the return path and evening score.
+the return path and evening score. After result acceptance or explicit
+abandonment, the organizer or authorized director can release the court.
+An event rematch requires fresh consent and a new occurrence.
 
 **Acceptance**
 
@@ -184,6 +188,9 @@ replaying a launch after rotation and retrying a committed result after
 restart. Expect no extra seat, deal or score. Only a waiting guest transfers
 through the event flow. An active hand uses authorized match recovery.
 Run the same destination against the independent host in Game Night phase 6.
+In the optional switch to Trivia, deliver a delayed hand update after return.
+Neither Back nor reconnect may restore the old hand, pass choices or seat.
+Only the accepted result remains available for evening scoring.
 
 ## Phase 5 — Publish eligible games to Arena
 
