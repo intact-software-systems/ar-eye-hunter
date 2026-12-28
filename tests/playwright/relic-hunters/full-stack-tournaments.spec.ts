@@ -132,6 +132,52 @@ tournamentBrowserTest(
     }
 );
 
+tournamentBrowserTest(
+    'a playing match goes on to its next round after one competitor has left its room',
+    async ({ players }) => {
+        tournamentBrowserTest.skip(
+            process.env.RELIC_HUNTERS_FULL_STACK !== '1',
+            'Requires the native game server and SPA.'
+        );
+        tournamentBrowserTest.setTimeout(300000);
+        const [host, guest] = players;
+        const round = host.locator('.turn-plan-status .panel-label');
+        const submit = host.getByRole('button', { name: /^Submit Plan/ });
+        await registerTournament(players, 'relic');
+        await startTournamentMatch(host, [host, guest], 'semifinal-1');
+        await expect(round).toHaveText('Round 1', { timeout: 30000 });
+        await leaveRoomThroughApi(guest);
+
+        await submit.click();
+        await expect(host.getByRole('button', { name: 'Bound — awaiting the others...', exact: true })).toBeDisabled();
+        // The absent competitor binds no plan, so the round closes at its limit of one minute.
+        await expect(round).toHaveText('Round 2', { timeout: 120000 });
+        await expect(submit).toBeEnabled();
+    }
+);
+
+/** The page keeps its player in the room until the match is over, so the account leaves with a request of its own. */
+async function leaveRoomThroughApi(page: Page): Promise<void> {
+    const gameRead = page.waitForResponse((response) =>
+        /^\/api\/relic\/games\/[^/]+$/.test(new URL(response.url()).pathname) && response.ok()
+    );
+    await page.reload({ waitUntil: 'commit' });
+    const response = await gameRead;
+    const roomRef = decodeRelicSnapshotPayload(await response.json()).right?.tournament?.binding.roomRef;
+    const { authorization, 'x-client-id': clientId } = response.request().headers();
+    if (!roomRef || !authorization || !clientId) {
+        throw new Error('The page did not read its tournament match as a signed-in player.');
+    }
+    const roomPath =
+        `/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}/groups/${roomRef.groupId}`;
+    const left = await page.request.put(
+        new URL(`${roomPath}/members/${clientId}/requests/leave-${crypto.randomUUID()}`, page.url()).href,
+        { headers: { authorization, 'x-client-id': clientId }, data: { status: 'left', actorPrincipalId: clientId } }
+    );
+    expect(left.status(), await left.text()).toBe(200);
+    await page.close();
+}
+
 async function expectRenderingAdvances(page: Page): Promise<void> {
     const canvas = page.getByLabel('Relic Hunters neon cyber-dojo canvas', { exact: true });
     await expect(canvas).toHaveAttribute('data-scene-ready', 'true');
