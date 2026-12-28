@@ -201,6 +201,36 @@ describe('Rallar room realtime channel', () => {
         });
     });
 
+    describe('a send an old neighbour took while the room changed again', () => {
+        afterEach(() => vi.useRealTimers());
+
+        it('reads halted once the room has halted', async () => {
+            const { lanes, channel, openNew } = await openAfterLayoutChange({ isNewOpen: false });
+
+            const sending = channel.send({ x: 1 });
+            await vi.waitUntil(() => lanes.old.native.sent.length > 0);
+            const fixture = mockRoomMembers(['session-1', 'peer-old', 'peer-new'], ['peer-new']);
+            mockRoomTransport({ ...fixture, snapshot: { ...fixture.snapshot, group: { ...fixture.snapshot.group, transportState: 'halted' } } });
+            await openNew();
+
+            expect(await sending).toMatchObject({ status: 'halted', peerIds: ['peer-old'] });
+        });
+
+        it('reads sent, with no reason, once the old neighbour is the layout\'s only one again', async () => {
+            const { lanes, channel, openNew } = await openAfterLayoutChange({ isNewOpen: false });
+
+            const sending = channel.send({ x: 1 });
+            await vi.waitUntil(() => lanes.old.native.sent.length > 0);
+            const { acceptedOverlay } = mockRoomMembers(['session-1', 'peer-old', 'peer-new'], ['peer-old']);
+            setCurrentAcceptedServerOverlayById(acceptedOverlay.overlayId, acceptedOverlay);
+            await openNew();
+            const result = await sending;
+
+            expect([result.status, result.peerIds, result.reason]).toEqual(['sent', ['peer-old'], undefined]);
+            expect(lanes.old.native.sent).toHaveLength(1);
+        });
+    });
+
     it('preserves room send defaults and applies explicit per-send overrides', async () => {
         const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
         const ready = await createNativeRealtimeLaneFixture('peer-ready', 'motion', { flowControl: { overflow: 'queue' } });

@@ -342,12 +342,15 @@ function withReplacedNeighborResults(
     if (!replacedResults.some(isAcceptedRealtimeSendResult)) {
         return result;
     }
-    return {
-        ...result,
-        status: result.status === 'sent' ? 'sent' : 'partial',
-        peerIds: uniquePeerIds([...result.peerIds, ...replacedResults.map(({ peerId }) => peerId)]),
-        results: [...result.results, ...replacedResults]
-    };
+    const results = [...result.results, ...replacedResults];
+    const peerIds = uniquePeerIds([...result.peerIds, ...replacedResults.map(({ peerId }) => peerId)]);
+    if (result.status === 'halted') {
+        return { ...result, peerIds, results };
+    }
+    const acceptedPeerIds = new Set(results.filter(isAcceptedRealtimeSendResult).map(({ peerId }) => peerId));
+    const isSent = result.desiredPeerIds.length > 0 &&
+        result.desiredPeerIds.every((peerId) => acceptedPeerIds.has(peerId));
+    return { ...result, status: isSent ? 'sent' : 'partial', reason: undefined, peerIds, results };
 }
 
 function toRoomSendStatus(
