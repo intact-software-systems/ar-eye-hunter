@@ -21,6 +21,8 @@ import { createOriginSnapshot, enqueueAndDrain, ORIGIN_ROOM, useFakeClock } from
  */
 
 const STEP_MS = 2_000;
+/** Every page of the simulated room is a whole receive pipeline, so a run takes seconds of real time. */
+const SIMULATED_ROOM_TIMEOUT_MS = 30_000;
 /** The served layout overlap: a page takes copies over the replaced layout for this long, and forwards for half of it. */
 const OVERLAP_MS = 15_000;
 /** Nothing differs from a room without a late connection before this. */
@@ -165,7 +167,7 @@ function nameLayout(mesh: LayoutMesh, sessionId: string, layout: RoomLayout): vo
 
 const NEED: RtcRouteNeed = toRtcRouteNeed(ORIGIN_ROOM, { layoutVersion: 1, neededForMs: 5_000 });
 
-describe('a new layout with a connection that opens late', () => {
+describe('a new layout with a connection that opens late', { timeout: SIMULATED_ROOM_TIMEOUT_MS }, () => {
     useFakeClock();
     beforeEach(() => carriedNeedCounts.clear());
 
@@ -228,7 +230,7 @@ const NEAR_THIRD: RoomLayout = { version: 3, tree: { a: ['b', 'c'], b: ['a', 'e'
 /** The server plans anew for a connection still closed after 10 s. */
 const PLANNED_AGAIN_AFTER_MS = 12_000;
 
-describe('a layout that changes again before the one before it worked', () => {
+describe('a layout that changes again before the one before it worked', { timeout: SIMULATED_ROOM_TIMEOUT_MS }, () => {
     useFakeClock();
     beforeEach(() => carriedNeedCounts.clear());
 
@@ -295,7 +297,7 @@ describe('a layout that changes again before the one before it worked', () => {
     });
 });
 
-describe('a new layout that does not arrive at a page', () => {
+describe('a new layout that does not arrive at a page', { timeout: SIMULATED_ROOM_TIMEOUT_MS }, () => {
     useFakeClock();
     beforeEach(() => carriedNeedCounts.clear());
 
