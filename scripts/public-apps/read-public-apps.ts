@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 
+import type { PlainJsonValue } from '../../packages/shared/repository/compare-plain-json.ts';
+
 import table from '../../apps/rallar-table/cloudflare.config.ts';
 import relic from '../../apps/relic-hunters-v1/cloudflare.config.ts';
 import { relicHunters } from '../../apps/relic-hunters-v1/public-description.ts';
@@ -37,7 +39,7 @@ export function verifyPublicApps(apps: readonly PublicApp[]): void {
 
 export function readPublicApps(): readonly PublicApp[] {
     const file = new URL('../../apps/rallar-table/public/manifest.webmanifest', import.meta.url);
-    const manifest: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    const manifest: PlainJsonValue = JSON.parse(readFileSync(file, 'utf8'));
     if (
         !manifest || typeof manifest !== 'object' || !('name' in manifest) || typeof manifest.name !== 'string' ||
         !('description' in manifest) || typeof manifest.description !== 'string' ||
