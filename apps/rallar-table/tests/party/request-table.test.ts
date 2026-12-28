@@ -9,7 +9,10 @@ import { exchangeTableMessage, requestTable } from '../../src/party/request-tabl
 
 vi.mock('../../src/party/credentials.ts', () => ({ credentials: () => undefined }));
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+});
 
 it('rejects a table request through its promise when the guest session is gone', async () => {
     const scores = requestTable('/table-round', { kind: 'standings', lobbyId: 'evening' });
@@ -22,10 +25,11 @@ it('gives up at its limit when the network is gone and the socket cannot finish 
     vi.stubGlobal('WebSocket', function WebSocket () {
         return socket;
     });
-    const lifetime = new AbortController();
-    const request = exchangeTableMessage('/table-display', { kind: 'display' }, lifetime.signal);
+    const limit = new AbortController();
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal);
+    const request = exchangeTableMessage('/table-display', { kind: 'display' });
 
-    lifetime.abort(new Error('Time is up.'));
+    limit.abort(new Error('Time is up.'));
     socket.onmessage?.({ data: '{"status":"live"}' });
 
     await expect(request).rejects.toThrow('Time is up.');
