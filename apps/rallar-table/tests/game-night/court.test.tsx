@@ -1,55 +1,92 @@
 // @vitest-environment happy-dom
-import { renderToStaticMarkup } from 'react-dom/server';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEvent } from '@shared-web/browser/rooms/events/rallar-room-event.ts';
 import type { RoomEvent } from '@shared/api/room-events/room-event.ts';
+import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 
 import { ActiveLobby } from '../../src/game-night/active-lobby.tsx';
 import { scope } from '../../src/table-participants.ts';
 
-afterEach(() => vi.restoreAllMocks());
+const lobby = { ...scope, groupId: 'night' };
+const visit = { lobby, displayName: 'Bea', invitationSecret: null };
+const view: RoomEvent.View = {
+    principalId: 'bea',
+    isOrganizer: false,
+    lobby,
+    revision: 10,
+    closesAt: 60000,
+    closed: false,
+    courts: [{ groupId: 'court', occurrence: 2, capacity: 2, availableSeats: 0 }],
+    handover: null,
+    lastExpiredOffer: null,
+    queue: null,
+    proposals: [],
+    offer: null
+};
 
-it('waits for lobby presence before letting a released guest watch the next occurrence', () => {
-    const lobby = { ...scope, groupId: 'night' };
-    const event = new RallarRoomEvent(rallar, lobby);
-    const visit = { lobby, displayName: 'Bea', invitationSecret: null };
-    const view: RoomEvent.View = {
-        principalId: 'bea',
-        isOrganizer: false,
-        lobby,
-        revision: 10,
-        closesAt: 60000,
-        closed: false,
-        courts: [{ groupId: 'court', occurrence: 2, capacity: 2, availableSeats: 0 }],
-        handover: null,
-        lastExpiredOffer: null,
-        queue: null,
-        proposals: [],
-        offer: null
+afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+});
+
+function guestSession(groupId: string) {
+    return {
+        clientId: 'bea',
+        username: 'Bea',
+        sessionId: groupId + '-session',
+        guestRoom: { ...scope, groupId },
+        accessToken: 'fixture',
+        expiresAtEpochMs: 60000
     };
-    const session = vi.spyOn(rallar, 'session');
-    const state = vi.spyOn(event, 'getState');
+}
 
-    function watchButton(groupId: string, busy: boolean) {
-        session.mockReturnValue({
-            clientId: 'bea',
-            username: 'Bea',
-            sessionId: groupId + '-session',
-            guestRoom: { ...scope, groupId },
-            accessToken: 'fixture',
-            expiresAtEpochMs: 60000
-        });
-        state.mockReturnValue({ view, busy, retryPending: false, error: null });
-        const container = document.createElement('div');
-        container.innerHTML = renderToStaticMarkup(
-            <ActiveLobby kind="active" game="checkers" event={event} visit={visit} />
-        );
-        return Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Watch');
+it.each(['joined', 'failed'])('allows watching after release only with lobby presence (%s)', async (outcome) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const event = new RallarRoomEvent(rallar, lobby);
+    const session = vi.spyOn(rallar, 'session').mockReturnValue(guestSession('court'));
+    const idle = { view, busy: false, retryPending: false, error: null };
+    vi.spyOn(event, 'getState').mockReturnValue(idle);
+    const activate = Promise.withResolvers<void>();
+    const presence = Promise.withResolvers<void>();
+    const changes = new SynchronousNotifications<typeof idle>((error) => {
+        throw error;
+    });
+    vi.spyOn(event, 'onChange').mockImplementation((listener) => changes.subscribe(listener).unsubscribe);
+    vi.spyOn(event, 'returnToLobby').mockImplementation(async () => {
+        await activate.promise;
+        session.mockReturnValue(guestSession('night'));
+        changes.publishLatest({ ...idle, busy: true });
+        try {
+            await presence.promise;
+        }
+        finally {
+            changes.publishLatest(idle);
+        }
+    });
+
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const watch = () => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Watch');
+    try {
+        await act(async () => root.render(<ActiveLobby kind="active" game="checkers" event={event} visit={visit} />));
+        expect(watch()?.disabled).toBe(true);
+        await act(async () => activate.resolve());
+        expect(watch()?.disabled).toBe(true);
+        if (outcome === 'failed') {
+            await act(async () => presence.reject(new Error('Lobby presence unavailable')));
+            expect(container.querySelector('[role="alert"]')?.textContent).toContain('Reload to recover');
+            expect(watch()?.disabled).toBe(true);
+        }
+        else {
+            await act(async () => presence.resolve());
+            expect(watch()?.disabled).toBe(false);
+        }
     }
-
-    expect(watchButton('court', false)?.disabled).toBe(true);
-    expect(watchButton('night', true)?.disabled).toBe(true);
-    expect(watchButton('night', false)?.disabled).toBe(false);
+    finally {
+        await act(async () => root.unmount());
+    }
 });
