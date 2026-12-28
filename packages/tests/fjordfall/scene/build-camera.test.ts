@@ -393,10 +393,12 @@ it.each(['View', 'Top'])('keeps a fixed terrain point under the pointer while ai
     expect(build.center.z).toBeCloseTo(first.z);
 });
 
-it.each([
-    ['Top', 'Water', 7.6, -3.41],
-    ['Right', 'Air', 7.5, 4]
-] as const)('keeps the cove %s view while recovering an offscreen %s spot', (view, surface, z, floor) => {
+it.each(
+    [
+        ['Top', 'Water', 7.6, -3.41],
+        ['Right', 'Air', 7.5, 4]
+    ] as const
+)('keeps the cove %s view while recovering an offscreen %s spot', (view, surface, z, floor) => {
     const trout = { ...createObject(world, 'trout', { x: 0, z }), sketch: createTrout() };
     const workspace = { worldId: world.id, mode: 'Build', purpose: 'placement', cove: true } as const;
     const build = new BuildCamera(perspective(1));
