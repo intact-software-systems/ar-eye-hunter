@@ -27,12 +27,10 @@ compatibility window"; "no legacy is retained").
    its `hasExactKeys` check).
 2. **The web app and the API deploy together, as one release.** Both are built from one commit and
    reach users in one step. Today this holds for part of the platform only:
-   - The API and the `rallar-black-box` SPA ship together. Most merges to `main`
-     deploy them by themselves: **Run Hetzner Supported Distributed Manifests** starts on every `main` push, and
-     when its first job selects the change, its "Prepare Hetzner controller" job rolls the controller out at that commit
-     ([`hetzner-supported-distributed-manifests.yml`](../.github/workflows/hetzner-supported-distributed-manifests.yml),
-     `rollout_before_run: true`). **Deploy Hetzner Controller** does the same by hand with a ref
-     ([`deploy-hetzner-controller.yml`](../.github/workflows/deploy-hetzner-controller.yml)). On the api server its rollout builds the SPA, stops every API
+   - The API and the `rallar-black-box` SPA ship together. A push to `main` that changes the
+     API's code, or that selects the supported manifests, rolls them out
+     ([`hetzner-supported-distributed-manifests.yml`](../.github/workflows/hetzner-supported-distributed-manifests.yml));
+     **Deploy Hetzner Controller** does it by hand with a ref. On the api server the rollout builds the SPA, stops every API
      replica, publishes the SPA, and starts every replica from the folder of the new build
      ([`08-rollout-controller.sh`](../scripts/hosted-rallar/controller/08-rollout-controller.sh),
      "Stopping services for publish/start"; steps 4, 6, 7 and 11 of "Controlled Rollout" in the
@@ -40,9 +38,9 @@ compatibility window"; "no legacy is retained").
      the hosted API has no window in which two API builds run side by side.
    - The Cloudflare web apps (`ar-eye-hunter`, `relic-hunters-v1`, `grumpy-town`, `dropworks`)
      do not ship with the API. **Deploy Web + API** publishes them when the `main` Release Gate
-     passes, while the API rolls out when its workflow run is reached, which can be earlier or hours later
-     ([`production-deployment.md`](./production-deployment.md), "Repository workflow"). Between
-     the two, a new page meets the old API.
+     passes ([`production-deployment.md`](./production-deployment.md), "Repository workflow"),
+     while the API rolls out in a workflow and a queue of its own, which does not wait for that
+     gate. Between the two, a new page can meet the old API, or an open page the new one.
 3. **An open tab is told to reload.** A page that stays open across a deploy runs the old build
    against the new API until it reloads. The platform must tell it to. Built: the signal
    (`rallar.pageReload`), on which the platform's own apps reload at their next safe point, while
@@ -88,8 +86,8 @@ compatibility window"; "no legacy is retained").
 ## What an operator does
 
 - **Deploy the web app and the API from one commit, close together.** On the hosted fleet, a
-  `main` push publishes the Cloudflare apps once its Release Gate passes; the API follows by itself
-  when the change is selected, or dispatch **Deploy Hetzner Controller** with that exact commit SHA
+  `main` push publishes the Cloudflare apps once its Release Gate passes, and rolls the API out by
+  itself in another workflow when the API's code changed
   ([`production-deployment.md`](./production-deployment.md), "Human verification", step 3). The
   time between the two is a skew window.
 - **Check the rollout.** The rollout runs the role's local and public health checks after the

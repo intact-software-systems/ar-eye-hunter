@@ -37,6 +37,7 @@ export interface ControlSnapshotPersistenceInput {
     readonly controlService: Pick<
         RallarBlackBoxControlService,
         | 'applyCompletedRunRetention'
+        | 'removeUnendedRuns'
         | 'restoreSnapshot'
         | 'snapshotForPersistence'
         | 'snapshotLifecycleRevision'
@@ -105,6 +106,18 @@ export class ControlSnapshotPersistence {
         applyAutomaticRetention(this.input);
         await this.markChange(true);
         return !this.input.storageDir || this.lastWriteSucceeded;
+    }
+
+    /** Removes the runs that never ended and fell silent, and writes at once; a server that keeps every run keeps them. */
+    removeUnendedRuns(): void {
+        if (this.input.retentionMaxRuns === 0) {
+            return;
+        }
+        const deletedRunIds = this.input.controlService.removeUnendedRuns();
+        if (deletedRunIds.length > 0) {
+            this.input.deleteRuns(deletedRunIds);
+            void this.markChange(true);
+        }
     }
 
     /** Whether a restarted server would know this run, writing at once when no write has held it yet. */

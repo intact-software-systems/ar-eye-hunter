@@ -597,7 +597,7 @@ server and the distributed-artifact analysis for the figure's name found nothing
 | A Hetzner server created and left running                      | Nothing creates one                                                                                                                                                 | None                                                                                                                                                                                                                                              |
 | The worker service left running on the host                    | The `Stop headless browsers` step (runner `:971`), `stop_after_run` on by default                                                                                   | It keys on an output written after the SSH step returns, so a cancel mid-step may skip it (not verified). Not on the rung's path: `hetzner-control` starts no worker                                                                              |
 | An API replica left stopped by fault 1                         | The script's trap, and a workflow step (script 21) that starts every replica, also after a cancel (4.3); not run hosted                                             | None known; units are `Restart=always` only after a crash                                                                                                                                                                                         |
-| The API left on a branch's build after a rollout               | A selected `main` push rolls `main` out again                                                                                                                       | An unselected push does not; dispatch the rung at `main` only                                                                                                                                                                                     |
+| The API left on a branch's build after a rollout               | A selected `main` push rolls `main` out again                                                                                                                       | None for the API: the next push compares the running build and rolls `main` out (D1441). Dispatch the rung at `main` only                                                                                                                         |
 | A rollout that fails before it stops the servers               | Since #1402 (2026-12-26) a rollout asks the new build whether it accepts the configuration before the first stop, and a refusal leaves the replicas running (D1276) | The checkout already holds the new build, so a replica that restarts then may not start, or runs the new build on a database that was not migrated. No run starts until a good rollout; it matters most for fault 1, which starts a replica again |
 | `server_timing` or topology keys left in the API's environment | The next runner rollout that passes them empty removes them (`08:278-281`)                                                                                          | Nothing restores them on its own; manifests 07 and 09 set `MESH_MIN_SIZE=51`, the rung's entry sets none                                                                                                                                          |
 | Users, groups and rows left in the production store            | By design, no reset; a unique group per run                                                                                                                         | Growth: 242,179 rows, 192 users and 380 groups on 2026-11-26 (ran: the inspect run's log)                                                                                                                                                         |
@@ -638,7 +638,7 @@ operator jobs), so dispatching on `main` rolls out `main`'s head. `room_id` defa
    (`08:656-659`). In the 2026-11-13 log the stop is at 07:02:19.7 and the replicas' own start lines are at
    07:02:27 and 07:02:28; in the 2026-12-22 log the stop is at 13:49:22.5 and the health stage at 13:49:30.3. So
    **the whole API is down for about 8 seconds**, every WebSocket session on it drops and reconnects, and every
-   replica is a new process. This is what every selected push to `main` already does.
+   replica is a new process. This is what every push to `main` does that selects the manifests or changes the API's code.
 3. Into `/etc/rallar/api-v1.env` it writes all four topology keys as the manifest gives them
    (`update_api_rtc_topology_env`, `08:269-283`): a key with a value is set, a key given empty is removed
    (`update_env_value`). For manifests 07 and 09 the log shows `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE: 51` and the other
@@ -660,12 +660,12 @@ Hunters uses the games host. Not verified: whether any live room there reaches 1
 
 **For how long, and what clears it.** The key stays in the environment file until the next rollout of the api host
 through the runner, which passes the four keys as its own manifest gives them: a run of a manifest without
-`rtcTopologyEnv`, or the main-push `Run Hetzner Supported Distributed Manifests` when its selection is true, passes
+`rtcTopologyEnv`, or the main-push `Run Hetzner Supported Distributed Manifests` when it rolls the API out, passes
 all four empty and removes them (ran: today's log shows the four empty and no topology override applied). A push to
-`main` that the selection skips does no rollout and leaves the key. `Deploy Hetzner Controller` leaves it unless
+`main` that selects no manifest and changes no code of the API does no rollout and leaves the key. `Deploy Hetzner Controller` leaves it unless
 dispatched with `apply_topology` (`deploy-hetzner-controller.yml:23-26`). Between the two guidance runs the key stays
-at 51, which the second run wants. So after the second run the key is cleared by one of: the next selected `main`
-push; a dispatch of `Deploy Hetzner Controller` with `apply_topology` true and the four values empty; a dispatch of
+at 51, which the second run wants. So after the second run the key is cleared by one of: the next `main` push
+that rolls the API out; a dispatch of `Deploy Hetzner Controller` with `apply_topology` true and the four values empty; a dispatch of
 the GitHub Free workflow with a small manifest that sets no topology (manifest 01, two agents). Each is another
 8-second restart.
 
@@ -683,7 +683,7 @@ runs, which are already approved, and the build work below.
 Dispatchable today: the two guidance runs of manifests 07 and 09 (approved since 2026-11-13), and the one command of
 section 2.2. The runs would answer P2's first question, whether delivery at 50 agents holds with make-before-break
 routing. They would not deliver the three readings queue item 4 joined to them (section 3): those are not built.
-Each rolls the API out with `MESH_MIN_SIZE=51`; a later rollout that passes the key empty, or a selected `main` push,
+Each rolls the API out with `MESH_MIN_SIZE=51`; a later rollout that passes the key empty, or a `main` push that rolls the API out,
 removes it (section 9).
 
 Not ready, in the order the chain needs them:
