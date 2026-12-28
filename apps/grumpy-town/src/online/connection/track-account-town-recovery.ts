@@ -3,12 +3,12 @@ import type { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-roo
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
+import { toAccountConnectionState } from './to-account-connection-state.ts';
 import { TownConnection } from './town-connection.ts';
 import { TownLeave, TownLeaveRefusedError } from './town-leave.ts';
 
 export interface AccountTownRecovery {
     readonly connection: TownConnection;
-    /** Without a session there is no town to return to; the page then says why the session ended. */
     getState(): TownConnection.State;
     /** The account leaves its town, so a way back must not enter it again. */
     forgetTown(): void;
@@ -28,6 +28,8 @@ interface AccountTownRecoveryInput {
     readonly browser: RallarFacade;
     readonly lifetime: AbortSignal;
     changed(): void;
+    /** Connects the page; it changes nothing once the signal has aborted. */
+    connect(signal: AbortSignal): Promise<void>;
     /** The server refused a leave told later; the player is in the town again. */
     leaveRefused(error: Error): void;
 }
@@ -40,7 +42,7 @@ interface AccountTownVisit {
 
 /** Keep the account’s explicit room choice across SDK retirement; presence-only reentry still requires its server seat. */
 export function trackAccountTownRecovery(
-    { browser, lifetime, changed, leaveRefused }: AccountTownRecoveryInput
+    { browser, lifetime, changed, connect, leaveRefused }: AccountTownRecoveryInput
 ): AccountTownRecovery {
     const leave = new TownLeave(browser, lifetime);
     let visit: AccountTownVisit | undefined;
@@ -110,7 +112,7 @@ export function trackAccountTownRecovery(
             if (!session) {
                 return;
             }
-            await browser.start({ connect: true, refreshRooms: false, refreshPeople: false, signal });
+            await connect(signal);
             signal.throwIfAborted();
             await tellLeaveOnReturn(signal);
             signal.throwIfAborted();
@@ -130,7 +132,11 @@ export function trackAccountTownRecovery(
     });
     return {
         connection,
-        getState: () => browser.session() ? connection.getState() : { kind: 'steady' },
+        getState: () =>
+            toAccountConnectionState(connection.getState(), {
+                hasSession: browser.session() !== undefined,
+                hasTown: visit !== undefined
+            }),
         forgetTown,
         leaveTown: async () => {
             if (connection.getState().kind === 'replaced') {
