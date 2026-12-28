@@ -64,4 +64,5 @@ export function MancalaBoard(
 
 async function loadScene() {
     const { MancalaScene } = await import('./mancala-scene.ts');
+    return (canvas: HTMLCanvasElement) => new MancalaScene(canvas);
 }
