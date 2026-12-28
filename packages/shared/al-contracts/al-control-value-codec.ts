@@ -15,6 +15,7 @@ import type {
 import { AL_GAP_NACK_RELAY_HOP_LIMIT, AL_MESSAGE_RESOURCE_LIMITS } from './al-message-resource-limits.ts';
 import type { ALSeqRange } from './al-runtime.ts';
 import { decodeALSeqRanges } from './al-seq-range.ts';
+import { decodeALNackRefusedChannel } from './none-kept/decode-al-nack-refused-channel.ts';
 
 export function decodeALAckPayload(value: unknown): ALAckPayload {
     const record = decodeControlRecord(value, [
@@ -137,7 +138,15 @@ export function decodeALNackPayload(value: unknown): ALNackPayload {
             'observedAtEpochMs',
             'proof'
         ],
-        ['orderingKey', 'expectedSeq', 'missingRanges', 'gapRequestNumber', 'relayHopsLeft', 'serverSnapshotVersion']
+        [
+            'orderingKey',
+            'expectedSeq',
+            'missingRanges',
+            'gapRequestNumber',
+            'relayHopsLeft',
+            'serverSnapshotVersion',
+            'refusedChannel'
+        ]
     );
     const reason = decodeNackReason(record.reason);
     const missingRanges = decodeOptionalSeqRanges(record, 'missingRanges', 'NACK missing ranges');
@@ -168,6 +177,7 @@ export function decodeALNackPayload(value: unknown): ALNackPayload {
             range: { minimum: 0, maximum: AL_GAP_NACK_RELAY_HOP_LIMIT }
         }),
         ...decodeOptionalNumber(record, 'serverSnapshotVersion', 'NACK server snapshot version'),
+        ...decodeALNackRefusedChannel(record, reason),
         proof: decodeControlProof(record.proof)
     };
 }
@@ -517,7 +527,8 @@ const AL_NACK_REASONS: { readonly [Reason in ALNackReason]: Reason; } = {
     'no-publish-grant': 'no-publish-grant',
     'not-subscribed': 'not-subscribed',
     'before-entry': 'before-entry',
-    'identity-conflict': 'identity-conflict'
+    'identity-conflict': 'identity-conflict',
+    'none-kept': 'none-kept'
 };
 
 function decodeNackReason(value: unknown): ALNackReason {

@@ -1919,3 +1919,8 @@ fault that was only read before building its repair.
   served only over a replaced layout whose 7.5 s end in between gets no copy (`relay-forward-not-enqueued`, `no-route`) and stays owed, so the
   relay never confirms. Take such a child off the owed ones. The place is found by a test and by reading; the correction is not tried.
   [run: this entry]
+- After a player withdraws from a running tournament match, both pages say that the match was cancelled and the
+  bracket says "No winner can advance. The organizer can reschedule or cancel the tournament." That is not so: the
+  opponent wins when the no-show time is over. Measured through the routes with a no-show time of 15 s: `unresolved` at
+  once, then `complete` with the reason `withdrawal` 17 s after the withdrawal. The page should name the opponent who
+  advances and when. Seen in a browser in AR Eye Hunter and Relic Hunters (TN3). [run: TN3]

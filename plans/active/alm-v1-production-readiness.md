@@ -162,6 +162,9 @@ needing a ruling:
 - Added on 2026-12-28 with #1473 (D1440): a page that stays open over a restart that changed a topic from live to stored. By its text nothing is lost or
   repeated, and the sender can read `expired` where `acknowledged` was right; read by the session of #1309 as needing no ruling. The other entry of
   #1473, a page that confirms and closes before its application has the message, is ruled: "Accept it as a limit".
+- Added on 2026-12-28 with #1503 (D1432): the entries on `onNoneKept`, the report to a sender of `live` values that a player keeps none of.
+  By their texts they say where such a report is missing, late or wrong, not that a message is lost that would arrive without it; read by the
+  session of #1309 as needing no ruling under D1157.
 - Needs a ruling (22; 23 since #1240 split the late gap renewal from the repair budget), in the twelve questions below.
   Fifteen are ruled limits since 2026-12-22 (D1160, D1172). R7 (question 4) is one too, since D1179, R18 (question 3) since D1180, and of question 1 the hold (D1173), its other
   entry being closed (D1174). The other four are D1126's (question 6); the note after the table says where each stands.
@@ -712,7 +715,7 @@ read code; only item 18 is proven by a test.
 ALM is feature-complete for the modes it advertises. Sixteen releases are on `main`: one envelope
 over `ws`, `rtc` and `rtc-with-ws-fallback`, delivery handles, frozen audiences and receipts, four
 durability tiers, ordering with gap repair, congestion budgets, reply correlation, paced
-publication, grants and subscriptions, signed publications and receipts over RTC, and ordered
+publication with a report to the sender of a player that keeps none of its `live` values (`onNoneKept`, D1432), grants and subscriptions, signed publications and receipts over RTC, and ordered
 subscription entry. Since Slice 9 the work has been recovery under loss, receipt truth, relay
 rules, a lost stream start, and the conformance lane in CI.
 

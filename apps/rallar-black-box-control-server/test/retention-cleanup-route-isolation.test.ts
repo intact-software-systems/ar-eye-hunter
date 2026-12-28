@@ -167,7 +167,6 @@ function createRetentionRouteDependencies(
             saveRun: () => Promise.resolve(true)
         },
         retentionPlanTokens: createDefaultRetentionPlanTokenAdapter(new Uint8Array(32)),
-        commandDestinations: { httpAllowedHosts: [], httpAllowedOrigins: [], wsAllowedHosts: [], wsAllowedOrigins: [] },
         retentionMaxRuns: 1,
         runTokenTtlMs: 60_000,
         now: () => 3_000,

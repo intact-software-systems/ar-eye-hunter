@@ -117,7 +117,8 @@ function createCommandTransport(sender: BrowserRallarMessageSender): BrowserDire
                 throw new Error('No channel in this test subscribes.');
             }
         },
-        edgeOrder: { declareEdgeOrder: () => {} }
+        edgeOrder: { declareEdgeOrder: () => {} },
+        noneKeptLosses: { declare: () => {} }
     });
     return new BrowserDirectorRelayTransport({
         messages: {
