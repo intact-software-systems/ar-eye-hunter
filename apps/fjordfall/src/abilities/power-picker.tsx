@@ -111,7 +111,7 @@ export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: 
             ))}
             {current.includes('Stay') && !issue && (
                 <small className="power-hint">
-                    Walk, Crawl and Drive need land. Swim and Float need water. Size stays the same.
+                    Walk, Crawl and Drive need land. Swim and Float need water. Fly includes wings. Size stays the same.
                 </small>
             )}
             {issue && <small role="alert">{issue}</small>}

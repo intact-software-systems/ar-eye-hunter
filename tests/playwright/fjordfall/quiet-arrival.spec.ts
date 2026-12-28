@@ -12,7 +12,7 @@ test('keeping a drawing leaves room to see it until I ask to edit', async ({ pag
     await expect(button(page, 'Abilities')).toBeHidden({ timeout: 1000 });
     const modes = ['Draw', 'Create 3D', 'Build'];
     const navigation = page.getByRole('navigation');
-    await expect(button(page, 'What if it flew?')).toBeHidden();
+    await expect(button(page, 'Preview a flying copy')).toBeHidden();
     for (const name of modes) {
         await expect(navigation.getByRole('button', { name, exact: true })).toBeHidden({ timeout: 1200 });
     }
