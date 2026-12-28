@@ -20,7 +20,7 @@ import {
     signedTurn,
     type CameraView
 } from './camera-framing.ts';
-import { CameraPoses, type CameraPose } from './camera-poses.ts';
+import { CameraPoses, shouldRefocus, type CameraPose } from './camera-poses.ts';
 import { captureCamera } from './capture-camera.ts';
 
 export namespace BuildCamera {
@@ -100,8 +100,12 @@ export class BuildCamera {
             this.snap('3D');
             return 'fresh';
         }
+        if (pose && item && shouldRefocus(workspace, pose, leavingCovePlacement)) {
+            this.focus(item, floor, pose.zoom);
+            return 'restored';
+        }
         if (pose) {
-            this.restorePose(pose, leavingCovePlacement);
+            this.restorePose(pose);
             return 'restored';
         }
         if (item) {
@@ -119,18 +123,8 @@ export class BuildCamera {
         this.project();
         return 'fresh';
     }
-    private restorePose(pose: CameraPose, leavingCovePlacement = false) {
+    private restorePose(pose: CameraPose) {
         const item = pose.framing === 'object' ? this.item : undefined;
-        // A raised creation may no longer need the reverse view around a neighbour.
-        // Object poses store the pan relative to the creation's center.
-        const recheck = leavingCovePlacement || (this.terrain && pose.zoom === 1);
-        if (
-            item && this.mode === 'Build' && recheck && !this.placement &&
-            pose.view === '3D' && pose.x === 0 && pose.y === 0 && pose.z === 0
-        ) {
-            this.focus(item, this.floor, pose.zoom);
-            return;
-        }
         this.bounds = item && frameBounds(item, this.floor, this.companions);
         this.view = pose.view;
         this.yaw = pose.yaw;
@@ -311,17 +305,17 @@ export class BuildCamera {
             this.mapVisible = false;
             this.zoom = 1;
             this.center.set(this.bounds.x, this.bounds.y, this.bounds.z);
+            const angles = direction(view, this.item, this.cove);
+            this.yaw = angles.yaw;
+            this.elevation = angles.elevation;
         }
-        const angles = start.previous ?? direction(view, this.item, this.cove);
-        this.yaw = angles.yaw;
-        this.elevation = angles.elevation;
         if (!this.start || progress === 1) {
             this.flush();
         }
         this.start = progress < 1 ? start : undefined;
         if (progress < 1) {
-            this.yaw = start.yaw + signedTurn(angles.yaw - start.yaw) * progress;
-            this.elevation = start.elevation + (angles.elevation - start.elevation) * progress;
+            this.yaw = start.yaw + signedTurn(this.yaw - start.yaw) * progress;
+            this.elevation = start.elevation + (this.elevation - start.elevation) * progress;
         }
         this.project();
     }

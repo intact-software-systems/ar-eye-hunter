@@ -35,10 +35,10 @@ export function observer(
     const { camera } = frame;
     const id = view && view !== 'Fly' ? view.id : frame.occupied;
     const tracked = id ? frame.poses.find((p) => p.id === id) : undefined;
-    const { x, z } = tracked ?? (view ? camera : walk ?? camera);
     // A chase camera can be high above the walker. Free flight follows the lens itself.
-    const y = tracked?.y ?? (view ? camera.y : walk?.y);
-    return { x, z, y, yaw: travelHeading(camera) };
+    const position = tracked ?? (view ? camera : walk);
+    const { x, z } = position ?? camera;
+    return { x, z, y: position?.y, yaw: travelHeading(camera) };
 }
 
 export function mapArea(world: FjordWorld, center: GroundPoint, near: boolean): MapArea {
@@ -56,20 +56,20 @@ export function pointOnMap(area: MapArea, { u, v }: { u: number; v: number; }) {
 }
 export function mapSurface(world: FjordWorld, point: GroundPoint): TerrainMaterial {
     const { terrain } = world;
-    if (!terrain) {
-        const bank = COVE_GROUND.find((b) =>
-            point.x >= b.minX && point.x < b.maxX && point.z >= b.minZ && point.z < b.maxZ
-        );
-        if (!bank) {
-            return 'Water';
-        }
-        if (bank === COVE_GROUND[1]) {
-            return 'Wood';
-        }
-        return Math.abs(point.x) < 3 ? 'Road' : 'Grass';
+    if (terrain) {
+        const y = groundLevel(terrain, point) - 1;
+        return terrainCell(terrain, { x: Math.floor(point.x), z: Math.floor(point.z), y });
     }
-    const y = groundLevel(terrain, point) - 1;
-    return terrainCell(terrain, { x: Math.floor(point.x), z: Math.floor(point.z), y });
+    const bank = COVE_GROUND.find((b) =>
+        point.x >= b.minX && point.x < b.maxX && point.z >= b.minZ && point.z < b.maxZ
+    );
+    if (!bank) {
+        return 'Water';
+    }
+    if (bank === COVE_GROUND[1]) {
+        return 'Wood';
+    }
+    return Math.abs(point.x) < 3 ? 'Road' : 'Grass';
 }
 
 export function heightAboveTreetop(world: FjordWorld, item: WorldObject) {
