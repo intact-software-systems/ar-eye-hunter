@@ -20,7 +20,13 @@ it('rejects a table request through its promise when the guest session is gone',
 });
 
 it('gives up at its limit when the network is gone and the socket cannot finish closing', async () => {
-    const socket = { close: vi.fn(), onmessage: undefined as ((event: { data: string; }) => void) | undefined };
+    const socket = {
+        closing: false,
+        close() {
+            this.closing = true;
+        },
+        onmessage: undefined as ((event: { data: string; }) => void) | undefined
+    };
     vi.stubGlobal('location', new URL('http://table.test/'));
     vi.stubGlobal('WebSocket', function WebSocket () {
         return socket;
@@ -33,5 +39,5 @@ it('gives up at its limit when the network is gone and the socket cannot finish 
     socket.onmessage?.({ data: '{"status":"live"}' });
 
     await expect(request).rejects.toThrow('Time is up.');
-    expect(socket.close).toHaveBeenCalled();
+    expect(socket.closing).toBe(true);
 });
