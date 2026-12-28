@@ -6,6 +6,7 @@ import { serializeCanonicalMutationCommand } from '../../protocol/json-wire-iden
 import type { AppInboxEnqueueInput } from '../app-inbox-contracts.ts';
 import {
     toPhysicalAppInboxQueueKey,
+    toStorableAppInboxMessage,
     type AppInboxQueueMessageFactory
 } from '../app-inbox-queue-entry.ts';
 import { assertMatchingAppInboxCommand } from '../assert-matching-app-inbox-command.ts';
@@ -81,7 +82,7 @@ export class AppInboxQueueEntryWriter {
         const receivedIdentity = serializeCanonicalMutationCommand(
             toLogicalAppInboxCommand(enqueue)
         );
-        const message = this.createMessage({ key, enqueue, serviceId: this.serviceId });
+        const message = toStorableAppInboxMessage(this.createMessage({ key, enqueue, serviceId: this.serviceId }));
         const written = await this.inboxQueueReader.writeIfAbsent(message, dueAtEpochMs);
         assertMatchingAppInboxCommand(written.entry, enqueue, receivedIdentity);
         return written;
