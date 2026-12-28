@@ -695,6 +695,7 @@ who moved, links that closed and full queues, not from single packets, which the
    At 100 pages uncounted runs on `main` gave 1,666 to 1,745 ACK frames a message, not 1,333 to 1,389. The bench does that and not `main`: the orchestrating session ran two of those rounds (9180 and 9181) on the code before `main`, on the bench with five statements side by side, and got 1,654 and 1,680, with 73 and 67 kB a second at the busiest page and nothing missed.
    So today's confirmations in large rooms are about a quarter heavier than first published. From 30 to 100 pages they grow about with the power of 1.5, where the line for a problem is. That is no verdict, since the bench missed its mark and only two rounds were run.
 3. **All candidates on the bench**, on trial branches. The weak ones go out, by the marks.
+   **Started in part, 2026-12-28** (the maintainer: "Run the comparison"), for measurement only, on `claude/alm-large-room-today`: today as it is live, today with bundling and one step, and the two ends finished with the server for the missing recipients, at 30, 50, 100 and 200 pages. P, N and G are not in it.
 4. **The best two and today in browser rooms** up to 30. A hosted run with 50 browsers is a later check that needs its own approval.
 
 **A room can collapse, and the bench cannot show it.** At 15 pages in browsers, rooms collapsed in 1 of 14 runs of today's way, 2 of 14 with the earlier hand-over, 2 of 7 with no resend and 0 of 7 with the ends alone. The counts are too few to rank the ways.
