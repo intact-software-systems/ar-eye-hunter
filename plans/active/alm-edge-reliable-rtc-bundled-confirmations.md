@@ -162,6 +162,21 @@ The coordinating session asked for this repeat, because B's round 21110 made 290
 - **A hold-up** is a run with more than 5 % of its pairs later than 500 ms. They are counted for each way and traced whatever the test says.
 - Any lost message, one given twice or one wrongly told `acknowledged` is traced and reported at once.
 
+### How many confirmations a second does one page keep up with?
+
+**Set before the counted runs, after trying both instruments out.** Two instruments, each with the page's real code:
+
+1. **One page alone in Chromium**, with the replay of the Adaptive ALM research (`playground/alm/confirmation-capacity-replay/` on `claude/alm-shed-trial`): recorded frames of a relay with five neighbours in a room of 30, and of one in a room of 50, arrive at a chosen rate. Three ways: today (T), bundled with the arriving confirmations single (B1), and bundled with those of one child joined by up to 16 (B2). B1 and B2 are the two ends: in a room of bundling pages the truth lies between.
+2. **One page in a simulated room in Node** (`relay-load/`): the busiest relay's work takes the time it really takes this machine, all other pages answer at once and repeats happen.
+
+- **Load:** 3 to 9 publishers of 3 messages a second for 30 pages and 2 to 6 for 50, 20 s, three runs of each way and rate, the ways in turn with their order rotated. Nothing else runs meanwhile.
+- **A run keeps up** when the page sent at least 95 % of the confirmations due while messages still came, and half of the messages had their last one within 500 ms. A way keeps up with a rate when at least two of its three runs do.
+- **Two answers for each way:** the highest rate it keeps up with below its first failure, and the confirmations a second it sends when overloaded (the median at the highest rate).
+- **In Node** the same marks, with rates of 10 to 60 messages a second from five senders at 30 pages, two seeds. Confirmations sent for the first time and repeats are counted apart.
+- **Where the time goes** comes from sampled profiles of runs that give no rate: checking, storing, signatures, reading and writing frames, the rest.
+
+Two faults of the replay were mended first. It recorded arriving confirmations as single only, hence B2. And it never started the page's queue engine, which every real page does, so work that waits for a mark could stay lying at the end of a run.
+
 ## What it adds, and what it could delete
 
 - **Code:** 208 lines added in seven files of `packages/shared`, 112 of them in the new `al-ack-bundle.ts`. One wire type, one constant of 25 ms.
