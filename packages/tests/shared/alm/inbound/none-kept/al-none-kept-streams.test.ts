@@ -91,6 +91,16 @@ describe('the streams a page keeps none of', () => {
         }
     });
 
+    it('leave out a sender that stopped, though another one goes on', () => {
+        const streams = new ALNoneKeptStreams(() => 0);
+        const [goesOn, stops] = [toStream('goes-on'), toStream('stops')];
+        refuseSteadily(streams, { lost: [goesOn, stops], fromMs: 0, toMs: 10_000 });
+
+        const told = refuseSteadily(streams, { lost: [goesOn], fromMs: 10_100, toMs: 70_000 });
+
+        expect(told.map(({ atMs, peerIds }) => [atMs, peerIds])).toEqual([[33_000, ['goes-on']], [63_000, ['goes-on']]]);
+    });
+
     it('are told of again after 30 s and a random part of 30 s more, drawn at each telling', () => {
         const draws = [0.5, 0, 0.999, 0];
         const streams = new ALNoneKeptStreams(() => draws.shift()!);

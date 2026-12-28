@@ -68,10 +68,10 @@ describe('a page\'s reports of the live values it keeps none of', () => {
         expect(page.sent.at(-1)?.id.ts).toBe(4_600);
     });
 
-    it('count a copy over either carrier as the same stream, and a kept one ends it', () => {
+    it.each(['admitted', 'pending-admission'] as const)('begin anew after a value was kept, answered %s', (kind) => {
         const page = createPage();
         page.refuse(['a'], 0, 2_900);
-        page.reporter.recordAdmission(toValue('a', 2_950), { kind: 'admitted' });
+        page.reporter.recordAdmission(toValue('a', 2_950), { kind });
         page.refuse(['a'], 3_000, 5_900);
 
         expect(page.sent).toEqual([]);
@@ -99,15 +99,33 @@ describe('a page\'s reports of the live values it keeps none of', () => {
 
     it.each<[string, ALInboundMessageRuntime.Admission]>([
         ['duplicate', { kind: 'duplicate', cause: 'own-echo' }],
-        ['superseded', { kind: 'not-admitted', reason: 'superseded', dropReasonCode: 'superseded' }]
+        ['superseded', { kind: 'not-admitted', reason: 'superseded', dropReasonCode: 'superseded' }],
+        ['unauthorized', { kind: 'not-admitted', reason: 'unauthorized', dropReasonCode: 'unauthorized' }],
+        ['unstorable', { kind: 'not-admitted', reason: 'storage-unavailable' }]
     ])('do not take a %s copy for a refused or a kept one', (_, admission) => {
         const page = createPage();
         page.refuse(['a'], 0, 2_900);
-        page.reporter.recordAdmission(toValue('a', 2_950), admission);
+        // Were it a refused one, it would complete the 3 s.
+        page.clock.nowMs = 3_000;
+        page.reporter.recordAdmission(toValue('a', 3_000), admission);
         expect(page.sent).toEqual([]);
 
-        page.refuse(['a'], 3_000, 3_000);
+        page.refuse(['a'], 3_100, 3_100);
         expect(page.sent).toHaveLength(1);
+    });
+
+    it('that no message can carry, for the length of the ids, do not keep another channel waiting', () => {
+        const page = createPage();
+        // Each id is within its limit, and 256 of them are more bytes than a payload may have.
+        const wideOrigins = Array.from({ length: 256 }, (_, index) => String(index).padStart(3, '0').padEnd(128, '\u6f22'));
+        for (let nowMs = 0; nowMs <= 6_000; nowMs += 100) {
+            page.clock.nowMs = nowMs;
+            wideOrigins.forEach((origin) => page.reporter.recordAdmission(toValue(origin, nowMs), EXPIRED));
+            page.reporter.recordAdmission({ ...toValue('a', nowMs), route: { ...toValue('a', nowMs).route, topicId: 'room.other' } }, EXPIRED);
+        }
+
+        // One wide id fits, its 255 fellows do not, and the other channel has the turn after them.
+        expect(page.sent.map((report) => [report.id.ts, readNames(report)])).toEqual([[3_000, [wideOrigins[0]]], [5_000, ['a']]]);
     });
 
     it('are tried again a second later while they cannot be handed over, and 30 s later once they were', () => {

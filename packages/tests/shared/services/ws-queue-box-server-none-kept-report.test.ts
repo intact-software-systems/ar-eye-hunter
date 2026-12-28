@@ -7,6 +7,8 @@ import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@share
 import { createDefaultInMemoryALInboundRuntimeStores, createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import type { WsServerInboundAuthorization } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
 import { createDefaultWsQueueBoxServerService, type WsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
@@ -31,6 +33,7 @@ interface ReportFixture {
     readonly sockets: Readonly<Record<'origin' | 'receiver' | 'other', SimulatedWebSocket>>;
     /** The sockets of the input's further `reporters`. */
     readonly reporterSockets: ReadonlyMap<string, SimulatedWebSocket>;
+    readonly capacityCounts: WsQueueBoxServerCapacityCounts;
     /** Every row the server's two admission stores and two queues hold, so any write shows. */
     readonly readRows: () => Promise<string>;
     readonly authorized: ALMessage[];
@@ -225,6 +228,28 @@ describe('a receiver\'s none-kept report at the WS server', () => {
         expect(reporters.flatMap((reporter) => readFrames(fixture.reporterSockets.get(reporter)!))).toEqual([]);
     });
 
+    it('finds the origin\'s rate unspent on a new connection of its session, and nothing is held for the old one', async () => {
+        const fixture = await createReportFixture();
+        const reportTwelveTimes = async () => {
+            for (let index = 0; index < 12; index += 1) {
+                await fixture.service.acceptIncomingMessage(toReport(`report-${index}`), 'receiver');
+            }
+        };
+        await reportTwelveTimes();
+        expect(readFrames(fixture.sockets.origin)).toHaveLength(10);
+        expect(fixture.capacityCounts.getCounts().held.connections).toBe(1);
+
+        await fixture.sockets.origin.receiveClose(1006, '');
+        await reportTwelveTimes();
+        expect(fixture.capacityCounts.getCounts().held.connections).toBe(0);
+
+        const reconnected = new SimulatedWebSocket('ws://origin');
+        await reconnected.open();
+        attachTestWebSocket(fixture.socketServer, new ConnectionContext({ id: 'origin', socket: reconnected }));
+        await reportTwelveTimes();
+        expect(readFrames(reconnected)).toHaveLength(10);
+    });
+
     it('of several flooding connections reaches the origin ten times, and one origin\'s flood costs another nothing', async () => {
         const reporters = ['hostile-1', 'hostile-2', 'hostile-3', 'hostile-4', 'hostile-5'];
         const fixture = await createReportFixture({ reporters });
@@ -291,7 +316,9 @@ async function createReportFixture(input: ReportFixtureInput = {}): Promise<Repo
     const outboundState = createInMemoryALAdmissionState(outbox);
     const inboundState = createInMemoryALAdmissionState(inbox);
     const authorized: ALMessage[] = [];
+    const capacityCounts = new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS);
     const service = createDefaultWsQueueBoxServerService({
+        capacityCounts,
         inboundVolatileStores: undefined,
         inboundStores: createDefaultInMemoryALInboundRuntimeStores({ inboundBackend: new InMemoryAdmissionBackend(inboundState, Date.now) }),
         outbox,
@@ -344,6 +371,7 @@ async function createReportFixture(input: ReportFixtureInput = {}): Promise<Repo
         engine,
         sockets,
         reporterSockets,
+        capacityCounts,
         readRows: async () =>
             JSON.stringify([
                 [...outboundState.data],
