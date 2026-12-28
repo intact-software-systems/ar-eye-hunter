@@ -249,3 +249,18 @@ private hands and invitation links out of recordings.
 
 Pending. Browser emulation cannot verify system gestures, installed launches
 on mobile operating systems or readability from opposite seats.
+
+### Automated checks before device testing
+
+Chromium passed the 320 px touch-start matrix for 18 games, 23 legal game and
+player-count combinations and three layouts. These checks prove the opening
+control is reachable. Separate gameplay tests cover moves, handovers and
+results. At 390 px the four Chinese Checkers counts and three Go sizes passed
+the multi-hop and disputed-scoring checks.
+
+The production build opened all 18 games offline after a failed update.
+A separate desktop Chromium run enabled the back-forward cache, revealed a
+Dominoes hand, navigated to another origin and went Back. The restored page
+reported `pageshow.persisted`, displayed Ready and contained no hand or tiles
+in its DOM. These results cover browser behavior only. Record physical runs
+above when devices are available.

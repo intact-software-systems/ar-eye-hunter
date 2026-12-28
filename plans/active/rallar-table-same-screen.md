@@ -65,18 +65,18 @@ on-screen way out for standalone installs and full-screen play.
 
 ### Implementation and proof in slice 1
 
-- [ ] Add `browser/local/navigation.spec.ts` first. Reproduce the four cases
+- [x] Add `browser/local/navigation.spec.ts` first. Reproduce the four cases
   above with a known preceding page and Playwright's `page.goBack()`. Assert
   headings, focus, restored inputs and board state after Stay. Compare with
   visible controls. Test Forward, rapid Back twice, cancel, confirmed exit,
   overlay dismissal, rematch and a final Back out of the library.
-- [ ] Give `src/main.tsx` ownership of the local navigation path. Seed the
+- [x] Give `src/main.tsx` ownership of the local navigation path. Seed the
   ordinary library entry with replaceState. Push a tagged entry per screen
   and dismissible overlay. Replace the round entry for result and rematch.
   Never push for moves, Ready, layout changes or dice. Share this path across
   both setup components. Keep names, credentials, hands and board state out
   of URLs and history. Preserve unrelated history fields and invitation URLs.
-- [ ] Handle popstate before unmounting a live round. It fires after traversal,
+- [x] Handle popstate before unmounting a live round. It fires after traversal,
   so keep the round mounted, restore its history position on Stay and consume
   that restoration event once. Serialize transitions while the prompt is open.
   On confirmed departure invalidate the round. Forward to an expired round
@@ -121,7 +121,7 @@ would bring room and identity dependencies into offline play.
   one local entry and the three layouts. Retain default names, duplicate-name
   checks, rematch and Checkers rotation. Style the seat labels and focus
   indicators in `src/local/pass-and-play.css`.
-- [ ] In `src/local/handover.ts` define a pure decision from layout, previous
+- [x] In `src/local/handover.ts` define a pure decision from layout, previous
   actor, next actor, privacy and result. Return play, await Ready or finished.
   Test in `tests/local/handover.test.ts` with initial turns, forced jumps,
   actor changes and a draw. Bind Ready and board callbacks to round, actor
