@@ -37,7 +37,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
     const link = editedLink ?? props.link;
     const invitation = link ? readInvitation(link) : undefined;
     const selected = table?.game ?? invitation?.game ?? props.game;
-    if (ready && table) {
+    if (table && (ready || table.resuming)) {
         return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
     return (

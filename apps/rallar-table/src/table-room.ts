@@ -9,9 +9,11 @@ import { toRoomEntryUrl } from '@shared-web/browser/rooms/entry/rallar-room-entr
 import { createDefaultRallarGameLanePresets } from '@shared-web/game/mod.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
-import type { catalogue } from './catalogue.ts';
-import { playerCounts } from './catalogue.ts';
+import { catalogue, playerCounts } from './catalogue.ts';
+import type { FriendVisit } from './game-night/game-night-navigation.ts';
 import { invitationBase, readInvitation } from './read-invitation.ts';
 import { scope } from './table-participants.ts';
 
@@ -24,6 +26,7 @@ export interface TableRoom {
     readonly room: RallarRoomSession;
     readonly count: number;
     readonly creator: boolean;
+    readonly resuming?: { readonly series: string; };
     readonly invitation?: Invitation;
 }
 
@@ -133,16 +136,23 @@ export async function joinTable(form: FormData, signal: AbortSignal): Promise<Ei
     });
     return admitPlayer(group, game);
 }
+function readPlayerCount(group: GroupSnapshot['group'], game: TableRoom['game']) {
+    if (
+        group.maxMembers !== null && playerCounts(game).includes(group.maxMembers) &&
+        group.metadata.playerCount === group.maxMembers && group.metadata.gameId === game.id &&
+        group.metadata.rulesVersion === game.version
+    ) {
+        return group.maxMembers;
+    }
+}
+
 export async function admitPlayer(
     group: GroupSnapshot['group'],
     game: TableRoom['game']
 ): Promise<Either<string, TableRoom>> {
     const room = rallar.rooms.session(group);
-    if (
-        group.maxMembers === null || !playerCounts(game).includes(group.maxMembers) ||
-        group.metadata.playerCount !== group.maxMembers || group.metadata.gameId !== game.id ||
-        group.metadata.rulesVersion !== game.version
-    ) {
+    const count = readPlayerCount(group, game);
+    if (count === undefined) {
         await room.leave();
         return Either.ofLeft(
             group.metadata.gameId === game.id
@@ -150,19 +160,7 @@ export async function admitPlayer(
                 : 'This table is for a different game. Use the original link from your friend.'
         );
     }
-    return Either.ofRight({ room, game, count: group.maxMembers, creator: false });
-}
-
-export function accessFailure(error: Error, fallback: string) {
-    if (error instanceof ApiHttpError) {
-        if (error.policyError?.code === 'group-full') {
-            return 'This table is full.';
-        }
-        if (error.status === 404 || error.status === 410) {
-            return 'This table has closed or expired.';
-        }
-    }
-    return fallback;
+    return Either.ofRight({ room, game, count, creator: false });
 }
 
 export async function leaveTable(table: TableRoom) {
@@ -174,10 +172,76 @@ export async function leaveTable(table: TableRoom) {
     }
 }
 
+export async function resumeTable(visit: FriendVisit, signal: AbortSignal): Promise<TableRoom | undefined> {
+    if (rallar.session()?.clientId !== visit.principalId) {
+        return;
+    }
+    const roomRef = { ...scope, groupId: visit.groupId };
+    const room = rallar.rooms.session(roomRef);
+    await room.refresh({ signal });
+    const snapshot = room.snapshot();
+    if (
+        !snapshot || snapshot.group.status !== 'active' || snapshot.group.eventRoom ||
+        !snapshot.members.some((member) =>
+            member.principalId === visit.principalId && member.status === 'active' && member.role !== 'spectator'
+        )
+    ) {
+        return;
+    }
+    const { group } = snapshot;
+    const game = catalogue.find((entry) => entry.id === group.metadata.gameId);
+    const count = game && readPlayerCount(group, game);
+    if (!game || count === undefined) {
+        return;
+    }
+    await rallar.rooms.enter({ roomRef, presenceOnly: true, leaveCurrent: false, signal });
+    return {
+        room,
+        game,
+        creator: group.ownerPrincipalId === visit.principalId,
+        count,
+        resuming: { series: visit.series }
+    };
+}
+
 export async function reconnectTable(room: RallarRoomSession, signal: AbortSignal) {
     const result = await rallar.start({ ...start, signal });
     if (!result.connected) {
         throw new Error('Cannot connect');
     }
     await rallar.rooms.enter({ roomRef: room.roomRef, presenceOnly: true, signal });
+}
+
+// The creator can archive the Rallar room before ever connecting to the referee.
+export function watchWaitingRoom(room: TableRoom['room'], end: () => void, disconnect: () => void) {
+    const abort = new AbortController();
+    const { signal } = abort;
+    const stop = startRepeating({
+        timers: createDefaultTimers(),
+        firstRun: 'after-interval',
+        intervalMs: 4000,
+        async run() {
+            try {
+                await room.refresh({ signal });
+                if (!signal.aborted && room.snapshot()?.group.status !== 'active') {
+                    end();
+                }
+            }
+            catch (error) {
+                if (signal.aborted) {
+                    return;
+                }
+                if (error instanceof ApiHttpError && [403, 404, 410].includes(error.status)) {
+                    end();
+                }
+                else {
+                    disconnect();
+                }
+            }
+        }
+    });
+    return () => {
+        stop();
+        abort.abort();
+    };
 }
