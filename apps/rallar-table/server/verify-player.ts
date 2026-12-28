@@ -47,7 +47,8 @@ export function readCredentials(input: ApiJsonValue): TableCredentials | undefin
     }
     const request: RequestInit = {
         headers: { authorization, 'x-client-id': principalId },
-        redirect: 'error',
+        // Workers reject 'error'. Keep credentials on the original URL and require a direct 200.
+        redirect: 'manual',
         signal: AbortSignal.timeout(5000)
     };
     return { principalId, sessionId, request };

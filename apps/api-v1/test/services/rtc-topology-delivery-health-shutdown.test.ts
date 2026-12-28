@@ -1,7 +1,7 @@
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 
-import { stopApiOnRtcTopologyDeliveryHealthFailure } from '../../src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
+import { stopApiAfterHealthFailure } from '../../src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
 
 test('a worker stop failure, after the sockets closed, still stops background tasks and waits for HTTP drain', async () => {
     const drain = Promise.withResolvers<void>();
@@ -10,8 +10,8 @@ test('a worker stop failure, after the sockets closed, still stops background ta
     const leaseLost = new Error('lease lost');
     let reported: Error | undefined;
     let socketsClosed = false;
-    const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
-        healthFailure: Promise.reject(leaseLost),
+    const shutdown = stopApiAfterHealthFailure({
+        healthFailure: leaseLost,
         onHealthFailure: (error) => {
             reported = error;
         },
@@ -24,6 +24,7 @@ test('a worker stop failure, after the sockets closed, still stops background ta
         },
         stopBackgroundTasks: () => stopped.resolve(),
         shutdownHttp: () => drain.promise,
+        closeRemainingHttp: async () => undefined,
         onShutdownStepFailure: (step, error) => failures.push(step + ':' + error.message)
     });
     try {
@@ -36,7 +37,7 @@ test('a worker stop failure, after the sockets closed, still stops background ta
     finally {
         drain.resolve();
     }
-    await shutdown;
+    await assert.rejects(shutdown, { message: 'The stop after a health failure failed at: queue-workers' });
 });
 
 test('a 1012 reconnect cannot submit a ticket to the fenced API while background tasks wind down', async () => {
@@ -70,14 +71,15 @@ test('a 1012 reconnect cannot submit a ticket to the fenced API while background
         const socket = await Promise.race([accepted.promise, timeout]);
         const request = (path: string) => fetch('http://' + address + path, { method: 'POST', signal: limit });
         assert.equal(await (await request('/healthy')).text(), 'accepted');
-        const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
-            healthFailure: Promise.reject(new Error('lease lost')),
+        const shutdown = stopApiAfterHealthFailure({
+            healthFailure: new Error('lease lost'),
             onHealthFailure: () => undefined,
             stopReceivingClusterNotices: () => undefined,
             stopQueueWorkers: () => undefined,
             closeWebSockets: () => socket.close(1012, 'rtc-topology-delivery-lease-lost'),
             stopBackgroundTasks: () => cleanup.promise,
             shutdownHttp: () => server.stop(),
+            closeRemainingHttp: async () => undefined,
             onShutdownStepFailure: (_step, error) => {
                 throw error;
             }
@@ -101,8 +103,8 @@ test('a lease loss stops cluster notices and closes sockets before it waits for 
     const record = (step: string) => () => {
         steps.push(step);
     };
-    const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
-        healthFailure: Promise.reject(new Error('lease lost')),
+    const shutdown = stopApiAfterHealthFailure({
+        healthFailure: new Error('lease lost'),
         onHealthFailure: record('health-report'),
         stopReceivingClusterNotices: record('stop-cluster-notices'),
         stopQueueWorkers: async () => {
@@ -113,6 +115,7 @@ test('a lease loss stops cluster notices and closes sockets before it waits for 
         closeWebSockets: record('close-websockets'),
         stopBackgroundTasks: record('stop-background-tasks'),
         shutdownHttp: async () => record('stop-http')(),
+        closeRemainingHttp: async () => undefined,
         onShutdownStepFailure: (_step, error) => {
             throw error;
         }
@@ -130,4 +133,44 @@ test('a lease loss stops cluster notices and closes sockets before it waits for 
         'stop-queue-workers'
     ]);
     assert.deepEqual(steps.slice(beforeJoin.length), ['queue-workers-joined', 'stop-background-tasks']);
+});
+
+test('a request that still waits when the workers and background tasks have stopped does not hold the process', async () => {
+    const received = Promise.withResolvers<void>();
+    const server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        fetch: () => {
+            received.resolve();
+            return new Promise<Response>(() => undefined);
+        }
+    });
+    const steps: string[] = [];
+    try {
+        const answer = fetch('http://127.0.0.1:' + server.port).then(() => 'answered', () => 'closed');
+        await received.promise;
+
+        await stopApiAfterHealthFailure({
+            healthFailure: new Error('lease lost'),
+            onHealthFailure: () => undefined,
+            stopReceivingClusterNotices: () => undefined,
+            stopQueueWorkers: () => void steps.push('queue-workers'),
+            closeWebSockets: () => undefined,
+            stopBackgroundTasks: () => void steps.push('background-tasks'),
+            shutdownHttp: async () => await server.stop(),
+            closeRemainingHttp: async () => {
+                steps.push('remaining-http');
+                await server.stop(true);
+            },
+            onShutdownStepFailure: (_step, error) => {
+                throw error;
+            }
+        });
+
+        assert.equal(await answer, 'closed');
+        assert.deepEqual(steps, ['queue-workers', 'background-tasks', 'remaining-http']);
+    }
+    finally {
+        await server.stop(true);
+    }
 });
