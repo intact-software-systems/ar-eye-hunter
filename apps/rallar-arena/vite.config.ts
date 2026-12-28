@@ -6,7 +6,7 @@ import { pageBundleAlias } from '../../packages/shared-web/page-bundle/page-bund
 import { readPublicGames } from '../../scripts/public-apps/read-public-games.ts';
 
 const publicDir = join(import.meta.dirname, '.artifacts', 'artwork');
-const unavailable = process.env.ARENA_UNAVAILABLE_APPS?.split(',') ?? [];
+const unavailable = process.env.ARENA_UNAVAILABLE_APPS ?? '';
 
 export default defineConfig({
     publicDir,

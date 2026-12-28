@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { checkers } from '../../apps/rallar-table/public-description.ts';
+import { relicHunters } from '../../apps/relic-hunters-v1/public-description.ts';
 import { readPublicApps } from './read-public-apps.ts';
 
 export interface PublicGame {
@@ -14,7 +15,8 @@ export interface PublicGame {
     readonly artwork: string | undefined;
 }
 
-export function readPublicGames(directory: string, unavailable: readonly string[]): readonly PublicGame[] {
+export function readPublicGames(directory: string, unavailableApps: string): readonly PublicGame[] {
+    const unavailable = unavailableApps.split(',').map((key) => key.trim());
     mkdirSync(directory, { recursive: true });
     const games: PublicGame[] = [];
     for (const app of readPublicApps()) {
@@ -38,7 +40,7 @@ export function readPublicGames(directory: string, unavailable: readonly string[
                 app: app.name,
                 action: 'Open ' + app.name,
                 href,
-                artwork: publishArtwork(directory, app.key, '/relic-opening.png')
+                artwork: publishArtwork(directory, app.key, relicHunters.image)
             });
         }
     }

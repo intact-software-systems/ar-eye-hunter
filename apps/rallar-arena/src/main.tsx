@@ -84,15 +84,17 @@ function Search({ query, changeSearch, search }: SearchProps) {
     );
 }
 
-function Game({ title, app, artwork, description, action, href }: PublicGame) {
+function Game({ gameKey, title, app, artwork, description, action, href }: PublicGame) {
     const link = useRef<HTMLAnchorElement>(null);
     const [broken, setBroken] = useState(false);
 
     useLayoutEffect(() => {
-        if (href && history.state === href) {
-            link.current?.focus();
+        const saved = history.state;
+        if (saved?.gameKey === gameKey && Number.isFinite(saved.scrollY)) {
+            link.current?.focus({ preventScroll: true });
+            window.scrollTo(0, saved.scrollY);
         }
-    }, [href]);
+    }, [gameKey]);
 
     return (
         <article>
@@ -107,7 +109,11 @@ function Game({ title, app, artwork, description, action, href }: PublicGame) {
                 {app !== title && <p className="parent">Choose {title} in {app}.</p>}
                 {href
                     ? (
-                        <a href={href} ref={link} onClick={() => history.replaceState(href, '')}>
+                        <a
+                            href={href}
+                            ref={link}
+                            onClick={() => history.replaceState({ gameKey, scrollY: window.scrollY }, '')}
+                        >
                             {action}
                             <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
                                 <path d="M4 12h16m-7-7 7 7-7 7" />

@@ -70,3 +70,23 @@ test('a disabled app and failed artwork leave both descriptions and the other ac
     await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
     await expect(page.locator('img')).toHaveCount(0);
 });
+
+test('Back restores the same place in the unfiltered catalogue', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: 375, height: 640 });
+    await page.route(table, (route) => route.fulfill({ contentType: 'text/html', body: 'Table' }));
+    await page.goto('/');
+    const launch = page.getByRole('link', { name: 'Open Table' });
+    await expect(launch).toBeVisible();
+    await page.mouse.wheel(0, 310);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(310);
+    if (hasTouch) {
+        await launch.tap();
+    }
+    else {
+        await launch.click();
+    }
+    await expect(page).toHaveURL(table);
+    await page.goBack();
+    await expect(launch).toBeFocused();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(310);
+});
