@@ -1,0 +1,295 @@
+import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
+import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
+
+/** One player of the shed trial: offers three streams by the clock, and keeps in memory everything it sees. */
+export type Kind = 'live' | 'notification' | 'command';
+export type Carrier = 'ws' | 'rtc' | 'rtc-with-ws-fallback';
+
+export interface PlayerConfig {
+    readonly apiBaseUrl: string;
+    readonly name: string;
+    readonly groupId: string;
+    readonly role: 'owner' | 'member';
+    readonly carrier: Carrier;
+}
+
+export interface Stream {
+    readonly kind: Kind;
+    readonly intervalMs: number;
+    readonly bytes: number;
+}
+
+interface Payload {
+    readonly kind: Kind;
+    readonly from: string;
+    readonly seq: number;
+    readonly at: number;
+    readonly filler: string;
+}
+
+const KINDS: readonly Kind[] = ['live', 'notification', 'command'];
+const APP = 'shed-trial';
+const WORKSPACE = 'default';
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+const log = {
+    /** kind, seq, due at, offered at (0: not offered, the page was away), handle's index */
+    sends: [] as [Kind, number, number, number, number][],
+    /** kind, sender, seq, sent at, arrived at, carrier */
+    arrivals: [] as [Kind, string, number, number, number, string][],
+    lifecycle: [] as [number, string, string][],
+    clockFailures: [] as unknown[],
+    /** Each second: at, unsent on ws, unsent on each rtc channel, rtc peers ready */
+    seconds: [] as [number, number, number[], number][],
+    congestion: {} as Record<string, number>,
+    /** By way, direction and type of frame: each frame's instant, bytes and, for an answer, how long it took. */
+    wire: {} as Record<string, [number, number, number][]>,
+    errors: [] as [number, string][]
+};
+const handles: RallarMessageHandle[] = [];
+const ends: Record<number, [number, string]> = {};
+const sockets: WebSocket[] = [];
+const channels: RTCDataChannel[] = [];
+let away = false;
+let stopped = false;
+let config: PlayerConfig;
+
+const NativeWebSocket = window.WebSocket;
+window.WebSocket = class extends NativeWebSocket {
+    constructor(url: string | URL, protocols?: string | string[]) {
+        super(url, protocols);
+        sockets.push(this);
+        this.addEventListener('message', (event) => tally(`ws|down|${toFrameKind(event.data)}`, sizeOf(event.data)));
+    }
+};
+function toFrameKind(data: unknown): string {
+    if (typeof data !== 'string') {
+        return 'binary';
+    }
+    if (!data.startsWith('{')) {
+        return data.slice(0, 24).split(' ')[0]!;
+    }
+    try {
+        const frame = JSON.parse(data);
+        return `${frame.route?.topicId ?? '-'}|${
+            frame.payload?.typeId ?? frame.type ?? Object.keys(frame).slice(0, 3).join('+')
+        }`;
+    }
+    catch {
+        return 'text';
+    }
+}
+
+function tally(name: string, bytes: number, tookMs = 0): void {
+    (log.wire[name] ??= []).push([Date.now(), bytes, tookMs]);
+}
+
+const sizeOf = (data: unknown): number =>
+    typeof data === 'string' ? data.length : (data as ArrayBuffer)?.byteLength ?? 0;
+const sendOnSocket = WebSocket.prototype.send;
+WebSocket.prototype.send = function (data) {
+    tally(`ws|up|${toFrameKind(data)}`, sizeOf(data));
+    return sendOnSocket.call(this, data);
+};
+const sendOnChannel = RTCDataChannel.prototype.send;
+RTCDataChannel.prototype.send = function (this: RTCDataChannel, data: never) {
+    tally(`rtc|up|${this.label}|${toFrameKind(data)}`, sizeOf(data));
+    return sendOnChannel.call(this, data);
+};
+const nativeFetch = globalThis.fetch;
+globalThis.fetch = async (input, init) => {
+    const startedAt = Date.now();
+    const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+    const name = `http|${method}|${url.pathname.replace(/[0-9a-f-]{20,}|shed-[\w-]+|p\d-[\w-]+/g, '*')}`;
+    try {
+        const response = await nativeFetch(input, init);
+        tally(
+            `${name}|${response.status}`,
+            Number(response.headers.get('content-length') ?? 0),
+            Date.now() - startedAt
+        );
+        return response;
+    }
+    catch (error) {
+        tally(`${name}|failed`, 0, Date.now() - startedAt);
+        throw error;
+    }
+};
+const createDataChannel = RTCPeerConnection.prototype.createDataChannel;
+RTCPeerConnection.prototype.createDataChannel = function (label, options) {
+    const channel = createDataChannel.call(this, label, options);
+    channels.push(channel);
+    return channel;
+};
+
+function filler(bytes: number): string {
+    // Random letters: they compress to three quarters at best, where a repeated letter vanishes.
+    const values = crypto.getRandomValues(new Uint8Array(bytes));
+    return Array.from(values, (value) => ALPHABET[value & 63]).join('');
+}
+
+const channelOf = Object.fromEntries(KINDS.map((kind) => [
+    kind,
+    rallar.messages.room<Payload>({
+        topicId: `room.shed`,
+        typeId: `shed.${kind}.v1`,
+        purpose: kind,
+        access: 'members',
+        ...(kind === 'live'
+            ? { publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } } }
+            : {})
+    })
+])) as Record<Kind, ReturnType<typeof rallar.messages.room<Payload>>>;
+
+function roomRef() {
+    return { applicationId: APP, workspaceId: WORKSPACE, groupId: config.groupId };
+}
+
+async function enter(): Promise<void> {
+    await rallar.connect();
+    await rallar.rooms.join({ roomRef: roomRef() });
+}
+
+const trial = {
+    async join(input: PlayerConfig) {
+        config = input;
+        rallar.configure({ apiBaseUrl: input.apiBaseUrl });
+        rallar.setDefaults({
+            applicationId: APP,
+            workspaceId: WORKSPACE,
+            diagnosticsPorts: {
+                serverClockDiagnostics: (failure) =>
+                    log.clockFailures.push([Date.now(), failure.code, failure.roundTripMs]),
+                outboundDiagnostics: (event) => {
+                    if (event.kind === 'congestion') {
+                        const key = `${event.carrier}/${event.action}/${event.priority}`;
+                        log.congestion[key] = (log.congestion[key] ?? 0) + 1;
+                    }
+                }
+            }
+        });
+        rallar.ws.onLifecycle((event) => void log.lifecycle.push([Date.now(), event.kind, event.reason ?? '']));
+        for (const kind of KINDS) {
+            const onArrival = (carrier: string) => (payload: Payload) =>
+                void log.arrivals.push([payload.kind, payload.from, payload.seq, payload.at, Date.now(), carrier]);
+            channelOf[kind].onWs(onArrival('ws'));
+            channelOf[kind].onRtc(onArrival('rtc'));
+        }
+        await rallar.auth.registerAndLogin({
+            username: input.name,
+            password: 'shed-trial-secret-1',
+            displayName: input.name
+        });
+        await rallar.connect();
+        if (input.role === 'owner') {
+            await rallar.rooms.create({
+                groupId: input.groupId,
+                displayName: input.groupId,
+                joinMode: 'open',
+                maxMembers: 64
+            });
+        }
+        else {
+            await rallar.rooms.join({ roomRef: roomRef() });
+        }
+        startRejoinAfterSuspension({
+            ws: rallar.ws,
+            suspended: () => {
+                away = true;
+                log.lifecycle.push([Date.now(), 'app-away', '']);
+            },
+            rejoin: async (signal) => {
+                await enter();
+                signal.throwIfAborted();
+                away = false;
+                log.lifecycle.push([Date.now(), 'app-back', '']);
+            },
+            failed: (error) => void log.lifecycle.push([Date.now(), 'app-gave-up', error.message])
+        });
+        const session = rallar.auth.restore()!;
+        return { sessionId: session.sessionId, clientId: session.clientId, accessToken: session.accessToken };
+    },
+    readyPeers: () => rallar.rtc.readyPeerIds().length,
+    async openRoom() {
+        await rallar.rtc.openRoom(roomRef()).catch((error) => void log.errors.push([Date.now(), String(error)]));
+    },
+    /** Every stream runs by the clock from `startAt`, whatever became of its earlier sends. */
+    stream(streams: readonly Stream[], startAt: number, endAt: number) {
+        for (const { kind, intervalMs, bytes } of streams) {
+            const phase = Math.random() * intervalMs;
+            let seq = 0;
+            const next = (): void => {
+                const due = startAt + phase + seq * intervalMs;
+                if (due >= endAt || stopped) {
+                    return;
+                }
+                setTimeout(() => {
+                    offer(kind, seq, due, bytes);
+                    seq += 1;
+                    next();
+                }, Math.max(0, due - Date.now()));
+            };
+            next();
+        }
+        setInterval(() => {
+            const socket = sockets.findLast((candidate) => candidate.readyState === 1);
+            const open = channels.filter((channel) => channel.readyState === 'open' && channel.bufferedAmount > 0);
+            log.seconds.push([
+                Date.now(),
+                socket?.bufferedAmount ?? -1,
+                open.map((channel) => channel.bufferedAmount),
+                rallar.rtc.readyPeerIds().length
+            ]);
+        }, 1000);
+    },
+    read() {
+        stopped = true;
+        return {
+            ...log,
+            states: handles.map((handle, index) => {
+                const lifecycle = handle.lifecycle();
+                return [lifecycle.state, JSON.stringify(lifecycle.evidence.failure ?? null), ends[index]?.[0] ?? 0];
+            }),
+            usage: (() => {
+                try {
+                    return rallar.messages.readUsage();
+                }
+                catch (error) {
+                    return String(error);
+                }
+            })()
+        };
+    }
+};
+
+function offer(kind: Kind, seq: number, due: number, bytes: number): void {
+    if (away) {
+        log.sends.push([kind, seq, due, 0, -1]);
+        return;
+    }
+    const at = Date.now();
+    const row: [Kind, number, number, number, number] = [kind, seq, due, at, -1];
+    log.sends.push(row);
+    channelOf[kind].send({ kind, from: config.name, seq, at, filler: filler(bytes) }, {
+        roomRef: roomRef(),
+        scope: 'room',
+        strategy: config.carrier,
+        ...(kind === 'live' ? { resourceId: 'pose' } : {}),
+        ...(kind === 'command' ? { ack: 'all-logical-recipients' as const } : {})
+    }).then((handle) => {
+        const index = handles.push(handle) - 1;
+        row[4] = index;
+        handle.onEvent((event) => {
+            ends[index] = [Date.now(), JSON.stringify(event).slice(0, 60)];
+        });
+    }, (error) => void log.errors.push([Date.now(), `${kind}: ${String(error)}`]));
+}
+
+declare global {
+    interface Window {
+        trial: typeof trial;
+    }
+}
+window.trial = trial;
