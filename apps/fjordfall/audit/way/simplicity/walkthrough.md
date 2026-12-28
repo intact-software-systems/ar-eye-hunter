@@ -48,3 +48,11 @@ With emulated touch at 390 × 780, open Archipelago, edit the world, draw the tr
 ## Scope of the evidence
 
 These are assisted Chromium checks with synthetic drawings. Keep the [feature freeze](../../../../../docs/decisions/fjordfall/fj175.md#fj175). The maintainer left physical phone, iPad and unaided player observations pending. No scripted result here counts as a first-choice prediction or a physical trial.
+
+## What the replays established
+
+- The [short-screen test](../../../../../tests/playwright/fjordfall/home.spec.ts) passed at 568 × 320, 844 × 390, 390 × 844 and 320 × 568 with ordinary and enlarged text. The measured buttons were at least 44 × 44 CSS pixels, on screen and separate. The screenshot revealed that Continue and Create both said Create. Continue now calls the 3D stage Workshop.
+- A chosen world portrait initially displaced an unfinished trout. The [new replay](../../../../../tests/playwright/fjordfall/home-view.spec.ts) saw the trout after reopening and after cancelling placement. Export contained only the original resident. Ordinary world portraits still worked offline. Opening the previous world also recovered its session-only resident preference when device preferences were blocked.
+- Two trout at (0.0, 7.6) had identical legends. The revised [resident chooser](../../../src/library/placement/placement-actions.tsx) shows their numbers and heights. Selecting the trout at 4 m changed just that one after reload. The expanded chooser gives Hide residents less emphasis. Both tablet checks passed for visiting one of two same-name drawings and keeping the watched swimmer through editing.
+- The [aiming replay](../../../../../tests/playwright/fjordfall/placement-adjustments.spec.ts) now saves the first point after two clicks. The trout is smaller and fully visible both on entry and after Focus. The pine sits to its right and the stone is partly visible. The camera chooses a clear line of sight through terrain. A free view may still need manual adjustment for other creations.
+- In the [paired sessions](../../../../../tests/playwright/fjordfall/multiplayer.spec.ts), placement shared the creation and kept the canvas private. A view-only guest needed a promotion to edit. A workshop preview reached the other client without changing either export until Apply. Keep the shared action separate from solo preview.
