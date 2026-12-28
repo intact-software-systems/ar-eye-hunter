@@ -215,3 +215,37 @@ out of the report. Require zero account prompts for manual players, zero private
 loans and zero duplicate advances. Check an opted-in notification on a real phone with
 Tournament Night open. Record whether a tap opens the correct board with readiness still
 unconfirmed. Browser automation cannot assess room-distance readability or OS delivery.
+
+## Same Screen on a shared device
+
+Record the device, OS, browser version, installed or browser mode, game, player
+count, layout and observed outcome for each run. Use temporary names. Keep
+private hands and invitation links out of recordings.
+
+1. On a signed-out phone, visit another site in the same tab before opening
+   the library. Filter the games, open Four in a Row and choose Same Screen.
+   Enter two different 18-character names. Swipe back or use Android Back.
+   Reopen setup and check both names. Start with Tabletop and disconnect Wi-Fi
+   and mobile data. Play from opposite ends. Check for clipped controls and
+   confirm the second player can move immediately.
+2. Use system Back after a move. Check that Stay has focus. Press Back again
+   and verify the same discs, move list and active player. Repeat with the
+   on-screen Back control and choose Leave. Forward must never restart play.
+   Return to the library and check the filter, scroll position and focus.
+   One more Back should return to the preceding site.
+3. On a landscape tablet, play Checkers in Pass and play with rotation on.
+   Make a double jump. Check for one handover after the second capture and
+   verify a move from the opposite edge after Ready. Switch to Couch and
+   finish by keyboard on a large display. Check focus and turn announcements.
+4. Install the app while online and open each game to load its assets. Close
+   it, disconnect and launch again. Start a fresh round in each cached game.
+   Check that no previous round or player names return.
+5. For Battleship and Dominoes in each layout, check the screen and screen
+   reader before Ready, at handover, after switching apps and after cancelling
+   an exit. Require Ready again before revealing any private position.
+   Check that results and rematches reveal neither player's previous secrets.
+
+### Physical device results
+
+Pending. Browser emulation cannot verify system gestures, installed launches
+on mobile operating systems or readability from opposite seats.
