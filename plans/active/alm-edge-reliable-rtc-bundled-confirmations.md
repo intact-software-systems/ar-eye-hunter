@@ -150,6 +150,18 @@ Chromium against the API server in memory, 10 runs, the machine 44 to 49 % busy 
 
 The pages' processor share in the browser runs shows no clear difference: a mean of 18 to 19 % today and 17 to 19 % bundled at 7 pages, 34 to 35 % and 33 to 36 % at 15.
 
+### Fifteen pages again: is a message later with bundling?
+
+The coordinating session asked for this repeat, because B's round 21110 made 290 pairs late against 89. **Set before the first run:**
+
+- **12 rounds**, 21200 to 21211, each with three runs on one seed: today's way twice (T and T′) and B once. B comes first, second and third in turn. 15 pages, every 2.5 s, as before. T against T′ shows what chance alone gives.
+- **A round is void** when the machine was more than 90 % busy in any of its runs. It is replaced by the next unused round, up to 21217.
+- **Three measures of each run:** the share of pairs later than 500 ms, the share later than 3 s, and the median time to `acknowledged`.
+- **The test:** if bundling changes nothing, B could be any of a round's three runs. So B's excess over the mean of T and T′, summed over the rounds, is compared with all 3^12 ways to choose one run in each round. The median is compared by its logarithm.
+- **B is worse beyond chance** when the one-sided p of a measure is under 0.05 after Holm's correction for three measures. If none is, the page says how large a difference these rounds would have found in 8 of 10 cases.
+- **A hold-up** is a run with more than 5 % of its pairs later than 500 ms. They are counted for each way and traced whatever the test says.
+- Any lost message, one given twice or one wrongly told `acknowledged` is traced and reported at once.
+
 ## What it adds, and what it could delete
 
 - **Code:** 208 lines added in seven files of `packages/shared`, 112 of them in the new `al-ack-bundle.ts`. One wire type, one constant of 25 ms.
