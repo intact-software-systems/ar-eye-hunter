@@ -107,6 +107,19 @@ test('reload discards an unfinished match and does not trap the library', async 
     await dialog.accept();
     await reload;
     await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
     await page.goBack();
     await expect(page.getByRole('heading', { name: 'Previous' })).toBeVisible();
+});
+
+test('Forward cannot replace a Computer match with an earlier Same Screen draft', async ({ page }) => {
+    await setup(page);
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Choose opponent' })).toBeFocused();
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: /^Column 1 / }).click();
+    await expect(page.getByRole('listitem').first()).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole('listitem').first()).toBeVisible();
 });

@@ -188,7 +188,15 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
                         seat={seat}
                         setSeat={setSeat}
                     />
-                    <button className="primary" onClick={() => start(count, seat, level)}>Start game　→</button>
+                    <button
+                        className="primary"
+                        onClick={() => {
+                            navigation?.startComputer();
+                            start(count, seat, level);
+                        }}
+                    >
+                        Start game　→
+                    </button>
                     <SetupHelp Help={Help} />
                 </div>
             </section>

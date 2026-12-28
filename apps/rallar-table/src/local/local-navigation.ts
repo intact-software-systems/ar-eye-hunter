@@ -11,6 +11,10 @@ export interface LocalEntry {
     readonly overlay?: Overlay;
 }
 
+function historyPosition(entry: LocalEntry) {
+    return depth[entry.screen] + Number(!!entry.overlay);
+}
+
 function warnBeforeReload(event: BeforeUnloadEvent) {
     event.preventDefault();
     event.returnValue = true;
@@ -23,6 +27,7 @@ export class LocalNavigation {
     private restore: 'prompt' | 'stay' | undefined;
     private destination: 'library' | 'setup' = 'setup';
     private departing = false;
+    private forwardLimit: number = depth.library;
 
     constructor(browser: Window, publish: (entry: LocalEntry) => void) {
         this.browser = browser;
@@ -45,7 +50,7 @@ export class LocalNavigation {
         this.browser.addEventListener('popstate', this.traverse);
         if (previous && Object.hasOwn(depth, previous.screen) && previous.screen !== 'library') {
             // A reload lost the in-memory selection. Return to the original library entry.
-            history.go(-depth[previous.screen as Screen] - Number(!!previous.overlay));
+            history.go(-historyPosition(previous));
         }
         else {
             this.write(this.entry, true);
@@ -63,6 +68,13 @@ export class LocalNavigation {
     setup = () => {
         this.write({ screen: 'setup' }, this.overlay === 'help');
     };
+
+    startComputer() {
+        this.forwardLimit = depth.opponent;
+        if (this.overlay === 'help') {
+            this.back();
+        }
+    }
 
     start = () => {
         this.write({ screen: 'playing' });
@@ -103,7 +115,7 @@ export class LocalNavigation {
             this.show('leave');
             return;
         }
-        this.browser.history.go(-depth[this.screen] - Number(!!this.overlay));
+        this.browser.history.go(-historyPosition(this.entry));
     };
 
     leave = () => {
@@ -118,7 +130,7 @@ export class LocalNavigation {
         if (!target || !Object.hasOwn(depth, target.screen)) {
             return;
         }
-        const position = depth[target.screen] + Number(!!target.overlay);
+        const position = historyPosition(target);
         if (this.screen === 'playing' && !this.departing && position === depth.setup && !this.restore) {
             // Restore the round slot synchronously so a second Back dismisses only the prompt.
             this.write({ screen: 'playing' });
@@ -142,9 +154,9 @@ export class LocalNavigation {
             return;
         }
         this.departing = false;
-        if (position >= depth.playing && this.screen !== 'playing') {
-            // Forward cannot resurrect a departed match or its confirmations.
-            this.browser.history.go(depth.setup - position);
+        if (position > this.forwardLimit && this.screen !== 'playing') {
+            // Forward can only restore entries backed by the current in-memory selection.
+            this.browser.history.go(this.forwardLimit - position);
             return;
         }
         this.display(target);
@@ -158,6 +170,9 @@ export class LocalNavigation {
         }
         else {
             history.pushState(state, '');
+        }
+        if (depth[entry.screen] <= depth.setup) {
+            this.forwardLimit = historyPosition(entry);
         }
         this.display(entry);
     }
