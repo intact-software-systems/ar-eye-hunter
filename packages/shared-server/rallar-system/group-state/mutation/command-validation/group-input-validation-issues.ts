@@ -1,9 +1,13 @@
+import { hasAtMostCharacters } from '@shared/api/group-directory/group-text-limits.ts';
+
 export interface GroupInputFieldRule {
     readonly key: string;
     readonly kind: 'string' | 'boolean' | 'positive-integer' | 'nonnegative-integer' | 'object' | 'enum';
     readonly required?: boolean;
     readonly nullable?: boolean;
     readonly allowed?: readonly string[];
+    /** The most characters of a string. */
+    readonly maxLength?: number;
     readonly label?: string;
 }
 
@@ -39,7 +43,12 @@ export function validateGroupInputKeys(value: object, allowed: readonly string[]
 function resolveGroupInputFieldIssue(value: unknown, rule: GroupInputFieldRule, label: string): string | undefined {
     switch (rule.kind) {
         case 'string':
-            return typeof value === 'string' && value.length > 0 ? undefined : `${label} must be a non-empty string`;
+            if (typeof value !== 'string' || value.length === 0) {
+                return `${label} must be a non-empty string`;
+            }
+            return rule.maxLength === undefined || hasAtMostCharacters(value, rule.maxLength)
+                ? undefined
+                : `${label} must be at most ${rule.maxLength} characters`;
         case 'boolean':
             return typeof value === 'boolean' ? undefined : `${label} must be a boolean`;
         case 'positive-integer':

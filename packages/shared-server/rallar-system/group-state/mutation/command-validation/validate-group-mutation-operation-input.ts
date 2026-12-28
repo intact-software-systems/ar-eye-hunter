@@ -6,6 +6,7 @@ import {
 } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import { decodeGroupPublicationTopicGrants } from '@shared/api/group-publication/group-publication-grants.ts';
 import { assertGroupRetentionIntent, GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
+import { GROUP_TEXT_LIMITS } from '@shared/api/group-directory/group-text-limits.ts';
 import {
     assertGroupSessionChange,
     GROUP_SESSION_SCHEDULE_METADATA_KEY
@@ -29,6 +30,17 @@ interface GroupMutationOperationInput {
     readonly input: JsonWireObject;
 }
 
+const GROUP_SLUG: GroupInputFieldRule = { key: 'slug', kind: 'string', maxLength: GROUP_TEXT_LIMITS.slug };
+const GROUP_DISPLAY_NAME: GroupInputFieldRule = {
+    key: 'displayName',
+    kind: 'string',
+    maxLength: GROUP_TEXT_LIMITS.displayName
+};
+const GROUP_DESCRIPTION: GroupInputFieldRule = {
+    key: 'description',
+    kind: 'string',
+    maxLength: GROUP_TEXT_LIMITS.description
+};
 const GROUP_KIND: GroupInputFieldRule = {
     key: 'kind',
     kind: 'enum',
@@ -60,9 +72,9 @@ const TOPIC_SUBSCRIPTION_FIELDS: readonly GroupInputFieldRule[] = [
 const INPUT_FIELDS: Partial<Record<GroupMutationCommand['operation'], readonly GroupInputFieldRule[]>> = {
     createGroup: [
         { key: 'groupId', kind: 'string', required: true },
-        { key: 'slug', kind: 'string' },
-        { key: 'displayName', kind: 'string', required: true },
-        { key: 'description', kind: 'string' },
+        GROUP_SLUG,
+        { ...GROUP_DISPLAY_NAME, required: true },
+        GROUP_DESCRIPTION,
         { ...GROUP_KIND, required: true },
         GROUP_JOIN_MODE,
         { key: 'directoryListing', kind: 'enum', allowed: ['listed', 'unlisted'] },
@@ -75,9 +87,9 @@ const INPUT_FIELDS: Partial<Record<GroupMutationCommand['operation'], readonly G
         GROUP_METADATA
     ],
     updateGroup: [
-        { key: 'slug', kind: 'string' },
-        { key: 'displayName', kind: 'string' },
-        { key: 'description', kind: 'string' },
+        GROUP_SLUG,
+        GROUP_DISPLAY_NAME,
+        GROUP_DESCRIPTION,
         GROUP_KIND,
         { key: 'status', kind: 'enum', allowed: ['active', 'archived', 'deleted'], label: 'Group status' },
         GROUP_JOIN_MODE,
@@ -222,6 +234,15 @@ export function validateCreationPublicationGrants(value: JsonWireValue | undefin
             issues
         ) => [new TypeError(`Group createGroup publicationGrants is invalid: ${formatRallarValidation(issues)}`)],
         () => []
+    );
+}
+
+/** The slug, name and description of a command, where null leaves one out. */
+export function validateGroupCommandTexts(input: JsonWireObject): readonly TypeError[] {
+    return validateGroupInputFields(
+        input,
+        [GROUP_SLUG, GROUP_DISPLAY_NAME, GROUP_DESCRIPTION].map((rule) => ({ ...rule, nullable: true, required: true })),
+        'Group'
     );
 }
 

@@ -114,6 +114,12 @@ describe('room request translation', () => {
         });
     });
 
+    it('derives a slug of at most its limit from a long display name', () => {
+        const slug = toCreateGroupStateRequest({ groupId: 'room-3', room: { displayName: `${'x'.repeat(127)} club` }, ...actor }).slug;
+
+        expect(slug).toBe('x'.repeat(127));
+    });
+
     it('retains update falsy values, omits undefined, and keeps scope outside requests', () => {
         const request = toUpdateGroupStateRequest({
             request: {

@@ -2,6 +2,8 @@ import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
 
+import { GROUP_TEXT_LIMITS } from '@shared/api/group-directory/group-text-limits.ts';
+
 import { installApiDocumentationRoutes } from '../../src/routes/swagger-routes.ts';
 
 interface OpenApiSchema {
@@ -13,6 +15,7 @@ interface OpenApiSchema {
     readonly default?: string | number;
     readonly minimum?: number;
     readonly maximum?: number;
+    readonly maxLength?: number;
     readonly additionalProperties?: boolean;
     readonly oneOf?: readonly OpenApiSchema[];
     readonly required?: readonly string[];
@@ -394,6 +397,16 @@ test('directory OpenAPI exposes opt-in peer ordering and mandatory nullable RTT'
     const entry = document.components.schemas.GroupDirectoryEntry;
     assert.ok(entry.required?.includes('peerRttMs'));
     assert.deepEqual(entry.properties?.peerRttMs.type, ['number', 'null']);
+});
+
+test('creating and updating a group state the longest name, slug and description', async () => {
+    const response = await installApiDocumentationRoutes(new Hono()).request('/api/openapi.json');
+    const { schemas } = (await response.json() as OpenApiDocument).components;
+    for (const schema of [schemas.CreateGroupRequest, schemas.UpdateGroupRequest]) {
+        for (const [field, maxLength] of Object.entries(GROUP_TEXT_LIMITS)) {
+            assert.equal(schema.properties?.[field].maxLength, maxLength, field);
+        }
+    }
 });
 
 test('group creation documents closed retention intent and bounded temporary grace', async () => {
