@@ -10081,6 +10081,9 @@ Record, the question as it was put and the answer, word for word:
     gate). A process refuses a certificate that has not started by its own clock, and that clock can be
     behind the one that made it: after a clock is set back, or on another host. The check itself is
     unchanged. `openssl` starts a certificate at the present second unless told otherwise.
+  - New ones pass the check of the live ones before they are installed (added 2026-12-28), and an authority
+    counts only when it may issue certificates. A step of making them can fail unnoticed, and the deploy
+    script installs before its own configuration check.
   - The authority's key stays in `/etc/rallar/replica-link-ca`, for root only. The leaf is in
     `/etc/rallar-replica-link`, readable by the group `rallar`.
   - The processes of a host share the leaf. It names `127.0.0.1`, and each process listens at its

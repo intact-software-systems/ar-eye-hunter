@@ -54,6 +54,9 @@ create_rallar_replica_link_staging_dir() {
 }
 
 # Fills the folders authority and link of the staging folder: with the live files while they last, or with new ones.
+# New ones pass the same check as the live ones before they count, since a step that made them can fail unnoticed:
+# `openssl ca` of OpenSSL 3.0 ends well without a certificate when request and key do not match, and an extension
+# file that could not be written is empty.
 prepare_rallar_replica_link_certificates() {
 	local authority_dir="$1/authority" link_dir="$1/link"
 	local live_authority_dir="${RALLAR_REPLICA_LINK_AUTHORITY_DIR}" live_link_dir="${RALLAR_REPLICA_LINK_DIR}"
@@ -64,14 +67,22 @@ prepare_rallar_replica_link_certificates() {
 		cp -p "${live_authority_dir}/ca.key" "${live_authority_dir}/ca.crt" "${authority_dir}/" || return 1
 		echo "Replica link authority kept: $(read_rallar_certificate_expiry "${authority_dir}/ca.crt")."
 	else
-		create_rallar_replica_link_authority "${authority_dir}" || return 1
+		create_rallar_replica_link_authority "${authority_dir}" &&
+			is_rallar_replica_link_authority_usable "${authority_dir}" || {
+				echo "The new replica link authority cannot be used; the live files stay as they are." >&2
+				return 1
+			}
 		echo "Replica link authority created: $(read_rallar_certificate_expiry "${authority_dir}/ca.crt")."
 	fi
 	if is_rallar_replica_link_certificate_usable "${authority_dir}" "${live_link_dir}"; then
 		cp -p "${live_link_dir}/ca.crt" "${live_link_dir}/link.key" "${live_link_dir}/link.crt" "${link_dir}/" || return 1
 		echo "Replica link certificate kept: $(read_rallar_certificate_expiry "${link_dir}/link.crt")."
 	else
-		issue_rallar_replica_link_certificate "${authority_dir}" "${link_dir}" || return 1
+		issue_rallar_replica_link_certificate "${authority_dir}" "${link_dir}" &&
+			is_rallar_replica_link_certificate_usable "${authority_dir}" "${link_dir}" || {
+				echo "The new replica link certificate cannot be used; the live files stay as they are." >&2
+				return 1
+			}
 		echo "Replica link certificate issued: $(read_rallar_certificate_expiry "${link_dir}/link.crt")."
 	fi
 }
@@ -101,10 +112,11 @@ is_rallar_key_of_certificate() {
 	[[ "${key_public}" == "${certificate_public}" ]]
 }
 
-# An authority must outlive the certificate it would issue today.
+# An authority must be one that may issue certificates, and outlive the certificate it would issue today.
 is_rallar_replica_link_authority_usable() {
 	local authority_dir="$1"
 	is_rallar_certificate_valid_for_days "${authority_dir}/ca.crt" "${RALLAR_REPLICA_LINK_CERTIFICATE_DAYS}" &&
+		[[ "$(openssl x509 -in "${authority_dir}/ca.crt" -noout -ext basicConstraints 2>/dev/null)" == *CA:TRUE* ]] &&
 		is_rallar_key_of_certificate "${authority_dir}/ca.key" "${authority_dir}/ca.crt"
 }
 

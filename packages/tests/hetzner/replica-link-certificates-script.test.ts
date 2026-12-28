@@ -88,6 +88,25 @@ function replaceCertificate(host: CertificateHost, days: number, subjectName: st
     ], { stdio: 'ignore' });
 }
 
+/** The command itself, for a stand-in that is found first under the same name and must not call itself. */
+function readCommandPath(command: string): string {
+    return execFileSync('/usr/bin/env', ['bash', '-c', 'type -P "$1"', 'path', command], { encoding: 'utf8' }).trim();
+}
+
+/** Puts a stand-in for `command` before the real one, which `script` names as REAL. */
+async function writeStandIn(host: CertificateHost, command: string, script: string): Promise<void> {
+    const body = `#!/usr/bin/env bash\n${script.replaceAll('REAL', readCommandPath(command))}\n`;
+    await writeFile(path.join(path.dirname(host.linkDir), 'bin', command), body, { mode: 0o755 });
+}
+
+/** A `cat` that cannot write the text that holds `lost`, as on a full disk. */
+function toCatThatLoses(lost: string): string {
+    return `if (($#)); then exec REAL "$@"; fi
+text="$(REAL)"
+if [[ "$text" == *${lost}* ]]; then echo 'No space left on device' >&2; exit 1; fi
+printf '%s\\n' "$text"`;
+}
+
 /** What a certificate may be used for, as openssl prints it, on one line. */
 function readExtensions(certificatePath: string): string {
     return execFileSync('openssl', ['x509', '-in', certificatePath, '-noout', '-ext', 'basicConstraints,keyUsage'], { encoding: 'utf8' })
@@ -305,6 +324,37 @@ exec `
 
         expect(await host.readFiles()).toEqual(present);
         expect(await readdir(host.linkDir)).toEqual(['ca.crt', 'link.crt', 'link.key']);
+    });
+
+    it.for([
+        { name: 'the extensions of the authority were not written', command: 'cat', script: toCatThatLoses('CA:TRUE') },
+        { name: 'the extensions of the leaf were not written', command: 'cat', script: toCatThatLoses('CA:FALSE') },
+        { name: 'openssl says that it signed and wrote nothing', command: 'openssl', script: '[[ "$1" == ca ]] || exec REAL "$@"' }
+    ])('installs nothing and says so when $name', async ({ command, script: standIn }, context) => {
+        const host = await createCertificateHost(context);
+        await writeStandIn(host, command, standIn);
+
+        await expect(host.ensure()).rejects.toThrow('cannot be used');
+
+        expect([await readdir(host.authorityDir), await readdir(host.linkDir)]).toEqual([[], []]);
+    });
+
+    it('replaces an authority that may not issue certificates, and the leaf with it', async (context) => {
+        const host = await createCertificateHost(context);
+        await host.ensure();
+        const first = await host.readFiles();
+        execFileSync('bash', [
+            '-c',
+            `openssl req -new -key "$1/ca.key" -subj /CN=authority | openssl x509 -req -signkey "$1/ca.key" -days 3650 -out "$1/ca.crt"`,
+            'replace',
+            host.authorityDir
+        ], { stdio: 'ignore' });
+
+        await host.ensure();
+
+        const renewed = await host.readFiles();
+        expect(renewed['authority/ca.key']).not.toBe(first['authority/ca.key']);
+        expect(new X509Certificate(renewed['link/ca.crt']!).ca).toBe(true);
     });
 
     it('warns in the status output when the certificate is missing or no rollout renewed it', async (context) => {
