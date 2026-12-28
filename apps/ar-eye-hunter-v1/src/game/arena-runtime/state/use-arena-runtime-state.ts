@@ -304,6 +304,11 @@ function useArenaSimulationState() {
     const [pickupAcceptances, setPickupAcceptances] = useState<readonly PickupAccepted[]>([]);
     const arenaSnapshotRef = useRef(arenaSnapshot);
     /**
+     * Whether the page opened the live snapshot itself to show a match (D1430). It is not the room's arena then, until a
+     * director's snapshot replaces it or the page directs the room with it.
+     */
+    const holdsOwnArenaRef = useRef(false);
+    /**
      * The live snapshot's only writer. A message can be accepted before React has rendered the one before it, so each
      * change is built on the ref, and the rendered snapshot follows it and is never copied back.
      */
@@ -313,6 +318,7 @@ function useArenaSimulationState() {
     }, []);
     const clearSimulation = useCallback(() => {
         setArenaSnapshot(undefined);
+        holdsOwnArenaRef.current = false;
         setRemoteEvents([]);
         setActiveEvent(undefined);
         setRemotePlayers(new Map());
@@ -336,6 +342,7 @@ function useArenaSimulationState() {
         pickupAcceptances,
         setPickupAcceptances,
         arenaSnapshotRef: arenaSnapshotRef as Readonly<typeof arenaSnapshotRef>,
+        holdsOwnArenaRef,
         clearSimulation
     };
 }

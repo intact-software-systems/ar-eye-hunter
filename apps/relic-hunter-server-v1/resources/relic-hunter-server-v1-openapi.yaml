@@ -16,6 +16,9 @@ info:
     changing a payload under that identity returns 409. Acknowledged requests
     return a fresh authorized current snapshot.
 
+    A JSON body has at most 1,000 levels of arrays and objects. A body of more levels is answered
+    with 400 and the code `json-too-many-levels`.
+
 servers:
   - url: http://localhost:8090
 

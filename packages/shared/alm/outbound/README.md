@@ -2317,6 +2317,16 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
   on, so renewals push the end later. A send whose carrier takes nothing is not charged and ends at its message's
   deadline, which the handle reads as `expired`. Downtime leaves unspent attempts available until the original message
   deadline.
+- **Whom a hand-over names.** Whatever ended the RTC leg, the browser's dispatch hands WS a copy for the recipients
+  the handle does not list as confirmed at that moment (`readMissingRecipientsCopy` in
+  [`browser-rallar-message-dispatch.ts`](../../../shared-web/browser/messages/browser-rallar-message-dispatch.ts),
+  [`toALMissingRecipientsMessage`](../../al-contracts/al-frozen-multicast-audience.ts), D1440), and for those that
+  confirmed and are in the room under another stay than at the send
+  ([`toRoomStays`](../../api/group-presence/to-room-stays.ts)): their page may be a new one. It carries no publisher
+  proof, which signed the whole audience. A message that the server or the page stores, a hop-ordered one, a granted one
+  and one under a next-hop receipt keep the whole audience, and so does every message while the page holds no state of the room.
+  [`computeALDeliveryLifecycle`](../delivery/compute-al-delivery-lifecycle.ts) joins both receipts: a recipient that RTC
+  confirmed and the server's receipt does not expect stays confirmed.
 - **A requester's repair budget.** `repair-exhausted` ends the open receipt at once with its message (`maxRepairs`,
   above), keeping its row, so the message's other receivers lose the receipt's remaining retries. The budget counts
   the receiver's requests, not the hops that report them: a request reported directly and through a relay is charged
@@ -2598,7 +2608,7 @@ or `relay-rejected` -- from moving the handle again; the handle already reads th
 outcome, and the left carrier's own attempt rows still land as evidence. A receiver on the other carrier
 still answers its own ACK again over the arrival carrier, whether or not it holds a relay row (R-S3b-1,
 R-S3b-21); see [the inbound README](../inbound/README.md) for that duplicate-answer rule -- it is the
-receipt the WS leg needs from every member of the frozen audience to complete.
+receipt the WS leg needs from every recipient its copy names to complete.
 
 ## Atomic IndexedDB work storage
 
