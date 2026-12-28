@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 
 import { proposePower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
-import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
+import { computeSize, computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { BuildCamera } from '../../../../apps/fjordfall/src/scene/camera/build-camera.ts';
 import { createVoxelMesh } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
@@ -11,6 +11,7 @@ import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-pi
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
 import { groundLevel, terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { findSpot } from '../../../../apps/fjordfall/src/world/release/find-spot.ts';
 
 const world = createWorld('bay');
 const item = {
@@ -390,6 +391,36 @@ it.each(['View', 'Top'])('keeps a fixed terrain point under the pointer while ai
     build.focus({ ...item, x: first.x, z: first.z });
     expect(build.center.x).toBeCloseTo(first.x);
     expect(build.center.z).toBeCloseTo(first.z);
+});
+
+it.each([
+    ['Top', 'Water', 7.6, -3.41],
+    ['Right', 'Air', 7.5, 4]
+] as const)('keeps the cove %s view while recovering an offscreen %s spot', (view, surface, z, floor) => {
+    const trout = { ...createObject(world, 'trout', { x: 0, z }), sketch: createTrout() };
+    const workspace = { worldId: world.id, mode: 'Build', purpose: 'placement', cove: true } as const;
+    const build = new BuildCamera(perspective(1));
+    build.open({ ...workspace, item: trout });
+    build.snap(view);
+    build.orbit(0, 0, 1.1);
+    const lens = build.camera.projectionMatrix.clone();
+    const center = build.center.clone();
+    build.releaseFrame();
+    const pending = surface === 'Water' ? { ...trout, x: .1 } : trout;
+    build.open({ ...workspace, item: pending });
+    expect(build.center).toEqual(center);
+    const spot = findSpot(world, { pending }, surface);
+    if (typeof spot === 'string') {
+        throw Error(spot);
+    }
+    build.open({ ...workspace, item: spot, floor });
+    expect(build.view).toBe(view);
+    expect(build.camera.projectionMatrix).toEqual(lens);
+    const size = computeSize(computeVolume(trout.sketch));
+    for (const y of [floor, floor + size.height]) {
+        const point = new THREE.Vector3(spot.x, y, spot.z).project(build.camera);
+        expect(Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z))).toBeLessThan(1);
+    }
 });
 
 it('keeps the doorway clear of Archipelago pines after Move here and Focus, preserving manual orbit', () => {

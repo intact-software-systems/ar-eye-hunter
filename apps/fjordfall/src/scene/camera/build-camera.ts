@@ -158,7 +158,7 @@ export class BuildCamera {
             bounds: this.bounds,
             center: this.center,
             fixed: this.fixedInspection,
-            terrainLens: this.terrainPlacement && !this.mapVisible ? this.camera : undefined,
+            placementLens: this.placement && !this.mapVisible ? this.camera : undefined,
             elevation: this.elevation,
             yaw: this.yaw,
             view: this.view
