@@ -1,3 +1,4 @@
+import { escapeText } from 'entities';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -12,7 +13,7 @@ export function selectLiveExample(markdown: string): string {
     if (start < 0 || end < 0 || createHash('sha256').update(code).digest('hex') !== reviewedDigest) {
         throw new Error('Review the live channel example before publishing a different excerpt.');
     }
-    return code.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    return escapeText(code);
 }
 
 export function readLiveExample(): string {
