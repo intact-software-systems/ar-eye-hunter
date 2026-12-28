@@ -21,11 +21,13 @@ const OTHER_ROOM: GroupRef = { ...RTC_SIGNALING_ROOM, groupId: 'other-room' };
 /** The lane hands a copy again within milliseconds at first, then after 1 s, 2 s and 4 s. */
 const HANDED_AGAIN_TIMEOUT_MS = 10_000;
 
-/** Deadlines that expire when the test says so. */
+/** Deadlines that expire when the test says so, on a clock that only an expiry moves. */
 class ManualDeadlines implements Timers {
     readonly delaysMs: number[] = [];
-    readonly nowMs = Date.now;
+    private elapsedMs = 0;
     private readonly pending = new Set<() => void | Promise<void>>();
+
+    nowMs = (): number => this.elapsedMs;
 
     schedule(run: () => void | Promise<void>, delayMs: number): () => void {
         this.delaysMs.push(delayMs);
@@ -35,6 +37,7 @@ class ManualDeadlines implements Timers {
 
     /** Ends the wait of each read that has not answered. */
     expire(): void {
+        this.elapsedMs += 1_000;
         for (const run of [...this.pending]) {
             this.pending.delete(run);
             void run();
@@ -160,13 +163,12 @@ describe('the RTC signaling relay and a room read that does not answer', () => {
         expect(silentReads).toHaveLength(1);
 
         silentReads[0].resolve(createRtcSignalingRoom());
-        for (const readCount of [2, 3]) {
-            await expect.poll(() => silentReads.length, { timeout: HANDED_AGAIN_TIMEOUT_MS }).toBe(readCount);
-            silentReads[readCount - 1].resolve(createRtcSignalingRoom());
-        }
+        await expect.poll(() => silentReads.length, { timeout: HANDED_AGAIN_TIMEOUT_MS }).toBe(2);
+        silentReads[1].resolve(createRtcSignalingRoom());
 
-        await expect.poll(() => [...receiver.sent].sort()).toEqual([signal, copy].sort());
-        expect(silentReads).toHaveLength(3);
+        await expect.poll(() => [...receiver.sent].sort(), { timeout: HANDED_AGAIN_TIMEOUT_MS }).toEqual([signal, copy].sort());
+        // The room the second read showed answers for the signal that comes after it (D1278).
+        expect(silentReads).toHaveLength(2);
     });
 
     it('refuses the signal when its recipient has left the room by the time the store answers', async () => {

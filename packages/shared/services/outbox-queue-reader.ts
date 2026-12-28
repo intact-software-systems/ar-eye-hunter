@@ -63,6 +63,15 @@ export class OutboxQueueReader {
         return await this.reader.enqueueIfAbsent(message);
     }
 
+    /** When a row whose release failed is released again at the earliest; undefined while there is none. */
+    getNextReleaseTryAtMs(): number | undefined {
+        return this.reader.failedReleases.getNextTryAtMs();
+    }
+
+    async tryFailedReleasesAgain(): Promise<boolean> {
+        return await this.reader.failedReleases.tryAgain();
+    }
+
     onDequeuePassDo(observer: QueueMessageReader.DequeuePassObserver): void {
         this.reader.onDequeuePassDo(observer);
     }
