@@ -21,7 +21,7 @@ export function RetentionCandidateRow({
             </div>
             <div className={styles.candidateFacts}>
                 <span>{plural(candidate.connectedAgentCount, 'connected agent')}</span>
-                <span>{plural(candidate.issuedRunTokenCount, 'issued run token')}</span>
+                <span>{plural(candidate.issuedRunTokenCount, 'issued run token')} since the server started</span>
                 <span>
                     Created{' '}
                     <time dateTime={historyUtcIso(candidate.createdAtEpochMs)}>

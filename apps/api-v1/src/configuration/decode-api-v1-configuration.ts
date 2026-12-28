@@ -10,6 +10,7 @@ import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutatio
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
 import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
@@ -67,6 +68,19 @@ const REPLICA_LINK_SETTING_PATHS = [
 
 export type { DecodeApiV1ConfigurationInput } from './decode-api-v1-configuration-source.ts';
 
+function readWebPush(raw: string | undefined, decoder: ApiV1ConfigurationValueDecoder) {
+    if (raw === undefined) {
+        return null;
+    }
+    try {
+        return decodeWebPushCredentials(raw);
+    }
+    catch {
+        decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
+        return null;
+    }
+}
+
 export function decodeApiV1Configuration(
     input: DecodeApiV1ConfigurationInput
 ): ApiV1Configuration {
@@ -85,18 +99,10 @@ export function decodeApiV1Configuration(
         staticClientsSource: input.staticClientsSource,
         hardwareConcurrency: input.hardwareConcurrency
     });
-    let webPush = null;
-    if (secrets.webPushVapid !== undefined) {
-        try {
-            webPush = decodeWebPushCredentials(secrets.webPushVapid);
-        }
-        catch {
-            decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
-        }
-    }
     const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
     const configuration: ApiV1Configuration = {
-        webPush,
+        nearby: decodeApiV1Nearby(secrets.nearby, decoder),
+        webPush: readWebPush(secrets.webPushVapid, decoder),
         profile: decodeProfile(decoder, structuredValues, input),
         http: decodeHttp(decoder, structuredValues),
         publicApi: decodePublicApi(decoder),

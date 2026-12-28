@@ -19,7 +19,8 @@ The hosted controller's deployment, environment and operating runbook are in
 
 The server keeps its live runs in the heap and persists them to `control-snapshot.json` under
 `RALLAR_BLACK_BOX_STORAGE_DIR` on a bounded cadence (`RALLAR_BLACK_BOX_SNAPSHOT_FLUSH_INTERVAL_MS`, two seconds by
-default, ten on the hosted controller), at once when a distributed run changes state, and on stop. Revision-based
+default, ten on the hosted controller), at once when a distributed run changes state, before a deletion or a new run's
+first run token is answered, and on stop. Revision-based
 change detection skips a flush whose content did not move; the write streams in one-megabyte slices so agent frames
 are handled between slices. Each flush logs a `rallar.timing` line with `operation` `snapshot.flush` (`bytes`,
 `serializeMs`, `writeMs`).

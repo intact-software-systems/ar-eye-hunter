@@ -866,7 +866,7 @@ const CONTROL_OPENAPI_SPEC: Record<string, unknown> = {
                 tags: ['Tokens'],
                 summary: 'Issue a run token for one agent',
                 description:
-                    'Requires the admin token or a signed logged-in operator token when configured. The issued token can authorize REST commands and WebSocket registration for the target run/agent.',
+                    'Requires the admin token or a signed logged-in operator token when configured. The issued token can authorize REST commands and WebSocket registration for the target run/agent. It is valid until `expiresAtEpochMs`, a day at most, or until the run is deleted. Answers 503 when the run could not be saved.',
                 security: [{ bearerAuth: [] }, { queryToken: [] }],
                 parameters: [
                     { $ref: '#/components/parameters/RunId' },

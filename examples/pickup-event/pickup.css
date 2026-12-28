@@ -3,3 +3,8 @@ body { margin: 0; } main { margin: min(12vh, 5rem) auto; padding: 1.5rem; max-wi
 h1 { font-size: clamp(2.4rem, 10vw, 3.8rem); line-height: 1.1; letter-spacing: -.055em; margin: 0 0 1.6rem; }
 button { font: inherit; color: white; border: 0; border-radius: .5rem; background: #19573f; padding: .75rem 1rem; margin: .25rem .35rem .25rem 0; cursor: pointer; }
 button:disabled { opacity: .5; cursor: wait; } [role=alert] { color: #8b291c; }
+fieldset { min-width: 0; margin: 1rem 0; border: 1px solid #aabeb5; border-radius: .5rem; }
+label, a { display: block; margin: .75rem 0; }
+[hidden] { display: none; }
+input { display: block; box-sizing: border-box; width: 100%; padding: .5rem; font: inherit; }
+a { color: #19573f; } #results, #nearby-detail { overflow-wrap: anywhere; }
