@@ -59,6 +59,27 @@ describe('GroupStateSnapshotReadThroughCache', () => {
         expect(cache.findByRef(snapshotAt(0).group)).toEqual(renewed);
     });
 
+    it('does not answer a loaded room older than the one it holds, though the leases it holds have ended', async () => {
+        configureTestCacheRepositories();
+        const now = 20_000;
+        const snapshotAt = (version: number, expiresAtEpochMs: number): GroupSnapshot => {
+            const snapshot = createGroupSnapshot(version, ['session-a']);
+            return {
+                ...snapshot,
+                activeSessions: snapshot.activeSessions.map((session) => ({ ...session, expiresAtEpochMs }))
+            };
+        };
+        const cache = createGroupStateSnapshotReadThroughCache({
+            groupsRepository: { readSnapshot: async () => snapshotAt(4, now + 11_000) },
+            now: () => now
+        });
+        const held = snapshotAt(5, now - 1);
+        cache.observe(held);
+
+        expect(await cache.findOrLoadByRef(held.group)).toBeUndefined();
+        expect(await cache.refreshByRef(held.group)).toEqual(held);
+    });
+
     it('hydrates and refreshes by durable state revision', async () => {
         configureTestCacheRepositories();
         const repository = createTestGroupStateRepository(new FakeRuntimeStateRepository());
