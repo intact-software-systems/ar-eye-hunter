@@ -563,7 +563,7 @@ other page missed a message in either. The 16 runs could not have shown it, beca
 
 Relay fanout reduction was not in that question. What the runs can show for it is whether a relay gets into trouble with its share of the copies at
 15 players, by the pages' counters of dropped, deferred and handed-over sends. 50 players in one room they cannot show; manifests 07 and 09 are the
-only hosted runs of that size.
+only hosted runs of that size. Ruled by the maintainer on 2026-12-28 (D1452): "State it as a limit"; the other option was to measure a slowed-down relay first. Decision 11 is closed.
 
 ## 7. Findings from the local runs
 

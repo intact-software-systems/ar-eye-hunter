@@ -1012,10 +1012,14 @@ is quiet until a later server build or a new tab.
   - Applies to: Browser sessions.
   - Removed by: Nothing planned for 1.0.
   - Source: Ruled 2026-11-27: one phone and one second browser engine are run in the first rung and reported, not gated. [P10, decision 12]; the Firefox run is [D1399](decisions/alm/d962-onwards.md#d1399).
-- **Decision deferred.** Relay fanout reduction is not built. Whether 1.0 needs it is decided after the first hosted rung. Server-side WS backpressure is not built either and is outside 1.0 ([D1400](decisions/alm/d1400.md#d1400)).
-  - Applies to: `ws`, `rtc`.
-  - Removed by: A ruling after the first hosted rung.
-  - Source: Ruled 2026-11-27: decided after the first hosted rung [P5, decision 11]; for server-side WS backpressure ruled 2026-12-27 (D1400).
+- **Stated limit for 1.0.** Over RTC, some players' pages pass updates on to others. Rallar does not give such a page less to do when it cannot keep up. If someone on a weak device or a poor connection has to pass updates on, the players behind them can get live updates late or miss some; the others are not affected. In 16 hosted runs with relays, on server machines, no page fell behind that way, with at most 4 to 5 pages behind one. More pages behind one, and a slow phone on a poor network, were not measured. Ask `receiver` for a message that every member must get.
+  - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; rooms large enough to have relays.
+  - Removed by: Nothing planned for 1.0; relay fanout reduction is in the backlog.
+  - Source: Ruled 2026-12-28: "State it as a limit" ([D1452](decisions/alm/d1452.md)), with the figures. [P5, decision 11]
+- **Outside 1.0.** Server-side WS backpressure is not built: the server does not slow down for a page that reads too slowly, it closes that page's socket.
+  - Applies to: `ws`.
+  - Removed by: Nothing planned for 1.0.
+  - Source: Ruled 2026-12-27: "A" ([D1400](decisions/alm/d1400.md#d1400)). [P5, decision 11]
 - **Stated limit for 1.0.** A memory-only server keeps its receipt record in memory and loses it at a restart: it then no longer knows who confirmed the messages sent before. Use the API on PostgreSQL where receipts must survive a restart.
   - Applies to: `ws`; API-v1 on memory stores.
   - Removed by: Nothing planned.

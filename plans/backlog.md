@@ -205,7 +205,7 @@ fault that was only read before building its repair.
   `packages/shared-web/browser/messages/publication/validate-browser-live-send.ts`)
   are candidates for `packages/shared/al-contracts` once a second runtime
   validates a channel.
-- ALM congestion beyond V1b: relay fanout reduction, rerouting around a backpressured
+- After 1.0 (D1400, D1452). ALM congestion beyond V1b: relay fanout reduction, rerouting around a backpressured
   peer, RTC unicast congestion, server-side WS backpressure and a rotating claim order.
 - The browser wrapper `BrowserPublicationStages.readLane` has no product
   consumer (only its unit test reads it); give it one, or delete it with a new
