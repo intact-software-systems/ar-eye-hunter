@@ -120,6 +120,47 @@ describe('reuse after main was merged into the pull request', () => {
     });
 });
 
+/** The pull request changed one tooling test and passed the few lanes that can change; `main` then changed shared code. */
+describe('reuse of a run that ran only some lanes', () => {
+    const toolingTest = 'packages/tests/repo/rule.test.ts';
+
+    it.each([
+        {
+            how: 'a merge that keeps none of it',
+            revert: (root: string) => runGit(root, ['merge', '--quiet', '-s', 'ours', '--no-edit', 'main'])
+        },
+        {
+            how: 'a revert after the merge',
+            revert: (root: string) => {
+                runGit(root, ['merge', '--quiet', '--no-edit', 'main']);
+                runGit(root, ['revert', '--no-edit', '-m', '1', 'HEAD']);
+            }
+        }
+    ])('runs the broad gate when the pull request undoes what main changed by $how', ({ revert }) => {
+        const pullRequest = createPullRequestOf({ [toolingTest]: 'export {};\n' });
+        commitOnMain(pullRequest.root, { [sharedCode]: lines('first', 'changed on main') });
+        revert(pullRequest.root);
+
+        expect(select(pullRequest, readHead(pullRequest.root))).toMatchObject({ reuse: false, reason: 'validation-evidence-lacks-selected-lanes' });
+    });
+
+    it('counts the run when main was merged and the same lanes can change', () => {
+        const pullRequest = createPullRequestOf({ [toolingTest]: 'export {};\n' });
+        commitOnMain(pullRequest.root, { [sharedCode]: lines('first', 'changed on main') });
+        runGit(pullRequest.root, ['merge', '--quiet', '--no-edit', 'main']);
+
+        expect(select(pullRequest, readHead(pullRequest.root))).toMatchObject({ reuse: true });
+    });
+
+    it('counts the run when main took a part of the pull request, so fewer lanes can change', () => {
+        const pullRequest = createPullRequestOf({ [toolingTest]: 'export {};\n', [sharedCode]: lines('new', 'last') });
+        commitOnMain(pullRequest.root, { [sharedCode]: lines('new', 'last') });
+        runGit(pullRequest.root, ['merge', '--quiet', '--no-edit', 'main']);
+
+        expect(select(pullRequest, readHead(pullRequest.root))).toMatchObject({ reuse: true });
+    });
+});
+
 interface PullRequestFixture {
     readonly root: string;
     readonly greenHead: string;
@@ -132,6 +173,19 @@ interface SelectionCircumstances {
 }
 
 function createPullRequest(): PullRequestFixture {
+    const pullRequest = createPullRequestOf({
+        'docs/list.md': 'ours\n',
+        [code]: 'export const value = 2;\n',
+        [contractDocument]: lines('changed by the pull request', 'last'),
+        [sharedCode]: lines('changed by the pull request', 'last'),
+        'assets/3d/example/asset.json': lines('changed by the pull request', 'last')
+    });
+    commitOnMain(pullRequest.root, { 'docs/list.md': 'theirs\n', [sharedCode]: lines('first', 'changed on main') });
+    return pullRequest;
+}
+
+/** A repository whose branch `feature` changed the given files and passed the gate. */
+function createPullRequestOf(files: Readonly<Record<string, string>>): PullRequestFixture {
     const root = mkdtempSync(path.join(tmpdir(), 'joined-tree-reuse-'));
     fixtureRoots.push(root);
     runGit(root, ['init', '--initial-branch=main', '--quiet']);
@@ -146,15 +200,7 @@ function createPullRequest(): PullRequestFixture {
         'assets/3d/example/asset.json': lines('first', 'last')
     });
     runGit(root, ['switch', '--quiet', '-c', 'feature']);
-    const greenHead = commit(root, {
-        'docs/list.md': 'ours\n',
-        [code]: 'export const value = 2;\n',
-        [contractDocument]: lines('changed by the pull request', 'last'),
-        [sharedCode]: lines('changed by the pull request', 'last'),
-        'assets/3d/example/asset.json': lines('changed by the pull request', 'last')
-    });
-    commitOnMain(root, { 'docs/list.md': 'theirs\n', [sharedCode]: lines('first', 'changed on main') });
-    return { root, greenHead };
+    return { root, greenHead: commit(root, files) };
 }
 
 function commitOnMain(root: string, files: Readonly<Record<string, string>>): void {
@@ -230,6 +276,10 @@ function commit(root: string, files: Readonly<Record<string, string>>): string {
     }
     runGit(root, ['add', '--all']);
     runGit(root, ['commit', '--quiet', '-m', 'change']);
+    return readHead(root);
+}
+
+function readHead(root: string): string {
     return runGit(root, ['rev-parse', 'HEAD']).trim();
 }
 

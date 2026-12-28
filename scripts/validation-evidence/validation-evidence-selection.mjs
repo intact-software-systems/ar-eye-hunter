@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 
+import { readLaneSelection } from '../lane-selection/read-lane-selection.ts';
 import { computeBuildAffectingTreeDigest } from './build-affecting-tree.mjs';
 import { readJoinedMainTree } from './joined-main-tree.ts';
 import { inspectRtcObservationChange } from './rtc-observation-change.mjs';
@@ -54,7 +55,7 @@ export function selectReusableValidationEvidence({ repoRoot, candidate, mainRef,
             reason = runIssue;
             continue;
         }
-        const result = validateRunEvidence({
+        const validated = validateRunEvidence({
             repoRoot,
             candidate,
             mainRef,
@@ -63,6 +64,10 @@ export function selectReusableValidationEvidence({ repoRoot, candidate, mainRef,
             buildTreeDigest,
             nowTime
         });
+        const result = validated.reuse &&
+                !coversSelectedLanes({ repoRoot, mainRef, greenHead: run.head_sha, head: candidate.head })
+            ? rejected('validation-evidence-lacks-selected-lanes')
+            : validated;
         if (result.reuse) {
             return { ...result, buildTreeDigest };
         }
@@ -113,6 +118,12 @@ function validateRunEvidence({ repoRoot, candidate, mainRef, run, source, buildT
     return mainTree.buildTreeDigest === buildTreeDigest
         ? { reuse: true, reason: 'reusable-validation-evidence-after-main-merge', evidence }
         : rejected('build-tree-digest-mismatch');
+}
+
+/** A green run counts only for the lanes it ran, and a candidate can change more on `main` with the same tree (TOOL9). */
+function coversSelectedLanes({ repoRoot, mainRef, greenHead, head }) {
+    const covered = readLaneSelection({ repoRoot, mainRef, head: greenHead }).lanes;
+    return readLaneSelection({ repoRoot, mainRef, head }).lanes.every((lane) => covered.includes(lane));
 }
 
 function validateTrustedRun(run, candidate) {

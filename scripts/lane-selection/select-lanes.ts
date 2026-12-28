@@ -3,16 +3,16 @@
 import { appendFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 
-import { readChangedPathsBetweenRevisions, readMergeBase } from '../repository-changes/read-git-changes.mjs';
 import { GAME_LANES, GAME_ROOM_LANES } from './lanes-by-changed-path.ts';
-import { resolveLaneSelection, type LaneSelection } from './resolve-lane-selection.ts';
+import { readLaneSelection } from './read-lane-selection.ts';
+import { type LaneSelection } from './resolve-lane-selection.ts';
 
 try {
     const { values } = parseArgs({
         options: { 'main-ref': { type: 'string', default: '' }, head: { type: 'string', default: '' } },
         strict: true
     });
-    const selection = resolveLaneSelection(readPathsChangedSinceMain(process.cwd(), values['main-ref'], values.head));
+    const selection = readLaneSelection({ repoRoot: process.cwd(), mainRef: values['main-ref'], head: values.head });
 
     const githubOutputPath = process.env.GITHUB_OUTPUT;
     if (githubOutputPath !== undefined && githubOutputPath.length > 0) {
@@ -23,20 +23,6 @@ try {
 catch (error) {
     console.error(`FAIL: lane selection: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
-}
-
-/**
- * Compares with `main` and never with the base branch of the pull request. A stacked pull request keeps its tree when it
- * is retargeted to `main`, so the evidence of its run is reused for everything it then changes on `main` (TOOL9).
- */
-function readPathsChangedSinceMain(repoRoot: string, mainRef: string, head: string): readonly string[] {
-    const mergeBase = readMergeBase(repoRoot, mainRef, head);
-    const changes: readonly { readonly path: string; readonly oldPath?: string; }[] = readChangedPathsBetweenRevisions(
-        repoRoot,
-        mergeBase,
-        head
-    );
-    return changes.flatMap(({ oldPath, path }) => oldPath === undefined ? [path] : [oldPath, path]);
 }
 
 function toGithubOutput({ lanes }: LaneSelection): string {
