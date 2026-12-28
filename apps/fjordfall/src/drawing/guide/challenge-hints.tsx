@@ -61,7 +61,7 @@ export function placementLabel(studio: Studio, action: 'Place' | 'Place in world
         return action;
     }
     if (action === 'Place in world') {
-        return 'Bring into my world';
+        return 'Place preview';
     }
     return studio.snapshot().placement === 'move' ? 'Move here' : 'Place here';
 }

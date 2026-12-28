@@ -174,7 +174,7 @@ export function WorkshopActions({ studio, item, audio, buildSpot }: WorkshopProp
                             {destination ? 'Choose ' + destination.toLowerCase() : 'Apply changes'}
                         </button>
                         <button onClick={() => studio.saveAsNew()}>Save as new</button>
-                        <button onClick={() => studio.cancelEdit()}>Cancel</button>
+                        <button onClick={() => studio.cancelEdit()}>{room ? 'Cancel' : 'Discard edits'}</button>
                     </>
                 )
                 : <NewCreationActions audio={audio} studio={studio} item={item} buildSpot={buildSpot} />}

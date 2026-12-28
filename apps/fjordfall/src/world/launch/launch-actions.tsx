@@ -6,6 +6,7 @@ import type { Studio } from '../studio.ts';
 import type { LaunchChoice } from './launch-studio.tsx';
 
 interface ActionProps extends Pick<LaunchChoice, 'model' | 'source' | 'destination' | 'withoutWings'> {
+    readonly perch?: string;
     readonly children: React.ReactNode;
     readonly findWater: () => void;
     readonly trial: Launch;
@@ -53,11 +54,14 @@ export function LaunchActions(props: ActionProps) {
     const launch = launchInstructions(trial);
     return (
         <>
-            <div className="launch-content">
+            <div className="launch-content" data-perch={!!props.perch}>
                 {children}
                 <small>
-                    {launch.hint} Your original stays in {studio.snapshot().world.name}.{' '}
-                    {!companion && 'Place in world opens the copy in Build without playing.'}
+                    {props.perch ? 'Fly a copy from clear air. ' + props.perch : launch.hint} Your original stays in
+                    {' '}
+                    {studio.snapshot().world.name}. {!companion && (props.perch
+                        ? 'Place in world → Build.'
+                        : 'Place in world opens the copy in Build without playing.')}
                 </small>
                 {trial.item.disabledRules?.length
                     ? <small role="status">Reconnect missing rule targets in Build.</small>
@@ -80,7 +84,12 @@ export function LaunchActions(props: ActionProps) {
                     {companion ? launch.action : 'Keep here · ' + launch.action}
                 </button>
                 {!companion && (
-                    <button disabled={locked} onClick={() => release(props, trial, false)}>Place in world</button>
+                    <button
+                        disabled={locked}
+                        onClick={() => release(props, trial, false)}
+                    >
+                        Place in world
+                    </button>
                 )}
             </div>
         </>

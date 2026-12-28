@@ -79,3 +79,16 @@
         letter-spacing: normal;
     }
 }
+
+.studio.build > header > nav > .creation-back {
+    flex-direction: column;
+    line-height: 1.1;
+    min-height: 44px;
+    gap: 0;
+}
+
+/* An open tool consumes Back before the editor changes stages. */
+.studio.build:has(.inspector .advanced-tools[open], .inspector .power-change [data-creation-back])
+    > header > nav > .creation-back span {
+    display: none;
+}
