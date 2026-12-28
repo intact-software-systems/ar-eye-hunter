@@ -126,7 +126,7 @@ test('a signed-in player re-enters their claimed court from a second browser', a
     }
 });
 
-test('a guest retries a committed queue request on the same page and recovers their court alert after expiry', async ({ page, browser, baseURL }) => {
+test('a guest retries a committed queue request on the same page, and joining again drops their expired court alert', async ({ page, browser, baseURL }) => {
     test.skip(!config.enabled, config.skipReason);
     const lobby = { applicationId: 'club', workspaceId: crypto.randomUUID(), groupId: 'pickup' };
     const operator = await openEvent(page, lobby, 'create');
@@ -202,8 +202,22 @@ test('a guest retries a committed queue request on the same page and recovers th
         await guest.reload();
         await expect(guest.getByRole('status')).toContainText('Your earlier offer has expired.');
         await guest.getByRole('button', {name:'Join queue'}).click();
-        await expect(guest.getByRole('button', {name:'Enter east'})).toBeVisible();
+        // The offer can show before the page has dropped the old alert; without its sentence the alert is gone.
+        await expect(guest.getByRole('status')).toHaveText('Your court is ready: east');
         await guest.reload();
+        await expect(guest.getByRole('status')).toHaveText('Your court is ready: east');
+        await operator.evaluate(async ({ event }) => {
+            await event.refresh();
+            const { occurrence } = event.getState().view!.courts[0];
+            await event.act({ action: 'release', groupId: 'east', occurrence, requeue: false });
+        });
+        await expect(guest.getByRole('status')).toHaveText('Ready to join the queue.');
+        await guest.evaluate(alert => { location.hash = new URLSearchParams({ courtAlert: JSON.stringify(alert) }).toString(); }, alert);
+        await expect(guest.getByRole('status')).toHaveText('Your earlier offer has expired. Ready to join the queue.');
+        queueAttempts.length = 0;
+        await guest.getByRole('button', { name: 'Join queue' }).click();
+        await retry.click();
+        await expect.poll(() => queueAttempts.length).toBe(2);
         await expect(guest.getByRole('status')).toHaveText('Your court is ready: east');
         await operator.evaluate(async ({ event }) => {
             const roster = event.organizerView();

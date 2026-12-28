@@ -218,12 +218,22 @@ async function startPickupEvent(pickup: PickupEvent): Promise<void> {
             signedIn: rallar.session() !== undefined
         });
     };
-    bind(retry, () => resource.retry());
-    bind(queue, async () => {
-        await resource.act({ action: 'propose', partyId: crypto.randomUUID(), players: [clientId] });
+    let queueRetryPending = false;
+    const finishQueueing = async () => {
+        queueRetryPending = resource.getState().retryPending;
         inCourt = false;
         await clicked.dismiss();
         render();
+    };
+    bind(retry, async () => {
+        await resource.retry();
+        if (queueRetryPending) {
+            await finishQueueing();
+        }
+    });
+    bind(queue, async () => {
+        await resource.act({ action: 'propose', partyId: crypto.randomUUID(), players: [clientId] });
+        await finishQueueing();
     });
     bind(leave, () => resource.act({ action: 'leave-queue' }));
     bind(enter, async () => {
