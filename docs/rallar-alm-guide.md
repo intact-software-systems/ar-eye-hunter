@@ -293,9 +293,13 @@ What the sender reads, on the handle's `lifecycle()`
 - **`rejected`.** A carrier, the server or a peer refused the send; `evidence.failure` or
   `evidence.relayRejection` names who and why.
 
+A receipted send to chosen players (`recipientPeerIds`) none of whom is in the room reads `rejected`, `unauthorized`, as
+one to a single named player (`peerId`) on `ws` does (D1433). Choose again from the room's current members, or send to the whole room.
+The server does nothing with such a send, so a server program that listens to the topic does not get it.
+
 `acknowledged` speaks for the members that were in the room when the message was admitted. A member
 whose connection to the API was down then never gets the message, and the sender is not told. With nobody
-else in the room the handle still reads `acknowledged`. On a hop-ordered track over `ws` the returning
+else in the room a send to the whole room still reads `acknowledged`. On a hop-ordered track over `ws` the returning
 application can be told `gave-up` for the range it missed; otherwise nothing tells it
 ([Carriers](./rallar-alm-limits.md#carriers), D1221, D1242). Read the current state again after every
 reconnect: `rallar.ws.onLifecycle` delivers `close` when the connection drops and `open` when it is

@@ -1,3 +1,4 @@
+import { isALReceiptedListSend } from '../../../al-contracts/al-audience-narrowing.ts';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
@@ -239,21 +240,8 @@ export class WsQueueBoxServerSocketIngress {
         frame: WsQueueBoxServerSocketIngress.GatedFrame | undefined
     ): Promise<WsQueueBoxServerSocketIngress.SocketDecision> {
         const current = this.#inboundAuthority.resolveAuthorizedSocketAdmission(candidate, connectionId);
-        if (current.kind === 'refused') {
-            return {
-                result: await this.#inboundAuthority.rejectIncomingMessage(current.message, current.refusal),
-                socketFacts: current.socketFacts,
-                currentnessRejection: undefined,
-                roomNackReason: undefined
-            };
-        }
-        if (current.kind === 'finished') {
-            return {
-                result: current.result,
-                socketFacts: current.socketFacts,
-                currentnessRejection: current.currentnessRejection,
-                roomNackReason: undefined
-            };
+        if (current.kind !== 'authorized') {
+            return await this.toUnadmittedDecision(current);
         }
         const refusal = this.admitSenderCapacity({
             message: current.value.message,
@@ -263,12 +251,37 @@ export class WsQueueBoxServerSocketIngress {
         if (refusal !== undefined) {
             return toCapacityDecision(refusal, current.value.socketFacts);
         }
+        const admission = isALReceiptedListSend(current.value.message)
+            ? await this.#inboundAuthority.readListAdmission(candidate, connectionId)
+            : current;
+        if (admission.kind !== 'authorized') {
+            return await this.toUnadmittedDecision(admission);
+        }
         return {
-            result: await this.admitAuthorizedMessage(current.value),
-            socketFacts: current.value.socketFacts,
+            result: await this.admitAuthorizedMessage(admission.value),
+            socketFacts: admission.value.socketFacts,
             currentnessRejection: undefined,
             roomNackReason: undefined
         };
+    }
+
+    private async toUnadmittedDecision(
+        decision: Exclude<WsQueueBoxServerInboundAuthority.AdmissionDecision, { kind: 'authorized'; }>
+    ): Promise<WsQueueBoxServerSocketIngress.SocketDecision> {
+        const { socketFacts } = decision;
+        return decision.kind === 'refused'
+            ? {
+                result: await this.#inboundAuthority.rejectIncomingMessage(decision.message, decision.refusal),
+                socketFacts,
+                currentnessRejection: undefined,
+                roomNackReason: undefined
+            }
+            : {
+                result: decision.result,
+                socketFacts,
+                currentnessRejection: decision.currentnessRejection,
+                roomNackReason: decision.roomNackReason
+            };
     }
 
     private async admitAuthorizedMessage(

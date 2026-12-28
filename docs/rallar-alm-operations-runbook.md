@@ -28,6 +28,9 @@ session: a bearer token and the `x-client-id` header of a client named in `AUTH_
 - `almInbound.losses.droppedIdentityConflictNacks`: `identity-conflict` NACKs dropped because the refused control's
   socket was not on the instance, or because the carrier refused the hand-off. Each answers a control refused because a parked control of other content holds its
   identity; it is sent live only and no row is written for it. A count that rises names a sender reusing control ids.
+- `almInbound.losses.droppedUnreachableListNacks`: refusals of a receipted send whose list names nobody in the room
+  (D1433), dropped because the sender's socket was not on the instance. They are sent live only and no row is written.
+  Such a send reads `rejected` if the sender retries it, else `expired` at its deadline.
 - `groupFormation.metrics.wsLiveResend`: what the live resend did ([Live resends](#live-resends)).
 - `almCapacity.counts`: what each capacity limit refused, and what became of each refusal's
   `overloaded` NACK ([Capacity counters](#capacity-counters)).

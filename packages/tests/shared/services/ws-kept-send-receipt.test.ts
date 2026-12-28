@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    vi,
+    type MockInstance
+} from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import {
@@ -8,11 +16,13 @@ import {
 } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import { computeALDeliveryDeadline, computeALDeliveryLifecycle } from '@shared/alm/delivery/compute-al-delivery-lifecycle.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
+import { WsQueueBoxServerReceiptAggregation } from '@shared/services/ws-queue-box-server/ws-queue-box-server-receipt-aggregation.ts';
 
 import {
     createWsReceiptedSendLink,
     LINK_MESSAGE_TTL_MS,
     LINK_START_MS,
+    toListedRoomNotice,
     toOrderedRoomNotice,
     toRoomNotice,
     toRoomUnicast,
@@ -30,6 +40,7 @@ describe('a WS sender\'s reading of a room send its server kept', () => {
     });
 
     afterEach(() => {
+        vi.restoreAllMocks();
         vi.useRealTimers();
     });
 
@@ -122,6 +133,143 @@ describe('a WS sender\'s reading of a room send its server kept', () => {
         ]);
         expect(link.settlements.filter((fact) => fact.msgId === sent.id.msgId).at(-1)?.kind).toBe('relay-rejected');
         expect(link.readReceiptsToOrigin(sent)).toEqual([]);
+    });
+
+    it.each([
+        { name: 'its sender alone', recipientPeerIds: ['origin'] },
+        { name: 'a session that left', recipientPeerIds: ['peer-b'] }
+    ])(
+        'a kept receipted send whose list names $name when the view catches up is refused, not admitted to nobody (D1433)',
+        async ({ recipientPeerIds }) => {
+            const link = await createWsReceiptedSendLink('behind');
+            const sent = await link.send(toListedRoomNotice(recipientPeerIds));
+            await link.advance(1_000);
+            link.setRoomView('peer-b-left');
+            await link.advance(200);
+
+            expect(toControlsOf(link, sent)).toEqual([
+                { control: 'nack:not-yet-in-sync', admission: 'committed' },
+                { control: 'nack:unauthorized', admission: 'committed' }
+            ]);
+            expect(link.readReceiptsToOrigin(sent)).toEqual([]);
+            expect(readHandleState(link, sent)).toBe('rejected');
+        }
+    );
+
+    it('a kept list whose refusal never reaches its sender reads expired at its deadline, never acknowledged (D1433)', async () => {
+        const link = await createWsReceiptedSendLink('behind');
+        const sent = await link.send(toListedRoomNotice(['peer-b']));
+        await link.advance(1_000);
+        link.setRoomView('peer-b-left');
+        link.loseFramesToOrigin(1);
+        await advanceInSecondsTo(link, LINK_MESSAGE_TTL_MS + 31_000);
+
+        // The not-yet-in-sync answer ended the sender's retries, so no copy is judged again.
+        expect(link.written).toEqual([sent.id.msgId]);
+        expect(toControlsOf(link, sent)).toEqual([{ control: 'nack:not-yet-in-sync', admission: 'committed' }]);
+        expect(readHandleState(link, sent)).toBe('expired');
+    });
+
+    it('a list whose refusal is lost on the wire reads rejected once its retried copy is answered again (D1433)', async () => {
+        const link = await createWsReceiptedSendLink('peer-b-left');
+        link.loseFramesToOrigin(1);
+        const sent = await link.send(toListedRoomNotice(['peer-b']));
+        await advanceInSecondsTo(link, 5_000);
+
+        expect(link.written.filter((id) => id === sent.id.msgId).length).toBeGreaterThan(1);
+        expect(toControlsOf(link, sent)).toEqual([{ control: 'nack:unauthorized', admission: 'committed' }]);
+        expect(link.readReceiptsToOrigin(sent)).toEqual([]);
+        expect(readHandleState(link, sent)).toBe('rejected');
+    });
+
+    it('a list kept after a lost race whose refusal never reaches its sender reads rejected once its retried copy is judged (D1433)', async () => {
+        const link = await createWsReceiptedSendLink('in-sync');
+        link.holdFrames();
+        const { targets } = toListedRoomNotice(['peer-b']);
+        await link.send({ ...toOrderedRoomNotice(), targets });
+        const list = await link.send({ ...toOrderedRoomNotice(), targets });
+        link.loseServerAdmissionWritesAfterTheFirstLoss();
+        expect(await link.writeHeldFramesSideBySide()).toEqual(['admitted', 'pending-admission']);
+        link.setRoomView('peer-b-left');
+        link.loseFramesToOrigin(1);
+        await advanceInSecondsTo(link, LINK_MESSAGE_TTL_MS + 31_000);
+
+        expect(link.written.filter((id) => id === list.id.msgId).length).toBeGreaterThan(1);
+        expect(toControlsOf(link, list).map(({ control }) => control)).toEqual(['nack:unauthorized']);
+        expect(readHandleState(link, list)).toBe('rejected');
+    });
+
+    it('a list whose admission read fails once is judged again by its next copy: rejected when nobody is there (D1433)', async () => {
+        const link = await createWsReceiptedSendLink('peer-b-left');
+        const reads = failListReads({ forMs: 0 });
+        const sent = await link.send(toListedRoomNotice(['peer-b']));
+        await advanceInSecondsTo(link, 4_000);
+
+        expect(reads.mock.calls.length).toBe(2);
+        expect(toControlsOf(link, sent)).toEqual([{ control: 'nack:unauthorized', admission: 'committed' }]);
+        expect(readHandleState(link, sent)).toBe('rejected');
+    });
+
+    it('a list whose admission reads fail for 10 s ends failed, as a room send whose receipt cannot be stored does (D1433)', async () => {
+        const link = await createWsReceiptedSendLink('peer-b-left');
+        const reads = failListReads({ forMs: 10_000 });
+        const sent = await link.send(toListedRoomNotice(['peer-b']));
+        await advanceInSecondsTo(link, 12_000);
+
+        expect(reads.mock.calls.length).toBe(4);
+        expect(toControlsOf(link, sent)).toEqual([]);
+        expect(readHandleState(link, sent)).toBe('failed');
+    });
+
+    it.each([{ name: 'once', forMs: 0 }, { name: 'for 10 s', forMs: 10_000 }])(
+        'a kept list whose replay cannot read its admission $name stays kept, and is refused once the read answers (D1433)',
+        async ({ forMs }) => {
+            const link = await createWsReceiptedSendLink('behind');
+            const sent = await link.send(toListedRoomNotice(['peer-b']));
+            await link.advance(1_000);
+            const reads = failListReads({ forMs });
+            link.setRoomView('peer-b-left');
+            await advanceInSecondsTo(link, 20_000);
+
+            expect(reads.mock.calls.length).toBeGreaterThan(1);
+            expect(toControlsOf(link, sent).map(({ control }) => control)).toEqual(['nack:not-yet-in-sync', 'nack:unauthorized']);
+            expect(link.deliveredToPeer(sent)).toBe(0);
+            expect(readHandleState(link, sent)).toBe('rejected');
+        }
+    );
+
+    it('a copy of an admitted list written after its one session left is a duplicate answered from its head, not refused (D1433)', async () => {
+        const link = await createWsReceiptedSendLink('in-sync');
+        const sent = await link.send(toListedRoomNotice(['peer-b']));
+        await link.advance(200);
+        expect(link.deliveredToPeer(sent)).toBe(1);
+
+        link.setRoomView('peer-b-left');
+        expect(await link.writeCopy(sent)).toBe('duplicate');
+        await link.advance(200);
+
+        expect(toControlsOf(link, sent).map(({ control }) => control)).toEqual(['receipt:admitted', 'receipt:admitted']);
+        expect(link.readReceiptsToOrigin(sent).map(({ expectedRecipientPeerIds }) => expectedRecipientPeerIds)).toEqual([['peer-b'], ['peer-b']]);
+        expect(readHandleState(link, sent)).toBe('transport-accepted');
+        expect(link.deliveredToPeer(sent)).toBe(1);
+    });
+
+    it('a kept list a copy got admitted is not refused by its replay after its one session left (D1433)', async () => {
+        const link = await createWsReceiptedSendLink('behind');
+        const sent = await link.send(toListedRoomNotice(['peer-b']));
+        await link.advance(0);
+        const releaseClaims = link.holdServerWorkClaims();
+        link.setRoomView('in-sync');
+        vi.setSystemTime(Date.now() + 100);
+        expect(await link.writeCopy(sent)).toBe('admitted');
+
+        link.setRoomView('peer-b-left');
+        releaseClaims();
+        await link.advance(200);
+        await link.advance(200);
+
+        expect(toControlsOf(link, sent).map(({ control }) => control)).toEqual(['nack:not-yet-in-sync', 'receipt:admitted']);
+        expect(readHandleState(link, sent)).toBe('transport-accepted');
     });
 
     it('kept after a lost race, then admitted: no receipt exists before the replay, then admitted and complete', async () => {
@@ -558,4 +706,19 @@ function toLifecycleState(facts: readonly ALDeliverySettlement[], msg: ALMessage
         })
     );
     return computeALDeliveryDeadline(lifecycle, Date.now()).state;
+}
+
+/** The first read of a list's admission fails, and so does each one within `forMs` of it. */
+function failListReads({ forMs }: { readonly forMs: number; }): MockInstance {
+    const { prototype } = WsQueueBoxServerReceiptAggregation;
+    const read = prototype.readReceiptView;
+    let failsUntilMs: number | undefined;
+    return vi.spyOn(prototype, 'readReceiptView').mockImplementation(async function (this: WsQueueBoxServerReceiptAggregation, ref) {
+        const isFirst = failsUntilMs === undefined;
+        failsUntilMs ??= Date.now() + forMs;
+        if (isFirst || Date.now() < failsUntilMs) {
+            throw new Error('storage down');
+        }
+        return await read.call(this, ref);
+    });
 }

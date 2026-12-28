@@ -401,7 +401,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         readAlmCapacity: () => runtime.almCapacityCounts.getCounts(),
         readAlmInboundLosses: () => ({
             lostParks: runtime.almParkLosses.getLostParks(),
-            droppedIdentityConflictNacks: runtime.almParkLosses.getDroppedIdentityConflictNacks()
+            droppedIdentityConflictNacks: runtime.almParkLosses.getDroppedIdentityConflictNacks(),
+            droppedUnreachableListNacks: runtime.almParkLosses.getDroppedUnreachableListNacks()
         }),
         readCacheSizes: () => ({
             groupAudienceSnapshots: runtime.groupCurrentSnapshotCache.size(),

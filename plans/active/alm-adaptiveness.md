@@ -688,11 +688,17 @@ A burst of 64 sends did not open the circuit breaker: the carrier took 20 and re
 - Both parts are built, and the slice stays open for three follow-ups, each its own pull request, in this order:
   1. A receipted send whose stated list leaves nobody who is in the room reads `rejected` instead of `acknowledged`, on
      every carrier. The maintainer answered "A: Reject chosen lists" on 2026-12-26. Alone in the room, or with everyone
-     else skipped, it still reads `acknowledged`.
-  2. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
+     else skipped, it still reads `acknowledged`; on a granted topic `rtc` alone refuses the second as `unsupported`.
+     The server refuses before it stores anything: "A: Refuse first". **Built** (D1433).
+  2. Two wrong reports on `ws`, evidence first. The orchestrating session, not the maintainer, agreed them as small pull
+     requests of their own after D1433:
+     - A command that the server handled can read `expired`, because its receipt waits for players who are never sent it.
+       The players a receipt expects and the refusal of a list that names nobody come from the same function
+       (`toWsQueueBoxServerFrozenAudience`), so a change there must not refuse a list on a server-only topic by mistake.
+     - Suspected, not yet run: a send to one player that arrived reads `failed` when the player has left by the time a copy
+       is sent again, because the server refuses the copy instead of answering it from the receipt it holds.
+  3. `fanoutLimit` picks other neighbours for each message. The maintainer answered "A: Different neighbours" on
      2026-12-26.
-  3. Evidence first: on `ws`, a command that the server handled can read `expired`, because its receipt waits for players
-     who are never sent it.
 - Not in this slice: what depends on the network or the room (lifetime up to the app's limit, receipt
   timeout from the measured round trip, hops from the layout's depth) and telling an app that a
   recipient of `live` gets nothing. They follow the lifetime trial.

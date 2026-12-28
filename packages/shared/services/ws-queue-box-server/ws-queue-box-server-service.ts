@@ -93,11 +93,14 @@ import { WsQueueBoxServerSenderCapacity } from './capacity/ws-queue-box-server-s
 import { decodeWsQueueBoxServerPreparedMessage } from './decode-ws-queue-box-server-prepared-message.ts';
 import { WsQueueBoxServerCapacityNack } from './ingress/ws-queue-box-server-capacity-nack.ts';
 import { WsQueueBoxServerSocketIngress } from './ingress/ws-queue-box-server-socket-ingress.ts';
+import type { WsQueueBoxServerUnreachableListRefusal } from './ingress/ws-queue-box-server-unreachable-list-refusal.ts';
 import type { WsQueueBoxServerFirstLivePublicationDto } from './live-resend/compute-ws-queue-box-server-live-resend-entry.ts';
 import { WsQueueBoxServerLiveResend } from './live-resend/ws-queue-box-server-live-resend.ts';
 import { toWsQueueBoxServerOrderingReport } from './ordering-report/to-ws-queue-box-server-ordering-report.ts';
-import { readWsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-box-server-ingress-admission.ts';
-import { resolveWsQueueBoxServerReceiptTerms } from './receipt/resolve-ws-queue-box-server-receipt-terms.ts';
+import {
+    createWsQueueBoxServerReceiptRouting,
+    type WsQueueBoxServerReceiptRouting
+} from './receipt/create-ws-queue-box-server-receipt-routing.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
 import { toWsQueueBoxServerUnconfirmedRepairRequest } from './receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts';
 import {
@@ -117,7 +120,7 @@ import {
     type WsServerLiveSendResult,
     type WsServerTargetResolver
 } from './ws-queue-box-server-contracts.ts';
-import { WsQueueBoxServerControlDelivery } from './ws-queue-box-server-control-delivery.ts';
+import type { WsQueueBoxServerControlDelivery } from './ws-queue-box-server-control-delivery.ts';
 import { WsQueueBoxServerDeliveryReporting } from './ws-queue-box-server-delivery-reporting.ts';
 import {
     assertWsQueueBoxServerCapturedPolicyAuthorizesRow,
@@ -134,7 +137,7 @@ import {
 } from './ws-queue-box-server-outbound-planning.ts';
 import {
     toWsQueueBoxServerReplayedAdmittedMessage,
-    WsQueueBoxServerReceiptAggregation
+    type WsQueueBoxServerReceiptAggregation
 } from './ws-queue-box-server-receipt-aggregation.ts';
 import { WsQueueBoxServerReceiptLosses } from './ws-queue-box-server-receipt-losses.ts';
 import {
@@ -159,11 +162,6 @@ interface WsQueueBoxServerLiveDeliveryOwners {
     readonly clusterPublication: WsQueueBoxServerClusterPublication;
     readonly deliveryReporting: WsQueueBoxServerDeliveryReporting;
     readonly liveDelivery: WsQueueBoxServerLiveDelivery;
-}
-
-interface WsQueueBoxServerReceiptRouting {
-    readonly receipts: WsQueueBoxServerReceiptAggregation;
-    readonly controlDelivery: WsQueueBoxServerControlDelivery;
 }
 
 export namespace WsQueueBoxServerService {
@@ -302,6 +300,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     /** Sends a receipted live-path room send again to the recipients its receipt has not counted. */
     private readonly liveResend: WsQueueBoxServerLiveResend;
     private readonly trackOrder: WsQueueBoxServerTrackOrder;
+    private readonly unreachableLists: WsQueueBoxServerUnreachableListRefusal;
     private readonly inboundAuthority: WsQueueBoxServerInboundAuthority;
     private readonly inboundDelivery: WsQueueBoxServerInboundDelivery;
     private readonly directCallbacks = new Map<string, OnDirectWebSocketServerMessageCallback>();
@@ -340,6 +339,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         const receiptRouting = this.createReceiptRouting(dependencies);
         this.receipts = receiptRouting.receipts;
         this.controlDelivery = receiptRouting.controlDelivery;
+        this.unreachableLists = receiptRouting.unreachableLists;
         this.liveResend = this.createLiveResend(dependencies);
         this.trackOrder = this.createTrackOrder(dependencies);
         this.inboundAuthority = this.createInboundAuthority(dependencies);
@@ -403,45 +403,23 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     }
 
     private createReceiptRouting(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerReceiptRouting {
-        const { inboundRuntime } = dependencies;
-        const receipts = new WsQueueBoxServerReceiptAggregation({
+        return createWsQueueBoxServerReceiptRouting({
             serverPeerId: dependencies.name,
             receiptObserver: this.receiptObserver,
             receiptLosses: dependencies.receiptLosses,
             clock: this.clock,
             random: dependencies.outboundRuntime.random,
-            newControlId: inboundRuntime.effectPreparation.newControlId,
             qosProvider: dependencies.qosProvider,
-            queueEngine: inboundRuntime.queueEngine,
             recordStores: dependencies.receiptRecordStores,
-            readIngressAdmission: async (msgId, originPeerId) =>
-                await readWsQueueBoxServerIngressAdmission({
-                    stores: [inboundRuntime.volatileStores?.admissionStore, inboundRuntime.admissionStore]
-                        .filter((store) => store !== undefined),
-                    reference: { senderId: originPeerId, msgId },
-                    nowMs: this.clock.nowMs(),
-                    asksReceipt: (message, senderId) =>
-                        resolveWsQueueBoxServerReceiptTerms({
-                            message,
-                            originPeerId: senderId,
-                            serverPeerId: dependencies.name,
-                            qosProvider: dependencies.qosProvider
-                        }) !== undefined
-                }),
-            enqueueOutbox: (message, plan) => this.outboundRuntime.enqueueIfAbsent(message, plan),
+            inboundRuntime: dependencies.inboundRuntime,
+            inboundLosses: dependencies.parkLosses,
+            outboundRuntime: this.outboundRuntime,
             liveDelivery: this.liveDelivery,
-            acceptServerControl: (message) => this.outboundRuntime.acceptControlMessage(message, 'peer'),
-            acceptServerReceipt: (control) => this.outboundRuntime.acceptServerControl(control),
+            clusterPublication: this.clusterPublication,
+            reportSentToNobody: (message) => this.sendOrderingReport(message, [], []),
             readOwnPendingReceipt: (msgId) => this.readOwnPendingReceipt(msgId),
             readOwnPendingAck: (msgId) => this.readOwnPendingAck(msgId)
         });
-        const controlDelivery = new WsQueueBoxServerControlDelivery({
-            liveDelivery: this.liveDelivery,
-            clusterPublication: this.clusterPublication,
-            outbound: this.outboundRuntime,
-            inboundLosses: dependencies.parkLosses
-        });
-        return { receipts, controlDelivery };
     }
 
     private createLiveResend(dependencies: WsQueueBoxServerService.Dependencies): WsQueueBoxServerLiveResend {
@@ -501,6 +479,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             targetResolution: this.targetResolution,
             controlDelivery: this.controlDelivery,
             receipts: this.receipts,
+            unreachableLists: this.unreachableLists,
             readRelayedRepairRequestRejection: (request, requesterPeerId) =>
                 this.readRelayedRepairRequestRejection(request, requesterPeerId),
             authorizeInboundMessage: dependencies.authorizeInboundMessage,
@@ -611,8 +590,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
 
     /**
      * The ordering report a WS-leg row asked for, sent live to its origin's socket here and never written (ruling 2):
-     * after the row's dequeue published it, after a live-only room publication, and from a cluster notice on an
-     * instance that holds the origin's socket. It never throws: a report that cannot be built or sent is lost, which the
+     * after the row's dequeue published it, after a live-only room publication, from a cluster notice on an instance
+     * that holds the origin's socket, and when a list that names nobody there is refused (D1433). It never throws: a report that cannot be built or sent is lost, which the
      * origin's bounded wait covers, and the publication it follows stands.
      */
     sendOrderingReport(

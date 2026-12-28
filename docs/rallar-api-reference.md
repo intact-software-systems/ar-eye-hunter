@@ -1643,7 +1643,9 @@ and under `rtc-with-ws-fallback` the send then moves to WS. WS refuses such a
 send `unauthorized` at once. Under `rtc` alone a cache older than the
 addressee's grant refuses a send the server would deliver, until the grant's
 delta or the next snapshot reaches the page; under `rtc-with-ws-fallback` the
-server decides.
+server decides. A receipted list on any room topic has the same two limits: a
+provider's default receipt is not judged, and under `rtc` alone an old cached
+room refuses a list whose session the server already knows (D1433).
 
 A granted channel reaches only sessions that subscribed: `subscribe(listener)`
 registers the listener and returns a `RallarTopicSubscription` token whose
@@ -1708,7 +1710,8 @@ active members holding effective `subscribe` whose subscription their current
 connection generation asserted and whose lease holds, narrowed by the send's
 targeting and leader. A dispatch step drops a recipient whose connection
 generation changed since admission, and an empty audience is admitted with no
-recipients. A session a dispatch step drops, when it is connected to the
+recipients; only a receipted list its sender stated is refused `unauthorized`
+(D1433). A session a dispatch step drops, when it is connected to the
 server instance that sends, is recorded in the receipt's
 `outsideAudienceRecipientPeerIds` of a session's publication rather than left
 unconfirmed; a session connected to another instance stays expected, and the
@@ -2414,10 +2417,11 @@ Every message carries a trace, `id.traceId`: 1 to 128 characters of `[A-Za-z0-9_
 A send addresses one audience. `room`, `principal` and a fixed list are room
 audiences: each names its room (`roomId` or `roomRef`) and resolves to that
 room's live sessions at the sender's room snapshot, minus `exceptPeerIds`, on
-both carriers. RTC alone refuses as `unsupported` a send that names only
-`exceptPeerIds` and asks a `receiver` or `all-logical-recipients` receipt, since
-its origin never freezes that audience; under `rtc-with-ws-fallback` WS carries
-it instead. `world` and `all` name no room (D156).
+both carriers. On a granted topic, RTC alone refuses as `unsupported` a send that
+names only `exceptPeerIds` and asks a `receiver` or `all-logical-recipients`
+receipt, since its origin never freezes that audience there; under
+`rtc-with-ws-fallback` WS carries it instead. On a members topic RTC freezes and
+sends it. `world` and `all` name no room (D156).
 
 | Audience   | Who receives it                                                               | Send input                                                       | RTC                                                                 | WS                                                               | Receipts                                                                                                                              |
 | ---------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2443,13 +2447,33 @@ refused `world-on-room-topic` before either carrier admits it. A WS scope other
 than the three is refused with "WS scope must be room, world, or principal.".
 
 A principal or list audience is narrowed, never widened: a `principalId` with no
-live session in the room, or a list of sessions outside it, leaves an empty
-audience, which settles as an empty room audience does, and a listed session
-that is not in the room is dropped silently. Both are room sends: they carry the
-room's `minSnapshotVersion` and `rosterVersion` and are fenced as any room send
-(see Membership Fencing below), the RTC origin freezes the narrowed audience at
-its `snapshotVersion`, and the WS server admits the narrowed audience as the
-room audience its receipt expects and its repair serves (D159).
+live session in the room leaves an empty audience, which settles as an empty
+room audience does, and a listed session that is not in the room is dropped
+silently while another listed one is there.
+
+A list can leave nobody who is in the room: it names only your own session,
+sessions that are not there, or those and sessions in `exceptPeerIds`. Such a
+list is refused when it asks a `receiver` or `all-logical-recipients` receipt
+(D1433), and the handle ends `rejected`:
+
+- **`ws`.** The server decides from the room as it is now. `failure.kind` is
+  `relay-rejected`, reason `unauthorized`. The server refuses the list before it
+  does anything, so its own handlers do not get it. A list that names the server
+  is taken by the server.
+- **`rtc`.** The page decides from the room as it sees it, with
+  `failure: { kind: 'refused', reason: 'unauthorized' }`, and sends nothing. An
+  old room view refuses a list the server would deliver.
+- **`rtc-with-ws-fallback`.** The list goes to WS, where the server decides as
+  above.
+
+On a granted topic a listed player who is in the room without `subscribe` counts
+as not there. With `ack: 'none'` nothing tells you.
+
+Principal and list sends are both room sends: they carry the room's
+`minSnapshotVersion` and `rosterVersion` and are fenced as any room send (see
+Membership Fencing below), the RTC origin freezes the narrowed audience at its
+`snapshotVersion`, and the WS server admits the narrowed audience as the room
+audience its receipt expects and its repair serves (D159).
 Receivers enforce the audience on both carriers: an RTC peer delivers a narrowed
 multicast only when the frozen audience names it, and the shared planner
 delivers a room broadcast that carries `recipientPeerIds` only at a listed
