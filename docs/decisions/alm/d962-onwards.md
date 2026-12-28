@@ -18474,8 +18474,7 @@ Card G, a dead tab's message, asked on its own after the six:
   lobby lost sight of it, while the test server stalled beside a style check. It was looked into with a server for each run
   that was stopped on purpose, one run at a time. The same 20 minutes went well in 13 of 13 further runs, 5 of them with one
   stall of 2 s at "Start round". Five stalls of 1.8 s in a row bring the failure back, on `main` (1 of 11) as here (4 of 11;
-  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby
-  and not of the way back: `plans/backlog.md`.
+  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby and not of the way back: D1411.
 - The same with a guest's page that nobody looks at, shown again 60 s after the network's return. Seconds from then: a page
   that reports itself hidden 0.1 to 1.4 (5 minutes, 3 runs) and 0.1 (18 minutes, 1 run). A browser whose processes are all
   stopped, as on a sleeping device, and which hears nothing when it wakes: 0.2 to 0.4 (5 minutes, 3 runs), 0.3 (20 minutes,
