@@ -4,7 +4,13 @@ import {
     type Page
 } from '@playwright/test';
 
-import { button, picture, worldFile } from './studio-controls.ts';
+import { failDatabaseOpen } from './fail-database-open.ts';
+import {
+    button,
+    holdWorldSave,
+    picture,
+    worldFile
+} from './studio-controls.ts';
 
 test('Powers explains water and size before a still drawing swims or a car floats', async ({ page }) => {
     await page.setViewportSize({ width: 568, height: 320 });
@@ -173,8 +179,36 @@ test('Swim offers the last water home, keeps legs and saves only on Move here', 
     });
     await context.setOffline(true);
     await page.reload();
+    await expect(button(page, 'Preview')).toBeVisible();
+    await page.evaluate(holdWorldSave, false);
     await button(page, 'Move here').click();
+    await expect(button(page, 'Saving')).toHaveText('Moving');
+    await page.evaluate(holdWorldSave, true);
+    const arrival = page.getByRole('complementary', { name: 'Placed creation' });
+    await expect(arrival).toBeVisible();
+    await expect(button(page, 'Saving')).toHaveText('Saving');
+    await expect(button(page, 'Draw another')).toBeDisabled();
+    await expect(button(page, 'Swim as it')).toBeEnabled();
+    await picture(page, 'saving-workspace');
+    await expect.soft(arrival.getByRole('status')).toHaveText(/Saving/, { timeout: 1500 });
+
+    await failDatabaseOpen(page, 'fjordfall-workspaces', 'until-restored');
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await expect(button(page, 'Check draft')).toBeVisible();
+    await expect(button(page, 'Draw another')).toBeDisabled();
+    await expect.soft(arrival.getByRole('alert')).toContainText(/draft/i, { timeout: 1500 });
+    for (const [width, height] of [[844, 390], [320, 568]]) {
+        await page.setViewportSize({ width, height });
+        await expect(button(page, 'Retry draft save')).toBeInViewport({ ratio: .98 });
+        await picture(page, 'failed-workspace-' + width);
+        await button(page, 'Swim as it').click({ trial: true, timeout: 2000 });
+    }
+    await page.evaluate(() => document.dispatchEvent(new Event('restore-storage')));
+    await button(page, 'Retry draft save').click();
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
+    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(button(page, 'Draw another')).toBeEnabled();
+    await picture(page, 'saved-workspace');
     await page.reload();
     const objects = (await worldFile(page)).world.objects;
     expect(objects).toMatchObject([{
