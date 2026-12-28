@@ -27,6 +27,7 @@ interface ApiV1ConfigurationEnvironmentOverlay extends MutableSourceObject {
     clientSessions: MutableSourceObject;
     stateApi: MutableSourceObject;
     group: MutableSourceObject & { admission: MutableSourceObject; };
+    matchmaking: MutableSourceObject;
     topology: MutableSourceObject & {
         planning: MutableSourceObject;
         recompute: MutableSourceObject;
@@ -56,6 +57,7 @@ interface EnvironmentSetting {
 
 const SECRET_SETTING_KEYS = [
     ['DATABASE_URL', 'databaseUrl'],
+    ['RALLAR_NEARBY_JSON', 'nearby'],
     ['RALLAR_AUTH_CREDENTIAL_SECRET', 'authenticationCredentialSecret'],
     ['RALLAR_WEB_PUSH_VAPID_JSON', 'webPushVapid'],
     ['METERED_API_KEY', 'meteredApiKey'],
@@ -125,6 +127,7 @@ function createEnvironmentOverlay(): ApiV1ConfigurationEnvironmentOverlay {
         clientSessions: {},
         stateApi: {},
         group: { admission: {} },
+        matchmaking: {},
         topology: {
             planning: {},
             recompute: {},
@@ -175,6 +178,21 @@ function decodeJson(raw: string): ApiV1ConfigurationSourceValue {
 }
 
 const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
+    {
+        name: 'RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.matchmaking.policiesByApplication = value
+    },
+    {
+        name: 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.guestEventPoliciesByApplication = value
+    },
+    {
+        name: 'RALLAR_EVENT_INVITATION_SCOPES_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.eventInvitationScopes = value
+    },
     {
         name: 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
         decode: decodeJson,

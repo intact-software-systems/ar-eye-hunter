@@ -55,7 +55,7 @@ const GROUP_STATE_ROUTE_MATCHES: readonly GroupStateRouteMatch[] = [
     {
         method: 'POST',
         path: mutationPath(`${API_BASE}/room-1/join-code/rotate`),
-        body: { joinCode: 'next', expiresAtEpochMs: 1 },
+        body: { joinCode: 'next-code-1234', expiresAtEpochMs: 1 },
         status: 200
     },
     {

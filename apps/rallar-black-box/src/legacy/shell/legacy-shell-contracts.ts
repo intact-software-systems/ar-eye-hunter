@@ -1,5 +1,6 @@
 import type { AuthSession } from '@shared/api/api-config.ts';
 import type { Dispatch, SetStateAction } from 'react';
+import type { RecipeConsoleControlCredentialPolicy } from '../../recipe-console/control/control-credential-policy.ts';
 import type { useRallarBlackBoxRuntimeStore } from '../../runtime-store.ts';
 import type { ParsedLegacyDiagnosticContext } from '../diagnostics/context/legacy-diagnostic-context.ts';
 import type { useRunnerShellState } from '../runner/shell/use-runner-shell-state.ts';
@@ -14,6 +15,8 @@ export type LegacyShellAuth = Readonly<{
     authError?: string;
     setAuthSession: Dispatch<SetStateAction<AuthSession | undefined>>;
     logout(): Promise<void>;
+    /** From the address the page was opened with. */
+    controlCredentialPolicy: RecipeConsoleControlCredentialPolicy;
 }>;
 
 export type LegacyShellNavigation = ReturnType<typeof useLegacyNavigation>;

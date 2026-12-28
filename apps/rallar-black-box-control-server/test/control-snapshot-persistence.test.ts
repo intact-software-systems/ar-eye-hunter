@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -238,6 +238,40 @@ test('a distributed-run lifecycle change and shutdown write the snapshot at once
         const stopped = JSON.parse(await readFile(snapshotPath, 'utf8')).snapshot.runs[0].agents.length;
 
         expect([staged, cancelled, stopped]).toEqual(['waiting-for-ack', 'cancelled', 3]);
+    }
+    finally {
+        await rm(storageDir, { recursive: true, force: true });
+    }
+});
+
+test('a run that the automatic retention removes leaves the snapshot at once', async () => {
+    const timers = createManualTimers(10_000);
+    const storageDir = await mkdtemp(join(tmpdir(), 'rallar-control-snapshot-retention-'));
+    let removes = false;
+    const lifecycle = () => removes ? 'removed' : 'kept';
+    try {
+        const persistence = toSnapshotPersistence({
+            storageDir,
+            timers,
+            controlService: {
+                applyCompletedRunRetention: () => {
+                    removes = timers.nowMs() > 10_000;
+                    return [];
+                },
+                restoreSnapshot: () => undefined,
+                snapshotLifecycleRevision: lifecycle,
+                snapshotRevision: () => ({ content: lifecycle(), lifecycle: lifecycle() }),
+                snapshotForPersistence: () => ({ runs: [], distributedRuns: [], fleetReports: [] })
+            }
+        });
+        persistence.persist();
+        await timers.advanceTo(10_001);
+        const first = (await stat(`${storageDir}/control-snapshot.json`)).ino;
+
+        persistence.persist();
+        await timers.advanceTo(10_002);
+
+        expect((await stat(`${storageDir}/control-snapshot.json`)).ino).not.toBe(first);
     }
     finally {
         await rm(storageDir, { recursive: true, force: true });

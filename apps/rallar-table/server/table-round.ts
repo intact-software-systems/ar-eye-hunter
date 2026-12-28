@@ -1,0 +1,232 @@
+import { WebSocket } from 'ws';
+
+import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-serial-runs.ts';
+import type { Timers } from '../../../packages/shared/resilience/timers.ts';
+import { scheduleAtDeadline } from '../../../packages/shared/resilience/timing/schedule-at-deadline.ts';
+
+import {
+    turnSeconds,
+    type NightGame,
+    type RoundView
+} from '../src/game-night/round.ts';
+import type { Seat } from '../src/table-match.ts';
+import type { EveningScores } from './evening-scores.ts';
+import { playComputerTurns } from './play-computer-turns.ts';
+import {
+    compareSeats,
+    computeRoundAction,
+    createRoundMatch,
+    isRoundPaused,
+    resolveSeat,
+    toVisibleMatch,
+    type RoundMatch
+} from './round-match.ts';
+import { verifyRound, type RoundAccess } from './verify-round.ts';
+
+export namespace TableRound {
+    export interface Peer {
+        readonly access: RoundAccess;
+        readonly socket: WebSocket;
+        readonly ticket: ApiJsonValue;
+    }
+    export interface Command {
+        readonly sender: Peer;
+        readonly action: ApiJsonValue;
+    }
+    export interface Config {
+        readonly target: string;
+        readonly game: NightGame;
+        readonly timed: boolean;
+        readonly scores: EveningScores;
+        readonly interrupted: boolean;
+        readonly capacity: number;
+        readonly random: () => number;
+        readonly occurrence: number;
+        readonly newMatchId: () => string;
+        readonly timers: Timers;
+    }
+}
+
+export class TableRound {
+    readonly config: TableRound.Config;
+    private readonly peers = new Set<TableRound.Peer>();
+    private readonly updates = new KeyedSerialRuns<number>();
+    private readonly lastView = new WeakMap<TableRound.Peer, string>();
+    private roster: readonly RoundAccess[] = [];
+    private connection = { ready: 0, paused: false };
+    private play?: RoundMatch;
+    private interrupted: boolean;
+    private ended = false;
+    private turnDeadline?: number;
+    private cancelExpiry?: () => void;
+
+    constructor(config: TableRound.Config) {
+        this.config = config;
+        this.interrupted = config.interrupted;
+    }
+
+    connect(peer: TableRound.Peer) {
+        const { socket, access } = peer;
+        for (const previous of this.peers) {
+            if (
+                previous.access.principalId === access.principalId &&
+                (previous.access.offerRevision === null) === (access.offerRevision === null)
+            ) {
+                this.peers.delete(previous);
+                previous.socket.close(4003);
+            }
+        }
+        this.peers.add(peer);
+        socket.once('close', () => {
+            if (this.peers.delete(peer) && access.offerRevision !== null) {
+                this.refresh();
+            }
+        });
+        socket.on('message', (frame) => {
+            try {
+                this.refresh({ sender: peer, action: JSON.parse(frame.toString()) });
+            }
+            catch {
+                socket.close(4002);
+            }
+        });
+        this.refresh();
+    }
+
+    end() {
+        this.ended = true;
+        this.cancelExpiry?.();
+        this.turnDeadline = undefined;
+        for (const peer of this.peers) {
+            peer.socket.close(4004);
+        }
+        this.peers.clear();
+    }
+
+    publicView(): RoundView {
+        return this.view(null);
+    }
+
+    private refresh(command?: TableRound.Command) {
+        void this.updates.run(this.config.occurrence, () => this.publish(command)).catch(() => this.end());
+    }
+
+    private async publish(command?: TableRound.Command) {
+        const current = await this.readPeers();
+        // Without a verified peer the court may have rotated. Keep the deadline for a same-round return.
+        if (this.ended || current.length === 0) {
+            this.connection = { ready: 0, paused: !!this.play && !this.play.match.result && !this.interrupted };
+            return;
+        }
+        const players = current.filter((peer) => peer.access.offerRevision !== null);
+        if (!this.play && !this.interrupted && players.length === this.config.capacity) {
+            this.roster = players.map((peer) => peer.access).sort(compareSeats);
+            this.play = createRoundMatch(this.config.game, this.config.newMatchId());
+            this.updateTurn(this.play);
+        }
+        const connected = players.map((player) => resolveSeat(this.roster, player.access)).filter((seat) =>
+            seat !== null
+        );
+        if (this.play && this.config.capacity === 1) {
+            connected.push(1);
+        }
+        const seat = command && players.includes(command.sender)
+            ? resolveSeat(this.roster, command.sender.access)
+            : null;
+        this.advanceRound(connected, seat, command?.action);
+        const ready = this.play ? connected.length : players.length;
+        const paused = !this.interrupted && isRoundPaused(this.play, connected, this.config.timed);
+        this.connection = { ready, paused };
+        this.broadcast(current, command?.sender);
+    }
+
+    private advanceRound(connected: readonly Seat[], seat: Seat | null, action?: ApiJsonValue) {
+        if (!this.play || this.interrupted || this.play.match.result) {
+            return;
+        }
+        const previous = this.play.match;
+        const next = computeRoundAction(this.play, {
+            seat,
+            paused: isRoundPaused(this.play, connected, this.config.timed),
+            action,
+            turnDeadline: this.turnDeadline,
+            now: this.config.timers.nowMs()
+        });
+        this.play = this.config.capacity === 1 ? playComputerTurns(next.play, this.config.random) : next.play;
+        this.interrupted = next.interrupted;
+        if (this.interrupted || this.play.match !== previous) {
+            this.updateTurn(this.play);
+        }
+    }
+
+    private view(seat: Seat | null): RoundView {
+        return {
+            seat,
+            ...this.connection,
+            turnDeadline: this.turnDeadline,
+            interrupted: this.interrupted,
+            ...toVisibleMatch(this.config.game, this.play, seat)
+        };
+    }
+
+    private broadcast(current: readonly TableRound.Peer[], sender?: TableRound.Peer) {
+        for (const peer of current) {
+            const seat = resolveSeat(this.roster, peer.access);
+            const message = JSON.stringify(this.view(seat));
+            if (sender === peer || message !== this.lastView.get(peer)) {
+                peer.socket.send(message);
+                this.lastView.set(peer, message);
+            }
+        }
+    }
+
+    private updateTurn({ match }: RoundMatch) {
+        this.cancelExpiry?.();
+        this.turnDeadline = undefined;
+        if (match.result) {
+            this.config.scores.record(this.roster, match.result);
+        }
+        else if (this.config.timed && !this.interrupted) {
+            this.turnDeadline = this.config.timers.nowMs() + turnSeconds * 1000;
+            this.scheduleExpiry(this.turnDeadline);
+        }
+    }
+
+    private scheduleExpiry(deadline: number) {
+        const { timers } = this.config;
+        this.cancelExpiry = scheduleAtDeadline(timers, deadline, () => {
+            if (deadline !== this.turnDeadline) {
+                return;
+            }
+            if (timers.nowMs() < deadline) {
+                this.scheduleExpiry(deadline);
+                return;
+            }
+            this.refresh();
+        });
+    }
+
+    private async readPeers() {
+        const peers = Array.from(this.peers);
+        const verified = await Promise.all(peers.map((peer) => verifyRound(this.config.target, peer.ticket)));
+        return peers.filter((peer, index) => {
+            if (!this.peers.has(peer) || peer.socket.readyState !== WebSocket.OPEN) {
+                return false;
+            }
+            const access = verified[index];
+            if (
+                typeof access === 'number' || access.kind !== 'court' ||
+                access.capacity !== this.config.capacity ||
+                access.offerRevision !== peer.access.offerRevision ||
+                access.closesAt <= this.config.timers.nowMs() ||
+                this.play && access.offerRevision !== null && resolveSeat(this.roster, access) === null
+            ) {
+                this.peers.delete(peer);
+                peer.socket.close(typeof access === 'number' ? access : 4001);
+                return false;
+            }
+            return true;
+        });
+    }
+}

@@ -33,6 +33,7 @@ import {
 } from './mutation/command-validation/assert-group-mutation-command.ts';
 import { type GroupMutationCommand, type GroupMutationIngressFacts } from './mutation/group-mutation-contracts.ts';
 import { hmacSha256Hex } from './mutation/group-state-crypto.ts';
+import { GROUP_JOIN_CODE_LENGTH } from './policy/group-join-code.ts';
 import type { GroupQuickJoinIngress } from './quick-join/group-quick-join-contracts.ts';
 import { toScopedGroupMutationCommandId } from './scoped-group-mutation-command-id.ts';
 import { toLifecycleMutationCommand } from './to-lifecycle-mutation-command.ts';
@@ -405,7 +406,7 @@ function resolveCommandJoinCode(command: GroupMutationCommand, commandHash: stri
         return command.input.roomLobby.joinCode ?? null;
     }
     return command.operation === 'rotateGroupJoinCode'
-        ? (command.input.joinCode ?? commandHash.slice('sha256:'.length, 19).toUpperCase())
+        ? (command.input.joinCode ?? commandHash.slice('sha256:'.length).slice(0, GROUP_JOIN_CODE_LENGTH).toUpperCase())
         : command.operation === 'joinGroup' || command.operation === 'acceptGroupInvite'
         ? command.input.joinCode
         : null;
