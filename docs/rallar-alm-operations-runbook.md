@@ -578,7 +578,7 @@ On the server:
   signals wait for the database: `waiting.signals` and `waiting.bytes` say how many now and the memory they take, of at
   most 64 MiB. It is 0 at most reads of a healthy process. `lateRoomReads` that rises says why: the database took more
   than a second to answer a read it was sent, and such an answer lets no signal pass
-  ([D1279](decisions/alm/d962-onwards.md#d1279)). When `waiting` rises and `lateRoomReads` does not, the reads wait for a
+  ([D1279](decisions/alm/d1279.md#d1279)). When `waiting` rises and `lateRoomReads` does not, the reads wait for a
   free connection, fail, or get no answer at all. A signal waits 30 s at most: then `expired` rises on
   the sender's process, with `process-full` beside it at worst. Look at the database's load, and for
   the line `The room an RTC signal names cannot be read`: one for each outage of a room's read, with the name and code of

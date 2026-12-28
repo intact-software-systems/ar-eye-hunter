@@ -49,10 +49,10 @@ An RTC signal used to wait in the volatile inbox for a worker, and then for a da
 recipient was on another process; the measurements below are of that path. Slice 1 (#1229) took the
 database read out of it ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)), and step 1 of the
 traffic sequence took the inbox, the worker and the notice out of it
-([D1270](../../docs/decisions/alm/d962-onwards.md#d1270)). A signal names its room and passes only between
+([D1270](../../docs/decisions/alm/d1270.md#d1270)). A signal names its room and passes only between
 current members of it ([D1256](../../docs/decisions/alm/d962-onwards.md#d1256)). The sender's process reads the room
-for that and remembers it for one second ([D1278](../../docs/decisions/alm/d962-onwards.md#d1278)); the signals that
-arrive meanwhile share the read ([D1279](../../docs/decisions/alm/d962-onwards.md#d1279)). Everything else live
+for that and remembers it for one second ([D1278](../../docs/decisions/alm/d1278.md#d1278)); the signals that
+arrive meanwhile share the read ([D1279](../../docs/decisions/alm/d1279.md#d1279)). Everything else live
 still takes the old path:
 an application's event goes through the shared inbox, a worker and a PostgreSQL notice.
 
@@ -166,9 +166,9 @@ expiry, freshness and capacity without an asynchronous authority read. RTC signa
 exception, for their room: the sender's process reads it from the database, and signals wait for that
 read in a bounded line in its memory
 ([D1256](../../docs/decisions/alm/d962-onwards.md#d1256),
-[D1273](../../docs/decisions/alm/d962-onwards.md#d1273),
-[D1278](../../docs/decisions/alm/d962-onwards.md#d1278),
-[D1279](../../docs/decisions/alm/d962-onwards.md#d1279)). The exception does not extend to application
+[D1273](../../docs/decisions/alm/d1273.md#d1273),
+[D1278](../../docs/decisions/alm/d1278.md#d1278),
+[D1279](../../docs/decisions/alm/d1279.md#d1279)). The exception does not extend to application
 events. Derive identity from the
 authenticated endpoint. Enforce rate and byte budgets at the sender and per session at server
 ingress. Bound recipient count, fan-out work, per-link outstanding bytes, outbound socket
@@ -289,7 +289,7 @@ variables in the current release.
 | `RALLAR_LIVE_TRANSPORT=postgres-notify`    | Explicit exception allowing one remote notification publication. Never for RTC signals; open for other live traffic (below).         |
 
 RTC signals use the direct links only, ruled by the maintainer on 2026-12-25: "Direct links only"
-([D1271](../../docs/decisions/alm/d962-onwards.md#d1271)). Neither setting exists, and none will choose a
+([D1271](../../docs/decisions/alm/d1271.md#d1271)). Neither setting exists, and none will choose a
 transport for signals. Whether application events get the PostgreSQL choice is asked at the step that moves
 them (step 4 of "Traffic: one sequence for slices 2 and 3").
 
@@ -367,7 +367,7 @@ Ruled on 2026-12-22 from prototypes, quoted in
 API processes go by PostgreSQL NOTIFY, "NOTIFY only (Recommended)". Lost and reordered notices are
 tested before the view is called done.
 
-Ruled on 2026-12-27, quoted in [D1420](../../docs/decisions/alm/d962-onwards.md#d1420) with its figures: these notices go
+Ruled on 2026-12-27, quoted in [D1420](../../docs/decisions/alm/d1420.md#d1420) with its figures: these notices go
 over the replica links as well, "Also over the links (Recommended)". This amends D1149.
 
 Ruled on 2026-12-24 from browser runs, quoted in
@@ -393,8 +393,8 @@ every option:
 | Who issues and renews the link certificates?                                          | "Private CA in the deploy scripts"               | [D1264](../../docs/decisions/alm/d962-onwards.md#d1264) |
 | How does the rollout run that switches from database notices to links?                | "Stop all, start all, as today"                  | [D1265](../../docs/decisions/alm/d962-onwards.md#d1265) |
 | May the lease row carry the link address? Asked again with options                    | "Yes, one column on the lease row (Recommended)" | [D1267](../../docs/decisions/alm/d962-onwards.md#d1267) |
-| Which RTC signals take the direct path in step 1? Ruled on 2026-12-25                 | "All three at once (Recommended)"                | [D1270](../../docs/decisions/alm/d962-onwards.md#d1270) |
-| Do signals keep the database notices as a second transport? Ruled on 2026-12-25       | "Direct links only"                              | [D1271](../../docs/decisions/alm/d962-onwards.md#d1271) |
+| Which RTC signals take the direct path in step 1? Ruled on 2026-12-25                 | "All three at once (Recommended)"                | [D1270](../../docs/decisions/alm/d1270.md#d1270)        |
+| Do signals keep the database notices as a second transport? Ruled on 2026-12-25       | "Direct links only"                              | [D1271](../../docs/decisions/alm/d1271.md#d1271)        |
 
 The choices below are the orchestrating session's, on the maintainer's standing instruction
 ("choose recommended option for me if it is based on evidence and clearly the correct way"). The
@@ -404,11 +404,11 @@ maintainer has not ruled on them and can overrule them:
 | ------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------- |
 | How does the accepting end learn which certificate the dialing end holds? | A signed hello                                            | [D1268](../../docs/decisions/alm/d962-onwards.md#d1268) |
 | Are slice 3's traffic steps built on the queue box?                       | No: straight from arrival, in one sequence with slice 2's | [D1269](../../docs/decisions/alm/d962-onwards.md#d1269) |
-| May a process on PostgreSQL pub/sub start without the link settings?      | No: all six are required                                  | [D1271](../../docs/decisions/alm/d962-onwards.md#d1271) |
-| How does one pair's order survive a step that waits before delivery?      | A chain for each sender and recipient, capped at 512      | [D1273](../../docs/decisions/alm/d962-onwards.md#d1273) |
-| How does the room check work on the direct path?                          | A shared read, 30 s wait at most (building session)       | [D1279](../../docs/decisions/alm/d962-onwards.md#d1279) |
+| May a process on PostgreSQL pub/sub start without the link settings?      | No: all six are required                                  | [D1271](../../docs/decisions/alm/d1271.md#d1271)        |
+| How does one pair's order survive a step that waits before delivery?      | A chain for each sender and recipient, capped at 512      | [D1273](../../docs/decisions/alm/d1273.md#d1273)        |
+| How does the room check work on the direct path?                          | A shared read, 30 s wait at most (building session)       | [D1279](../../docs/decisions/alm/d1279.md#d1279)        |
 
-How a link bounds and paces signals ([D1272](../../docs/decisions/alm/d962-onwards.md#d1272)) is the building
+How a link bounds and paces signals ([D1272](../../docs/decisions/alm/d1272.md#d1272)) is the building
 session's, within its task. Another choice on that instruction, the cap of 500 ms on the redial wait of a link that was never up,
 is a tuning value and has no entry; it is under "Slice 3: send between API processes", with its figures.
 
@@ -775,7 +775,7 @@ Steps, each its own pull request, a test red first:
 2. Browser sender: every RTC signal goes straight to the socket, past the outbox and the outbound
    chain. A closed socket reads `failed`, `no-route`, in the calling turn. That this covers offers and
    answers too, and not ICE candidates alone, is this plan's reading: the server already takes all three
-   kinds on one path ([D1270](../../docs/decisions/alm/d962-onwards.md#d1270)). The maintainer ruled that
+   kinds on one path ([D1270](../../docs/decisions/alm/d1270.md#d1270)). The maintainer ruled that
    for the server; the browser side is not ruled.
 3. Recipient browser: an immediate frame is validated and handed to its callback in the socket's
    turn. Duplicates are suppressed by the at-most-once record that exists. A candidate whose peer
@@ -815,7 +815,7 @@ To be decided before code. Each is named here, not decided:
 - **Whether an immediate room event may be authorized from the room list a process holds in
   memory**, before step 4.
 - **How "zero database operations on the path" stands beside D1256.** Closed on 2026-12-26 by
-  [D1279](../../docs/decisions/alm/d962-onwards.md#d1279), chosen by the building session: the read stays. The
+  [D1279](../../docs/decisions/alm/d1279.md#d1279), chosen by the building session: the read stays. The
   condition reads "one room read a second at most for each room while its signals are between members, and no other
   database operation". Each API process
   does so for itself. Reads of one room never overlap. The other
@@ -1441,13 +1441,13 @@ step 1, because step 1 raises the link protocol.
   1 s the link ended four times as `protocol-error`, 0 of 20 messages arrived, and at the end it was
   down. With the first of the two remedies, and a ping the dialing end sends as soon as it is up, the
   same run kept one link: 4 messages were dropped and counted before the first ping, 16 arrived.
-  Step 1 closes the window that way ([D1272](../../docs/decisions/alm/d962-onwards.md#d1272)).
+  Step 1 closes the window that way ([D1272](../../docs/decisions/alm/d1272.md#d1272)).
 - Step 1's measurement replaces two of the old table's criteria, which stay its targets: at 200/s
   under 4 CPU hogs, A→B p99 within twice A→A (measured before: 1,076 ms against 72 ms), and none
   out of order in the 1,000 burst (486 before).
 - Step 1 takes all three signals, not candidates only as first planned, ruled by the maintainer on
   2026-12-25: "All three at once (Recommended)", with #1382 merged first
-  ([D1270](../../docs/decisions/alm/d962-onwards.md#d1270)). It is built ("Step 1, as it is built").
+  ([D1270](../../docs/decisions/alm/d1270.md#d1270)). It is built ("Step 1, as it is built").
 - The questions slice 2 lists under "To be decided before code" stand, each before the step it
   names. Those of step 1 are closed.
 
@@ -1666,7 +1666,7 @@ milder load than in the table above, so do not compare the two.
 
 **Results with the room check, 2026-12-27.** 750 pairs of 150 members dial at once, "before" is the relay with the room's
 one-second memory (D1278). Three alternating runs for each cell; the time is that of the last pair. Where no loss is named,
-all 750 pairs came up and no signal was lost. [D1279](../../docs/decisions/alm/d962-onwards.md#d1279) has the conditions and
+all 750 pairs came up and no signal was lost. [D1279](../../docs/decisions/alm/d1279.md#d1279) has the conditions and
 the figures behind each bound.
 
 | The database                                                                                   | 3 processes, before                 | 3 processes, direct path | 1 process, before              | 1 process, direct path |
@@ -1693,7 +1693,7 @@ members a link between two processes answered no ping for a second under the loa
 lost, and the offers sent again repaired the pairs. No link had more than 1.8 MiB unanswered, and 5.5 MiB when 300 members
 dialed at once, so the bound of 8 MiB was not reached.
 
-**A session that moves: the cost, and the repair not chosen** ([D1420](../../docs/decisions/alm/d962-onwards.md#d1420)).
+**A session that moves: the cost, and the repair not chosen** ([D1420](../../docs/decisions/alm/d1420.md#d1420)).
 1,000 sessions moved from B to C while A sent 200 signals a second, nine runs of each in turn on one 4-core machine, with real
 links and PostgreSQL and without the rest of the API. The figures are the slowest signal while the sessions moved: the median
 of the nine runs, and the lowest and the highest. No signal and no notice was dropped.
@@ -1756,7 +1756,7 @@ answer.
    its options under "Ruled on review, and still to be asked"). It is asked again when real signals
    travel over the links. No hosted run is authorized by this document.
 5. Settled: the six settings are required with `RALLAR_DB_PUBSUB=postgres`
-   ([D1271](../../docs/decisions/alm/d962-onwards.md#d1271)). So no server on the profiles `prod` and
+   ([D1271](../../docs/decisions/alm/d1271.md#d1271)). So no server on the profiles `prod` and
    `prod-hardened` starts without link certificates: the API's processes and the game servers that
    embed the API, both of which a merge deploys by itself. The deploy scripts give each of them the
    certificates and the settings (D1274, D1275). Step 1 merges last, in this order:
