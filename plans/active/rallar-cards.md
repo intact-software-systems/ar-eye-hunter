@@ -21,18 +21,26 @@ owns the later Trivia integration. The games share platform operations and
 privacy tests without importing one another's game code. Verify the capabilities
 present in the target branch before starting each integration.
 
-| Owner      | Responsibilities                                                                                        | Delivery boundary                                                                                                             |
-| ---------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Cards      | Card presentation, rules, deal, private views, game controls and native scores                          | Cards phases 1–3 deliver Game Night phase 4 once. Use the same release exercise in both plans.                                |
-| Rallar     | Identity, rooms, admission, transport, game authority protocol, event grants and match result contracts | Consume the controls and checks proven in Game Night phases 1–2. Report a missing shared behavior to its existing owner.      |
-| Game Night | Activity selection, offer presentation, launch, return, paired displays and evening points              | Cards phase 4 supplies the destination for Game Night phase 5. Phase 6 changes the host only.                                 |
-| Arena      | Browse games, present approved listings and link to game-owned spectator views                          | Cards phase 5 supplies safe descriptions and applies Arena phases 1, 3 and 4. Arena TV requires separate exhibition approval. |
+| Owner      | Responsibilities                                                                                        | Delivery boundary                                                                                                                         |
+| ---------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Cards      | Card presentation, rules, deal, private views, game controls and native scores                          | Cards phases 1–3 deliver Game Night phase 4 once. Use the same release exercise in both plans.                                            |
+| Rallar     | Identity, rooms, admission, transport, game authority protocol, event grants and match result contracts | Consume the controls and checks proven in Game Night phases 1–2. Report a missing shared behavior to its existing owner.                  |
+| Game Night | Activity selection, offer presentation, launch, return, paired displays and evening points              | Cards phase 4 supplies the destination for Game Night phase 5. Phase 6 changes the host only.                                             |
+| Arena      | Browse games, present approved listings and link to game-owned spectator views                          | Arena phase 1 uses approved descriptions. Cards phase 5 supplies live listings and Watch. Arena TV requires separate exhibition approval. |
 
 Cards phases 1–3 own the standalone pilot. Game Night phase 4 verifies
 that release against Table. Afterward the two integrations can proceed
 independently. The host supplies an allocation for Cards phase 4. Arena
 phase 4 consumes the approved listing from Cards phase 5. Neither depends
 on the other SPA running. A game description needs neither integration.
+
+After standalone release, [Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522)
+can list Cards once. Hearts is an activity within Cards. Supply the app
+landing page and game entry from the same owner even when they share a URL.
+Adding a second game changes the game catalogue without adding a Hub app.
+The [Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) website can explain private
+views with synthetic deals after release. No match snapshots, hand histories
+or launch grants enter site builds.
 
 Follow [AGENTS.md](../../AGENTS.md) and the [repository code standard](../../.agents/skills/rallar-code-writing/references/repo-code-style.md).
 Trace behavior through the current owner and its tests. Use package APIs directly.
@@ -163,7 +171,9 @@ Only the current player for each seat receives that hand and their own private
 pass information. A spectator sees the approved trick and scores only.
 Revoke the watcher during a pending read. No later view arrives. Test switching
 accounts and browser Back. Run the same admission scenarios against Table and
-Cards and build both independently. This completes the Game Night phase 4 pilot.
+Cards and build both independently. From a clean browser open the public
+Cards landing URL. Verify it neither creates a deal nor joins a room.
+The standalone exercise completes the Game Night phase 4 pilot.
 
 ## Phase 4 — Join a shared Game Night
 
