@@ -23,8 +23,14 @@ present in the target branch before starting each integration.
 | ---------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Cards      | Card presentation, rules, deal, private views, game controls and native scores                          | Cards phases 1–3 deliver Game Night phase 4 once. Use the same release exercise in both plans.                                |
 | Rallar     | Identity, rooms, admission, transport, game authority protocol, event grants and match result contracts | Consume the controls and checks proven in Game Night phases 1–2. Report a missing shared behavior to its existing owner.      |
-| Game Night | Activity selection, seat allocation, launch, return, paired displays and evening points                 | Cards phase 4 consumes Game Night phases 3, 5 and 6 as each becomes available.                                                |
+| Game Night | Activity selection, seat allocation, launch, return, paired displays and evening points                 | Cards phase 4 supplies the destination for Game Night phase 5. Phase 6 changes the host only.                                 |
 | Arena      | Browse games, present approved listings and link to game-owned spectator views                          | Cards phase 5 supplies safe descriptions and applies Arena phases 1, 3 and 4. Arena TV requires separate exhibition approval. |
+
+Cards phases 1–3 own the standalone pilot. Game Night phase 4 verifies
+that release against Table. Afterward the two integrations can proceed
+independently. The host supplies an allocation for Cards phase 4. Arena
+phase 4 consumes the approved listing from Cards phase 5. Neither depends
+on the other SPA running. A game description needs neither integration.
 
 Follow [AGENTS.md](../../AGENTS.md) and the [repository code standard](../../.agents/skills/rallar-code-writing/references/repo-code-style.md).
 Trace behavior through the current owner and its tests. Use package APIs directly.
@@ -41,11 +47,20 @@ unrelated code alone. Raise incompatible contract changes separately.
 
 1. Establish an independently buildable React and Vite app under
    `apps/rallar-cards`. Follow [browser startup](../../examples/browser-startup-room/README.md)
-   for initial `rallar.setup` and separate post-login `rallar.start`. Use existing
-   guest invitations, scoped [room entry](../../packages/shared-web/browser/rooms/entry/rallar-room-entry.ts)
-   and shared controls where available. Start a private room with four player
-   places. Verify the current issued session, full room reference and assigned
-   role on the server. Derive the seat from admission, never from a client claim.
+   for initial `rallar.setup` and separate post-login `rallar.start`. Use
+   [temporary room creation](../../packages/shared-web/browser/rooms/entry/temporary-room-creation.ts),
+   [guest redemption](../../packages/shared-web/browser/rooms/entry/redeem-guest-invitation.ts)
+   and scoped [room entry](../../packages/shared-web/browser/rooms/entry/rallar-room-entry.ts).
+   Standalone play requires no event court, offer or launch grant. Reuse
+   [session role and spectator capacity](../../packages/shared/api/group-spectating.ts).
+   Verify that the chosen admission flow supports four players and a separate
+   invited watcher before enabling Watch. A fifth player slot is unsafe.
+   If guest spectator admission is missing, close that gap at the existing
+   admission owner before declaring phase 3 complete.
+   Bind four distinct admitted players to stable Hearts seats for the match.
+   Recheck the issued session, full room reference and role before each deal
+   and private reply. A second tab cannot occupy another seat. A replacement
+   membership cannot inherit a hand.
 2. Implement a deterministic Hearts rules core for a standard 52-card deck.
    Reuse [computeShuffledOrder](../../packages/shared/random/compute-shuffled-order.ts)
    with a server-only secure randomness source for live deals. Inject fixed
@@ -101,13 +116,17 @@ agree. These are proposed game choices, independent of platform policy.
    tied, continue until the tie breaks. Display hand and cumulative scores.
 4. Use [Rallar Match standings](../../packages/shared/rallar-match/standings.ts)
    with lower penalties first and the [server-validated result](../../packages/shared-server/game/match-result.ts).
-   Bind completion to the authorized match attempt. Return the same receipt
-   for an identical retry and reject conflicting results. Do not expose raw
+   Finalize the native result once in the Cards authority transaction.
+   Keep the original completion time and [result key](../../packages/shared/rallar-match/results.ts)
+   on retries. The key includes the finish time, so rebuilding it with a new
+   clock reading would defeat deduplication. Return the committed receipt
+   for the same attempt and reject a conflicting outcome. Do not expose raw
    result identities to spectators. Keep evening points outside Cards.
 5. Let each player review a pass before confirming, inspect the last completed
-   trick, read the rules and request a rematch. Use existing readiness and
-   [rematch behavior](../../packages/shared/rallar-game/rematch.ts) where
-   supported. A rematch gets a new match identity and a fresh deal.
+   trick, read the rules and request a rematch. Use [player participation](../../packages/shared/rallar-game/read-rallar-game-participants.ts)
+   and [rematch consent](../../packages/shared/rallar-game/rematch.ts) for
+   standalone play. Spectators never vote. A rematch gets a new match identity
+   and deal. In Game Night, return to the host for another allocation.
 
 **Acceptance**
 
@@ -146,22 +165,25 @@ Cards and build both independently. This completes the Game Night phase 4 pilot.
 
 ## Phase 4 — Join a shared Game Night
 
-Offer Hearts as a four-seat activity through the host's existing selection
-and [room event](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts)
-operations. Keep the event court in the host scope. Accept a destination match
+Cards supplies the four-seat Hearts option from the same game description
+used for discovery. The host alone claims and releases the event court via
+[room events](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts).
+The court stays in the host scope. Accept a destination match
 only through the approved cross-application exchange for the player, role and
 occurrence. Never copy host credentials or assume shared browser storage.
 If delegation is unavailable, retain standalone invitations and omit the
-integrated launch. Game Night owns the return path and accepted evening score.
+integrated launch. Pass the existing native result through the authorized
+server path for the bound occurrence. Cards never interprets host points,
+claims a second offer or accepts a client-uploaded result. Game Night owns
+the return path and evening score.
 
 **Acceptance**
 
-Run Checkers and Hearts concurrently across separate HTTPS origins. Transfer
-one waiting guest's place before claiming a seat. Deny the former device. Drop a
-launch acknowledgement, rotate a court and retry result delivery. Verify one
-seat per player, one accepted result and no private cards on the paired TV.
-Returning players keep their evening identity. Closing Hearts leaves Checkers
-running. An abandoned game earns no points.
+Use Game Night phase 5's cross-origin exercise. Check Cards' side by
+replaying a launch after rotation and retrying a committed result after
+restart. Expect no extra seat, deal or score. Only a waiting guest transfers
+through the event flow. An active hand uses authorized match recovery.
+Run the same destination against the independent host in Game Night phase 6.
 
 ## Phase 5 — Publish eligible games to Arena
 
@@ -177,11 +199,11 @@ assumes two entrants per match.
 
 **Acceptance**
 
-Run the shared mixed-visibility exercise. A public party and tournament can
-coexist with a private Hearts game. Opt one player in and keep another hidden.
-Verify the private game stays undiscoverable. In a separately approved public
-game, withdraw an alias, then revoke the exhibition. Check search, TV, network
-responses and stale links. The game continues without exposing hidden players.
+Supply the private match in Game Night's mixed-visibility exercise.
+Use an existing supported tournament from another game. Verify the private
+match stays undiscoverable. In a separately approved public game, withdraw
+an alias and revoke the exhibition. Cards must stop sending the affected
+fields and views while play continues. Arena verifies removal from its UI.
 
 ## Phase 6 — Expand the card library from evidence
 
