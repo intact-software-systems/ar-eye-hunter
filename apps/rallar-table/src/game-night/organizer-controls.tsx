@@ -25,6 +25,7 @@ interface OrganizerControlsProps extends HostingProps {
 
 export function OrganizerControls({ event, visit, act, disabled, view }: OrganizerControlsProps) {
     const { handover } = view;
+    const opposing = view.matchedActivity !== undefined;
     return (
         <fieldset disabled={disabled}>
             <h2>Participants</h2>
@@ -40,12 +41,16 @@ export function OrganizerControls({ event, visit, act, disabled, view }: Organiz
                 </button>
             )}
             <Participants event={event} visit={visit} act={act} handover={handover} />
-            {tableRollout.parties && visit.invitationSecret !== null && visit.sourceParty && (
-                <PartyInvitation source={{ ...scope, groupId: visit.sourceParty }} lobby={visit.lobby} />
+            {tableRollout.parties && visit.sourceParty && (
+                <PartyInvitation
+                    source={{ ...scope, groupId: visit.sourceParty }}
+                    lobby={visit.lobby}
+                    opposing={opposing}
+                />
             )}
-            <NearbyHost roomRef={visit.lobby} />
+            {!opposing && <NearbyHost roomRef={visit.lobby} />}
             {tableRollout.showStandings && <PairDisplay key={view.lobby.groupId} lobbyId={view.lobby.groupId} />}
-            {visit.invitationSecret !== null && <GameNightShare link={toGameNightLink(visit)} />}
+            {!opposing && visit.invitationSecret !== null && <GameNightShare link={toGameNightLink(visit)} />}
             <CloseGameNight close={() => act('closing Game Night', { action: 'close' })} />
         </fieldset>
     );

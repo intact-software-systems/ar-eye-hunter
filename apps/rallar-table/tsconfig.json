@@ -11,12 +11,13 @@
     "types": ["vite/client", "node", "emscripten"],
     "lib": ["ES2024", "DOM"],
     "paths": {
+      "@shared-react/*": ["../../packages/shared-react/*"],
       "@shared/*": ["../../packages/shared/*"],
       "@shared-server/*": ["../../packages/shared-server/*"],
       "@shared-web/*": ["../../packages/shared-web/*"],
       "@shared-graph/*": ["../../packages/shared-graph/*"]
     }
   },
-  "include": ["src", "browser", "tests", "*.ts", "../../types/**/*.d.ts"],
+  "include": ["src", "edge", "browser", "tests", "*.ts", "../../types/**/*.d.ts"],
   "exclude": ["src/install/table-worker.ts"]
 }

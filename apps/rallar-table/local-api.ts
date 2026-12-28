@@ -1,11 +1,35 @@
 import { randomBytes } from 'node:crypto';
 
+import { gameNightCapacity, matchedNight, tableLayouts } from './src/game-night/table-layout.ts';
+
 const origin = process.env.TABLE_ORIGIN ?? 'http://127.0.0.1:5181';
 Object.assign(process.env, {
     RALLAR_API_CONFIGURATION_PROFILE: 'prod-in-memory',
+    ...(process.env.TABLE_MATCHMAKING === 'true' && process.env.TABLE_PARTIES === 'true' &&
+        process.env.TABLE_GAME_NIGHT_API !== 'false' && {
+        RALLAR_STATE_STRICT_READ_AUTH: 'true',
+        RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON: JSON.stringify({
+            'rallar-table': {
+                players: 2,
+                searchTimeoutMs: 120000,
+                confirmationTimeoutMs: 90000,
+                maxSearching: 256,
+                eventFormats: [{
+                    activity: matchedNight.game,
+                    capacity: gameNightCapacity,
+                    courtCapacities: tableLayouts[matchedNight.layout].capacities
+                }]
+            }
+        })
+    }),
     RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON: JSON.stringify(
         process.env.TABLE_GAME_NIGHT_API === 'false' ? {} : {
-            'rallar-table': { workspaceId: 'default', maximumCourts: 2, defaultCapacity: 6, maximumCapacity: 6 }
+            'rallar-table': {
+                workspaceId: 'default',
+                maximumCourts: 2,
+                defaultCapacity: gameNightCapacity,
+                maximumCapacity: gameNightCapacity
+            }
         }
     ),
     RALLAR_EVENT_INVITATION_SCOPES_JSON: JSON.stringify(

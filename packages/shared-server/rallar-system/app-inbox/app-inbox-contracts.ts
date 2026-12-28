@@ -181,6 +181,17 @@ export class AppInboxIdempotencyConflictError extends Error {
     }
 }
 
+/** The command does not fit one queue message, so it is refused before any row of it is stored. */
+export class AppInboxCommandTooLargeError extends Error {
+    readonly code = 'app-inbox-command-too-large';
+    readonly status = 400;
+
+    constructor(limit: string) {
+        super(`App inbox command is too large for the queue: ${limit}`);
+        this.name = 'AppInboxCommandTooLargeError';
+    }
+}
+
 /** The attempt was abandoned at its deadline below the reservation lease; the entry follows the retry path. */
 export class AppInboxAttemptDeadlineExceededError extends Error {
     readonly code = 'app-inbox-attempt-deadline-exceeded';
