@@ -174,6 +174,19 @@ it('forgets a signal at its own deadline, and runs no timer once nothing is held
     expect(vi.getTimerCount()).toBe(0);
 });
 
+it('forgets an expired signal when only its peer is released', () => {
+    const fixture = createHeldSignalsFixture();
+    fixture.hold('z-peer', 'short', { ttlMs: 500 });
+    fixture.hold('z-peer', 'long', { ttlMs: 10_000 });
+    fixture.admittedPeerIds.add('z-peer');
+
+    // Before the first look at the holds, so nothing else has dropped the expired one.
+    vi.advanceTimersByTime(500);
+    fixture.holds.releaseAdmittedOf('z-peer');
+
+    expect(fixture.received).toEqual(['long']);
+});
+
 it('keeps a signal 30 s at most, whatever deadline its sender named', async () => {
     const fixture = createHeldSignalsFixture();
     fixture.hold('z-peer', 'far', { ttlMs: 600_000 });

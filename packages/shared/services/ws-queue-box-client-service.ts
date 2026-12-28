@@ -653,9 +653,6 @@ export class WsQueueBoxClientService {
     private async dispatchInboxEntry(entry: ResourceEntry): Promise<void | 'retry'> {
         const message = decodePersistedALMessage(entry.resource);
         this.requireInboxDeliveryTime(entry, message);
-        if (this.closed || !this.hasInboxConsumer()) {
-            return 'retry';
-        }
         await this.onAllInboxMessagesCallback?.onMessage(message, entry);
         for (const callback of this.onAnyInboxMessageCallbacks.values()) {
             if (this.closed) {
