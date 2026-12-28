@@ -168,7 +168,7 @@ function createDirectorArenaAcceptance(
 }
 
 function toDirectorPageKey(
-    { directorEpoch, senderGenerationId }: Pick<RallarGameEnvelope<unknown>, 'directorEpoch' | 'senderGenerationId'>
+    { directorEpoch, senderGenerationId }: RallarGameEnvelope<GameRealtimeMessage | ArenaSnapshot>
 ): string {
     return JSON.stringify([directorEpoch, senderGenerationId]);
 }

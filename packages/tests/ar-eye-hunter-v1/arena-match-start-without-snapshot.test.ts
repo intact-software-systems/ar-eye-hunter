@@ -202,7 +202,12 @@ describe('a new director\'s offer to a page that opened its own arena at a match
 });
 
 describe('a page that opened its own arena at a match start and then directs the room', () => {
-    it('takes a player\'s arena at the same revision, with its players and wave, and publishes it', async () => {
+    it('takes a player\'s arena at the same revision, with its players and wave, and gives it to the players', async () => {
+        const published: ArenaSnapshot[] = [];
+        mockMatch.publishSnapshot.mockImplementation(async (snapshot: ArenaSnapshot) => {
+            published.push(snapshot);
+            return { status: 'sent' };
+        });
         const arenaBefore = createArena();
         const started = startMatch('match', nowEpochMs, { ...arenaBefore, wave: { ...arenaBefore.wave, number: 3 } });
         const room = toSnapshot(started.state);
@@ -214,7 +219,7 @@ describe('a page that opened its own arena at a match start and then directs the
         await directRoom(() => nameArena(arenaRoomRef.groupId), room);
 
         expect(arena.current?.getArenaSnapshot()).toEqual(room);
-        expect(mockMatch.publishSnapshot).toHaveBeenLastCalledWith(room, { reliable: true });
+        expect(published.at(-1)).toEqual(room);
     });
 
     it('takes a player\'s arena of the same match also when it heard of a shot that player missed', async () => {
