@@ -8,18 +8,23 @@ export interface PostgresUnpreparedStatementOptions {
     readonly prepare: false;
 }
 
+/** A postgres.js query: sent when it is awaited, and ended when a signal it was given aborts. */
+export interface PostgresPendingQuery<Result> extends PromiseLike<Result> {
+    signal(signal: AbortSignal): PostgresPendingQuery<Result>;
+}
+
 /**
- * The postgres.js surface this adapter forwards: a template call returns a thenable, a values call a query fragment,
+ * The postgres.js surface this adapter forwards: a template call returns a query, a values call a query fragment,
  * and `unsafe` sends a statement planned per execution as its positional text.
  */
 export interface PostgresSqlSource {
-    <Result>(strings: TemplateStringsArray, ...values: readonly PSqlParameter[]): PromiseLike<Result>;
+    <Result>(strings: TemplateStringsArray, ...values: readonly PSqlParameter[]): PostgresPendingQuery<Result>;
     (values: readonly PSqlParameter[]): object;
     unsafe<Result>(
         text: string,
         values: readonly PSqlParameter[],
         options: PostgresUnpreparedStatementOptions
-    ): PromiseLike<Result>;
+    ): PostgresPendingQuery<Result>;
 }
 
 export interface PostgresTransactionSqlSource extends PostgresSqlSource {
@@ -38,6 +43,11 @@ export interface PostgresSqlClientSource extends PostgresSqlSource {
 }
 
 export interface PostgresSql extends PSqlSql {
+    /**
+     * A handle on the same pool and counters. Each statement it issues outside a transaction ends when the time has
+     * passed, a connection whose server stays silent included: the statement fails, and the pool replaces the connection.
+     */
+    endingStatementsAfter(timeoutMs: number): PSqlSql;
     getExecutorCounters(): PSqlExecutorCounters;
     notify(channel: string, payload: string): Promise<void | object>;
     listen(
@@ -88,15 +98,19 @@ export function createPostgresSqlClient(
     census: PostgresStatementCensus | undefined
 ): PostgresSql {
     const recording: PostgresStatementRecording = { counters: { statements: 0, executorWaitMs: 0 }, census };
-    const sql = createCountingSql(client, recording, startUnpreparedStatement);
-    return Object.assign(sql, {
+    const root = {
         begin: async <T>(write: (transaction: PSqlSql) => Promise<T>): Promise<T> =>
             await unwrapTransactionResult(
                 client.begin(async (transaction) => ({
                     value: await write(createTransactionSql(transaction, recording))
                 }))
             ),
-        getExecutorCounters: (): PSqlExecutorCounters => ({ ...recording.counters }),
+        getExecutorCounters: (): PSqlExecutorCounters => ({ ...recording.counters })
+    };
+    const createRootSql = (source: PostgresSqlSource) =>
+        Object.assign(createCountingSql(source, recording, startUnpreparedStatement), root);
+    return Object.assign(createRootSql(client), {
+        endingStatementsAfter: (timeoutMs: number) => createRootSql(toEndingSource(client, timeoutMs)),
         notify: (channel: string, payload: string) => client.notify(channel, payload),
         listen: (channel: string, onMessage: (payload: string) => void | Promise<void>, onSubscribed?: () => void) =>
             client.listen(channel, (payload) => {
@@ -104,6 +118,30 @@ export function createPostgresSqlClient(
                 void deliverPostgresNotification(channel, onMessage, payload);
             }, onSubscribed),
         end: () => client.end()
+    });
+}
+
+/** The source, each of whose statements is given a signal of its own that aborts once the time has passed. */
+function toEndingSource(source: PostgresSqlSource, timeoutMs: number): PostgresSqlSource {
+    function sql<Result>(
+        strings: TemplateStringsArray,
+        ...values: readonly PSqlParameter[]
+    ): PostgresPendingQuery<Result>;
+    function sql(values: readonly PSqlParameter[]): object;
+    function sql<Result>(
+        stringsOrValues: TemplateStringsArray | readonly PSqlParameter[],
+        ...values: readonly PSqlParameter[]
+    ): PostgresPendingQuery<Result> | object {
+        return isTemplateCall(stringsOrValues)
+            ? source<Result>(stringsOrValues, ...values).signal(AbortSignal.timeout(timeoutMs))
+            : source(stringsOrValues);
+    }
+    return Object.assign(sql, {
+        unsafe: <Result>(
+            text: string,
+            values: readonly PSqlParameter[],
+            options: PostgresUnpreparedStatementOptions
+        ) => source.unsafe<Result>(text, values, options).signal(AbortSignal.timeout(timeoutMs))
     });
 }
 

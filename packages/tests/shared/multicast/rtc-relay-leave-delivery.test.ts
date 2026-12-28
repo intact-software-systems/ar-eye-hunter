@@ -77,6 +77,9 @@ async function closeRelayEdges(mesh: LayoutMesh): Promise<LayoutMesh> {
     return { ...mesh, edges };
 }
 
+/** Within this time of a channel's opening, the copies kept for it have left. */
+const LATE_COPIES_LEFT_MS = 100;
+
 /** One frame of a live position stream: best-effort, no receipt, volatile, stale after a second. */
 function createLiveFrame(resourceId: string): ALMessage {
     return newALMulticastMessage(
@@ -246,6 +249,7 @@ describe('a live frame across a relay\'s drain', () => {
 
     // The edge the new layout adds is still dialling when the origin promotes it, so the replaced layout through the
     // draining relay is the only route to `c` until it opens: the relay must still route over the layout that names `c`.
+    // The origin cannot tell that `c` has the frame, so it sends its own copy too once the edge opens; `c` drops it.
     it('reaches the subscriber through the draining relay while the new edge is still dialling', async () => {
         const mesh = drainRelay(createRelayChainMesh([AFTER_LEAVE]));
         mesh.origin.ready.peerIds = ['b'];
@@ -253,7 +257,10 @@ describe('a live frame across a relay\'s drain', () => {
 
         const whileDialling = await sendLiveFrame(mesh, 'draining-while-dialling');
         mesh.origin.ready.peerIds = ['b', 'c'];
+        await vi.advanceTimersByTimeAsync(LATE_COPIES_LEFT_MS);
+        await exchangeUntilQuiet(mesh);
         const onceOpen = await sendLiveFrame(mesh, 'draining-once-open');
+        const subscriber = mesh.peers.get('c')!;
 
         expect(whileDialling, whileDialling.description).toMatchObject({
             originToRelay: 1,
@@ -262,5 +269,9 @@ describe('a live frame across a relay\'s drain', () => {
             deliveredAtSubscriber: 1
         });
         expect(onceOpen, onceOpen.description).toMatchObject({ originToSubscriber: 1, deliveredAtSubscriber: 1 });
+        expect(mesh.origin.channels.c!.sent.map((copy) => copy.route.resourceId))
+            .toEqual(['draining-while-dialling', 'draining-once-open']);
+        expect(subscriber.delivered.map((copy) => copy.route.resourceId))
+            .toEqual(['draining-while-dialling', 'draining-once-open']);
     });
 });

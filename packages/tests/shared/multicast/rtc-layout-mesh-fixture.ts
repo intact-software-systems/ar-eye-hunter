@@ -42,6 +42,8 @@ export interface LayoutMeshInput {
     openingEdgePeerIds?(sessionId: string): readonly string[];
     /** Every copy one exchange may carry before the test fails: a loop that does not stop exceeds it. */
     readonly copyBudget: number;
+    /** The clock of the origin's send quota; absent, the test's. */
+    readonly originQuotaNow?: () => number;
     /** The durable inbound pair of each relay session it names; absent, every relay keeps an in-memory pair. */
     readonly inboundStoresBySessionId?: Readonly<Record<string, ALInboundRuntimeStores>>;
 }
@@ -107,7 +109,12 @@ export function toOpenEdgePeerIds(sessionId: string, trees: readonly SessionNext
 
 export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
     const { snapshot, initialTree } = input;
-    const origin = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: initialTree.a ?? [], nextHopsBySessionId: initialTree });
+    const origin = createRtcOriginOverlayFixture({
+        snapshot,
+        nextHopPeerIds: initialTree.a ?? [],
+        nextHopsBySessionId: initialTree,
+        quotaNow: input.originQuotaNow
+    });
     origin.ready.peerIds = input.openEdgePeerIds('a');
     const edges = new Map<string, readonly string[]>([['a', origin.ready.peerIds]]);
     const peers = new Map<string, RtcRelayOverlayFixture>();

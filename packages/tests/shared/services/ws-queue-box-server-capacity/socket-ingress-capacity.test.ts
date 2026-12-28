@@ -87,11 +87,6 @@ const SENDER_LIMIT_CASES: readonly SenderLimitCase[] = [
         toMessages: () => [[], toOrderedMessage('refused', OVER_ID_LIMIT)]
     },
     {
-        limit: 'id-length, semantic key',
-        sender: {},
-        toMessages: () => [[], toSemanticKeyMessage('refused', OVER_ID_LIMIT)]
-    },
-    {
         limit: 'id-length, supersedence key',
         sender: {},
         toMessages: () => [[], toSupersedingMessage('refused', { supersedenceKey: OVER_ID_LIMIT })]
@@ -186,11 +181,15 @@ describe('the WS server enforcing its capacity gates', () => {
                 serverSnapshotVersion: 1
             })
         });
-        const refused = toSemanticKeyMessage('retained-refused', OVER_ID_LIMIT, toRoomMessage('retained-refused'));
+        const refused = toSupersedingMessage('retained-refused', { supersedenceKey: OVER_ID_LIMIT }, toRoomMessage('retained-refused'));
 
         await dispatchFrame(fixture, refused);
         const result = await fixture.service.acceptIncomingMessage(
-            toSemanticKeyMessage('retained-refused-direct', OVER_ID_LIMIT, toRoomMessage('retained-refused-direct')),
+            toSupersedingMessage(
+                'retained-refused-direct',
+                { supersedenceKey: OVER_ID_LIMIT },
+                toRoomMessage('retained-refused-direct')
+            ),
             PEER_ID
         );
 
@@ -474,15 +473,12 @@ function toOrderedMessage(msgId: string, orderingKey: string, seq = 1): ALMessag
     return { ...toMessage(msgId), ordering: { orderingKey, seq } };
 }
 
-function toSemanticKeyMessage(msgId: string, semanticKey: string, message: ALMessage = toMessage(msgId)): ALMessage {
-    return { ...message, qos: { dedup: { algo: 'semantic-key', opts: { windowMs: 60_000, semanticKey } } } };
-}
-
 function toSupersedingMessage(
     msgId: string,
-    opts: Readonly<{ supersedenceKey: string; replacesMsgId?: string; }>
+    opts: Readonly<{ supersedenceKey: string; replacesMsgId?: string; }>,
+    message: ALMessage = toMessage(msgId)
 ): ALMessage {
-    return { ...toMessage(msgId), qos: { supersedence: { algo: 'latest-wins', opts } } };
+    return { ...message, qos: { supersedence: { algo: 'latest-wins', opts } } };
 }
 
 function toTypedMessage(msgId: string, typeId: string): ALMessage {

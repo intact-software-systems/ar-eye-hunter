@@ -23,9 +23,13 @@ export interface RtcDispatchPhases {
     readonly heldMs: number;
 }
 
+/** The relay's own query figures leave out the queries of its room read, which has its own. */
 export interface RtcRelayPhases extends Partial<RtcSignalingQueryDetails> {
     readonly socketSendMs?: number;
     readonly publicationMs?: number;
+    readonly roomReadQueryCount?: number;
+    /** The time from asking to completion that the room read's queries took together. */
+    readonly roomReadMs?: number;
 }
 
 export interface VolatileDrain extends ApiJsonObject {
@@ -322,14 +326,15 @@ function decodeRelayTiming(
     const { sentCount } = delivery;
     const { recipientCount, socketSendMs, publicationMs } = details;
     const queries = decodeRelayQueries(details);
+    const roomRead = decodeRoomReadQueries(details);
     // A local send returns once its socket took the signal: it has no failure of its own.
     if (
-        !queries || (recipientCount !== 0 && recipientCount !== 1) || sentCount > recipientCount ||
+        !queries || !roomRead || (recipientCount !== 0 && recipientCount !== 1) || sentCount > recipientCount ||
         (operation === 'local-send' && (sentCount !== 1 || status === 'error')) ||
         (operation === 'undelivered' && sentCount !== 0) ||
         (operation === 'expired-before-dispatch' &&
             (recipientCount !== 0 || status === 'error' || socketSendMs !== undefined ||
-                queries.queryCount !== undefined)) ||
+                queries.queryCount !== undefined || roomRead.roomReadQueryCount !== undefined)) ||
         (socketSendMs !== undefined && !isNonnegativeNumber(socketSendMs)) ||
         (publicationMs !== undefined && (operation !== 'cluster-notice' || !isNonnegativeNumber(publicationMs))) ||
         (status === 'error' && operation === 'undelivered' && socketSendMs === undefined)
@@ -341,6 +346,7 @@ function decodeRelayTiming(
         details: {
             ...delivery,
             ...queries,
+            ...roomRead,
             recipientCount,
             ...(socketSendMs === undefined ? {} : { socketSendMs }),
             ...(publicationMs === undefined ? {} : { publicationMs })
@@ -364,4 +370,15 @@ function decodeRelayQueries(details: ApiJsonObject): Partial<RtcSignalingQueryDe
         return undefined;
     }
     return { queryCount, queryPreSendMs, queryResponseMs, queryCompletionMs };
+}
+
+function decodeRoomReadQueries(
+    { roomReadQueryCount, roomReadMs }: ApiJsonObject
+): Pick<RtcRelayPhases, 'roomReadQueryCount' | 'roomReadMs'> | undefined {
+    if (roomReadQueryCount === undefined && roomReadMs === undefined) {
+        return {};
+    }
+    return isNonnegativeInteger(roomReadQueryCount) && roomReadQueryCount > 0 && isNonnegativeNumber(roomReadMs)
+        ? { roomReadQueryCount, roomReadMs }
+        : undefined;
 }

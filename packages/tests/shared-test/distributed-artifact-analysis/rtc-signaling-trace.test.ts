@@ -375,26 +375,48 @@ it('tracks observed outstanding envelopes per replica in event time and flags de
     ]);
 });
 
-it('counts the local sends, and those among them that issued a query: a local send reads no route from the database', async () => {
-    const queries = { queryCount: 4, queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
+it('counts each local send by the queries its room read issued, and those that issued a query beside that read', async () => {
+    const phases = { queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
     const details = { ...relay.details, recipientCount: 1, sentCount: 1 };
     const local = { ...relay, operation: 'local-send', durationMs: 3, details };
+    const toLocalSend = (roomReadQueryCount: number, otherQueries: object = {}) => ({
+        ...local,
+        details: { ...details, ...otherQueries, roomReadQueryCount, roomReadMs: 3 }
+    });
     const report = await readTrace([diagnostic('a', { ...outbound, disposition: 'submission' })], [
+        toLocalSend(1),
+        toLocalSend(1),
+        // The room read probed the kept room, found it changed and read it again.
+        toLocalSend(2),
+        // One query of the room read, and one of something else.
+        toLocalSend(1, { ...phases, queryCount: 1 }),
+        // No query was observed at all.
         local,
-        local,
-        { ...local, details: { ...details, ...queries } },
         // No hand-over is a failed local send.
         { ...local, status: 'error' },
-        { ...relay, details: { ...relay.details, ...queries, publicationMs: 0 } }
+        { ...relay, details: { ...relay.details, ...phases, queryCount: 1, roomReadQueryCount: 1, roomReadMs: 3, publicationMs: 0 } }
     ]);
     expect(report.negotiations[0].offer.messages[0].server.map((row: { stage: string; }) => row.stage)).toEqual([
         'local-send',
         'local-send',
         'local-send',
+        'local-send',
+        'local-send',
         'cluster-notice'
     ]);
-    expect(report.summary.Offer.localSends).toEqual({ attempts: 3, withQueries: 1 });
-    expect(report.summary.Answer.localSends).toEqual({ attempts: 0, withQueries: 0 });
+    expect(report.summary.Offer.localSends).toEqual({
+        attempts: 5,
+        byRoomReadQueryCount: { 0: 1, 1: 3, 2: 1 },
+        withQueriesBesideRoomRead: 1
+    });
+    // Five room reads, those of the local sends and the notice's; the queries beside them are counted apart.
+    expect(report.summary.Offer.roomReadMs).toMatchObject({ measured: 5, max: 3 });
+    expect(report.summary.Offer.queryCount).toBe(2);
+    expect(report.summary.Answer.localSends).toEqual({
+        attempts: 0,
+        byRoomReadQueryCount: {},
+        withQueriesBesideRoomRead: 0
+    });
 });
 
 it('reports a relay whose publication failed, with no local send that reached a socket, as a relay error', async () => {

@@ -77,6 +77,9 @@ and director accepted shots use `messages/arena-director-peer-message.ts` for th
 same state projection, including deferred ownership checks. Motion uses canonical
 game presence. Hit, pickup and match-start actions use canonical game intents,
 including the director's local receiver; unused raw intent sends were removed.
+A guest's shots and hits live `HIT_MAX_AGE_MS`, 1.5 s (D1391): the director
+refuses an older hit, so repeating one is useless. A shot has no such age limit;
+one that is lost is not drawn on the other pages.
 A pickup intent claims its pickup for `PICKUP_CLAIM_TTL_MS`, 4 s
 (`{ resourceId: pickupId, ttlMs }`, D176): the claim outlives the director's
 verdict until then, so a claimant the director refuses, or one that leaves,
@@ -105,6 +108,10 @@ repair does not claim full scope isolation for that separate shared protocol.
 
 Damage that the host has accepted stays, for guests as for the host: an older position message that arrives after the
 damage does not take it back (D1362).
+
+The host judges a guest's shot at the position the guest's page checked it against, at most 150 ms back and only at
+positions the host held itself, or between two of them for one that did not reach it (`match/arena-held-places.ts`,
+D1368). So a player can be hit just after leaving that place on the host's screen. Limit: a page draws other players about 75 ms behind the position it checks shots against.
 
 An eliminated player comes back after 1.65 s at a spawn point. The player's own page and the director's page
 apply the same rule, `toRespawnedPlayer` in `packages/ar-eye-hunter/simulation.ts`, and its result depends only on the

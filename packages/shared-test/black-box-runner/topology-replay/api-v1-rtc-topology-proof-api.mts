@@ -216,9 +216,12 @@ export class ApiV1RtcTopologyProofApi {
     }
 
     async readGroupCausalRevision(input: ProofGroupInput, reader: ProofSession): Promise<ProofCausalRevision> {
-        return readCausalRevision(
-            await requestJson(reader.apiBaseUrl, groupPath(input), { method: 'GET', session: reader })
-        );
+        return readCausalRevision(await this.readGroup(input, reader));
+    }
+
+    /** The group read as the API answers it: the group, its causal revision, its members and its active sessions. */
+    async readGroup(input: ProofGroupInput, reader: ProofSession): Promise<ProofJsonObject> {
+        return await requestJson(reader.apiBaseUrl, groupPath(input), { method: 'GET', session: reader });
     }
 
     /**

@@ -105,10 +105,6 @@ on:
         description: Install/update the selected Playwright browser and Linux dependencies before starting
         type: boolean
         default: true
-      npm_ci:
-        description: Run npm ci before starting
-        type: boolean
-        default: false
       wait_for_agents:
         description: Wait until requested agents are connected in the control server
         type: boolean
@@ -132,8 +128,12 @@ jobs:
     environment: production
 
     steps:
+      # A rollout runs the scripts of the commit it rolls out, which can be older than this workflow. Without one the
+      # scripts are this workflow's own.
       - name: Checkout repo
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.rollout_before_start && (inputs.action == 'start' || inputs.action == 'restart') && inputs.ref || '' }}
 
       - name: Resolve headless credentials
         shell: bash
@@ -244,7 +244,6 @@ jobs:
           RALLAR_ROLLOUT_BEFORE_HEADLESS_START: ${{ inputs.rollout_before_start }}
           RALLAR_INCLUDE_CADDY: ${{ inputs.include_caddy }}
           RALLAR_INSTALL_PLAYWRIGHT: ${{ inputs.install_playwright }}
-          RALLAR_NPM_CI: ${{ inputs.npm_ci }}
           RALLAR_WAIT_FOR_HEADLESS_WORKERS: ${{ inputs.wait_for_agents }}
           RALLAR_HEADLESS_READY_TIMEOUT_SECONDS: ${{ inputs.ready_timeout_seconds }}
         run: |
@@ -290,7 +289,6 @@ jobs:
             printf 'RALLAR_ROLLOUT_BEFORE_HEADLESS_START=%s\n' "$(quote "${RALLAR_ROLLOUT_BEFORE_HEADLESS_START}")"
             printf 'RALLAR_INCLUDE_CADDY=%s\n' "$(quote "${RALLAR_INCLUDE_CADDY}")"
             printf 'RALLAR_INSTALL_PLAYWRIGHT=%s\n' "$(quote "${RALLAR_INSTALL_PLAYWRIGHT}")"
-            printf 'RALLAR_NPM_CI=%s\n' "$(quote "${RALLAR_NPM_CI}")"
             printf 'RALLAR_WAIT_FOR_HEADLESS_WORKERS=%s\n' "$(quote "${RALLAR_WAIT_FOR_HEADLESS_WORKERS}")"
             printf 'RALLAR_HEADLESS_READY_TIMEOUT_SECONDS=%s\n' "$(quote "${RALLAR_HEADLESS_READY_TIMEOUT_SECONDS}")"
           } > "${env_file}"

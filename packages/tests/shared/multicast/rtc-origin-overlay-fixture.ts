@@ -1,5 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultTimers, type Timers } from '@shared/resilience/timers.ts';
 import { afterEach, beforeEach, onTestFinished, vi } from 'vitest';
 
 import { AL_RTC_OVERLAY_CAPABILITIES, toALCarrierQosInputProvider } from '@shared/al-contracts/al-carrier-capabilities.ts';
@@ -16,6 +16,7 @@ import { toALOrderingTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import type { ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
 import type { ALOrderedTrackRate } from '@shared/alm/outbound/admission/sequencing/al-ordered-track-rate.ts';
 import type {
+    ALCheckpointOutboundRuntimeStores,
     ALOutboundEnqueueResult,
     ALOutboundMessageRuntime,
     ALOutboundRuntimeDiagnosticsEvent,
@@ -30,6 +31,7 @@ import {
     createDefaultALOutboundDequeueResilience,
     createDefaultALOutboundRuntimeResources
 } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
+import type { ALDurableWorkOwnership } from '@shared/alm/work/al-durable-work-ownership.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { createRallarGroupDirectorAppointment, mergeRallarGroupDirectorMetadata } from '@shared/api/group-director.ts';
 import type { GroupMember, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
@@ -118,6 +120,12 @@ export interface RtcOriginOverlayFixtureInput {
     readonly stores?: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
     /** The memory pair the browser composition gives the origin; absent, every admission uses one backend. */
     readonly volatileStores?: ALVolatileOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** The memory pair of the origin's `local-checkpoint` sends and its checkpoint; absent, they stay in the volatile pair. */
+    readonly checkpointStores?: ALCheckpointOutboundRuntimeStores<ALOutboundTransportMessage>;
+    /** Which page of the session runs its stored work; absent, this one alone. */
+    readonly durableWorkOwnership?: ALDurableWorkOwnership;
+    /** How far the page's device clock runs ahead of the server's; absent, they agree. */
+    readonly deviceAheadMs?: number;
     /** The session's provider the composition hands the manager; absent, the carrier's capabilities alone. */
     readonly qosProvider?: ALQosInputProvider;
     /** The session's transport faults; absent, a pass-through port. */
@@ -130,6 +138,11 @@ export interface RtcOriginOverlayFixtureInput {
     readonly publicationCrypto?: PublicationCrypto;
     /** The session's ordered-track ledger, which a browser session shares with its WS client; absent, none charges. */
     readonly orderedTrackRate?: ALOrderedTrackRate;
+}
+
+/** The timers of a device whose clock runs `aheadMs` ahead of the server's, which `Date` states. */
+export function createDeviceTimers(aheadMs: number): Timers {
+    return { ...createDefaultTimers(), nowMs: () => Date.now() + aheadMs };
 }
 
 export interface OriginAcknowledgementInput {
@@ -170,6 +183,8 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
         decodePrepared: decodeALOutboundTransportMessage,
         stores: input.stores,
         volatileStores: input.volatileStores,
+        checkpointStores: input.checkpointStores,
+        durableWorkOwnership: input.durableWorkOwnership,
         orderedTrackRate: input.orderedTrackRate
     });
     const settlements: ALDeliverySettlement[] = [];
@@ -177,7 +192,7 @@ export function createRtcOriginOverlayFixture(input: RtcOriginOverlayFixtureInpu
     const manager = new WebRtcOverlayMulticastManager({
         creationNow: input.creationNow ?? Temporal.Now.instant,
         quotaNow: input.quotaNow ?? Date.now,
-        timers: createDefaultTimers(),
+        timers: createDeviceTimers(input.deviceAheadMs ?? 0),
         connectionService: connection,
         groupCache: groups,
         overlayCache: overlays,

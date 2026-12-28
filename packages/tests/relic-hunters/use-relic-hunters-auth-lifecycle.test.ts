@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -43,7 +44,7 @@ import {
     newALRoute
 } from '@shared/al-contracts/al-contract.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 
@@ -91,6 +92,7 @@ const mockRallar = vi.hoisted(() => ({
         join: vi.fn(),
         leave: vi.fn(),
         state: vi.fn(),
+        selected: vi.fn<() => GroupRef | undefined>(),
         refresh: vi.fn(),
         directory: vi.fn(),
         onChange: vi.fn(),
@@ -405,6 +407,25 @@ describe('useRelicHunters auth lifecycle', () => {
 
         expect(current?.roomId).toBe('relic-room-1');
         expect(current?.error).toBe('The server did not confirm that you left the room. Try again.');
+    });
+
+    it.each([
+        { platform: 'forgot the room', selected: undefined, end: 'resolves' },
+        { platform: 'is to return to the room', selected: 'relic-room-1', end: 'rejects' }
+    ])('$end a leave whose membership the server keeps when the platform $platform', async ({ selected, end }) => {
+        mockRallar.rooms.state.mockReturnValue({ rooms: [], members: [] });
+        mockRallar.rooms.selected.mockReturnValue(
+            selected ? { applicationId: 'rallar-server', workspaceId: 'default', groupId: selected } : undefined
+        );
+        mockRallar.rooms.leave.mockRejectedValue(
+            new ApiHttpError('PUT', '/members/relic-1', 403, 'Cannot remove or demote the last active owner.')
+        );
+
+        const leaving = browserRelicRuntimeDeps().leaveRoom('relic-room-1');
+
+        await (end === 'resolves'
+            ? expect(leaving).resolves.toBeUndefined()
+            : expect(leaving).rejects.toThrow('The server did not confirm that you left the room. Try again.'));
     });
 
     it('discards bootstrap hydration that finishes after sign-out', async () => {

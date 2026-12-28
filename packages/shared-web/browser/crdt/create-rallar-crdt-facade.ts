@@ -10,6 +10,7 @@ import type {
     RallarCrdtOpenOptions,
     RallarCrdtOpenScope
 } from '@shared-web/browser/crdt/rallar-crdt-contracts.ts';
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import {
     toRallarCrdtDocumentKey,
     type RallarCrdtDocumentRef,
@@ -156,7 +157,7 @@ function toDocumentRef<TValue extends RallarCrdtJsonValue>(
                 scope: 'room',
                 documentType,
                 documentId,
-                roomRef: scope.roomRef
+                roomRef: toCanonicalGroupRef(scope.roomRef)
             });
         case 'custom':
             return Either.ofRight<Error, RallarCrdtDocumentRef>({

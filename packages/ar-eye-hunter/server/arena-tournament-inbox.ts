@@ -1,4 +1,5 @@
 import type { RallarServerAppInbox } from '@shared-server/rallar-server/rallar-server-app-inbox.ts';
+import { toAppInboxActorRequestId } from '@shared-server/rallar-system/app-inbox/to-app-inbox-actor-request-id.ts';
 import { computeSha256CanonicalJson } from '@shared-server/rallar-system/protocol/compute-sha256-canonical-json.ts';
 import { encodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import {
@@ -32,7 +33,7 @@ export function registerArenaTournamentInbox(
         }),
         toBinding: (command) => ({
             contextId: computeSha256CanonicalJson(command.roomRef),
-            resourceId: command.requestId
+            resourceId: toAppInboxActorRequestId(command.requestId, command.actor?.principalId ?? null)
         }),
         toLogicalCommand: ({ capturedAtEpochMs: _captured, ...command }) =>
             encodeJsonWireValue(command, 'Logical arena tournament command'),

@@ -7,7 +7,7 @@ export const BUILD_ENVIRONMENT = { RALLAR_BUILD_ID: COMMIT_ID, RALLAR_BUILD_COMM
 export interface PlatformBuildEnvironmentSpelling {
     readonly name: string;
     readonly environment: Readonly<Record<string, string>>;
-    /** The variable both readers name as refused; undefined where both read it as `BUILD`. */
+    /** The variable every reader names as refused; undefined where each reads it as `BUILD`. */
     readonly refusedName: 'RALLAR_BUILD_ID' | 'RALLAR_BUILD_COMMITTED_AT_EPOCH_MS' | undefined;
 }
 
@@ -23,7 +23,7 @@ function refused(
     return { name, environment, refusedName };
 }
 
-/** The spellings of the two build variables, which the API process and each page's build must read alike. */
+/** The spellings of the two build variables, which the API process, the control server and each page's build must read alike. */
 export const PLATFORM_BUILD_ENVIRONMENT_SPELLINGS: readonly PlatformBuildEnvironmentSpelling[] = [
     accepted('the deploy\'s spelling', {}),
     accepted('a commit id with surrounding whitespace', { RALLAR_BUILD_ID: ` ${COMMIT_ID}\n` }),

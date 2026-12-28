@@ -81,8 +81,8 @@ read_rallar_bun_version_at_commit() {
 }
 
 # Refuses a commit that the installed Bun and the units this file writes cannot run: it must carry the lockfile
-# npm ci installs from, each app's Bun entry point without the Deno configuration of pre-Bun source, and pin a Bun
-# no newer than this host's.
+# npm ci installs from, each app's Bun entry point without the Deno configuration of pre-Bun source, the
+# configuration check a rollout asks the build with, and pin a Bun no newer than this host's.
 require_rallar_bun_runnable_commit() {
 	local checkout_dir="$1"
 	local commit="$2"
@@ -102,6 +102,10 @@ require_rallar_bun_runnable_commit() {
 			echo "Refusing ${commit}: ${app_dir} has no src/main.ts for its Bun unit to run." >&2
 			return 1
 		fi
+		if ! git -C "${checkout_dir}" cat-file -e "${commit}:${app_dir}/src/check-configuration.ts" 2>/dev/null; then
+			echo "Refusing ${commit}: ${app_dir} has no configuration check. Roll it out with the scripts of its own commit." >&2
+			return 1
+		fi
 	done
 	if ! pinned_version="$(read_rallar_bun_version_at_commit "${checkout_dir}" "${commit}")"; then
 		echo "Refusing ${commit}: it pins no Bun version in rallar-bun-runtime.sh." >&2
@@ -114,11 +118,10 @@ require_rallar_bun_runnable_commit() {
 	fi
 }
 
-# Moves the checkout to the ref only once the ref proves runnable by the role's Bun units, so a refused ref leaves
-# the checkout and every service as they were. A branch follows the remote exactly: a rebased branch no longer
-# fast-forwards.
-update_rallar_bun_checkout() {
-	local checkout_dir="$1"
+# Fetches and prints the commit a ref names on the remote, once that commit proves runnable by the role's Bun units.
+# It moves no checkout.
+resolve_rallar_bun_runnable_commit() {
+	local clone_dir="$1"
 	local repo_ref="$2"
 	local app_dirs=() app_dir commit
 
@@ -126,26 +129,22 @@ update_rallar_bun_checkout() {
 		app_dirs+=("${app_dir}")
 	done < <(rallar_role_app_dirs)
 	if ((${#app_dirs[@]} == 0)); then
-		echo "No app directories for role ${RALLAR_CONTROLLER_ROLE:-unset}; refusing the checkout." >&2
+		echo "No app directories for role ${RALLAR_CONTROLLER_ROLE:-unset}; refusing the ref." >&2
 		return 1
 	fi
 
-	git -C "${checkout_dir}" fetch --prune origin
+	git -C "${clone_dir}" fetch --prune origin >&2 || return 1
 	if [[ "${repo_ref}" =~ ^[0-9a-fA-F]{40}$ ]]; then
-		commit="${repo_ref}"
+		commit="${repo_ref,,}"
 	else
-		commit="$(git -C "${checkout_dir}" rev-parse --verify "origin/${repo_ref}^{commit}")"
+		commit="$(git -C "${clone_dir}" rev-parse --verify "origin/${repo_ref}^{commit}")" || return 1
 	fi
-	require_rallar_bun_runnable_commit "${checkout_dir}" "${commit}" "${app_dirs[@]}"
-	if [[ "${commit}" == "${repo_ref}" ]]; then
-		git -C "${checkout_dir}" checkout --detach "${commit}"
-	else
-		git -C "${checkout_dir}" checkout -B "${repo_ref}" "origin/${repo_ref}"
-	fi
+	require_rallar_bun_runnable_commit "${clone_dir}" "${commit}" "${app_dirs[@]}" || return 1
+	printf '%s\n' "${commit}"
 }
 
 # The sandbox every Bun server unit runs in, in place of Deno's --allow-net/--allow-env/--allow-read: the system,
-# the checkout and the service user's home are read-only, devices, kernel and cgroup settings are out of reach, no
+# the build and the service user's home are read-only, devices, kernel and cgroup settings are out of reach, no
 # privilege can be gained, and only IP and UNIX sockets open. Each argument is a directory the service writes; the
 # transpiler cache would write under the read-only home, so it is off.
 # One number bounds a Bun server's stop: the server exits 1 at this deadline, and systemd's SIGKILL comes after it.
@@ -176,11 +175,15 @@ EOF
 	done
 }
 
+# States the build of its folder in the unit. Needs rallar-controller-role.sh for that, which the caller loads.
 write_rallar_control_server_unit() {
-	local checkout_dir="$1"
+	local build_dir="$1"
 	local storage_dir="$2"
+	local RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 
-	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/rallar-black-box-control.service" <<EOF
+	read_rallar_checkout_build "${build_dir}" || return 1
+
+	cat >"${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}/rallar-black-box-control.service" <<EOF || return 1
 [Unit]
 Description=Rallar Black Box control server
 After=network-online.target
@@ -190,8 +193,10 @@ Wants=network-online.target
 Type=simple
 User=rallar
 Group=rallar
-WorkingDirectory=${checkout_dir}/apps/rallar-black-box-control-server
+WorkingDirectory=${build_dir}/apps/rallar-black-box-control-server
 EnvironmentFile=/etc/rallar/control-server.env
+Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
+Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
 ExecStart=/usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5

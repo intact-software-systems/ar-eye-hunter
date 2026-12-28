@@ -46,7 +46,7 @@ describe('direct-write findings', () => {
         );
     });
 
-    it('tells the author of a widened transport-direct surface that the store under review needs an approval first', () => {
+    it('tells the author of a widened transport-direct surface that a wider store needs an approval first', () => {
         const entry = { id: 'packages/a.ts#admit', count: 1, class: 'transport-direct', stores: ['alm-x'], basis: BASIS };
         const [widened] = computeDirectWriteFindings(
             { admissionBackendWrites: [{ id: 'packages/a.ts#admit', count: 2 }] },
@@ -58,7 +58,7 @@ describe('direct-write findings', () => {
         );
 
         expect(widened?.advice).toBe(
-            'This surface belongs to a store under review. If the change adds a write (a larger count, a new statement ' +
+            'This surface belongs to an ALM transport store. If the change adds a write (a larger count, a new statement ' +
                 'or method), it widens that store and needs the maintainer\'s approval first (convergent-service-writing.md, ' +
                 '"Writes outside AppInbox"); without that approval, remove the change. If it only removes a write, update ' +
                 'the entry and the review pins.'

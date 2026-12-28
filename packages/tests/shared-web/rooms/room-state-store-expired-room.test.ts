@@ -29,7 +29,7 @@ import {
     mergeRallarGroupDirectorMetadata,
     readRallarGroupDirectorFromSnapshot
 } from '@shared/api/group-director.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupRef, type GroupSnapshot } from '@shared/api/group-types.ts';
 import { removeGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
@@ -157,7 +157,7 @@ describe('the selected room once its cached snapshot expired', () => {
     });
 
     it('is no room to go by for a send, a receive, a room change or whatever asks for the current one', () => {
-        expect(page.store.resolveCurrentRoomRef()).toEqual(selected.group);
+        expect(page.store.resolveCurrentRoomRef()).toEqual(toCanonicalGroupRef(selected.group));
         expire();
         expect(page.report()).toBe('selected');
 

@@ -748,6 +748,23 @@ describe('Rallar CRDT browser facade', () => {
         expect(fallback.sentUpdateTransports()).toEqual(['rtc', 'ws']);
     });
 
+    // A counter shows a second application, which setting a value would hide.
+    it('applies an edit that reaches a peer over WS and over RTC once', async () => {
+        const network = new FakeCrdtTransportNetwork();
+        const sender = await createTransportDocument({ replicaId: 'tab-a', network, transport: 'ws-then-rtc' });
+        const receiver = await createTransportDocument({ replicaId: 'tab-b', network, transport: 'ws-then-rtc' });
+
+        await sender.counterAdd({ path: ['score'], delta: 3 });
+        await waitFor(() => {
+            const { liveReceivedUpdateCount = 0, liveDuplicateUpdateCount = 0 } = receiver.health();
+            return liveReceivedUpdateCount + liveDuplicateUpdateCount === 2;
+        });
+
+        expect(network.sentUpdateTransports()).toEqual(['ws', 'rtc']);
+        expect(receiver.read()).toEqual({ score: 3 });
+        expect(receiver.health()).toMatchObject({ liveReceivedUpdateCount: 1, liveDuplicateUpdateCount: 1 });
+    });
+
     it('can disable RTC while WS transport continues', async () => {
         const network = new FakeCrdtTransportNetwork();
         const policies: readonly RallarCrdtDocumentTypePolicy[] = [

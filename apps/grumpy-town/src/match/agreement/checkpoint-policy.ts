@@ -38,6 +38,10 @@ export function validateCheckpointProposal(proposal: CheckpointProposal): Either
         return Either.ofLeft('Checkpoint sequence must advance within the appointment.');
     }
     const confirmed = state.recoveryCheckpoint ?? state.committed;
+    // Nobody stays stuck: this player gives up what it confirmed after the host's moment, however much that is (D1375).
+    if (confirmed && state.waitedInVain && isLaterCheckpoint(checkpoint, confirmed)) {
+        return Either.ofRight(true);
+    }
     if (
         confirmed && catchingUp && checkpoint.epoch > confirmed.epoch &&
         isEndingOfConfirmedRound(confirmed.state, checkpoint.state)
@@ -61,8 +65,8 @@ export function sameCheckpoint(left: TownCheckpointIdentity | undefined, right: 
 }
 
 /**
- * Whether the first was sent later: a later appointment follows an earlier one, and one host numbers its messages upwards.
- * A page that is loaded again numbers from the start, so this fails for a host that keeps its appointment across that.
+ * Whether the first was sent later: a later appointment follows an earlier one, and one host numbers its messages upwards,
+ * also when its page is loaded again.
  */
 export function isLaterCheckpoint(
     later: Pick<TownCheckpointIdentity, 'epoch' | 'sequence'>,
@@ -108,7 +112,7 @@ interface CheckpointSuccession {
 }
 
 /** Whether one player may go on from the previous checkpoint to the next. */
-export function validateCheckpointSuccession({ previous, next, wasAway }: CheckpointSuccession): readonly string[] {
+function validateCheckpointSuccession({ previous, next, wasAway }: CheckpointSuccession): readonly string[] {
     return previous && wasAway && hasMovedOnFrom(previous, next)
         ? []
         : validateCheckpointTransition(previous?.state, next.state);

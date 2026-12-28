@@ -586,6 +586,15 @@ describe('inbound admission persisted values', () => {
         await expect(store.readBufferedRelease({ trackKey: snapshot.trackKey, seq: 2, nowMs: Date.now() })).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
     });
 
+    // A build before D1388 wrote the default dedup key into every plan: its waiting messages stay readable after an update.
+    it.each(['requested', 'effective'] as const)('reads a stored buffered slot whose %s policy an older build wrote with a dedup key', async (policy) => {
+        const { plan, ...slot } = createBufferedSnapshot();
+        const dedup = { algo: 'msg-id', opts: { windowMs: 60_000, semanticKey: 'sender/chat/room' } };
+
+        await expect(readStoredBufferedSlot({ ...slot, plan: { ...plan, [policy]: { ...plan[policy], dedup } } }))
+            .resolves.toMatchObject({ snapshot: { seq: slot.seq } });
+    });
+
     it.each([
         // A plan without congestion retains its absent cause.
         { label: 'no cause', congestion: { overloaded: false, action: 'none', priority: 0 } },

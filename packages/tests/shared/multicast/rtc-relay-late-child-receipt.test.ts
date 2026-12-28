@@ -33,7 +33,7 @@ interface LateChildExchange {
     readonly carried: TransportCopy[];
 }
 
-function createReceiptedFrame(receipt: { readonly ack?: ALAckMode; readonly algo?: 'subtree'; }): ALMessage {
+function createReceiptedFrame(receipt: { readonly ack?: ALAckMode; readonly algo?: 'hop' | 'subtree'; }): ALMessage {
     return newALMulticastMessage({
         createdAtEpochMs: Date.now(),
         senderId: 'a',
@@ -125,6 +125,29 @@ describe('the receipt of a frame whose child\'s channel opens late', () => {
             expect(readCopies(exchange.mesh.peers.get('c')!.delivered, exchange.frame)).toBe(1);
         }
     );
+
+    it.each(
+        [
+            { title: 'hop', receipt: { algo: 'hop' }, originEnd: 'acknowledgement' },
+            { title: 'subtree', receipt: { algo: 'subtree' }, originEnd: 'receipt-exhausted' },
+            { title: 'receiver', receipt: { ack: 'all-logical-recipients' }, originEnd: 'receipt-exhausted' }
+        ] as const
+    )('ends the relay\'s copy after about 8 s, so a child whose channel opens after 11 s misses it: $title', async ({ receipt, originEnd }) => {
+        const exchange = await exchangeWithLateChild(createReceiptedFrame(receipt), 11_000, SETTLE_MS);
+        const [relayEnd] = readReceiptEnd(exchange.mesh.peers.get('b')!.outboundSettlements);
+
+        expect(relayEnd?.kind).toBe('receipt-exhausted');
+        expect(relayEnd!.atMs - exchange.sentAtMs).toBeLessThan(RECEIPT_END_MS + STEP_MS);
+        expect(readFrameCopyTimes(exchange, 'b>d')).toEqual([]);
+        expect(readReceiptEnd(exchange.mesh.origin.settlements)[0]?.kind).toBe(originEnd);
+    });
+
+    it('keeps the relay\'s copy of a frame without a receipt for a child whose channel opens after 11 s', async () => {
+        const exchange = await exchangeWithLateChild(createReceiptedFrame({ ack: 'none' }), 11_000, SETTLE_MS);
+
+        expect(readFrameCopyTimes(exchange, 'b>d')).toHaveLength(1);
+        expect(readCopies(exchange.mesh.peers.get('d')!.delivered, exchange.frame)).toBe(1);
+    });
 
     it('does not hold up the confirmations of the recipients already reached, and the origin\'s resends give one delivery', async () => {
         const exchange = await exchangeWithLateChild(createReceiptedFrame({ ack: 'all-logical-recipients' }), 5_000, SETTLE_MS);

@@ -326,6 +326,16 @@ and it has no status list.
   contract changes: a hop per prepared copy in `ALOutboundDispatchPlan`, the
   ended record's hops passed to the relay's planner, or one retransmission per
   hop with its own attempt identity.
+- After a layout change, the retry of a `hop` or `subtree` room send over RTC does not wait for a neighbour that only
+  the new layout has while its link is still closed (D1359). In one simulated history (seed 113) that neighbour never
+  got the message; `main` before D1359 reached it only because another loss forced a later retry, and with every other
+  link open from the start in 0 of 8 repeats. A trial of one line reached it in 8 of 8. It stays out for 1.0: it changes
+  what every such retry waits for, and it was tried on this one history only.
+- After a reload a stored RTC room send that has no route yet, because the page has no layout for a moment, is tried
+  again every 50 ms until it has one (D1359; found by simulation, on `main` too and there more often). It could wait
+  for the layout instead.
+- A `local-checkpoint` RTC room send whose plan has no neighbour at all is held and never taken up again: it reaches
+  nobody and ends without telling the sender (simulated, on `main` too). A `local-outbox` one is planned again.
 - An ordered late joiner stalls about 8 s over RTC (found in #1207, not fixed
   there; shown on `main`'s code too): it NACKs a sequence it was never in the
   audience for beside the one it missed; the missed one is repaired at once
@@ -1770,29 +1780,13 @@ and it has no status list.
 - `connect()` and `start()` ignore, without a word, options that differ from
   those of the connection they join (`session-connection-lifecycle.ts`): custom
   `dataChannelLanes` are lost when another operation connected first (D1213).
-- In Grumpy Town one page that cannot agree stops everybody: every present player must confirm each state, a watching
-  player too. D1376 removed the case of a player who returns during another match. These are left, all seen only in a
-  simulated town (2026-12-25), on `main` too, and not run in a browser. The counts are of the 22 in 600 random sequences
-  that still failed. One way out is that a watching or silent page has no veto; that needs a decision.
-  - 9: a player who was away becomes host before it has caught up, because the host drops out just then. It knows only
-    the old round, or an earlier moment, which those who stayed refuse: stuck for the 120 s watched in 12 of 12 cases.
-    This one is ruled to be repaired before a page keeps trying to return (D1376). Its player may not know that it was
-    away: a short silence closes nothing.
-  - 5: the host's page is loaded again. It knows no round and opens a new match, which a player who was never away
-    refuses.
-  - None of the 22, tried by itself: the host's page is back within the 0.5 s for which the server keeps the role. It
-    keeps its appointment and numbers from 1 again, so the others refuse it: stuck for the 300 s watched. Goes with the
-    first one.
-  - 6: a player misses another one's answer to a state, for example while it drops out for a moment. It waits for that
-    answer and refuses every later state, while the other one has moved on and no longer sends it.
-  - 1: a host returns to the same round just after another player took over. It has confirmed a moment that the new host
-    has not reached yet and refuses the earlier one, and a player who stayed can follow it. D1201 accepts an earlier
-    moment only of an ended round. A page that keeps trying to return makes this easier to reach.
-  - Not counted, seen in earlier runs of the same check: the round goes on for the others, but a returned page stays on
-    "Connection paused" until it ends. Probably its own "interrupted" mark, which `town-match-recovery-window.ts` keeps
-    when the same host simply continues; from reading the code, not isolated.
-  - 1: a page is loaded again and the roster changes before it holds any state. It refuses the running round, because
-    it waits for an agreement that it cannot take part in.
+- In Grumpy Town a returned page can stay on "Connection paused" while the round goes on for the others, until the
+  round ends. Its own "interrupted" mark, set after 28.5 s without an agreement, is cleared by a later appointment only,
+  not when the same host simply goes on (`town-match-recovery-window.ts`, `confirm`). Seen in a simulated town only: two
+  players, the guest's connection closed and back after 28.6 to 29 s; and the guest away while the host's page is loaded
+  again, where both agreed after 164 s, or 4 s with the mark cleared by any confirmed play.
+  `town-match-recovery-window.test.ts` holds the present rule on purpose, so its reason has to be found first. To be
+  repaired before a page keeps trying to return (D1375).
 - Grumpy Town does not tell the players who stayed who is missing. While one of two is cut off, the other's screen still
   says "2 friends in town" (browser runs of 2026-12-25, D1376).
 - Grumpy Town pauses for the players who stayed when an absent one returns.
@@ -1879,7 +1873,7 @@ and it has no status list.
   190 shots, or 330 messages with the relayed positions. An ordinary page reaches 34 at most, because a page sends 20 of
   its own a second. What is refused is mostly sent again, so shots come late rather than never. Bounds of 256, 512 and
   1,024 hold the shots. To settle first: a room of 16 is a mesh by default, where several copies of one message wait side
-  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355). A log line that
+  by side (counted: at most 2, in a mesh of 7), and what more waiting messages cost a slow page (D1355, D1373). A log line that
   names the bound that was reached belongs with it.
 - The plan record's cause `dead-link-end`, the fields that feed it and the ten
   minutes an ended report's row stays serve only to name that cause. Removing
@@ -1940,9 +1934,8 @@ and it has no status list.
   Hunter a refused rematch while Ops is open, in Relic Hunters a failed room refresh and a room that could not be created.
 - Grumpy Town's lobby shows the other player by an id instead of the name after "New round" (seen on main eba7e396e,
   2026-12-25). The cause was not looked for.
-- Grumpy Town could end a round of two at once when it can no longer be confirmed, instead of after about 29 s: a partner
-  who comes back in a new session is refused as a witness (`TownMatchCheckpoints`), so the wait is in vain. The page a
-  second page of the same player replaced waits in vain too. Read in code, the first also shown in a unit run.
+- Grumpy Town could end a round at once on a page that a second page of the same player replaced, instead of after about
+  29 s: it waits for an agreement in vain. Read in code only.
 - Shorten the 9 to 12 s that a message with a receipt can take over `rtc-with-ws-fallback` right after its sender's connection
   dropped (D1366, which has the table). Two causes:
   - Another player joins or leaves at that moment. A page refuses the message for good, and it goes to WS only when its
@@ -1956,3 +1949,52 @@ and it has no status list.
   revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. The version alone is not enough to go by: with no
   earlier layout stored the server starts again at 1 (read in the code). With D1354
   the runs lost no update to it.
+- Shorten the silence when a player who passes updates on closes the tab. In a room of 15 pages in a tree, one update a
+  second each, 759 closings in 40 runs (2026-12-25, one machine with 4 cores, `main` with and without D1354):
+  - 111 closings, about 1 in 7, came with silences over 2.5 s, where 1 s is normal: 3.0 s in the median, 5.2 s at the
+    longest. In the median 14 pairs of players lost sight of each other, at most 91. In 33 of the 111 a second page
+    closed within the same 3 s.
+  - It depends on the place in the tree: 12 of 478 closings of a page with at most one neighbour, 99 of 281 of one with
+    two or more.
+  - Noticing is fast: the first neighbour saw its link closed after 0.06 s. The first layout without the page came from
+    the server after 0.94 s and was in use at a silent page 0.36 s later. The silence ended another 1.06 s after that,
+    which includes waiting for the next update (medians, which do not add up). How much of it is a new link opening was
+    not split.
+  - A page that leaves with `rooms.leave` passes updates on until the layout without it is there (D1038). A closed tab
+    does not: no `pagehide` listener of `packages/shared-web/browser` leaves the room (read in the code). A page that
+    closes cannot wait, so the time to win is in the new layout and the links it needs.
+  - Not measured: a faster stream, and whether the updates of the gap could have gone another way.
+- D1369's leftover: a new number with the same neighbours (a new room name, a changed kind or degree setting) within 7.5
+  s of a real change still ends the use of the layout before, and a message can be lost or come late. In one forced
+  double change, 0.49 s apart, 14 pages missed a message because the open link of the layout before was not used; with
+  D1359 it waits for the new link instead. Comparing the neighbours alone would cover it with less code; then `takes
+  each of two published layouts in turn when both arrive before the snapshot that names the first` fails, cause not
+  examined, and D1369's test for a newer number with the same neighbours has to change.
+- Relic Hunters' room list can show "1 player" for a room its owner has just left. It was still so 14 s after the leave in
+  13 of 20 leaves, and in 7 more it corrected itself after at most 35 s (Chromium, in-memory server, 2026-12-26). AR Eye
+  Hunter reads the room list after a leave: 0 of 20. The page already reads the right answer when it leaves:
+  `readObservedRoom` in `packages/shared-web/browser/state-read/observed-room.ts` gets the room without sessions and
+  returns only its settings. Offering that snapshot to the page's room copy would correct the row and may cost no request.
+- AR Eye Hunter, a guest with a weak uplink: at 240 kbit/s 2 to 8% of its
+  positions and 7 to 26% of its shots reached the director within 1 s (four
+  runs on `ae5320929f`, three players, `playground/alm/alm-severe-baseline.md`).
+  Its realtime lanes fill the uplink: it sends its position to each player and
+  once more to the director. ALM's channel stays small, so the switch to the server path that was
+  tried there never fired. No step ruled; for the maintainer.
+- After 1.0: remove repeat checks in the games that the platform or a second
+  check already covers (counted 2026-12-26). In AR Eye, the hit filter and the
+  pickup filter in `use-arena-state-acceptance.ts`; the list
+  `pickupAcceptances` is read by tests only and can go with its filter. In the
+  game layer, the repeat check in `rallar-game-intent-sequences.ts`: an intent
+  is one message with one id on every carrier, and a tab hands it over once.
+  Its reason is D93 (the tests call it C10): the director must keep accepting
+  intents out of order, so keep that when the check goes. Five tests feed the
+  check directly and go or move with it. Then pass received shots and hits to
+  the scene once instead of walking a kept list at each frame, which removes
+  the checks in `arena-peer-view.ts` and `arena-scene-step.ts`. About 75 lines
+  without the last step, an estimate.
+- After the release with D1388, once no older build runs and the rows it wrote
+  are gone (a day at the default lifetimes): remove the read of the old dedup
+  field, `FORMER_DEDUP_OPTIONS` in `decode-al-inbound-plan.ts` with the second
+  parameter of `assertPersistedALQos`, its test, and the exception in
+  `docs/rallar-alm-upgrade-rule.md`.

@@ -116,7 +116,10 @@ export function runRtcMulticastSerialization(
         const overlayContext = createOverlayContext(peerIds);
 
         const planStartedAt = performance.now();
-        const plan = service.createOriginatingPlan(multicastMessage, overlayContext);
+        const plan = service.createOriginatingPlan(multicastMessage, overlayContext, {
+            awaitedChildPeerIds: [],
+            qos: undefined
+        });
         const planDurationMs = performance.now() - planStartedAt;
 
         const originalSerializationStartedAt = performance.now();

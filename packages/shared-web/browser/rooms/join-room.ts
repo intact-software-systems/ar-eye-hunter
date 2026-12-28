@@ -6,7 +6,7 @@ import {
 } from '@shared-web/browser/rallar-operation-options.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 import { isSameGroupRef, toStateScope } from '@shared/api/api-type-utils.ts';
-import type { GroupPresencePublicationKey } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupPresencePublicationKey } from '@shared/api/group-types.ts';
 import { decodeGroupMove } from '@shared/api/mutation/decode-group-move.ts';
 import type { GroupMove } from '@shared/api/mutation/group-move.ts';
 import type { QuickJoinGroupResult } from '@shared/api/mutation/group-quick-join.ts';
@@ -473,7 +473,7 @@ async function connectAuthenticatedQuickJoinedRoom(input: ConnectQuickJoinedRoom
 
 export async function enterRoom(input: JoinRoomInput): Promise<RallarRoomSession> {
     const snapshot = await joinRoom(input);
-    return input.createRoomSession(snapshot.group);
+    return input.createRoomSession(toCanonicalGroupRef(snapshot.group));
 }
 
 async function leavePreviousRoomAfterJoin(input: LeavePreviousRoomAfterJoinInput): Promise<void> {
