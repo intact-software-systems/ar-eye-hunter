@@ -53,6 +53,15 @@ const UNPURGED_PRESENCE = {
     expiringAfterTimestamp: 5_000
 } as const satisfies RuntimeStateReadBatchSelector;
 
+const ENDED_PRESENCE = {
+    selectorId: 'ended-presence',
+    kind: 'prefix-expiring-within',
+    namespace: 'group-state:sessions',
+    keyPrefix: `${ENTRY.key}:`,
+    expiringAfterTimestamp: 5_000,
+    expiringByTimestamp: 6_000
+} as const satisfies RuntimeStateReadBatchSelector;
+
 describe('runtime-state read batches', () => {
     it('accepts dense mandatory key and prefix selectors with caller-ordered results', () => {
         expect(assertRuntimeStateReadBatchSelectors(SELECTORS)).toEqual(SELECTORS);
@@ -243,10 +252,11 @@ describe('runtime-state read batches', () => {
             .toThrow(/uniquely ordered/iu);
     });
 
-    it('accepts value-containing and expiring-after prefix selectors with exactly their declared fields', () => {
-        expect(assertRuntimeStateReadBatchSelectors([LIVE_SESSIONS, UNPURGED_PRESENCE])).toEqual([
+    it('accepts value-containing and expiry-bounded prefix selectors with exactly their declared fields', () => {
+        expect(assertRuntimeStateReadBatchSelectors([LIVE_SESSIONS, UNPURGED_PRESENCE, ENDED_PRESENCE])).toEqual([
             LIVE_SESSIONS,
-            UNPURGED_PRESENCE
+            UNPURGED_PRESENCE,
+            ENDED_PRESENCE
         ]);
     });
 
@@ -258,7 +268,11 @@ describe('runtime-state read batches', () => {
         ['containment without a prefix', [{ ...LIVE_SESSIONS, keyPrefix: '' }]],
         ['an expiry floor that is not an integer', [{ ...UNPURGED_PRESENCE, expiringAfterTimestamp: 1.5 }]],
         ['an expiry floor carrying a containment', [{ ...UNPURGED_PRESENCE, storedValueContains: { status: 'active' } }]],
-        ['an expiry floor without a prefix', [{ ...UNPURGED_PRESENCE, keyPrefix: '' }]]
+        ['an expiry floor without a prefix', [{ ...UNPURGED_PRESENCE, keyPrefix: '' }]],
+        ['an expiry floor carrying a ceiling', [{ ...UNPURGED_PRESENCE, expiringByTimestamp: 6_000 }]],
+        ['an expiry window whose floor is not an integer', [{ ...ENDED_PRESENCE, expiringAfterTimestamp: 1.5 }]],
+        ['an expiry window whose ceiling is not an integer', [{ ...ENDED_PRESENCE, expiringByTimestamp: 1.5 }]],
+        ['an expiry window without a prefix', [{ ...ENDED_PRESENCE, keyPrefix: '' }]]
     ])('rejects %s', (_label, input) => {
         expect(() => assertRuntimeStateReadBatchSelectors(input)).toThrow(/runtime state read batch/iu);
     });
@@ -315,6 +329,22 @@ describe('runtime-state read batches', () => {
             [sessionKey('active')],
             [`${UNPURGED_PRESENCE.keyPrefix}session=after-floor`]
         ]);
+    });
+
+    it('selects in memory only the prefix rows expiring after the window opens and no later than it closes', async () => {
+        const repository = new FakeRuntimeStateRepository();
+        for (const expireAtTimestamp of [5_000, 5_001, 6_000, 6_001]) {
+            await repository.upsert({
+                namespace: ENDED_PRESENCE.namespace,
+                key: `${ENDED_PRESENCE.keyPrefix}session=${expireAtTimestamp}`,
+                value: '{}',
+                expireAtTimestamp
+            });
+        }
+
+        const [ended] = await repository.readRuntimeStateBatch([ENDED_PRESENCE]);
+
+        expect(ended.entries.map((entry) => entry.expireAtTimestamp)).toEqual([5_001, 6_000]);
     });
 
     it.each([
@@ -442,7 +472,8 @@ describe('runtime-state read batches', () => {
                 reversedSuffix: null,
                 reversedSuffixEnd: null,
                 storedValueContains: null,
-                expiringAfterTimestamp: null
+                expiringAfterTimestamp: null,
+                expiringByTimestamp: null
             },
             {
                 selectorId: 'members',
@@ -455,7 +486,8 @@ describe('runtime-state read batches', () => {
                 reversedSuffix: null,
                 reversedSuffixEnd: null,
                 storedValueContains: null,
-                expiringAfterTimestamp: null
+                expiringAfterTimestamp: null,
+                expiringByTimestamp: null
             },
             {
                 selectorId: 'principal-members',
@@ -468,7 +500,8 @@ describe('runtime-state read batches', () => {
                 reversedSuffix: 'ecila=rebmem:',
                 reversedSuffixEnd: 'ecila=rebmem;',
                 storedValueContains: null,
-                expiringAfterTimestamp: null
+                expiringAfterTimestamp: null,
+                expiringByTimestamp: null
             }
         ]);
     });
@@ -496,7 +529,8 @@ describe('runtime-state read batches', () => {
             reversedSuffix: 'bA3%a=noisses:',
             reversedSuffixEnd: 'bA3%a=noisses;',
             storedValueContains: null,
-            expiringAfterTimestamp: null
+            expiringAfterTimestamp: null,
+            expiringByTimestamp: null
         }]);
     });
 });
@@ -507,6 +541,7 @@ const NO_SQL_SELECTOR_FIELDS = {
     keySuffix: null,
     storedValueContains: null,
     expiringAfterTimestamp: null,
+    expiringByTimestamp: null,
     prefixEnd: null,
     reversedSuffix: null,
     reversedSuffixEnd: null
