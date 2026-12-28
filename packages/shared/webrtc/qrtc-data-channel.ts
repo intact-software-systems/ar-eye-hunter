@@ -22,6 +22,7 @@ import {
     toRtcUnavailable
 } from './rtc-native-observation-values.ts';
 import type { RtcSignalingDiagnostics } from './rtc-signaling-diagnostics.ts';
+import { RtcUnsentWait } from './rtc-unsent-wait.ts';
 
 export type RtcDataChannelPayload =
     | string
@@ -242,6 +243,7 @@ export class QRtcDataChannel {
     private cancelQueueExpiry: (() => void) | undefined;
     private readonly openWaiters: RtcDataChannelOpenWaiter[] = [];
     private readonly counters = createInitialCounters();
+    private readonly unsentWait = new RtcUnsentWait();
     private readonly flowControlPolicy: Required<RtcDataChannelFlowControlPolicy>;
 
     public readonly peerConnection: QRtcPeerConnection;
@@ -406,7 +408,7 @@ export class QRtcDataChannel {
         options: RtcDataChannelSendOptions
     ): RtcDataChannelSendResult {
         try {
-            this.sendPayload(dc, data);
+            this.handOver(dc, data);
         }
         catch (error) {
             this.settleSend(options.onSettled, {
@@ -476,6 +478,11 @@ export class QRtcDataChannel {
             flowControl: this.flowControlPolicy,
             counters: { ...this.counters }
         };
+    }
+
+    /** How long something handed to the native channel has been unsent, by the last look at it. */
+    readUnsentWaitMs(): number {
+        return this.unsentWait.readMs(this.status.dc?.bufferedAmount ?? 0, this.input.clocks.readDeviceEpochMs());
     }
 
     waitUntilOpen(
@@ -1125,7 +1132,7 @@ export class QRtcDataChannel {
                 continue;
             }
             try {
-                this.sendPayload(dc, next.payload.data);
+                this.handOver(dc, next.payload.data);
                 this.counters.flushed += 1;
                 this.counters.sent += 1;
                 this.settleQueuedSend(next, { status: 'sent', reason: undefined, submissionAttempted: true });
@@ -1140,6 +1147,12 @@ export class QRtcDataChannel {
             }
         }
         this.scheduleQueueExpiry();
+    }
+
+    private handOver(dc: RTCDataChannel, payload: RtcDataChannelPayload): void {
+        const unsentBefore = dc.bufferedAmount;
+        this.sendPayload(dc, payload);
+        this.unsentWait.recordHandOver(dc.bufferedAmount - unsentBefore, this.input.clocks.readDeviceEpochMs());
     }
 
     private sendPayload(

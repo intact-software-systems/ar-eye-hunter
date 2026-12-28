@@ -1,0 +1,324 @@
+import {
+    afterEach,
+    beforeEach,
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi
+} from 'vitest';
+
+import { BROWSER_DELIVERY_RETENTION } from '@shared-web/browser/composition/browser-delivery-composition.ts';
+import { BrowserDeliverySettlements } from '@shared-web/browser/connection/browser-delivery-settlements.ts';
+import { LIVE_SERVER_PATH_MS } from '@shared-web/browser/messages/browser-live-server-path.ts';
+import { BrowserRallarDeliveryRegistry } from '@shared-web/browser/messages/browser-rallar-delivery-registry.ts';
+import { BrowserRallarMessageDispatch } from '@shared-web/browser/messages/browser-rallar-message-dispatch.ts';
+import { BrowserSessionDeliveries } from '@shared-web/browser/messages/browser-session-deliveries.ts';
+import { BrowserPublicationStages } from '@shared-web/browser/messages/publication/browser-publication-stages.ts';
+import { toBrowserPublicationDelivery } from '@shared-web/browser/messages/publication/to-browser-publication-delivery.ts';
+import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
+import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import {
+    createDefaultWsQueueBoxClientService,
+    type WsQueueBoxClientService
+} from '@shared/services/ws-queue-box-client-service.ts';
+import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
+import { SOCKET_CLOCK_REQUEST_PREFIX } from '@shared/websocket/socket-clock.ts';
+
+import { drainUntil } from '../../shared/advance-until.ts';
+import {
+    createOriginSnapshot,
+    createRtcOriginOverlayFixture,
+    ORIGIN_ROOM,
+    type RtcOriginOverlayFixture
+} from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
+import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
+
+type Strategy = 'rtc' | 'rtc-with-ws-fallback';
+type Purpose = 'live' | 'command';
+
+/** Origin `a` with its real dispatch and both real carriers: open links to `b` and `c`, and a test socket. */
+interface ServerPathFixture {
+    readonly socket: TestWebSocket;
+    send(purpose: Purpose, strategy?: Strategy): Promise<RallarMessageHandle>;
+    /** What was handed to the link has been unsent for so long. */
+    letWait(peerId: 'b' | 'c', waitMs: number): void;
+    /** The page has open links to these peers only. */
+    linkTo(...peerIds: readonly ('b' | 'c')[]): void;
+    /** The server answers every clock request from now on, or none. */
+    answerClock(answers: boolean): void;
+    readClockRequests(): number;
+    readCarried(handle: RallarMessageHandle): Readonly<{ ws: number; rtc: readonly number[]; }>;
+}
+
+async function openSocket(): Promise<Readonly<{ ws: WsQueueBoxClientService; native: TestWebSocket; }>> {
+    vi.stubGlobal('WebSocket', TestWebSocket);
+    const socket = new JsonWebSocketClient(() => 'ws://server-path-test', createPassThroughTransportFaultPort());
+    const ws = createDefaultWsQueueBoxClientService({
+        onOrderingSkip: () => {},
+        qosProvider: {},
+        socket,
+        sessionId: 'a',
+        serverPeerId: 'server',
+        outbox: new InMemoryQueueBox()
+    });
+    onTestFinished(() => {
+        ws.close();
+        vi.unstubAllGlobals();
+        TestWebSocket.instances.length = 0;
+    });
+    const connecting = socket.connect();
+    await Promise.resolve();
+    const native = TestWebSocket.instances[0]!;
+    native.open();
+    await connecting;
+    return { ws, native };
+}
+
+const LIVE_CHANNEL = {
+    purpose: 'live',
+    access: 'members',
+    durability: undefined,
+    onStorageUnavailable: 'refuse',
+    publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } },
+    order: undefined
+} as const;
+
+function createMessage(sequence: number, purpose: Purpose): ALMessage {
+    return newALMulticastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId: 'a',
+        route: { topicId: 'room.chat', resourceId: `sent-${sequence}`, contextId: 'room' },
+        groupRef: ORIGIN_ROOM,
+        typeId: 'chat.message.v1',
+        resource: { sequence },
+        options: {
+            reliability: purpose === 'live' ? 'best-effort' : 'at-least-once',
+            ack: 'none',
+            ttlMs: 30_000,
+            traceId: `trace-${sequence}`
+        }
+    });
+}
+
+async function openServerPathFixture(topics: 'carried' | 'unknown-to-the-server' = 'carried'): Promise<ServerPathFixture> {
+    const deliveries = new BrowserRallarDeliveryRegistry({
+        timers: createDefaultTimers(),
+        nowMs: Date.now,
+        ...BROWSER_DELIVERY_RETENTION,
+        cancel: () => {}
+    });
+    const rtc = createRtcOriginOverlayFixture({
+        snapshot: createOriginSnapshot(['a', 'b', 'c'], 4),
+        nextHopPeerIds: ['b', 'c'],
+        onSettlement: (settlement) => deliveries.record(settlement)
+    });
+    const { ws, native } = await openSocket();
+    let linkedPeerIds: readonly string[] = ['b', 'c'];
+    const context = createDefaultApiMiddlewareTestDouble({
+        session: { sessionId: 'a' },
+        middleware: {
+            rtcRxStreamer: {
+                enqueueOutboxIfAbsent: async (message, carrierGap) => await rtc.manager.enqueueLegIfAbsent(message, carrierGap)
+            },
+            webRtcConnectionService: {
+                readyPeerIdsForLane: () => linkedPeerIds,
+                readPeerChannel: (peerId) => rtc.channels[peerId]!.channel
+            },
+            webSocketQueueBox: {
+                socket: ws.socket,
+                enqueueOutboxIfAbsent: async (message) => await ws.enqueueOutboxIfAbsent(message),
+                readHealth: () => ws.readHealth()
+            },
+            wsTopicPolicy: { allowImplicitUserTopics: topics === 'carried' }
+        }
+    });
+    const feed = new BrowserDeliverySettlements();
+    const sessionDeliveries = new BrowserSessionDeliveries(deliveries, {
+        deliverySettlements: feed,
+        readMiddleware: () => context,
+        readRtcCaptureReceipt: () => undefined
+    }, () => context.session);
+    sessionDeliveries.beginSession(context.session);
+    feed.open(sessionDeliveries.observers, { relaySettlement: () => {} });
+    const publicationStages = new BrowserPublicationStages();
+    // The pace of live values is not the subject here: each takes its turn at once.
+    vi.spyOn(publicationStages, 'stage').mockImplementation(({ writeLeg }) => void writeLeg());
+    const dispatch = new BrowserRallarMessageDispatch({
+        deliveries,
+        sessionDeliveries,
+        publicationStages,
+        readPublicationPermissions: () => undefined,
+        readRoomSessions: () => undefined
+    });
+    let answersClock = true;
+    const isClockRequest = (frame: string) => frame.startsWith(SOCKET_CLOCK_REQUEST_PREFIX);
+    const nativeSend = native.send.bind(native);
+    vi.spyOn(native, 'send').mockImplementation((frame) => {
+        if (answersClock && isClockRequest(String(frame))) {
+            queueMicrotask(() => native.receive('an answer'));
+        }
+        return nativeSend(frame);
+    });
+    let sequence = 0;
+    return {
+        socket: native,
+        send: async (purpose, strategy = 'rtc-with-ws-fallback') => {
+            const { message, publication } = toBrowserPublicationDelivery(
+                createMessage(++sequence, purpose),
+                purpose === 'live' ? LIVE_CHANNEL : undefined
+            );
+            const handle = deliveries.open({ message, carrier: 'rtc', readDeadlineEpochMs: Date.now });
+            dispatch.send({
+                context,
+                carrier: 'rtc',
+                message,
+                requestedConfiguration: undefined,
+                rtcCapture: { status: 'unavailable', reason: 'absent' },
+                canFallback: strategy === 'rtc-with-ws-fallback',
+                admittedCopy: false,
+                payloadIssues: [],
+                access: 'members',
+                onStorageUnavailable: 'refuse',
+                publication: publication && { ...publication, stampAtOpportunity: undefined }
+            });
+            await drainUntil(() => handle.lifecycle().evidence.attempts.some(({ outcome }) => outcome === 'sent'));
+            return handle;
+        },
+        letWait: (peerId, waitMs) => {
+            vi.spyOn(rtc.channels[peerId]!.channel, 'readUnsentWaitMs').mockReturnValue(waitMs);
+        },
+        linkTo: (...peerIds) => {
+            linkedPeerIds = peerIds;
+        },
+        answerClock: (answers) => {
+            answersClock = answers;
+        },
+        readClockRequests: () => native.sent.filter(isClockRequest).length,
+        readCarried: ({ msgId }) => ({
+            ws: native.sent.filter((frame) => !isClockRequest(frame) && JSON.parse(frame).id.msgId === msgId).length,
+            rtc: ['b', 'c'].map((peerId) => rtc.channels[peerId]!.sent.filter(({ id }) => id.msgId === msgId).length)
+        })
+    };
+}
+
+const OVER_SERVER = { ws: 1, rtc: [0, 0] };
+const OVER_LINKS = { ws: 0, rtc: [1, 1] };
+/** One second, what a live value lives. */
+const STANDING_MS = 1_000;
+
+describe('live values go over the server while a peer link stands still', () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it('stays on the links while nothing on them has waited a second', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS - 1);
+
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_LINKS);
+        expect(fixture.readClockRequests()).toBe(0);
+    });
+
+    it('goes over the server once one of two links has held something for a second', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+    });
+
+    it('moves live values alone: a command and a value over rtc alone go as before', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+        await fixture.send('live');
+
+        expect(fixture.readCarried(await fixture.send('command'))).toEqual(OVER_LINKS);
+        expect(fixture.readCarried(await fixture.send('live', 'rtc'))).toEqual(OVER_LINKS);
+    });
+
+    it('stays on the server for its whole time though the link moves again, then returns to the links', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+        await fixture.send('live');
+        fixture.letWait('b', 0);
+
+        await vi.advanceTimersByTimeAsync(LIVE_SERVER_PATH_MS - 1);
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_LINKS);
+    });
+
+    it('returns to the links at once when the link that stood still is gone', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+        fixture.linkTo('c');
+
+        expect(fixture.readCarried(await fixture.send('live')).ws).toBe(0);
+    });
+
+    it('stays on the server when that link is gone and another one stands still', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+        await fixture.send('live');
+        fixture.letWait('c', STANDING_MS);
+        fixture.linkTo('c');
+
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+    });
+
+    it('goes back to the links when the server does not answer within two seconds, and over it once it is heard', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.answerClock(false);
+        fixture.letWait('b', STANDING_MS);
+
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+        await vi.advanceTimersByTimeAsync(1_999);
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_LINKS);
+        expect(fixture.readClockRequests()).toBe(1);
+
+        fixture.socket.receive('anything');
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+    });
+
+    it('asks the server again only when it has been silent for two seconds', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+        await fixture.send('live');
+        await vi.advanceTimersByTimeAsync(1_999);
+        await fixture.send('live');
+        expect(fixture.readClockRequests()).toBe(1);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_SERVER);
+        expect(fixture.readClockRequests()).toBe(2);
+    });
+
+    it('stays on the links while the page has no open WebSocket', async () => {
+        const fixture = await openServerPathFixture();
+        fixture.letWait('b', STANDING_MS);
+        fixture.socket.close();
+
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_LINKS);
+    });
+
+    it('stays on the links when the server does not carry the topic', async () => {
+        const fixture = await openServerPathFixture('unknown-to-the-server');
+        fixture.letWait('b', STANDING_MS);
+
+        expect(fixture.readCarried(await fixture.send('live'))).toEqual(OVER_LINKS);
+    });
+});
