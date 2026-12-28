@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+
+import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+
 import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-room.ts';
 
@@ -28,7 +31,15 @@ export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbyS
             setUser(username);
             const visit = gameNightNavigation.friendTable;
             if (visit) {
-                const table = await resumeTable(visit, signal);
+                const table = await resumeTable(visit, signal).catch((error) => {
+                    if (
+                        !signal.aborted && error instanceof Error &&
+                        [403, 404, 410].some((status) => hasApiErrorStatus(error, status))
+                    ) {
+                        return undefined;
+                    }
+                    throw error;
+                });
                 if (signal.aborted) {
                     return;
                 }
