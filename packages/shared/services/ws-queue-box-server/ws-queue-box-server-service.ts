@@ -100,6 +100,7 @@ import { readWsQueueBoxServerIngressAdmission } from './receipt/read-ws-queue-bo
 import { resolveWsQueueBoxServerReceiptTerms } from './receipt/resolve-ws-queue-box-server-receipt-terms.ts';
 import type { WsQueueBoxServerOwnPendingReceipt } from './receipt/to-ws-queue-box-server-own-receipt-opening.ts';
 import { toWsQueueBoxServerUnconfirmedRepairRequest } from './receipt/to-ws-queue-box-server-unconfirmed-repair-request.ts';
+import { computeWsQueueBoxServerUnopenedRecipientResult } from './scope/compute-ws-queue-box-server-unopened-recipient-result.ts';
 import {
     toWsQueueBoxServerCapturedSendInput,
     toWsQueueBoxServerHeldSessionPolicy
@@ -280,7 +281,6 @@ export namespace WsQueueBoxServerService {
 
 export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublication.LocalDelivery {
     readonly sessionViewObservers = new SessionViewObservers();
-    private static readonly READINESS_RETRY_AFTER_MS = 50;
 
     public static readonly OUTBOX_ENQUEUE_TYPE = EnqueuedType.WS_OUTBOX;
     public static readonly OUTBOX_DEQUEUE_TYPES = new Set<string>([
@@ -1179,7 +1179,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             return { status: 'expired', submissionAttempted: false };
         }
         try {
-            return this.writeRecipientFrame({ prepared, message, transport });
+            return this.writeRecipientFrame({ prepared, lifecycle, message, transport });
         }
         catch (error) {
             const runtimeError = toError(error);
@@ -1198,22 +1198,21 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     }
 
     /**
-     * A socket that is not open may yet open, so its copy waits; a logged-out session's socket is closed after this
-     * attempt whatever it did (D1141), so its frame has nothing to wait for and is no target instead.
+     * A logged-out session's socket is closed after this attempt whatever it did (D1141), so its frame has nothing to
+     * wait for and is no target instead.
      */
     private writeRecipientFrame(
-        { prepared, message, transport }: Omit<WsQueueBoxServerPreparedRecipientInput, 'lifecycle'>
+        { prepared, lifecycle, message, transport }: WsQueueBoxServerPreparedRecipientInput
     ): ALOutboundSettledSendResult {
         const encoded = this.socket.encode(message);
         if (
             prepared.kind !== 'invalidated-session' && !this.socket.connections.get(prepared.connectionId)?.isOpen
         ) {
-            return {
-                status: 'not-ready',
-                submissionAttempted: false,
-                retryAfterMs: WsQueueBoxServerService.READINESS_RETRY_AFTER_MS,
-                reason: 'WS connection is not open before native submission'
-            };
+            return computeWsQueueBoxServerUnopenedRecipientResult({
+                awaited: this.socket.expectedConnections.isAwaiting(prepared.connectionId),
+                plannedAtMs: lifecycle.plannedAtMs,
+                nowMs: this.clock.nowMs()
+            });
         }
         if (!this.isCurrentPreparedRecipient(prepared, message, encoded)) {
             return { status: 'no-targets', submissionAttempted: false };
