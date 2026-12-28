@@ -24,6 +24,7 @@ import type { EdgeRelayCachePolicy } from '../ledger/edge-relay-cache.ts';
 import {
     EdgeSenderStream,
     type EdgeOpenMessage,
+    type EdgeRoomStays,
     type EdgeSendEnd,
     type EdgeSenderPolicy,
     type EdgeSendRequest
@@ -66,6 +67,8 @@ export namespace EdgeReliableRoomChannel {
         readonly nowMs: () => number;
         readonly selfSessionId: string;
         readonly roomId: string;
+        /** The sessions in the room as this page knows it now; empty while it knows none. */
+        readonly readRoomStays: () => EdgeRoomStays;
         readonly deliver: (payload: TPayload, way: EdgeTrialArrivalWay) => void;
         readonly reportEnd: (end: EdgeSendEnd) => void;
         readonly reportResend: (message: EdgeOpenMessage<TPayload>) => void;
@@ -80,8 +83,9 @@ export namespace EdgeReliableRoomChannel {
 }
 
 /**
- * Reliable room delivery owned by its two ends. Every frame is an unreceipted RTC room send, so a relay only forwards
- * it. The ledgers are one task on the page's shared engine, with no timer and no queue row of their own.
+ * Reliable room delivery owned by its two ends. Every frame between pages is an unreceipted RTC room send, so a relay only
+ * forwards it. Where the policy allows it, the server gets a message for the recipients that RTC did not reach in time, and
+ * confirms them itself with the `receiver` receipt. The ledgers are one task on the page's shared engine, with no timer and no queue row of their own.
  */
 export class EdgeReliableRoomChannel<TPayload extends object> {
     private readonly dependencies: EdgeReliableRoomChannel.Dependencies<TPayload>;
@@ -121,15 +125,21 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
             ongoingTasks: []
         });
         this.data.onRtc((frame, message) => this.acceptData(frame, message));
+        this.data.onWs(({ payload, isResend: _isResend, ...position }, { senderId }) => {
+            const stamp = { senderId, ...position };
+            if (this.receiver.acceptServerCopy(stamp, this.dependencies.nowMs()) === 'first') {
+                this.dependencies.deliver(payload, 'ws');
+            }
+        });
         this.exchange?.start();
         this.confirmations.onRtc((frame, message) => this.acceptConfirmations(frame, message.senderId));
     }
 
     /** Answers the message's position, or undefined when the ledger is full. */
     send(request: EdgeSendRequest<TPayload>): number | undefined {
-        const message = this.sender.openMessage(request, this.dependencies.nowMs());
+        const message = this.sender.openMessage(request, this.dependencies.readRoomStays(), this.dependencies.nowMs());
         if (message !== undefined) {
-            this.sendData(message);
+            this.sendCopy(message, [...message.owed]);
             this.wakeAtEarliestDue();
         }
         return message?.position;
@@ -185,7 +195,8 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     private acceptConfirmations(frame: EdgeConfirmationFrame, recipient: string): void {
         for (const confirmation of frame.confirmations) {
             if (confirmation.senderId === this.dependencies.selfSessionId && confirmation.stream === this.stream) {
-                this.sender.acceptConfirmation(recipient, confirmation.ranges).forEach(this.dependencies.reportEnd);
+                this.sender.acceptConfirmation(recipient, confirmation.ranges, this.dependencies.nowMs())
+                    .forEach(this.dependencies.reportEnd);
             }
         }
         this.wakeAtEarliestDue();
@@ -194,16 +205,22 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     private runDueWork(): void {
         const nowMs = this.dependencies.nowMs();
         this.dependencies.reportWorkDelay(nowMs - (this.readEarliestDueAtMs() ?? nowMs));
-        const { resends, ends } = this.sender.takeDueWork(nowMs);
+        const stays = this.dependencies.readRoomStays();
+        const { resends, handOvers, ends } = this.sender.takeDueWork(stays, nowMs);
         ends.forEach(this.dependencies.reportEnd);
         for (const message of resends) {
-            this.dependencies.reportResend(message);
-            this.sendData(message);
+            // A page that left has no route, and its refusal would only ask for the next try.
+            const present = [...message.owed].filter((recipient) => stays.has(recipient));
+            if (present.length > 0) {
+                this.dependencies.reportResend(message);
+                this.sendCopy(message, present);
+            }
         }
+        handOvers.forEach((message) => this.sendToServer(message));
         this.receiver.takeDueGapNeighbours(nowMs).forEach((neighbourId) => this.askForGap(neighbourId));
         const confirmations = this.receiver.takeDueConfirmations(nowMs);
         if (confirmations.length > 0) {
-            this.sendFrame(this.confirmations.sendRtc({ confirmations }, {
+            void this.sendFrame(this.confirmations.sendRtc({ confirmations }, {
                 ack: 'none',
                 reliability: 'best-effort',
                 ttlMs: this.policy.confirmationTtlMs,
@@ -220,29 +237,70 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
         }
     }
 
-    private sendData(message: EdgeOpenMessage<TPayload>): void {
-        if (message.owed.size === 0) {
-            return;
+    private sendCopy(message: EdgeOpenMessage<TPayload>, recipients: readonly string[]): void {
+        if (recipients.length > 0) {
+            void this.sendFrame(this.data.sendRtc(this.toDataFrame(message), {
+                ack: 'none',
+                reliability: 'best-effort',
+                ttlMs: this.readRemainingMs(message),
+                recipientPeerIds: recipients
+            })).then(async (handle) => {
+                await handle?.wait({ timeoutMs: this.readRemainingMs(message) });
+                this.acceptRefusal(message, handle);
+            });
         }
-        this.sendFrame(this.data.sendRtc({
+    }
+
+    /** The channel's own delivery, as today's fallback sends it: at least once, with a receipt from each recipient. */
+    private sendToServer(message: EdgeOpenMessage<TPayload>): void {
+        const recipients = [...message.owed];
+        void this.sendFrame(this.data.sendWs(this.toDataFrame(message), {
+            ttlMs: this.readRemainingMs(message),
+            recipientPeerIds: recipients
+        })).then((handle) => {
+            const accept = () => {
+                const { state, evidence } = handle!.lifecycle();
+                const confirmed = state === 'acknowledged' ? recipients : evidence.confirmedRecipientPeerIds;
+                this.sender.acceptServerReceipt(message.position, confirmed).forEach(this.dependencies.reportEnd);
+                this.acceptRefusal(message, handle);
+            };
+            handle?.onEvent(accept);
+        });
+    }
+
+    private toDataFrame(message: EdgeOpenMessage<TPayload>): EdgeDataFrame<TPayload> {
+        return {
             stream: this.stream,
             position: message.position,
             lowestOpenPosition: this.sender.readLowestOpenPosition(),
             isResend: message.resends > 0,
             payload: message.payload
-        }, {
-            ack: 'none',
-            reliability: 'best-effort',
-            ttlMs: Math.max(1, message.expiresAtMs - this.dependencies.nowMs()),
-            recipientPeerIds: [...message.owed]
-        }));
+        };
     }
 
-    private sendFrame(sent: Promise<RallarMessageHandle>): void {
-        void sent.then(
-            this.dependencies.observeFrame,
-            (error) => this.dependencies.reportFailure(toError(error))
-        );
+    private readRemainingMs(message: EdgeOpenMessage<TPayload>): number {
+        return Math.max(1, message.expiresAtMs - this.dependencies.nowMs());
+    }
+
+    private acceptRefusal(message: EdgeOpenMessage<TPayload>, handle: RallarMessageHandle | undefined): void {
+        const state = handle?.lifecycle().state ?? 'failed';
+        if (state === 'rejected' || state === 'failed') {
+            this.sender.acceptRefusal(message.position, message.copies, this.dependencies.nowMs());
+            this.wakeAtEarliestDue();
+        }
+    }
+
+    /** Answers undefined, and reports it, when the send itself threw. */
+    private async sendFrame(sent: Promise<RallarMessageHandle>): Promise<RallarMessageHandle | undefined> {
+        try {
+            const handle = await sent;
+            this.dependencies.observeFrame(handle);
+            return handle;
+        }
+        catch (error) {
+            this.dependencies.reportFailure(toError(error));
+            return undefined;
+        }
     }
 
     private readEarliestDueAtMs(): number | undefined {

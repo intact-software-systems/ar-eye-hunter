@@ -78,6 +78,7 @@ export function createTrialRun(
             confirmationTtlMs: 5_000,
             ackTimeoutMs: 2_000,
             maxResends: 3,
+            repair: { minWaitMs: 2_000, maxWaitMs: 2_000, refusedRetryMs: undefined, handOverAfterMs: undefined },
             gapWaitMs: 300,
             lossShare: 0,
             cacheForgetShare: 0,

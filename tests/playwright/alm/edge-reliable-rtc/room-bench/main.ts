@@ -6,6 +6,7 @@ import type { AlmSevereConditionName } from '../../../../../packages/shared-test
 import { toClosedLinkPlan } from '../closed-link/run-closed-link.ts';
 import { computeEdgeTrialFigures } from '../run/compute-edge-trial-figures.ts';
 import { resolveEdgeTrialArm } from '../run/resolve-edge-trial-arm.ts';
+import { EDGE_TRIAL_REPAIR_OPTIONS, toEdgeTrialRepair } from '../run/to-edge-trial-repair.ts';
 import { runRoomBench } from './run-room-bench.ts';
 
 /** One run in this process. The options and their defaults are those of the browser runs, `../run/main.ts`. */
@@ -21,6 +22,7 @@ const { values } = parseArgs({
         'ack-delay': { type: 'string', default: '50' },
         'ack-timeout': { type: 'string', default: '2000' },
         resends: { type: 'string', default: '3' },
+        ...EDGE_TRIAL_REPAIR_OPTIONS,
         'gap-wait': { type: 'string', default: '300' },
         condition: { type: 'string', default: 'good' },
         'pair-stay': { type: 'string', default: '9000' },
@@ -76,6 +78,7 @@ const { run, cost, serverLog } = await runRoomBench({
     confirmationTtlMs: Number(values['confirmation-ttl']),
     ackTimeoutMs: Number(values['ack-timeout']),
     maxResends: Number(values.resends),
+    repair: toEdgeTrialRepair(values),
     gapWaitMs: Number(values['gap-wait']),
     degreeLimit: Number(values.degree),
     meshMinSize: Number(values.mesh),

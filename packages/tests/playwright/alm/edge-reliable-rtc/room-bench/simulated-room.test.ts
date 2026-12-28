@@ -24,6 +24,7 @@ const INPUT: RoomBenchInput = {
     confirmationTtlMs: 30_000,
     ackTimeoutMs: 2_000,
     maxResends: 3,
+    repair: { minWaitMs: 2_000, maxWaitMs: 2_000, refusedRetryMs: undefined, handOverAfterMs: undefined },
     gapWaitMs: 300,
     meshMinSize: 16,
     degreeLimit: 5,

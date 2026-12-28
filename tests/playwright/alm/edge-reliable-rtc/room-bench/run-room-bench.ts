@@ -293,13 +293,14 @@ export class SimulatedRoom {
     }
 
     private async enter({ name, simulated }: OpenedPage): Promise<PresentPlayer> {
-        const { arm, ackDelayMs, confirmationTtlMs, ackTimeoutMs, maxResends, gapWaitMs } = this.input;
+        const { arm, ackDelayMs, confirmationTtlMs, ackTimeoutMs, maxResends, repair, gapWaitMs } = this.input;
         const sessionId = await simulated.page.enter({
             arm,
             ackDelayMs,
             confirmationTtlMs,
             ackTimeoutMs,
             maxResends,
+            repair,
             gapWaitMs,
             lossShare: 0,
             cacheForgetShare: 0,

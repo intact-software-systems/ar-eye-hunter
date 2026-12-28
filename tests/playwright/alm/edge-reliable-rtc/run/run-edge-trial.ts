@@ -19,7 +19,8 @@ import {
     EDGE_TRIAL_GLOBAL,
     EDGE_TRIAL_PAGE_PORT,
     type EdgeTrialArm,
-    type EdgeTrialPageRecord
+    type EdgeTrialPageRecord,
+    type EdgeTrialRepairInput
 } from '../edge-trial-contract.ts';
 import { startEdgeTrialApiServer } from './edge-trial-api-server.ts';
 import { EdgeTrialNetwork } from './edge-trial-network.ts';
@@ -55,6 +56,7 @@ export interface EdgeTrialRunInput {
     readonly confirmationTtlMs: number;
     readonly ackTimeoutMs: number;
     readonly maxResends: number;
+    readonly repair: EdgeTrialRepairInput;
     readonly gapWaitMs: number;
     readonly lossShare: number;
     readonly cacheForgetShare: number;
@@ -335,6 +337,7 @@ class EdgeTrialRoom {
             confirmationTtlMs,
             ackTimeoutMs,
             maxResends,
+            repair,
             gapWaitMs,
             lossShare,
             cacheForgetShare
@@ -345,6 +348,7 @@ class EdgeTrialRoom {
             confirmationTtlMs,
             ackTimeoutMs,
             maxResends,
+            repair,
             gapWaitMs,
             lossShare,
             cacheForgetShare,

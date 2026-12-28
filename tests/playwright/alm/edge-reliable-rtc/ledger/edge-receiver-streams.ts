@@ -56,7 +56,19 @@ export class EdgeReceiverStreams {
 
     /** A repeat is owed a confirmation too: its sender resent it because the last one did not arrive. */
     acceptFrame(stamp: EdgeFrameStamp, upstreamPeerId: string | undefined, nowMs: number): 'first' | 'duplicate' {
-        const key = `${stamp.senderId}/${stamp.stream}`;
+        const outcome = this.acceptServerCopy(stamp, nowMs, upstreamPeerId);
+        this.unconfirmed.add(toStreamKey(stamp));
+        this.confirmAtMs ??= nowMs + this.policy.ackDelayMs;
+        return outcome;
+    }
+
+    /** A copy that the server brought, whose receipt the server itself returns to the sender. */
+    acceptServerCopy(
+        stamp: EdgeFrameStamp,
+        nowMs: number,
+        upstreamPeerId?: string
+    ): 'first' | 'duplicate' {
+        const key = toStreamKey(stamp);
         const known = this.streams.get(key);
         const lowestOpenPosition = Math.max(stamp.lowestOpenPosition, known?.lowestOpenPosition ?? 1);
         const seen = stamp.position < lowestOpenPosition || isPositionInRanges(known?.ranges ?? [], stamp.position);
@@ -75,8 +87,6 @@ export class EdgeReceiverStreams {
                 ? known?.gapDueAtMs ?? nowMs + this.policy.gapWaitMs
                 : undefined
         });
-        this.unconfirmed.add(key);
-        this.confirmAtMs ??= nowMs + this.policy.ackDelayMs;
         return seen ? 'duplicate' : 'first';
     }
 
@@ -129,4 +139,8 @@ export class EdgeReceiverStreams {
         }
         return confirmations;
     }
+}
+
+function toStreamKey({ senderId, stream }: EdgeFrameStamp): string {
+    return `${senderId}/${stream}`;
 }

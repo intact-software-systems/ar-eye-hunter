@@ -1,6 +1,7 @@
 import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-message-contracts.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
 import { readableAcceptedOverlayCache } from '@shared/repository/overlays-repository.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import { readOverlayForGroup } from '@shared/services/webrtc-group-overlay-reading.ts';
@@ -22,6 +23,7 @@ import {
     type EdgeTrialResendRecord,
     type EdgeTrialSendRecord
 } from '../edge-trial-contract.ts';
+import type { EdgeSenderPolicy } from '../ledger/edge-sender-stream.ts';
 import { EdgeReliableRoomChannel } from './edge-reliable-room-channel.ts';
 import { observePageCost } from './observe-page-cost.ts';
 import { observePeerConnections } from './observe-peer-connections.ts';
@@ -117,6 +119,7 @@ function createSend(input: EdgeTrialPageInput): SendTrialMessage {
             return createTodaySend(input.roomId, 'rtc-with-ws-fallback');
         case 'ends-only':
         case 'ends-and-cache':
+        case 'ends-and-server':
             return createEdgeSend(input);
     }
 }
@@ -132,6 +135,7 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
             nowMs: () => context.serverTime.readWorkEpochMs(),
             selfSessionId: sessionId,
             roomId: input.roomId,
+            readRoomStays: () => toRoomStays(rallar.rooms.current()?.activeSessions ?? []),
             deliver,
             reportEnd: ({ position, state, missing }) => {
                 const record = recordByPosition.get(position);
@@ -156,11 +160,7 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
                 : undefined
         },
         {
-            sender: {
-                ackTimeoutMs: input.ackTimeoutMs,
-                maxResends: input.maxResends,
-                maxOpenMessages: MAX_OPEN_MESSAGES
-            },
+            sender: toSenderPolicy(input),
             receiver: {
                 ackDelayMs: input.ackDelayMs,
                 forgetAfterMs: FORGET_STREAM_AFTER_MS,
@@ -181,6 +181,21 @@ function createEdgeSend(input: EdgeTrialPageInput): SendTrialMessage {
         else {
             recordByPosition.set(position, record);
         }
+    };
+}
+
+function toSenderPolicy({ arm, ackTimeoutMs, maxResends, repair }: EdgeTrialPageInput): EdgeSenderPolicy {
+    const shared = { maxResends, maxOpenMessages: MAX_OPEN_MESSAGES };
+    if (arm !== 'ends-and-server') {
+        const wait = { initialMs: ackTimeoutMs, minMs: ackTimeoutMs, maxMs: ackTimeoutMs };
+        return { ...shared, wait, refusedRetryMs: undefined, handOverAfterMs: undefined };
+    }
+    const { minWaitMs, maxWaitMs, refusedRetryMs, handOverAfterMs } = repair;
+    return {
+        ...shared,
+        wait: { initialMs: ackTimeoutMs, minMs: minWaitMs, maxMs: maxWaitMs },
+        refusedRetryMs,
+        handOverAfterMs
     };
 }
 
