@@ -14,7 +14,8 @@ export interface RallarServerWsFastTopicSurroundings {
 
 /**
  * Throws for a topic that allows fast messages and is not made for them (D1251): the server writes a fast message to its
- * recipients at once, so nothing may have to store it, to check or change it first, or to read more than its room.
+ * recipients at once, so no `validate`, `authorize` or proxy rule may have to run first, and nothing may store it. A
+ * listener is no obstacle: it runs after the write.
  */
 export function assertRallarServerWsFastTopic<T extends RallarServerWsPayload>(
     definition: RallarServerWsTopicDefinition<T>,

@@ -119,8 +119,8 @@ export type RallarServerWsTopicMetadata =
         fanout?: RallarServerWsFanout;
         /**
          * Lets a page send with `reliability: 'fast'` on the topic (D1425). Only on a `members` topic scoped to a room,
-         * whose fan-out is `live-only`, with no `validate`, no `authorize` and no proxy rule: a fast message goes to its
-         * recipients before any handler sees it.
+         * whose fan-out is `live-only`, with no `validate`, no `authorize` and no proxy rule. A topic with listeners
+         * may allow it: they run after the message went to its recipients (D1251).
          */
         allowsFast?: boolean;
     }>

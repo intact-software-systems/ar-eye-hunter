@@ -399,7 +399,9 @@ of 30 the server took 2 to 7 ms to pass one on, against 35 to 63 ms for a stored
 - **Who can send and get it** is up to 1 second old: somebody just removed from the room still can, and a member who just
   joined can miss a message to the whole room.
 
-The recipient listens with `onWs` as for any message. All limits: [Carriers](./rallar-alm-limits.md#carriers).
+The recipient listens with `onWs` as for any message. Its page gives the message to the listeners as it arrives, stores
+nothing and shows a repeated copy once. A listener that is added later does not get it, and a listener that takes long
+does not hold up the next message, so a new one can start while an older one still runs. All limits: [Carriers](./rallar-alm-limits.md#carriers).
 
 ## Ordering
 

@@ -4,6 +4,7 @@ import {
     computeALMessageEnvelopeBytes
 } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
+import { isALFastMessage } from '../../al-contracts/publication/is-al-fast-message.ts';
 import type { ALInboundPlanner } from '../../alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '../../alm/inbound/al-inbound-message-runtime.ts';
 import {
@@ -34,9 +35,11 @@ export namespace WsQueueBoxClientDirectMessages {
 }
 
 /**
- * Hands each message of a direct topic to that topic's callback in the turn it arrived. Nothing is stored, queued or
- * handed on again, so what is not handed on here is gone. No message waits for another's callback. A message counts in
- * flight until its topic's callback settles, and past the bound of what a session keeps in memory a new one is dropped.
+ * Hands each message of a direct topic to that topic's callback, and each fast message to the consumers of every message
+ * alone, in the turn it arrived. Nothing is stored, queued or handed on again, so what is not handed on here is gone. No
+ * message waits for another's callback. A message counts in flight until its topic's callback settles, and past the
+ * bound of what a session keeps in memory a new one is dropped. The application's own listeners are not counted: one that
+ * never settles would stop every later message (D1426).
  */
 export class WsQueueBoxClientDirectMessages {
     private readonly dependencies: WsQueueBoxClientDirectMessages.Dependencies;
@@ -52,14 +55,14 @@ export class WsQueueBoxClientDirectMessages {
         this.callbacks.set(topicId, callback);
     }
 
-    /** `admitted` for a message it handed on; `undefined` for one of no direct topic, which this leaves alone. */
+    /** `admitted` for a message it handed on; `undefined` for one neither fast nor of a direct topic, left alone. */
     acceptIfDirect(message: ALMessage): ALInboundMessageRuntime.Acceptance | undefined {
         const { topicId } = message.route;
         const callback = message.payload.typeId === topicId ? this.callbacks.get(topicId) : undefined;
-        if (callback === undefined) {
+        if (callback === undefined && !isALFastMessage(message)) {
             return undefined;
         }
-        const acceptance = this.toAcceptance(message);
+        const acceptance = this.toAcceptance(message, callback);
         recordALInboundAdmissionOutcome(this.dependencies.diagnostics, {
             workerId: this.dependencies.workerId,
             msg: message,
@@ -69,21 +72,26 @@ export class WsQueueBoxClientDirectMessages {
         });
         if (acceptance.kind === 'admitted') {
             this.dependencies.appHandOvers.noteHanded(message.id);
-            void this.callTopicConsumer(message, callback);
+            if (callback !== undefined) {
+                void this.callTopicConsumer(message, callback);
+            }
             void this.dependencies.notifyAnyConsumers(message)
                 .catch((caught) => logConsumerFailure(toError(caught)));
         }
         return acceptance;
     }
 
-    private toAcceptance(message: ALMessage): ALInboundMessageRuntime.Acceptance {
+    private toAcceptance(
+        message: ALMessage,
+        callback: OnDirectWebSocketClientMessageCallback | undefined
+    ): ALInboundMessageRuntime.Acceptance {
         const plan = this.dependencies.planIncomingMessage(message, { kind: 'trusted-server' }, {
             nowMs: this.dependencies.expiryClock.nowMs(),
             copy: 'arriving',
             dedupSeen: this.dependencies.appHandOvers.isHanded(message.id)
         });
         return toDropAcceptance(plan) ??
-            (this.hasRoomFor(toEnvelopeBytes(message))
+            (callback === undefined || this.hasRoomFor(toEnvelopeBytes(message))
                 ? { kind: 'admitted' }
                 : { kind: 'not-admitted', reason: 'overloaded', dropReasonCode: 'overloaded' });
     }
