@@ -351,7 +351,7 @@ The control boundary already includes the first hardening pass:
 - request payload-size limits
 - optional short-lived run tokens
 - optional origin and TLS enforcement
-- destination allowlists for remote browser HTTP and WebSocket commands
+- a page that uses only the servers it was built with for the commands of a control server
 - redaction of sensitive keys and payloads in runtime reports
 - UI-level redaction before displaying or copying command previews, recipes, report snapshots, diagnostics bundles,
   received payloads, REST response text/URLs, REST command exports, and cURL exports
