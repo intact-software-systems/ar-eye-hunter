@@ -18,6 +18,9 @@ info:
     `prod-hardened` for admin-only registration, disabled static clients, and
     forced production hardening.
 
+    A JSON body has at most 1,000 levels of arrays and objects. A body of more levels is answered
+    with 400 and the code `json-too-many-levels`.
+
 servers:
   - url: http://localhost:8080
   - url: http://localhost:8090
