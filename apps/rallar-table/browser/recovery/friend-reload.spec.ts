@@ -22,6 +22,12 @@ test('friends keep the same Four in a Row match when the guest and then the host
     for (const player of [host, guest]) {
         await expect(player.getByRole('listitem')).toHaveText(['4', '3', '5']);
     }
+    await host.getByRole('button', { name: 'Game library' }).click();
+    const library = host.getByRole('heading', { name: 'Game library' });
+    await expect(library).toBeVisible();
+    await host.reload();
+    await expect(library).toBeVisible();
+
     await guest.close();
     await host.close();
 });
