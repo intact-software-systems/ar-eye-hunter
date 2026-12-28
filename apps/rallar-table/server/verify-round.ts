@@ -9,7 +9,11 @@ import {
     readNightTitle,
     type NightGame
 } from '../src/game-night/round.ts';
-import { readLayout } from '../src/game-night/table-layout.ts';
+import {
+    matchedNight,
+    readLayout,
+    supportsNightActivity
+} from '../src/game-night/table-layout.ts';
 import { scope } from '../src/table-participants.ts';
 import {
     readActivePlayer,
@@ -35,6 +39,7 @@ export interface LobbyAccess extends EventAccess {
     readonly timed: boolean;
     readonly courts: RoomEvent.View['courts'];
 }
+
 export interface RoundAccess extends EventAccess {
     readonly kind: 'court';
     readonly game: NightGame;
@@ -49,6 +54,13 @@ interface EventRequest {
     readonly groups: string;
     readonly credentials: TableCredentials;
     readonly lobbyId: string;
+}
+
+interface CourtRequest {
+    readonly game: NightGame;
+    readonly groupId: string;
+    readonly occurrence: number;
+    readonly watch: boolean;
 }
 
 function toEventRequest(target: string, ticket: ApiJsonValue): EventRequest | undefined {
@@ -69,12 +81,6 @@ export async function readTableEvent(target: string, ticket: ApiJsonValue) {
     }
     const event = await verification.run(() => readEvent(request));
     return typeof event === 'number' ? undefined : event;
-}
-interface CourtRequest {
-    readonly game: NightGame;
-    readonly groupId: string;
-    readonly occurrence: number;
-    readonly watch: boolean;
 }
 
 export async function verifyRound(
@@ -114,7 +120,10 @@ async function readEvent({ groups, lobbyId, credentials }: EventRequest): Promis
     }
     const event = decodeRoomEventView(await response.json());
     const { principalId } = credentials;
-    if (event.principalId !== principalId || !isSameGroupRef(event.lobby, { ...scope, groupId: lobbyId })) {
+    if (
+        event.principalId !== principalId || !isSameGroupRef(event.lobby, { ...scope, groupId: lobbyId }) ||
+        !supportsNightActivity(event.matchedActivity)
+    ) {
         return 4001;
     }
     return event.closed ? 4004 : event;
@@ -142,11 +151,16 @@ async function readRoundAccess(
     }
     if (requested === 'lobby') {
         const snapshot = await readActivePlayer(path, lobbyId, credentials);
-        const title = snapshot && readNightTitle(snapshot.group.displayName);
-        if (!title) {
+        if (!snapshot) {
             return 4001;
         }
-        const { game, timed } = title;
+        const settings = event.matchedActivity === undefined
+            ? readNightTitle(snapshot.group.displayName)
+            : matchedNight;
+        if (!settings) {
+            return 4001;
+        }
+        const { game, timed } = settings;
         return { kind: requested, lobbyId, game, timed, closesAt: event.closesAt, courts: event.courts };
     }
     return readCourtAccess(event, request, requested);
@@ -157,6 +171,9 @@ async function readCourtAccess(
     { groups, lobbyId, credentials }: EventRequest,
     { groupId, occurrence, watch, game }: CourtRequest
 ): Promise<RoundAccess | 4001 | 4004> {
+    if (event.matchedActivity !== undefined && game !== event.matchedActivity) {
+        return 4001;
+    }
     const court = event.courts.find((candidate) => candidate.groupId === groupId);
     if (court?.occurrence !== occurrence || !readLayout(event.courts.map((candidate) => candidate.capacity))) {
         return 4004;

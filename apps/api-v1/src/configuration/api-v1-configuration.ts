@@ -125,6 +125,8 @@ export interface ApiV1StateApiRateLimits {
     readonly windowMs: number;
     readonly request: number;
     readonly eventList: number;
+    /** Per address: calls that state a login no check has accepted. */
+    readonly refusedLogin: number;
 }
 
 export interface ApiV1CircuitBreakerConfiguration {

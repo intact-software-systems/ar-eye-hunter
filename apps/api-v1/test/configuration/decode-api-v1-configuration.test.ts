@@ -278,6 +278,7 @@ test('configuration decoder validates every numeric policy boundary without fall
         ['stateApi.rateLimits.windowMs', 1],
         ['stateApi.rateLimits.request', 1],
         ['stateApi.rateLimits.eventList', 1],
+        ['stateApi.rateLimits.refusedLogin', 1],
         ['stateApi.circuitBreaker.failureThreshold', 1],
         ['stateApi.circuitBreaker.openDurationMs', 1],
         ['stateApi.circuitBreaker.resetDurationMs', 1],

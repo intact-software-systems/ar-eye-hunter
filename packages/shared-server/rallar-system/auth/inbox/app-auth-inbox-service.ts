@@ -1,5 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { AL_MESSAGE_ENVELOPE_VERSION, newALRoute, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_MESSAGE_ENVELOPE_VERSION, newALRoute } from '@shared/al-contracts/al-contract.ts';
 import type {
     AgentSessionTicketResponse,
     AuthSession,
@@ -34,6 +34,7 @@ import {
 import { toUnexpectedAppInboxFailure, type AppInboxFailure } from '../../app-inbox/app-inbox-failure.ts';
 import type { AppInboxOptions } from '../../app-inbox/app-inbox-options.ts';
 import type { AppInboxEntryRepository, AppInboxResultRepository } from '../../app-inbox/app-inbox-persistence-ports.ts';
+import { toStorableAppInboxMessage } from '../../app-inbox/app-inbox-queue-entry.ts';
 import { encodeAppInboxCommand, encodeAppInboxResult } from '../../app-inbox/app-inbox-registration-codecs.ts';
 import type { AppInboxResultWaiter } from '../../app-inbox/client/app-inbox-result-waiter.ts';
 import { createAppInboxClientRuntime } from '../../app-inbox/client/create-app-inbox-client-runtime.ts';
@@ -752,7 +753,7 @@ function toAuthInboxEntry(enqueue: AppInboxEnqueue, facts: AuthInboxEntryFacts):
         resourceId: enqueue.resourceId
     });
     const createdBy = toAppQueueCreatedBy('auth-fact-reservation');
-    const message: ALMessage = {
+    const message = toStorableAppInboxMessage({
         id: {
             v: AL_MESSAGE_ENVELOPE_VERSION,
             msgId: facts.messageId,
@@ -763,7 +764,7 @@ function toAuthInboxEntry(enqueue: AppInboxEnqueue, facts: AuthInboxEntryFacts):
         route: newALRoute(key.topicId, key.contextId, key.resourceId),
         payload: { typeId: enqueue.type, contentType: 'application/json', resource: JSON.stringify(enqueue) },
         audit: { createdBy, createdTs: facts.observedAtMs }
-    };
+    });
     const createdTs = Temporal.Instant.fromEpochMilliseconds(facts.observedAtMs).toZonedDateTimeISO('UTC')
         .toPlainDateTime();
     return {

@@ -3,6 +3,7 @@ import {
     newALUntargetedMessage,
     type ALMessage
 } from '@shared/al-contracts/al-contract.ts';
+import { validateALMessageResourceLimits } from '@shared/al-contracts/al-message-resource-limits.ts';
 import {
     toAppQueueCreatedBy,
     toAppQueueKey,
@@ -11,7 +12,11 @@ import {
 import type { Key, ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
-import type { AppInboxEnqueue, AppInboxEnqueueInput } from './app-inbox-contracts.ts';
+import {
+    AppInboxCommandTooLargeError,
+    type AppInboxEnqueue,
+    type AppInboxEnqueueInput
+} from './app-inbox-contracts.ts';
 
 export interface ToPhysicalAppInboxQueueKeyInput extends Pick<AppInboxEnqueue, 'topicId' | 'contextId'> {
     readonly resourceId: string;
@@ -46,10 +51,19 @@ export function createAppInboxResourceEntry(
         true
     );
     return QueueBoxUtilities.toResourceEntryFromMsg(
-        dependencies.createMessage({ key, enqueue, serviceId }),
+        toStorableAppInboxMessage(dependencies.createMessage({ key, enqueue, serviceId })),
         'APP_INBOX',
         dependencies.creationNow()
     );
+}
+
+/** The message a row stores, held to the limits its reader decodes it under. Every writer of a row passes it here. */
+export function toStorableAppInboxMessage(message: ALMessage): ALMessage {
+    const oversized = validateALMessageResourceLimits(message).find((issue) => issue.code === 'oversized');
+    if (oversized !== undefined) {
+        throw new AppInboxCommandTooLargeError(oversized.message);
+    }
+    return message;
 }
 
 export function createDefaultAppInboxQueueMessage(creation: AppInboxQueueMessageCreationDto): ALMessage {

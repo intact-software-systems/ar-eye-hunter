@@ -1,12 +1,19 @@
+import { useEffect, useState } from 'react';
+
+import { EventMatchmakingPanel } from '@shared-react/matchmaking-panel.tsx';
+import { EventMatchmaking } from '@shared-web/browser/matchmaking/event-matchmaking.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { EventInvitations } from '@shared-web/browser/rooms/events/event-invitations.ts';
+import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import type { EventInvitationView } from '@shared/api/room-events/event-invitation.ts';
-import { useEffect, useState } from 'react';
+
 import { toPairingLink } from '../../read-invitation.ts';
 import { InvitationQr } from '../../table-invitation.tsx';
 import { gameNightNavigation } from '../game-night-navigation.ts';
 import { nightGames, readNightTitle } from '../round.ts';
+import { matchedNight, supportsNightActivity } from '../table-layout.ts';
+import { tableRollout } from '../table-rollout.ts';
 import { JoinNight } from './join-night.tsx';
 import './party-invitation.css';
 
@@ -20,6 +27,7 @@ interface PartyScreen {
 interface OrganizerScreen {
     readonly source: GroupRef;
     readonly lobby: GroupRef;
+    readonly opposing: boolean;
 }
 
 export function PartyInvitation(screen: PartyScreen | OrganizerScreen) {
@@ -39,8 +47,12 @@ export function PartyInvitation(screen: PartyScreen | OrganizerScreen) {
             resource.stop();
         };
     }, [resource]);
-    const { view, busy, error, retryPending } = state;
-    const inactive = !view || view.status === 'declined' || view.status === 'revoked';
+    const { busy, error, retryPending } = state;
+    const inactive = !state.view || state.view.status === 'declined' || state.view.status === 'revoked';
+    const view = 'lobby' in screen && state.view && !isSameGroupRef(state.view.lobby, screen.lobby)
+        ? null
+        : state.view;
+    const playable = supportsNightActivity(view?.matchedActivity);
     return (
         <section className="party-invitation" aria-label="Party invitation">
             {error && <p role="alert">{error}</p>}
@@ -48,8 +60,8 @@ export function PartyInvitation(screen: PartyScreen | OrganizerScreen) {
             <fieldset disabled={busy || retryPending}>
                 {inactive && view && <p role="status">Invitation {view.status}.</p>}
                 {inactive && <StartInvitation screen={screen} resource={resource} pairingSecret={pairingSecret} />}
-                {!inactive && <Decision view={view} resource={resource} />}
-                {!inactive && view.status === 'accepted' && 'openNight' in screen &&
+                {!inactive && view && <Decision view={view} resource={resource} playable={playable} />}
+                {view && playable && view.status === 'accepted' && 'openNight' in screen &&
                     <JoinNight key={view.invitationId} view={view} resource={resource} openNight={screen.openNight} />}
                 {(view || error) && <button onClick={() => void resource.refresh()}>Refresh invitation</button>}
             </fieldset>
@@ -63,7 +75,9 @@ function StartInvitation({ screen, resource, pairingSecret }: {
     pairingSecret: string | undefined;
 }) {
     if ('lobby' in screen) {
-        return <button onClick={() => void resource.open(screen.lobby)}>Invite another party</button>;
+        return screen.opposing
+            ? null
+            : <button onClick={() => void resource.open(screen.lobby)}>Invite another party</button>;
     }
     const { host, source, openNight } = screen;
     if (!host) {
@@ -80,31 +94,62 @@ function StartInvitation({ screen, resource, pairingSecret }: {
         );
     }
     return (
-        <button
-            className="primary"
-            onClick={() => {
-                gameNightNavigation.hostFromParty(source.groupId);
-                openNight();
-            }}
-        >
-            Host Game Night
-        </button>
+        <>
+            {tableRollout.matchmaking && <FindOpponents key={source.groupId} source={source} openNight={openNight} />}
+            <button
+                className="primary"
+                onClick={() => {
+                    gameNightNavigation.hostFromParty(source.groupId);
+                    openNight();
+                }}
+            >
+                Host Game Night
+            </button>
+        </>
+    );
+}
+
+function FindOpponents({ source, openNight }: Pick<PartyScreen, 'source' | 'openNight'>) {
+    const [owner] = useState(() => new EventMatchmaking(rallar, source));
+    return (
+        <div>
+            <p>Checkers · Two tables · Play someone from the other party.</p>
+            <EventMatchmakingPanel
+                owner={owner}
+                activity={matchedNight.game}
+                hostLabel="Host matched Game Night"
+                onHost={({ searchId, expiresAtEpochMs }) => {
+                    if (searchId && expiresAtEpochMs !== null) {
+                        gameNightNavigation.hostFromParty({ source, searchId, expiresAtEpochMs });
+                        openNight();
+                    }
+                }}
+            />
+        </div>
     );
 }
 
 interface InvitationProps {
     readonly resource: EventInvitations;
     readonly view: EventInvitationView;
+    readonly playable: boolean;
 }
 
-function Decision({ resource, view }: InvitationProps) {
+function invitationHeading(view: EventInvitationView) {
+    if (view.matchedActivity !== undefined) {
+        return nightGames[matchedNight.game];
+    }
+    const title = readNightTitle(view.title);
+    return title ? nightGames[title.game] + ' · ' + title.host : view.title;
+}
+
+function Decision({ resource, view, playable }: InvitationProps) {
     const { status, side, leader, matchingCode, invitationId, available, placesNeeded } = view;
     const sender = leader && side === 'sender';
     const link = resource.pairingSecret && toPairingLink(resource.pairingSecret);
-    const title = readNightTitle(view.title);
     return (
         <>
-            <h2>{title ? nightGames[title.game] + ' · ' + title.host : view.title}</h2>
+            <h2>{playable ? invitationHeading(view) : 'Unsupported activity'}</h2>
             {view.counterpart && (
                 <p>
                     Other party · <bdi>{view.counterpart}</bdi>
@@ -120,14 +165,16 @@ function Decision({ resource, view }: InvitationProps) {
                 </>
             )}
             {matchingCode && status === 'offered' && (
-                <p>
-                    Matching code <code aria-label="Matching code">{matchingCode}</code>
-                </p>
-            )}
-            {matchingCode && status === 'offered' && sender && (
-                <button onClick={() => void resource.act({ action: 'confirm', invitationId, matchingCode })}>
-                    Confirm invitation
-                </button>
+                <>
+                    <p>
+                        Matching code <code aria-label="Matching code">{matchingCode}</code>
+                    </p>
+                    {sender && (
+                        <button onClick={() => void resource.act({ action: 'confirm', invitationId, matchingCode })}>
+                            Confirm invitation
+                        </button>
+                    )}
+                </>
             )}
             {available !== null && (
                 <p>{available} {available === 1 ? 'place' : 'places'} available. Places are not reserved.</p>
@@ -136,7 +183,13 @@ function Decision({ resource, view }: InvitationProps) {
                 <p role="alert">There may not be space for both parties.</p>
             )}
             {status === 'pending' && sender && <p>Waiting for the other host.</p>}
-            {leader && side === 'recipient' && <RecipientDecision view={view} resource={resource} />}
+            {leader && side === 'recipient' && (
+                <RecipientDecision
+                    view={view}
+                    resource={resource}
+                    playable={playable}
+                />
+            )}
             {status === 'accepted' && <p role="status">Invitation accepted.</p>}
             {sender && (
                 <button onClick={() => void resource.act({ action: 'revoke', invitationId })}>Revoke invitation</button>
@@ -145,14 +198,15 @@ function Decision({ resource, view }: InvitationProps) {
     );
 }
 
-function RecipientDecision({ resource, view }: InvitationProps) {
+function RecipientDecision({ resource, view, playable }: InvitationProps) {
     const { status, invitationId } = view;
     if (status !== 'offered' && status !== 'pending') {
         return null;
     }
     return (
         <>
-            {status === 'offered' ? <p role="status">Waiting for the organizer to confirm.</p> : (
+            {status === 'offered' && <p role="status">Waiting for the organizer to confirm.</p>}
+            {playable && status === 'pending' && (
                 <>
                     <p>Everyone chooses whether to play. Your party stays together.</p>
                     <button className="primary" onClick={() => void resource.act({ action: 'accept', invitationId })}>
