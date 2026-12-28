@@ -6,6 +6,8 @@ export interface DecisionRecordIssue {
         | 'entry-without-title'
         | 'inexact-heading'
         | 'file-without-entry'
+        | 'lost-entry'
+        | 'emptied-entry'
         | 'index-line'
         | 'duplicate-id';
     readonly message: string;
@@ -33,6 +35,14 @@ export function validateDecisionRecordChange(change: DecisionRecordChange): read
         ...change.filesWithoutEntry.map(({ id, path }) => ({
             code: 'file-without-entry' as const,
             message: `${path} has no line "### ${id}", so a search does not find the decision`
+        })),
+        ...change.lostEntries.map(({ id, path }) => ({
+            code: 'lost-entry' as const,
+            message: `${id} is gone from ${path}; a decision is never deleted, so restore its entry`
+        })),
+        ...change.emptiedEntries.map(({ id, path }) => ({
+            code: 'emptied-entry' as const,
+            message: `${id} in ${path} has lost its text; restore it`
         })),
         ...change.changedIndexLines.map(({ id, path, baseLine }) => ({
             code: 'index-line' as const,
