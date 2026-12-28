@@ -45,7 +45,9 @@ const pips = [
     [...corners, [2.4, 5], [7.6, 5]]
 ];
 
-export function BackgammonBoard({ position, seat, disabled, ended, onTurn }: BoardProps<Position, Action>) {
+export function BackgammonBoard(
+    { position, seat, orientation = seat, disabled, ended, onTurn }: BoardProps<Position, Action>
+) {
     const [draft, setDraft] = useState<Draft>(start);
     const { played, from } = draft;
     const locked = disabled || ended || position.side !== seat;
@@ -55,11 +57,7 @@ export function BackgammonBoard({ position, seat, disabled, ended, onTurn }: Boa
     const preview = played.reduce(playStep, position);
     const turns = useMemo(() => locked ? [] : legalTurns(position), [locked, position]);
     const pass = turns[0]?.length === 0;
-    const options = turns.filter((turn) =>
-        turn.length > played.length &&
-        played.every((step, i) => sameStep(step, turn[i])) &&
-        (from === undefined || turn[played.length].from === from)
-    );
+    const options = resolveOptions(turns, draft);
     const field = from === undefined ? 'from' : 'to';
     const available = new Set(options.map((turn) => turn[played.length][field]));
 
@@ -76,7 +74,14 @@ export function BackgammonBoard({ position, seat, disabled, ended, onTurn }: Boa
 
     return (
         <div className="backgammon" role="group" aria-label="Backgammon board">
-            <BackgammonSurface preview={preview} from={from} available={available} seat={seat} select={select} />
+            <BackgammonSurface
+                preview={preview}
+                from={from}
+                available={available}
+                seat={seat}
+                orientation={orientation}
+                select={select}
+            />
             <Tray
                 preview={preview}
                 home={available.has(off) ? seat : undefined}
@@ -94,6 +99,14 @@ export function BackgammonBoard({ position, seat, disabled, ended, onTurn }: Boa
                 {played.length > 0 && <button onClick={() => setDraft(start)}>Reset turn</button>}
             </div>
         </div>
+    );
+}
+
+function resolveOptions(turns: readonly Action[], { played, from }: Draft) {
+    return turns.filter((turn) =>
+        turn.length > played.length &&
+        played.every((step, i) => sameStep(step, turn[i])) &&
+        (from === undefined || turn[played.length].from === from)
     );
 }
 

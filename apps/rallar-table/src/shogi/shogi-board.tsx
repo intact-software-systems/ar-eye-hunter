@@ -26,9 +26,12 @@ interface ShogiGridProps {
     setPromotion(target: string): void;
 }
 
+const pieceColours = [Shogi.Color.BLACK, Shogi.Color.WHITE] as const;
 const reverseOrder = Shogi.Square.all.toReversed();
 
-export function ShogiBoard({ position, seat, disabled, ended, onTurn }: BoardProps<Position, string>) {
+export function ShogiBoard(
+    { position, seat, orientation = seat, disabled, ended, onTurn }: BoardProps<Position, string>
+) {
     const game = useMemo(() => toGame(position), [position]);
     const moves = useMemo(() => disabled ? [] : legalMoves(position), [disabled, position]);
     const [selected, setSelected] = useState('');
@@ -46,16 +49,17 @@ export function ShogiBoard({ position, seat, disabled, ended, onTurn }: BoardPro
         onTurn(action);
     }
 
-    const own = seat === 0 ? Shogi.Color.BLACK : Shogi.Color.WHITE;
-    const rival = seat === 0 ? 1 : 0;
+    const top = orientation === 0 ? 1 : 0;
+    const handControls = { moves: active, selected, select };
+    const inactive = { moves: [], selected: '', select };
 
     return (
         <div className="shogi">
-            <Hand hand={game.hand(Shogi.reverseColor(own))} seat={rival} moves={[]} selected="" select={select} />
+            <Hand hand={game.hand(pieceColours[top])} seat={top} {...(seat === top ? handControls : inactive)} />
             <div className="board-frame">
                 <ShogiGrid
                     game={game}
-                    own={own}
+                    own={pieceColours[orientation]}
                     checked={position.checked}
                     kanji={kanji}
                     active={active}
@@ -72,7 +76,11 @@ export function ShogiBoard({ position, seat, disabled, ended, onTurn }: BoardPro
                     </div>
                 )}
             </div>
-            <Hand hand={game.hand(own)} seat={seat} moves={active} selected={selected} select={select} />
+            <Hand
+                hand={game.hand(pieceColours[orientation])}
+                seat={orientation}
+                {...(seat === orientation ? handControls : inactive)}
+            />
             <div className="shogi-tools">
                 <button aria-pressed={kanji} onClick={() => setKanji(!kanji)}>Kanji</button>
                 <span aria-live="polite">{position.checked && !ended && colours[position.side] + ' in check'}</span>

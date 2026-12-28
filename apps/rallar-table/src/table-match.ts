@@ -71,6 +71,7 @@ export function resign<P extends TurnState<number>>(match: Match<P>, seat: numbe
 export interface BoardProps<P extends TurnState<number>, A, S extends number = Seat> {
     readonly position: P;
     readonly seat: S;
+    readonly orientation?: Seat;
     readonly disabled: boolean;
     readonly ended: boolean;
     readonly onTurn: (action: A) => void;
