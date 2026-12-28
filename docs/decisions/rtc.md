@@ -1,5 +1,7 @@
 # WebRTC decisions
 
+This list is closed. A new decision has a file of its own in `docs/decisions/rtc/`, as [the record's README](README.md#the-rule) says.
+
 | Id            | Decision                                                                                | Status                    |
 | ------------- | --------------------------------------------------------------------------------------- | ------------------------- |
 | [RTC1](#rtc1) | Renew establishment once when answering a replacement offer                             | In force                  |

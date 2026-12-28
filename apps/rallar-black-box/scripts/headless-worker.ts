@@ -72,7 +72,6 @@ try {
     const config = readHeadlessWorkerConfig({ env: process.env });
     logger = createWorkerLogger([
         ...bootstrapLogSecrets,
-        config.controlToken,
         config.controlReadToken,
         ...config.agentControlTokens,
         ...config.agentCredentials.map((credentials) => credentials.password)
@@ -130,8 +129,8 @@ async function openAgent(input: OpenAgentInput): Promise<RunningAgent> {
     });
 
     if (process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE) {
-        const { installBrowserDelays } = await import('./postgres-observation/answer-delay.ts');
-        await installBrowserDelays(page, config, agent.agentId);
+        const { installBrowserObservation } = await import('./postgres-observation/install-browser-observation.ts');
+        await installBrowserObservation(page, config, agent.agentId);
     }
     await page.goto(agent.url, {
         waitUntil: 'domcontentloaded',
@@ -359,13 +358,7 @@ function distributedRunUrl(config: HeadlessWorkerConfig): string {
 }
 
 function controlReadHeaders(config: HeadlessWorkerConfig): HeadersInit | undefined {
-    const token = config.controlReadToken ?? config.controlToken;
-    if (!token) {
-        return undefined;
-    }
-    return {
-        Authorization: `Bearer ${token}`
-    };
+    return config.controlReadToken === undefined ? undefined : { Authorization: `Bearer ${config.controlReadToken}` };
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {

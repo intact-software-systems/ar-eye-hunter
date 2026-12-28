@@ -1,7 +1,6 @@
 import { decodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import {
     decodeLiveWsNotice,
-    decodeReceivedLiveWsNotice,
     MAX_LIVE_WS_NOTICE_BYTES,
     type LiveWsNotice,
     type LiveWsNoticeTransport
@@ -29,7 +28,7 @@ export function createPostgresLiveWsNoticeTransport(
             await Promise.all(subscriptions.splice(0).map((stop) => stop()));
         },
         publish: (notice) => publishPostgresLiveNotice(notification, notice, nowMs()),
-        subscribe: async (channel, onNotice, onSubscribed, onExpired) => {
+        subscribe: async (channel, onNotice, onSubscribed) => {
             const repair = new ThrottledFlush({
                 timers: createDefaultBackgroundTimers(),
                 write: async () => {
@@ -72,12 +71,7 @@ export function createPostgresLiveWsNoticeTransport(
                 const complete = stage === undefined ? value : stage.read(value, nowMs());
                 const notice = complete === undefined
                     ? undefined
-                    : decodeReceivedLiveWsNotice({
-                        value: complete,
-                        expectedChannel: channel,
-                        nowMs: nowMs(),
-                        onExpired
-                    });
+                    : decodeLiveWsNotice(complete, channel, nowMs());
                 if (notice) {
                     await onNotice(notice);
                 }

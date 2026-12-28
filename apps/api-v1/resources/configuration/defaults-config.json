@@ -57,7 +57,8 @@
     "rateLimits": {
       "windowMs": 60000,
       "request": 300,
-      "eventList": 60
+      "eventList": 60,
+      "refusedLogin": 6000
     },
     "circuitBreaker": {
       "failureThreshold": 10,
@@ -75,6 +76,7 @@
     "guestTransferWindowMsByApplication": {},
     "guestBookingByApplication": { "ar-eye-hunter": true, "rallar-server": true },
     "guestEventPoliciesByApplication": { "pickup-event": {} },
+    "eventInvitationScopes": [],
     "temporaryRoomPoliciesByApplication": { "dropworks": {}, "grumpy-town": {} },
     "defaultMaxMembers": 256,
     "currentSnapshotCacheMaxEntries": 512,

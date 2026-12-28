@@ -23,6 +23,7 @@ import { resolveRallarBlackBoxBootstrapConfig } from '@shared-test/rallar-bb-tes
 
 import type { AppTabId } from '../../../apps/rallar-black-box/src/app-tabs.ts';
 import { deriveRallarBrowserStatus } from '../../../apps/rallar-black-box/src/legacy/shell/rallar-browser-status.ts';
+import { TRUSTED_RECIPE_CONSOLE_CONTROL_CREDENTIAL_POLICY } from '../../../apps/rallar-black-box/src/recipe-console/control/control-credential-policy.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -281,7 +282,8 @@ function directProps(activeTab: AppTabId): ComponentProps<DirectPanels> {
         auth: {
             authBusy: false,
             setAuthSession: vi.fn(),
-            logout: vi.fn(async () => {})
+            logout: vi.fn(async () => {}),
+            controlCredentialPolicy: TRUSTED_RECIPE_CONSOLE_CONTROL_CREDENTIAL_POLICY
         },
         navigation: {
             activeMode: 'rallar',

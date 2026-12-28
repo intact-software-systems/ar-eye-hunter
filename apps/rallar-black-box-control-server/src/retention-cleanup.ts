@@ -20,7 +20,8 @@ export interface RetentionCleanupInput {
     readonly authorize: () => boolean | Promise<boolean>;
     readonly service: RetentionCleanupService;
     readonly tokens: RetentionPlanTokenAdapter;
-    readonly persist: () => void;
+    /** Whether the deletion is written, so a restart does not bring a deleted run back. */
+    readonly persistNow: () => Promise<boolean>;
 }
 
 export interface RetentionCleanupApplied {
@@ -54,6 +55,10 @@ const STALE_PLAN: RetentionCleanupResult = {
     status: 409,
     body: { error: 'Retention preview is stale, expired, or belongs to another server process.' }
 };
+const DELETION_NOT_SAVED: RetentionCleanupResult = {
+    status: 503,
+    body: { error: 'The runs were deleted, but this could not be saved: a restart can bring them back.' }
+};
 const PREVIEW_LIMIT_EXCEEDED: RetentionCleanupResult = {
     status: 413,
     body: { error: 'Retention preview exceeds bounded planning limits.' }
@@ -75,7 +80,7 @@ async function applyRetentionCleanupQuery(
 ): Promise<RetentionCleanupResult> {
     switch (query.mode) {
         case 'immediate':
-            return applyImmediateRetentionCleanup(input);
+            return await applyImmediateRetentionCleanup(input);
         case 'preview':
             return await previewRetentionCleanup(input);
         case 'confirm':
@@ -83,9 +88,11 @@ async function applyRetentionCleanupQuery(
     }
 }
 
-function applyImmediateRetentionCleanup(input: RetentionCleanupInput): RetentionCleanupResult {
+async function applyImmediateRetentionCleanup(input: RetentionCleanupInput): Promise<RetentionCleanupResult> {
     const deletedRunIds = input.service.applyRunRetention(input.maxRuns);
-    input.persist();
+    if (!(await input.persistNow())) {
+        return DELETION_NOT_SAVED;
+    }
     return {
         status: 200,
         body: { deletedRunIds, retainedRuns: input.service.readRetainedRunCount(), maxRuns: input.maxRuns }
@@ -117,7 +124,9 @@ async function confirmRetentionCleanup(
     }
 
     const deletedRunIds = input.service.applyRetentionPlan(currentPlan);
-    input.persist();
+    if (!(await input.persistNow())) {
+        return DELETION_NOT_SAVED;
+    }
     return {
         status: 200,
         body: { deletedRunIds, retainedRuns: currentPlan.projectedRetainedRuns, maxRuns: input.maxRuns }

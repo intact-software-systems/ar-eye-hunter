@@ -36,7 +36,7 @@ setting has no effect on PGlite or separately run migrations.
 The limit applies to each read or write, including time spent waiting on
 database locks. It excludes waiting for a pool connection. Each statement in
 a transaction has its own limit. PostgreSQL enforces it, so a silent server
-does not. The client also ends the reads of a room's current state at this
+does not. The client also ends the room reads that RTC signals wait for at this
 limit, or after 20 seconds when it is disabled; a server that does not answer
 the cancel ends them 5 seconds later. Time spent waiting for a pool connection
 counts for these reads. A cancelled statement raises SQLSTATE `57014`. Roll
@@ -96,7 +96,10 @@ routing on the accepted layout alone.
 
 ## Environment allowlist
 
-The configuration reader recognizes only these operational overrides:
+[The environment reader](./read-api-v1-configuration-environment.ts) defines the complete allowlist.
+`readProfileName` selects the profile, `ENVIRONMENT_SETTINGS` applies overrides, and `SECRET_SETTING_KEYS`
+maps server secrets. The notes below explain selected settings. See the
+[deployment guide](../../../../docs/environment-variables.md#appsapi-v1) for examples and requirements.
 
 - Profile: `RALLAR_API_CONFIGURATION_PROFILE`.
 - HTTP and public URLs: `RALLAR_HTTP_HOSTNAME`, `RALLAR_API_REPLICA_COUNT`, `PORT`, `CORS_ORIGINS`, `RALLAR_API_BASE_URL`,
@@ -123,7 +126,12 @@ The configuration reader recognizes only these operational overrides:
   from the checkout each rollout starts.
 - Database: `RALLAR_SQL_BACKEND`, `RALLAR_PGLITE_DATA_DIR`,
   `RALLAR_PGLITE_SCHEMA_INIT`, `RALLAR_DB_PUBSUB`,
-  `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`.
+  `RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR`. `RALLAR_DB_PUBSUB=postgres`, which `prod` and `prod-hardened` set,
+  requires the replica links below.
+- Replica links: `RALLAR_REPLICA_LINK_LISTEN_HOSTNAME`, `RALLAR_REPLICA_LINK_LISTEN_PORT`,
+  `RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS`, `RALLAR_REPLICA_LINK_CERTIFICATE_PATH`,
+  `RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH`, `RALLAR_REPLICA_LINK_CA_PATH`. All six, or with `local` or `disabled`
+  pub/sub none (`decodeReplicaLink`); a missing one is the issue `incomplete-replica-link` and stops the start.
 - Authentication: `AUTH_REGISTRATION_MODE`, `AUTH_ADMIN_CLIENT_IDS`,
   `AUTH_STATIC_CLIENTS_MODE`, `RALLAR_LOGIN_IP_RATE_LIMIT`,
   `RALLAR_LOGIN_USER_RATE_LIMIT`, `RALLAR_REGISTRATION_IP_RATE_LIMIT`,
@@ -137,13 +145,14 @@ The configuration reader recognizes only these operational overrides:
   configuration reader supplies, and a profile or the environment variable
   overrides that.
 - State API: `RALLAR_STATE_STRICT_READ_AUTH`.
+- Matchmaking uses `RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON` for complete application overrides.
 - Client sessions: `RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS`.
-- Group: `RALLAR_EVENT_HANDOVER_WINDOW_MS`, `RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON`, `RALLAR_GROUP_DEFAULT_MAX_MEMBERS`,
-  `RALLAR_GROUP_CURRENT_SNAPSHOT_CACHE_MAX_ENTRIES`,
-  `RALLAR_GROUP_JOIN_ADMISSION_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_JOIN_ADMISSION_GROUP_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_PRINCIPAL_RATE_LIMIT`,
-  `RALLAR_GROUP_PRESENCE_CONNECT_GROUP_RATE_LIMIT`.
+- `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON` replaces the guest event policy table.
+  Set `workspaceId` in an application's policy to restrict hosting to one workspace.
+  Ordinary temporary rooms use `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON` independently.
+  See [group settings](../../../../docs/environment-variables.md#realtime-topology-and-group-formation)
+  for room limits, data bindings and tournament profiles.
+- [Replica links](../../../../docs/environment-variables.md#replica-links) require all six settings together.
 - Topology: `RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT`,
   `RALLAR_RTC_RTT_REPORTING_DEGREE_LIMIT`, `RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE`,
   `RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE`, `RALLAR_RTC_TOPOLOGY_MESH_PARAM_K`,
@@ -206,11 +215,63 @@ These secrets are read separately and never belong in committed JSON:
 - `DATABASE_URL`
 - `RALLAR_AUTH_CREDENTIAL_SECRET`
 - `METERED_API_KEY`
+- [Nearby discovery secret](#event-invitations-and-nearby-discovery) (optional)
 - `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET`
+- `RALLAR_WEB_PUSH_VAPID_JSON`
 
 Errors and startup summaries report only safe source names, paths, modes, URLs, origins, and applied
 override names. They never contain secret values, credential-bearing database URLs, secret lengths,
 or derived fingerprints.
+
+## Event invitations and nearby discovery
+
+The operational override `RALLAR_EVENT_INVITATION_SCOPES_JSON` enables guest pairing and
+friend delivery independently of nearby discovery. The default list is empty. Set the same
+array of distinct scope pairs on every replica, for example
+`[{"applicationId":"rallar-table","workspaceId":"default"}]`.
+
+Removing a scope disables new invitations, decisions and claims. It leaves existing event visits
+under ordinary room moderation. Temporary room creation and event hosting retain their own policies.
+
+To match two guest gatherings, set the same per-application matchmaking policy on every replica.
+For example, the following value enables an activity with six lobby places and two two-seat courts.
+
+```json
+{
+  "rallar-table": {
+    "players": 2,
+    "searchTimeoutMs": 120000,
+    "confirmationTimeoutMs": 60000,
+    "maxSearching": 256,
+    "eventFormats": [{ "activity": "rotation", "capacity": 6, "courtCapacities": [2, 2] }]
+  }
+}
+```
+
+The application must also enable temporary rooms in `RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON`
+and allow the event capacity and court count in `RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON`.
+Only invitation scopes where the application can host guest events can use this search.
+Keep strict state reads enabled for the lifetime of matched rooms. Omit `eventFormats` to disable
+new guest searches independently of ordinary player matching and direct invitations.
+
+Nearby discovery defaults to disabled. Set the same `RALLAR_NEARBY_JSON` deployment secret
+on every participating replica so they agree on network matches. Its JSON object has two fields.
+
+- `scopes` is a nonempty array of distinct `applicationId` and `workspaceId` pairs.
+- `policy` requires a dedicated, randomly generated `secret` of at least 32 characters
+  without leading or trailing whitespace and a `mode` matching the deployment.
+
+Use `direct` only when the API accepts connections directly from visitors. Forwarding headers
+disable matching for that request. Behind a proxy, use `trusted-proxy` and include
+`trustedProxyAddresses` in `policy`, a nonempty list of distinct IP addresses of immediate
+peers. Verify that each proxy overwrites `X-Forwarded-For` with a single observed client IP.
+Other peers and forwarded chains cannot participate. Leave discovery off if the source of that
+address is uncertain.
+
+The network lookup rotates on the UTC hour. A host may disappear until its next renewal.
+A shared network address only helps find a gathering. Joining still requires admission.
+
+## Configuration ownership
 
 Import the specific owner directly. There is deliberately no configuration barrel, fallback
 reader, compatibility alias, or legacy profile selector.

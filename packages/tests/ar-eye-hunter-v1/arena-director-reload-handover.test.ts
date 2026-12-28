@@ -1077,6 +1077,7 @@ async function startArenaPage(sessionId: string, room: ArenaRoom): Promise<Arena
     const appointmentInput = {
         arenaMatchRef,
         arenaSnapshotRef: live.arenaSnapshotRef,
+        holdsOwnArenaRef: live.holdsOwnArenaRef,
         offerAnswers,
         stateRecovery,
         isCurrentNetworkGeneration: () => !network.signal.aborted,

@@ -1,6 +1,6 @@
 import type { ApiJsonObject, ApiJsonValue } from '../../../../../shared/api/api-json-value.ts';
 import { computeDurationSummary, type DurationSummary } from '../../mixed-rtc/timing/compute-duration-summary.ts';
-import { decodeRtcPoolObservation } from '../decode-rtc-pool-observation.ts';
+import { decodePoolLease } from '../decode-pool-lease.ts';
 import { decodeEventLoopLagSample } from '../decode-rtc-timing.ts';
 
 export interface ReplicaJournals {
@@ -24,7 +24,7 @@ export function computeConcurrentWork(
     const lag: number[] = [];
     if (first !== null && end !== null) {
         for (const row of input.pool) {
-            const lease = decodeRtcPoolObservation(row);
+            const lease = decodePoolLease(row);
             if (lease?.kind === 'transaction' && lease.at >= first && lease.at < end) {
                 waits.push(lease.ms);
             }

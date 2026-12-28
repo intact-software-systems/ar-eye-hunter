@@ -72,6 +72,14 @@ jobs:
             worker: grumpy-town
             api_variable: VITE_RALLAR_API_BASE_URL
             api_base_url: https://api.rallar.intactss.com
+          - app: rallar-table
+            worker: rallar-table
+            api_variable: TABLE_API_TARGET
+            api_base_url: https://api.rallar.intactss.com
+          - app: fjordfall
+            worker: fjordfall
+            api_variable: VITE_RALLAR_API_BASE_URL
+            api_base_url: https://api.rallar.intactss.com
           - app: dropworks
             worker: dropworks
             api_variable: VITE_RALLAR_API_BASE_URL
@@ -90,6 +98,10 @@ jobs:
 
       # Each page bakes in the checkout's build, as the Hetzner rollout gives the API replicas and its SPAs.
       - name: Build for production
+        env:
+          VITE_GAME_NIGHT: ${{ matrix.app == 'rallar-table' && vars.TABLE_GAME_NIGHT || 'false' }}
+          VITE_TABLE_PARTIES: ${{ matrix.app == 'rallar-table' && vars.TABLE_PARTIES || 'false' }}
+          VITE_TABLE_MATCHMAKING: ${{ matrix.app == 'rallar-table' && vars.TABLE_MATCHMAKING || 'false' }}
         working-directory: apps/${{ matrix.app }}
         run: |
           build_id="$(git rev-parse HEAD)"
@@ -108,12 +120,19 @@ jobs:
           https://${{ matrix.worker }}.intact-software-systems.workers.dev
           ${{ inputs.drop_older_files == true && '--drop-older-files' || '' }}
 
+      - name: Package Table assets and referee
+        env:
+          TABLE_API_TARGET: ${{ matrix.api_base_url }}
+        if: matrix.app == 'rallar-table'
+        working-directory: apps/rallar-table
+        run: node edge/build.ts
+
       - name: Deploy
         working-directory: apps/${{ matrix.app }}
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx --yes cf@1.0.0 deploy ./dist --message "${GITHUB_SHA}"
+        run: npx --yes cf@1.0.0 deploy ${{ matrix.app == 'rallar-table' && '--prebuilt' || './dist' }} --message "${GITHUB_SHA}"
 
   # Page first, then its server (D1319), so a page that did not go live leaves the server as it is.
   games-server:

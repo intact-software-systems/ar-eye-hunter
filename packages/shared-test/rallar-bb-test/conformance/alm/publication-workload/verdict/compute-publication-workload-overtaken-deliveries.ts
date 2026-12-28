@@ -1,12 +1,24 @@
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { computeReplacedLayoutForwardingMs } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
 
+import type { PublicationWorkloadAdmission } from './decode-publication-workload-admissions.ts';
 import type {
     PublicationWorkloadAcceptedLayout,
-    PublicationWorkloadAdmission,
     PublicationWorkloadLayoutEdges,
     PublicationWorkloadRoutingEvidence
 } from './decode-publication-workload-routing-evidence.ts';
+import {
+    resolvePublicationWorkloadCommittedAdmissions,
+    resolvePublicationWorkloadFrameDrops,
+    resolvePublicationWorkloadFrameRefusals,
+    type PublicationWorkloadFrameSkip,
+    type PublicationWorkloadFrameTrace
+} from './resolve-publication-workload-frame-skips.ts';
+import {
+    resolvePublicationWorkloadParents,
+    resolvePublicationWorkloadSuppliersAnyWay,
+    resolvePublicationWorkloadSuppliersInLayout
+} from './resolve-publication-workload-suppliers.ts';
 
 /**
  * How long a page forwards over the layout it replaced. The API states its own overlap, which no run records, so this
@@ -16,75 +28,50 @@ const REPLACED_LAYOUT_FORWARDING_MS = computeReplacedLayoutForwardingMs(MAX_RTC_
 
 const NO_EDGES: PublicationWorkloadLayoutEdges = new Map();
 
-/** One frame as its room's pages logged it, every time on the point's clock. */
-export interface PublicationWorkloadFrameTrace {
-    readonly publisherAgentId: string;
-    /** `undefined` for a send that returned none: no refusal can be matched to it. */
-    readonly msgId: string | undefined;
-    readonly sentAtEpochMs: number;
-    /** The publisher's later sends: a page that refused the frame for one of them skipped an older update. */
-    readonly newerMsgIds: ReadonlySet<string>;
-    /** How long after it had the frame an agent, the publisher too, may still hand it on. */
-    readonly handOnWithinMs: number;
-    /** After which no page forwards it. */
-    readonly expiresAtEpochMs: number;
-    /** When each agent's page first logged its copy. */
-    readonly arrivals: ReadonlyMap<string, PublicationWorkloadFrameArrival>;
-    /** The stable subscribers that were owed the frame and logged no copy. */
-    readonly missingAgentIds: readonly string[];
-}
-
-export interface PublicationWorkloadFrameArrival {
-    readonly atEpochMs: number;
-    readonly carrier: 'rtc' | 'ws';
-}
-
 /**
- * The missing deliveries of a frame that latest-wins explains, each with the agent that refused the frame for a newer
- * one of the same publisher. A subscriber is one of them if its own page refused its first copy so. One whose page logged
- * nothing of it is one if an agent above it on its path from the publisher refused it, over an edge the refusing page
- * would have forwarded over, no other agent had the frame and an edge to it, and none with an edge to it may have had the
- * frame unlogged. Whatever the logs do not prove is left
- * out, and so is a loss.
+ * The missing deliveries of a frame that latest-wins explains, each with the agent that skipped the frame for a newer
+ * one of the same publisher. A subscriber is one of them if its own page refused its first copy so, or took the frame in
+ * and dropped it so. One whose page logged nothing of it is one if an agent above it on its path from the publisher
+ * skipped it, over an edge the skipping page would have forwarded over, no other agent had the frame and an edge to it,
+ * and none with an edge to it may have had the frame unlogged. Whatever the logs do not prove is left out, and so is a
+ * loss.
  */
 export function computePublicationWorkloadOvertakenDeliveries(
     frame: PublicationWorkloadFrameTrace,
     evidence: PublicationWorkloadRoutingEvidence
 ): ReadonlyMap<string, string> {
     const admissions = frame.msgId === undefined ? [] : evidence.admissionsByMsgId.get(frame.msgId) ?? [];
-    const refusals = resolveRefusals(frame, admissions);
+    const refusals = resolvePublicationWorkloadFrameRefusals(frame, admissions);
+    const drops = resolvePublicationWorkloadFrameDrops(frame, admissions, evidence);
+    const skips = [...refusals, ...drops];
     const own = new Map(
-        frame.missingAgentIds.filter((agentId) => refusals.some((refusal) => refusal.agentId === agentId))
+        frame.missingAgentIds.filter((agentId) => skips.some((skip) => skip.agentId === agentId))
             .map((agentId) => [agentId, agentId])
     );
     const layouts = resolveWindowLayouts(frame, evidence);
-    if (refusals.length === 0 || layouts === undefined || !cameByRtcAlone(frame, admissions, evidence)) {
+    if (skips.length === 0 || layouts === undefined || !cameByRtcAlone(frame, admissions, evidence)) {
         return own;
     }
-    return new Map([...own, ...computeBelowRefusals({ frame, evidence, layouts, admissions, refusals })]);
-}
-
-/**
- * Each page's refusal of the first copy it got, where that was for a newer frame. A copy it held back until it knew the
- * room's version is passed over: the page takes that frame again later (D1313). A page that refused an earlier copy for
- * any other reason lost the frame there, and one that has it, by its copy or by its admission, skipped nothing.
- */
-function resolveRefusals(
-    frame: PublicationWorkloadFrameTrace,
-    admissions: readonly PublicationWorkloadAdmission[]
-): readonly PublicationWorkloadAdmission[] {
-    return [...Map.groupBy(admissions, ({ agentId }) => agentId)].flatMap(([agentId, rows]) => {
-        const first = rows.find(({ awaitedRoomVersion }) => !awaitedRoomVersion);
-        const isSkip = first?.supersededByMsgId !== undefined && frame.newerMsgIds.has(first.supersededByMsgId) &&
-            !frame.arrivals.has(agentId) && resolveCommitted(rows).length === 0;
-        return isSkip ? [first] : [];
-    });
-}
-
-function resolveCommitted(
-    admissions: readonly PublicationWorkloadAdmission[]
-): readonly PublicationWorkloadAdmission[] {
-    return admissions.filter(({ outcome }) => outcome === 'committed');
+    const refused = {
+        frame,
+        evidence,
+        layouts,
+        admissions,
+        skips: refusals,
+        resolveSuppliers: resolvePublicationWorkloadSuppliersInLayout
+    };
+    const withheld = drops.filter((drop) => !mayHavePassedOn(drop, refused));
+    const dropped = {
+        ...refused,
+        skips: [...refusals, ...withheld],
+        resolveSuppliers: resolvePublicationWorkloadSuppliersAnyWay
+    };
+    // What the refusals alone explain needs no dropped frame, and none of the stricter proof of one.
+    return new Map([
+        ...own,
+        ...(withheld.length === 0 ? [] : computeBelowSkips(dropped)),
+        ...computeBelowSkips(refused)
+    ]);
 }
 
 /**
@@ -100,36 +87,57 @@ function cameByRtcAlone(
         [...arrivals.values(), ...admissions].every(({ carrier }) => carrier === 'rtc');
 }
 
-interface RefusedFrame {
+/**
+ * Whether the page that dropped the frame may have passed it on first, so that whoever missed it below lost it on the way:
+ * another page's row names it as the sender or names none, or it has an edge to a page that would not have logged a copy.
+ */
+function mayHavePassedOn({ agentId }: PublicationWorkloadFrameSkip, input: SkippedFrame): boolean {
+    return hasSilentNeighbor(agentId, input) ||
+        input.admissions.some((admission) =>
+            admission.agentId !== agentId && (admission.fromAgentId ?? agentId) === agentId
+        );
+}
+
+interface SkippedFrame {
     readonly frame: PublicationWorkloadFrameTrace;
     readonly evidence: PublicationWorkloadRoutingEvidence;
     /** Every layout in force at any page while the frame could pass. */
     readonly layouts: readonly PublicationWorkloadLayoutEdges[];
-    /** Every page's admissions of the frame, the refusals among them. */
+    /** Every page's admissions of the frame, those of the skipping pages among them. */
     readonly admissions: readonly PublicationWorkloadAdmission[];
-    readonly refusals: readonly PublicationWorkloadAdmission[];
+    readonly skips: readonly PublicationWorkloadFrameSkip[];
+    /** The agents that could have brought an agent the frame, over any of these layouts. */
+    readonly resolveSuppliers: (
+        layouts: readonly PublicationWorkloadLayoutEdges[],
+        publisherAgentId: string,
+        agentId: string
+    ) => readonly string[];
 }
 
 /**
- * A subscriber stands below a refusal until something else could have brought it the frame: an agent that held it, or
+ * A subscriber stands below a skip until something else could have brought it the frame: an agent that held it, or
  * one that missed it unexplained, whose own loss would then be the cause. Taking one out can unexplain those below it.
  */
-function computeBelowRefusals(input: RefusedFrame): ReadonlyMap<string, string> {
-    const { frame, layouts, admissions, refusals } = input;
-    const refusingAgentIds = new Set(refusals.map(({ agentId }) => agentId));
+function computeBelowSkips(input: SkippedFrame): ReadonlyMap<string, string> {
+    const { frame, layouts, admissions, skips } = input;
+    const skippingAgentIds = new Set(skips.map(({ agentId }) => agentId));
     const suppliers = new Map(frame.missingAgentIds.map((agentId) => [
         agentId,
-        new Set(layouts.flatMap((edges) => resolveSuppliers(edges, frame.publisherAgentId, agentId)))
+        input.resolveSuppliers(layouts, frame.publisherAgentId, agentId)
     ]));
     const candidates = frame.missingAgentIds.filter((agentId) =>
         !admissions.some((admission) => admission.agentId === agentId) && !hasHolderNeighbor(agentId, input) &&
-        !hasSilentNeighbor(agentId, input)
+        !hasSilentNeighbor(agentId, input) &&
+        skips.every((skip) =>
+            hasOvertakingFrame(agentId, skip, frame) ||
+            !layouts.some((edges) => edges.get(skip.agentId)?.has(agentId) === true)
+        )
     );
     let below = resolveReached(candidates, input);
     for (;;) {
         const kept = [...below.keys()].filter((agentId) =>
-            [...suppliers.get(agentId) ?? []].every((supplier) =>
-                supplier === frame.publisherAgentId || frame.arrivals.has(supplier) || refusingAgentIds.has(supplier) ||
+            (suppliers.get(agentId) ?? []).every((supplier) =>
+                supplier === frame.publisherAgentId || frame.arrivals.has(supplier) || skippingAgentIds.has(supplier) ||
                 below.has(supplier)
             )
         );
@@ -140,25 +148,34 @@ function computeBelowRefusals(input: RefusedFrame): ReadonlyMap<string, string> 
     }
 }
 
-/** The candidates each refusal cut off, one edge after another down from the refusing page. */
-function resolveReached(candidates: readonly string[], input: RefusedFrame): ReadonlyMap<string, string> {
+/** The candidates each skip cut off, one edge after another down from the skipping page. */
+function resolveReached(candidates: readonly string[], input: SkippedFrame): ReadonlyMap<string, string> {
     const reached = new Map<string, string>();
-    for (const refusal of input.refusals) {
-        const pending = [refusal.agentId];
+    for (const skip of input.skips) {
+        const pending = [skip.agentId];
         for (let above = pending.pop(); above !== undefined; above = pending.pop()) {
             const parent = above;
-            const forwarding = resolveForwardingLayouts(parent, refusal.atEpochMs, input);
+            const forwarding = resolveForwardingLayouts(parent, skip.atEpochMs, input);
             const cutOff = candidates.filter((agentId) =>
-                !reached.has(agentId) && forwarding.length > 0 &&
+                !reached.has(agentId) && forwarding.length > 0 && hasOvertakingFrame(agentId, skip, input.frame) &&
                 forwarding.every((edges) =>
-                    resolveParents(edges, input.frame.publisherAgentId, agentId).includes(parent)
+                    resolvePublicationWorkloadParents(edges, input.frame.publisherAgentId, agentId).includes(parent)
                 )
             );
-            cutOff.forEach((agentId) => reached.set(agentId, refusal.agentId));
+            cutOff.forEach((agentId) => reached.set(agentId, skip.agentId));
             pending.push(...cutOff);
         }
     }
     return reached;
+}
+
+function hasOvertakingFrame(
+    agentId: string,
+    { overtakingMsgIds }: PublicationWorkloadFrameSkip,
+    { newerArrivedMsgIds }: PublicationWorkloadFrameTrace
+): boolean {
+    return overtakingMsgIds === undefined ||
+        overtakingMsgIds.some((msgId) => newerArrivedMsgIds.get(agentId)?.has(msgId) === true);
 }
 
 /**
@@ -169,7 +186,7 @@ function resolveReached(candidates: readonly string[], input: RefusedFrame): Rea
 function resolveForwardingLayouts(
     agentId: string,
     atEpochMs: number,
-    { frame, evidence }: RefusedFrame
+    { frame, evidence }: SkippedFrame
 ): readonly PublicationWorkloadLayoutEdges[] {
     const accepted = evidence.acceptedLayouts.get(agentId) ?? [];
     return accepted.filter(({ acceptedAtEpochMs }, index) =>
@@ -179,14 +196,17 @@ function resolveForwardingLayouts(
 }
 
 /** Whether an agent that held the frame had an edge to `agentId` in force while it could hand it on: it owed it a copy. */
-function hasHolderNeighbor(agentId: string, { frame, evidence, admissions }: RefusedFrame): boolean {
+function hasHolderNeighbor(agentId: string, { frame, evidence, admissions, skips }: SkippedFrame): boolean {
     const holders = [
         { holder: frame.publisherAgentId, atEpochMs: frame.sentAtEpochMs },
         ...[...frame.arrivals].map(([holder, { atEpochMs }]) => ({ holder, atEpochMs })),
-        ...resolveCommitted(admissions).map((admission) => ({
-            holder: admission.agentId,
-            atEpochMs: admission.atEpochMs
-        }))
+        ...resolvePublicationWorkloadCommittedAdmissions(admissions).filter((admission) =>
+            !skips.some((skip) => skip.agentId === admission.agentId)
+        )
+            .map((admission) => ({
+                holder: admission.agentId,
+                atEpochMs: admission.atEpochMs
+            }))
     ];
     return holders.some(({ holder, atEpochMs }) =>
         resolveLayoutsInForce(evidence, holder, { atEpochMs, untilEpochMs: atEpochMs + frame.handOnWithinMs })
@@ -198,7 +218,7 @@ function hasHolderNeighbor(agentId: string, { frame, evidence, admissions }: Ref
  * Whether a layout in force gives `agentId` an edge from an agent whose page is not known to log its admissions: it could
  * have had the frame, from any side, and lost it on that edge, and no log would show it.
  */
-function hasSilentNeighbor(agentId: string, { frame, evidence, layouts }: RefusedFrame): boolean {
+function hasSilentNeighbor(agentId: string, { frame, evidence, layouts }: SkippedFrame): boolean {
     return layouts.some((edges) =>
         [...edges].some(([neighbor, hops]) =>
             hops.has(agentId) && neighbor !== frame.publisherAgentId && !evidence.admissionLoggingAgentIds.has(neighbor)
@@ -267,50 +287,4 @@ function hasLayoutThroughout(
             removedAtEpochMs > expiresAtEpochMs ||
             (accepted[index + 1]?.acceptedAtEpochMs ?? Infinity) <= sentAtEpochMs
         );
-}
-
-/** The agents one step nearer the publisher that have an edge to `agentId`: those it stands below. */
-function resolveParents(
-    edges: PublicationWorkloadLayoutEdges,
-    publisherAgentId: string,
-    agentId: string
-): readonly string[] {
-    const steps = computeStepsFrom(edges, publisherAgentId);
-    return resolveSuppliers(edges, publisherAgentId, agentId)
-        .filter((supplier) => steps.get(supplier) !== steps.get(agentId));
-}
-
-/**
- * The agents with an edge to `agentId` that a frame reaches no later than it: in a mesh one as far from the publisher
- * can bring it a copy too. None where the layout does not reach `agentId`.
- */
-function resolveSuppliers(
-    edges: PublicationWorkloadLayoutEdges,
-    publisherAgentId: string,
-    agentId: string
-): readonly string[] {
-    const steps = computeStepsFrom(edges, publisherAgentId);
-    const own = steps.get(agentId);
-    return own === undefined
-        ? []
-        : [...steps].filter(([hop, count]) => count <= own && edges.get(hop)?.has(agentId) === true).map(([hop]) =>
-            hop
-        );
-}
-
-/** How many edges lie between the publisher and each agent the layout reaches. */
-function computeStepsFrom(
-    edges: PublicationWorkloadLayoutEdges,
-    publisherAgentId: string
-): ReadonlyMap<string, number> {
-    const steps = new Map([[publisherAgentId, 0]]);
-    // A Map's iteration takes in what is added to it on the way, so this walks breadth first.
-    for (const [hop, count] of steps) {
-        for (const next of edges.get(hop) ?? []) {
-            if (!steps.has(next)) {
-                steps.set(next, count + 1);
-            }
-        }
-    }
-    return steps;
 }

@@ -1,3 +1,4 @@
+import { toDatabaseFailureResponse } from '@shared-server/http/database-failure-response.ts';
 import { isGroupPolicyDeniedError } from '@shared-server/rallar-system/group-state/policy/group-policy-result.ts';
 import type {
     ApiMutationFailure,
@@ -9,8 +10,8 @@ import { createApiMutationFailure, toApiMutationFailureResponse } from './api-mu
 import { toApiMutationFailureJsonObject } from './to-api-mutation-failure-json-object.ts';
 
 export function toGraphTopologyErrorResponse(
-    c: { json(value: unknown, status?: number): Response; },
-    error: unknown
+    c: { json(value: object, status?: number): Response; },
+    error: Error
 ): Response {
     if (isGroupPolicyDeniedError(error)) {
         return c.json(
@@ -40,7 +41,11 @@ export function toGraphTopologyErrorResponse(
         );
     }
 
-    const message = error instanceof Error ? error.message : String(error);
+    const databaseFailure = toDatabaseFailureResponse(c, error);
+    if (databaseFailure !== undefined) {
+        return databaseFailure;
+    }
+    const message = error.message;
     const status = message.includes('not found')
         ? 404
         : message.startsWith('Unauthorized:')

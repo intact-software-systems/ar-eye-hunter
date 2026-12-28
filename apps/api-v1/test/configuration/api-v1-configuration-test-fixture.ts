@@ -95,7 +95,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         rateLimits: {
             windowMs: 60_000,
             request: 300,
-            eventList: 60
+            eventList: 60,
+            refusedLogin: 6_000
         },
         circuitBreaker: {
             failureThreshold: 10,
@@ -113,6 +114,7 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
         guestEventPoliciesByApplication: {},
+        eventInvitationScopes: [],
         temporaryRoomPoliciesByApplication: {},
         defaultMaxMembers: 256,
         currentSnapshotCacheMaxEntries: 512,
@@ -251,6 +253,25 @@ export function validDecodeApiV1ConfigurationInput(): MutableDecodeApiV1Configur
     };
 }
 
+export const REPLICA_LINK_ENVIRONMENT = {
+    RALLAR_REPLICA_LINK_LISTEN_HOSTNAME: '10.0.0.2',
+    RALLAR_REPLICA_LINK_LISTEN_PORT: '8443',
+    RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS: 'wss://10.0.0.2:8443',
+    RALLAR_REPLICA_LINK_CERTIFICATE_PATH: '/etc/rallar/link.crt',
+    RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH: '/etc/rallar/link.key',
+    RALLAR_REPLICA_LINK_CA_PATH: '/etc/rallar/link-ca.crt'
+} as const;
+
+/** The same six settings as the decoder's environment source holds them. */
+export const REPLICA_LINK_SOURCE = {
+    listenHostname: '10.0.0.2',
+    listenPort: 8443,
+    advertisedAddress: 'wss://10.0.0.2:8443',
+    certificatePath: '/etc/rallar/link.crt',
+    privateKeyPath: '/etc/rallar/link.key',
+    certificateAuthorityPath: '/etc/rallar/link-ca.crt'
+} as const;
+
 export function validConfigurationEnvironment(
     profile: 'dev' | 'prod' | 'prod-hardened' | 'prod-in-memory' = 'dev'
 ): Record<string, string> {
@@ -265,6 +286,7 @@ export function validConfigurationEnvironment(
     if (profile === 'prod' || profile === 'prod-hardened') {
         return {
             ...environment,
+            ...REPLICA_LINK_ENVIRONMENT,
             AUTH_ADMIN_CLIENT_IDS: 'production-operator',
             DATABASE_URL: CONFIGURATION_SECRET_SENTINELS.databaseUrl,
             METERED_API_KEY: CONFIGURATION_SECRET_SENTINELS.meteredApiKey,

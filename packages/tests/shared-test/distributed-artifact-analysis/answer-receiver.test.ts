@@ -63,31 +63,16 @@ function receiverEvents(connection: string | null) {
     return events.map((row) => ({ ...row, value: { ...row.value, value: { ...row.value.value, connection } } }));
 }
 
-interface Journals {
-    readonly deadlines?: readonly number[];
-    readonly browserClaims?: ReadonlyMap<string, string>;
-}
-
 function trace(
     extra: ReturnType<typeof event>[],
     connection: string | null = 'convergenceRtc',
-    { deadlines = [], browserClaims }: Journals = {}
+    browserClaims?: ReadonlyMap<string, string>
 ) {
     return computeRtcSignalingTrace({
         runId: 'run',
         browserClaims,
         events: [...receiverEvents(connection), ...extra],
         timings: [
-            ...deadlines.map((expiresAtMs) => ({
-                type: 'rallar.timing',
-                component: 'rtc-signaling-queue',
-                operation: 'queued',
-                status: 'ok',
-                atEpochMs: 15,
-                durationMs: 0,
-                traceId: answer.traceId,
-                details: { ...answer, publisherId: 'private-publisher', queueAgeMs: 0, expiresAtMs }
-            })),
             {
                 type: 'rallar.timing',
                 component: 'rtc-signaling-relay',
@@ -107,7 +92,6 @@ it('identifies the offer receiver lifetime and cleanup without requiring an answ
     expect(report.answerReceivers).toEqual([{
         negotiationIndex: 0,
         inbound: null,
-        expiresAtMs: null,
         offerGeneration: 7,
         answerGeneration: 2,
         submittedAtEpochMs: 15,
@@ -118,7 +102,6 @@ it('identifies the offer receiver lifetime and cleanup without requiring an answ
         receiverCreatedAtEpochMs: 8,
         receiverRetiringAtEpochMs: 20,
         receiverCleanupAtEpochMs: 23,
-        dequeuedAtEpochMs: null,
         socketSendObservedAtEpochMs: 25,
         publishedAtEpochMs: null,
         noLocalSocketCount: 0,
@@ -268,11 +251,6 @@ it('does not join observations for an earlier dispatch with the same effect key'
     expect(report.answerReceivers[0].inbound).toMatchObject({ decisionAtEpochMs: null, settledAtEpochMs: null });
 });
 
-it('reports only a consistent server deadline without inferring expiry', () => {
-    expect(trace([], undefined, { deadlines: [28, 28] }).answerReceivers[0]).toMatchObject({ expiresAtMs: 28, outcome: 'socket-sent' });
-    expect(trace([], undefined, { deadlines: [28, 29] }).answerReceivers[0].expiresAtMs).toBeNull();
-});
-
 it('takes the earliest unambiguous later RTC return before cleanup on the receiver', () => {
     const next = { ...admitted, msgId: 'next' };
     const returned = { ...next, kind: 'consumer-invocation', outcome: 'returned' };
@@ -324,20 +302,16 @@ function claimTrace(rows: object[], extra: ReturnType<typeof event>[] = []) {
     return trace(
         events,
         undefined,
-        {
-            deadlines: [19],
-            browserClaims: new Map([
-                ['a', rows.map((row) => JSON.stringify(row)).join('\n')],
-                ['b', [queued, expired].map((row) => JSON.stringify(row)).join('\n')]
-            ])
-        }
+        new Map([
+            ['a', rows.map((row) => JSON.stringify(row)).join('\n')],
+            ['b', [queued, expired].map((row) => JSON.stringify(row)).join('\n')]
+        ])
     );
 }
 
-it('keeps the observed browser expiry independent of the server deadline and the last inbound event', () => {
+it('keeps the observed browser expiry independent of the last inbound event', () => {
     const report = claimTrace([queued, expired]);
     expect(report.answerReceivers[0]).toMatchObject({
-        expiresAtMs: 19,
         inbound: { claim: { stage: 'expired-unclaimed', queuedAtEpochMs: 15, atEpochMs: 21, expiresAtMs: 20 }, disposition: null }
     });
     expect(JSON.stringify(report)).not.toContain('private-');
@@ -456,18 +430,4 @@ it('unions volatile worker drains in the admission window including batches endi
         event(21, { ...drain, lane: 'checkpoint' }, { topic })
     ]);
     expect(evidence.answerReceivers[0].inbound).toMatchObject({ workerBusyMs: 5, windowEndAtEpochMs: 23 });
-});
-
-it('exposes the targeted selector delay independently of selector visits', () => {
-    const delay = { ...queued, stage: 'selector-delay', atEpochMs: 16 };
-    expect(claimTrace([queued, delay, expired]).answerReceivers[0].inbound?.claim).toMatchObject({
-        firstSelectorDelayAtEpochMs: 16,
-        firstVisitAtEpochMs: null,
-        stage: 'expired-unclaimed'
-    });
-    expect(claimTrace([queued, expired]).answerReceivers[0].inbound?.claim?.firstSelectorDelayAtEpochMs).toBeNull();
-    const page = { ...queued, stage: 'page-start' };
-    const terminal = { ...expired, selector: { ...selector, pages: 1 } };
-    expect(claimTrace([queued, page, delay, terminal]).answerReceivers[0].inbound?.claim).toBeNull();
-    expect(claimTrace([queued, delay, delay, expired]).answerReceivers[0].inbound?.claim).toBeNull();
 });

@@ -284,6 +284,7 @@ function createBrowserDispatch(context: ApiMiddleware) {
         deliveries,
         sessionDeliveries,
         publicationStages,
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     return { deliveries, dispatch };

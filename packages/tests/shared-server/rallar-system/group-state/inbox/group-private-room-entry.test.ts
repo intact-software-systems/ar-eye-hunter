@@ -1,7 +1,11 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import type { AuthenticatedGroupMutationEnqueue } from '@shared-server/rallar-system/group-state/inbox/group-state-inbox-contracts.ts';
+import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
+import type { Group } from '@shared/api/group-types.ts';
 import type { JoinGroupRequest, RotateGroupJoinCodeRequest, UpdateGroupRequest } from '@shared/api/state-types.ts';
 
 import {
@@ -12,6 +16,7 @@ import {
     type AuthorityHarness
 } from './group-state-inbox-test-runtime.ts';
 
+const GROUPS_NAMESPACE = 'group-state:groups';
 const ROOM_REF = { ...SCOPE, groupId: 'private-room' };
 
 interface ClosedRoomCase {
@@ -32,15 +37,15 @@ describe('private-room entry through AppInbox', () => {
             await createPrivateRoom(harness);
             await rotateCode(harness, {
                 requestId: 'original-code',
-                joinCode: 'ORIGINAL',
+                joinCode: 'ORIGINALCODE',
                 expiresAtEpochMs: attemptAtEpochMs + 1_000
             });
-            const joined = await joinRoom(harness, 'member', { requestId: 'first-entry', joinCode: 'ORIGINAL' });
+            const joined = await joinRoom(harness, 'member', { requestId: 'first-entry', joinCode: 'ORIGINALCODE' });
             expect(joined.left).toBeUndefined();
             if (codeState === 'rotated') {
                 await rotateCode(harness, {
                     requestId: 'replacement-code',
-                    joinCode: 'REPLACEMENT',
+                    joinCode: 'REPLACEMENT1',
                     expiresAtEpochMs: attemptAtEpochMs + 60_000
                 });
             }
@@ -52,7 +57,7 @@ describe('private-room entry through AppInbox', () => {
 
             const returned = await joinRoom(harness, 'member', { requestId: 'return-member' });
             const replay = await joinRoom(harness, 'member', { requestId: 'return-member' });
-            const denied = await joinRoom(harness, 'newcomer', { requestId: 'new-entry', joinCode: 'ORIGINAL' });
+            const denied = await joinRoom(harness, 'newcomer', { requestId: 'new-entry', joinCode: 'ORIGINALCODE' });
 
             expect(returned.left).toBeUndefined();
             expect(returned.right).toEqual({ status: 'ok', result: { snapshot: before, event: null } });
@@ -63,6 +68,17 @@ describe('private-room entry through AppInbox', () => {
         }
     );
 
+    it('admits with a shorter code a room already stores', async () => {
+        const harness = await createAuthorityHarness(['owner', 'newcomer']);
+        await createPrivateRoom(harness);
+        await storeEarlierCode(harness, 'OLD1');
+
+        expect((await joinRoom(harness, 'newcomer', { requestId: 'wrong-entry', joinCode: 'OLD2' })).left)
+            .toMatchObject({ code: 'group-code-invalid' });
+        expect((await joinRoom(harness, 'newcomer', { requestId: 'earlier-entry', joinCode: 'old1' })).left)
+            .toBeUndefined();
+    });
+
     it.each(
         [
             { type: AppInboxType.GROUP_MEMBER_REMOVE, code: 'member-removed' },
@@ -71,8 +87,8 @@ describe('private-room entry through AppInbox', () => {
     )('does not revive membership denied by $code', async ({ type, code }) => {
         const harness = await createAuthorityHarness(['owner', 'member']);
         await createPrivateRoom(harness);
-        await rotateCode(harness, { requestId: 'original-code', joinCode: 'ORIGINAL' });
-        expect((await joinRoom(harness, 'member', { requestId: 'first-entry', joinCode: 'ORIGINAL' })).left)
+        await rotateCode(harness, { requestId: 'original-code', joinCode: 'ORIGINALCODE' });
+        expect((await joinRoom(harness, 'member', { requestId: 'first-entry', joinCode: 'ORIGINALCODE' })).left)
             .toBeUndefined();
         const blocked = await writeAs(harness, 'owner', {
             traceId: 'trace-test-fixture',
@@ -85,7 +101,7 @@ describe('private-room entry through AppInbox', () => {
         const before = await harness.repository.readSnapshot(ROOM_REF);
         const eventsBefore = await listRoomEvents(harness, ROOM_REF.groupId);
 
-        const returned = await joinRoom(harness, 'member', { requestId: 'return-member', joinCode: 'ORIGINAL' });
+        const returned = await joinRoom(harness, 'member', { requestId: 'return-member', joinCode: 'ORIGINALCODE' });
 
         expect(returned.left).toMatchObject({ code });
         expect(await harness.repository.readSnapshot(ROOM_REF)).toEqual(before);
@@ -142,6 +158,26 @@ async function createPrivateRoom(harness: AuthorityHarness) {
         }
     });
     expect(result.left).toBeUndefined();
+}
+
+/** The room row as an earlier release stored it: a rotation no longer accepts a code this short. */
+async function storeEarlierCode(harness: AuthorityHarness, joinCode: string) {
+    const key = groupStateGroupStorageKey(ROOM_REF);
+    const stored = await harness.runtimeRepository.findEntry(GROUPS_NAMESPACE, key);
+    expect(stored).toBeDefined();
+    const group: Group = JSON.parse(stored!.value);
+    const rallarJoinCode = {
+        version: 1,
+        verifier: createHash('sha256').update(joinCode).digest('hex'),
+        expiresAtEpochMs: harness.nowEpochMs + 60_000,
+        rotatedAtEpochMs: harness.nowEpochMs
+    };
+    await harness.runtimeRepository.upsert({
+        namespace: GROUPS_NAMESPACE,
+        key,
+        value: JSON.stringify({ ...group, metadata: { ...group.metadata, rallarJoinCode } }),
+        expireAtTimestamp: stored!.expireAtTimestamp
+    });
 }
 
 async function rotateCode(harness: AuthorityHarness, request: RotateGroupJoinCodeRequest) {

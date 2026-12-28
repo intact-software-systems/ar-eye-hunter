@@ -1,0 +1,49 @@
+.game-objective label select {
+    width: 50%;
+}
+
+.game-objective label:has([role="alert"]) {
+    flex-wrap: wrap;
+}
+
+.game-objective :is(p, [role="alert"]) {
+    overflow-wrap: anywhere;
+}
+
+.quest-steps {
+    padding-left: 24px;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.quest-steps li {
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+}
+
+.quest-steps .row {
+    margin: 8px 0;
+}
+
+.quest-steps input {
+    min-width: 0;
+    flex: 1;
+}
+
+.course {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+.course h2 {
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--editor-title);
+}
+.inspector:has(.test-game) { position: relative; }
+.build-body:has(.test-game) { margin-bottom: 56px; }
+.inspector .test-game {
+    position: absolute;
+    inset: auto 16px 8px;
+    min-height: 48px;
+}

@@ -94,7 +94,7 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
     },
     {
         bound: 'a payload above drain.bytes',
-        change: { publication: { ...POINT.publication, drain: { messages: 8, bytes: 200 } } },
+        change: { payloadBytes: 513, publication: { ...POINT.publication, drain: { messages: 8, bytes: 512 } } },
         issue: { path: '$.payloadBytes', code: 'payload-bytes-above-drain-bytes' }
     },
     {
@@ -226,7 +226,7 @@ const BROKEN_BOUNDS: readonly BrokenBound[] = [
         issue: { path: '$.publication.cadenceMs', code: 'invalid-cadence-ms' }
     },
     {
-        // The 256-byte payload is above this budget, and the budget is the wrong value: the policy needs 1 byte.
+        // The 256-byte payload is above this budget, and the budget is the wrong value: the policy needs 512 bytes.
         bound: 'a zero drain.bytes, which the payload is then not held to',
         change: { publication: { ...POINT.publication, drain: { messages: 8, bytes: 0 } } },
         issue: { path: '$.publication.drain.bytes', code: 'invalid-drain-bytes' }
@@ -472,8 +472,8 @@ describe('publication workload parameters', () => {
             participantCount: 2,
             publishIntervalMs: 100,
             windowMs: 200_000,
-            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 51 } },
-            payloadBytes: 51,
+            publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 512 } },
+            payloadBytes: 512,
             ttlMs: 1,
             minReceiveRatio: 1,
             minSendSuccessRatio: 1,
