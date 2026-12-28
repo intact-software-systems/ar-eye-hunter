@@ -690,7 +690,7 @@ export class WebRtcConnectionService {
     }
 
     private holdSignal(signal: QRtcSignalingMessage, envelope: ALMessage): void {
-        if (!this.heldInboundSignals.hold({ envelope, signal })) {
+        if (this.heldInboundSignals.hold({ envelope, signal }) === 'over-limit') {
             this.admission.observeSignalRoute('held-limit', signal, undefined);
         }
     }
@@ -700,9 +700,9 @@ export class WebRtcConnectionService {
         this.heldInboundSignals.releaseAdmitted();
     }
 
-    /** The connect is going away: what is held is memory only, and must not start a peer afterwards. */
-    dropHeldInboundSignals(): void {
-        this.heldInboundSignals.dropAll();
+    /** The connect ends: what is held is memory only, and neither it nor a signal refused later may start a peer. */
+    closeHeldInboundSignals(): void {
+        this.heldInboundSignals.close();
     }
 
     async acceptPeerIfAbsent(

@@ -20,8 +20,8 @@ interface HeldSignalsFixture {
     readonly received: string[];
     /** What receiving a signal does besides being recorded. */
     onReceive: (offerId: string) => void;
-    /** Holds one offer of `peerId`, whose id is `offerId`; answers whether it was kept. */
-    hold(peerId: string, offerId: string, options?: SignalOptions): boolean;
+    /** Holds one offer of `peerId`, whose id is `offerId`; answers what became of it. */
+    hold(peerId: string, offerId: string, options?: SignalOptions): ReturnType<HeldInboundRtcSignals['hold']>;
 }
 
 interface SignalOptions {
@@ -145,7 +145,7 @@ it('hands on the rest when the decision about one of them, or its receiver, fail
 
     expect(received).toEqual(['z-peer']);
     expect(errorLog).toHaveBeenCalledWith('A held inbound RTC signal failed', new Error('not received'));
-    holds.dropAll();
+    holds.close();
 });
 
 it('hands on a signal within the re-check time when nothing announces its admission', async () => {
@@ -206,11 +206,11 @@ it('judges the deadline by the server\'s time when the device\'s clock is an hou
 it('drops a new signal of a peer that has its share held, and still keeps one of another peer', () => {
     const fixture = createHeldSignalsFixture();
     for (let index = 0; index < MAX_HELD_RTC_ICE_CANDIDATES; index += 1) {
-        expect(fixture.hold('z-peer', `z-${index}`)).toBe(true);
+        expect(fixture.hold('z-peer', `z-${index}`)).toBe('held');
     }
 
-    expect(fixture.hold('z-peer', 'z-over')).toBe(false);
-    expect(fixture.hold('y-peer', 'y-1')).toBe(true);
+    expect(fixture.hold('z-peer', 'z-over')).toBe('over-limit');
+    expect(fixture.hold('y-peer', 'y-1')).toBe('held');
 
     fixture.admittedPeerIds.add('z-peer');
     fixture.holds.releaseAdmitted();
@@ -223,36 +223,37 @@ it('drops a new signal at the limit of all peers together, until one that is hel
     const fixture = createHeldSignalsFixture();
     fixture.hold('peer-0', 'first', { ttlMs: 1_000 });
     for (let index = 1; index < MAX_HELD_INBOUND_RTC_SIGNALS; index += 1) {
-        expect(fixture.hold(`peer-${index}`, 'offer')).toBe(true);
+        expect(fixture.hold(`peer-${index}`, 'offer')).toBe('held');
     }
-    expect(fixture.hold('z-peer', 'over')).toBe(false);
+    expect(fixture.hold('z-peer', 'over')).toBe('over-limit');
 
     await vi.advanceTimersByTimeAsync(1_000);
 
-    expect(fixture.hold('z-peer', 'after')).toBe(true);
+    expect(fixture.hold('z-peer', 'after')).toBe('held');
 });
 
 it('drops a new signal past the bytes a session keeps in memory', () => {
     const fixture = createHeldSignalsFixture();
     const sdpCharacters = 60_000;
     let kept = 0;
-    while (kept < MAX_HELD_INBOUND_RTC_SIGNALS && fixture.hold(`peer-${kept}`, 'offer', { sdpCharacters })) {
+    while (kept < MAX_HELD_INBOUND_RTC_SIGNALS && fixture.hold(`peer-${kept}`, 'offer', { sdpCharacters }) === 'held') {
         kept += 1;
     }
 
     // Each envelope is the description and up to 1,000 bytes around it.
     expect(kept).toBeLessThanOrEqual(Math.floor(AL_VOLATILE_SESSION_LIMITS.maxBytes / sdpCharacters));
     expect(kept).toBeGreaterThanOrEqual(Math.floor(AL_VOLATILE_SESSION_LIMITS.maxBytes / (sdpCharacters + 1_000)));
-    expect(fixture.hold('z-peer', 'small')).toBe(true);
+    expect(fixture.hold('z-peer', 'small')).toBe('held');
 });
 
-it('hands on nothing, and runs no timer, once the holds are dropped', async () => {
+it('hands on nothing, and runs no timer, once the holds are closed', async () => {
     const fixture = createHeldSignalsFixture();
     fixture.hold('z-peer', 'z-1');
     fixture.admittedPeerIds.add('z-peer');
 
-    fixture.holds.dropAll();
+    fixture.holds.close();
 
+    expect(fixture.hold('z-peer', 'z-2')).toBe('closed');
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(HELD_INBOUND_RTC_SIGNAL_RECHECK_MS);
     expect(fixture.received).toEqual([]);

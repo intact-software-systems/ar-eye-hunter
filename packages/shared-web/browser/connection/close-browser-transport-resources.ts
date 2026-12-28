@@ -37,7 +37,7 @@ export async function closeBrowserTransportResources(
         () => resources.heartbeat?.stop(),
         () => resources.rtcRxStreamer?.dispose(),
         () => resources.webRtcGroupManager?.stopReconcileWakes(),
-        () => resources.webRtcConnectionService?.dropHeldInboundSignals(),
+        () => resources.webRtcConnectionService?.closeHeldInboundSignals(),
         () => disconnectBrowserTransportPeers(resources.webRtcConnectionService),
         () => resources.webRtcConnectionService?.disposeNativeObservations(),
         () => resources.rtcRxStreamer?.stopLocalMedia('all'),

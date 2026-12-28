@@ -112,17 +112,6 @@ it('keeps a hold while the peer cap is full and applies it once a slot frees', a
     expect(fixture.service.knownPeerIds()).toEqual(['z-peer']);
 });
 
-it('forgets the held signals when the connect goes away', async () => {
-    const fixture = await createHeldSignalFixture();
-    await fixture.deliver(toSignalEnvelope('z-peer', 'offer-from-z'));
-    fixture.admittedPeerIds.add('z-peer');
-
-    fixture.service.dropHeldInboundSignals();
-    fixture.service.releaseHeldInboundSignals();
-
-    expect(nativeRuntime.createdConnections).toEqual([]);
-});
-
 it('drops and reports a signal past what it holds for one peer', async () => {
     const events: RtcSignalingDiagnostics.Event[] = [];
     const fixture = await createHeldSignalFixture(undefined, (event) => events.push(event));

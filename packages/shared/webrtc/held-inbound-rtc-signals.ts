@@ -50,21 +50,25 @@ export class HeldInboundRtcSignals {
     private readonly held = new Set<HeldSignal>();
     private readonly dependencies: HeldInboundRtcSignals.Dependencies;
     private cancelRecheck: (() => void) | undefined;
+    private closed = false;
 
     constructor(dependencies: HeldInboundRtcSignals.Dependencies) {
         this.dependencies = dependencies;
     }
 
-    /** False when a limit is reached and the signal was dropped. */
-    hold({ envelope, signal }: HeldInboundRtcSignals.Signal): boolean {
+    /** Every answer but `held` means that the signal was dropped. */
+    hold({ envelope, signal }: HeldInboundRtcSignals.Signal): 'held' | 'over-limit' | 'closed' {
+        if (this.closed) {
+            return 'closed';
+        }
         this.deleteExpired();
         const bytes = computeALMessageEnvelopeBytes(envelope).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
         if (!this.hasRoomFor(signal.fromId, bytes)) {
-            return false;
+            return 'over-limit';
         }
         this.held.add({ envelope, signal, bytes, expireAtMs: this.toExpireAtMs(envelope) });
         this.startRecheck();
-        return true;
+        return 'held';
     }
 
     /**
@@ -82,7 +86,9 @@ export class HeldInboundRtcSignals {
         this.releaseEach([...this.held].filter((held) => held.signal.fromId === peerId));
     }
 
-    dropAll(): void {
+    /** Drops what is held, and holds nothing from now on. */
+    close(): void {
+        this.closed = true;
         this.held.clear();
         this.stopRecheckWhenEmpty();
     }
