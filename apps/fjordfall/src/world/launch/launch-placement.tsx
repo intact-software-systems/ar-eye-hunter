@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { currentMovements } from '../../abilities/movement-power.ts';
 import { AreaPicker } from '../../controls/area-picker.tsx';
 import type { GroundPoint } from '../fjord-world.ts';
 import { LaunchPreview } from '../release/launch-preview.tsx';
@@ -16,10 +17,27 @@ import { LaunchHeader, useLaunchReturn } from './launch-header.tsx';
 import type { LaunchChoice, LaunchStudioProps } from './launch-studio.tsx';
 import { PositionReadout } from './position-readout.tsx';
 
-interface PlacementProps extends LaunchChoice, Pick<LaunchStudioProps, 'back' | 'cancel' | 'studio'> {
+interface PlacementProps extends LaunchChoice, Pick<LaunchStudioProps, 'back' | 'cancel' | 'studio' | 'travelPreview'> {
     readonly findWater: () => void;
 }
 const center = { x: 0, z: 0 };
+
+function perchHint({ studio, source, initial, travelPreview }: PlacementProps) {
+    const { world, editing } = studio.snapshot();
+    if (initial.kind !== 'Bird' || initial.destination !== world || !world.terrain || editing || studio.room) {
+        return;
+    }
+    if (travelPreview) {
+        return 'Perch? Back to Fly preview → Keep for later → Place preview → Free.';
+    }
+    const movement = currentMovements(source);
+    if (movement.includes('Fly')) {
+        return 'Perch? Cancel → Place preview → Free.';
+    }
+    if (movement.includes('Stay')) {
+        return 'Perch? Cancel → Place preview → Powers → Fly → Free.';
+    }
+}
 
 export function LaunchPlacement(props: PlacementProps) {
     const { initial, studio, back, cancel } = props;
@@ -30,6 +48,7 @@ export function LaunchPlacement(props: PlacementProps) {
     const trial = history.at(-1);
     const { button: mapButton, remember } = useLaunchReturn(map, '.launch-content');
     const view = studio.snapshot();
+    const perch = perchHint(props);
     const header = { busy: view.busy, cancel, back: map ? () => showMap(false) : back };
     function place(next: Launch, point: GroundPoint) {
         const distance = Math.hypot(next.item.x - point.x, next.item.z - point.z);
@@ -42,7 +61,7 @@ export function LaunchPlacement(props: PlacementProps) {
             <>
                 <LaunchHeader key="location" {...header} title={initial.kind + ' · Location'} />
                 <div className="launch-content">
-                    <LaunchMap copy={trial ?? initial} place={place} />
+                    <LaunchMap copy={trial ?? initial} place={place} perch={perch} />
                 </div>
             </>
         );
@@ -57,7 +76,7 @@ export function LaunchPlacement(props: PlacementProps) {
                 {...header}
                 title={trial.kind === 'Vehicle' ? trial.item.travelDesign?.gait?.kind ?? trial.kind : trial.kind}
             />
-            <LaunchActions {...props} trial={trial}>
+            <LaunchActions {...props} trial={trial} perch={perch}>
                 <LaunchPreview trial={trial} studio={studio} />
                 <LaunchAdjust
                     trial={trial}
@@ -79,11 +98,12 @@ export function LaunchPlacement(props: PlacementProps) {
 }
 
 interface LaunchMapProps {
+    readonly perch?: string;
     readonly copy: LaunchSearch | Launch;
     readonly place: (next: Launch, point: GroundPoint) => void;
 }
 
-function LaunchMap({ copy, place }: LaunchMapProps) {
+function LaunchMap({ copy, place, perch }: LaunchMapProps) {
     const { destination, item, kind } = copy;
     const [turns, setTurns] = useState(item.turns);
     const surface = copy.companion === 'Swim'
@@ -106,7 +126,9 @@ function LaunchMap({ copy, place }: LaunchMapProps) {
             world={destination}
             start={'issue' in copy ? center : item}
             issue={'issue' in copy ? copy.issue : ''}
-            hint={prompt + ' We’ll look for room within ' + launchMapRadius + ' m.'}
+            hint={perch
+                ? 'We’ll look for clear air within ' + launchMapRadius + ' m. ' + perch
+                : prompt + ' We’ll look for room within ' + launchMapRadius + ' m.'}
             heading={{ degrees: turns * 90, turn: () => setTurns((turns + 1) % 4) }}
             preview={preview}
         />

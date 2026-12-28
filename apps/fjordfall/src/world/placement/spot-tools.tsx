@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { currentMovements, proposePower } from '../../abilities/movement-power.ts';
 import { MovementOptions, PowersButton } from '../../abilities/power-picker.tsx';
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
+import { mapSurface } from '../../play/exploration-map.ts';
 import { EditSwimming } from '../../swimming/edit-swimming.tsx';
 import type { WorldObject } from '../fjord-world.ts';
 import { computeFootprint } from '../geometry/footprint.ts';
@@ -76,8 +77,98 @@ function usePlacementUndo(studio: Studio, item: WorldObject) {
     };
 }
 
-export function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
-    const { invalid, missingSurface, world, companions } = studio.snapshot();
+interface SurfaceOptionsProps extends Omit<SpotToolsProps, 'aligned'> {
+    readonly solo: boolean;
+    readonly panel?: 'Powers' | 'Free';
+    readonly show: (panel?: 'Powers' | 'Free') => void;
+    readonly undo: ReturnType<typeof usePlacementUndo>;
+}
+
+function SurfaceOptions({ studio, item, spots, solo, panel, show, undo }: SurfaceOptionsProps) {
+    const { missingSurface } = studio.snapshot();
+    const { snap, current } = spots;
+    const saving = studio.savingPlacement;
+    return (
+        <div className="spot-options" data-solo={solo}>
+            {surfaces.map((surface) => (
+                <button
+                    key={surface}
+                    disabled={saving}
+                    aria-pressed={!panel && !!current?.visited.length && current.surface === surface}
+                    onClick={() => {
+                        show(undefined);
+                        snap(surface);
+                    }}
+                >
+                    {surface}
+                </button>
+            ))}
+            {solo && (
+                <button
+                    disabled={saving}
+                    aria-pressed={panel === 'Free'}
+                    onClick={() => {
+                        studio.gridSnap = false;
+                        if (missingSurface) {
+                            studio.preview(item, { missingSurface: undefined });
+                        }
+                        show('Free');
+                    }}
+                >
+                    Free
+                </button>
+            )}
+            <button
+                aria-label="Rotate"
+                disabled={saving}
+                onClick={() => studio.preview({ ...item, turns: (item.turns + 1) % 4 })}
+            >
+                <RotateCw />
+            </button>
+            {solo && (
+                <>
+                    <PowersButton item={item} disabled={saving} open={() => show('Powers')} />
+                    <button
+                        aria-label="Undo adjustment"
+                        disabled={saving || !undo}
+                        onClick={undo}
+                    >
+                        Undo
+                    </button>
+                </>
+            )}
+        </div>
+    );
+}
+
+function WaterChoice({ studio, item, apply, keep }: Pick<SpotToolsProps, 'studio' | 'item'> & {
+    readonly apply: (candidate: WorldObject) => void;
+    readonly keep: (id: string) => void;
+}) {
+    const { world } = studio.snapshot();
+    const saving = studio.savingPlacement;
+    function choose(power: 'Swim' | 'Float') {
+        const candidate = proposePower(world, item, power);
+        if (typeof candidate === 'string') {
+            studio.message(candidate);
+        }
+        else {
+            apply(candidate);
+        }
+    }
+    return (
+        <div className="water-choice">
+            <span>Make it swim?</span>
+            <button disabled={saving} onClick={() => choose('Swim')}>Swim</button>
+            <button disabled={saving} onClick={() => choose('Float')}>Float</button>
+            <button disabled={saving} onClick={() => keep(item.id)}>Keep as is</button>
+        </div>
+    );
+}
+
+export function SpotTools(props: SpotToolsProps) {
+    const { studio, item, aligned, spots } = props;
+    const { invalid, missingSurface, world, companions, placement } = studio.snapshot();
     const { snap, preferred, current } = spots;
     const saving = studio.savingPlacement;
     const [panel, show] = useState<'Powers' | 'Free'>();
@@ -89,15 +180,6 @@ export function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
         studio.preview(candidate, { missingSurface: undefined, power: true });
         show(undefined);
     }
-    function choose(power: 'Swim' | 'Float') {
-        const candidate = proposePower(world, item, power);
-        if (typeof candidate === 'string') {
-            studio.message(candidate);
-        }
-        else {
-            apply(candidate);
-        }
-    }
     if (panel === 'Powers' && solo && !saving) {
         return (
             <div className="spot-tools">
@@ -108,65 +190,17 @@ export function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
             </div>
         );
     }
+    const perched = solo && placement === 'new' && !item.height &&
+        item.abilities?.enabled.includes('Fly') && mapSurface(world, item) === 'Leaves';
+    const hint = perched
+        ? 'Treetop · Place here, then Steer it to fly.'
+        : panel === 'Free'
+        ? 'Tap or drag to choose the exact spot.'
+        : current?.message;
     return (
         <div className="spot-tools" data-submerged={(item.height ?? 0) < 0}>
-            <div className="spot-options" data-solo={solo}>
-                {surfaces.map((surface) => (
-                    <button
-                        key={surface}
-                        disabled={saving}
-                        aria-pressed={!panel && !!current?.visited.length && current.surface === surface}
-                        onClick={() => {
-                            show(undefined);
-                            snap(surface);
-                        }}
-                    >
-                        {surface}
-                    </button>
-                ))}
-                {solo && (
-                    <button
-                        disabled={saving}
-                        aria-pressed={panel === 'Free'}
-                        onClick={() => {
-                            studio.gridSnap = false;
-                            if (missingSurface) {
-                                studio.preview(item, { missingSurface: undefined });
-                            }
-                            show('Free');
-                        }}
-                    >
-                        Free
-                    </button>
-                )}
-                <button
-                    aria-label="Rotate"
-                    disabled={saving}
-                    onClick={() => studio.preview({ ...item, turns: (item.turns + 1) % 4 })}
-                >
-                    <RotateCw />
-                </button>
-                {solo && (
-                    <>
-                        <PowersButton item={item} disabled={saving} open={() => show('Powers')} />
-                        <button
-                            aria-label="Undo adjustment"
-                            disabled={saving || !undo}
-                            onClick={undo}
-                        >
-                            Undo
-                        </button>
-                    </>
-                )}
-            </div>
-            {offer && (
-                <div className="water-choice">
-                    <span>Make it swim?</span>
-                    <button disabled={saving} onClick={() => choose('Swim')}>Swim</button>
-                    <button disabled={saving} onClick={() => choose('Float')}>Float</button>
-                    <button disabled={saving} onClick={() => keep(item.id)}>Keep as is</button>
-                </div>
-            )}
+            <SurfaceOptions {...props} solo={solo} panel={panel} show={show} undo={undo} />
+            {offer && <WaterChoice studio={studio} item={item} apply={apply} keep={keep} />}
             {spots.swimmer && (
                 <button disabled={saving} title={spots.swimmer.name} onClick={spots.bank}>Bank near swimmer</button>
             )}
@@ -183,8 +217,7 @@ export function SpotTools({ studio, item, aligned, spots }: SpotToolsProps) {
                 {aligned
                     ? 'Aligned with ' + aligned.snap.target.name + ' · ' + aligned.snap.face + '. ' +
                         (aligned.attach ? 'Adjusting clears the link.' : 'Place separately.')
-                    : !invalid && !missingSurface && !offer &&
-                        (panel === 'Free' ? 'Tap or drag to choose the exact spot.' : current?.message)}
+                    : !invalid && !missingSurface && !offer && hint}
             </small>
         </div>
     );

@@ -71,7 +71,7 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
                     studio={studio}
                     source={original}
                     travel={{ model, kind: name === 'Fly' ? 'Bird' : 'Vehicle' }}
-                    here={launching === 'here'}
+                    travelPreview={launching}
                     back={() => launch(undefined)}
                     cancel={cancel}
                 />

@@ -75,6 +75,7 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
         top: 0;
     }
     .launch-content:has(.launch-adjust) > :not(.swim-window) { grid-column: 2; }
+    .launch-content > .launch-adjust + small { line-height: 1.2; }
     .launch-adjust { gap: 4px; }
 }
 
