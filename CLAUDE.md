@@ -408,8 +408,9 @@ A broad ready run starts only the lanes the pull request can change (TOOL9). `br
 request's own base branch, in the one table `scripts/lane-selection/lanes-by-changed-path.ts`, and passes the
 union to both gates. Markdown that is not build-affecting adds no lane. A path without a row runs every
 lane, `checks`, `unit-tooling` and `docs` always run, and a skipped lane that was not selected counts as success. When the selection fails, no lane runs and
-`Branch Release Gate result` fails, unless an earlier run counts. When a test says that a lane reads a file whose row leaves the lane out, add the
-lane to that row (`scripts/lane-selection/README.md`).
+`Branch Release Gate result` fails. When a test says that a lane reads a file whose row leaves the lane out, add the
+lane to that row (`scripts/lane-selection/README.md`). Where an earlier green run counts instead, no lane waits for the
+selection, and its failure does not matter.
 
 The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town`
 and `rallar-table`)
