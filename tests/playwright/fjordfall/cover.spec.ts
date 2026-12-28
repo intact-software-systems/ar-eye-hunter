@@ -9,7 +9,7 @@ test('choose a full postcard after turning the phone without hunting for nested 
             'Start drawing',
             'Ideas',
             'Use starter',
-            'Wake up',
+            'Move & play',
             'Save to album',
             'Back to editing',
             'Back to drawing',

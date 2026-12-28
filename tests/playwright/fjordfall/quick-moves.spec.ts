@@ -56,6 +56,7 @@ test('a car can swim but Drive now never shows a swimming preview while saving',
     await button(page, 'Drive now').click();
     await expect(page.getByRole('dialog').getByText(/Saving copy for launch/)).toBeVisible();
     await expect(page.getByText(/Swimming copy/)).toHaveCount(0, { timeout: 1200 });
+    await expect(page.getByRole('dialog').locator('.saving-drawing svg path').first()).toBeVisible();
     await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
     await button(page, 'Edit world').click();
     expect((await worldFile(page)).world.objects).toMatchObject([{ abilities: { enabled: ['Drive'] } }]);

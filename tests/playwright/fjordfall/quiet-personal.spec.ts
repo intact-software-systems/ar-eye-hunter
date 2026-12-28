@@ -55,7 +55,7 @@ test('a guest starts with no pages selected and a clear way back in landscape', 
     await page.goto('/#studio');
     await button(page, 'Draw mine').click();
     await page.getByLabel('Drawing canvas').click();
-    await button(page, 'Wake up').click();
+    await button(page, 'Move & play').click();
     await button(page, 'Save to album').click();
     await button(page, 'Add to story').click();
     await page.getByLabel('Page caption').fill('A very small island');

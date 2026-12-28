@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { button, picture } from './studio-controls.ts';
 
-test('the first stroke keeps Fill under the same fingertip when Wake up appears', async ({ page, hasTouch }) => {
+test('the first stroke keeps Fill under the same fingertip when Move & play appears', async ({ page, hasTouch }) => {
     await page.goto('/');
     await button(page, 'Start drawing').click();
     const fill = button(page, 'Fill');
@@ -14,7 +14,7 @@ test('the first stroke keeps Fill under the same fingertip when Wake up appears'
         const erase = (await eraser.boundingBox())!;
         expect(Math.min(before.width, before.height, erase.width, erase.height)).toBeGreaterThanOrEqual(44);
         await page.getByLabel('Drawing canvas').click();
-        await expect(button(page, 'Wake up')).toBeVisible();
+        await expect(button(page, 'Move & play')).toBeVisible({ timeout: 1200 });
         const x = before.x + before.width / 2;
         const y = before.y + before.height / 2;
         if (hasTouch) {
@@ -27,7 +27,7 @@ test('the first stroke keeps Fill under the same fingertip when Wake up appears'
         expect(await fill.boundingBox()).toEqual(before);
         expect(await eraser.boundingBox()).toEqual(erase);
         await button(page, 'Undo').click();
-        await expect(button(page, 'Wake up')).toBeHidden();
+        await expect(button(page, 'Move & play')).toBeHidden();
         expect(await fill.boundingBox()).toEqual(before);
         expect(await eraser.boundingBox()).toEqual(erase);
     }
@@ -59,7 +59,7 @@ test('first marks leave space for drawing with a single 3D route', async ({ page
             expect(Math.min(bounds.width, bounds.height), name).toBeGreaterThanOrEqual(44);
         }
         const make = (await button(page, 'Make 3D').boundingBox())!;
-        const wake = (await button(page, 'Wake up').boundingBox())!;
+        const wake = (await button(page, 'Move & play').boundingBox())!;
         expect(make.x - wake.x - wake.width).toBeGreaterThanOrEqual(4);
         expect(width - make.x - make.width).toBeGreaterThanOrEqual(4);
         await button(page, 'More tools').press('Enter');

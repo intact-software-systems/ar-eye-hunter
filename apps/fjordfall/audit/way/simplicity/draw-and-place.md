@@ -29,3 +29,17 @@ All four bird players placed a stationary drawing and flew the camera. None reac
 ## A swimming label during a drive
 
 On the landscape phone the player chose Drive now. The save screen showed a submerged car with “Swimming copy · 75%”. The saved car drove correctly. The default swim preview had replaced the greeting during the save. Reproducing the wait with a held world save and an already visible preview exposed the same message. The revised screen shows the drawing while the quick launch saves. The selected swimming editor retains its size readout.
+
+## The fixed square on the road
+
+One desktop player tried to place the fish on the protected player start. Two touch players expected the highlighted tile to move with the fish. Both the fixed tile and the movable preview had a mint outline. The fixed tile now shows boot prints. The warning says “Players start here. Choose another spot.” Collision rules, player start coordinates and the number of blocks in the scene stay the same.
+
+## Playing with five creations
+
+Three players used the first object as scenery or left it in practice. The drawing shortcut said Wake up. Two players explicitly described it as the shorter play route after discovering it. The [movement preview](../../../../../docs/decisions/fjordfall/fj119.md) and the 3D editor serve different purposes. Retain both and name the paper shortcut Move & play. No step was added. Three partial outcomes stay in the [first round](drawing-challenge.md).
+
+## Follow-up checks
+
+The starting tile revision was checked with four fresh players. Desktop and tablet used production bundle `index-DLfqXmGv.js`, as did portrait. Landscape used the same tile and warning on `index-CGJR-zwG.js`. Each predicted moving the fish and confirming once. Desktop tapped grass at (300, 310), portrait dragged to (315, 261), landscape tapped (99, 204) and tablet tapped (464, 416). Each needed two inputs. Landscape requested one additional frame. No corrections. One 490-cell fish reopened per profile, on grass (−6.9, 8), road (0, −6), grass (−5.7, 8.8) and wood (0, −6.2), respectively. No player reported confusing the fixed square with the preview.
+
+On `index-CGJR-zwG.js` three players drew the fish by hand. Desktop and landscape both deliberately visited the rock without moving home. Portrait striped a template and also left home unchanged. All three correctly predicted the original home, which reopened at (13.5, 27.5). Only tablet drew by hand and kept the new home, at (−3.14, 24.12). The desktop and portrait players recovered the menu with B and Enter. Landscape and tablet selected Cabin first and then tapped the adjacent rock marker. The saved-home criterion still matters even if the player is satisfied with visiting.

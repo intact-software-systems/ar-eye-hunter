@@ -168,6 +168,9 @@
     .drawing .drawing-actions > button.primary { width: calc(100% - 4px); }
 }
 @media (max-width: 340px) and (orientation: portrait) {
+    .studio.draw .studio-bar .save button,
+    .drawing .tools button { padding-block: clamp(0px, 1em - 16px, 2px); }
+    .studio.draw > header > nav .help-button { flex-basis: max-content; }
     .studio .drawing {
         gap: 2px 0;
         grid-template-columns: 44px 48px 44px 44px 44px 48px minmax(48px,1fr);

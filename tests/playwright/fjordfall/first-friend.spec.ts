@@ -10,7 +10,7 @@ for (const choice of ['Come with me', 'Stay here']) {
                 'Start drawing',
                 'Ideas',
                 'Use starter',
-                'Wake up',
+                'Move & play',
                 'Keep movement',
                 'Bring to life',
                 'Step ashore in new Archipelago'

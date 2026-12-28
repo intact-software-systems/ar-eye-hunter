@@ -417,7 +417,7 @@ function DrawingActions(
                             <span>Make it magical</span>
                         </button>
                     )}
-                    <button className="wake" disabled={!marked} onClick={wake}>Wake up</button>
+                    <button className="wake" disabled={!marked} onClick={wake}>Move &amp; play</button>
                 </>
             )}
             <button
