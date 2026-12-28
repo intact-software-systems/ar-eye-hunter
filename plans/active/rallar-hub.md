@@ -23,12 +23,14 @@ live on Platform without revealing an operational URL.
 | Find a game or tournament | [Arena](https://github.com/intact-software-systems/ar-eye-hunter/pull/1517) phase 1 owns game browsing. Arena alone presents approved live discovery. Show Table once, without a row for every board game.                                                                                        |
 | Organize an evening       | [Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1508) owns invitations, activity choices and return. Link to the supported host landing page. Add the independent host only when available.                                                                            |
 | Play Hearts or Trivia     | [Cards](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520) and [Party](https://github.com/intact-software-systems/ar-eye-hunter/pull/1521) can each appear after standalone release and approval. Neither requires a live Arena listing. A party roster is never an app listing. |
-| Learn or build            | Rallar Platform owns capability pages, examples and demos. Hub supplies the public application link. Both sites can ship independently.                                                                                                                                                           |
+| Learn or build            | [Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) owns capability pages, examples and demos. Hub supplies the public application link. Both sites can ship independently.                                                                                     |
 
 Apply the [shared audience proposal](https://github.com/intact-software-systems/ar-eye-hunter/pull/1508)
 at its existing owners. A published app reveals nothing about participation.
 Hub never queries parties, rooms, players, tournaments or nearby activity.
-Even an opted-in alias has no place here.
+Even an opted-in alias has no place here. Public website content is
+readable anonymously. The live **Public** choice has a narrower audience
+of eligible signed-in viewers. Never generate static content from it.
 
 ## Phase 1 — Open two real applications from a static page
 
@@ -38,6 +40,11 @@ Even an opted-in alias has no place here.
    single-title app reuse its public description where appropriate.
    Where a field is missing, let the app supply it at source. Do not
    introduce a second catalogue of games or require a PWA manifest.
+   Coordinate this proof with Arena phase 1. Use the same app-owned fields
+   directly at build time. Hub needs Table once. Arena reads Checkers from
+   Table's game catalogue. Both may use the same approved Relic Hunters
+   description. Keep activity keys, seat counts and game launch rules
+   with games. Neither site builds or fetches the other to resolve a link.
 2. Trace browser destinations through the [deployment workflow](../../.github/workflows/deploy.yml),
    app Worker configuration and [production deployment rules](../../docs/production-deployment.md).
    Resolve the canonical public landing URL for the target environment
@@ -66,7 +73,8 @@ using Back. Repeat on a narrow touch viewport with artwork unavailable.
    at the application owner. Report unclassified apps in the build check
    and omit them from output. Keep exclusions and their reasons private.
 2. Use one validated set of public fields for HTML and static
-   `/catalog.json`. Include a stable app key, display name, short purpose,
+   `/catalog.json`. Verify and reuse the deployment's app key for
+   each entry where stable. Include display name, short purpose,
    canonical link and optional approved category, image and documentation
    link. Distinguish an available app from an approved preview. Never
    advertise a draft proposal as playable. Escape text and validate asset
@@ -91,8 +99,10 @@ Publish through the existing gated static deployment and check direct GETs.
 Add local search and category filters when the portfolio warrants them.
 Use meaningful task labels and app-provided device or guest requirements.
 Keep the unfiltered list usable without JavaScript. Allow a visitor to
-copy a canonical link or display its QR code using existing supported
-utilities. Never encode the current browser URL or an invitation.
+copy a canonical link or display its QR code locally with `uqr`, already
+used by [Table](../../apps/rallar-table/src/table-invitation.tsx). Keep the
+copy action if rendering fails. Never encode the current browser URL or
+an invitation. Scanning a public code cannot request a seat.
 
 **Acceptance**
 
@@ -104,8 +114,10 @@ or browsing history are sent to a service.
 
 Use Platform's published capability links for optional **How it works**
 actions. Platform can use the same approved app destinations for case
-studies. Resolve both from published inputs without a build cycle or a
-runtime dependency on the other site. Start with ordinary **All apps**
+studies. Resolve both from approved source fields and deployment settings.
+The generated catalogue is a public readout. It cannot authorize a launch,
+redirect or invitation. Omit unresolved optional links without blocking
+either build. Start with ordinary **All apps**
 links. Consider a shared switcher only after two apps demonstrate the same
 need. Keep destinations independent of a user's current room or session.
 
@@ -113,7 +125,9 @@ need. Keep destinations independent of a user's current room or session.
 
 Follow Hub to Table, its Platform explanation and back to Hub. Repeat
 with Platform absent. Existing app entry and private invitations keep
-working. A withdrawn destination disappears from regenerated navigation.
+working. Withdraw the app link at its owner and check regenerated Hub HTML,
+JSON and Platform case studies. Keep the lesson readable. Removing a Hub
+listing alone never changes game access or Arena publication policy.
 
 ## Delivery and rollback
 
