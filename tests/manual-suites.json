@@ -6,6 +6,12 @@
     "reason": "This manual browser suite runs the production arena under /arena/ and the standalone Three.js studio to verify that both render the same prepared assets."
   },
   {
+    "paths": ["apps/rallar-hub/browser"],
+    "owner": "Rallar Hub",
+    "command": "npm --workspace rallar-hub run test:browser",
+    "reason": "Checks keyboard and touch navigation on the static build without scripts or API access. The game lanes exercise separate applications."
+  },
+  {
     "paths": [
       "tests/playwright/relic-hunters/vault.spec.ts",
       "tests/playwright/relic-hunters/web.spec.ts"

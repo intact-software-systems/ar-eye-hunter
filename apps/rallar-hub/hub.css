@@ -1,0 +1,124 @@
+:root {
+    color: #192625;
+    background: #f7f6f1;
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    --accent: #e94e20;
+}
+
+body {
+    max-width: 67rem;
+    margin: 0 auto;
+    padding: 0 5vw 4rem;
+}
+
+header {
+    display: flex;
+    gap: .7rem;
+    align-items: center;
+    padding: 1.8rem 0;
+    border-bottom: 1px solid #d7d9d1;
+    font-size: 1.45rem;
+    font-weight: 700;
+    letter-spacing: -.04em;
+}
+
+header svg {
+    width: 2rem;
+    fill: var(--accent);
+}
+
+h1 {
+    margin: clamp(2rem, 6vh, 5rem) 0 2rem;
+    font-size: clamp(2.6rem, 7vw, 5rem);
+    line-height: 1;
+    letter-spacing: -.065em;
+}
+
+h1 span {
+    color: var(--accent);
+}
+
+.directory {
+    display: grid;
+    gap: 1.6rem;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+}
+
+article {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    border-radius: 1.4rem;
+    background: white;
+    box-shadow: 0 0 0 1px #162d2817, 0 6px 12px #162d2807;
+    padding: 0 clamp(1.35rem, 3vw, 2rem) 1.9rem;
+}
+
+.rallar-table {
+    --cover: url("../rallar-table/public/checkers.webp");
+    --tint: #e9ac6a;
+}
+
+.relic-hunters-v1 {
+    --cover: url("../relic-hunters-v1/public/relic-opening.png");
+    --tint: #8cd8c4;
+}
+
+article::before {
+    content: "";
+    aspect-ratio: 2;
+    border-radius: 1.4rem 1.4rem 0 0;
+    margin-inline: clamp(-2rem, -3vw, -1.35rem);
+    background: var(--cover) center / cover,
+        conic-gradient(#fff2 25%, transparent 0 50%, #fff2 0 75%, transparent 0) center / 4rem 4rem var(--tint);
+}
+
+h2 {
+    font-size: 2rem;
+    letter-spacing: -.045em;
+    margin: 1.5rem 0 0;
+}
+
+p {
+    margin: .55rem 0 1.6rem;
+    color: #505b59;
+    font-size: 1.1rem;
+    line-height: 1.5;
+}
+
+a {
+    display: inline-flex;
+    align-items: center;
+    gap: .9rem;
+    margin-top: auto;
+    align-self: flex-start;
+    border-radius: 2rem;
+    padding: .95rem 1.35rem;
+    color: white;
+    background: #192625;
+    font-weight: bold;
+    text-decoration: none;
+}
+
+a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 1.4rem;
+}
+
+a:hover, a:focus-visible {
+    background: #ae3816;
+}
+
+a:focus-visible {
+    outline: 3px solid #ae3816;
+    outline-offset: 4px;
+}
+
+a svg {
+    width: 1.1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+}
