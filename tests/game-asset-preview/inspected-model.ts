@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
+import { disposeSource, separateLinearMaps } from '../../packages/game-assets/three/model-resources.ts';
+
 export async function readStudioModel(game: string, file: string, attachments: readonly string[]) {
     const model = await new GLTFLoader().loadAsync(`./${game}/${file}`);
     return new InspectedModel(model, attachments);
@@ -34,7 +36,7 @@ export class InspectedModel {
         if (!Array.isArray(this.skeleton.material)) {
             this.skeleton.material.depthTest = false;
         }
-        const linearMaps = new Map<THREE.Texture, THREE.Texture>();
+        separateLinearMaps(scene);
         const joints: THREE.Object3D[] = [];
         scene.traverse((node) => {
             // Three sanitizes and disambiguates display names, e.g. Grip.R can become GripR_1.
@@ -43,7 +45,6 @@ export class InspectedModel {
                 joints.push(node);
             }
             if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshStandardMaterial) {
-                separateLinearMaps(node.material, linearMaps);
                 const maps = toTextureMaps(node.material);
                 for (const [label, map] of maps) {
                     this.maps.set(label, map);
@@ -101,24 +102,7 @@ export class InspectedModel {
             flat.dispose();
             mesh.material = material;
         }
-        scene.traverse(disposeMesh);
-    }
-}
-
-function separateLinearMaps(material: THREE.MeshStandardMaterial, linearMaps: Map<THREE.Texture, THREE.Texture>) {
-    // GLTFLoader shares one texture across slots after image deduplication. Only colour slots decode sRGB.
-    for (const slot of ['aoMap', 'normalMap', 'metalnessMap', 'roughnessMap'] as const) {
-        const map = material[slot];
-        if (map?.colorSpace !== THREE.SRGBColorSpace) {
-            continue;
-        }
-        let linear = linearMaps.get(map);
-        if (!linear) {
-            linear = map.clone();
-            linear.colorSpace = THREE.NoColorSpace;
-            linearMaps.set(map, linear);
-        }
-        material[slot] = linear;
+        disposeSource(scene);
     }
 }
 
@@ -141,25 +125,4 @@ function toTextureMaps(material: THREE.MeshStandardMaterial) {
         maps.set('Emission', material.emissiveMap);
     }
     return maps;
-}
-
-function disposeMesh(node: THREE.Object3D) {
-    if (!(node instanceof THREE.Mesh)) {
-        return;
-    }
-    if (node instanceof THREE.SkinnedMesh) {
-        node.skeleton.dispose();
-    }
-    node.geometry.dispose();
-    for (const material of [node.material].flat()) {
-        for (const value of Object.values(material)) {
-            if (value instanceof THREE.Texture) {
-                value.dispose();
-                if (value.image instanceof ImageBitmap) {
-                    value.image.close();
-                }
-            }
-        }
-        material.dispose();
-    }
 }

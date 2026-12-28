@@ -1,0 +1,47 @@
+.quick-build {
+    position: absolute;
+    bottom: 16px;
+    left: 70px;
+    font-size: 22px;
+    padding: 0 10px;
+    border-radius: 14px;
+    background: var(--ui-panel, #101821de);
+    color: var(--mint);
+}
+.quick-tools {
+    width: min(340px, calc(100vw - 24px));
+    max-height: calc(100dvh - 18px);
+    overflow: auto;
+}
+.quick-tools .row { justify-content: space-between; }
+.quick-tools strong { font-size: 18px; }
+.quick-tools span { color: var(--soft); }
+@media (pointer: coarse), (max-width: 900px) {
+    .quick-build { bottom: auto; top: calc(46% - 50px); left: 8px; }
+    .quick-build:has(~ .key-hint) { top: 48%; }
+}
+.quick-tools .library { display: grid; gap: 10px; }
+
+.play .quick-build, .play .hud.top > .edit-world {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1;
+}
+.quick-build span { font-size: 21px; }
+
+.quick-tools .village-stall {
+    display: grid;
+    flex: 1;
+    justify-items: center;
+    padding: 4px;
+    border-radius: 12px;
+    background: #21374a;
+}
+.quick-tools .village-stall svg {
+    width: 80px;
+    height: 54px;
+}

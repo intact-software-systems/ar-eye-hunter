@@ -1,6 +1,7 @@
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import type { RallarFacade } from '@shared-web/browser/rallar.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { TownMatchGame } from '../match/presentation/town-match-game.ts';
@@ -13,6 +14,8 @@ export namespace OnlineMatch {
     export interface Input {
         readonly root: HTMLElement;
         readonly browser: RallarFacade;
+        /** The town whose match the page shows. */
+        readonly selectedTown: () => GroupRef | undefined;
         /** Told at each change of the room's match whether the page is at a safe point to reload. */
         readonly pageReload: PageReloadAtSafePoint;
         readonly onLeave: () => void;
@@ -52,6 +55,7 @@ export class OnlineMatch {
 
     private readonly root: HTMLElement;
     private readonly browser: RallarFacade;
+    private readonly selectedTown: OnlineMatch.Input['selectedTown'];
     private readonly pageReload: PageReloadAtSafePoint;
     private readonly onLeave: () => void;
     private readonly onSolo: () => void;
@@ -61,6 +65,7 @@ export class OnlineMatch {
         const { root, browser, onLeave, onSolo } = input;
         this.root = root;
         this.browser = browser;
+        this.selectedTown = input.selectedTown;
         this.pageReload = input.pageReload;
         this.onLeave = onLeave;
         this.onSolo = onSolo;
@@ -68,7 +73,7 @@ export class OnlineMatch {
     }
 
     reconcile(): void {
-        const room = this.browser.rooms.selected();
+        const room = this.selectedTown();
         if (this.session && (!room || !isSameGroupRef(this.session.roomRef, room))) {
             this.stop();
         }

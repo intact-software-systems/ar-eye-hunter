@@ -88,7 +88,7 @@ describe('toAlmLaneObservedRuns', () => {
     it('skips a job that is not a lane job, and a skipped matrix job under the workflow\'s unevaluated name', () => {
         const reading = toAlmLaneObservedRuns(toInput({
             jobs: [
-                { name: 'Detect ALM lane changes', status: 'completed', conclusion: 'success' },
+                { name: 'Select lanes by changed path', status: 'completed', conclusion: 'success' },
                 toLaneJob('${{ matrix.carrier }}', 'skipped'),
                 {
                     name: 'ALM conformance observation (${{ matrix.carrier }}${{ matrix.families && format(\', {0}\', matrix.families) || \'\' }})',

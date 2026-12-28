@@ -76,6 +76,10 @@ jobs:
             worker: rallar-table
             api_variable: TABLE_API_TARGET
             api_base_url: https://api.rallar.intactss.com
+          - app: fjordfall
+            worker: fjordfall
+            api_variable: VITE_RALLAR_API_BASE_URL
+            api_base_url: https://api.rallar.intactss.com
           - app: dropworks
             worker: dropworks
             api_variable: VITE_RALLAR_API_BASE_URL
