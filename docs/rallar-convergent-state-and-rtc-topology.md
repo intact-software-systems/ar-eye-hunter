@@ -693,8 +693,9 @@ cooldown, so the replacements are bounded.
 
 Two pages do not both make a first offer. The page with the higher session id
 makes the data channels and offers. The other page, which gives way when offers
-collide, waits for that offer, answers it, and offers its own microphone or
-camera right after. Only a page that made a data channel itself is exempt
+collide, waits for that offer and answers it. Its own microphone or camera goes
+into the answer when the offer has a line for it, and otherwise into its own
+next offer. Only a page that made a data channel itself is exempt
 ([D1422](decisions/alm/d1422.md)). Later offers can still collide.
 
 An Offer or Answer can be lost, and the browser asks for an offer only once.
