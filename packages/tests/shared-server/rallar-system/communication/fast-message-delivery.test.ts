@@ -289,7 +289,7 @@ describe('a fast message at the router', () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
         const receiver = await process.connect('one');
         const heard: (readonly [JsonWireValue, number])[] = [];
-        process.router.on({ topicId: FAST_TOPIC }, async (message) => {
+        process.router.on<JsonWireValue>({ topicId: FAST_TOPIC }, async (message) => {
             heard.push([message.payload, receiver.sent.length]);
             await new Promise(() => {});
         });
@@ -323,7 +323,7 @@ describe('a fast message at the router', () => {
     it('is not handed to a listener when the room refused it', async () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['one']));
         const heard: JsonWireValue[] = [];
-        process.router.on({ topicId: FAST_TOPIC }, (message) => void heard.push(message.payload));
+        process.router.on<JsonWireValue>({ topicId: FAST_TOPIC }, (message) => void heard.push(message.payload));
 
         await process.hand(createFastMessage('jump'));
         await settle();

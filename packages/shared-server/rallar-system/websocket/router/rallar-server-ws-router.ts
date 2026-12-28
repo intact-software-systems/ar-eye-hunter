@@ -43,7 +43,7 @@ import {
     toRallarServerWsMessage,
     toRallarServerWsTopicMetadata
 } from './decode-rallar-server-ws-ingress.ts';
-import { notifyRallarServerWsFastListeners } from './notify-rallar-server-ws-fast-listeners.ts';
+import { deliverRallarServerWsFastMessage } from './deliver-rallar-server-ws-fast-message.ts';
 import {
     assertRallarServerWsPublishInput,
     publishRallarServerWsMessage,
@@ -219,7 +219,15 @@ export class RallarServerWsRouter {
                 )
         });
         this.service.onFastMessageDo({
-            onMessage: async (message, scope) => await this.deliverFastMessage(message, scope)
+            onMessage: async (message, scope) =>
+                await deliverRallarServerWsFastMessage({
+                    message,
+                    scope,
+                    fastMessages: this.fastMessages,
+                    registry: this.registry,
+                    nowEpochMs: this.nowEpochMs,
+                    createContext: () => this.toMessageContext(this.registry.find(message), message, scope)
+                })
         });
         this.installed = true;
         return this;
@@ -349,17 +357,6 @@ export class RallarServerWsRouter {
             namespace: this.service.getInboundNamespace(),
             reference: { senderId: message.id.senderId, msgId: message.id.msgId }
         };
-    }
-
-    private async deliverFastMessage(message: ALMessage, scope: StateScope): Promise<void> {
-        if (await this.fastMessages?.accept(message, scope)) {
-            notifyRallarServerWsFastListeners({
-                registry: this.registry,
-                message,
-                nowEpochMs: this.nowEpochMs(),
-                createContext: () => this.toMessageContext(this.registry.find(message), message, scope)
-            });
-        }
     }
 
     /**
