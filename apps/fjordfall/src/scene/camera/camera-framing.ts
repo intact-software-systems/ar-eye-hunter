@@ -1,9 +1,14 @@
-import type { BuildCamera } from './build-camera.ts';
-
-import { coveYaw } from '../../play/travel/compute-chase-offset.ts';
+import { computeChaseOffset, coveYaw } from '../../play/travel/compute-chase-offset.ts';
+import type { Point } from '../../play/visibility.ts';
+import type { Terrain } from '../../terrain/landscapes.ts';
 import { COVE_GROUND } from '../../world/cove.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { cameraBounds, tangent } from './camera-fit.ts';
+import type { BuildCamera } from './build-camera.ts';
+import {
+    cameraBounds,
+    fitPerspective,
+    tangent
+} from './camera-fit.ts';
 
 export const cameraViews = [
     '3D',
@@ -25,6 +30,57 @@ export const cameraViews = [
 export type CameraView = typeof cameraViews[number];
 
 export const quarter = Math.PI / 2;
+
+interface ObjectFocus {
+    readonly item: WorldObject;
+    readonly placement: boolean;
+    readonly cove: boolean;
+    readonly terrain: Terrain | undefined;
+    readonly companions: BuildCamera.Workspace['companions'];
+    readonly bounds: ReturnType<typeof frameBounds>;
+    readonly aspect: number;
+}
+
+export function computeObjectFocus({ item, placement, cove, terrain, companions, bounds, aspect }: ObjectFocus) {
+    const angle = direction('3D', item, cove);
+    if (!placement) {
+        return { ...angle, zoom: 1, view: '3D' as const };
+    }
+    const elevation = angle.elevation + .35;
+    const zoom = companions?.length ? 1.2 : item.swim ? 1.55 : 2.5;
+    const initial = { yaw: angle.yaw, elevation, zoom, view: 'Free' as const };
+    if (!terrain) {
+        return initial;
+    }
+    // Look around a nearby tree before falling back to a steeper view of the ground.
+    for (const turn of [0, -Math.PI / 3, Math.PI / 3, -2 * Math.PI / 3, 2 * Math.PI / 3, Math.PI]) {
+        const yaw = angle.yaw + turn;
+        const fit = fitPerspective(bounds, {
+            yaw,
+            elevation,
+            aspect,
+            zoom,
+            center: bounds,
+            cove,
+            floor: bounds.y - bounds.height / 2
+        });
+        const distance = fit.distance * Math.cos(elevation);
+        const clear = computeChaseOffset({
+            origin: bounds,
+            yaw,
+            distance,
+            slope: Math.tan(elevation),
+            subject: undefined,
+            objects: [],
+            continuous: true,
+            terrain
+        });
+        if (clear >= distance) {
+            return { ...initial, yaw };
+        }
+    }
+    return { ...initial, elevation: elevation + .55 };
+}
 
 export function signedTurn(angle: number) {
     return Math.atan2(Math.sin(angle), Math.cos(angle));
@@ -70,7 +126,7 @@ export function frameBounds(anchor: WorldObject, floor: number, companions: Buil
     };
 }
 
-export function matchingView(item: WorldObject, elevation: number, yaw: number) {
+function matchingView(item: WorldObject, elevation: number, yaw: number) {
     return cameraViews.find((name) => {
         const face = direction(name, item);
         return face.elevation === elevation && Math.abs(signedTurn(face.yaw - yaw)) < 1e-8;
@@ -84,27 +140,43 @@ interface Following {
     readonly previousFloor: number;
     readonly companions: BuildCamera.Workspace['companions'];
     readonly bounds: ReturnType<typeof frameBounds> | undefined;
-    readonly center: { x: number; y: number; z: number; };
+    readonly center: Point;
+    readonly fixed: boolean;
+    readonly elevation: number;
+    readonly yaw: number;
+    readonly view: CameraView | 'Free';
 }
 
-export function followDrawing({ previous, item, floor, previousFloor, companions, bounds, center }: Following) {
-    if (bounds) {
-        const size = previous === item && floor === previousFloor && !companions?.length
-            ? bounds
-            : frameBounds(item, floor, companions);
-        center.x += size.x - bounds.x;
-        center.y += size.y - bounds.y;
-        center.z += size.z - bounds.z;
-        return size;
+interface DrawingFrame {
+    readonly bounds: ReturnType<typeof frameBounds> | undefined;
+    readonly center: Point;
+    readonly view: CameraView | 'Free';
+    readonly poseChanged: boolean;
+}
+
+export function computeDrawingFrame(frame: Following): DrawingFrame {
+    const { previous, item, floor, previousFloor, companions, bounds, center, fixed, view } = frame;
+    if (!bounds || (previous === item && floor === previousFloor && !companions?.length)) {
+        return { bounds, center, view, poseChanged: false };
     }
+    // An overhead lens needs the new dimensions for zoom, but the ground must stay under the finger.
+    const size = frameBounds(item, floor, companions);
+    const turned = previous.forward !== item.forward || previous.turns !== item.turns;
+    const relabel = turned && !perspectiveView(view);
+    return {
+        bounds: size,
+        center: fixed ? center : {
+            x: center.x + (size.x - bounds.x),
+            y: center.y + (size.y - bounds.y),
+            z: center.z + (size.z - bounds.z)
+        },
+        view: relabel ? matchingView(item, frame.elevation, frame.yaw) ?? view : view,
+        poseChanged: relabel || (fixed && previous !== item)
+    };
 }
 
 export function perspectiveView(view: CameraView | 'Free') {
     return view === '3D' || view === 'Free';
-}
-
-export function needsViewUpdate(previous: WorldObject, item: WorldObject, view: CameraView | 'Free') {
-    return (previous.forward !== item.forward || previous.turns !== item.turns) && !perspectiveView(view);
 }
 
 export function overview(aspect: number, placement: WorldObject | undefined, floor: number) {

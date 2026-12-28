@@ -6,6 +6,8 @@ import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/pla
 import { BuildCamera } from '../../../../apps/fjordfall/src/scene/camera/build-camera.ts';
 import { createVoxelMesh } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
 import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
+import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = createWorld('bay');
@@ -356,17 +358,22 @@ it('returns from side and overhead placement inspections to the previous angle a
     expect(resumed.angles).not.toEqual(angles);
 });
 
-it('keeps a fixed terrain point under the pointer while aiming from View', () => {
+it.each(['View', 'Top'])('keeps a fixed terrain point under the pointer while aiming from %s', (view) => {
     const lens = perspective(1);
     const build = new BuildCamera(lens);
     const workspace = { worldId: 'terrain', mode: 'Build', purpose: 'placement', item } as const;
     build.open(workspace);
-    build.focus(undefined);
+    if (view === 'View') {
+        build.focus(undefined);
+    }
+    else {
+        build.snap('Top');
+    }
     const ray = new THREE.Raycaster();
     const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0));
     function aim() {
         build.releaseFrame();
-        ray.setFromCamera(new THREE.Vector2(.2, 0), lens);
+        ray.setFromCamera(new THREE.Vector2(view === 'View' ? .2 : -.2, 0), build.camera);
         const point = ray.ray.intersectPlane(ground, new THREE.Vector3())!;
         build.open({ ...workspace, item: { ...item, x: point.x, z: point.z } });
         return point;
@@ -374,4 +381,28 @@ it('keeps a fixed terrain point under the pointer while aiming from View', () =>
     const first = aim();
     expect(first.x).toBeGreaterThan(item.x);
     expect(aim().distanceTo(first)).toBeCloseTo(0);
+    build.focus({ ...item, x: first.x, z: first.z });
+    expect(build.center.x).toBeCloseTo(first.x);
+    expect(build.center.z).toBeCloseTo(first.z);
+});
+
+it.each(['opening', 'refocusing'])('shows the creation past the Archipelago pines when %s placement', (action) => {
+    const terrain = starterTerrain('Archipelago');
+    const pending = { ...item, x: 0, z: 7.6 };
+    const build = new BuildCamera(perspective(390 / 634));
+    build.open({ worldId: 'islands', mode: 'Build', purpose: 'placement', item: pending, terrain });
+    if (action === 'refocusing') {
+        build.focus(undefined);
+        build.focus(pending);
+    }
+    const subject = new THREE.Vector3(0, .6, 7.6);
+    const camera = build.camera;
+    for (let step = 1; step <= 100; step++) {
+        const cell = subject.clone().lerp(camera.position, step / 100).floor();
+        expect(terrainCell(terrain, cell)).toBe('Air');
+    }
+    for (const x of [-3, 3]) {
+        const grass = new THREE.Vector3(x, 0, pending.z).project(camera);
+        expect(Math.max(Math.abs(grass.x), Math.abs(grass.y))).toBeLessThan(1);
+    }
 });

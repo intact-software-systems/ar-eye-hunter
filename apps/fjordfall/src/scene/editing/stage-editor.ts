@@ -35,13 +35,10 @@ export function edit(
     const opened = stage.build.open({
         ...options,
         cove: mode === 'Build' && !stage.terrain,
+        terrain: stage.terrain,
         floor,
         companions: options.companions?.map((member) => ({ item: member, floor: stage.base(member) }))
     });
-    if (opened === 'fresh' && options.purpose === 'placement' && item) {
-        const zoom = options.companions?.length ? 1.2 : item.swim ? 1.55 : 2.5;
-        stage.build.orbit(0, .35, zoom);
-    }
     if (mode === 'Build') {
         stage.scene.fog = stage.build.terrainPlacement ? null : stage.daylight.fog;
     }

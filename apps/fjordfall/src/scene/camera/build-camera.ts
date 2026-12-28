@@ -1,19 +1,6 @@
 import * as THREE from 'three';
 
-import {
-    direction,
-    followDrawing,
-    frameBounds,
-    matchingView,
-    needsViewUpdate,
-    overview,
-    perspectiveView,
-    quarter,
-    signedTurn,
-    type CameraView
-} from './camera-framing.ts';
-import { captureCamera } from './capture-camera.ts';
-
+import type { Terrain } from '../../terrain/landscapes.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import {
     computePreviewBounds,
@@ -21,7 +8,19 @@ import {
     fitPerspective,
     tangent
 } from './camera-fit.ts';
+import {
+    computeDrawingFrame,
+    computeObjectFocus,
+    direction,
+    frameBounds,
+    overview,
+    perspectiveView,
+    quarter,
+    signedTurn,
+    type CameraView
+} from './camera-framing.ts';
 import { CameraPoses, type CameraPose } from './camera-poses.ts';
+import { captureCamera } from './capture-camera.ts';
 
 export namespace BuildCamera {
     export interface Workspace {
@@ -32,6 +31,7 @@ export namespace BuildCamera {
         readonly item?: WorldObject;
         readonly floor?: number;
         readonly cove?: boolean;
+        readonly terrain?: Terrain;
         readonly companions?: readonly { item: WorldObject; floor: number; }[];
     }
 }
@@ -48,7 +48,9 @@ export class BuildCamera {
     private item?: WorldObject;
     private floor = 0;
     private cove = false;
-    terrainPlacement = false;
+    private placement = false;
+    private terrain?: Terrain;
+    private fixedInspection = false;
     private companions?: BuildCamera.Workspace['companions'];
     private bounds?: ReturnType<typeof frameBounds>;
     private mode: 'Create' | 'Build' = 'Build';
@@ -64,6 +66,9 @@ export class BuildCamera {
     get camera() {
         return perspectiveView(this.view) ? this.perspective : this.parallel;
     }
+    get terrainPlacement() {
+        return this.placement && !this.cove;
+    }
     get angles() {
         const front = this.item ? (this.item.turns + this.item.forward) * quarter + Math.PI : 0;
         return { yaw: signedTurn(this.yaw - front), elevation: this.elevation };
@@ -72,7 +77,8 @@ export class BuildCamera {
         const { mode, purpose, item, floor = 0 } = workspace;
         this.companions = workspace.companions;
         this.cove = !!workspace.cove;
-        this.terrainPlacement = purpose === 'placement' && !this.cove;
+        this.placement = purpose === 'placement';
+        this.terrain = workspace.terrain;
         const pose = this.poses.open(workspace);
         if (pose === 'unchanged') {
             this.refresh(item, floor);
@@ -80,6 +86,7 @@ export class BuildCamera {
             return 'unchanged';
         }
         this.mode = mode;
+        this.fixedInspection = false;
         this.item = item;
         this.floor = floor;
         this.start = undefined;
@@ -131,19 +138,25 @@ export class BuildCamera {
         if (!item || !previous) {
             return;
         }
-        this.bounds = followDrawing({
+        const frame = computeDrawingFrame({
             previous,
             item,
             floor,
             previousFloor: this.floor,
             companions: this.companions,
             bounds: this.bounds,
-            center: this.center
+            center: this.center,
+            fixed: this.fixedInspection,
+            elevation: this.elevation,
+            yaw: this.yaw,
+            view: this.view
         });
         this.item = item;
         this.floor = floor;
-        if (needsViewUpdate(previous, item, this.view)) {
-            this.view = matchingView(item, this.elevation, this.yaw) ?? this.view;
+        this.bounds = frame.bounds;
+        this.center.copy(frame.center);
+        this.view = frame.view;
+        if (frame.poseChanged) {
             this.flush();
         }
     }
@@ -189,21 +202,42 @@ export class BuildCamera {
         this.flush();
     }
     releaseFrame() {
-        if (this.mode === 'Build' && this.camera === this.perspective) {
-            this.bounds = undefined;
-            if (this.terrainPlacement) {
-                this.mapVisible = false;
-            }
-            this.view = 'Free';
+        if (!this.placement) {
+            return;
         }
+        if (this.camera === this.parallel) {
+            this.fixedInspection = true;
+            return;
+        }
+        this.bounds = undefined;
+        if (this.terrainPlacement) {
+            this.mapVisible = false;
+        }
+        this.view = 'Free';
     }
     focus(item: WorldObject | undefined, floor = 0) {
+        this.fixedInspection = false;
         if (item) {
             this.item = item;
             this.floor = floor;
             this.bounds = frameBounds(item, floor, this.companions);
-            this.view = 'Free';
-            this.snap('3D');
+            const focus = computeObjectFocus({
+                item,
+                placement: this.placement,
+                cove: this.cove,
+                terrain: this.terrain,
+                companions: this.companions,
+                bounds: this.bounds,
+                aspect: this.perspective.aspect
+            });
+            this.mapVisible = false;
+            this.center.set(this.bounds.x, this.bounds.y, this.bounds.z);
+            this.view = focus.view;
+            this.yaw = focus.yaw;
+            this.elevation = focus.elevation;
+            this.zoom = focus.zoom;
+            this.project();
+            this.flush();
             return;
         }
         this.bounds = undefined;
@@ -230,6 +264,7 @@ export class BuildCamera {
         if (!this.item) {
             return;
         }
+        this.fixedInspection = false;
         const start = this.start ?? {
             yaw: this.yaw,
             elevation: this.elevation,
@@ -262,6 +297,7 @@ export class BuildCamera {
         const rotate = horizontal || vertical;
         const changed = rotate || zoom !== 1;
         if (rotate) {
+            this.fixedInspection = false;
             this.view = 'Free';
             const lower = this.mode === 'Create' ? -quarter : 0.07;
             this.elevation = THREE.MathUtils.clamp(this.elevation + vertical, lower, quarter);

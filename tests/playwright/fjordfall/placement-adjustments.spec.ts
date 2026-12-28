@@ -1,6 +1,43 @@
 import { expect, test } from '@playwright/test';
 
-import { button, placementPrecision, worldFile } from './studio-controls.ts';
+import {
+    button,
+    drawInQuickWorld,
+    picture,
+    placementPrecision,
+    worldFile
+} from './studio-controls.ts';
+
+test('aiming twice at the same grass from above saves the first point', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Archipelago');
+    for (const name of ['Try the trout', 'Make 3D', 'Place preview']) {
+        await button(page, name).click();
+    }
+    await picture(page, 'initial-placement');
+    await button(page, 'Focus').click();
+    await picture(page, 'focused-placement');
+    await page.getByLabel('Placement angle').selectOption('Top');
+    for (let step = 0; step < 3; step++) {
+        await button(page, 'Zoom out').click();
+    }
+    const landscape = page.getByLabel('Fjordfall landscape', { exact: true });
+    const position = { x: 304, y: 326 };
+    await landscape.click({ position });
+    await placementPrecision(page);
+    const x = Number(await page.getByRole('spinbutton', { name: 'X', exact: true }).inputValue());
+    const z = Number(await page.getByRole('spinbutton', { name: 'Z', exact: true }).inputValue());
+    expect(Math.abs(x)).toBeGreaterThan(2);
+    await button(page, 'Hide tools').click();
+    await landscape.click({ position });
+    await picture(page, 'repeated-aim');
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ x, z }]);
+});
 
 test('Undo walks back rotation, Swim and the water spot, then stops at the original draft', async ({ page }) => {
     await page.goto('/#studio');
