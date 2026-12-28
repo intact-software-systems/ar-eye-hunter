@@ -96,8 +96,11 @@ export namespace ALInboundMessageRuntime {
 
     export type Acceptance =
         | { readonly kind: 'admitted' | 'resync-required' | 'disposed' | 'pending-admission'; }
-        /** `own-echo`: at a WS client, its own message the server echoed back, which it never plans. */
-        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause | 'own-echo'; }
+        /**
+         * `own-echo`: at a WS client, its own message the server echoed back, which it never plans. `handed-on`: a copy
+         * of a direct message the session's record of hand-overs still names.
+         */
+        | { readonly kind: 'duplicate'; readonly cause: ALInboundDuplicateCause | 'own-echo' | 'handed-on'; }
         | {
             readonly kind: 'not-admitted';
             readonly reason: string;

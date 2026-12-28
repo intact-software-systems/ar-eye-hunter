@@ -16,7 +16,6 @@ import {
     type ALMessagePlanningObservations,
     type ALQosInputProvider
 } from '../al-contracts/al-policy.ts';
-import { toALMessageTrace } from '../al-contracts/trace/to-al-message-trace.ts';
 import { isALControlIdentityConflict } from '../alm/delivery/al-control-identity-conflict.ts';
 import type {
     ALDeliveryAdmissionVerdict,
@@ -29,7 +28,6 @@ import {
 } from '../alm/inbound/al-inbound-message-runtime.ts';
 import type { ALInboundResyncRequired } from '../alm/inbound/al-inbound-resync-required.ts';
 import {
-    recordALInboundDiagnostic,
     type ALInboundConsumerInvocation,
     type ALInboundRuntimeDiagnosticsSink
 } from '../alm/inbound/al-inbound-runtime-diagnostics.ts';
@@ -81,10 +79,13 @@ import { WsClientReconnect } from '../websocket/ws-client-reconnect.ts';
 import type { InboxOutboxEngine } from './inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from './queue-box-utilities.ts';
 import type {
+    OnDirectWebSocketClientMessageCallback,
     OnInboxMessageCallback,
     OnOutboxWebSocketMessageCallback
 } from './queue-message-callbacks.ts';
+import { recordWsQueueBoxClientConsumerInvocation } from './ws-queue-box-client/record-ws-queue-box-client-consumer-invocation.ts';
 import { toWsQueueBoxClientDispatchPlan } from './ws-queue-box-client/to-ws-queue-box-client-dispatch-plan.ts';
+import { WsQueueBoxClientDirectMessages } from './ws-queue-box-client/ws-queue-box-client-direct-messages.ts';
 import { acceptWsQueueBoxClientControlMessage } from './ws-queue-box-client/ws-queue-box-client-receipt-tracking.ts';
 
 /** The bytes the browser socket may hold unsent before this session's own sends wait (D184). */
@@ -237,6 +238,7 @@ export class WsQueueBoxClientService {
 
     private readonly onAnyInboxMessageCallbacks: Map<string, OnInboxMessageCallback> = new Map();
 
+    private readonly directMessages: WsQueueBoxClientDirectMessages;
     private readonly inboundRuntime: ALInboundMessageRuntime;
     private readonly outboundRuntime: ALOutboundMessageRuntime<ALOutboundTransportMessage>;
     /** The messages `enqueueHandedOverIfAbsent` is admitting now: each is planned at stage `hand-over`. */
@@ -260,6 +262,7 @@ export class WsQueueBoxClientService {
         this.reconnectOwner = new WsClientReconnect(dependencies);
         this.outboundRuntime = this.createOutboundRuntime(dependencies.outboundRuntime);
         this.inboundRuntime = this.createInboundRuntime(dependencies.inboundRuntime);
+        this.directMessages = this.createDirectMessages(dependencies.inboundRuntime);
     }
 
     private createOutboundRuntime(
@@ -341,6 +344,19 @@ export class WsQueueBoxClientService {
                 diagnostics: this.dependencies.inboundDiagnostics
             }
         );
+    }
+
+    private createDirectMessages(resources: ALInboundMessageRuntime.Resources): WsQueueBoxClientDirectMessages {
+        return new WsQueueBoxClientDirectMessages({
+            planIncomingMessage: (message, source, observations) =>
+                this.planIncomingMessage(message, source, observations),
+            appHandOvers: this.dependencies.appHandOvers,
+            notifyAnyConsumers: async (message) => await this.notifyAnyInboxConsumers(message),
+            expiryClock: resources.clock,
+            workClock: resources.workClock,
+            workerId: resources.effectWorkerId,
+            diagnostics: this.dependencies.inboundDiagnostics
+        });
     }
 
     /** A control its store could not persist throws into the inbound claim, which retries it. */
@@ -476,6 +492,15 @@ export class WsQueueBoxClientService {
         return this;
     }
 
+    /**
+     * Gives the messages of a topic, whose payload type is the topic too, to `callback` in the turn each arrived, in
+     * place of the inbox: none is stored or handed on again.
+     */
+    onDirectMessageDo(topicId: string, callback: OnDirectWebSocketClientMessageCallback): WsQueueBoxClientService {
+        this.directMessages.onDirectMessageDo(topicId, callback);
+        return this;
+    }
+
     removeInboxMessageCallback(id: string): boolean {
         return this.onInboxMessageCallbacks.delete(id);
     }
@@ -571,7 +596,11 @@ export class WsQueueBoxClientService {
         if (message.id.senderId === this.sessionId) {
             return Either.ofRight({ kind: 'duplicate', cause: 'own-echo' });
         }
-        return await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' });
+        // No await may come before this: a direct message is handed on in the socket's turn.
+        const direct = this.directMessages.acceptIfDirect(message);
+        return direct === undefined
+            ? await this.inboundRuntime.admitIncomingMessage(message, { kind: 'trusted-server' })
+            : Either.ofRight(direct);
     }
 
     async writeRetainedInboxMessagesDueNow(messages: readonly ALMessage[]): Promise<readonly ALMessage[]> {
@@ -708,6 +737,20 @@ export class WsQueueBoxClientService {
         return undefined;
     }
 
+    private async notifyAnyInboxConsumers(message: ALMessage): Promise<void> {
+        if (this.onAnyInboxMessageCallbacks.size === 0) {
+            return;
+        }
+        const entry = QueueBoxUtilities.toResourceEntryFromMsg(
+            message,
+            EnqueuedType.WS_INBOX,
+            this.dependencies.creationNow()
+        );
+        for (const callback of this.onAnyInboxMessageCallbacks.values()) {
+            await callback.onMessage(message, entry);
+        }
+    }
+
     private async dispatchWithoutExactConsumer(
         message: ALMessage,
         entry: ResourceEntry,
@@ -744,15 +787,11 @@ export class WsQueueBoxClientService {
         beganAtMs: number,
         result: Pick<ALInboundConsumerInvocation, 'selection' | 'outcome'>
     ): void {
-        recordALInboundDiagnostic(this.dependencies.inboundDiagnostics, {
-            kind: 'consumer-invocation',
-            msgId: message.id.msgId,
-            typeId: message.payload.typeId,
-            carrier: 'ws',
+        recordWsQueueBoxClientConsumerInvocation(this.dependencies.inboundDiagnostics, {
+            message,
             ...result,
             beganAtMs,
-            settledAtMs: this.dependencies.inboundRuntime.workClock.nowMs(),
-            ...toALMessageTrace(message)
+            settledAtMs: this.dependencies.inboundRuntime.workClock.nowMs()
         });
     }
 
