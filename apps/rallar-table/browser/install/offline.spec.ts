@@ -1,17 +1,38 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
 import { expect, test } from '@playwright/test';
 import { build, preview } from 'vite';
+
+import { checkersTitle } from '../players.ts';
+
+const games = [
+    checkersTitle,
+    /Nine Men’s Morris/,
+    /Reversi/,
+    /Four in a Row/,
+    /Chess/,
+    /Hnefatafl/,
+    /Backgammon/,
+    /Mancala/,
+    /Ludo/,
+    /Chinese Checkers/,
+    /Battleship/,
+    /Dominoes/,
+    /(?<!1)9×9 Go/,
+    /Hex/,
+    /Shogi/,
+    /13×13 Go/,
+    /Xiangqi/,
+    /19×19 Go/
+];
 
 test(
     'a production install reopens a playable library offline and recovers after cache eviction',
     async ({ page, context }, testInfo) => {
         test.setTimeout(90000);
         const outDir = testInfo.outputPath('dist');
-        await build({ build: { outDir }, logLevel: 'error' });
-        const server = await preview({
-            logLevel: 'silent',
-            build: { outDir },
-            preview: { host: '127.0.0.1', port: 0, proxy: {} }
-        });
+        const server = await previewLibrary(outDir);
         try {
             const launch = server.resolvedUrls?.local[0];
             if (!launch) {
@@ -77,3 +98,72 @@ test(
         }
     }
 );
+
+test('a damaged release keeps the previous library playable offline', async ({ page, context }, testInfo) => {
+    test.setTimeout(90000);
+    const outDir = testInfo.outputPath('dist');
+    const server = await previewLibrary(outDir);
+    try {
+        const launch = server.resolvedUrls?.local[0];
+        if (!launch) {
+            throw new Error('No local preview URL');
+        }
+        await page.goto(launch);
+        await page.evaluate(async () => {
+            await navigator.serviceWorker.ready;
+        });
+        await expect.poll(() => page.evaluate(async () => !!await caches.match('/'))).toBe(true);
+
+        await build({
+            build: { outDir },
+            logLevel: 'error',
+            plugins: [{ name: 'next-release', transformIndexHtml: (html) => html + '<!-- updated -->' }]
+        });
+        await writeFile(join(outDir, 'chess.webp'), 'incomplete');
+        await page.evaluate(async () => {
+            const registration = await navigator.serviceWorker.ready;
+            const update = new Promise<void>((resolve) => {
+                registration.addEventListener('updatefound', () => {
+                    const worker = registration.installing;
+                    worker?.addEventListener('statechange', () => {
+                        if (worker.state === 'installed' || worker.state === 'redundant') {
+                            resolve();
+                        }
+                    });
+                }, { once: true });
+            });
+            await registration.update();
+            await update;
+        });
+        await page.close();
+        await context.setOffline(true);
+        const reopened = await context.newPage();
+        await reopened.goto(launch);
+        await expect(reopened.getByRole('heading', { name: 'Game library' })).toBeVisible();
+        for (const game of games) {
+            await test.step(game.source, async () => {
+                await reopened.getByRole('button', { name: game }).click();
+                await reopened.getByRole('button', { name: 'Same Screen', exact: true }).click();
+                await reopened.getByRole('button', { name: /Start game/ }).click();
+                if (game.test('Battleship') || game.test('Dominoes')) {
+                    await reopened.getByRole('button', { name: /^Ready/ }).click();
+                }
+                await expect(reopened.getByRole('status')).toContainText(/Player [12]’s turn/);
+                await reopened.getByRole('button', { name: 'Game library' }).click();
+                await reopened.getByRole('button', { name: 'Leave', exact: true }).click();
+            });
+        }
+    }
+    finally {
+        await server.close();
+    }
+});
+
+async function previewLibrary(outDir: string) {
+    await build({ build: { outDir }, logLevel: 'error' });
+    return preview({
+        logLevel: 'silent',
+        build: { outDir },
+        preview: { host: '127.0.0.1', port: 0, proxy: {} }
+    });
+}

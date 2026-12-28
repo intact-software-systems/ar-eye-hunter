@@ -17,7 +17,15 @@ const cacheName = prefix + release?.version;
 
 self.addEventListener('install', (event) => {
     if (release) {
-        event.waitUntil(writeLibrary(release.assets));
+        event.waitUntil(
+            writeLibrary(release.assets).catch((error) => {
+                // Reject incomplete updates so the working library stays active. On first install,
+                // notifications and the retry page remain useful even if storage is denied.
+                if (self.registration.active) {
+                    throw error;
+                }
+            })
+        );
     }
 });
 
@@ -83,7 +91,7 @@ self.addEventListener('fetch', (event) => {
 
 async function repairLibrary(response: Response) {
     if (release && response.ok && !await readAsset('/')) {
-        await writeLibrary(release.assets);
+        await writeLibrary(release.assets).catch(() => undefined);
     }
 }
 
@@ -96,13 +104,8 @@ async function writeLibrary(assets: Readonly<Record<string, string>>) {
             integrity
         })
     );
-    try {
-        const library = await self.caches.open(cacheName);
-        await library.addAll(requests);
-    }
-    catch {
-        // Keep notifications and the retry page usable if the device denies storage.
-    }
+    const library = await self.caches.open(cacheName);
+    await library.addAll(requests);
 }
 
 async function activateLibrary() {
