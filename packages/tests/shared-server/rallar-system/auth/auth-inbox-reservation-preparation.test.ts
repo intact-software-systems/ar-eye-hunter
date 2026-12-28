@@ -4,7 +4,7 @@ import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app
 import { toAuthSessionContextId } from '@shared-server/rallar-system/auth/inbox/auth-app-inbox-routing.ts';
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
-import type { LogoutResponse } from '@shared/api/api-config.ts';
+import type { AuthSession, LogoutResponse, WebSocketTicketResponse } from '@shared/api/api-config.ts';
 import { toAppQueueCreatedBy, toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
@@ -75,7 +75,7 @@ describe('auth reservation preparation', () => {
             const auth = createAuthInboxTestHarness(new FakeRuntimeStateRepository());
             const readEveryContext = vi.spyOn(auth.queue, 'findAllByTopicAndResourceId');
             const identity = { requestId: 'keyed-lookup', traceId: 'trace-auth-test' };
-            await runAuthInboxCommand<unknown>({
+            await runAuthInboxCommand<AuthSession | WebSocketTicketResponse>({
                 pending: kind === 'issue-ws-ticket'
                     ? auth.service.issueWebSocketTicket({
                         ...identity,
