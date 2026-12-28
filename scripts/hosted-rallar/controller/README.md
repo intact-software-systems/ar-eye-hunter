@@ -717,6 +717,9 @@ preservation despite conflicting inputs, invalid-state rejection, and return to 
 npx vitest run packages/tests/hetzner/api-prod-profile-script.test.ts -t 'lifecycle scenario'
 ```
 
+It requires Docker and the packages of `npm ci`. Run `docker pull postgres:16` first; otherwise the first scenario
+downloads the image within its own time limit.
+
 Preserve the existing public settings during a local controlled rollout:
 
 ```sh
