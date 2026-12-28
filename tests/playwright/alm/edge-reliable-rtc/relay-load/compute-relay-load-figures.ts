@@ -11,7 +11,6 @@ export interface RelayFrame {
     readonly way: 'in' | 'out';
     readonly atMs: number;
     readonly typeId: string;
-    readonly bytes: number;
     /** Of a data frame: its message, and when that message was sent. */
     readonly data: { readonly messageId: string; readonly sentAtMs: number; } | undefined;
     /** Of an ACK frame that the page sent, whichever form it has. */
@@ -23,7 +22,9 @@ export interface RelayLoadRecord {
     readonly startedAtMs: number;
     readonly stoppedAtMs: number;
     readonly frames: readonly RelayFrame[];
+    /** The tasks the page got to; those still waiting at the very end are only counted. */
     readonly tasks: readonly SimulatedProcessorTask[];
+    readonly unfinishedTaskCount: number;
     /** Machine time within signing and checking, a part of the tasks. */
     readonly signatureMs: number;
     /** Of the whole room. */
@@ -45,11 +46,16 @@ export interface RelayLoadFigures {
     readonly signatureShareOfWork: number;
     readonly workMsPerFrame: number;
     readonly workMsPerConfirmation: number;
-    /** From sending a message to the page's last first-time confirmation of it: over all, and over the last third sent. */
+    /**
+     * From sending a message to the page's last first-time confirmation of it: over all, and over the last third sent.
+     * Short by the work before the frame within its own task, and too kind while tasks are unfinished.
+     */
     readonly medianLagMs: number;
     readonly medianLagOfLastThirdMs: number;
     /** The longest that a task of the last second of sending waited for the page. */
     readonly longestWaitAtEndMs: number;
+    /** Above 0 the page had not caught up when the run ended, and what it still owed is in no other figure. */
+    readonly unfinishedTaskCount: number;
     readonly medianAcknowledgedMs: number | undefined;
     readonly states: Readonly<Record<string, number>>;
 }
@@ -87,6 +93,7 @@ export function computeRelayLoadFigures(record: RelayLoadRecord): RelayLoadFigur
             ...tasks.filter(({ dueAtMs }) => dueAtMs >= stoppedAtMs - 1_000 && dueAtMs < stoppedAtMs)
                 .map((task) => task.startedAtMs - task.dueAtMs)
         ),
+        unfinishedTaskCount: record.unfinishedTaskCount,
         medianAcknowledgedMs: toMedian(ends),
         states: toCounts(sends.map(({ state }) => state))
     };

@@ -149,3 +149,57 @@ spread,50,4,3,today,240,237,237,36,246,45,528,191,495,89
 spread,50,4,3,"bundled, arriving in twos",240,237,95,36,160,45,300,153,475,73
 spread,50,6,3,today,522,289,289,22,308,50,648,9324,14218,100
 spread,50,6,3,"bundled, arriving in twos",522,390,153,26,241,60,453,3839,6394,100
+"spread, limit search",30,8,1,today,278,276,276,46,292,62,630,301,597,97
+"spread, limit search",30,8,1,"bundled, arriving single",278,277,147,46,293,62,502,229,368,81
+"spread, limit search",30,8,1,"bundled, arriving in twos",278,277,117,46,189,62,368,224,355,77
+"spread, limit search",30,8,1,today,306,292,292,49,308,66,666,1006,1259,100
+"spread, limit search",30,8,1,"bundled, arriving single",306,304,163,51,322,68,553,239,389,85
+"spread, limit search",30,8,1,"bundled, arriving in twos",306,305,131,51,208,68,408,221,391,85
+"spread, limit search",30,8,1,today,334,296,296,51,313,69,678,1767,2763,100
+"spread, limit search",30,8,1,"bundled, arriving single",334,332,180,55,351,74,605,270,503,94
+"spread, limit search",30,8,1,"bundled, arriving in twos",334,331,149,55,226,74,449,244,415,92
+"spread, limit search",30,8,1,today,361,287,287,54,302,73,662,2940,5314,100
+"spread, limit search",30,8,1,"bundled, arriving single",361,358,191,60,379,80,650,319,620,98
+"spread, limit search",30,8,1,"bundled, arriving in twos",361,351,153,59,240,79,473,296,646,97
+"spread, limit search",30,8,1,today,389,285,285,56,300,76,661,3556,7123,100
+"spread, limit search",30,8,1,"bundled, arriving single",389,370,191,63,391,85,668,1008,1215,100
+"spread, limit search",30,8,1,"bundled, arriving in twos",389,375,161,63,257,85,504,935,1163,100
+"spread, limit search",30,8,1,today,417,291,291,53,306,71,668,4369,8730,100
+"spread, limit search",30,8,1,"bundled, arriving single",417,363,207,63,384,85,675,1709,3141,100
+"spread, limit search",30,8,1,"bundled, arriving in twos",417,380,167,66,261,88,516,1468,2236,100
+"spread, limit search",30,8,2,"bundled, arriving single",278,277,147,46,293,62,502,229,359,80
+"spread, limit search",30,8,2,"bundled, arriving in twos",278,277,117,46,189,62,368,225,355,78
+"spread, limit search",30,8,2,today,278,276,276,46,292,62,631,278,528,96
+"spread, limit search",30,8,2,"bundled, arriving single",306,304,163,51,322,68,553,248,401,89
+"spread, limit search",30,8,2,"bundled, arriving in twos",306,304,132,50,208,68,408,221,387,85
+"spread, limit search",30,8,2,today,306,289,289,49,305,66,661,1071,1318,99
+"spread, limit search",30,8,2,"bundled, arriving single",334,332,180,55,351,74,605,263,425,92
+"spread, limit search",30,8,2,"bundled, arriving in twos",334,331,148,55,227,74,449,236,397,90
+"spread, limit search",30,8,2,today,334,297,297,51,313,69,679,1568,2540,100
+"spread, limit search",30,8,2,"bundled, arriving single",361,357,194,60,378,80,652,321,571,97
+"spread, limit search",30,8,2,"bundled, arriving in twos",361,355,158,59,243,80,481,284,515,97
+"spread, limit search",30,8,2,today,361,287,287,50,302,68,657,3092,5601,100
+"spread, limit search",30,8,2,"bundled, arriving single",389,366,191,62,387,84,662,983,1416,100
+"spread, limit search",30,8,2,"bundled, arriving in twos",389,380,163,64,260,86,509,747,985,100
+"spread, limit search",30,8,2,today,389,291,291,52,306,70,667,3457,6958,100
+"spread, limit search",30,8,2,"bundled, arriving single",417,369,205,65,390,87,682,1385,2717,100
+"spread, limit search",30,8,2,"bundled, arriving in twos",417,369,161,64,254,87,501,1469,2909,100
+"spread, limit search",30,8,2,today,417,266,266,53,279,72,617,6038,10686,100
+"spread, limit search",30,8,3,"bundled, arriving in twos",278,277,117,46,189,62,368,226,358,80
+"spread, limit search",30,8,3,today,278,276,276,46,292,62,630,316,600,98
+"spread, limit search",30,8,3,"bundled, arriving single",278,277,148,46,293,62,503,227,377,83
+"spread, limit search",30,8,3,"bundled, arriving in twos",306,304,132,51,208,68,408,221,388,85
+"spread, limit search",30,8,3,today,306,290,290,49,307,66,664,689,1147,100
+"spread, limit search",30,8,3,"bundled, arriving single",306,304,163,51,322,68,553,243,390,87
+"spread, limit search",30,8,3,"bundled, arriving in twos",334,331,148,55,226,74,448,237,423,91
+"spread, limit search",30,8,3,today,334,292,292,50,308,68,668,1721,3020,100
+"spread, limit search",30,8,3,"bundled, arriving single",334,332,179,55,351,74,605,267,464,93
+"spread, limit search",30,8,3,"bundled, arriving in twos",361,359,155,60,245,80,481,276,599,96
+"spread, limit search",30,8,3,today,361,293,293,54,309,73,675,2406,4735,100
+"spread, limit search",30,8,3,"bundled, arriving single",361,356,192,59,377,80,649,312,602,97
+"spread, limit search",30,8,3,"bundled, arriving in twos",389,384,168,64,263,86,517,521,833,100
+"spread, limit search",30,8,3,today,389,296,296,54,312,73,681,3262,6357,100
+"spread, limit search",30,8,3,"bundled, arriving single",389,376,192,63,397,85,674,724,916,100
+"spread, limit search",30,8,3,"bundled, arriving in twos",417,392,169,66,269,89,527,1244,1611,100
+"spread, limit search",30,8,3,today,417,290,290,56,305,76,671,4496,8416,100
+"spread, limit search",30,8,3,"bundled, arriving single",417,369,208,64,390,87,685,1538,2875,100

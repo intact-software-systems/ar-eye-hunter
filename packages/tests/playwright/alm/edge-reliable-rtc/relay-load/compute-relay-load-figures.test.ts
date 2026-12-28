@@ -12,7 +12,6 @@ function toData(messageId: string, sentAtMs: number): RelayFrame {
         way: 'in',
         atMs: sentAtMs + 1,
         typeId: 'edge.trial.data.v1',
-        bytes: 900,
         data: { messageId, sentAtMs },
         confirmations: []
     };
@@ -23,7 +22,6 @@ function toAcks(messageId: string, atMs: number, recipients: readonly string[]):
         way: 'out',
         atMs,
         typeId: 'al.control.ack.delivered.v1',
-        bytes: 1_300,
         data: undefined,
         confirmations: recipients.map((recipientSessionId) => ({
             madeAtMs: atMs,
@@ -54,6 +52,7 @@ const RECORD = {
         toAcks('late', 14_000, ['b'])
     ],
     tasks: [toTask(10_001, 10_001, 600), toTask(12_501, 12_800, 300), toTask(13_500, 13_500, 100)],
+    unfinishedTaskCount: 0,
     signatureMs: 100,
     sends: [
         { key: '1', atMs: 10_000, audience: ['a'], state: 'acknowledged', endedAtMs: 10_200, missing: [] },
@@ -88,5 +87,9 @@ describe('what one relay page keeps up with', () => {
         expect(figures.workMsPerFrame).toBe(180);
         expect(figures.workMsPerConfirmation).toBe(225);
         expect(figures.signatureShareOfWork).toBeCloseTo(0.1);
+    });
+
+    it('says when the page had not caught up at the very end', () => {
+        expect(computeRelayLoadFigures({ ...RECORD, unfinishedTaskCount: 7 }).unfinishedTaskCount).toBe(7);
     });
 });

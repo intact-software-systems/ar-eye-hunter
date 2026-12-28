@@ -90,6 +90,7 @@ export async function runRelayLoad(
             stoppedAtMs,
             frames: raw.map(toRelayFrame),
             tasks: processor.tasks,
+            unfinishedTaskCount: processor.getWaitingCount(),
             signatureMs: readSignatureMs(),
             sends: senders.flatMap((sender) => readSends(sender).slice(sentBefore.get(sender.name)))
         }
@@ -153,7 +154,6 @@ function toRelayFrame({ way, atMs, text }: RawFrame): RelayFrame {
         way,
         atMs,
         typeId,
-        bytes: text.length,
         data: typeId === EDGE_TRIAL_DATA_TYPE_ID ? toDataMessage(text) : undefined,
         confirmations: way === 'out' ? toConfirmationsSent(text, typeId, atMs) : []
     };

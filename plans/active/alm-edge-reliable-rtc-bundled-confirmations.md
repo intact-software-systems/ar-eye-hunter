@@ -8,9 +8,9 @@ The cells, rounds and marks were committed before the first counted run. The blo
 ## In short
 
 - **It works and nothing was lost.** On the bench it takes away 42 to 67 % of the confirmation frames and 21 to 32 % of the RTC bytes, more in larger rooms.
-- **In real browsers, at 7 and 15 pages only, it saves less:** 21 to 36 % of the frames and 10 to 19 % of the bytes.
-- **It does not make messages late at 15 pages in browsers.** In 12 repeated rounds the bundled way had fewer pairs over 500 ms than today's (3.8 against 6.0 %), as many over 3 s, and told `acknowledged` as soon. On the bench `acknowledged` comes 19 to 123 ms later.
-- **A busy page keeps up with about a third more:** one relay page alone in Chromium sent about 290 confirmations a second today and 380 bundled when it had more than it could do. At 285 a second both keep up, the page 97 % busy today and 79 % bundled.
+- **In real browsers, at 7 and 15 pages only, it saves less:** 21 to 39 % of the frames and 10 to 21 % of the bytes.
+- **At 15 pages in browsers it does not make messages late, as far as 12 rounds can show.** In them the bundled way had fewer pairs over 500 ms than today's (3.8 against 6.0 %), as many over 3 s, and told `acknowledged` as soon. A smaller harm than about 2.6 points or 19 % would not have shown. On the bench `acknowledged` comes 19 to 123 ms later.
+- **A busy page keeps up with about 30 % more:** one relay page alone in Chromium keeps up with 278 confirmations a second today and with 361 bundled, in a room of 30. The next rates tried, 306 and 389, were too much.
 - **The frames themselves cost little.** Three quarters of the page's time goes to checking and storing. Bundling saves it for each frame and not for each confirmation, so joining that work as well could pay further. This was not tried.
 - **The frames still grow with the room**, only more slowly. The hope that they would not did not come true.
 - **Open:** rooms of 200, browsers above 15 pages, phones.
@@ -169,7 +169,8 @@ The coordinating session asked for this repeat, because B's round 21110 made 290
 
 - **Fewer late pairs:** bundled was below both of today's runs in 8 of 12 rounds and above both in one. Whether it is better was not the question set, so this is a sign and not a proof.
 - **Hold-ups are today's own:** 12 of today's 24 runs and 3 of the 12 bundled ones had more than 5 % of their pairs late. Round 21110's 7.0 % lies inside today's range, up to 12.5 %.
-- **When they happen:** in the room's first 4 s (14 to 16 % of the pairs late today, 10 % bundled) and within 2.5 s of a page joining (10 to 11 %, 6 %). At all other times it is 2 to 3 %. In round 21110 it was the same: 38 % late in the first 4 s and 10 % near a join. The machine is nearly full at 15 browsers, and opening a page takes much of it.
+- **When they happen:** in the room's first 4 s (14 to 16 % of the pairs late today, 10 % bundled) and within 2.5 s of a page joining (10 to 11 %, 6 %), before or after. At all other times it is 2 to 3 %. In round 21110 it was the same: 38 % late in the first 4 s and 10 % near a join. The three bundled ones are rounds 21201 (5.4 %), 21203 (7.6 %) and 21215 (8.7 %, and there `acknowledged` came at 656 ms against 416 and 430); in each of the three a run of today's way was held up too. Nothing in the records points to bundling as the cause. The machine is nearly full at 15 browsers, and opening a page takes much of it.
+- **The traffic** agrees with the first rounds: 27 to 39 % fewer ACK frames and 14 to 21 % fewer RTC bytes than the mean of today's two runs.
 - **Nothing** was missed, given twice or wrongly told `acknowledged` in the 36 runs.
 - **Six of 18 rounds are void**, a run being more than 90 % busy: 21202, 21205, 21206, 21211 to 21213. Three of them were at first taken as valid, as the script compared a rounded share, and their results had been seen by then. The written rule was applied and 21215 to 21217 took their place. In 21202 one of today's runs, at 98 %, missed 31 pairs, 30 of them to two pages that had joined late.
 
@@ -192,7 +193,22 @@ The coordinating session asked for this repeat, because B's round 21110 made 290
 
 Two faults of the replay were mended first. It recorded arriving confirmations as single only, hence B2. And it never started the page's queue engine, which every real page does, so work that waits for a mark could stay lying at the end of a run.
 
-**Results, one page alone in Chromium.** Confirmations a second that the page sent, the median of three runs, every one of which sent all its confirmations in the end:
+**Result: the limit of one page alone in Chromium, 30 pages.** Three runs each; the median confirmations a second sent, and the median ms from a message's arrival to its last confirmation:
+
+| Due a second | Today         | Bundled, arrivals as today's | Bundled, arrivals in twos |
+| ------------ | ------------- | ---------------------------- | ------------------------- |
+| 278          | 276, 301 ms   | 277, 229 ms                  | 277, 225 ms               |
+| 306          | behind, 1.0 s | 304, 243 ms                  | 304, 221 ms               |
+| 334          | behind, 1.7 s | 332, 267 ms                  | 331, 237 ms               |
+| 361          | behind, 2.9 s | 357, 319 ms                  | 355, 284 ms               |
+| 389          | behind, 3.5 s | behind, 1.0 s                | behind, 0.7 s             |
+| 417          | behind, 4.5 s | behind, 1.5 s                | behind, 1.5 s             |
+
+- **The limit is 278 today and 361 bundled, 30 % more**, whichever way the confirmations arrive. That is about 16 and 21 messages a second through this relay. Every row is three runs of three.
+- **The relay did not join more than a real one:** 1.8 to 1.9 confirmations in a frame with arrivals as today's, 2.2 to 2.4 in twos. Busy relays at 15 pages in browsers have 1.4 to 2.0.
+- **At 278 a second** the page is 97 % busy today and 81 % bundled.
+
+**The two earlier sets, with coarser steps.** Confirmations a second that the page sent, the median of three runs, every one of which sent all its confirmations in the end:
 
 | Room, due a second | Arrivals | Today       | Bundled, arriving single | Bundled, arriving joined |
 | ------------------ | -------- | ----------- | ------------------------ | ------------------------ |
@@ -205,8 +221,8 @@ Two faults of the replay were mended first. It recorded arriving confirmations a
 | 50 pages, 240      | at once  | keeps up    | keeps up                 | keeps up                 |
 | 50 pages, 522      | at once  | 248         | 301 (+21 %)              | 429 (+73 %)              |
 
-- **The spread rows are the ones to use.** The relay joined 2.1 to 2.6 confirmations in a frame there, near the bench at 30 pages and still more than the 1.4 to 2.0 at 15 pages in browsers. The rows "at once" join 3 to 6.
-- **By the marks both ways keep up with the same tried rates** when arrivals are spread: 285 a second at 30 pages (15 messages a second) and 240 at 50 (12). No rate between 285 and 429 was tried. Below the limit the page is less busy: 97 against 79 % at 285 a second, 92 against 75 % at 240.
+- **The rows "spread" are the ones to use**, with arrivals in twos for bundling. The rows "at once" join 3 to 6.
+- **At 50 pages** the page sends 31 % more when overloaded. Its limit was not looked for.
 
 **Results, one page in a simulated room of 20 pages in Node.** Only 10, 20 and 30 messages a second were run, as both ways were full at 20:
 
@@ -219,26 +235,26 @@ Two faults of the replay were mended first. It recorded arriving confirmations a
 | 30, 1                   | 100 → 115                                     | 6 → 8            | 9.4 → 8.2                     | 10,054 → 9,778                                         |
 | 30, 2                   | 92 → 126                                      | 8 → 6            | 10.0 → 7.7                    | 12,857 → 7,500                                         |
 
-- **It points the same way:** 10 to 23 % less work for one confirmation. The two ways differ in tree and relay here, so single rows are rough. One confirmation takes twice the time it takes in Chromium, as all pages share one memory that has to be cleaned; the rates are not a browser's.
+- **It points the same way:** 10 to 23 % less work for one confirmation. The two ways differ in tree and relay here, so single rows are rough. The two ways ran side by side on the four cores, against the rule that nothing else runs; both had the same company. One confirmation takes twice the time it takes in Chromium, as all pages share one memory that has to be cleaned; the rates are not a browser's.
 - **At 20 a second one of two seeds keeps up for each way**, by the marks. For bundled the other one missed by a hair, 94 % sent in time.
-- **Far above what the page can do, messages ran out unconfirmed on both ways:** 238 of 600 today (seed 2) and 107 of 600 bundled (seed 1) were told `expired`. Whether those had arrived was not looked at.
+- **Far above what the page can do, messages ran out unconfirmed on both ways:** 238 of 600 today (seed 2) and 107 of 600 bundled (seed 1) were told `expired`. Whether those had arrived was not looked at. The tool did not yet say whether the page had caught up when these runs ended, so the last column may be too kind at 30 a second.
 - **Repeats were few**, 0 to 9 % of the confirmations. The 35 to 58 % that the Adaptive ALM research recorded in dropouts do not arise when nobody leaves. What bundling does to a page in a dropout was not measured.
 
-**Where the page's time goes in Chromium**, from sampled profiles of 20 s each, by the outermost-to-innermost module that names a purpose, so a rough split:
+**Where the page's time goes in Chromium**, from sampled profiles of 20 s each, by the innermost module that names a purpose, so a rough split. All had the arrivals at once:
 
-| Part                                           | Today      | Bundled, both ends |
-| ---------------------------------------------- | ---------- | ------------------ |
-| Storing and the work queue                     | 37 to 40 % | 34 to 38 %         |
-| Checking the form, sizes and stored values     | 35 to 41 % | 32 to 41 %         |
-| Signatures, without what runs on other threads | 7 to 8 %   | 8 to 9 %           |
-| Reading, writing and handing over frames       | about 1 %  | about 1 %          |
-| The rest: other code, memory cleaning          | 15 to 18 % | 17 to 20 %         |
+| Part                                           | Today      | Bundled    |
+| ---------------------------------------------- | ---------- | ---------- |
+| Storing and the work queue                     | 37 to 40 % | 33 to 38 % |
+| Checking the form, sizes and stored values     | 35 to 41 % | 32 to 44 % |
+| Signatures, without what runs on other threads | 7 to 8 %   | 8 to 9 %   |
+| Reading, writing and handing over frames       | about 1 %  | about 1 %  |
+| The rest: other code, memory cleaning          | 15 to 18 % | 14 to 20 % |
 
-- **A frame less saves about 1 ms, and a confirmation still costs about 2 ms**, arriving and leaving together, by a fit over the 62 runs below the limit. What a frame costs is not its reading and writing but its own checks and stored rows.
+- **A frame less saves 0.7 to 1 ms, and a confirmation still costs 1.4 to 2 ms**, arriving and leaving together, by fits over the runs below the limit; the range is that of the fits tried. What a frame costs is not its reading and writing but its own checks and stored rows.
 - **So joining work could pay more than joining frames.** Bundled confirmations are still admitted, checked and stored one by one, and that is about three quarters of what is left. How much of it one shared step could save was not measured.
-- **What these runs lack:** a real connection's encryption and network work, a game beside it, a phone, IndexedDB, a dropout, rooms under 20 or above 50 pages.
+- **What these runs lack:** a real connection's encryption and network work, a game beside it, a phone, IndexedDB, a dropout, rooms under 20 or above 50 pages. In Node 45 and 60 messages a second were not run.
 
-The figures of every run are in [the folder beside this page](alm-edge-reliable-rtc-bundled-confirmations-runs/): `first-part.csv`, `browsers-15-pages.csv`, `one-page-in-chromium.csv` and `one-page-in-node.csv`.
+The figures of every run are in [the folder beside this page](alm-edge-reliable-rtc-bundled-confirmations-runs/): `first-part.csv`, `browsers-15-pages.csv`, `one-page-in-chromium.csv` and `one-page-in-node.csv`. `chromium-replay.patch` is what was changed in the replay at `1ae6f3e3`; without the switches `SPREAD`, `BUNDLE_IN`, `BUNDLE_PAGE` and `RATE` it runs as before, except that the queue engine is started.
 
 ## What it adds, and what it could delete
 

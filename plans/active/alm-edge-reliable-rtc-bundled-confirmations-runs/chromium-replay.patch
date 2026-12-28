@@ -1,0 +1,170 @@
+diff -ruN orig/build.ts cap/build.ts
+--- orig/build.ts	2026-12-28 02:06:58.000000000 +0000
++++ cap/build.ts	2026-12-28 04:54:36.002709043 +0000
+@@ -9,6 +9,9 @@
+ const pl = {
+     name: 'p',
+     setup(b: any) {
++        b.onResolve({ filter: /^bundle-incoming$/ }, () => ({
++            path: HERE + (fs.existsSync(T + '/packages/shared/al-contracts/al-ack-bundle.ts') ? '/bundle-incoming.ts' : '/bundle-incoming-none.ts')
++        }));
+         b.onResolve({ filter: /^vitest$/ }, () => ({ path: HERE + '/stub-vitest.ts' }));
+         b.onResolve(
+             { filter: /^@(shared|shared-web|tests|shared-server|shared-graph|shared-test)\// },
+@@ -58,7 +61,7 @@
+     ...common,
+     entryPoints: [HERE + '/browser-entry.ts'],
+     platform: 'browser',
+-    minify: true,
++    minify: process.env.PLAIN !== '1',
+     define: { 'process.env.NODE_ENV': '"production"' },
+-    outfile: `${OUT}/web-${tag}.js`
++    outfile: `${OUT}/web-${tag}${process.env.PLAIN === '1' ? '-plain' : ''}.js`
+ });
+diff -ruN orig/bundle-incoming-none.ts cap/bundle-incoming-none.ts
+--- orig/bundle-incoming-none.ts	1970-01-01 00:00:00.000000000 +0000
++++ cap/bundle-incoming-none.ts	2026-12-28 06:34:56.543648948 +0000
+@@ -0,0 +1 @@
++export const bundleIncoming = (list: any[], _page?: number) => list;
+diff -ruN orig/bundle-incoming.ts cap/bundle-incoming.ts
+--- orig/bundle-incoming.ts	1970-01-01 00:00:00.000000000 +0000
++++ cap/bundle-incoming.ts	2026-12-28 06:34:56.537347664 +0000
+@@ -0,0 +1,10 @@
++import { toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
++
++/** `PAGE`: what one work round of a child hands over at most. */
++export function bundleIncoming(list: any[], PAGE = 16): any[] {
++    const frames: any[] = [];
++    for (let at = 0; at < list.length; at += PAGE) {
++        frames.push(...toALAckBundles(list.slice(at, at + PAGE)));
++    }
++    return frames;
++}
+diff -ruN orig/replay.ts cap/replay.ts
+--- orig/replay.ts	2026-12-28 02:06:58.000000000 +0000
++++ cap/replay.ts	2026-12-28 07:05:17.608320719 +0000
+@@ -1,4 +1,5 @@
+ import './temporal.ts';
++import { bundleIncoming } from 'bundle-incoming';
+ import {
+     createBrowserALVolatileInboundRuntimeStores,
+     createBrowserALVolatileOutboundStores
+@@ -9,7 +10,7 @@
+ } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
+ import { toALVolatileSessionQosProvider } from '@shared/alm/volatile-budget/to-al-volatile-session-qos-provider.ts';
+ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
+-import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
++import { createBrowserQueueBoxEngine } from '@shared-web/browser/queuebox/create-browser-queue-box-engine.ts';
+ import { createOriginOverlay, createOriginSnapshot } from '@tests/shared/multicast/rtc-origin-overlay-fixture.ts';
+ import { signPublication } from '@tests/shared/multicast/rtc-publication-proof-fixtures.ts';
+ import { createRtcRelayOverlayFixture } from '@tests/shared/multicast/rtc-relay-overlay-fixture.ts';
+@@ -28,6 +29,9 @@
+     onStart?: () => Promise<void>;
+     onStop?: () => Promise<void>;
+     answerRepeats?: boolean;
++    bundleIn?: boolean;
++    bundlePage?: number;
++    rate?: number;
+     skipSize?: boolean;
+ }
+ export async function replay(cfg: Cfg): Promise<string> {
+@@ -50,7 +54,7 @@
+         const budget = new ALVolatileSessionBudget(AL_VOLATILE_SESSION_LIMITS);
+         const clocks = { nowMs: () => Date.now(), workNowMs: () => Date.now() };
+         G.__probe.outVol = createBrowserALVolatileOutboundStores(page, budget, clocks).rtcOverlay;
+-        G.__probe.engine = new InboxOutboxEngine();
++        G.__probe.engine = createBrowserQueueBoxEngine(() => Date.now());
+         extra = {
+             inboundVolatileStores: createBrowserALVolatileInboundRuntimeStores(page, budget, {
+                 ...clocks,
+@@ -93,6 +97,7 @@
+         }
+         void channels[from]!.receive(JSON.stringify(m)).catch((e: unknown) => console.log('INJECT', String(e)));
+     };
++    const sentLog = new Map<string, string[]>();
+     const due = new Map<string, { due: number; left: number; }>();
+     let sentDuring = 0, ackFramesSent = 0, ackFramesDuring = 0;
+     for (const [id, channel] of Object.entries(channels) as [string, any][]) {
+@@ -117,6 +122,7 @@
+             const { ackedMsgId, confirmations } = JSON.parse(m.payload.resource);
+             const count = confirmations?.length ?? 1;
+             sent += count;
++            sentLog.set(ackedMsgId, [...sentLog.get(ackedMsgId) ?? [], `${id}:${count}@${Math.round(performance.now() - start)}`]);
+             ackFramesSent += 1;
+             const d = due.get(ackedMsgId);
+             if (d) {
+@@ -131,12 +137,13 @@
+             }
+         };
+     }
+-    const total = K * 3 * S;
++    const perS = K * (cfg.rate ?? 3);
++    const total = Math.round(perS * S);
+     const t0 = Date.now() + 200 + total * 1.5;
+     const prepared: { id: string; copies: [string, any][]; acks: [string, any[]][]; acksSent: number; }[] = [];
+     for (let n = 0; n < total; n += 1) {
+         const r = picked[n % K]!;
+-        const now = Math.round(t0 + n / (K * 3) * 1000);
++        const now = Math.round(t0 + n / perS * 1000);
+         const copies = r.got.filter(([, m]) => !m.payload.typeId.includes('ack'));
+         const original = copies[0]![1].id.msgId;
+         const id = `${original}-${n}`;
+@@ -169,7 +176,7 @@
+         prepared.push({
+             id,
+             copies: made.map(([from, m]) => [from, { ...m, proof }]),
+-            acks: [...byPeer],
++            acks: [...byPeer].map(([from, list]) => [from, cfg.bundleIn ? bundleIncoming(list, cfg.bundlePage) : list]),
+             acksSent: r.sent.reduce((x, [, k]) => x + k.filter((q) => q === 'ack').length, 0)
+         });
+     }
+@@ -207,7 +214,7 @@
+     let played = 0;
+     while (played < total) {
+         const t = (performance.now() - start) / 1000;
+-        const should = Math.min(total, Math.floor(t * K * 3));
++        const should = Math.min(total, Math.floor(t * perS));
+         while (played < should) {
+             play(prepared[played]!);
+             played += 1;
+@@ -237,9 +244,9 @@
+         c[k] = (c[k] ?? 0) + 1;
+         return c;
+     }, {})).map((x) => x.join('=')).join(' ');
+-    return `${room} ${page} K${K} ${S}s stores=${cfg.stores} sinks=${cfg.sinks ?? 'arrays'} spread=${
++    return `${room} ${page} K${K} ${S}s stores=${cfg.stores} sinks=${cfg.sinks ?? 'arrays'} rate=${cfg.rate ?? 3} spread=${
+         cfg.spreadMs ?? 0
+-    }${cfg.skipSize ? ' SKIPSIZE' : ''}: took ${s.toFixed(1)}s ackDue ${Math.round(expected / S)}/s ackSentDuring ${
++    }${cfg.skipSize ? ' SKIPSIZE' : ''} bundleIn=${cfg.bundleIn ? 1 : 0}: took ${s.toFixed(1)}s ackDue ${Math.round(expected / S)}/s ackSentDuring ${
+         Math.round(sentDuring / s)
+     }/s ackFramesOut ${Math.round(ackFramesDuring / s)}/s copiesIn ${Math.round(ci / s)}/s framesIn ${
+         Math.round(fin / s)
+@@ -249,5 +256,5 @@
+         q(lags, .95)
+     } ms | openEnd ${open} resent ${resent} | cpu ${(cpu * 100).toFixed(0)}% loop ${(elu * 100).toFixed(0)}% late95 ${
+         q(loop, .95)
+-    } max ${q(loop, 1)} | delivered ${v.delivered.length} ${kinds}`;
++    } max ${q(loop, 1)} | STILL ${JSON.stringify([...due].map(([id, d]) => [id.split('-').pop(), d.left, prepared.find((p) => p.id === id)!.acksSent, picked[+id.split('-').pop()! % K]!.publisher, (sentLog.get(id) ?? []).join(' ')]))} | COPIES ${JSON.stringify([...due].map(([id]) => [[...seenCopy].filter((x) => x.endsWith('|' + id)).map((x) => x.split('|')[0]), [...waiting.keys()].filter((x) => x.endsWith('|' + id)).map((x) => x.split('|')[0]), prepared.find((p) => p.id === id)!.acks.map(([f, l]) => f + ':' + l.length)]))} | delivered ${v.delivered.length} ${kinds}`;
+ }
+diff -ruN orig/run.ts cap/run.ts
+--- orig/run.ts	2026-12-28 02:06:58.000000000 +0000
++++ cap/run.ts	2026-12-28 07:05:17.610921281 +0000
+@@ -6,7 +6,7 @@
+ const OUT = e.OUT;
+ const { chromium } = createRequire(path.resolve(e.TREE) + '/node_modules/x.js')('playwright-core');
+ const [room, page, K, sec] = e.REPLAY.split(':');
+-const js = fs.readFileSync(`${OUT}/web-${path.basename(e.TREE)}.js`);
++const js = fs.readFileSync(`${OUT}/web-${path.basename(e.TREE)}${e.PROF ? '-plain' : ''}.js`);
+ const srv = http.createServer((q, r) => {
+     if (q.url === '/w.js') {
+         r.setHeader('content-type', 'text/javascript');
+@@ -58,6 +58,9 @@
+         sinks: e.SINKS,
+         spreadMs: +(e.SPREAD ?? 0),
+         skipSize: !!e.SKIP,
++        bundleIn: e.BUNDLE_IN === '1',
++        rate: +(e.RATE ?? 3),
++        bundlePage: +(e.BUNDLE_PAGE ?? 16),
+         layout: JSON.parse(fs.readFileSync(import.meta.dirname + '/layouts.json', 'utf8'))[room],
+         rec: fs.readFileSync(`${OUT}/rec-${room.replace('/', '-')}-${page}.jsonl`, 'utf8')
+     }
