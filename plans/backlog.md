@@ -1384,12 +1384,10 @@ and it has no status list.
 - The byte sizes the game fixtures send (the AR Eye and position frames) are
   stated nowhere. Measure them in one small task; the first campaign rung sends
   those sizes (D643).
-- The changed-range style check (`scripts/check-changed-repo-style.mjs`) scans
-  the whole base and the whole head for its per-file rules. A range that
-  touches a navigation product source also builds the type-checked program at
-  both (`navigationProductChanged` in `computeChangedFindings`). Ruled by the
-  maintainer (2026-11-13): scan the changed files only, then scan base and head
-  in parallel.
+- The changed-range style check (`scripts/check-changed-repo-style.mjs`) builds the
+  type-checked program of the whole head for a range that touches a navigation
+  product source, and that of the whole base when a navigation finding then looks
+  new. Ruled by the maintainer (2026-11-13): scan base and head in parallel.
 - A queue retry's due time (`next_ts`) is written from the application clock
   (`PSqlQueueBox.releaseEntries`, `Temporal.Now.instant`) and compared with the
   database's `now()` by the claim predicate (`toEligibleRowPredicate`). Two
