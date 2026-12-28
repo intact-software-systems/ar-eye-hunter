@@ -4,7 +4,7 @@ import type { PlainJsonValue } from '../../packages/shared/repository/compare-pl
 
 import table from '../../apps/rallar-table/cloudflare.config.ts';
 import relic from '../../apps/relic-hunters-v1/cloudflare.config.ts';
-import { relicHunters } from '../../apps/relic-hunters-v1/public-description.ts';
+import { publicDescription as relicHunters } from '../../apps/relic-hunters-v1/public-description.ts';
 
 export interface PublicApp {
     readonly key: string;
