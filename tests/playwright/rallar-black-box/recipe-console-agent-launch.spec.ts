@@ -94,6 +94,19 @@ test('leaves the control run ID alone while a person is in the field', async ({ 
     await expect(runId).toHaveValue('my-run');
 });
 
+test('takes the selected control run once a person leaves the field without typing', async ({ context, page }) => {
+    const control = await installAgentLaunchControl(context, Date.now);
+    await page.goto(EXECUTE_ROUTE);
+    const runId = page.getByLabel('Control run ID for new agents');
+    await runId.focus();
+
+    control.registerAgent('run-of-somebody-else', 'other-agent');
+    await expect(page).toHaveURL(/controlRunId=run-of-somebody-else/);
+    await page.getByLabel('Agent ID prefix').focus();
+
+    await expect(runId).toHaveValue('run-of-somebody-else');
+});
+
 test('follows the selected control run while nobody chose an ID, and always when a person selects one', async ({ context, page }) => {
     const control = await installAgentLaunchControl(context, Date.now);
     await page.goto(EXECUTE_ROUTE);

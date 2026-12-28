@@ -1,6 +1,6 @@
 export type ExecuteAgentLaunchRunIdSync = Readonly<{
     selectedControlRunId: string | undefined;
-    /** Absent when the launch form keeps its own id, or the newly selected control run carries none to adopt. */
+    /** Absent when the newly selected control run carries no id for the launch form to adopt. */
     runId?: string;
     invalidate: boolean;
 }>;
@@ -24,14 +24,12 @@ export function computeExecuteAgentLaunchRunIdSync(
         /** Absent while no control run is selected after this change. */
         nextControlRunId?: string;
         currentRunId: string;
-        /** True when the page selected the run by itself and a person holds the form's own id. */
-        keepCurrentRunId: boolean;
     }>
 ): ExecuteAgentLaunchRunIdSync | undefined {
     if (input.previousControlRunId === input.nextControlRunId) {
         return undefined;
     }
-    const runId = input.keepCurrentRunId ? undefined : input.nextControlRunId?.trim();
+    const runId = input.nextControlRunId?.trim();
     return {
         selectedControlRunId: input.nextControlRunId,
         ...(runId ? { runId } : {}),

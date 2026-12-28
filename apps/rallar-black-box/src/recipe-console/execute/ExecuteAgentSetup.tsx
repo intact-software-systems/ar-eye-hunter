@@ -40,6 +40,7 @@ export function ExecuteAgentSetup({
                                 <span>Control run ID for new agents</span>
                                 <input
                                     disabled={model.busyAction !== undefined}
+                                    onBlur={model.leaveRunIdField}
                                     onChange={(event) => model.setRunId(event.target.value)}
                                     ref={model.runIdFieldRef}
                                     spellCheck={false}

@@ -75,26 +75,9 @@ export function useExecuteAgentLaunch(
     });
     runIdRef.current = runId;
     useEffect(() => {
-        const sync = computeExecuteAgentLaunchRunIdSync({
-            previousControlRunId: selectedControlRunIdRef.current,
-            nextControlRunId: input.controlRunId,
-            currentRunId: runIdRef.current,
-            keepCurrentRunId: input.controlRunSource !== 'url' && isRunIdHeldByPerson()
-        });
-        if (!sync) {
-            return;
+        if (input.controlRunSource === 'url' || !isRunIdHeldByPerson()) {
+            adoptSelectedRunId();
         }
-        selectedControlRunIdRef.current = sync.selectedControlRunId;
-        if (!sync.runId) {
-            return;
-        }
-        if (sync.invalidate) {
-            requests.resetLaunchContext('The selected control run changed before launch completed.');
-            requests.setMessage(undefined);
-        }
-        runIdRef.current = sync.runId;
-        runIdTypedRef.current = false;
-        setRunIdState(sync.runId);
     }, [input.controlRunId]);
     useEffect(() => {
         if (launchContextKeyRef.current === launchContextKey) {
@@ -124,9 +107,39 @@ export function useExecuteAgentLaunch(
         input.targetRows
     ]);
 
+    /** A field that lost the focus only because the window did is still the active element. */
     function isRunIdHeldByPerson(): boolean {
         const isInField = runIdFieldRef.current !== null && runIdFieldRef.current === document.activeElement;
         return isInField || (runIdTypedRef.current && runIdRef.current.trim() !== '');
+    }
+
+    function adoptSelectedRunId(): void {
+        const sync = computeExecuteAgentLaunchRunIdSync({
+            previousControlRunId: selectedControlRunIdRef.current,
+            nextControlRunId: input.controlRunId,
+            currentRunId: runIdRef.current
+        });
+        if (!sync) {
+            return;
+        }
+        selectedControlRunIdRef.current = sync.selectedControlRunId;
+        if (!sync.runId) {
+            return;
+        }
+        if (sync.invalidate) {
+            requests.resetLaunchContext('The selected control run changed before launch completed.');
+            requests.setMessage(undefined);
+        }
+        runIdRef.current = sync.runId;
+        runIdTypedRef.current = false;
+        setRunIdState(sync.runId);
+    }
+
+    /** Makes up for a selection that was not adopted because a person was in the field. */
+    function leaveRunIdField(): void {
+        if (!isRunIdHeldByPerson()) {
+            adoptSelectedRunId();
+        }
     }
 
     function setRunId(value: string): void {
@@ -154,6 +167,7 @@ export function useExecuteAgentLaunch(
         setExpanded,
         runId,
         runIdFieldRef,
+        leaveRunIdField,
         setRunId,
         prefix,
         setPrefix,
