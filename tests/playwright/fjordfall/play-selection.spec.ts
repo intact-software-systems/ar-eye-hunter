@@ -42,6 +42,19 @@ test('a tap or X opens movement and Powers for this creation', async ({ page }) 
     await expect(button(page, 'Apply changes')).toBeVisible();
 });
 
+test('return to the unfinished edit from Play without starting another change', async ({ page }) => {
+    await button(page, 'Powers').click();
+    await button(page, 'Fly').click();
+    await enter(page);
+    await button(page, 'Actions for Creation 1').click();
+    const menu = page.getByRole('dialog', { name: 'Creation 1 actions' });
+    await expect(menu.getByRole('button', { name: /^(Move|Edit creation|Powers|Make another|Shape)$/ })).toHaveCount(0);
+    await menu.getByRole('button', { name: 'Resume edit' }).click();
+    await button(page, 'Powers').click();
+    await expect(button(page, 'Fly')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Apply changes')).toBeVisible();
+});
+
 test('steering and a drag that returns to the same point never open actions', async ({ page }) => {
     const { x, y } = await enter(page);
     await page.keyboard.down('w');
@@ -91,6 +104,9 @@ test('a resident edit prevents a new visit to a distant creation', async ({ page
     await expect(menu.getByRole('button', { name: /^(Visit nearby|Steer it|Swim as it)$/ })).toHaveCount(0, {
         timeout: 1500
     });
+    await menu.getByRole('button', { name: 'Resume editing Creation 1' }).click();
+    await expect(page.getByLabel('Object name')).toHaveValue('Creation 1');
+    await expect(button(page, 'Apply changes')).toBeVisible();
 });
 
 test('choose the farther of two creations in line and play near it', async ({ page, hasTouch }) => {

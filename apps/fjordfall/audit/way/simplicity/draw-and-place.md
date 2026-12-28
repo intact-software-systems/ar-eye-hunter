@@ -49,3 +49,27 @@ The new treetop cue reached the desktop and portrait players inside ordinary pla
 The tablet player flew at 12 km/h and correctly predicted the home would remain. One 35-cell flyer remained on leaves at (3.7, 14.4). This is the neighbouring pine, so the result is partial. Across these fresh checks all four flew the bird and three used the intended tree. The main score still includes the original four misses.
 
 The fish retries and first three bird retries used `index-CGJR-zwG.js`. The tablet bird and five-creation retries used `index-Dq__hm8a.js` with extra room for enlarged drawing labels at widths up to 340 px. The challenge layouts start at 390 px or wider.
+
+Three of four fresh players played with five distinct creations. Desktop and landscape each chose five starters. Both saved five residents with 490, 594, 1,170, 909 and 1,827 cells. Tablet drew five, used five movement choices and reopened five residents with 19, 13, 10, 13 and 1 cells. Overlap near the bridge remained visible. Portrait tried five variations of one drawing in preview and correctly predicted the final single 105-cell drawing. No residents reopened. Counting previews as separate creations would conceal that miss.
+
+## Simplicity
+
+The [second challenge](simplicity-challenge.md) uses `index-DSAleRkx.js` from 9e11bc533. The 320 px enlarged-text check previously split Paper after four letters. Increasing its slot from 60 to 72 px kept the word on one line. This change is limited to narrow portrait screens. It does not affect any of the four starting sizes.
+
+All four players flew the bird. Only the landscape player chose the intended pine. The three other homes reopened on the neighbouring tree. The reference shows a trunk without enough surroundings to identify the tree reliably. Keep these misses. Check recognition with a wider reference before changing the controls again.
+
+The required rock task still failed on desktop and tablet. Both players steered a swimmer and correctly anticipated the saved home. The homes were 16.55 m and 14.80 m from the rock. An accepted adjustment from a replacement pin does not measure distance from the original rock. Check both distances in the next placement comparison. Moving a home on arrival would contradict the three players who correctly predicted a temporary visit in the earlier fish checks.
+
+Two players in Anything, Anywhere walked in practice only. All four in Simplicity walked on land and restored swimming. Keep the distinction between trying a change and applying it. Likewise, all four made a rounded model, but the players described stepped edges or difficulty seeing the effect of depth. Round affects depth and Smooth affects the finish. These observations do not establish that combining those controls would preserve what players want.
+
+### Returning to an unfinished edit
+
+All four players kept the first fish and drew another picture. Only desktop and portrait controlled the fish in Fjordfall. Landscape flew it in a test course and tablet used a private preview. The [challenge](../simplicity.md#the-simplicity-challenge) requires play in the intended world. Even though these players understood the save, both attempts are partial.
+
+On tablet, Powers opened movement choices after placement. After entering Play without finishing the edit, the player tapped the same fish and chose Powers again. The game switched to Build before checking whether a new edit could start. The existing edit prevented the second edit. The player saw Abilities instead, tried Fly and Paddle and left both in preview.
+
+Before the fix the [browser test](../../../../../tests/playwright/fjordfall/play-selection.spec.ts) found all five actions for the same resident during an edit. Resume edit now replaces Powers, Edit creation, Move, Make another and Shape in that state. Selecting another creation names the edit that will resume. A parked placement still takes precedence. The editor reopens with its tools collapsed. Open Powers to inspect the retained movement. No change is applied by resuming.
+
+Four fresh follow-ups still produced two live interactions. On `index-BPy-BgUF.js` the landscape player saw Resume edit and Guide to creation, walked up to the stationary fish and drew a triangle. The tablet player flew in Try it, discarded the change and drew a flag. Both expected the unchanged resident and a new picture. Offline, the fish matched and the pictures had 88 and 63 cells. Neither controlled the live fish. The final revision limits resume to the labelled menu action so Edit fish retains its previous behaviour.
+
+On `index-Bt3c6Xrd.js` desktop applied Fly and portrait applied Walk. Both steered, drew triangles and correctly predicted a separate picture and the original home. One resident reopened per profile at (0, 7.6), with 82 and 96 new cells on paper respectively. The change removes a dead end. It does not establish an improvement in live play. The next comparison should check whether a player can tell who will move before choosing Visit nearby, Try it or Steer it.
