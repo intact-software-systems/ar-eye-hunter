@@ -142,6 +142,29 @@ jobs:
       - name: Run tooling unit tests
         run: npm run test:unit:tooling
 
+  docs:
+    name: Documentation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || inputs.candidate_ref }}
+          fetch-depth: 0
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+
+      - name: Run documentation tests
+        run: npm run test:unit:docs
+
   bun:
     name: Bun tests
     runs-on: ubuntu-latest

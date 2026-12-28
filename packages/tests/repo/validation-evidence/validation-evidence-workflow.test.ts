@@ -69,6 +69,23 @@ describe('PR-scoped validation reuse workflow', () => {
         expect(verify.run).not.toMatch(/build|deploy|test:ci/iu);
     });
 
+    it('runs the documentation lane and the type checks of the joined tree beside reused evidence', () => {
+        const checks = readWorkflow().jobs['reused-evidence-checks'];
+
+        expect(checks.if).toContain('outputs.mode == \'reuse\'');
+        expect(checks.steps[0].with.ref).toBe('${{ github.event.pull_request.head.sha }}');
+        expect(checks.steps.map((step: Record<string, any>) => step.run).filter(Boolean)).toEqual([
+            'npm run test:unit:docs',
+            'npm run typecheck'
+        ]);
+    });
+
+    it('compares only with commits of main', () => {
+        const selection = readWorkflow().jobs['validation-evidence'].steps.find((step: Record<string, any>) => step.id === 'selection');
+
+        expect(selection.run).toContain('--main-ref refs/remotes/origin/main');
+    });
+
     it('uses only local job outcomes for the stable result', () => {
         const workflow = readWorkflow();
         const result = workflow.jobs['branch-release-result'];
@@ -80,6 +97,8 @@ describe('PR-scoped validation reuse workflow', () => {
         expect(conclusion.run).toContain('--governance-result');
         expect(conclusion.run).toContain('--rtc-observation-result');
         expect(conclusion.run).toContain('--games-result');
+        expect(conclusion.run).toContain('--reuse-checks-result "${{ needs.reused-evidence-checks.result }}"');
+        expect(result.needs).toContain('reused-evidence-checks');
         expect(conclusion.run).not.toMatch(/governance-status|decision-id|receipt|APP_SLUG/iu);
     });
 });
