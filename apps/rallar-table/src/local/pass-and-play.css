@@ -139,7 +139,7 @@
     color: var(--accent);
 }
 
-.local-table[data-layout="Tabletop"] .local-seat:first-child {
+.local-table[data-layout="Tabletop"] .local-seats:first-child {
     transform: rotate(180deg);
 }
 
@@ -162,4 +162,20 @@
         color: var(--ink);
         background: #fff6e5;
     }
+}
+
+.local-seats {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 4px;
+}
+
+.local-table .ludo {
+    width: min(100%, max(300px, calc(92dvh - 260px)));
+}
+
+.local-table .ludo .board-frame {
+    width: 100%;
 }

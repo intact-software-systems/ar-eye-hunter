@@ -17,7 +17,8 @@ import type { SavedSetup } from './library/library-preferences.ts';
 import { useLibraryOwner } from './library/library-store.ts';
 import { ComputerSetup } from './library/use-record-game.ts';
 import { LocalPath } from './local/local-navigation.ts';
-import { PassAndPlay } from './local/pass-and-play.tsx';
+import { PassAndPlay, type PassAndPlayProps } from './local/pass-and-play.tsx';
+import { PlayerCount } from './party/player-count.tsx';
 import type { BoardProps, TurnState } from './table-match.ts';
 
 export interface SetupProps {
@@ -42,86 +43,46 @@ function publicView<P>(position: P) {
 export function GameSetup<P extends TurnState, A>(
     { game, leave, friend, previous, Help, ...match }: GameSetupProps<P, A>
 ) {
-    const navigation = useContext(LocalPath);
     return (
-        <>
-            {navigation && (
-                <PassAndPlay
-                    game={game}
-                    rules={match.rules}
-                    colours={match.colours}
-                    Board={match.Board}
-                    navigation={navigation}
-                />
-            )}
-            {(!navigation || navigation.screen === 'opponent') && (
-                <GameOptions
-                    share={navigation?.setup}
-                    previous={previous}
-                    game={game}
+        <GameOptions<P, A, P>
+            game={game}
+            previous={previous}
+            leave={leave}
+            friend={friend}
+            Help={Help}
+            Board={match.Board}
+            definition={{
+                id: match.rules.id,
+                counts: [2],
+                colours: () => match.colours,
+                rules: () => match.rules,
+                view: publicView
+            }}
+            start={(_, seat, level) => (
+                <ComputerMatch<P, A, P>
+                    {...match}
+                    view={publicView}
+                    Board={(props) => <match.Board {...props} seat={props.seat === 0 ? 0 : 1} />}
+                    title={game.name}
+                    initialSeat={seat}
+                    level={level}
                     leave={leave}
-                    friend={friend}
-                    Help={Help}
-                    id={match.rules.id}
-                    counts={[2]}
-                    colours={() => match.colours}
-                    start={(_, seat, level) => (
-                        <ComputerMatch<P, A, P>
-                            {...match}
-                            view={publicView}
-                            Board={(props) => <match.Board {...props} seat={props.seat === 0 ? 0 : 1} />}
-                            title={game.name}
-                            initialSeat={seat === 0 ? 0 : 1}
-                            level={level}
-                            leave={leave}
-                        />
-                    )}
                 />
             )}
-        </>
+        />
     );
 }
 
-interface GameOptionsProps extends SetupProps {
-    readonly id: string;
-    readonly share?: () => void;
+interface GameOptionsProps<P extends TurnState<number>, A, V extends TurnState<number>>
+    extends SetupProps, Pick<PassAndPlayProps<P, A, V>, 'definition' | 'Board'> {
     readonly Help: ComponentType;
-    readonly counts: readonly number[];
-    colours(count: number): readonly string[];
     start(count: number, seat: number, level: Difficulty): ReactNode;
 }
 
-export function PlayerCount(
-    { counts, count, select }: {
-        readonly counts: readonly number[];
-        readonly count: number;
-        readonly select: (count: number) => void;
-    }
+export function GameOptions<P extends TurnState<number>, A, V extends TurnState<number>>(
+    { start, previous, definition, Board, ...props }: GameOptionsProps<P, A, V>
 ) {
-    if (counts.length === 1) {
-        return null;
-    }
-    return (
-        <>
-            <h2>Players</h2>
-            <div className="levels">
-                {counts.map((n) => (
-                    <button
-                        type="button"
-                        key={n}
-                        aria-label={n + ' players'}
-                        aria-pressed={count === n}
-                        onClick={() => select(n)}
-                    >
-                        {n}
-                    </button>
-                ))}
-            </div>
-        </>
-    );
-}
-
-export function GameOptions({ start, previous, ...props }: GameOptionsProps) {
+    const navigation = useContext(LocalPath);
     const owner = useLibraryOwner();
     const [active, setActive] = useState<SavedSetup>();
     if (active) {
@@ -132,20 +93,39 @@ export function GameOptions({ start, previous, ...props }: GameOptionsProps) {
         );
     }
     return (
-        <GameChoices
-            key={owner}
-            {...props}
-            previous={previous?.owner === owner ? previous : undefined}
-            start={(count, seat, level) => setActive({ id: props.id, owner, count, seat, level })}
-        />
+        <>
+            {navigation && (
+                <PassAndPlay
+                    game={props.game}
+                    definition={definition}
+                    Board={Board}
+                    navigation={navigation}
+                />
+            )}
+            {(!navigation || navigation.screen === 'opponent') && (
+                <GameChoices
+                    key={owner}
+                    {...props}
+                    id={definition.id}
+                    counts={definition.counts}
+                    colours={definition.colours}
+                    previous={previous?.owner === owner ? previous : undefined}
+                    start={(count, seat, level) => setActive({ id: definition.id, owner, count, seat, level })}
+                />
+            )}
+        </>
     );
 }
 
-interface GameChoicesProps extends Omit<GameOptionsProps, 'start'> {
+interface GameChoicesProps extends SetupProps {
+    readonly id: string;
+    readonly Help: ComponentType;
+    readonly counts: readonly number[];
+    colours(count: number): readonly string[];
     start(count: number, seat: number, level: Difficulty): void;
 }
 
-function GameChoices({ game, leave, friend, previous, id, counts, colours, Help, start, share }: GameChoicesProps) {
+function GameChoices({ game, leave, friend, previous, id, counts, colours, Help, start }: GameChoicesProps) {
     const [count, setCount] = useState(previous?.count ?? counts[0]);
     const [seat, setSeat] = useState(previous?.seat ?? 0);
     const [level, setLevel] = useState<Difficulty>(previous?.level ?? 'Medium');
@@ -167,8 +147,8 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
                     <hr />
                     <h2 ref={heading} tabIndex={-1}>Choose opponent</h2>
                     <OpponentChoice friend={friend} />
-                    {share && (
-                        <button className="local-choice" onClick={share}>
+                    {navigation && (
+                        <button className="local-choice" onClick={navigation.setup}>
                             Same Screen <span aria-hidden="true">Share this device</span>
                         </button>
                     )}
@@ -280,7 +260,7 @@ function ComputerChoices({ id, level, setLevel, colours, seat, setSeat }: Comput
     );
 }
 
-function SetupHelp({ Help }: Pick<GameOptionsProps, 'Help'>) {
+function SetupHelp({ Help }: Pick<GameChoicesProps, 'Help'>) {
     const navigation = useContext(LocalPath);
     const section = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => {

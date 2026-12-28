@@ -23,7 +23,22 @@ it('rejects delayed moves during handover, after Ready and across a rematch', ({
     const navigation = new LocalNavigation(window, () => {});
     navigation.setup();
     const game = { name: 'Four in a Row', image: '', duration: '5 min' };
-    flushSync(() => root.render(<PassAndPlay game={game} navigation={navigation} rules={fourInARow} Board={Board} colours={colours} />));
+    flushSync(() =>
+        root.render(
+            <PassAndPlay
+                game={game}
+                navigation={navigation}
+                definition={{
+                    id: fourInARow.id,
+                    counts: [2],
+                    rules: () => fourInARow,
+                    colours: () => colours,
+                    view: (position) => position
+                }}
+                Board={Board}
+            />
+        )
+    );
     function click(label: string) {
         const button = Array.from(container.querySelectorAll('button')).find((button) => button.textContent?.startsWith(label));
         if (!button) {

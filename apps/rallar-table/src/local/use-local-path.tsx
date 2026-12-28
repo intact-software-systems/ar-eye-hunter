@@ -4,9 +4,12 @@ import {
     useState
 } from 'react';
 
-import { checkersGame, fourInARowGame } from '../games.ts';
+import { checkersGame, chessGame, fourInARowGame } from '../games.ts';
 import type { TableSelection } from '../main.tsx';
+import { ludoGame } from '../party/games.ts';
 import { LocalNavigation, type LocalEntry } from './local-navigation.ts';
+
+const sharedGames = new Set<string>([checkersGame.id, fourInARowGame.id, chessGame.id, ludoGame.id]);
 
 export function useLocalPath(other: TableSelection | undefined, setOther: (selection: TableSelection) => void) {
     const [entry, publish] = useState<LocalEntry>({ screen: 'library' });
@@ -22,7 +25,7 @@ export function useLocalPath(other: TableSelection | undefined, setOther: (selec
         }
     }, [entry.screen, active, selection]);
     function setCurrent(next: TableSelection) {
-        if (next.mode === 'setup' && (next.game.id === checkersGame.id || next.game.id === fourInARowGame.id)) {
+        if (next.mode === 'setup' && sharedGames.has(next.game.id)) {
             scroll.current = window.scrollY;
             select(next);
             navigation.choose();
