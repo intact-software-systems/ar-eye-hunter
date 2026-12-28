@@ -7,14 +7,14 @@ export function readGithubValidationEvidenceArtifact({ repository, runId }) {
     return readGithubArtifactDirectory({
         repository,
         runId,
-        artifactName: 'validation-evidence-v2',
+        artifactName: 'validation-evidence-v3',
         readDirectory: readValidationEvidenceFile
     });
 }
 
 function readValidationEvidenceFile(artifactDirectory) {
     try {
-        return readFileSync(path.join(artifactDirectory, 'validation-evidence-v2.json'), 'utf8');
+        return readFileSync(path.join(artifactDirectory, 'validation-evidence-v3.json'), 'utf8');
     }
     catch {
         return undefined;

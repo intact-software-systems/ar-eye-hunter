@@ -1,0 +1,34 @@
+.play .tide-control {
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    max-width: calc(100% - 110px);
+    gap: 4px;
+}
+.tide-control button { color: var(--mint); border-color: currentColor; }
+.tide-tools select { width: 100%; }
+.tide-tools .drawing-source { margin-bottom: 4px; }
+@media (min-width: 540px) {
+    .play .tide-control {
+        top: max(8px, env(safe-area-inset-top));
+        max-width: calc(100% - 190px);
+        left: calc(50% + 24px);
+    }
+}
+.tide-control span {
+    padding: 5px;
+    border-radius: 8px;
+    background: #111e2cee;
+    font-size: 13px;
+    font-weight: bold;
+}
+@media (max-width: 500px) {
+    .tide-control span { flex-basis: 100%; text-align: center; }
+    .tide-control button { padding-inline: 6px; }
+}

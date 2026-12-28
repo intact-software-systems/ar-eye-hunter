@@ -1,5 +1,5 @@
-import { readArrivalRetention } from '../../retention/compute-empty-group-lifetime.ts';
 import type { GroupPresenceSession } from '@shared/api/group-types.ts';
+import { readArrivalRetention } from '../../retention/compute-empty-group-lifetime.ts';
 
 import type {
     GroupMutationCommand,
@@ -21,7 +21,7 @@ export function computeDisconnectGroupPresence(
     const group = requireGroup(read, command.aggregateRef).value;
     const existing = read.targetPresence;
     if (!existing) {
-        if (facts.internalAuthority === 'expiry') {
+        if (facts.internalAuthority === 'expiry' || isOwnPresenceGone(read, facts)) {
             return noOp(command, read, facts);
         }
         throw new GroupMutationRejectedError(`Group presence session not found: ${command.sessionId}`);
@@ -76,4 +76,12 @@ export function computeDisconnectGroupPresence(
             facts
         })
     });
+}
+
+/**
+ * The presence of a member, or of one who left, is gone once its lease has ended, which is what its disconnect asks for
+ * (D1415). Any other caller is refused as before, and that answer names no fact of the group.
+ */
+function isOwnPresenceGone({ actorMember }: GroupMutationRead, { internalAuthority }: GroupMutationFacts): boolean {
+    return internalAuthority === 'none' && (actorMember?.status === 'active' || actorMember?.status === 'left');
 }

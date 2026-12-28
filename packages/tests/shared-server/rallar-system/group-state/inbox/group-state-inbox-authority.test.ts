@@ -12,7 +12,8 @@ import { GroupStateRepository } from '@shared-server/rallar-system/group-state/p
 import { groupStateUpdatePresenceSummaryDescriptor } from '@shared-server/rallar-system/group-state/persistence/presence/group-presence-write-descriptors.ts';
 import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 
-import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import { AppInboxCommandTooLargeError, AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import { GroupMutationAuthorizationError } from '@shared-server/rallar-system/group-state/group-mutation-authority.ts';
 import { type GroupStateWritten } from '@shared-server/rallar-system/group-state/group-state-service-contracts.ts';
 import { createGroupStateService } from '@shared-server/rallar-system/group-state/group-state-service.ts';
 import {
@@ -115,6 +116,26 @@ describe('GroupStateInboxService authenticated authority', () => {
             }
         });
         expect(requireGroupStateResult(joined).status).toBe('ok');
+    });
+
+    it('refuses a command too large for the queue before it judges the authority', async () => {
+        const harness = await createAuthorityHarness(['owner']);
+        const updateRoom = async (displayName: string) =>
+            await harness.service.writeAuthenticatedGroupEntryUntilCompletion({
+                traceId: 'trace-test-fixture',
+                type: AppInboxType.GROUP_UPDATE,
+                resourceId: 'update-with-expired-session',
+                contextId: `${SCOPE.applicationId}:${SCOPE.workspaceId}:sized-room`,
+                senderId: 'owner',
+                data: {
+                    scope: SCOPE,
+                    groupId: 'sized-room',
+                    request: { displayName, requestId: 'update-with-expired-session' }
+                }
+            }, { ...harness.sessions.owner, expiresAtEpochMs: harness.nowEpochMs });
+
+        await expect(updateRoom('Friday room')).rejects.toThrow(GroupMutationAuthorizationError);
+        await expect(updateRoom('x'.repeat(65_536))).rejects.toThrow(AppInboxCommandTooLargeError);
     });
 
     it('writes a group mutation after presence advances the projected snapshot revision', async () => {

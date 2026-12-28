@@ -1,0 +1,126 @@
+import { expect, it } from 'vitest';
+import { proposePower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
+import { cameraDepth } from '../../../../apps/fjordfall/src/terrain/swimming-water.ts';
+import { coveWaterLevel } from '../../../../apps/fjordfall/src/world/cove.ts';
+import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
+import { computeFootprint, overlaps, spawnPad } from '../../../../apps/fjordfall/src/world/geometry/footprint.ts';
+import { placementBounds } from '../../../../apps/fjordfall/src/world/geometry/placement-bounds.ts';
+import { findSpot } from '../../../../apps/fjordfall/src/world/release/find-spot.ts';
+import { validateWorld } from '../../../../apps/fjordfall/src/world/world-file.ts';
+const world = { ...createWorld('home'), sketch: createTrout() };
+const pending = createObject(world, 'one', { x: 0, z: 10 });
+const terrain = createTerrain('Blank world', 256, 7);
+it('finds distinct road, bank and raised spots without covering the spawn pad', () => {
+    const road = findSpot(world, { pending }, 'Road');
+    const bank = findSpot(world, { pending }, 'Land');
+    const air = findSpot(world, { pending }, 'Air');
+    for (const item of [road, bank, air]) {
+        if (typeof item === 'string') {
+            throw new Error(item);
+        }
+        expect(overlaps(computeFootprint(item), spawnPad)).toBe(false);
+    }
+    expect(road).toMatchObject({ x: 0, height: 0 });
+    expect(typeof bank !== 'string' && Math.abs(bank.x)).toBeGreaterThanOrEqual(5.2);
+    expect(air).toMatchObject({ height: 4 });
+    expect(pending).not.toHaveProperty('height');
+});
+it('checks the rotated footprint and every painted block across an edited channel', () => {
+    const edits: Record<string, 'Road' | 'Water'> = {};
+    for (let z = 0; z < 6; z++) {
+        edits['4,-1,' + z] = 'Road';
+        edits['6,-1,' + z] = 'Water';
+    }
+    const island = { ...world, terrain: { ...terrain, edits } };
+    expect(findSpot(island, { pending }, 'Road')).toMatch(/road/i);
+    const upright = { pending: { ...pending, turns: 1 } };
+    expect(findSpot(island, upright, 'Road')).toMatchObject({ x: 4.5, height: 0 });
+    expect(findSpot(island, upright, 'Water')).toMatchObject({ x: 6.5, height: 0 });
+    expect(findSpot(island, upright, 'Water')).toEqual(findSpot(island, upright, 'Water'));
+});
+it('avoids occupied sites and checks the rest of a moving group', () => {
+    const anchor = { ...pending, x: 5, z: 5, group: 'one' };
+    const friend = { ...anchor, id: 'two', x: 12 };
+    const wall = { ...friend, group: undefined, id: 'wall' };
+    const spot = findSpot({ ...world, terrain, objects: [anchor, friend, wall] }, { pending: anchor, companions: [friend] }, 'Land');
+    if (typeof spot === 'string') {
+        throw new Error(spot);
+    }
+    expect(overlaps(computeFootprint({ ...friend, x: spot.x + 7, z: spot.z }), computeFootprint(wall))).toBe(false);
+    expect(findSpot({ ...world, terrain, objects: [anchor, friend] }, { pending: anchor, companions: [friend] }, 'Land')).toMatchObject({ x: 5, z: 5 });
+});
+it('places an ordinary drawing, a boat and a swimmer in the cove away from the bridge and workshop', () => {
+    for (const power of ['Stay', 'Float', 'Swim'] as const) {
+        const item = proposePower(world, pending, power);
+        if (typeof item === 'string') {
+            throw Error(item);
+        }
+        const suggestion = findSpot(world, { pending: item }, 'Water');
+        expect(suggestion).toMatchObject({ id: item.id, height: 0 });
+        const home = { ...item, x: 11, z: -14, height: 0 };
+        expect(findSpot(world, { pending: home, exact: true }, 'Water')).toEqual(home);
+        expect(validateWorld({ ...world, objects: [home] })).toEqual([]);
+        for (const x of [0, -13, 18]) {
+            expect(findSpot(world, { pending: { ...home, x }, exact: true }, 'Water')).toMatch(/water/i);
+        }
+    }
+});
+it('explains unavailable surfaces and keeps air placements clear of trees and the world boundary', () => {
+    expect(findSpot({ ...world, terrain }, { pending }, 'Water')).toMatch(/water/i);
+    const tree = { ...terrain, edits: { '124,6,4': 'Leaves' as const } };
+    const spot = findSpot({ ...world, terrain: tree }, { pending: { ...pending, x: 127, z: 4 } }, 'Air');
+    if (typeof spot === 'string') {
+        throw new Error(spot);
+    }
+    expect(spot.x).toBeLessThanOrEqual(125.8);
+    expect(spot.height).toBeGreaterThanOrEqual(4);
+});
+
+it('finds clearance above a slope without requiring a level landing below a flying creation', () => {
+    const edits: Record<string, 'Rock'> = {};
+    for (let z = -24; z <= 24; z++) {
+        for (let x = -24; x <= 24; x += 2) {
+            edits[[x, 0, z].join(',')] = 'Rock';
+        }
+    }
+    const ridge = { ...world, terrain: { ...terrain, edits } };
+    expect(findSpot(ridge, { pending: { ...pending, x: 1, z: 0 } }, 'Air')).toMatchObject({ x: 1, z: 0, height: 4 });
+});
+
+it('measures depth from the rendered cove surface and keeps flight altitude relative to the banks', () => {
+    const channel = { x: 11, z: -14 };
+    expect(cameraDepth(undefined, { ...channel, y: coveWaterLevel + 2 })).toBe(0);
+    expect(cameraDepth(undefined, { ...channel, y: coveWaterLevel - 2 })).toBeCloseTo(2);
+    const bird = proposePower(world, pending, 'Fly');
+    if (typeof bird === 'string') {
+        throw Error(bird);
+    }
+    expect(placementBounds({ ...bird, ...channel, height: 4 }).bottom).toBe(4);
+    expect(placementBounds({ ...pending, ...channel }).bottom).toBe(coveWaterLevel);
+});
+
+it('explains dry ground, narrow water, shallow water and occupied sites separately', () => {
+    const anchor = { ...pending, x: 10.5, z: 10.5 };
+    const pool = (radius: number) => {
+        const edits: Record<string, 'Water'> = {};
+        for (let z = 10 - radius; z <= 10 + radius; z++) {
+            for (let x = 10 - radius; x <= 10 + radius; x++) {
+                edits[[x, -1, z].join(',')] = 'Water';
+            }
+        }
+        return { ...world, terrain: { ...terrain, edits } };
+    };
+    const fish = proposePower(world, anchor, 'Swim');
+    if (typeof fish === 'string') {
+        throw new Error(fish);
+    }
+    const search = { pending: anchor, radius: 1 };
+    expect.soft(findSpot({ ...world, terrain }, search, 'Water')).toMatch(/No clear water.*dry/i);
+    expect.soft(findSpot(pool(0), search, 'Water')).toMatch(/smaller|wider/i);
+    expect.soft(findSpot(pool(4), { ...search, pending: fish }, 'Water')).toMatch(/deeper/i);
+    const occupied = { ...pool(4), objects: [{ ...anchor, id: 'other' }] };
+    expect.soft(findSpot(occupied, { ...search, exact: true }, 'Water')).toMatch(/occupied/i);
+    expect.soft(findSpot(occupied, { ...search, radius: 0 }, 'Water')).toMatch(/occupied/i);
+});

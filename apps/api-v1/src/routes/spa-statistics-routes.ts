@@ -1,3 +1,4 @@
+import { toDatabaseFailureResponse } from '@shared-server/http/database-failure-response.ts';
 import { Hono, type Context } from 'hono';
 
 import { RequestAuthFailure } from '@shared-server/http/request-auth-service.ts';
@@ -9,6 +10,7 @@ import type {
     WorkspaceSpaStatisticsResponse
 } from '@shared/api/spa-statistics-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 export interface SpaStatisticsRouteReadWorkspaceInput {
     readonly scope: StateScope;
@@ -129,7 +131,12 @@ function toErrorResponse(
         }, 403);
     }
 
-    const message = error instanceof Error ? error.message : String(error);
+    const failure = toError(error);
+    const databaseFailure = toDatabaseFailureResponse(context, failure);
+    if (databaseFailure !== undefined) {
+        return databaseFailure;
+    }
+    const message = failure.message;
     const status = error instanceof RequestAuthFailure
         ? error.status
         : message.includes('not found')

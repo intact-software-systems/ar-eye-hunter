@@ -34,9 +34,9 @@ export async function exchangeTableMessage<Response>(
     const lifetime = signal ? AbortSignal.any([signal, deadline]) : deadline;
     lifetime.throwIfAborted();
     const ws = new WebSocket(url);
-    const close = () => ws.close();
     return new Promise<Response>((resolve, reject) => {
-        lifetime.addEventListener('abort', close, { once: true });
+        // A socket whose network is gone may never finish closing, so `onclose` cannot end the wait.
+        lifetime.addEventListener('abort', () => reject(lifetime.reason), { once: true });
         ws.onopen = () => ws.send(JSON.stringify(request));
         ws.onmessage = (event) => {
             try {
@@ -47,8 +47,5 @@ export async function exchangeTableMessage<Response>(
             }
         };
         ws.onclose = (event) => reject(new TableRequestClosed(event.code));
-    }).finally(() => {
-        lifetime.removeEventListener('abort', close);
-        close();
-    });
+    }).finally(() => ws.close());
 }
