@@ -829,12 +829,12 @@ keeps every child too, so one
 disagreement floods that whole subtree at the cost of the flood before the
 adjacency was kept, still at least once. A receiver admits a replaced layout's
 authorized neighbours for the session's whole overlap after a layout promotion,
-but a sender forwards over that layout only for the first half of it, rounded
+but a sender forwards over each such layout only for the first half of it, rounded
 down to a whole millisecond, so an overlap of 1 ms forwards never
 ([`resolveRtcRoomRoutingEdges`](../../multicast/room-authority/resolve-rtc-room-routing-edges.ts)).
-Both last longer while the layout after it does not work at some page of the room: a layout or a connection that is
-missing there for 4 s makes that page ask its neighbours of the replaced layout to keep it, every 2 s or so, and each of
-them passes that on ([`RtcRouteNeeds`](../../multicast/route-need/rtc-route-needs.ts), D1439). The forwarding then ends
+Both last longer while no later layout works at some page of the room: a layout or a connection that is missing there
+for 4 s makes that page ask its neighbours in the newest layout that works there to keep that one, every 2 s or so, and
+each of them passes that on ([`RtcRouteNeeds`](../../multicast/route-need/rtc-route-needs.ts), D1439). The forwarding then ends
 within 5 s of the last such message.
 A copy is then not refused when two browsers applied the promotion up to that
 half apart. In that first half a relay and an origin also own that layout's

@@ -60,8 +60,7 @@ export type RtcRoomSnapshotAdmission =
         readonly memberSessions: readonly GroupPresenceSession[];
         readonly forwardingPeerIds: readonly string[];
         /**
-         * The replaced layout's edges a sender and a relay also forward over, only in the first half of the overlap
-         * this receiver admits; else `null`.
+         * The edges of the replaced layouts a sender and a relay still forward over; else `null`.
          */
         readonly previousForwarding: ALOverlayLayout | null;
         readonly snapshotVersion: number;
