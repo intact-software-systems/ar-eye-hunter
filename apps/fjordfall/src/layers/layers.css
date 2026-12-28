@@ -175,7 +175,7 @@
     white-space: normal;
     color: var(--mint);
 }
-.guide button:first-child { background: transparent; border-color: transparent; }
+.guide .more-starters { background: transparent; border-color: transparent; }
 @container (width < 290px) {
     .guide button svg { display: none; }
 }

@@ -140,6 +140,36 @@ async function checkCompactPerch(cue: Locator, name: string) {
     await page.setViewportSize(viewport);
 }
 
+test('a still creation on or above a treetop suggests flight without choosing it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Archipelago');
+    await previewStarterPlacement(page);
+    const hint = page.getByText('Stays here. To fly, choose Powers → Fly.');
+    await expect(hint).toHaveCount(0);
+    await placementPrecision(page);
+    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('5.5');
+    await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('8.5');
+    const height = page.getByLabel('Height (m)', { exact: true });
+    await height.fill('2');
+    await button(page, 'Hide tools').click();
+    await checkCompactPerch(hint, 'still-above-tree');
+    await placementPrecision(page);
+    await height.fill('0');
+    await button(page, 'Hide tools').click();
+    await checkCompactPerch(hint, 'still-on-tree');
+    await button(page, 'Powers').click();
+    await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');
+    await button(page, 'Fly').click();
+    await expect(hint).toHaveCount(0);
+    await expect(page.getByText(/Treetop .*Place here.*Steer it/)).toBeVisible();
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Steer it')).toBeVisible();
+    await expect(button(page, 'Saved')).toBeVisible();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ x: 5.5, z: 8.5, abilities: { enabled: ['Fly'] } }]);
+});
+
 test('lower a hovering flyer onto a treetop before Move here', async ({ page }) => {
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto('/');

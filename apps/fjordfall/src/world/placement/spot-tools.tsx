@@ -4,14 +4,12 @@ import { useState } from 'react';
 import { currentMovements, proposePower } from '../../abilities/movement-power.ts';
 import { MovementOptions, PowersButton } from '../../abilities/power-picker.tsx';
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
-import { heightAboveTreetop } from '../../play/exploration-map.ts';
+import { heightAboveTreetop, mapSurface } from '../../play/exploration-map.ts';
 import { EditSwimming } from '../../swimming/edit-swimming.tsx';
 import type { WorldObject } from '../fjord-world.ts';
 import { computeFootprint } from '../geometry/footprint.ts';
 import { canLower, computeWaterDepth } from '../geometry/placement-bounds.ts';
-import {
-    surfaces
-} from '../release/find-spot.ts';
+import { surfaces } from '../release/find-spot.ts';
 import type { Studio } from '../studio.ts';
 import type { Attachment } from './snap-tools.tsx';
 import type { useSpotSearch } from './use-spot-search.ts';
@@ -175,7 +173,8 @@ export function SpotTools(props: SpotToolsProps) {
     const [kept, keep] = useState('');
     const undo = usePlacementUndo(studio, item);
     const solo = !studio.room && !world.game && !companions?.length;
-    const offer = solo && spots.wet && kept !== item.id && currentMovements(item).includes('Stay');
+    const still = solo && currentMovements(item).includes('Stay');
+    const offer = still && spots.wet && kept !== item.id;
     function apply(candidate: WorldObject) {
         studio.preview(candidate, { missingSurface: undefined, power: true });
         show(undefined);
@@ -190,12 +189,15 @@ export function SpotTools(props: SpotToolsProps) {
             </div>
         );
     }
-    const perched = solo && placement === 'new' && heightAboveTreetop(world, item) === 0;
-    const hint = perched
-        ? 'Treetop · Place here, then Steer it to fly.'
-        : panel === 'Free'
-        ? 'Tap or drag to choose the exact spot.'
-        : current?.message;
+    let hint = panel === 'Free' ? 'Tap or drag to choose the exact spot.' : current?.message;
+    if (solo && placement === 'new') {
+        if (still && mapSurface(world, item) === 'Leaves') {
+            hint = 'Stays here. To fly, choose Powers → Fly.';
+        }
+        else if (heightAboveTreetop(world, item) === 0) {
+            hint = 'Treetop · Place here, then Steer it to fly.';
+        }
+    }
     return (
         <div className="spot-tools" data-submerged={(item.height ?? 0) < 0}>
             <SurfaceOptions {...props} solo={solo} panel={panel} show={show} undo={undo} />

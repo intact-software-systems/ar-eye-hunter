@@ -13,3 +13,15 @@ On the unchanged landscape phone build the bird player chose Choose world and se
 ## Choices
 
 [Decision FJ181](../../../../../docs/decisions/fjordfall/fj181.md) keeps the direct drawing surface, puts the trout with the other starters and distinguishes a local copy from other destinations. The explicit starter choice costs an extra tap. Swimming to nearby water and guiding towards a landmark now have distinct feedback. Saving a home stays explicit.
+
+## How to read the results
+
+Each player saw one task, an isolated synthetic profile and screenshots. The browser used Chromium with Mesa. Desktop (1366 × 768) used a mouse. Portrait (390 × 844), landscape (844 × 390) and tablet (820 × 1180) used touch emulation for taps and mouse input for drags, holds and scrolling. Keys are recorded separately. Times include tool and rendering delays. Compare saved state before and after reopening offline in the same profile. Partial or unverified outcomes earn no credit.
+
+The Anything, Anywhere run uses production bundle `index-D-WSOwD6.js` from 9887c2dfa. Use the same split rock (−2.5, 17.5) and 10 m radius, pine (5.5, 8.5), grass near the cabin in place of the obscured path, and unstriped Pebble as in the earlier run. The tree photograph is ambiguous. Moving only the camera never counts as flying the bird. The first goal requires a hand-drawn fish. For the other creative goals the earlier rules allow a customised starter.
+
+## What the first two goals revealed
+
+All four fish players explicitly kept a home within 7 m. Three still chose the trout through Ideas. On the blank paper only Ideas had a visible button background. Draw mine looked like a caption. The next revision gives the drawing choice that background. It keeps Ideas available.
+
+All four bird players placed a stationary drawing and flew the camera. None reached the guidance inside Fly preview. At the decision point, the tiny word Stay under Powers was the only indication of the consequence. The revision explains how to choose Fly when a stationary creation is over a treetop. Placement alone never changes its powers. The compact browser check covers the tree surface and 2 m above it, then verifies the chosen power and coordinates after saving.

@@ -17,6 +17,7 @@ test('short landscape screens keep the starters below usable paper', async ({ pa
     await expect(paper).toBeVisible();
     await expect(page.getByRole('button', { name: /trout/i })).toHaveCount(0, { timeout: 1000 });
     await expect(button(page, 'Draw mine')).toHaveText('Draw mine');
+    await expect(button(page, 'Draw mine')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { timeout: 1000 });
     for (const [width, minimum] of [[568, 164], [480, 116]] as const) {
         await page.setViewportSize({ width, height: 320 });
         await expect(page.getByText('Draw here. It moves as one.')).toBeInViewport();

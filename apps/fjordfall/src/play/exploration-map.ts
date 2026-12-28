@@ -171,7 +171,8 @@ export function navigate({ from, target, poses, view }: Navigate) {
     }
     const angle = Math.atan2(dx, -dz) + from.yaw;
     const sector = Math.round(angle * 4 / Math.PI);
-    return label + (nearby ? 'Nearby · ' : '') + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) + ' m' +
+    return label + (nearby ? 'Nearby · ' : '') + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) +
+        ' m' +
         (vertical ? ' · ' + vertical : '');
 }
 export interface MapSnapshot {
