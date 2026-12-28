@@ -703,7 +703,8 @@ In the one that was traced (round 1526) an overloaded page and a page that got n
 so "no problem on the bench" does not rule a collapse out, and step 4 needs rounds with one deliberately slow page.
 
 **Late messages come from joins and leaves.** Today's late pairs were sent before their sender held the layout that places a new player, or within about a second after a player left. So how often players come and go decides the first figure of mark 2, 99.9 % within 3 s, at least as much as the size of the room.
-The trial replaces one of 7 players every 13 s. A mark on lateness needs a stated rate of joins and leaves, which the maintainer has not been asked for yet.
+The trial replaces one of 7 players every 13 s, so a player stays about 90 s. **The maintainer on 2026-12-28: "10 minutes or more is the typical. 1-2 minutes, we don't have example apps with this behavior at the moment."** So lateness is judged with a mean stay of 10 minutes: one join and one leave about every 20 s at 30 players and every 3 s at 200. The restless pace stays as a stress round beside it.
+Every late share in this plan before that date is of the restless pace, and so worse than typical rooms would show.
 
 **Every browser figure in this plan shows players who vanish like a crash, not players who close the tab.** The runner closed the leaver's browser context, and Chromium then tells the page nothing: in a check of five closes each, no `pagehide` came with the context and one came every time with the page.
 Lateness after an ordinary close has not been measured in a browser. Step 4 closes some of the leavers each way.
