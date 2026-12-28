@@ -8,9 +8,12 @@ import type { SessionOfferWindows } from '@shared/api/group-sessions/session-off
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+
+import type { NearbyNetworkPolicy } from '../nearby/read-nearby-network.ts';
 
 export interface ApiV1ConfigurationProfile {
     readonly name: 'dev' | 'prod' | 'prod-hardened' | 'prod-in-memory';
@@ -152,6 +155,7 @@ export interface ApiV1GroupConfiguration {
     readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
     readonly guestEventPoliciesByApplication: Readonly<Record<string, GuestEventPolicy>>;
+    readonly eventInvitationScopes: readonly StateScope[];
     readonly temporaryRoomPoliciesByApplication: Readonly<Record<string, TemporaryRoomPolicy>>;
     readonly roomLobbyPoliciesByApplication: Readonly<Record<string, RoomLobby.Policy>>;
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
@@ -373,7 +377,13 @@ export interface ApiV1TournamentConfiguration {
     readonly rateLimit: ApiV1RateLimitConfiguration;
 }
 
+export interface ApiV1NearbyConfiguration {
+    readonly scopes: readonly StateScope[];
+    readonly policy: NearbyNetworkPolicy;
+}
+
 export interface ApiV1Configuration {
+    readonly nearby: ApiV1NearbyConfiguration | null;
     readonly webPush: EventWebPush.Credentials | null;
     readonly profile: ApiV1ConfigurationProfile;
     readonly http: ApiV1HttpConfiguration;

@@ -12,7 +12,7 @@ export const GAME_ROOM_LANES = [
 ] as const;
 
 /** Every lane of `games-release-gate.yml`. */
-export const GAME_LANES = ['checks-games', 'bun-games', ...GAME_ROOM_LANES] as const;
+export const GAME_LANES = ['checks-games', 'bun-games', 'e2e-rallar-table', ...GAME_ROOM_LANES] as const;
 
 /** Every lane of a ready pull request: the jobs of `release-gate.yml`, then the lanes of the games. */
 export const LANES = [

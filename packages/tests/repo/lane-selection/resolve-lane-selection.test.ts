@@ -4,11 +4,10 @@ import {
     it
 } from 'vitest';
 
-import { ALWAYS_RUN_LANES, GAME_ROOM_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
+import { ALWAYS_RUN_LANES, GAME_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import { resolveLaneSelection } from '../../../../scripts/lane-selection/resolve-lane-selection.ts';
 
 const AR_EYE_ROOMS = ['ar-eye', 'move-together', 'matchmaking', 'ar-eye-tournaments'];
-const GAME_LANES = ['checks-games', 'bun-games', ...GAME_ROOM_LANES];
 
 /** The selected lanes beside those that always run, in the order the gate lists them. */
 function select(...changedPaths: readonly string[]): readonly string[] {

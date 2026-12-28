@@ -53,6 +53,7 @@ jobs:
         run: |
           npm run build:ar-eye-hunter-v1
           npm run build:relic-hunters-v1
+          npm --workspace rallar-table run build
 
       - name: Check game Bun servers
         run: |
@@ -82,6 +83,37 @@ jobs:
 
       - name: Run game Bun tests
         run: npm run test:bun:games
+
+  # Its failures upload no evidence: browser snapshots can hold private invitation links.
+  e2e-rallar-table:
+    name: Browser tests (Rallar Table ${{ matrix.shard }})
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"e2e-rallar-table"') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each shard needs its own API and browser.
+        shard: ['1/3', '2/3', '3/3']
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.candidate_ref }}
+          fetch-depth: 0
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+          playwright: 'true'
+
+      - name: Run Rallar Table browser tests
+        run: npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --shard=${{ matrix.shard }}
 
   e2e-game-rooms:
     name: Browser tests (game rooms ${{ matrix.lane }})

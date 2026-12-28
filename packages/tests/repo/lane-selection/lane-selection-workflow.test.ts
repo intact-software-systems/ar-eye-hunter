@@ -9,7 +9,7 @@ import {
     it
 } from 'vitest';
 
-import { ALWAYS_RUN_LANES, GAME_ROOM_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
+import { ALWAYS_RUN_LANES, GAME_LANES, GAME_ROOM_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 
 interface LaneJob {
     readonly if?: string;
@@ -96,7 +96,7 @@ describe('lanes that run for a selection', () => {
 
 function toOutputs(lanes: readonly string[]): Readonly<Record<string, string>> {
     const gameRooms = GAME_ROOM_LANES.filter((lane) => lanes.includes(lane));
-    const runGames = gameRooms.length > 0 || lanes.includes('checks-games') || lanes.includes('bun-games');
+    const runGames = GAME_LANES.some((lane) => lanes.includes(lane));
     return { lanes: JSON.stringify(lanes), game_rooms: JSON.stringify(gameRooms), run_games: String(runGames) };
 }
 
