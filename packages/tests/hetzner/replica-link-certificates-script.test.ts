@@ -99,7 +99,7 @@ async function writeStandIn(host: CertificateHost, command: string, script: stri
     await writeFile(path.join(path.dirname(host.linkDir), 'bin', command), body, { mode: 0o755 });
 }
 
-/** A `cat` that cannot write the text that holds `lost`, as on a full disk. */
+/** A `cat` that cannot write the text that holds `lost`. */
 function toCatThatLoses(lost: string): string {
     return `if (($#)); then exec REAL "$@"; fi
 text="$(REAL)"
