@@ -698,6 +698,18 @@ into the answer when the offer has a line for it, and otherwise into its own
 next offer. Only a page that made a data channel itself is exempt
 ([D1422](decisions/alm/d1422.md)). Later offers can still collide.
 
+The page that gives way announces itself each time it dials: one empty ICE
+candidate that names no media section, with the generation of its connection
+([D1423](decisions/alm/d1423.md)). An offering page that is linked to an earlier
+connection of that page reports its connection closed with the termination
+issuer `superseded-remote`, and the group manager dials again. Otherwise it
+would learn of a crash only when the browser and our timers give the old link
+up, after about 13 s. An announcement at or below the mark, or before there is
+a mark, changes nothing. It is never held and never given to the browser. A
+connection that an offer started announces nothing. An announcement is sent
+once; if it is lost, the old way remains. In a trace it counts as an ICE
+candidate sent and received that is never applied.
+
 An Offer or Answer can be lost, and the browser asks for an offer only once.
 The offering connection therefore sends its open offer again after 2 s, then
 after 4, 8, 16 and each further 32 s, until it is answered, rolled back or its

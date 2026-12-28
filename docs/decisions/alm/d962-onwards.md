@@ -14844,7 +14844,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1240
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1423
 - Other entries: D1239 (the repair that was dropped)
 - Question: "Should ALM 1.0 have a repair for how slowly a direct connection comes back after a page crashes
   and returns at once? Measured on main: 17 of 29 such returns took about 11 seconds, and in 5 of 33 returns
