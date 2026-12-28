@@ -23,7 +23,7 @@ Checkers demonstrates why visitors need to distinguish a game from its parent ap
 ## Boundaries with Game Night and the games
 
 The [shared Game Night proposal](https://github.com/intact-software-systems/ar-eye-hunter/pull/1508)
-defines the audience choices and mixed-visibility exercise across all four plans.
+defines the audience choices and mixed-visibility exercise for live discovery.
 The [Cards proposal](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520)
 owns Hearts and its private views. [Rallar Party](https://github.com/intact-software-systems/ar-eye-hunter/pull/1521)
 owns Trivia and its reveal. Label the game **Trivia** under **Rallar Party**.
@@ -38,6 +38,14 @@ The showcase and Relic Hunters pilot can proceed independently.
 | Live matches               | The owning game verifies spectators and produces safe views.                                                              | Link to the game's Watch flow. A preview never opens a socket as a participant.                       |
 | Tournaments                | Rallar tournaments own publication, bracket changes and accepted results.                                                 | Display permitted progress. Never derive a bracket from game scores or evening points.                |
 | TV                         | Games authorize exhibitions. Game Night owns private paired displays.                                                     | Compose only approved exhibitions. Never accept a paired screen grant as permission to broadcast.     |
+
+[Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522) lists each approved app once.
+[Rallar Platform](https://github.com/intact-software-systems/ar-eye-hunter/pull/1523) publishes technical lessons.
+Use the same app-owned title, artwork and deployment destination wherever
+approved. Arena additionally needs the game key and supported game links.
+Neither website supplies a game registry, viewer credentials or live data.
+Keep even opted-in aliases and public brackets out of crawlable pages,
+social previews and build outputs.
 
 Arena phase 1 can use game descriptions without live sessions. Cards and
 Party each prove standalone play in phases 1–3. Their respective phase 5
@@ -99,9 +107,9 @@ changed during cleanup, without expanding into unrelated code.
 
 1. Build a separately deployable React and Vite SPA under `apps/rallar-arena`
    using the repository's [browser startup example](../../examples/browser-startup-room/README.md).
-   Keep routes, filters and focus restoration local. Use `rallar.setup` once at
-   boot and the separate `rallar.start` path after login. Guest browsing must
-   survive an unavailable API.
+   Keep routes, filters and focus restoration local. Render the static
+   showcase independently of API availability. For live features use
+   `rallar.setup` once at runtime boot and `rallar.start` after login.
 2. Start with Table and Relic Hunters. Inspect [Table's catalogue](../../apps/rallar-table/src/catalogue.ts)
    for the published fields. It also imports game code. Consume an existing
    public description if available. Otherwise have the game expose a small
@@ -124,7 +132,10 @@ Build Arena and affected game workspaces independently. Use Playwright with
 visible controls on phone and desktop. Confirm the destination, restored focus,
 blocked untrusted links, missing artwork and unavailable-source behavior.
 Inspect requests to prove anonymous browsing makes no private directory reads,
-joins no room and downloads no gameplay bundle.
+joins no room and downloads no gameplay bundle. Compare the two pilots
+with Hub phase 1. Table can offer many games under one app. Relic Hunters
+can use one approved landing page for both purposes. Remove Hub from the
+test environment and repeat the game launches.
 
 ## Phase 2 — Follow a published tournament
 
