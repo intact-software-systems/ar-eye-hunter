@@ -131,7 +131,9 @@ export class LocalNavigation {
             return;
         }
         const position = historyPosition(target);
-        if (this.screen === 'playing' && !this.departing && position === depth.setup && !this.restore) {
+        if (
+            this.screen === 'playing' && !this.overlay && !this.departing && position === depth.setup && !this.restore
+        ) {
             // Restore the round slot synchronously so a second Back dismisses only the prompt.
             this.write({ screen: 'playing' });
             this.destination = 'setup';
@@ -143,8 +145,8 @@ export class LocalNavigation {
             this.restore = undefined;
             if (prompt) {
                 this.show('leave');
+                return;
             }
-            return;
         }
         if (this.screen === 'playing' && !this.departing && position < depth.playing) {
             // Keep the match mounted. Consume the return traversal before opening a dialog.

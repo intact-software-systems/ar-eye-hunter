@@ -48,6 +48,22 @@ test('Stay preserves the first move and Leave invalidates Forward', async ({ pag
     await expect(page.getByRole('heading', { name: 'Choose opponent' })).toBeVisible();
 });
 
+for (const [action, steps] of [['Resign', 3], ['Back', 3], ['Resign', 2]] as const) {
+    test(`jumping back ${steps} entries dismisses the ${action} prompt and preserves play`, async ({ page }) => {
+        await setup(page);
+        await page.getByRole('button', { name: /Start game/ }).click();
+        await page.getByRole('button', { name: /^Column 1 / }).click();
+        await page.getByRole('button', { name: action, exact: true }).click();
+        await expect(page.getByRole('dialog')).toBeVisible();
+
+        await page.evaluate((steps) => history.go(-steps), steps);
+        await expect(page.getByRole('dialog')).toBeHidden();
+        await expect(page.getByRole('status')).toContainText('Player 2’s turn');
+        await page.getByRole('button', { name: /^Column 2 / }).click();
+        await expect(page.getByRole('listitem')).toHaveCount(2);
+    });
+}
+
 test('Back from victory goes directly to populated setup', async ({ page }) => {
     await setup(page);
     await page.getByRole('button', { name: /Start game/ }).click();
