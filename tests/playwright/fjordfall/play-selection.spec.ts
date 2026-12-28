@@ -1,17 +1,30 @@
-import { expect, test, type Page } from '@playwright/test';
-import { button, drawSquare, place, worldFile, worldName } from './studio-controls.ts';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import {
+    button,
+    drawSquare,
+    place,
+    worldFile,
+    worldName
+} from './studio-controls.ts';
 
 test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await drawSquare(page);
     await place(page);
 });
+
 async function enter(page: Page) {
     await button(page, 'Enter world').click();
     await expect(button(page, 'Actions for Creation 1')).toBeVisible();
     const { width, height } = page.viewportSize()!;
     return { x: width / 2, y: height * .28 };
 }
+
 test('a tap or X opens movement and Powers for this creation', async ({ page }) => {
     const { x, y } = await enter(page);
     await page.mouse.click(x, y);
@@ -28,6 +41,7 @@ test('a tap or X opens movement and Powers for this creation', async ({ page }) 
     await expect(button(page, 'Swim')).toBeVisible();
     await expect(button(page, 'Apply changes')).toBeVisible();
 });
+
 test('steering and a drag that returns to the same point never open actions', async ({ page }) => {
     const { x, y } = await enter(page);
     await page.keyboard.down('w');
@@ -40,6 +54,7 @@ test('steering and a drag that returns to the same point never open actions', as
     await page.mouse.up();
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
 async function importPair(page: Page) {
     const { world } = await worldFile(page);
     const [first] = world.objects;
@@ -100,6 +115,7 @@ test('parked Build work survives opening another resident’s actions in Play', 
     await menu.getByRole('button', { name: 'Back to placement' }).click();
     await expect(page.getByText('Place Creation 2')).toBeVisible();
 });
+
 test('moving a grouped companion from My library opens placement for the whole group', async ({ page }) => {
     await button(page, 'Repeat').click();
     await button(page, 'Place 3 copies').click();
@@ -108,13 +124,14 @@ test('moving a grouped companion from My library opens placement for the whole g
     const { world } = await worldFile(page);
     const companion = world.objects.find((item) => item.group && item.group !== item.id)!;
     await page.getByText('My library', { exact: true }).click();
-    await button(page, 'Choose who to move').click();
-    await page.getByRole('button', {
-        name: '· ' + companion.name + ' · (' + companion.x.toFixed(1) + ', ' + companion.z.toFixed(1) + ')'
-    }).click();
+    await button(page, 'Choose resident in Fjordfall').click();
+    await page.getByRole('group', {
+        name: companion.name + ' in Fjordfall · (' + companion.x.toFixed(1) + ', ' + companion.z.toFixed(1) + ')'
+    }).getByRole('button', { name: 'Move in Fjordfall' }).click();
     await expect(page.getByText('My library', { exact: true })).toBeHidden();
     await expect(button(page, 'Move here')).toBeVisible();
 });
+
 test('grouped Powers do not strand a float on land', async ({ page }) => {
     await button(page, 'Repeat').click();
     await button(page, 'Place 3 copies').click();

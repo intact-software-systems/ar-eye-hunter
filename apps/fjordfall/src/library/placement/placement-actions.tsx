@@ -2,8 +2,9 @@ import { useState } from 'react';
 
 import { Thumbnail } from '../../rules/target-picker.tsx';
 import type { WorldObject } from '../../world/fjord-world.ts';
-import { canSwitchWorld } from '../../world/studio-view.ts';
+import { canSwitchWorld, portalLabel } from '../../world/studio-view.ts';
 import type { LibraryActions } from '../collection/library-panel.tsx';
+
 interface PlacementActionsProps {
     readonly actions: LibraryActions;
     readonly linked: readonly WorldObject[];
@@ -11,7 +12,100 @@ interface PlacementActionsProps {
     readonly review: () => void;
 }
 
+interface ResidentControlsProps {
+    readonly actions: LibraryActions;
+    readonly item: WorldObject;
+    readonly multiple: boolean;
+    readonly locked: boolean;
+    readonly destination: string;
+}
+
 type ResidentAction = 'Visit' | 'Edit' | 'Powers' | 'Move' | 'Play';
+
+export function PlacementActions({ actions, linked, locked, review }: PlacementActionsProps) {
+    const { studio } = actions;
+    const view = studio.snapshot();
+    const destination = portalLabel(view.world, view.worlds);
+    const [expanded, setExpanded] = useState(false);
+    const multiple = linked.length > 1;
+    const available = canShowResidentAction(studio, 'Visit');
+    return (
+        <section>
+            {available && multiple && (
+                <button
+                    className="primary"
+                    disabled={!canSwitchWorld(view)}
+                    aria-expanded={expanded}
+                    onClick={(event) => {
+                        const button = event.currentTarget;
+                        setExpanded(!expanded);
+                        requestAnimationFrame(() => button.scrollIntoView({ block: expanded ? 'nearest' : 'start' }));
+                    }}
+                >
+                    {expanded ? 'Hide residents' : 'Choose resident'} in {destination}
+                </button>
+            )}
+            {available && (!multiple || expanded) &&
+                linked.map((item) => (
+                    <ResidentControls key={item.id} {...{ actions, item, multiple, locked, destination }} />
+                ))}
+            {view.mode === 'Play'
+                ? <small>Choose Edit world to place a copy or change placements.</small>
+                : <button disabled={locked || !!view.editing} onClick={review}>Review placements</button>}
+        </section>
+    );
+}
+
+function ResidentControls({ actions, item, multiple, locked, destination }: ResidentControlsProps) {
+    const { studio } = actions;
+    const { label, separateView } = studio.resolveResidentPlay(item);
+    const editable = canShowResidentAction(studio, 'Edit');
+    const subject = item.name + ' in ' + destination +
+        (multiple ? ' · (' + item.x.toFixed(1) + ', ' + item.z.toFixed(1) + ')' : '');
+    const primary = multiple ? undefined : 'primary';
+    return (
+        <fieldset disabled={!canSwitchWorld(studio.snapshot())} className="library-resident">
+            <legend>
+                <Thumbnail item={item} fit />
+                {subject}
+            </legend>
+            <div className="library-actions">
+                {editable && (
+                    <button
+                        className={primary}
+                        disabled={locked}
+                        onClick={() => void openResident(actions, item, 'Play')}
+                    >
+                        {label}
+                    </button>
+                )}
+                {(separateView || !editable) && (
+                    <button
+                        className={editable ? undefined : primary}
+                        aria-label={separateView ? 'Watch in ' + destination : label}
+                        onClick={() => void openResident(actions, item, 'Visit')}
+                    >
+                        {separateView ? 'Watch' : label}
+                    </button>
+                )}
+            </div>
+            {editable && (
+                <div className="library-actions">
+                    {(['Edit', 'Powers', 'Move'] as const).map((action) => (
+                        <button
+                            key={action}
+                            aria-label={action + ' in ' + destination}
+                            disabled={locked}
+                            onClick={() => void openResident(actions, item, action)}
+                        >
+                            {action}
+                        </button>
+                    ))}
+                </div>
+            )}
+        </fieldset>
+    );
+}
 
 function canShowResidentAction(studio: LibraryActions['studio'], action: ResidentAction) {
     const view = studio.snapshot();
@@ -19,83 +113,6 @@ function canShowResidentAction(studio: LibraryActions['studio'], action: Residen
         return false;
     }
     return action === 'Visit' || (view.mode !== 'Play' && studio.unfinishedWork !== 'Build');
-}
-
-export function PlacementActions({ actions, linked, locked, review }: PlacementActionsProps) {
-    const { studio } = actions;
-    const view = studio.snapshot();
-    const { world, editing } = view;
-    const [choosing, choose] = useState<ResidentAction>();
-    const available = canShowResidentAction(studio, 'Visit');
-    const editable = canShowResidentAction(studio, 'Edit');
-    const disabled = !canSwitchWorld(view);
-    const editDisabled = disabled || locked;
-    const controls = { actions, linked, choosing, choose };
-    return (
-        <div className="library-actions">
-            {available && <ResidentButton {...controls} action="Visit" disabled={disabled} />}
-            {editable && <ResidentButton {...controls} action="Edit" disabled={editDisabled} />}
-            {editable && <ResidentButton {...controls} action="Powers" disabled={editDisabled} />}
-            {editable && <ResidentButton {...controls} action="Move" disabled={editDisabled} />}
-            {editable && <ResidentButton {...controls} action="Play" disabled={editDisabled} />}
-            {choosing && linked.length > 1 && canShowResidentAction(studio, choosing) && (
-                <fieldset disabled={choosing === 'Visit' ? disabled : editDisabled}>
-                    <legend>{choosing} in {world.name}</legend>
-                    {linked.map((item, index) => (
-                        <button
-                            key={item.id}
-                            onClick={() => void openResident(actions, item, choosing)}
-                        >
-                            <Thumbnail item={item} fit />
-                            {index + 1} · {item.name} · ({item.x.toFixed(1)}, {item.z.toFixed(1)})
-                        </button>
-                    ))}
-                </fieldset>
-            )}
-            {view.mode === 'Play'
-                ? <small>Choose Edit world to place a copy or change placements.</small>
-                : <button disabled={locked || !!editing} onClick={review}>Review placements</button>}
-        </div>
-    );
-}
-
-interface ResidentButtonProps {
-    readonly actions: LibraryActions;
-    readonly linked: readonly WorldObject[];
-    readonly choosing: ResidentAction | undefined;
-    readonly choose: (action: ResidentAction | undefined) => void;
-    readonly action: ResidentAction;
-    readonly disabled: boolean;
-}
-
-function ResidentButton({ actions, linked, choosing, choose, action, disabled }: ResidentButtonProps) {
-    if (linked.length === 1) {
-        return (
-            <button
-                className="primary"
-                disabled={disabled}
-                onClick={() => void openResident(actions, linked[0], action)}
-            >
-                {action} in {actions.studio.snapshot().world.name}
-            </button>
-        );
-    }
-    return (
-        <button
-            className="primary"
-            disabled={disabled}
-            aria-expanded={choosing === action}
-            onClick={(event) => {
-                const button = event.currentTarget;
-                choose(choosing === action ? undefined : action);
-                if (choosing !== action) {
-                    requestAnimationFrame(() => button.scrollIntoView({ block: 'start' }));
-                }
-            }}
-        >
-            Choose who to {action.toLowerCase()}
-        </button>
-    );
 }
 
 async function openResident({ studio, close, message }: LibraryActions, item: WorldObject, action: ResidentAction) {

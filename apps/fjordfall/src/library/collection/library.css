@@ -321,3 +321,17 @@ dialog:has(.worlds-heading) {
         width: 100%;
     }
 }
+
+.library-resident legend {
+    width: 100%;
+    color: var(--ui-accent, #91f3c9);
+    font-weight: 600;
+    padding: 0 0 8px;
+}
+.library-resident legend svg {
+    vertical-align: middle;
+    margin-right: 8px;
+}
+.library-resident .library-actions > button {
+    flex: 1 1 72px;
+}
