@@ -271,7 +271,6 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
 
     private signalingChain: Promise<void | RtcSignalingDiagnostics.CallerRelease> = Promise.resolve();
     private signalingLifetime = new AbortController();
-    private outboundSignalingChain = Promise.resolve();
     private outstandingOfferId: string | undefined;
     private offerResendTimer: ReturnType<typeof setTimeout> | undefined;
     /**
@@ -328,7 +327,6 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.signalingLifetime.abort();
         this.signalingLifetime = new AbortController();
         this.signalingChain = Promise.resolve();
-        this.outboundSignalingChain = Promise.resolve();
         this.clearOutstandingOffer();
         // The callbacks belong to the session that just ended; a `connect()` this reset re-opens
         // installs its own, and one that never comes must not still reach the previous owner.
@@ -562,8 +560,8 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     /**
      * Sends the offer, and sends it again until it is answered or taken back. Nothing else repairs a lost offer or
      * answer: `onnegotiationneeded` cannot fire again while the offer is open. The wait for the next copy starts with
-     * the send, so exactly the outstanding offer has a timer. While the socket is closed the copies wait in the outbox:
-     * at most four, since a signal expires after 30 s. A copy carries the candidates gathered by then.
+     * the send, so exactly the outstanding offer has a timer. A copy that meets a closed socket is lost like
+     * any other; the next one is due at its own time. A copy carries the candidates gathered by then.
      */
     private async sendOffer(pc: RTCPeerConnection, offerId: string, attempt: number): Promise<void> {
         const description = pc.localDescription;
@@ -1389,31 +1387,25 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     }
 
     private async sendSignal(pc: RTCPeerConnection, signal: QRtcSignal): Promise<void> {
-        const message = {
-            channel: QRtcSignalingChannel.RtcSignal,
-            type: QRtcSignalingMsgType.Signal,
-            fromId: this.input.sessionId,
-            toId: this.input.peerSessionId,
-            sessionId: this.input.sessionId,
-            token: this.input.token,
-            ...signal
-        };
-
-        const run = this.outboundSignalingChain
-            .then(async () => {
-                if (this.status.pc !== pc) {
-                    return;
-                }
-                this.recordOutboundSignal(signal.signalType);
-                await this.signaler.send(message);
+        if (this.status.pc !== pc) {
+            return;
+        }
+        this.recordOutboundSignal(signal.signalType);
+        try {
+            await this.signaler.send({
+                channel: QRtcSignalingChannel.RtcSignal,
+                type: QRtcSignalingMsgType.Signal,
+                fromId: this.input.sessionId,
+                toId: this.input.peerSessionId,
+                sessionId: this.input.sessionId,
+                token: this.input.token,
+                ...signal
             });
-
-        // The chain must stay settled for the next signal; the caller awaiting `run` still receives
-        // the rejection and reports it, so this end of it only records the count.
-        this.outboundSignalingChain = run.catch(() => {
+        }
+        catch (caught) {
             this.diagnostics.outboundSignalingErrorCount++;
-        });
-        await run;
+            throw caught;
+        }
     }
 
     private recordOutboundSignal(signalType: QRtcSignalingType): void {

@@ -455,37 +455,16 @@ describe('QRtcPeerConnection', () => {
         ]);
     });
 
-    it('drops deferred outbound candidates from a retired native peer', async () => {
-        const runtime = installNativeRtcRuntime();
-        const sentSignals: QRtcSignalingMessage[] = [];
-        const started = Promise.withResolvers<void>();
-        const release = Promise.withResolvers<void>();
-        const peer = new QRtcPeerConnection(
-            {
-                send: async (signal) => {
-                    sentSignals.push(signal);
-                    started.resolve();
-                    await release.promise;
-                }
-            },
-            createPeerInput(false),
-            new DeterministicRtcOfferIds()
-        );
-        onTestFinished(() => {
-            release.resolve();
-            peer.reset();
-            runtime.dispose();
-        });
-        peer.connect();
-        const native = runtime.createdConnections[0];
-        const negotiation = native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
-        await started.promise;
-        const candidate = native.onicecandidate?.call(native, new NativeIceCandidateEvent('retired-candidate'));
+    it('sends no candidate of a retired native peer', async () => {
+        const { peer, native, sentSignals } = createPeerFixture(false);
+        const emitCandidate = native.onicecandidate?.bind(native);
+        await emitCandidate?.(new NativeIceCandidateEvent('current-candidate'));
+
         peer.reset();
         peer.connect();
-        release.resolve();
-        await Promise.all([negotiation, candidate]);
-        expect(sentSignals).toMatchObject([{ signalType: 'Offer', offerId: 'offer-1' }]);
+        await emitCandidate?.(new NativeIceCandidateEvent('retired-candidate'));
+
+        expect(sentSignals.map(({ payload }) => payload.candidate?.candidate)).toEqual(['current-candidate']);
         expect(peer.status.pc?.signalingState).toBe('stable');
     });
 
@@ -676,40 +655,54 @@ describe('QRtcPeerConnection', () => {
         });
     });
 
-    // Slice 2 step 2 of the live delivery plan takes a candidate off this chain and deletes this test.
-    it('baseline of the shared chain: starts an ICE candidate send only after an earlier offer\'s 250 ms admission retry pause', async () => {
+    it('starts the send of an ICE candidate in its event\'s turn while the send of the offer has not settled', async () => {
+        const sent: string[] = [];
+        const { native } = createPeerFixture(false, {}, new DeterministicRtcOfferIds(), {
+            send: ({ signalType }) => {
+                sent.push(signalType);
+                return new Promise(() => {});
+            }
+        });
+        void native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+        await vi.waitFor(() => expect(sent).toEqual(['Offer']));
+
+        void native.onicecandidate?.call(native, new NativeIceCandidateEvent('ice-1'));
+
+        expect(sent).toEqual(['Offer', 'IceCandidate']);
+    });
+
+    it('sends an offer that met a closed socket again after 2 s, and tells the socket\'s verdict once', async () => {
         vi.useFakeTimers();
+        vi.stubGlobal('WebSocket', TestWebSocket);
+        onTestFinished(() => {
+            TestWebSocket.instances.length = 0;
+        });
         const service = createSignalingQueueBox('self');
-        const admissions: string[] = [];
-        vi.spyOn(service, 'enqueueOutboxIfAbsent').mockImplementation(async (message) => {
-            admissions.push(decodeRtcSignalingMessage(message.payload.resource).signalType);
-            return {
-                // The server is not routable for the offer's first admission only, so the adapter pauses and re-admits it.
-                verdict: admissions.length === 1
-                    ? { kind: 'unroutable', reason: 'rate-limited', detail: 'admission-under-test' }
-                    : { kind: 'admitted', durable: true, queuedAttempts: 1 },
-                message,
-                entries: [],
-                reason: 'admission-under-test',
-                trackedReceiptAlgo: 'none'
-            };
-        });
-        const signaler = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
-            creationEpochMs: Date.now,
-            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
-        });
-        const { native } = createPeerFixture(false, {}, new DeterministicRtcOfferIds(), signaler);
+        const failures: QRtcPeerConnection.SignalingFailure[] = [];
+        const { native } = createPeerFixture(
+            false,
+            { onSignalingFailed: (failure) => failures.push(failure) },
+            new DeterministicRtcOfferIds(),
+            new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
+                creationEpochMs: Date.now,
+                resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+            })
+        );
 
-        const offer = native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+        await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+        const opening = service.socket.connect();
         await vi.advanceTimersByTimeAsync(0);
-        expect(admissions).toEqual(['Offer']);
-        const candidate = native.onicecandidate?.call(native, new NativeIceCandidateEvent('ice-1'));
-        await vi.advanceTimersByTimeAsync(249);
-
-        expect(admissions).toEqual(['Offer']);
+        const socket = TestWebSocket.instances.at(-1);
+        socket?.open();
+        await opening;
+        await vi.advanceTimersByTimeAsync(1_999);
+        expect(socket?.sent).toEqual([]);
         await vi.advanceTimersByTimeAsync(1);
-        expect(admissions).toEqual(['Offer', 'Offer', 'IceCandidate']);
-        await Promise.all([offer, candidate]);
+
+        expect(socket?.sent).toHaveLength(1);
+        expect(failures.map(({ admission }) => admission)).toEqual([
+            expect.objectContaining({ outcome: 'rejected', verdict: expect.objectContaining({ reason: 'no-route' }) })
+        ]);
     });
 
     // Slice 2 step 3 hands a candidate to the peer in the socket's turn and deletes this test and the two rows after it.

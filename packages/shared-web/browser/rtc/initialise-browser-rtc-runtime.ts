@@ -206,7 +206,6 @@ export interface InitialiseRtcConnectionServiceInput {
     readonly creationEpochMs: () => number;
     readonly readServerExpiryEpochMs: WebRtcConnectionService.Dependencies['readServerExpiryEpochMs'];
     readonly webSocketQueueBox: WsQueueBoxClientService;
-    readonly qboxEngine: InboxOutboxEngine;
     readonly clientData: ClientInfo;
     readonly iceCandidates: IceConfig;
     readonly dataChannelName: string;
@@ -235,8 +234,7 @@ export async function initialiseRtcConnectionService(
         input.rtcSignalingTopicId,
         {
             creationEpochMs: input.creationEpochMs,
-            resolveSignalRoom: input.resolveSignalRoom,
-            wakeOutbox: () => input.qboxEngine.wake()
+            resolveSignalRoom: input.resolveSignalRoom
         }
     );
     // The server's time, not the device's: a page's next connect must number above this one after the device's clock went
