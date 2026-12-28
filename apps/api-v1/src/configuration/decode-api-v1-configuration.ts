@@ -7,10 +7,10 @@ import { decodeWebPushCredentials } from '@shared-server/rallar-system/room-even
 import { MAX_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS } from '@shared-server/rallar-system/topology/planning/resolve-rtt-replan-promotion.ts';
 import { MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS } from '@shared/api/api-config.ts';
 import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutation/api-mutation-completion-wait-max-elapsed-ms.ts';
-import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
 import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
+import { decodeApiV1Crdt } from './decode-api-v1-crdt.ts';
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
 import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
@@ -23,7 +23,6 @@ import type {
     ApiV1CircuitBreakerConfiguration,
     ApiV1ClientSessionsConfiguration,
     ApiV1Configuration,
-    ApiV1CrdtConfiguration,
     ApiV1DatabaseConfiguration,
     ApiV1DatabasePoolConfiguration,
     ApiV1FriendsConfiguration,
@@ -118,7 +117,7 @@ export function decodeApiV1Configuration(
         topology: decodeTopology(decoder),
         appInbox: decodeAppInbox(decoder),
         ice: decodeIce(decoder, secrets),
-        crdt: decodeCrdt(decoder),
+        crdt: decodeApiV1Crdt(decoder),
         grantedWsTopics: roomWsTopics.grantedWsTopics,
         roomScopedWsTopics: roomWsTopics.roomScopedWsTopics,
         wsCapacityLimits: decodeWsCapacityLimits(decoder),
@@ -662,36 +661,6 @@ function decodeIce(
     return { mode: 'local', cacheTtlMs, rateLimit };
 }
 
-function decodeCrdt(
-    decoder: ApiV1ConfigurationValueDecoder
-): ApiV1CrdtConfiguration {
-    const value = decoder.sourceValue('crdt.documentTypePolicies');
-    try {
-        const policies = decodeRallarCrdtDocumentTypePolicies(value);
-        const keys = policies.map(toCrdtPolicyKey);
-        if (new Set(keys).size !== keys.length) {
-            decoder.sourceIssue(
-                'crdt.documentTypePolicies',
-                'duplicate-policy',
-                'CRDT document type policies must not contain duplicate scopes.'
-            );
-        }
-        return {
-            documentTypePolicies: [...policies].sort((left, right) =>
-                toCrdtPolicyKey(left).localeCompare(toCrdtPolicyKey(right))
-            )
-        };
-    }
-    catch {
-        decoder.sourceIssue(
-            'crdt.documentTypePolicies',
-            'invalid-crdt-policy',
-            'CRDT document type policies are invalid.'
-        );
-        return { documentTypePolicies: [] };
-    }
-}
-
 function decodeWsCapacityLimits(
     decoder: ApiV1ConfigurationValueDecoder
 ): ApiV1Configuration['wsCapacityLimits'] {
@@ -705,22 +674,6 @@ function decodeWsCapacityLimits(
         return WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
     }
     return decoded.right!;
-}
-
-function toCrdtPolicyKey(
-    policy: Readonly<{
-        applicationId?: string;
-        workspaceId?: string;
-        scope?: string;
-        documentType: string;
-    }>
-): string {
-    return [
-        policy.applicationId ?? '*',
-        policy.workspaceId ?? '*',
-        policy.scope ?? 'any',
-        policy.documentType
-    ].join('\u0000');
 }
 
 function decodeBlackBox(
