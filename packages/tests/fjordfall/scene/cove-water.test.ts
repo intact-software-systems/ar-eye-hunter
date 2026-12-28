@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { AREA } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { displayCreations } from '../../../../apps/fjordfall/src/scene/editing/display-creations.ts';
 import { groundPoint, pick, placement } from '../../../../apps/fjordfall/src/scene/editing/scene-picking.ts';
@@ -297,6 +298,49 @@ it('keeps both the neighbouring house and pine branches out of the selected door
             const cell = stage.build.center.clone().lerp(stage.lens.position, step / 100).floor();
             expect(terrainCell(terrain, cell)).toBe('Air');
         }
+    }
+    finally {
+        stage.dispose();
+    }
+});
+
+it('shows the painted flank after lifting the rear swimmer out of its neighbour’s way', () => {
+    const stage = new SceneStage(document.createElement('canvas'), new GraphicsQuality());
+    const rear = { ...fish, id: 'rear', z: -15 };
+    const workspace = { worldId: 'raised', mode: 'Build' } as const;
+    const center = { x: 195, z: 134.5 };
+    stage.renderer.domElement.getBoundingClientRect = () => new DOMRect(0, 0, 390, 269);
+    stage.camera.aspect = 390 / 269;
+    stage.camera.updateProjectionMatrix();
+    try {
+        displayCreations(stage, [fish, rear], { selected: rear.id, preview: false });
+        edit(stage, { ...workspace, item: rear });
+        expect(pick(stage, center)?.id).toBe(rear.id);
+        stage.build.orbit(0, 0, 1.4);
+        const outer = rear.sketch.depth - 1;
+        const overrides: Record<number, number> = {};
+        rear.sketch.grid.forEach((ink, cell) => {
+            if (ink) {
+                overrides[outer * AREA + cell] = 1;
+            }
+        });
+        const sketch = { ...rear.sketch, overrides };
+        const flyer = setAbility({ ...rear, swim: undefined, height: 4, sketch }, 'Fly', true);
+        displayCreations(stage, [fish, flyer], { selected: rear.id, preview: { ghosts: [rear.id], invalid: false, isolated: false } });
+        edit(stage, { ...workspace, purpose: 'placement', item: flyer });
+        displayCreations(stage, [fish, flyer], { selected: rear.id, preview: false });
+        expect(edit(stage, { ...workspace, item: flyer })).toBe('restored');
+        const hit = pick(stage, center);
+        expect(hit?.id).toBe(rear.id);
+        expect(overrides[hit!.block]).toBe(1);
+        const distance = stage.camera.position.distanceTo(stage.build.center);
+        focus(stage, flyer);
+        expect(distance).toBeGreaterThan(stage.camera.position.distanceTo(stage.build.center));
+        stage.build.orbit(.4, 0, 1);
+        const manual = stage.lens.position.clone();
+        edit(stage, { ...workspace, purpose: 'placement', item: flyer });
+        edit(stage, { ...workspace, item: flyer });
+        expect(stage.lens.position.distanceTo(manual)).toBeLessThan(1e-8);
     }
     finally {
         stage.dispose();

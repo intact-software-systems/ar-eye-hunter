@@ -76,6 +76,7 @@ export class BuildCamera {
     }
     open(workspace: BuildCamera.Workspace): 'fresh' | 'restored' | 'unchanged' {
         const { mode, purpose, item, floor = 0 } = workspace;
+        const leavingCovePlacement = this.cove && this.placement && this.item?.id === item?.id;
         this.companions = workspace.companions;
         this.cove = !!workspace.cove;
         this.placement = purpose === 'placement';
@@ -100,7 +101,7 @@ export class BuildCamera {
             return 'fresh';
         }
         if (pose) {
-            this.restorePose(pose);
+            this.restorePose(pose, leavingCovePlacement);
             return 'restored';
         }
         if (item) {
@@ -118,10 +119,19 @@ export class BuildCamera {
         this.project();
         return 'fresh';
     }
-    private restorePose(pose: CameraPose) {
-        this.bounds = pose.framing === 'object' && this.item
-            ? frameBounds(this.item, this.floor, this.companions)
-            : undefined;
+    private restorePose(pose: CameraPose, leavingCovePlacement = false) {
+        const item = pose.framing === 'object' ? this.item : undefined;
+        // A raised creation may no longer need the reverse view around a neighbour.
+        // Object poses store the pan relative to the creation's center.
+        const recheck = leavingCovePlacement || (this.terrain && pose.zoom === 1);
+        if (
+            item && this.mode === 'Build' && recheck && !this.placement &&
+            pose.view === '3D' && pose.x === 0 && pose.y === 0 && pose.z === 0
+        ) {
+            this.focus(item, this.floor, pose.zoom);
+            return;
+        }
+        this.bounds = item && frameBounds(item, this.floor, this.companions);
         this.view = pose.view;
         this.yaw = pose.yaw;
         this.elevation = pose.elevation;
@@ -130,12 +140,7 @@ export class BuildCamera {
         this.mapVisible = pose.framing === 'map';
         this.center.set(pose.x, pose.y, pose.z);
         if (this.bounds) {
-            this.center.add(new THREE.Vector3(this.bounds.x, this.bounds.y, this.bounds.z));
-        }
-        // Move here restores the previous Build view at a new site. Recheck only automatic framing.
-        if (this.mode === 'Build' && this.terrain && !this.placement && this.zoom === 1 && this.selectionView) {
-            this.focus(this.item, this.floor);
-            return;
+            this.center.add(this.bounds);
         }
         this.resize();
     }
@@ -221,7 +226,7 @@ export class BuildCamera {
         }
         this.view = 'Free';
     }
-    focus(item: WorldObject | undefined, floor = 0) {
+    focus(item: WorldObject | undefined, floor = 0, restoredZoom?: number) {
         this.fixedInspection = false;
         if (item) {
             this.item = item;
@@ -241,7 +246,7 @@ export class BuildCamera {
             this.view = focus.view;
             this.yaw = focus.yaw;
             this.elevation = focus.elevation;
-            this.zoom = focus.zoom;
+            this.zoom = restoredZoom ?? focus.zoom;
             this.project();
             this.flush();
             return;
