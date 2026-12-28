@@ -19,12 +19,13 @@ requires four private views. Both choices are proposed pilot scope.
 
 ## Who can find a party, game or tournament?
 
-This is the shared product proposal for Game Night and
+This is the shared audience proposal for Game Night,
+[Cards](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520) and
 [Arena](https://github.com/intact-software-systems/ar-eye-hunter/pull/1517).
 Game Night presents host and participant choices for the evening. Standalone
 games present the same choices for their sessions. Rallar's existing party,
 room, event and tournament features enforce their respective decisions.
-Arena displays approved results of those decisions. Neither SPA owns a second
+Arena displays approved results of those decisions. No SPA owns a second
 directory, identity store, permission system or tournament engine.
 
 ### Choose the audience
@@ -94,23 +95,29 @@ publication attempts after a roster, host or audience change. A new host
 cannot restore another person's consent. Use existing invalidation and access
 mechanisms. Never send a private record and depend on the UI to conceal it.
 
-### Delivery across both plans
+### Delivery across the three plans
 
-Game Night phases 1–2 establish the controls and server checks for parties
-and evenings. Phases 3–4 apply them to individual games. Phase 5 preserves
-the audience across launches and phase 6 exercises host transfer. Arena
-phase 2 is the first consumer for tournament privacy. Deliver private bracket
-access and safe public previews together through the existing tournament
-owner, including registration, direct reads and result links. Arena phases
-3–4 consume game and party listings once the corresponding checks pass.
-Keep unsupported actions hidden during rollout. Each owner must demonstrate
-both Private and Public before its discovery work is complete.
+- **Game Night** owns the shared audience terminology, host journey and
+  cross-origin exercise. Phases 1–2 prove existing controls and admission
+  in Table. Phase 3 binds a game to a court occurrence. Phase 4 checks the
+  standalone Cards release. Phase 5 uses Table as the first host. Phase 6
+  exercises the independent host using the same destination flow.
+- **Cards** phases 1–3 deliver that standalone release. Cards phase 4 and
+  Game Night phase 5 are the two sides of one integration. Cards phase 5
+  supplies Arena phase 4 with safe Hearts listings. Neither integration
+  requires the other.
+- **Arena** owns discovery and navigation. Its first phase can ship with
+  existing public game descriptions. Its phase 2 exercises private access
+  and safe previews through Rallar tournaments, including direct reads,
+  registration and results. Arena phases 3–4 consume approved listings.
+  Each source must prove both Private and Public before enabling discovery.
 
 ### Mixed-visibility exercise
 
 In separate host, participant and outsider browsers, publish a party and
-a tournament while keeping the party's game private. One participant opts
-in and one stays hidden. Verify the outsider sees only the approved party
+an existing Relic Hunters tournament while keeping the party's Hearts match
+private. One party member opts in to appear in the party listing. Another
+stays hidden. Verify the outsider sees only the approved party
 offer, permitted bracket and opted-in alias. Inspect API responses, live
 updates, search totals and TV output. Joining and watching still require
 separate admission. Withdraw the alias, then hide the party during a pending
@@ -192,8 +199,9 @@ scope is required for this slice.
 
 ## Phase 2 — Verify participation in shared middleware
 
-Both referees can rely on Rallar's admission decisions.
-Table remains the first integration test.
+Table and Cards use Rallar's scoped membership and session checks.
+Only an event launch adds a claimed offer and occurrence. A standalone
+room invitation never requires a Game Night lobby.
 
 1. Trace [player verification](../../apps/rallar-table/server/verify-player.ts)
    and [round verification](../../apps/rallar-table/server/verify-round.ts)
@@ -203,7 +211,7 @@ Table remains the first integration test.
    supported boundaries. They must never import server internals or repeat
    the platform's membership, queue or release algorithms.
 2. Verify the returned principal, session, full lobby and court references,
-   lifetime, role and occurrence against the requested match. A player needs a
+   lifetime, role and occurrence against the requested match. For event play, require a
    confirmed offer, matching revision and active court session. Watchers have
    no player seat. Neither denied nor unavailable verification permits private
    output. If both consumers lack the same check, extend the existing owner
@@ -241,8 +249,11 @@ applies one game to every court. The [event contract](../../packages/shared/api/
 has an event-level matched activity and court capacities. Neither identifies a
 different game for each allocation.
 
-The host offers games from existing app catalogues and trusted
-deployment settings. Reuse [event formats](../../packages/shared/api/matchmaking/event-match.ts)
+The host uses the same game-owned descriptions as Arena, including the
+owning application, activity key and supported entry point. Resolve destinations
+from trusted deployment settings. Neither SPA assigns alternative game IDs.
+Keep descriptive metadata separate from live listings and room admission.
+Reuse [event formats](../../packages/shared/api/matchmaking/event-match.ts)
 and [matchmaking policy](../../packages/shared/api/matchmaking/matchmaking-policy.ts)
 for opposing parties. Preserve their agreed activity. Ordinary courts still
 need a selection for each occurrence. Use the existing court identity and
@@ -260,24 +271,18 @@ evening does not publish a private court or its next occurrence.
 
 ## Phase 4 — Prove independent adoption in Rallar Cards
 
-A separately built and deployed Cards SPA offers one complete
-four-player Hearts match with its own invitation, shared join and resume UI,
-server referee and authorized spectator view. Cards owns dealing, passing, legal
-plays and scoring. Use [Rallar Game](../../packages/shared/rallar-game/mod.ts),
-[the browser match lifecycle](../../packages/shared-web/game/README.md)
-and [server authority](../../packages/shared-server/game/install-rallar-game-authority-server.ts)
-where applicable. Keep Table's existing transport. Cards must not copy its
-socket handlers, create another game framework or import Table. Keep game
-rules and per-recipient projections local.
+Use the standalone release exercise in [Cards phases 1–3](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520).
+Cards owns the Hearts implementation, private hand delivery, spectator
+projection, native result and standalone rematch. This phase checks whether
+the shared controls and admission behavior work for a second consumer.
+Keep Table's existing transport and build both applications independently.
 
 ### Acceptance
 
-Four separate browsers join Cards without a Game Night host. A fifth
-watches. Check delivered messages as well as the UI for hidden cards. Recover
-one seat, deny its replaced session, complete the match and start another.
-Run both app builds and the same shared admission scenarios against both games.
-Use the differences to decide which remaining lobby, alert and match controls
-belong in shared-react.
+Use the same four players and invited watcher test from Cards. Run the
+common invitation, recovery and revocation scenarios in Table and Cards.
+Confirm both work without Game Night or Arena. Extend shared-react only
+for a demonstrated common gap. Keep one test for each distinct failure.
 
 ## Phase 5 — Launch across origins and return with a result
 
@@ -286,6 +291,10 @@ court in the host scope and link its occurrence to a distinct destination match
 with a full room reference. Rallar owns the binding. Neither a bare room ID nor
 a matching display name establishes access.
 
+- Have the host use [RallarRoomEvent](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts)
+  to claim and release the court. Rallar owns the assignment. Transfer a
+  waiting guest only before claiming. Recover an active hand in Cards.
+  Each event rematch needs a fresh allocation and explicit consent.
 - Check the existing [invitation admission](../../packages/shared-server/rallar-system/room-events/invitations/)
   and [guest grants](../../packages/shared-web/browser/rooms/events/event-guest-grants.ts)
   first. A device transfer preserves the participant within one event scope.
@@ -301,21 +310,20 @@ a matching display name establishes access.
   the event after revalidation or releases the seat on expiry. A repeated
   redemption cannot create another seat. A lost response must recover the
   existing assignment. Revocation and rotation invalidate destination access.
-- Use [Rallar match results](../../packages/shared-server/game/match-result.ts)
-  and [Rallar Match](../../packages/shared/rallar-match/mod.ts) for both pilots.
-  Reuse result identity, authority, idempotency keys and standings calculation.
-  The [tournament finalizer](../../packages/shared-server/rallar-system/tournaments/tournament-result.ts)
-  illustrates server validation for two players. Keep its two-seat rules out of
-  Hearts. A result constructor alone cannot guarantee durable acceptance.
-  Accept one final result per bound attempt from the authorized referee.
-  Identical retries return the same receipt. Reject conflicting or stale reports.
-  Keep native scores separate from evening points. Release the court after
-  acceptance or explicit abandonment.
-  An interrupted match earns no points.
+- Each referee commits one native [server-validated result](../../packages/shared-server/game/match-result.ts).
+  Reuse its [Rallar Match identity](../../packages/shared/rallar-match/results.ts)
+  and original finish time on retries. The event owner verifies the bound
+  destination, occurrence, attempt and authority before applying evening
+  points once through AppInbox. Preserve the accepted receipt across restart.
+  Reject a conflicting result or an attempt aimed at another occurrence.
+  Never reconstruct native standings, consume a client-uploaded score or
+  apply the two-player tournament rules to Hearts. Release after acceptance
+  or explicit abandonment. An interruption earns no points.
 
 ### Acceptance
 
-Test separate origins with guest and signed-in players, blocked
+Run Checkers and Hearts together across separate origins. Test waiting
+guest transfer, rejection of the former device, signed-in players, blocked
 navigation, installed-app return, grant replay, wrong destination, event closure
 and a lost result acknowledgement followed by restart. Show one seat and one
 score after recovery. Verify that unrelated application traffic remains isolated.
