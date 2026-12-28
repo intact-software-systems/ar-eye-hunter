@@ -20,17 +20,18 @@ existing group of friends. Use **Host Trivia**, **Join game** and **Watch**
 in this app. Reserve **Create party** for the existing
 [party feature](../../packages/shared-web/browser/parties/rallar-party.ts)
 and its [React panel](../../packages/shared-react/party-panel.tsx).
+Keep the existing `RallarParty` SDK name for group operations.
 A guest joining Trivia does not create a friendship or a persistent party.
 Party leadership, game hosting, room administration and event organization
 carry different permissions.
 
-| Owner                                                                                   | Responsibility                                                                                       | Relationship to the other plans                                                                                     |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Rallar Party                                                                            | Question content, answer rules, reveal, native score, phone controls and safe spectator view         | Owns the standalone release and supplies one game description and supported entry points.                           |
-| Rallar platform                                                                         | Scoped sessions, admission, room timing, delivery, game authority infrastructure and match contracts | Use existing owners directly. Extend only a verified gap, with a test at that owner.                                |
-| [Shared Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1508) | Audience terminology, activity allocation, event launch, return, device pairing and evening points   | Reuse phases 1–2 where available. Party phase 4 consumes Game Night phases 3, 5 and 6.                              |
-| [Rallar Cards](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520)      | Hearts rules, hands, seat-specific views and native results                                          | Cards remains the second SPA pilot. Reuse its platform findings and privacy scenarios. Keep quiz logic independent. |
-| [Rallar Arena](https://github.com/intact-software-systems/ar-eye-hunter/pull/1517)      | Catalogue, approved discovery, navigation and exhibition presentation                                | Party phase 5 supplies Arena phases 1, 3–5 with approved content. Arena never collects answers or grants seats.     |
+| Owner                                                                                   | Responsibility                                                                                       | Relationship to the other plans                                                                                                                            |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rallar Party                                                                            | Question content, answer rules, reveal, native score, phone controls and safe spectator view         | Owns the standalone release and supplies one game description and supported entry points.                                                                  |
+| Rallar platform                                                                         | Scoped sessions, admission, room timing, delivery, game authority infrastructure and match contracts | Use existing owners directly. Extend only a verified gap, with a test at that owner.                                                                       |
+| [Shared Game Night](https://github.com/intact-software-systems/ar-eye-hunter/pull/1508) | Audience terminology, activity allocation, event launch, return, device pairing and evening points   | Reuse phases 1–2 where available. Party phase 4 consumes Game Night phases 3, 5 and 6.                                                                     |
+| [Rallar Cards](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520)      | Hearts rules, hands, seat-specific views and native results                                          | Cards remains the second SPA pilot. Reuse its platform findings and privacy scenarios. Keep quiz logic independent.                                        |
+| [Rallar Arena](https://github.com/intact-software-systems/ar-eye-hunter/pull/1517)      | Catalogue, approved discovery, navigation and exhibition presentation                                | Arena can show static metadata early. Party phase 5 supplies approved live content independently of phase 4. Arena never collects answers or grants seats. |
 
 These are separate proposals. Check what has shipped before each integration.
 After standalone play, Game Night and Arena integration can proceed independently.
@@ -115,7 +116,8 @@ at their existing owners. Add Party tests for the quiz decisions.
 3. Give one point for a correct answer and zero for a wrong or missing answer.
    Use no speed bonus. Show the correct option, explanation and permitted
    standings. Each player can review their own answer. Keep other choices
-   private. The host explicitly advances from reveal to the next question.
+   private. The game authority verifies the host before each advance from
+   reveal. Neither event organization nor party leadership grants this right.
    If the host disconnects, finish the current window and hold at reveal
    until an authorized host returns or takes over under existing room policy.
    Room expiry before completion ends play without a winner.
@@ -124,7 +126,8 @@ at their existing owners. Add Party tests for the quiz decisions.
    or occurrence changes. Dispose timers and subscriptions on exit. Keep a
    readable text countdown and avoid announcing every second to screen readers.
 5. After the fifth reveal use [Rallar Match standings](../../packages/shared/rallar-match/standings.ts)
-   with equal scores sharing rank. Finalize one [server-validated result](../../packages/shared-server/game/match-result.ts)
+   with higher scores first and equal scores sharing rank.
+   Finalize one [server-validated result](../../packages/shared-server/game/match-result.ts)
    per attempt. Preserve its original finish time and [result key](../../packages/shared/rallar-match/results.ts)
    across retries. Keep raw identities and answer histories out of public views.
    Use existing [rematch consent](../../packages/shared/rallar-game/rematch.ts)
@@ -163,23 +166,27 @@ never appears in discovery. Test an actual phone returning after suspension.
 
 ## Phase 4 — Bring the group together through Game Night
 
-After the shared Checkers and Hearts pilot, offer Trivia through the same
-game-owned metadata and authorized destination flow. Six players require
-an eligible court and six confirmed places. If the deployment cannot support
-that allocation, keep standalone play available and omit the event launch.
-Never combine smaller courts or assume that guests consent to switching games.
+Use the optional six-seat exercise in Game Night phase 6. Each player
+claims their own offer through [room events](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts).
+Game Night presents the launch, waiting guest transfer, pairing, return and
+evening points. Leave allocation and release checks with Rallar. Offer
+standalone play if no eligible six-seat court was configured.
 
-Game Night owns [court claims and release](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts),
-waiting guest transfer, pairing, return and evening scoring. Party verifies
+Party verifies
 the delegated participant, destination, role, occurrence and match, then
 reports its committed native result through the authorized server path.
-A launch carries no publication permission.
+A launch carries no publication permission. Start the first question only
+after all six players are admitted. The offer deadline never sets the quiz
+cutoff. Recover an active player through the match without restarting the
+clock. Event closure invalidates the launch even if question time remains.
 
 **Acceptance**
 
 Finish Checkers and Hearts, then let the six friends explicitly opt into
 Trivia. Retry a lost launch and result acknowledgement. Reject an old court
-grant after rotation. Confirm one place per player, one evening score and
+grant after rotation. Close the event mid-question and verify an abandoned
+attempt earns no evening points. On the successful path,
+confirm one place per player, one evening score and
 return to the same lobby. The paired display never receives private answers.
 
 ## Phase 5 — Publish approved experiences in Arena
@@ -193,8 +200,8 @@ and invitation secrets out of discovery and display payloads.
 
 **Acceptance**
 
-Extend the shared mixed-visibility exercise with a public gathering and a
-private quiz. Withdraw one alias and revoke a separate public exhibition
+Run the private Trivia variant of Game Night’s mixed-visibility exercise.
+Withdraw one alias and revoke a separate public exhibition
 during a pending refresh. Inspect search, TV, links and network responses.
 Verify no old listing reappears on reconnect. Leave replays and multiplayer
 tournament registration unavailable until their owners support this game.
