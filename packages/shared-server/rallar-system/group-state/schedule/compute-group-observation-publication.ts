@@ -6,30 +6,15 @@ import {
     type ViewInvalidationPublication
 } from '../../websocket/outbox/compute-view-invalidation-publication.ts';
 import type { GroupMutationWriteInput } from '../mutation/group-mutation-result.ts';
+import { isGuestAdmissionRequest } from '../mutation/membership/group-guest-admission.ts';
 
-/** Notify durable members about named programs and notify the affected principal when access changes. */
-export function computeGroupObservationPublication(
-    { command, read, facts, members }: GroupMutationWriteInput,
-    group: Group
-): ViewInvalidationPublication {
-    const clock = command.operation === 'settleTimeline'
-        ? command.input
-        : command.operation === 'updateGroup'
-        ? command.input.roomClock
-        : undefined;
-    const prior = read.group?.value;
-    const groupAccessChanged = prior !== undefined &&
-        (group.purgeAfterEpochMs !== prior.purgeAfterEpochMs ||
-            (group.status !== 'active' && prior.status !== group.status));
-    if (!clock && !groupAccessChanged && !members.length) {
-        return { outbox: [], provenance: [] };
-    }
-    const program = clock &&
-        readRoomTimeRecords(group.metadata).find((record) =>
-            record.name === clock.name && ('phases' in record || 'phase' in record)
-        );
+function observationAudience(
+    { read, members }: GroupMutationWriteInput,
+    group: Group,
+    notifyAll: boolean
+) {
     let principalIds: string[];
-    if (program || groupAccessChanged) {
+    if (notifyAll) {
         if (read.activeMembers === null) {
             throw new TypeError('Room observation publication requires its captured membership');
         }
@@ -46,18 +31,59 @@ export function computeGroupObservationPublication(
             return previouslyActive !== (member.status === 'active');
         }).map((member) => member.principalId);
     }
-    if (!principalIds.length) {
+    const notifyOrganizer = group.eventRoom?.lobbyGroupId === group.groupId && members.length > 0 &&
+        principalIds.length > 0;
+    // Pending guests cannot subscribe. The owner reads the private queue after its row changes.
+    const previousRequest = read.targetMember;
+    if (
+        members.some((member) =>
+            isGuestAdmissionRequest(group, member) ||
+            previousRequest?.principalId === member.principalId && isGuestAdmissionRequest(group, previousRequest)
+        )
+    ) {
+        principalIds.push(group.ownerPrincipalId);
+    }
+    return { principalIds, notifyOrganizer };
+}
+
+function observationTarget(input: GroupMutationWriteInput, group: Group) {
+    const { command, read, members } = input;
+    const clock = command.operation === 'settleTimeline'
+        ? command.input
+        : command.operation === 'updateGroup'
+        ? command.input.roomClock
+        : undefined;
+    const prior = read.group?.value;
+    const groupAccessChanged = prior !== undefined &&
+        (group.purgeAfterEpochMs !== prior.purgeAfterEpochMs ||
+            (group.status !== 'active' && prior.status !== group.status));
+    if (!clock && !groupAccessChanged && !members.length) {
+        return null;
+    }
+    const program = clock &&
+        readRoomTimeRecords(group.metadata).find((record) =>
+            record.name === clock.name && ('phases' in record || 'phase' in record)
+        );
+    return {
+        ...observationAudience(input, group, !!program || groupAccessChanged),
+        programName: groupAccessChanged ? undefined : program?.name
+    };
+}
+
+/** Notify durable members about programs, affected principals about access, and hosts about guest requests. */
+export function computeGroupObservationPublication(
+    input: GroupMutationWriteInput,
+    group: Group
+): ViewInvalidationPublication {
+    const target = observationTarget(input, group);
+    if (!target?.principalIds.length) {
         return { outbox: [], provenance: [] };
     }
+    const { command: { commandId, aggregateRef }, facts } = input;
     const publication = {
         groupId: group.groupId,
         scope: { applicationId: group.applicationId, workspaceId: group.workspaceId },
-        principalIds,
-        changeId: computeSha256CanonicalJson({
-            commandId: command.commandId,
-            ref: command.aggregateRef,
-            revision: group.snapshotVersion
-        }),
+        changeId: computeSha256CanonicalJson({ commandId, ref: aggregateRef, revision: group.snapshotVersion }),
         createdAtEpochMs: facts.nowEpochMs,
         retentionMs: facts.expireAtEpochMs - facts.nowEpochMs,
         serviceId: facts.serviceId,
@@ -65,11 +91,12 @@ export function computeGroupObservationPublication(
     };
     const notice = computeViewInvalidationPublication({
         ...publication,
-        ...(program && !groupAccessChanged
-            ? { resource: 'room-program', name: program.name }
+        principalIds: target.principalIds,
+        ...(target.programName !== undefined
+            ? { resource: 'room-program', name: target.programName }
             : { resource: 'room-access' })
     });
-    if (group.eventRoom?.lobbyGroupId !== group.groupId || !members.length) {
+    if (!target.notifyOrganizer) {
         return notice;
     }
     const organizer = computeViewInvalidationPublication({

@@ -45,6 +45,16 @@ test('the control server refuses a zero snapshot flush or deadline sweep interva
     expect(issuesFor({})).toEqual([]);
 });
 
+test('the control server refuses to require run tokens without the secret that signs them', () => {
+    const issuesFor = (environment: Readonly<Record<string, string>>) =>
+        validateBlackBoxControlServerConfiguration(readBlackBoxControlServerConfiguration(environment));
+
+    expect(issuesFor({ RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN: '1' })).toEqual([
+        'RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN needs RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET, which signs the run tokens.'
+    ]);
+    expect(issuesFor({ RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN: '1', RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: 'secret' })).toEqual([]);
+});
+
 // The automatic sweep keeps the most recently updated runs; unset, it keeps the five a hosted controller deploys with.
 test('the control server keeps five runs unless told otherwise, and keeps every run only when told 0', () => {
     const maxRunsFor = (environment: Readonly<Record<string, string>>) => readBlackBoxControlServerConfiguration(environment).retentionMaxRuns;

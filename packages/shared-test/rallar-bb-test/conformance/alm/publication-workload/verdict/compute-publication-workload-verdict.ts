@@ -88,7 +88,7 @@ export interface PublicationWorkloadJudgedVerdict {
 
 /**
  * A run passes only if every frame its publishers' stages admitted reached every stable subscriber exactly once, or is
- * proven overtaken there: refused for a newer one, which latest-wins is declared to do. Overtaken frames are counted on
+ * proven overtaken there: refused or dropped for a newer one, which latest-wins is declared to do. Overtaken frames are counted on
  * their own, never as arrived; any other missing frame is a loss, whatever its cause. Over `ws` under a seeded loss a
  * subscriber is owed what was admitted less what the fault dropped, the family's own rule; over the RTC carriers a
  * dropped send is sent again, so every admitted frame is owed. A churner is owed only the frames of its stays, which

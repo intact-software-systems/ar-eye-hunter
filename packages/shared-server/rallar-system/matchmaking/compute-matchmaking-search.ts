@@ -1,17 +1,26 @@
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
+import { sameEventMatchFormat } from '@shared/api/matchmaking/event-match.ts';
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
-import { decodeMatchmakingPartySearches } from './matchmaking-party-search.ts';
-import type { MatchmakingPartySearch } from './matchmaking-party-search.ts';
+import { decodeMatchmakingPartySearches, type MatchmakingPartySearch } from './matchmaking-party-search.ts';
 import {
     activeMatchmakingSearches,
+    canMatchGatherings,
+    compareMatchmakingSearches,
     finishMatchmakingSearch,
+    gatheringDeadline,
+    selectOpposingParties,
+    selectWholeCohort,
+    type MatchmakingActor,
     type MatchmakingInput,
-    type MatchmakingIntent,
-    type MatchmakingTransition
+    type MatchmakingProposal,
+    type MatchmakingSearch,
+    type MatchmakingSearchIntent,
+    type MatchmakingTransition,
+    type MatchmakingUnit
 } from './matchmaking-pool.ts';
-import type { MatchmakingActor, MatchmakingProposal, MatchmakingSearch } from './matchmaking-pool.ts';
 
 interface MatchmakingCohortInput {
     readonly scope: StateScope;
@@ -19,6 +28,7 @@ interface MatchmakingCohortInput {
     readonly nowEpochMs: number;
     readonly queued: readonly MatchmakingSearch[];
     readonly partySearches: readonly MatchmakingPartySearch[];
+    readonly command: MatchmakingSearchIntent;
 }
 
 interface MatchmakingCohorts {
@@ -26,63 +36,48 @@ interface MatchmakingCohorts {
     readonly proposals: readonly MatchmakingProposal[];
 }
 
-interface MatchmakingUnit {
-    readonly searches: readonly MatchmakingSearch[];
+interface SearchEligibility {
+    readonly command: MatchmakingSearchIntent;
+    readonly actors: readonly MatchmakingActor[];
+    readonly active: readonly MatchmakingSearch[];
 }
 
 export function computeMatchmakingSearch(
     input: MatchmakingInput,
     previous: MatchmakingTransition,
-    command: Exclude<MatchmakingIntent, { action: 'expire'; }>
+    command: MatchmakingSearchIntent
 ): MatchmakingTransition {
     const { pool } = previous;
     const active = activeMatchmakingSearches(pool);
-    const party = command.action === 'start-party' ? command.party : null;
-    const actors = party === null ? [command] : party.members;
-    if (
-        actors.length === 0 || actors.length > input.policy.players ||
-        new Set(actors.map((actor) => actor.principalId)).size !== actors.length ||
-        actors.some((actor) => active.some((search) => search.principalId === actor.principalId)) ||
-        (party !== null &&
-            (party.leaderPrincipalId !== command.principalId ||
-                !actors.some((actor) => actor.principalId === command.principalId)))
-    ) {
-        return { ...previous, searchId: command.searchId, rejection: 'search-not-current' };
-    }
-    if (active.length + actors.length > input.policy.maxSearching) {
-        return { ...previous, searchId: command.searchId, rejection: 'search-capacity' };
+    const actors = command.action === 'start-party' ? command.party.members : [command];
+    const rejection = searchRefusal({ command, actors, active }, input);
+    if (rejection) {
+        return { ...previous, searchId: command.searchId, rejection };
     }
     const additions = createMatchmakingSearches(command, actors, input.policy.searchTimeoutMs);
-    if (
-        additions.some((search) => active.some((current) => current.searchId === search.searchId))
-    ) {
+    if (additions.some((search) => active.some((current) => current.searchId === search.searchId))) {
         return { ...previous, searchId: command.searchId, rejection: 'search-not-current' };
     }
+    const partySearches = command.action !== 'start-party' ? previous.partySearches : [...previous.partySearches, {
+        ref: command.party.ref,
+        rosterRevision: command.party.rosterRevision,
+        leaderPrincipalId: command.party.leaderPrincipalId,
+        searchIds: additions.map((search) => search.searchId),
+        ...(command.opponents && { opponents: true as const })
+    }];
     if (additions[0]!.expiresAtEpochMs <= input.nowEpochMs) {
+        const expired = additions.map((search) => finishMatchmakingSearch(search, 'search-timeout', input.nowEpochMs));
         return {
             ...previous,
             searchId: command.searchId,
-            finished: [
-                ...previous.finished,
-                ...additions.map((search) => finishMatchmakingSearch(search, 'search-timeout', input.nowEpochMs))
-            ]
+            expiredArrival: computeOrderedUnits(additions, partySearches)[0]!,
+            finished: [...previous.finished, ...expired]
         };
     }
-    const partySearches = party === null ? previous.partySearches : [...previous.partySearches, {
-        ref: party.ref,
-        rosterRevision: party.rosterRevision,
-        leaderPrincipalId: party.leaderPrincipalId,
-        searchIds: additions.map((search) => search.searchId)
-    }];
     const queued = [...pool.searching, ...additions];
     decodeMatchmakingPartySearches(partySearches, { ...pool, searching: queued });
-    const formed = computeMatchmakingCohorts({
-        scope: input.pool.scope,
-        policy: input.policy,
-        nowEpochMs: input.nowEpochMs,
-        queued,
-        partySearches
-    });
+    const { policy, nowEpochMs } = input;
+    const formed = computeMatchmakingCohorts({ scope: pool.scope, policy, nowEpochMs, queued, partySearches, command });
     return {
         ...previous,
         searchId: command.searchId,
@@ -91,8 +86,42 @@ export function computeMatchmakingSearch(
     };
 }
 
+function searchRefusal(
+    { command, actors, active }: SearchEligibility,
+    { policy, nowEpochMs }: MatchmakingInput
+): MatchmakingTransition['rejection'] {
+    if (command.action === 'start-event') {
+        const gathering = command.gathering;
+        if (
+            gathering.size < 1 || gathering.size >= gathering.capacity ||
+            !policy.eventFormats?.some((format) => sameEventMatchFormat(format, gathering))
+        ) {
+            return 'opponents-unavailable';
+        }
+        if (
+            gatheringDeadline(command) <= nowEpochMs ||
+            active.some((search) => search.gathering?.groupId === gathering.groupId)
+        ) {
+            return 'search-not-current';
+        }
+    }
+    if (command.action === 'start-party' && command.opponents && !policy.opposingPartySizes?.includes(actors.length)) {
+        return 'opponents-unavailable';
+    }
+    const principals = new Set(actors.map((actor) => actor.principalId));
+    if (
+        actors.length > policy.players || principals.size !== actors.length ||
+        !principals.has(command.principalId) ||
+        (command.action === 'start-party' && command.party.leaderPrincipalId !== command.principalId) ||
+        active.some((search) => principals.has(search.principalId))
+    ) {
+        return 'search-not-current';
+    }
+    return active.length + actors.length > policy.maxSearching ? 'search-capacity' : null;
+}
+
 function createMatchmakingSearches(
-    command: Exclude<MatchmakingIntent, { action: 'expire'; }>,
+    command: MatchmakingSearchIntent,
     actors: readonly MatchmakingActor[],
     searchTimeoutMs: number
 ): MatchmakingSearch[] {
@@ -112,29 +141,17 @@ function createMatchmakingSearches(
             principalId: actor.principalId
         }),
         createdAtEpochMs: command.capturedAtEpochMs,
-        expiresAtEpochMs: command.capturedAtEpochMs + searchTimeoutMs
+        expiresAtEpochMs: Math.min(command.capturedAtEpochMs + searchTimeoutMs, gatheringDeadline(command)),
+        ...(command.action === 'start-event' && { gathering: command.gathering })
     }));
 }
 
 function computeMatchmakingCohorts(input: MatchmakingCohortInput): MatchmakingCohorts {
-    const { queued, partySearches: parties } = input;
-    const byId = new Map(queued.map((search) => [search.searchId, search]));
-    const grouped = new Set(parties.flatMap((party) => party.searchIds));
-    let units: MatchmakingUnit[] = [
-        ...parties.filter((party) => byId.has(party.searchIds[0]!)).map((party) => ({
-            searches: party.searchIds.map((id) => byId.get(id)!)
-        })),
-        ...queued.filter((search) => !grouped.has(search.searchId)).map((search) => ({ searches: [search] }))
-    ].sort((left, right) => {
-        const a = left.searches[0]!;
-        const b = right.searches[0]!;
-        return a.createdAtEpochMs - b.createdAtEpochMs ||
-            (a.searchId < b.searchId ? -1 : a.searchId > b.searchId ? 1 : 0);
-    });
+    let units = computeOrderedUnits(input.queued, input.partySearches);
     const proposals: MatchmakingProposal[] = [];
-    while (true) {
-        const selected = selectWholeCohort(units, input.policy.players);
-        if (selected.length === 0) {
+    while (units.length > 0) {
+        const selected = selectCohort(units, input);
+        if (!selected?.length) {
             break;
         }
         const cohort = selected.flatMap((unit) => unit.searches);
@@ -143,7 +160,10 @@ function computeMatchmakingCohorts(input: MatchmakingCohortInput): MatchmakingCo
             roomRef: { ...input.scope, groupId: `match-${leader.searchId}` },
             leaderPrincipalId: leader.principalId,
             createdAtEpochMs: input.nowEpochMs,
-            expiresAtEpochMs: input.nowEpochMs + input.policy.confirmationTimeoutMs,
+            expiresAtEpochMs: Math.min(
+                input.nowEpochMs + input.policy.confirmationTimeoutMs,
+                ...cohort.map(gatheringDeadline)
+            ),
             participants: cohort.map((search) => ({ ...search, confirmedAtEpochMs: null }))
         });
         const consumed = new Set(selected);
@@ -152,30 +172,44 @@ function computeMatchmakingCohorts(input: MatchmakingCohortInput): MatchmakingCo
     return { searching: units.flatMap((unit) => unit.searches), proposals };
 }
 
-/** Pick the earliest whole units that can fill the match; an oversized remainder never splits a party. */
-function selectWholeCohort(units: readonly MatchmakingUnit[], capacity: number): readonly MatchmakingUnit[] {
-    const possible = Array.from({ length: units.length + 1 }, () => new Uint8Array(capacity + 1));
-    possible[units.length]![0] = 1;
-    for (let index = units.length - 1; index >= 0; index--) {
-        const size = units[index]!.searches.length;
-        for (let seats = 0; seats <= capacity; seats++) {
-            possible[index]![seats] = possible[index + 1]![seats]! ||
-                (seats >= size ? possible[index + 1]![seats - size]! : 0);
+function selectCohort(
+    units: readonly MatchmakingUnit[],
+    input: MatchmakingCohortInput
+): readonly MatchmakingUnit[] | undefined {
+    const { command } = input;
+    if (command.action === 'start-event') {
+        const events = units.filter((unit) => unit.format === 'event');
+        const arrival = events.find((unit) => unit.searches[0]!.searchId === command.searchId);
+        if (!arrival) {
+            return undefined;
         }
+        return selectOpposingParties(
+            events,
+            (a, b) => canMatchGatherings(a.searches[0]!.gathering!, b.searches[0]!.gathering!),
+            arrival
+        );
     }
-    if (possible[0]![capacity] !== 1) {
-        return [];
-    }
-    const selected: MatchmakingUnit[] = [];
-    let remaining = capacity;
-    for (const [index, unit] of units.entries()) {
-        if (remaining >= unit.searches.length && possible[index + 1]![remaining - unit.searches.length] === 1) {
-            selected.push(unit);
-            remaining -= unit.searches.length;
-        }
-        if (remaining === 0) {
-            break;
-        }
-    }
-    return selected;
+    const format = command.action === 'start-party' && command.opponents ? 'opponents' : 'seats';
+    const eligible = units.filter((unit) => unit.format === format);
+    return format === 'opponents'
+        ? selectOpposingParties(eligible, (a, b) => a.searches.length === b.searches.length)
+        : selectWholeCohort(eligible, input.policy.players);
+}
+
+export function computeOrderedUnits(
+    queued: readonly MatchmakingSearch[],
+    parties: readonly MatchmakingPartySearch[]
+): MatchmakingUnit[] {
+    const byId = new Map(queued.map((search) => [search.searchId, search]));
+    const grouped = new Set(parties.flatMap((party) => party.searchIds));
+    return [
+        ...parties.filter((party) => byId.has(party.searchIds[0]!)).map((party): MatchmakingUnit => ({
+            searches: party.searchIds.map((id) => byId.get(id)!),
+            format: party.opponents ? 'opponents' : 'seats'
+        })),
+        ...queued.filter((search) => !grouped.has(search.searchId)).map((search): MatchmakingUnit => ({
+            searches: [search],
+            format: search.gathering ? 'event' : 'seats'
+        }))
+    ].sort((left, right) => compareMatchmakingSearches(left.searches[0]!, right.searches[0]!));
 }

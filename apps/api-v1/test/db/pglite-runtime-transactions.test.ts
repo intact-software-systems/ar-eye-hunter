@@ -282,6 +282,7 @@ test(
                     issuedAtEpochMs: 1,
                     expiresAtEpochMs: FUTURE_MS
                 };
+                const nowEpochMs = Date.now();
                 const runtime = new PSqlRuntimeStateRepository(sql);
                 const authSessionRepository = new AuthSessionRepository(runtime);
                 await authSessionRepository.putSession(authority);
@@ -292,7 +293,7 @@ test(
                     readAcceptedLayoutRow: () => Promise.resolve(null),
                     runtimeRepository: runtime,
                     groupStateEventStore: new PSqlGroupStateEventRepository(sql),
-                    now: () => 10_000,
+                    now: () => nowEpochMs,
                     randomId: () => `event-${testCase.kind}-${eventSequence++}`,
                     serviceId: `pglite-complete-${testCase.kind}`
                 });
@@ -327,9 +328,9 @@ test(
                                 generationId: `generation-${testCase.kind}`,
                                 connectionGenerationId: `ws-generation-${testCase.kind}`,
                                 publicationKey: null,
-                                connectedAtEpochMs: 10_000,
-                                lastHeartbeatAtEpochMs: 10_000,
-                                expiresAtEpochMs: 4_102_444_800_000,
+                                connectedAtEpochMs: nowEpochMs,
+                                lastHeartbeatAtEpochMs: nowEpochMs,
+                                expiresAtEpochMs: nowEpochMs + 60_000,
                                 actorPrincipalId: 'alice',
                                 actorSessionId: authority.sessionId,
                                 requestId: `connect-${testCase.kind}`

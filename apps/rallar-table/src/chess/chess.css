@@ -1,0 +1,59 @@
+[data-game="chess"] .colour0 {
+    background: radial-gradient(ellipse at 32% 20%, #fffdf3, #dec69a 85%);
+}
+[data-game="chess"] .colour1 {
+    background: radial-gradient(ellipse at 32% 20%, #534239, #130e0b 85%);
+}
+.chess {
+    width: min(100%, max(260px, calc(90dvh - 110px)));
+    container-type: inline-size;
+    position: relative;
+}
+.chess .board-frame {
+    width: 100%;
+    padding: 4.3%;
+    background: repeating-linear-gradient(3deg,#67372521,#30130424 2px,transparent 5px),
+        linear-gradient(125deg,#4b2415,#95592f,#552918,#78411c);
+    box-shadow: inset 0 2px 5px #fff6,0 5px #351b0e,0 15px 30px #0018;
+}
+.chess .board {
+    background: repeating-linear-gradient(6deg,#d5995310,#783f1e12 1px,transparent 4px),
+        conic-gradient(#97603e 25%,#f2d6a3 0 50%, #97603e 0 75%,#f2d6a3 0) 0 0/25% 25%;
+    box-shadow: 0 0 0 2px #391c0e;
+}
+.chess canvas {
+    filter: drop-shadow(0 0 .22cqw #251306) drop-shadow(.22cqw .33cqw .21cqw #221006bd);
+}
+.chess .rank, .chess .file {
+    position: absolute;
+    font: 600 2.4cqw system-ui;
+    color: #ffedc9;
+}
+.chess .rank { left:-28%; }
+.chess .file { bottom:-31%; }
+.chess .squares i {
+    font: normal 9.5cqw/1 Georgia, serif;
+    text-shadow: 0 .35cqw .22cqw #210f069c;
+    color: #211716;
+}
+.chess i.w { color: #fff8de; -webkit-text-stroke: .19cqw #3c2414; }
+.chess .squares .chosen:after { border-radius: 0; border-color:#fee370; }
+.chess .target:after { background:#07533c; border: 1px solid #fff7c9; width: 27%; }
+.chess .capture { box-shadow: inset 0 0 0 .75cqw #fa6015; }
+.chess .threatened { background: #bf180548; }
+.chess-check { color: #fff3c9; text-align: center; font-weight: 700; margin-top: 12px; }
+.chess .promotion {
+    position: absolute;
+    inset: 50% 8% auto;
+    transform: translateY(-50%);
+    background: #fff8e8;
+    color: #162b24;
+    padding: 12px;
+    border-radius: 12px;
+    box-shadow: 0 8px 35px #160d06ac;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+}
+.chess .promotion button { padding: .45em .7em; font-size: 15px; }
