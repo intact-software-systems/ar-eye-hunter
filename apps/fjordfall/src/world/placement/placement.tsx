@@ -7,9 +7,10 @@ import {
     useState
 } from 'react';
 
-import { AdvancedTools } from '../../controls/settings/advanced-tools.tsx';
+import { AdvancedTools, TrayVisible } from '../../controls/settings/advanced-tools.tsx';
 import { Depth } from '../../drawing/depth.tsx';
 import { ChallengeGoalContext, placementLabel } from '../../drawing/guide/challenge-hints.tsx';
+import { heightAboveTreetop } from '../../play/exploration-map.ts';
 import { createMovingClearanceCheck } from '../../scene/editing/moving-clearance.ts';
 import type { WorldObject } from '../fjord-world.ts';
 import { canLower } from '../geometry/placement-bounds.ts';
@@ -57,6 +58,26 @@ function SavingHint() {
     return waiting ? <small role="status">Draw another when saved.</small> : null;
 }
 
+function TreetopMove({ studio, item }: PlacementProps) {
+    const open = useContext(TrayVisible);
+    const { world, companions } = studio.snapshot();
+    if (studio.room || world.game || companions?.length) {
+        return null;
+    }
+    const height = heightAboveTreetop(world, item);
+    if (height === undefined || height < 0) {
+        return null;
+    }
+    return (
+        <small role="status" className="moving-space">
+            {height === 0
+                ? 'On treetop · Move here to perch.'
+                : (Math.ceil(height * 10) / 10) + '\u00a0m above treetop · To perch, use ' +
+                    (open ? '' : 'More tools → ') + 'Advanced → Height 0\u00a0m.'}
+        </small>
+    );
+}
+
 function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
     const goal = useContext(ChallengeGoalContext);
     const { invalid, missingSurface, world, companions, placement } = studio.snapshot();
@@ -81,6 +102,7 @@ function PlacementActions({ studio, item, aligned, spots }: SpotToolsProps) {
         <div className="placement-actions">
             {saving && placement === 'new' && !world.game && !studio.room && <SavingHint />}
             {issue && <Recovery studio={studio} item={item} spots={spots} invalid={issue} />}
+            {!issue && !aligned && placement === 'move' && <TreetopMove studio={studio} item={item} />}
             {!issue && sweep && (
                 <small role="status" className="moving-space">
                     {sweep.obstacle

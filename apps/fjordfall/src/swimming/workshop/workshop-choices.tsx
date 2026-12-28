@@ -4,6 +4,7 @@ import {
     useState
 } from 'react';
 
+import { currentMovements } from '../../abilities/movement-power.ts';
 import { RecipeEditor } from '../../abilities/recipes/recipe-editor.tsx';
 import { LifeStage } from '../../controls/tricks/trick-stage.tsx';
 import { WorldChoices } from '../../terrain/world-choices.tsx';
@@ -21,13 +22,30 @@ import { SwimmerParts } from '../swimmer-parts.tsx';
 import type { Workshop, WorkshopProps } from './swim-workshop.tsx';
 
 export function WorkshopChoices(
-    { area, item, step, trial, routes, choose, studio, source, close, change, showRecipes, chooseMotion, setStep }:
-        Workshop
+    {
+        area,
+        item,
+        step,
+        trial,
+        routes,
+        choose,
+        studio,
+        source,
+        originalRoute,
+        close,
+        change,
+        showRecipes,
+        chooseMotion,
+        setStep
+    }: Workshop
 ) {
     if (area) {
         return (
             <SwimArea
                 world={area}
+                originalRoute={area === studio.snapshot().world && currentMovements(source).includes('Stay')
+                    ? originalRoute
+                    : undefined}
                 item={item}
                 history={step === 3 && trial ? trial.history : routes.placements(area)}
                 place={(positions) => {

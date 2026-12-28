@@ -8,9 +8,12 @@ import type { TownMatchFrame } from './match-protocol.ts';
 import type { TownMatchSeatObservation } from './match-seats.ts';
 import {
     canOutliveConnection,
-    isChoiceSettled,
     isChoiceStillPossible,
-    type PendingTownChoice
+    isReadyChoiceForgotten,
+    resolvePendingChoice,
+    resolveReadyChoiceInLobby,
+    type PendingTownChoice,
+    type TownReadyChoice
 } from './pending-choice.ts';
 import { TownMatchLivePoses } from './realtime/town-match-live-poses.ts';
 import type { TownMatchRoom } from './town-match-room.ts';
@@ -46,6 +49,8 @@ export class TownMatchRound {
     private readonly room: Pick<TownMatchRoom, 'getView'>;
     private readonly signal: AbortSignal;
     intent: PendingTownChoice | undefined;
+    /** The local player's last one, kept after it was confirmed. */
+    readyChoice: TownReadyChoice | undefined;
     lastProposal: TownMatchFrame | undefined;
     committedProposal: TownMatchFrame | undefined;
 
@@ -132,6 +137,19 @@ export class TownMatchRound {
         const localId = this.dependencies.browser.session()?.clientId;
         const dash = state?.players.find((player) => player.id === localId)?.consumedDash ?? 0;
         this.controls = { x: 0, z: 0, dash };
+    }
+
+    /** The host's own lobby takes a start at once or not at all; sent again, a refused one would be ignored. */
+    dropRefusedStart(frame: TownMatchFrame): void {
+        if (this.intent?.frame === frame && frame.action.kind === 'start' && !this.isStartPending()) {
+            this.intent = undefined;
+        }
+    }
+
+    isStartPending(): boolean {
+        const phase = this.simulation?.getState().phase;
+        return phase !== undefined && phase !== 'lobby' &&
+            this.checkpoints?.getState().committed?.state.phase === 'lobby';
     }
 
     interruptTransport(): void {
@@ -245,8 +263,13 @@ export class TownMatchRound {
             this.committedProposal = this.lastProposal;
             this.lastProposal = undefined;
         }
-        if (this.intent && isChoiceSettled(this.intent.frame.action, committed.state, localId)) {
-            this.intent = undefined;
-        }
+        this.intent = resolvePendingChoice(this.intent, committed.state, localId);
+        this.readyChoice = resolveReadyChoiceInLobby(this.readyChoice, committed.state, localId);
+    }
+
+    isReadyForgotten(): boolean {
+        const committed = this.checkpoints?.getState().committed?.state;
+        return this.intent === undefined &&
+            isReadyChoiceForgotten(this.readyChoice, committed, this.dependencies.browser.session()?.clientId);
     }
 }

@@ -34,10 +34,14 @@ export function StudioHeader({ studio, audio, challengeState, home, resume }: St
     const menu = useRef<HTMLDialogElement>(null);
     const { mode, draft, pending, placement, world } = studio.snapshot();
     const workshop = mode === 'Create' && draft;
-    const back = useCreationBack(studio, home);
+    const { back, toDraft } = useCreationBack(studio, home);
     const placing = mode === 'Build' && pending;
     const previous = !studio.room && mode !== 'Draw' &&
-        <button className="creation-back" aria-label="Back one stage" onClick={back}>Back</button>;
+        (
+            <button className="creation-back" aria-label={toDraft ? undefined : 'Back one stage'} onClick={back}>
+                Back{toDraft && <span>{' to draft'}</span>}
+            </button>
+        );
 
     function tryDraft() {
         if (workshop) {

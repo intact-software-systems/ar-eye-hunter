@@ -88,6 +88,7 @@ import type { RallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/rall
 import { Command, type CommandOptions } from '@shared/cache/Command.ts';
 import type { RtcPublicationProofVerifierPort } from '@shared/multicast/publication/rtc-publication-proof-verifier-port.ts';
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
+import { RtcRouteNeeds } from '@shared/multicast/route-need/rtc-route-needs.ts';
 import type { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
@@ -976,6 +977,7 @@ function initBrowserRtcGroupManager(
         timers: createDefaultTimers(),
         signal: input.options.signal
     });
+    const routeNeeds = startBrowserRtcRouteNeeds(input, connection);
     const heldOfferReleases = createBrowserRtcHeldOfferReleases(webRtcConnectionService);
     const webRtcGroupManager = new WebRtcGroupManager(
         webRtcConnectionService,
@@ -988,6 +990,7 @@ function initBrowserRtcGroupManager(
             onReconcilePassEnded: () => {
                 heldOfferReleases.onReconcilePassEnded();
                 deadLinkReporter?.observeLinks();
+                routeNeeds.observeRooms();
             },
             timers: createDefaultTimers()
         }
@@ -997,6 +1000,29 @@ function initBrowserRtcGroupManager(
         webRtcGroupManager.rttReportingPeerIds({ degreeLimit: input.options.rttReportingDegreeLimit })
     );
     return webRtcGroupManager;
+}
+
+/** Runs until the page's connection ends. */
+function startBrowserRtcRouteNeeds(
+    input: InitialiseBrowserRtcTransportInput,
+    { webRtcConnectionService, groupPeerLedger }: BrowserRtcConnection
+): RtcRouteNeeds {
+    const routeNeeds = new RtcRouteNeeds({
+        selfPeerId: groupPeerLedger.localSessionId,
+        readRooms: () => groupPeerLedger.groups().flatMap((group) => group.readGroup() ?? []),
+        connections: webRtcConnectionService,
+        prolongConnections: (peerIds, keepForMs) =>
+            groupPeerLedger.retainedPeers.prolongRetainedPeers(peerIds, keepForMs),
+        acceptedOverlays: overlaysRepository.readableAcceptedOverlayCache(),
+        layoutTransitions: overlaysRepository.readableLayoutTransitionsCache(),
+        setReplacedLayoutNeeded: overlaysRepository.setReplacedLayoutNeeded,
+        replacedLayoutOverlapMs: input.replacedLayoutOverlapMs,
+        nowEpochMs: overlaysRepository.readLayoutTransitionClockEpochMs,
+        timers: createDefaultTimers()
+    });
+    routeNeeds.start();
+    input.options.signal?.addEventListener('abort', () => routeNeeds.stop(), { once: true });
+    return routeNeeds;
 }
 
 async function initialiseBrowserStateTransport(

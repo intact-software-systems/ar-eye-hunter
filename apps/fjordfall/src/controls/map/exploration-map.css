@@ -200,18 +200,12 @@
 }
 
 @media (orientation: landscape) and (max-height: 480px) {
-    /* The swimmer's actions share this row on the right, even above the compact button breakpoint. */
+    /* Leave space for the swimmer's actions on the right and wrap the directions on the left. */
     .play:has(.home-spot):has(.swim-actions) .play-guidance {
         top: max(60px, calc(env(safe-area-inset-top) + 52px));
         left: max(60px, calc(env(safe-area-inset-left) + 52px));
         transform: none;
-        max-width: calc(100% - var(--swim-reserve, 332px) - env(safe-area-inset-left) - env(safe-area-inset-right));
-    }
-}
-
-@media (orientation: landscape) and (max-height: 480px) and (max-width: 700px) {
-    .play:has(.home-spot):has(.swim-actions) .play-guidance {
-        --swim-reserve: 272px;
+        max-width: calc(100% - 332px - env(safe-area-inset-left) - env(safe-area-inset-right));
     }
 }
 
