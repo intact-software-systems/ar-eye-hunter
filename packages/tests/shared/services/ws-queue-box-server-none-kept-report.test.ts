@@ -280,11 +280,11 @@ describe('a receiver\'s none-kept report at the WS server', () => {
 
         const heardFrom = readFrames(fixture.sockets.origin).map(({ id }) => id.senderId);
         expect(single.filter((reporter) => !heardFrom.includes(reporter))).toEqual([]);
-        // Three at once, and one more every five seconds.
-        expect(frequent.map((reporter) => heardFrom.filter((senderId) => senderId === reporter).length)).toEqual([7, 7, 7, 7, 7]);
+        // Three at once, and one more every two seconds.
+        expect(frequent.map((reporter) => heardFrom.filter((senderId) => senderId === reporter).length)).toEqual([13, 13, 13, 13, 13]);
     });
 
-    it('of one session reach the origin three times at once and once more every five seconds, on a new connection too', async () => {
+    it('of one session reach the origin three times at once and once more every two seconds, on a new connection too', async () => {
         const startMs = 1_760_000_000_000;
         vi.useFakeTimers({ toFake: ['Date'], now: startMs });
         onTestFinished(() => {
@@ -298,14 +298,14 @@ describe('a receiver\'s none-kept report at the WS server', () => {
             }
             return readFrames(fixture.sockets.origin).length;
         };
-        expect([await reportAt(0), await reportAt(4_999)]).toEqual([3, 3]);
+        expect([await reportAt(0), await reportAt(1_999)]).toEqual([3, 3]);
 
         await fixture.sockets.receiver.receiveClose(1006, '');
         const reconnected = new SimulatedWebSocket('ws://receiver');
         await reconnected.open();
         attachTestWebSocket(fixture.socketServer, new ConnectionContext({ id: 'receiver', socket: reconnected }));
 
-        expect([await reportAt(4_999), await reportAt(5_000), await reportAt(10_000), await reportAt(60_000)]).toEqual([3, 4, 5, 8]);
+        expect([await reportAt(1_999), await reportAt(2_000), await reportAt(4_000), await reportAt(60_000)]).toEqual([3, 4, 5, 8]);
     });
 
     it('of several flooding connections reaches the origin ten times, and one origin\'s flood costs another nothing', async () => {

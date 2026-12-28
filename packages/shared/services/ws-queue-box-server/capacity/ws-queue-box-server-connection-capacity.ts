@@ -24,10 +24,10 @@ export interface WsQueueBoxServerFrameHold {
 }
 
 /**
- * How often one session's `none-kept` reports are written to one connection: three at once, and one more every five
+ * How often one session's `none-kept` reports are written to one connection: three at once, and one more every two
  * seconds, so a few sessions leave room in that connection's rate for the reports of others.
  */
-const NONE_KEPT_REPORTER_SHARE: WsQueueBoxServerCapacityRate = Object.freeze({ perSecond: 0.2, burst: 3 });
+const NONE_KEPT_REPORTER_SHARE: WsQueueBoxServerCapacityRate = Object.freeze({ perSecond: 0.5, burst: 3 });
 
 /**
  * One connection's gate state: its two frame buckets, the frames and bytes whose handling has not settled, the bytes of

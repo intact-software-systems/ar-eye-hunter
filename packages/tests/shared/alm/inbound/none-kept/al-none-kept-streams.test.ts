@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ALNoneKeptStreams } from '@shared/alm/inbound/none-kept/al-none-kept-streams.ts';
 
-import { createSeededRandom, runNoneKeptRoom, type NoneKeptRoomInput } from './none-kept-room-simulation.ts';
+import { createSeededRandom, runNoneKeptRoom, toHeard, type NoneKeptRoomInput } from './none-kept-room-simulation.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
 const POSE: ALNoneKeptStreams.Stream['channel'] = { groupRef: ROOM, topicId: 'live.pose', typeId: 'pose' };
@@ -267,6 +267,25 @@ describe('a room in which everybody sends', { timeout: 20_000 }, () => {
         expect(run.lastPairHeardAtMs).toBeLessThanOrEqual(lastPairHeardAtMs);
         // The server's limiter passes ten at once, and ten more refilled within the second.
         expect(run.mostHeardInOneSecond).toBeLessThanOrEqual(20);
+    });
+});
+
+describe('a page that loses three channels of one sender', () => {
+    it.each([6_000, 8_000, 10_000, 15_000])('and keeps a value of each every %i ms: the sender hears each of its reports', (keptEveryMs) => {
+        const streams = new ALNoneKeptStreams(createSeededRandom(1));
+        const channels = [0, 1, 2].map((index) => toStream('sender', { ...POSE, topicId: `live.${index}` }));
+        const told: { readonly atMs: number; readonly receiver: number; }[] = [];
+        for (let atMs = 0; atMs <= 300_000; atMs += 100) {
+            if (atMs % keptEveryMs === 0) {
+                channels.forEach((stream) => streams.recordKept(stream));
+                continue;
+            }
+            told.push(...refuseSteadily(streams, { lost: channels, fromMs: atMs, toMs: atMs }).map(() => ({ atMs, receiver: 0 })));
+        }
+
+        // Each channel is told of again after each kept value.
+        expect(told.length).toBeGreaterThanOrEqual(3 * Math.floor(300_000 / keptEveryMs) - 3);
+        expect(toHeard(told)).toEqual(told);
     });
 });
 

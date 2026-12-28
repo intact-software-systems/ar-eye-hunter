@@ -125,7 +125,7 @@ function runReceiver({ receiver, far, cadenceMs, values, random, durationMs }: R
 }
 
 /** The reports about one sender that the server writes it: the others are over its connection's rate or their reporter's share. */
-function toHeard(aboutOneSender: readonly Told[]): readonly Told[] {
+export function toHeard<Report extends Pick<Told, 'atMs' | 'receiver'>>(aboutOneSender: readonly Report[]): readonly Report[] {
     const capacity = new WsQueueBoxServerConnectionCapacity(new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS));
     return aboutOneSender.toSorted((left, right) => left.atMs - right.atMs)
         .filter(({ atMs, receiver }) => capacity.admitHeardNoneKeptReport('sender', `p${receiver}`, atMs));
