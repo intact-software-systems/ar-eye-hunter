@@ -49,12 +49,17 @@ produces one stable Branch Release Gate result for either successful route.
   [validation-evidence-selection.mjs#selectReusableValidationEvidence](./validation-evidence-selection.mjs#selectReusableValidationEvidence)
   checks the exact pull request, base, source branch, repository, workflow run, lifetime, ancestry,
   and digest facts.
+- When the digests differ, `main` may have been merged into the pull request since.
+  [joined-main-tree.ts#readJoinedMainTree](./joined-main-tree.ts#readJoinedMainTree) then computes the digest that Git's own
+  merge of the green head and the merged `main` commit gives. Only an equal digest counts, which means that a person
+  resolved nothing but documents (TOOL7).
 - Evidence production starts at
   [validation-evidence-record.mjs#createValidationEvidence](./validation-evidence-record.mjs#createValidationEvidence).
   The PR workflow uploads the transient artifact only after its broad Release Gate succeeds.
 - Branch-workflow convergence ends at
   [branch-release-result.mjs#validateBranchReleaseConclusion](./branch-release-result.mjs#validateBranchReleaseConclusion).
-  It accepts either trusted reuse with broad jobs skipped or successful broad validation plus
+  It accepts either trusted reuse with broad jobs skipped and the documentation tests and type
+  checks of this head passed, or successful broad validation plus
   fresh evidence publication, giving branch protection one unambiguous result. It accepts no App,
   receipt, or external deviation input.
 
