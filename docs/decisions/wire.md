@@ -442,6 +442,8 @@ meter and the two budgets.
   777 B). Measured on 2026-12-28, room of two, three 60 s windows on `main` at 450e00d0b2 with the rollout's Caddy configuration, TLS
   and HTTP/2 in the path: 2,047 to 2,060 B on the wire and 7,068 to 7,074 B before compression a renewal. Town: 584 to 612 B a frame,
   three runs at 52c04e6ce.
+  - Found afterwards: in that Town workload the guest soon stood at a wall. With both players walking back and forth, `main` at bd1fcde745
+    gives 614 to 640 B a frame (nine runs), so the limit stands 9% above the highest.
   - The limits stand 6 to 15% above the highest of these runs. They catch a setback and ask for no new saving.
   - A renewal, not a second, because a slower connection renews less often: 100 ms more round trip lowered the figure per second by
     16% and moved the one per renewal by 1% (one run).
