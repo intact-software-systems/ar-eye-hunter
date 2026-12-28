@@ -356,7 +356,8 @@ that window ends. So each settle role then runs `replaced-layout-forwarding`, an
 long as that half (7 500 ms by default, 0 when the server states 0). The lane reads the overlap from
 `/api/config` with the browser's own decoder before it creates its cells and passes it as the
 settle's `rtcReplacedLayoutOverlapMs`. So no role's
-body sends on a layout the reshape replaced. The cell's own body resets the config at its end. In an unsettled cell the reshape leads
+body sends on a layout the reshape replaced, unless a page of the room still lacked a connection of the new one 4 s after
+it and asked for the old one (D1439); the lane does not wait for that. The cell's own body resets the config at its end. In an unsettled cell the reshape leads
 the `receiver`'s body after its cue subscription, as the start grants do, and no page polls its
 overlay or waits out the forwarding window: nothing orders its first send after every page accepted
 the reshaped layout, so its relay and ordering claims hold only by timing. No runner runs one: the

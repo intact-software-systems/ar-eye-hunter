@@ -1,6 +1,7 @@
 import {
     expect,
     test,
+    type Locator,
     type Page
 } from '@playwright/test';
 
@@ -9,6 +10,7 @@ import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
 import {
     button,
+    drawInQuickWorld,
     picture,
     worldFile
 } from './studio-controls.ts';
@@ -421,4 +423,129 @@ test('take a swimmer directly into this lake, polish the fish and keep the spot 
     await context.setOffline(true);
     await page.reload();
     expect((await worldFile(page)).world.objects).toEqual(world.objects);
+});
+
+async function followRoute(page: Page, ...actions: string[]) {
+    for (const action of actions) {
+        await button(page, action).click();
+    }
+}
+
+async function openSwimArea(page: Page, ...route: string[]) {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Archipelago');
+    await followRoute(page, 'Try the trout', ...route, 'Place in water', 'Choose area');
+    return page.getByRole('combobox', { name: 'Landmark' });
+}
+
+async function checkCompactArea(page: Page, name: string, ...controls: Locator[]) {
+    const viewport = page.viewportSize()!;
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, name + '-' + width);
+        for (
+            const control of [...controls, button(page, 'Preview here'), button(page, 'Back'), button(page, 'Cancel')]
+        ) {
+            await expect.soft(control).toBeInViewport({ ratio: .98, timeout: 1000 });
+        }
+    }
+    await page.setViewportSize(viewport);
+}
+
+async function tryRock(page: Page, landmark: Locator) {
+    await landmark.selectOption({ label: 'Big rock by the shell' });
+    await button(page, 'Preview here').click();
+    const warning = page.getByRole('alert');
+    await expect(warning).toBeVisible();
+    return warning;
+}
+
+test('identify the rock and check how far clear water is from the pin before keeping a swimmer', async ({ page, hasTouch }) => {
+    const landmark = await openSwimArea(page, 'Make 3D', 'Bring to life', 'Swim', 'Stay nearby');
+    await picture(page, 'area');
+    await checkCompactArea(page, 'area', landmark);
+    const map = page.getByLabel('World map', { exact: true });
+    for (let i = 0; i < 5; i++) {
+        await map.press('ArrowLeft');
+    }
+    await map.press('Shift+ArrowUp');
+    await map.press('ArrowDown');
+    await map.press('ArrowDown');
+    await expect(page.getByText('Water · 8.5, 19.5')).toBeVisible();
+    await button(page, 'Preview here').click();
+    const position = page.getByLabel('Release position');
+    await picture(page, 'preview');
+    await expect.soft(position).toContainText('9.5 m from pin', { timeout: 1000 });
+    await expect.soft(page.getByText(/All three save a copy/)).toBeVisible({ timeout: 1000 });
+    for (const [name, effect] of [['Keep here', 'Steer'], ['Release fish', 'Watch'], ['Place in world', 'Edit']]) {
+        const action = page.getByRole('dialog').getByRole('button', { name, exact: true });
+        await expect.soft(action).toHaveAccessibleDescription(effect, { timeout: 1000 });
+        await expect.soft(action.getByText(effect)).toBeInViewport({ ratio: .98, timeout: 1000 });
+        const ink = await action.evaluate((button) => getComputedStyle(button).color);
+        await expect.soft(action.getByText(effect)).toHaveCSS('color', ink, { timeout: 1000 });
+    }
+    await button(page, 'Choose area').click();
+    await landmark.selectOption({ label: 'Big rock by the shell' });
+    await expect(landmark.getByRole('option', { name: 'Big rock by the shell' })).toHaveCount(1, { timeout: 1000 });
+    await expect(page.getByText(/· -2\.5, 17\.5/)).toBeVisible();
+    await button(page, 'Preview here').click();
+    await picture(page, 'blocked');
+    const warning = page.getByRole('alert');
+    await expect.soft(warning).toContainText(
+        /copy.*Back keeps.*successful preview.*new pin.*Cancel.*original.*Place preview/i,
+        {
+            timeout: 1000
+        }
+    );
+    await checkCompactArea(page, 'blocked', landmark, warning);
+    await button(page, 'Back').click();
+    await expect(position).toContainText('9.5 m from pin');
+    await expect(page.getByText(/Preview · Archipelago · Stay nearby/)).toBeVisible();
+    await button(page, 'Choose area').click();
+    await tryRock(page, landmark);
+    await followRoute(page, 'Cancel', 'Place preview', 'Powers', 'Swim');
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await button(page, 'View').click();
+    await picture(page, 'overview');
+    // Shallow water just south of the shell in the desktop overview.
+    if (hasTouch) {
+        await page.touchscreen.tap(661, 470);
+    }
+    else {
+        await page.mouse.click(661, 470);
+    }
+    await button(page, 'Try nearby water').click();
+    await expect(page.getByText(/m from Big rock by the shell/)).toBeVisible();
+    await expect(button(page, 'Place here')).toBeEnabled();
+    await picture(page, 'recovery');
+    await button(page, 'Place here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    const [fish] = world.objects;
+    expect(Math.hypot(fish.x + 2.5, fish.z - 17.5)).toBeLessThanOrEqual(10);
+});
+
+test('a blocked swimming copy keeps the driver’s existing controls out of the recovery route', async ({ page }) => {
+    const landmark = await openSwimArea(
+        page,
+        'Make 3D',
+        'Bring to life',
+        'Drive',
+        'Keep for later',
+        'Bring to life',
+        'Swim'
+    );
+    const warning = await tryRock(page, landmark);
+    await expect(warning).not.toContainText('Place preview', { timeout: 1000 });
+});
+
+test('a blocked swimming copy opened from paper returns to paper placement', async ({ page }) => {
+    const landmark = await openSwimArea(page, 'More tools', 'Animate', 'Swim');
+    const warning = await tryRock(page, landmark);
+    await expect(warning).toContainText('Make 3D → Place preview');
+    await checkCompactArea(page, 'paper', landmark, warning);
+    await button(page, 'Cancel').click();
+    await button(page, 'Make 3D').click();
+    await expect(button(page, 'Place preview')).toBeVisible();
 });

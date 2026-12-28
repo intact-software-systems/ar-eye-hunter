@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+
 import { ComputerMatch, type Difficulty } from '../computer-match.tsx';
 import { GameOptions, type SetupProps } from '../game-setup.tsx';
 import type { TurnState } from '../table-match.ts';
@@ -10,12 +11,11 @@ export function PartySetup<P extends TurnState<number>, A, V extends TurnState<n
     return (
         <GameOptions
             {...props}
-            id={definition.id}
-            counts={definition.counts}
-            colours={definition.colours}
+            definition={definition}
+            Board={Board}
             Help={Help}
             start={(count, seat, level) => (
-                <LocalGame
+                <PartyComputerMatch
                     {...props}
                     definition={definition}
                     Board={Board}
@@ -36,7 +36,7 @@ interface Selection {
     readonly level: Difficulty;
 }
 
-function LocalGame<P extends TurnState<number>, A, V extends TurnState<number>>(
+function PartyComputerMatch<P extends TurnState<number>, A, V extends TurnState<number>>(
     { definition, Board, createWorker, count, seat, level, game, leave }:
         & SetupProps
         & PartyPresentation<P, A, V>

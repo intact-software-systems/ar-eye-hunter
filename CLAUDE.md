@@ -382,7 +382,8 @@ requests (`opened`, `synchronize`, `reopened`, `ready_for_review`, `converted_to
 `unlabeled`), not on bare branch pushes. Draft runs admit governance and type checks plus the
 intentional awaiting-handoff refusal. Ready runs admit broad suites under the existing validation
 selection policy; converting back to draft cancels superseded broad work. The main-push deploy
-calls only `release-gate.yml`. An earlier green run of the same pull request counts for a ready head
+calls only `release-gate.yml`. A push to `main` that changes the API's code rolls the live API out, also
+without a selected manifest (D1441). An earlier green run of the same pull request counts for a ready head
 when the run's evidence names every lane that head selects (TOOL9), and its build-affecting
 files are unchanged, or are exactly what Git's own merge with `main` gives, so that a person resolved nothing but documents (TOOL7). Then only the Governance Gate, the
 documentation tests and `typecheck` run. For a broad ready run, the platform gate's blocking lanes run in

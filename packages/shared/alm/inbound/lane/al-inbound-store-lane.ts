@@ -68,6 +68,8 @@ import {
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
+import { toALControlHandOverAcceptance } from '../control/to-al-control-hand-over-acceptance.ts';
+import { toALControlReplayOutcome } from '../control/to-al-control-replay-outcome.ts';
 import { toALInboundRuntimeAdmissionFromControlReplay } from '../control/to-al-inbound-runtime-admission-from-control.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -697,8 +699,8 @@ export class ALInboundStoreLane {
     }
 
     /**
-     * A storage failure retries this claim once; the inbound admission is already committed, so the retry completes
-     * without a second hand-over, and the receipt timeout and the peer's re-ACK heal it.
+     * A hand-over that failed or was cut off, by this lane's end too, retries this claim. Its admission is committed by
+     * then, so the retry is refused as admitted before and hands the control over all the same, as an arrival does.
      */
     private async replayControl(
         payload: ALInboundPendingControl,
@@ -720,17 +722,16 @@ export class ALInboundStoreLane {
             this.commitWork();
         }
         if (this.disposed) {
-            return replayed.outcome;
+            return { status: 'retry' };
         }
-        const handedOver = replayed.admitted.kind === 'committed'
-            ? await this.dependencies.onControlMessage?.(payload.msg, replayed.admitted.acceptance)
-            : undefined;
+        const acceptance = toALControlHandOverAcceptance(replayed.admitted);
+        const handedOver = acceptance && await this.dependencies.onControlMessage?.(payload.msg, acceptance);
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         this.recordReplayedControl(
             payload,
             Either.ofRight(toALInboundRuntimeAdmissionFromControlReplay(replayed.admitted, handedOver))
         );
-        return handedOver?.kind === 'storage-unavailable' ? { status: 'retry' } : replayed.outcome;
+        return toALControlReplayOutcome({ replayed, handedOver, isLaneEnded: this.disposed });
     }
 
     /** The row keeps only the carrier the control arrived on, so a replay names no hop. */

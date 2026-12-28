@@ -24,12 +24,12 @@ export function MancalaHelp() {
         <details>
             <summary>How to play</summary>
             <p>
-                In Kalah each player starts with six pits of four seeds. Teal goes first. Choose a pit in your bottom
-                row. The large numbers show how many seeds each pit holds.
+                In Kalah each player starts with six pits of four seeds. Teal goes first. Choose a pit in your row. The
+                large numbers show how many seeds each pit holds.
             </p>
             <p>
-                Spread the seeds one by one counterclockwise, moving right along your row. Include your store on the
-                right and skip the other store. Finish in your store to play again.
+                Spread the seeds one by one counterclockwise, moving right on the bottom row and left on the top row.
+                Include your store and skip the other store. Finish in your store to play again.
             </p>
             <p>
                 If your last seed lands in an empty pit on your side opposite a full or partly filled pit, collect that

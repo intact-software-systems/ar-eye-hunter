@@ -50,3 +50,9 @@ The letters identify which layouts lacked an observed exit in that area. D means
 | Playing          | Adventures (all), Choose world (all), Home (all), Invite Bramble (all), Landmarks (all), My library (all), Paper (all), Placement (all), Wheels (all), Wake up (P), Workshop (PTW)                                                                     |
 | Shared worlds    | Bring to life (all), Choose world (all), Home (all), Paper (all), Placement (all), Play (all), Quick build (all), Workshop (all)                                                                                                                       |
 | System states    | Bring to life (all), Choose world (all), Drive (all), Editor (all), Home (all), Paper (all), Play menu (all), Repeat creations (all), Play (PW)                                                                                                        |
+
+## What the later checks establish
+
+The original 351 combinations with no sampled exit remain a baseline count. A missing observation does not tell us whether a user can exit. For example, Home on first launch has no caller. A first-example trace that selected Edit tools on arrival tells us nothing about Back. Keep the original observations and use [the later route comparisons](../simplicity/route-comparisons.md) to check specific consequences. The 313 owned browser specs are a file inventory, not 313 verified exits.
+
+Three [two-client checks](../../../../../tests/playwright/fjordfall/multiplayer.spec.ts) ran against the local Rallar service during the revision. Placing a creation shared it without sharing the private canvas. Promotion allowed a previously view-only guest to edit. Both clients saw a workshop preview while exports stayed unchanged until Apply. These cases do not cover every revocation, disconnect and rejoin combination above.

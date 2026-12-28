@@ -148,20 +148,20 @@ describe('a receiver whose new parent\'s channel to it opens after the parent to
         expect(await readChildCopies({ layouts: [L2], parentPeerId: 'c' })).toEqual({ received: 2, delivered: 1 });
     });
 
-    it('gets the frame once from its new parent after a second change that leaves it where it is', async () => {
-        expect(await readChildCopies({ layouts: [L2, L3_KEEPS_D], parentPeerId: 'c' })).toEqual({ received: 1, delivered: 1 });
+    it('gets the frame once at its app after a second change that leaves it where it is', async () => {
+        expect(await readChildCopies({ layouts: [L2, L3_KEEPS_D], parentPeerId: 'c' })).toEqual({ received: 2, delivered: 1 });
     });
 
-    it('gets the frame once from its newest parent after a second change that moves it again', async () => {
-        expect(await readChildCopies({ layouts: [L2, L3_MOVES_D], parentPeerId: 'g' })).toEqual({ received: 1, delivered: 1 });
+    it('gets the frame once at its app after a second change that moves it again', async () => {
+        expect(await readChildCopies({ layouts: [L2, L3_MOVES_D], parentPeerId: 'g' })).toEqual({ received: 2, delivered: 1 });
     });
 
     it('gets the frame its sender sent over the replaced layout, before the new one reached it, once at its app', async () => {
         expect(await readChildCopiesBetweenLayouts([B2])).toEqual({ received: 2, delivered: 1 });
     });
 
-    it('gets such a frame once from its newest parent after a second change that leaves it where it is', async () => {
-        expect(await readChildCopiesBetweenLayouts([B2, B3])).toEqual({ received: 1, delivered: 1 });
+    it('gets such a frame once at its app after a second change that leaves it where it is', async () => {
+        expect(await readChildCopiesBetweenLayouts([B2, B3])).toEqual({ received: 2, delivered: 1 });
     });
 });
 

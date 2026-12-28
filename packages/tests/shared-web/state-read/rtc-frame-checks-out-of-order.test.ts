@@ -17,7 +17,7 @@ import {
     createOrderedFrame,
     createRelayedFrames,
     createTrackFrame,
-    openPageThatMissedTheReplacement,
+    openPageAwaitingTheChain,
     readResourceId,
     receiveLayout,
     REPLACING,
@@ -84,7 +84,7 @@ async function receiveWithFirstCheckLast(
     messages: readonly ALMessage[]
 ): Promise<Readonly<{ page: ConnectedRtcPage; release: () => void; }>> {
     const frames = await createRelayedFrames('b', messages);
-    const page = await openPageThatMissedTheReplacement();
+    const page = await openPageAwaitingTheChain();
     frames.forEach((frame) => page.startReceive(frame, 'b'));
     await settle();
     const release = page.holdBackProof(frames[0]!);

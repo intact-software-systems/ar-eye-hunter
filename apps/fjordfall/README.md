@@ -26,9 +26,10 @@ The service worker caches only the built page and its static assets. A failed do
 
 ### Come back to an idea
 
-On Home, **Continue** shows the reopened workspace. Look for your drawing
-and **Place in world** to return to an unfinished placement
-in one tap. You can finish offline in the same browser after installation.
+On Home, **Continue** names the world and the task. **Place preview** returns
+to a new creation and **Move preview** returns to a resident you’re moving.
+Check the spot before choosing **Place here** or **Move here**. You can
+finish offline in the same browser after installation.
 
 ### First visit download budget
 
