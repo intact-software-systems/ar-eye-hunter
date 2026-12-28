@@ -55,6 +55,12 @@
     "reason": "Verifies the externally deployed SPA and its configured API through visible sign-in and Quick Join. Requires an explicit HTTPS deployment URL and provisioned test-account credentials; local CI runs the separate two-browser full-stack journey."
   },
   {
+    "paths": ["apps/rallar-party/browser"],
+    "owner": "Rallar Party",
+    "command": "npm --workspace rallar-party run test:browser",
+    "reason": "Local Trivia preview in Chromium. The phone and shared-screen layouts have no live game or room service yet."
+  },
+  {
     "paths": [
       "tests/playwright/grumpy-town/camera-pinch.spec.ts",
       "tests/playwright/grumpy-town/guest-capacity.spec.ts",
