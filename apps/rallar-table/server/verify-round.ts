@@ -140,11 +140,7 @@ async function readRoundAccess(
     const { groups, lobbyId, credentials } = request;
     const path = groups + encodeURIComponent(lobbyId);
     if (requested === 'standings') {
-        // Entering a court replaces the lobby session. Only the private event view identifies a claimed court.
-        const { offer } = event;
-        const seated = offer?.deadline === null &&
-            await readActivePlayer(groups + encodeURIComponent(offer.groupId), offer.groupId, credentials);
-        if (!seated && !await readActivePlayer(path, lobbyId, credentials)) {
+        if (!await hasActiveEventSession(event, request)) {
             return 4001;
         }
         return { kind: requested, lobbyId, closesAt: event.closesAt };
@@ -166,11 +162,24 @@ async function readRoundAccess(
     return readCourtAccess(event, request, requested);
 }
 
+async function hasActiveEventSession(event: RoomEvent.View, { groups, lobbyId, credentials }: EventRequest) {
+    // Entering a court replaces the lobby session. Only the private event view identifies a claimed court.
+    const { offer } = event;
+    if (
+        offer?.deadline === null &&
+        await readActivePlayer(groups + encodeURIComponent(offer.groupId), offer.groupId, credentials)
+    ) {
+        return true;
+    }
+    return !!await readActivePlayer(groups + encodeURIComponent(lobbyId), lobbyId, credentials);
+}
+
 async function readCourtAccess(
     event: RoomEvent.View,
-    { groups, lobbyId, credentials }: EventRequest,
+    request: EventRequest,
     { groupId, occurrence, watch, game }: CourtRequest
 ): Promise<RoundAccess | 4001 | 4004> {
+    const { groups, lobbyId, credentials } = request;
     if (event.matchedActivity !== undefined && game !== event.matchedActivity) {
         return 4001;
     }
@@ -189,7 +198,7 @@ async function readCourtAccess(
         closesAt: event.closesAt
     };
     if (watch) {
-        return { ...access, offerRevision: null };
+        return await hasActiveEventSession(event, request) ? { ...access, offerRevision: null } : 4001;
     }
     const { offer } = event;
     if (
