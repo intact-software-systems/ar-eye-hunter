@@ -12,10 +12,11 @@ This is the starting review and the protocol for the full live audit. It uses re
 
 The [feature freeze](../../../../docs/decisions/fjordfall/fj175.md#fj175) stays in force. The [walkthrough](simplicity/walkthrough.md#choosing-a-home-before-saving) records the placement, flight and shape comparisons. The [map decision](../../../../docs/decisions/fjordfall/fj180.md#fj180) preserves precise taps and explains a different release location.
 
-1. **Where does the bird live?** Compare a launch in clear air with a permanent perch in the requested pine. Verify both the home and the live flight.
-2. **What happens after I move a house?** Check the view near a tree after the move, then compare the original and restored house offline. The [swimmer and Pebble comparisons](simplicity/integrated.md) record previous results.
+1. **Which tree, and how do I leave it?** The [integrated challenge](simplicity/full.md) recorded a neighbouring pine twice. The reference shows too little of the surrounding terrain to distinguish the trees reliably. Go alone also left three birds stationary. Verify the climb instruction during steering.
+2. **How close am I to the rock?** A desktop launch saved 13.42 m from the landmark after the player moved the pin. The corrected open-water directions reached 7 m in a guided replay. Retain the independent miss.
+3. **What did I save?** Two players could not predict whether cancelling a resident edit left a separate draft. Check the editor wording and the arrival message while a workspace save is still pending.
 
-Finish the independent challenges and reconcile the [Atlas](README.md#navigation-atlas) and [interaction budgets](budgets.md). Keep physical observations separate.
+The house move and Undo restored the same object in the phone and desktop trials. All 13 [interaction budgets](budgets.md) passed in both sizes. Finish the independent challenges and reconcile the [Atlas](README.md#navigation-atlas). Keep physical observations separate.
 
 ## What the evidence already tells us
 

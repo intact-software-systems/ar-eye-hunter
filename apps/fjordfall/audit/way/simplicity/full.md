@@ -50,3 +50,31 @@ Players predict the first action before input and the saved result before closur
 - **10 · Complete, first correct, save correct.** Two taps, three drags and one offline restart, 5.2 / 62 s. Expected a fresh canvas and to look in My library later. Continue showed the unfinished triangle and restored both sides offline. Expected the third side saved. One 104-cell drawing survived the second restart.
 
 **Landscape phone total** 10/10 completed, 9/10 first predictions and 9/10 saves. The machine trial raised a repeated question about whether Cancel leaves another draft. The successful flight still involved an unexplained stationary interval before ascent. The arrival's conflicting save messages need a separate delayed-write check.
+
+## Tablet
+
+- **1 · Complete, first correct, save correct.** 11 taps and four drags, 7.3 / 86.5 s. Expected blank paper. Seven creative actions, one confirmation. The initial Round preset made Try round body sound redundant. Expected an unplaced draft after Use shape. All 382 marks and 2,180 depth overrides survived, with the blocky surface unchanged.
+- **2 · Complete, first correct, save correct.** Three taps and one wait (1.2 s), 6 / 32.9 s. Expected motion options and an uncommitted preview. Wings moved but height was unclear. Expected the original wingless fish after Cancel. Same 490-cell draft and world offline.
+- **3 · Complete, first correct, save correct.** Nine taps, a scroll and a joystick drag, 5.9 / 59.6 s. Expected adjustable placement. Two creative choices and one confirmation. Next water spot twice moved farther away. Aimed near the rock and corrected one shallow spot with Try nearby water. Saw Saving and Saved together. Expected steering to leave the 7 m home intact. One Curious swimmer at (−2.5, 24.5) offline.
+- **4 · Complete, first correct, save correct.** 14 taps, two holds and one wait (5.2 s), 6.7 / 120.9 s. Expected Fly under Bring to life. Three confirmations and three creative choices. Backtracked from Air, corrected a grass placement with Move again, switched Go to Up. The crop did not uniquely identify the pine. Expected the second home to stick. One flyer at (5.3, 8.7) over Leaves at (5, 6, 8) offline.
+- **5 · Complete, first correct, save correct.** Four taps and one scroll, 5.7 / 30.5 s. Expected Move again then Undo placement. One creative move and one confirmation. Replay changed only position to (8.8, 0.4). Undo unexpectedly opened Build, with the hill restored as expected. Same 543-mark house at (10, −12) offline.
+- **6 · Complete, first correct, save correct.** 12 taps, 5.7 / 79.1 s. Expected Continue to open Build for selection. Two creative choices and three confirmations. Correctly predicted cyan on one side and Fly, although the orange reverse made it difficult to verify. Offline only the unstriped resident changed. All four layouts retained the chosen colour in the second Pebble’s block edits, with the other resident and private library intact.
+- **7 · Complete, first correct, save correct.** 13 taps and two holds, 5.6 / 80.1 s. Expected Edit to allow legs. Two movement changes and four confirmations. The land preview was edge-on near a tree. Walked, restored the previous swimming home and dived. Expected the dive position to be temporary. Only the travel design changed on the Curious swimmer at (13.5, 27.5).
+- **8 · Complete, first correct, save correct.** Seven taps, one hold and three drags, 9.4 / 69.4 s. Expected Visit nearby to open play. A green block obscured the fish until takeoff. Four creative actions and one confirmation. Expected the winged fish and unplaced triangle. Same resident at (0, 7.6) with Fly, 74 new marks offline.
+- **9 · Complete, first correct, save correct.** Three taps, 7.2 / 24.8 s. Expected Bounce to replace belt motion. One creative change. Undo restored Conveyor. Play returned to the orange fish at the bridge. Expected the original rule to remain. World, eight residents and companion matched offline.
+- **10 · Complete, first correct, save correct.** Two taps, two drags and one offline restart, 6.6 / 39.7 s. Expected fresh paper and later recovery through My library. Continue showed and restored the first stroke. Expected the completed X to persist locally. A second restart retained one 42-cell drawing.
+
+**Tablet total** 10/10 completed, 10/10 first predictions and 10/10 saves. The unclear difference between Round and Try round body, the orange reverse after painting, and the simultaneous save messages merit follow-up even on a successful route.
+
+## Decision after 40 independent attempts
+
+| Layout          | Complete | First action | Save prediction | Missed goal     |
+| --------------- | -------- | ------------ | --------------- | --------------- |
+| Desktop         | 8        | 10           | 10              | 3 (required), 4 |
+| Portrait phone  | 9        | 10           | 9               | 4               |
+| Landscape phone | 10       | 9            | 9               | —               |
+| Tablet          | 10       | 10           | 10              | —               |
+
+**The frozen run misses the release bar.** The desktop player needed to discover a separate way to place an original in open water. Two players chose a different pine. On all four layouts forward motion alone appeared ineffective from the perch. The save messages disagreed in landscape goal 7 and tablet goal 3. Reopening confirmed the expected data, but this cannot excuse a premature save claim. Keep the feature freeze and the physical trials pending.
+
+First predictions concern the effect of an action. Edit opened the selected fish in Build with access to Powers. It did not open a dedicated legs editor. The score credits being able to edit that fish. Save predictions concern which work survives. In particular the two players unsure about a separate machine draft received no save credit.
