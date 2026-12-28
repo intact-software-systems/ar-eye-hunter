@@ -22,6 +22,12 @@ import {
 } from '../../src/db/api-v1-database-lifecycle.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
+import { readFreePort } from '../runtime/read-free-port.ts';
+import {
+    createTestCertificateAuthority,
+    toReplicaLinkEnvironmentSource,
+    writeTestTlsFiles
+} from '../runtime/replica-link-test-certificates.ts';
 import { createTracedApiTestApp } from '../services/create-traced-api-test-app.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from './api-v1-test-pglite-database.ts';
 
@@ -70,19 +76,29 @@ export async function prepareIntegrationRallarServer(
         return await preparePGliteTracedRallarServer(environmentSource);
     }
     const { secretsSource } = validDecodeApiV1ConfigurationInput();
-    const configuration = decodeTracedTestConfiguration({
-        environmentSource: {
-            ...environmentSource,
-            database: { mode: 'postgres', schemaInitialization: 'disabled', pubSub: 'postgres' }
-        },
-        secretsSource: { ...Object(secretsSource), databaseUrl: process.env['DATABASE_URL'] }
-    });
-    const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
-        database: configuration.database,
-        pgliteEvidence: configuration.blackBox.pgliteEvidence,
-        statementCensus: undefined
-    });
-    return await prepareTracedRallarServer(configuration, databaseLifecycle);
+    const authority = createTestCertificateAuthority();
+    const linkFiles = writeTestTlsFiles(authority.issue(['127.0.0.1']));
+    authority.remove();
+    try {
+        const configuration = decodeTracedTestConfiguration({
+            environmentSource: {
+                ...toReplicaLinkEnvironmentSource(linkFiles, readFreePort()),
+                ...environmentSource,
+                database: { mode: 'postgres', schemaInitialization: 'disabled', pubSub: 'postgres' }
+            },
+            secretsSource: { ...Object(secretsSource), databaseUrl: process.env['DATABASE_URL'] }
+        });
+        const databaseLifecycle = await createDefaultApiV1DatabaseLifecycle({
+            database: configuration.database,
+            pgliteEvidence: configuration.blackBox.pgliteEvidence,
+            statementCensus: undefined
+        });
+        return await prepareTracedRallarServer(configuration, databaseLifecycle);
+    }
+    finally {
+        // The server read them when it was composed.
+        linkFiles.remove();
+    }
 }
 
 function decodeTracedTestConfiguration(

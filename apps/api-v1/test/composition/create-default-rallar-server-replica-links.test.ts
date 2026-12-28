@@ -3,7 +3,6 @@ import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import { NO_RTC_SIGNAL_COUNTS } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
 import { createDefaultRallarServer } from '../../src/composition/create-default-rallar-server.ts';
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
-import { readApiV1ConfigurationEnvironment } from '../../src/configuration/read-api-v1-configuration-environment.ts';
 import { myRtcTopologyStreamId } from '../../src/runtime/runtime-identity.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import { createApiV1TestPGliteDatabaseLifecycle } from '../db/api-v1-test-pglite-database.ts';
@@ -11,6 +10,7 @@ import { createPGliteTracedRallarServer, issueTracedTestSession } from '../db/pg
 import { readFreePort } from '../runtime/read-free-port.ts';
 import {
     createTestCertificateAuthority,
+    toReplicaLinkEnvironmentSource,
     writeTestTlsFiles,
     type TestTlsFiles
 } from '../runtime/replica-link-test-certificates.ts';
@@ -36,20 +36,8 @@ function writeFiles(tls = host): TestTlsFiles {
     return files;
 }
 
-/** The six settings as a deployment's environment file gives them. */
-function environmentOf(files: Pick<TestTlsFiles, 'certificatePath' | 'privateKeyPath' | 'certificateAuthorityPath'>, port: number) {
-    return readApiV1ConfigurationEnvironment({
-        RALLAR_REPLICA_LINK_LISTEN_HOSTNAME: '127.0.0.1',
-        RALLAR_REPLICA_LINK_LISTEN_PORT: String(port),
-        RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS: `wss://127.0.0.1:${port}`,
-        RALLAR_REPLICA_LINK_CERTIFICATE_PATH: files.certificatePath,
-        RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH: files.privateKeyPath,
-        RALLAR_REPLICA_LINK_CA_PATH: files.certificateAuthorityPath
-    }).environmentSource;
-}
-
 /** Composes the default server on a database of its own and answers how the composition ended. */
-async function refusalOf(environmentSource: ReturnType<typeof environmentOf>): Promise<string> {
+async function refusalOf(environmentSource: ReturnType<typeof toReplicaLinkEnvironmentSource>): Promise<string> {
     const databaseLifecycle = await createApiV1TestPGliteDatabaseLifecycle();
     try {
         const server = await createDefaultRallarServer({
@@ -67,7 +55,7 @@ async function refusalOf(environmentSource: ReturnType<typeof environmentOf>): P
 describe('the default server with the six replica link settings', () => {
     test('listens for links with the files the settings name, publishes its address, and its admin read says so', async () => {
         const port = readFreePort();
-        const server = await createPGliteTracedRallarServer(environmentOf(writeFiles(), port));
+        const server = await createPGliteTracedRallarServer(toReplicaLinkEnvironmentSource(writeFiles(), port));
         stops.push(server.stop);
         const admin = await issueTracedTestSession(server.rallar.runtime, 'admin');
 
@@ -94,7 +82,7 @@ describe('the default server with the six replica link settings', () => {
     test('refuses to be composed with the private key of another certificate', async () => {
         const files = writeFiles({ ...host, privateKey: otherHost.privateKey });
 
-        expect(await refusalOf(environmentOf(files, readFreePort()))).toBe(
+        expect(await refusalOf(toReplicaLinkEnvironmentSource(files, readFreePort()))).toBe(
             'The replica link private key is not the key of the replica link certificate.'
         );
     });
@@ -104,7 +92,7 @@ describe('the default server with the six replica link settings', () => {
         async (setting) => {
             const files = { ...writeFiles(), [setting]: '/nonexistent/replica-link-file' };
 
-            expect(await refusalOf(environmentOf(files, readFreePort()))).toContain('/nonexistent/replica-link-file');
+            expect(await refusalOf(toReplicaLinkEnvironmentSource(files, readFreePort()))).toContain('/nonexistent/replica-link-file');
         }
     );
 });
