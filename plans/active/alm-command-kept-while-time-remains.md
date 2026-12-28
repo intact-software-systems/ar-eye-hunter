@@ -12,6 +12,8 @@ the comparison: ruling 4 of the plan and D1346, which keeps today's limit for AL
   void rule and place H4 are corrected.
 - 2026-12-28, before any product code and any counted run, at the orchestrator's request: 18 pairs in place of 5 at D1, a number that is not changed later, and D2 must agree
   with D1 where it was only named beside it.
+- 2026-12-28, after B was built and reviewed, before any counted run: B's limits are stated. Limit 1 leaves hop-ordered messages to limit 9, because a calibration of A had two that
+  were `acknowledged` after the receiver had given their gap up.
 
 ## What is known
 
@@ -68,6 +70,14 @@ Built in this order. A later one is built only for what the earlier ones leave o
 - P is adaptive. D262 found no gain for an adaptive retry and #1415 none for anything adaptive, so P is built only if neither L
   nor T reaches the gain below, or if both do harm that P can avoid.
 
+**Limits of B as built, stated before its first counted run:**
+
+- It acts on a page's own `receiver` and `leader` sends over `rtc`, and only for a channel that is open and full. A closed channel, a neighbour the
+  layout has replaced, `hop` and `subtree` receipts and the copies a relay passes on keep today's rule (D1359, D1387).
+- The three tries stay the message's, not each player's. A silent player can spend them before another's copy leaves, and that copy then gets no second one.
+- B itself can move the word on a true failure from about 8 s to the deadline, for a message that a full channel kept. A copy that leaves in the last 2 s before the
+  deadline can end without an event; reading the handle or waiting for it still says `expired`, as today when every copy is held.
+
 ## What is measured
 
 **Named measure of the charge (B against A): `command` copies that did not reach a player within their 30 s,** of the copies due
@@ -84,18 +94,18 @@ that gives 67, which is the page's own counter. In the room runs the message's h
 
 **What may not get worse, at every place.** Against A:
 
-| No. | What                                                                                                   | Limit                                            |
-| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
-| 1   | A sender told `acknowledged` for a message that a player did not get; a message handed to an app twice | None, in any run                                 |
-| 2   | Share of `command` copies that arrive within 5 s; one that never arrives counts as late                | 3 points                                         |
-| 3   | Share of `live` copies that arrive in time; where one player is weak, the healthy pairs apart          | 2 points; healthy pairs 5 points                 |
-| 4   | `command` copies missed between healthy players, or on the good network, or with fallback              | No more than A in all runs of the place together |
-| 5   | Commands the page refused to take                                                                      | No more than A in all runs of the place together |
-| 6   | On the good network: commands not `acknowledged`                                                       | None                                             |
-| 7   | Runs of the page's outbound work a second, and its time                                                | 20 % more                                        |
-| 8   | Bytes on the peer links                                                                                | 10 % more                                        |
-| 9   | Hop-ordered commands: missed, handed over out of order, or skipped as given up                         | No more than A in all runs of the place together |
-| 10  | Over `ws`: copies missed, and second copies sent by the server                                         | No more than A's highest run                     |
+| No. | What                                                                                                                                      | Limit                                            |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 1   | A sender told `acknowledged` for a message that a player did not get (a hop-ordered one counts under 9); a message handed to an app twice | None, in any run                                 |
+| 2   | Share of `command` copies that arrive within 5 s; one that never arrives counts as late                                                   | 3 points                                         |
+| 3   | Share of `live` copies that arrive in time; where one player is weak, the healthy pairs apart                                             | 2 points; healthy pairs 5 points                 |
+| 4   | `command` copies missed between healthy players, or on the good network, or with fallback                                                 | No more than A in all runs of the place together |
+| 5   | Commands the page refused to take                                                                                                         | No more than A in all runs of the place together |
+| 6   | On the good network: commands not `acknowledged`                                                                                          | None                                             |
+| 7   | Runs of the page's outbound work a second, and its time                                                                                   | 20 % more                                        |
+| 8   | Bytes on the peer links                                                                                                                   | 10 % more                                        |
+| 9   | Hop-ordered commands: missed, told `acknowledged` though missed, handed over out of order, or skipped as given up                         | No more than A in all runs of the place together |
+| 10  | Over `ws`: copies missed, and second copies sent by the server                                                                            | No more than A's highest run                     |
 
 - Limits given as a count are plain counts. The others are broken when the difference is clear and larger than the figure.
 - A difference beyond the figure that is not clear gets the second run of section 7 of the plan, except at D1 and D2. If the interval then still reaches past the figure,
