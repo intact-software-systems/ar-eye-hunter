@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import {
@@ -15,6 +16,9 @@ import {
 } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import { readLaneEntryFiles } from './read-lane-entry-files.ts';
 import { readSourceReferences } from './read-source-references.ts';
+
+/** The folder of every app or every package, named to be listed. */
+const WHOLE_FOLDER = /'(?:\.\.\/)*(?:apps|packages)\/?'\)/u;
 
 type References = ReadonlyMap<string, ReadonlySet<string>>;
 
@@ -38,6 +42,16 @@ const FILES_THAT_ONLY_NAME_TESTS = [
 describe('files that a lane reaches', () => {
     it('have a row that names the lane, so a narrow row leaves out no lane that reads its files', () => {
         expect(toMissingLanes(references)).toEqual([]);
+    });
+
+    it('are not listed from the folder of all apps or packages, which only a lane that always runs may read', () => {
+        const tests = new Set([...laneEntryFiles.values()].flatMap((entryFiles) => [...entryFiles]).filter((file) => file.endsWith('.test.ts')));
+        const listing = [...tests].filter((file) => {
+            const source = readFileSync(path.join(repoRoot, file), 'utf8');
+            return WHOLE_FOLDER.test(source) && source.includes('readdir');
+        });
+
+        expect(listing, 'add the test to TOOLING_TESTS in vitest.config.ts').toEqual([]);
     });
 
     it.each([
