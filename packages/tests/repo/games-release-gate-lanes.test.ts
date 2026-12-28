@@ -10,7 +10,6 @@ interface WorkflowStep {
 
 interface WorkflowJob {
     readonly steps?: readonly WorkflowStep[];
-    readonly strategy?: Readonly<{ matrix: Readonly<{ lane?: readonly string[]; }>; }>;
 }
 
 interface WorkflowDocument {
@@ -57,20 +56,6 @@ describe('Games Release Gate lanes', () => {
 
     it('routes game Bun tests through the split script', () => {
         expect(gamesRun).toContain('npm run test:bun:games');
-    });
-
-    it('runs the supported game-room browser lanes', () => {
-        expect(gamesReleaseGate.jobs['e2e-game-rooms']?.strategy?.matrix?.lane).toEqual([
-            'dropworks',
-            'ar-eye',
-            'relic',
-            'relic-continuity',
-            'move-together',
-            'matchmaking',
-            'ar-eye-tournaments',
-            'relic-tournaments',
-            'grumpy-town'
-        ]);
     });
 
     it('observes two Grumpy Town files without letting them block the lane (D1211)', () => {

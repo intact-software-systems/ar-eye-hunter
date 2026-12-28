@@ -7,6 +7,16 @@ on:
         description: 'Exact Git revision to validate'
         required: true
         type: string
+      lanes:
+        description: 'JSON array of the lanes to run; empty runs every lane'
+        required: false
+        default: ''
+        type: string
+      game_rooms:
+        description: 'JSON array of the e2e-game-rooms lanes to run; empty runs every one'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -20,6 +30,7 @@ env:
 jobs:
   checks-games:
     name: Game static checks and builds
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"checks-games"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -50,6 +61,7 @@ jobs:
 
   bun-games:
     name: Game Bun tests
+    if: ${{ inputs.lanes == '' || contains(inputs.lanes, '"bun-games"') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -73,13 +85,14 @@ jobs:
 
   e2e-game-rooms:
     name: Browser tests (game rooms ${{ matrix.lane }})
+    if: ${{ inputs.game_rooms != '[]' }}
     runs-on: ubuntu-latest
     # Keep independent journeys inside the 30-minute budget; combined Relic full-stack tests took 26 minutes.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        lane: ['dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments', 'grumpy-town']
+        lane: ${{ fromJSON(inputs.game_rooms || '["dropworks", "ar-eye", "relic", "relic-continuity", "move-together", "matchmaking", "ar-eye-tournaments", "relic-tournaments", "grumpy-town"]') }}
     env:
       DATABASE_URL: postgresql://app:app@localhost:5432/appdb
       RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory

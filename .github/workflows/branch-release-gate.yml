@@ -125,59 +125,42 @@ jobs:
             echo "reuse=false" >> "$GITHUB_OUTPUT"
           fi
 
-  game-changes:
-    name: Detect game changes
+  # Which lanes the changed paths can change (TOOL9). Without a selection every lane runs, and the result fails.
+  lane-selection:
+    name: Select lanes by changed path
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      run_games: ${{ steps.detect.outputs.run_games }}
+      lanes: ${{ steps.selection.outputs.lanes }}
+      game_rooms: ${{ steps.selection.outputs.game_rooms }}
+      run_games: ${{ steps.selection.outputs.run_games }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
-      - name: Detect game or shared-package changes
-        id: detect
-        run: |
-          # Games depend on shared packages, so they run unless every changed path is exclusively
-          # platform (API-v1, black-box, scripts, workflows, docs). Anything else runs them.
-          if git diff --name-only "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}" |
-            grep -vE '^(apps/(api-v1|rallar-black-box|rallar-black-box-control-server|rallar-black-box-headless)/|scripts/|\.github/|docs/)' |
-            grep -q .; then
-            echo "run_games=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run_games=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  alm-changes:
-    name: Detect ALM lane changes
-    if: ${{ !cancelled() && github.event.pull_request.draft == false }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      run_full_scope: ${{ steps.detect.outputs.run_full_scope }}
-    steps:
-      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
-          fetch-depth: 0
-      - name: Detect changes that can change the ALM lane
-        id: detect
-        run: node scripts/alm-lane-selection.mjs --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"
+          node-version: 26
+      - name: Select the lanes the changed paths can change
+        id: selection
+        run: >-
+          node scripts/lane-selection/select-lanes.ts
+          --main-ref refs/remotes/origin/main
+          --head "${{ github.event.pull_request.head.sha }}"
 
   release-gate:
     name: Release Gate
     needs:
       - validation-evidence
-      - alm-changes
+      - lane-selection
     if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'broad' }}
     uses: ./.github/workflows/release-gate.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
-      # The ALM lane's full scope over every carrier runs unless every changed path is one that cannot change the
-      # lane; a failed detection leaves the output empty, which runs it.
-      alm_full_scope: ${{ needs.alm-changes.outputs.run_full_scope != 'false' }}
+      # Empty after a failed selection, which runs every lane.
+      lanes: ${{ needs.lane-selection.result == 'success' && needs.lane-selection.outputs.lanes || '' }}
       # A repository-wide reformat re-keys every changed-scope finding at once, so the two
       # changed-range checks cannot pass on that one commit. The label passes an empty base,
       # which is the same configuration the main-push deploy path already uses.
@@ -187,17 +170,19 @@ jobs:
     name: Games Release Gate
     needs:
       - validation-evidence
-      - game-changes
-    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'broad' && needs.game-changes.outputs.run_games == 'true' }}
+      - lane-selection
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'broad' && (needs.lane-selection.result != 'success' || needs.lane-selection.outputs.run_games != 'false') }}
     uses: ./.github/workflows/games-release-gate.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
+      lanes: ${{ needs.lane-selection.result == 'success' && needs.lane-selection.outputs.lanes || '' }}
+      game_rooms: ${{ needs.lane-selection.result == 'success' && needs.lane-selection.outputs.game_rooms || '' }}
 
   games-release-result:
     name: Games Release Gate result
     needs:
       - validation-evidence
-      - game-changes
+      - lane-selection
       - games-release-gate
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
@@ -208,11 +193,11 @@ jobs:
       - name: Resolve games gate outcome
         id: resolve
         run: |
-          if [[ "${{ needs.game-changes.result }}" != "success" ]]; then
+          if [[ "${{ needs.lane-selection.result }}" != "success" ]]; then
             echo "result=failure" >> "$GITHUB_OUTPUT"
           elif [[ "${{ needs.validation-evidence.outputs.mode }}" != "broad" ]]; then
             echo "result=skipped" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ needs.game-changes.outputs.run_games }}" == "false" ]]; then
+          elif [[ "${{ needs.lane-selection.outputs.run_games }}" == "false" ]]; then
             echo "result=skipped" >> "$GITHUB_OUTPUT"
           elif [[ "${{ needs.games-release-gate.result }}" == "success" ]]; then
             echo "result=success" >> "$GITHUB_OUTPUT"
