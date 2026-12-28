@@ -691,6 +691,12 @@ side the new instance waits for the remote's offer. A remote that alternates
 higher offers with lower answers ends `connect-exhausted` with the budget's
 cooldown, so the replacements are bounded.
 
+Two pages do not both make a first offer. The page with the higher session id
+makes the data channels and offers. The other page, which gives way when offers
+collide, waits for that offer, answers it, and offers its own microphone or
+camera right after. Only a page that made a data channel itself is exempt
+([D1422](decisions/alm/d1422.md)). Later offers can still collide.
+
 An Offer or Answer can be lost, and the browser asks for an offer only once.
 The offering connection therefore sends its open offer again after 2 s, then
 after 4, 8, 16 and each further 32 s, until it is answered, rolled back or its
