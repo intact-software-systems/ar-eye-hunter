@@ -390,6 +390,37 @@ it.each(['View', 'Top'])('keeps a fixed terrain point under the pointer while ai
     expect(build.center.z).toBeCloseTo(first.z);
 });
 
+it('keeps the doorway clear of Archipelago pines after Move here and Focus, preserving manual orbit', () => {
+    const terrain = starterTerrain('Archipelago');
+    const house = {
+        ...item,
+        x: 10,
+        z: -12,
+        sketch: { ...item.sketch, depth: 6, grid: item.sketch.grid.map((_, i) => Number(i % 64 < 26 && i < 27 * 64)) }
+    };
+    const home = { worldId: 'islands', mode: 'Build' as const, terrain, item: house, floor: 1 };
+    const moved = { ...home, item: { ...house, x: 9.3, z: .5 }, floor: 0 };
+    const build = new BuildCamera(perspective(390 / 692), tab());
+    function expectClearDoor() {
+        const door = new THREE.Vector3(moved.item.x, .5, moved.item.z);
+        for (let step = 1; step <= 100; step++) {
+            const cell = door.clone().lerp(build.camera.position, step / 100).floor();
+            expect(terrainCell(terrain, cell)).toBe('Air');
+        }
+    }
+    build.open(home);
+    build.open({ ...home, purpose: 'placement' });
+    expect(build.open(moved)).toBe('restored');
+    expectClearDoor();
+    build.orbit(.2, .1, .85);
+    const manual = build.camera.position.clone();
+    build.open({ ...moved, purpose: 'placement' });
+    build.open(moved);
+    expect(build.camera.position.distanceTo(manual)).toBeLessThan(1e-8);
+    build.focus(moved.item);
+    expectClearDoor();
+});
+
 it.each(['opening', 'refocusing'])('shows the creation past the Archipelago pines when %s placement', (action) => {
     const terrain = starterTerrain('Archipelago');
     const pending = { ...item, x: 0, z: 7.6 };

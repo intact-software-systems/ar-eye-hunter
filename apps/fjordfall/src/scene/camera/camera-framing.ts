@@ -1,6 +1,6 @@
-import { Vector3, type Camera } from 'three';
+import { OrthographicCamera, Vector3, type Camera, type PerspectiveCamera } from 'three';
 
-import { computeChaseOffset, coveYaw } from '../../play/travel/compute-chase-offset.ts';
+import { coveYaw } from '../../play/travel/compute-chase-offset.ts';
 import type { Point } from '../../play/visibility.ts';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import { COVE_GROUND } from '../../world/cove.ts';
@@ -8,7 +8,7 @@ import type { WorldObject } from '../../world/fjord-world.ts';
 import type { BuildCamera } from './build-camera.ts';
 import {
     cameraBounds,
-    fitPerspective,
+    clearFocusYaws,
     tangent
 } from './camera-fit.ts';
 
@@ -45,43 +45,16 @@ interface ObjectFocus {
 
 export function computeObjectFocus({ item, placement, cove, terrain, companions, bounds, aspect }: ObjectFocus) {
     const angle = direction('3D', item, cove);
-    if (!placement) {
-        return { ...angle, zoom: 1, view: '3D' as const };
-    }
-    const elevation = angle.elevation + .35;
-    const zoom = companions?.length ? 1.2 : item.swim ? 1.55 : 2.5;
-    const initial = { yaw: angle.yaw, elevation, zoom, view: 'Free' as const };
-    if (!terrain) {
-        return initial;
-    }
-    // Look around a nearby tree before falling back to a steeper view of the ground.
-    for (const turn of [0, -Math.PI / 3, Math.PI / 3, -2 * Math.PI / 3, 2 * Math.PI / 3, Math.PI]) {
-        const yaw = angle.yaw + turn;
-        const fit = fitPerspective(bounds, {
-            yaw,
-            elevation,
-            aspect,
-            zoom,
-            center: bounds,
-            cove,
-            floor: bounds.y - bounds.height / 2
-        });
-        const distance = fit.distance * Math.cos(elevation);
-        const clear = computeChaseOffset({
-            origin: bounds,
-            yaw,
-            distance,
-            slope: Math.tan(elevation),
-            subject: undefined,
-            objects: [],
-            continuous: true,
-            terrain
-        });
-        if (clear >= distance) {
-            return { ...initial, yaw };
+    const initial = placement
+        ? {
+            yaw: angle.yaw,
+            elevation: angle.elevation + .35,
+            zoom: companions?.length ? 1.2 : item.swim ? 1.55 : 2.5,
+            view: 'Free' as const
         }
-    }
-    return { ...initial, elevation: elevation + .55 };
+        : { ...angle, zoom: 1, view: '3D' as const };
+    const { value: yaw } = clearFocusYaws({ ...initial, bounds, aspect, terrain }).next();
+    return yaw === undefined ? { ...initial, elevation: initial.elevation + .55 } : { ...initial, yaw };
 }
 
 export function signedTurn(angle: number) {
@@ -190,6 +163,33 @@ export function computeDrawingFrame(frame: Following): DrawingFrame {
         view: relabel ? matchingView(item, frame.elevation, frame.yaw) ?? view : view,
         poseChanged: relabel || (fixed && previous !== item)
     };
+}
+
+interface Pan {
+    readonly dx: number;
+    readonly dy: number;
+    readonly height: number;
+    readonly camera: PerspectiveCamera | OrthographicCamera;
+    readonly mode: BuildCamera.Workspace['mode'];
+    readonly distance: number;
+    readonly elevation: number;
+    readonly yaw: number;
+}
+
+export function computePan({ dx, dy, height, camera, mode, distance, elevation, yaw }: Pan) {
+    const parallel = camera instanceof OrthographicCamera;
+    const halfHeight = parallel ? camera.top : distance * tangent;
+    const scale = 2 * halfHeight / height;
+    const right = -dx * scale;
+    if (mode === 'Build' && !parallel) {
+        const back = -dy * scale / Math.sin(elevation);
+        return new Vector3(
+            right * Math.cos(yaw) + back * Math.sin(yaw),
+            0,
+            back * Math.cos(yaw) - right * Math.sin(yaw)
+        );
+    }
+    return new Vector3(right, dy * scale, 0).applyQuaternion(camera.quaternion);
 }
 
 export function perspectiveView(view: CameraView | 'Free') {

@@ -6,8 +6,9 @@ import {
     computeVolume
 } from '../../drawing/extrusion.ts';
 import type { AnimationClip } from '../../parts/animation/animation.ts';
-import { covePitch } from '../../play/travel/compute-chase-offset.ts';
-import { nearClip, verticalFovDegrees } from '../../play/visibility.ts';
+import { computeChaseOffset, covePitch } from '../../play/travel/compute-chase-offset.ts';
+import { nearClip, verticalFovDegrees, type Point } from '../../play/visibility.ts';
+import type { Terrain } from '../../terrain/landscapes.ts';
 import { coveWaterLevel } from '../../world/cove.ts';
 import type { GroundPoint, WorldObject } from '../../world/fjord-world.ts';
 
@@ -181,4 +182,48 @@ export function fitPerspective(bounds: ReturnType<typeof cameraBounds>, frame: P
     }
     const raised = distanceAt(clear);
     return { distance: raised, elevation: -covePitch({ x, z, yaw, distance: raised, desired: -clear }) };
+}
+
+interface FocusPath {
+    readonly yaw: number;
+    readonly elevation: number;
+    readonly zoom: number;
+    readonly bounds: ReturnType<typeof cameraBounds> & Point;
+    readonly aspect: number;
+    readonly terrain: Terrain | undefined;
+}
+
+export function* clearFocusYaws(path: FocusPath) {
+    const { elevation, zoom, bounds, aspect, terrain } = path;
+    if (!terrain) {
+        yield path.yaw;
+        return;
+    }
+    // Look around a nearby tree before falling back to a steeper view of the ground.
+    for (const turn of [0, -Math.PI / 3, Math.PI / 3, -2 * Math.PI / 3, 2 * Math.PI / 3, Math.PI]) {
+        const yaw = path.yaw + turn;
+        const fit = fitPerspective(bounds, {
+            yaw,
+            elevation,
+            aspect,
+            zoom,
+            center: bounds,
+            cove: false,
+            floor: bounds.y - bounds.height / 2
+        });
+        const distance = fit.distance * Math.cos(elevation);
+        const clear = computeChaseOffset({
+            origin: bounds,
+            yaw,
+            distance,
+            slope: Math.tan(elevation),
+            subject: undefined,
+            objects: [],
+            continuous: true,
+            terrain
+        });
+        if (clear >= distance) {
+            yield yaw;
+        }
+    }
 }

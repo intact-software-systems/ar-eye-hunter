@@ -128,8 +128,8 @@ export function focus(stage: SceneStage, item: WorldObject | undefined) {
 }
 
 function clearSelectionView({ build, objects, preview }: SceneStage) {
-    const item = build.focusedItem;
-    if (!item || preview || objects.size < 2) {
+    const view = build.selectionView;
+    if (!view || preview || objects.size < 2) {
         return;
     }
     // Use the same surface a tap would pick, stopping at the focused drawing.
@@ -139,18 +139,20 @@ function clearSelectionView({ build, objects, preview }: SceneStage) {
         const distance = direction.length();
         return pickSurface(new THREE.Raycaster(origin, direction.normalize(), 0, distance), objects)?.id;
     }
+    const { item, yaw: original, alternatives } = view;
     const hit = centerHit();
     if (!hit || hit === item.id) {
         return;
     }
-    // Look back along the same line so the neighbour is behind the selected drawing.
-    build.reverseFocus();
-    if (centerHit() === item.id) {
-        build.flush();
+    // Look from the other side first, keeping terrain out of the sight line.
+    for (const yaw of alternatives) {
+        build.previewYaw(yaw);
+        if (centerHit() === item.id) {
+            build.flush();
+            return;
+        }
     }
-    else {
-        build.reverseFocus();
-    }
+    build.previewYaw(original);
 }
 
 export function survey(stage: SceneStage, point: GroundPoint) {

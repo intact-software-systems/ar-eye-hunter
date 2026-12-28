@@ -3,14 +3,15 @@ import * as THREE from 'three';
 import type { Terrain } from '../../terrain/landscapes.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import {
+    clearFocusYaws,
     computePreviewBounds,
     fitFrame,
-    fitPerspective,
-    tangent
+    fitPerspective
 } from './camera-fit.ts';
 import {
     computeDrawingFrame,
     computeObjectFocus,
+    computePan,
     direction,
     frameBounds,
     overview,
@@ -131,6 +132,11 @@ export class BuildCamera {
         if (this.bounds) {
             this.center.add(new THREE.Vector3(this.bounds.x, this.bounds.y, this.bounds.z));
         }
+        // Move here restores the previous Build view at a new site. Recheck only automatic framing.
+        if (this.mode === 'Build' && this.terrain && !this.placement && this.zoom === 1 && this.selectionView) {
+            this.focus(this.item, this.floor);
+            return;
+        }
         this.resize();
     }
     private refresh(item: WorldObject | undefined, floor: number) {
@@ -187,17 +193,16 @@ export class BuildCamera {
         }
     }
     pan(dx: number, dy: number, height: number) {
-        const halfHeight = this.camera === this.parallel ? this.parallel.top : this.distance * tangent;
-        const scale = 2 * halfHeight / height;
-        if (this.mode === 'Build' && this.camera !== this.parallel) {
-            const right = -dx * scale;
-            const back = -dy * scale / Math.sin(this.elevation);
-            this.center.x += right * Math.cos(this.yaw) + back * Math.sin(this.yaw);
-            this.center.z += back * Math.cos(this.yaw) - right * Math.sin(this.yaw);
-        }
-        else {
-            this.center.add(new THREE.Vector3(-dx * scale, dy * scale, 0).applyQuaternion(this.camera.quaternion));
-        }
+        this.center.add(computePan({
+            dx,
+            dy,
+            height,
+            camera: this.camera,
+            mode: this.mode,
+            distance: this.distance,
+            elevation: this.elevation,
+            yaw: this.yaw
+        }));
         this.mapVisible = false;
         this.project();
         this.flush();
@@ -226,7 +231,7 @@ export class BuildCamera {
                 item,
                 placement: this.placement,
                 cove: this.cove,
-                terrain: this.terrain,
+                terrain: this.mode === 'Build' ? this.terrain : undefined,
                 companions: this.companions,
                 bounds: this.bounds,
                 aspect: this.perspective.aspect
@@ -252,11 +257,25 @@ export class BuildCamera {
         this.project();
         this.flush();
     }
-    get focusedItem() {
-        return this.view === '3D' && this.bounds && this.center.equals(this.bounds) ? this.item : undefined;
+    get selectionView() {
+        if (this.view !== '3D' || !this.bounds || !this.item || !this.center.equals(this.bounds)) {
+            return;
+        }
+        return {
+            item: this.item,
+            yaw: this.yaw,
+            alternatives: clearFocusYaws({
+                yaw: signedTurn(this.yaw + Math.PI),
+                elevation: this.elevation,
+                zoom: this.zoom,
+                bounds: this.bounds,
+                aspect: this.perspective.aspect,
+                terrain: this.terrain
+            })
+        };
     }
-    reverseFocus() {
-        this.yaw = signedTurn(this.yaw + Math.PI);
+    previewYaw(yaw: number) {
+        this.yaw = yaw;
         this.project();
     }
     reveal(progress: number) {
@@ -303,7 +322,10 @@ export class BuildCamera {
     }
     orbit(horizontal: number, vertical: number, zoom: number) {
         const rotate = horizontal || vertical;
-        const changed = rotate || zoom !== 1;
+        if (!rotate && zoom === 1) {
+            this.project();
+            return;
+        }
         if (rotate) {
             this.fixedInspection = false;
             this.view = 'Free';
@@ -311,15 +333,11 @@ export class BuildCamera {
             this.elevation = THREE.MathUtils.clamp(this.elevation + vertical, lower, quarter);
             this.yaw += horizontal;
         }
-        if (changed) {
-            this.mapVisible = false;
-            this.zoom = THREE.MathUtils.clamp(this.zoom * zoom, 0.05, 30);
-            this.distance = THREE.MathUtils.clamp(this.distance * zoom, 0.3, 210);
-        }
+        this.mapVisible = false;
+        this.zoom = THREE.MathUtils.clamp(this.zoom * zoom, 0.05, 30);
+        this.distance = THREE.MathUtils.clamp(this.distance * zoom, 0.3, 210);
         this.project();
-        if (changed) {
-            this.flush();
-        }
+        this.flush();
     }
     private fitLens(camera: THREE.PerspectiveCamera | THREE.OrthographicCamera) {
         if (!this.bounds) {

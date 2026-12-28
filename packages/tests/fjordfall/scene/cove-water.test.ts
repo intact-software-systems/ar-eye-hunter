@@ -12,6 +12,8 @@ import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-q
 import { applyQuality } from '../../../../apps/fjordfall/src/scene/rendering/apply-quality.ts';
 import { SceneStage } from '../../../../apps/fjordfall/src/scene/rendering/scene-stage.ts';
 import { showPlayPoses } from '../../../../apps/fjordfall/src/scene/rendering/show-play-poses.ts';
+import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { coveWaterLevel } from '../../../../apps/fjordfall/src/world/cove.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -268,6 +270,33 @@ it('focuses the chosen swimmer past a neighbour without moving either home or re
         expect.soft(pick(stage, center)?.id).toBe(behind.id);
         expect.soft(pick(stage, { x: 195, z: 169 })?.id).toBe(behind.id);
         expect([...stage.objects.values()].map((entry) => entry.root.position.z)).toEqual([-14, -15]);
+    }
+    finally {
+        stage.dispose();
+    }
+});
+
+it('keeps both the neighbouring house and pine branches out of the selected doorway view', () => {
+    const stage = new SceneStage(document.createElement('canvas'), new GraphicsQuality());
+    const terrain = starterTerrain('Archipelago');
+    const world = createWorld('islands');
+    const house = {
+        ...createObject(world, 'house', { x: 2, z: 9 }),
+        sketch: { ...world.sketch, depth: 6, grid: world.sketch.grid.map((_, i) => Number(i % 64 < 26 && i < 27 * 64)) }
+    };
+    const neighbour = { ...house, id: 'other', x: 1, z: 10.6 };
+    try {
+        stage.terrain = terrain;
+        stage.renderer.domElement.getBoundingClientRect = () => new DOMRect(0, 0, 390, 692);
+        stage.camera.aspect = 390 / 692;
+        stage.camera.updateProjectionMatrix();
+        displayCreations(stage, [house, neighbour], { selected: house.id, preview: false });
+        edit(stage, { worldId: world.id, mode: 'Build', item: house });
+        expect(pick(stage, { x: 195, z: 346 })?.id).toBe(house.id);
+        for (let step = 1; step <= 100; step++) {
+            const cell = stage.build.center.clone().lerp(stage.lens.position, step / 100).floor();
+            expect(terrainCell(terrain, cell)).toBe('Air');
+        }
     }
     finally {
         stage.dispose();
