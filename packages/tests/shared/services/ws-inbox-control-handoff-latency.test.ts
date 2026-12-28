@@ -427,7 +427,7 @@ function observeTraffic(service: WsQueueBoxClientService, observations: ControlH
         observations.controlStatuses.push(...result.map((entry) => entry.verdict.kind));
         return result;
     });
-    service.onInboxMessageDo('notes', {
+    service.onAllInboxMessagesDo({
         onMessage: async () => {
             const clock = observations.receiverClock;
             if (!clock) {

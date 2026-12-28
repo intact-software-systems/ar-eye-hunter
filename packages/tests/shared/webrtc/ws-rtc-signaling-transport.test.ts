@@ -56,7 +56,7 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         const service = createSignalingQueueBox();
         const observations = createSignalingObservations();
         const ignoredMessages: ALMessage[] = [];
-        service.onInboxMessageDo('other', {
+        service.onAllInboxMessagesDo({
             onMessage: async (message) => {
                 ignoredMessages.push(message);
             }

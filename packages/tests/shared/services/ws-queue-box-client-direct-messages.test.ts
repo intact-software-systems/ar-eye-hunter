@@ -57,7 +57,7 @@ describe('direct messages of the WS client', () => {
         const fixture = await createDirectMessageFixture();
         const entered = Promise.withResolvers<void>();
         const settled = Promise.withResolvers<void>();
-        fixture.service.onInboxMessageDo('notes', {
+        fixture.service.onAllInboxMessagesDo({
             onMessage: async () => {
                 entered.resolve();
                 await settled.promise;
@@ -79,7 +79,7 @@ describe('direct messages of the WS client', () => {
     ])('leaves a message $frame to the inbox', async ({ topicId, typeId }) => {
         const fixture = await createDirectMessageFixture();
         const inboxMsgIds: string[] = [];
-        fixture.service.onInboxMessageDo(typeId, {
+        fixture.service.onAllInboxMessagesDo({
             onMessage: async (message) => {
                 inboxMsgIds.push(message.id.msgId);
             }
