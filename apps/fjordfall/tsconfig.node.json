@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "resolveJsonModule": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "playwright.config.ts",
+    "smoke.config.ts",
+    "multiplayer.config.ts",
+    "islands.config.ts",
+    "vite.config.ts",
+    "start-rallar.ts"
+  ]
+}

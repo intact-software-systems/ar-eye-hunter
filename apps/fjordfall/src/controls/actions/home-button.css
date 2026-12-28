@@ -1,0 +1,81 @@
+.studio .studio-bar > button.go-home,
+.play .hud.top > button.go-home {
+    flex: 0 0 44px;
+    height: 44px;
+    flex-direction: column;
+    padding: 0;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1;
+    font-weight: 700;
+    touch-action: manipulation;
+}
+
+@media (orientation: landscape) and (max-width: 528px) {
+    .studio .studio-bar {
+        padding-left: 0;
+        gap: 0;
+    }
+    .studio .studio-bar .save {
+        flex-basis: 52px;
+        font-size: 12px;
+    }
+}
+
+@media (orientation: landscape) and (min-width: 480px) and (max-width: 528px) {
+    .studio.build:has(.selection-actions) .studio-bar { padding-right: 196px; }
+    .studio.build:has(.selection-actions) .view-tools {
+        left: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 196px);
+        width: 196px;
+        gap: 2px;
+    }
+}
+
+@media (orientation: landscape) and (max-width: 443px) {
+    .studio.workshop .studio-bar { padding-right: 0; }
+    .studio.workshop .camera-trigger {
+        inset: 4px 4px auto auto;
+        width: auto;
+        padding: 0;
+    }
+    .studio.workshop .camera-trigger > button { flex: none; font-size: 13px; }
+}
+
+.studio-bar .short-label { display: none; }
+@media (max-width: 370px) {
+    .studio:is(.draw,.workshop) .studio-bar { flex-wrap: wrap; gap: 0; }
+    .studio:is(.draw,.workshop) .studio-bar button:is(.go-home,.creation-back),
+    .studio:is(.draw,.workshop) .studio-bar .save button { font-weight: 500; }
+    .studio.workshop .studio-bar > input { min-width: 46px; }
+}
+.studio > header > nav .help-button {
+    flex: 0 0 44px;
+    flex-direction: column;
+    padding: 0;
+    gap: 1px;
+    font-size: 12px;
+}
+
+@media (max-width: 1300px), (max-height: 560px) {
+    /* The drawing header can spend its flexible gap on enlarged labels. */
+    .draw .studio-bar > button:is(.go-home,.brand,[aria-label="Explore world"]) {
+        flex-basis: max-content;
+        align-self: stretch;
+        height: auto;
+    }
+    .draw .studio-bar .save button[aria-label=Saved] { min-width: max-content; }
+    .studio-bar > :is(.brand, .enter-world) {
+        flex: 0 0 44px;
+        height: 44px;
+        flex-direction: column;
+        gap: 1px;
+    }
+    .studio-bar .brand svg:first-child { width: 22px; height: 22px; }
+    .studio-bar .short-label {
+        display: block;
+        font-size: 12px;
+        line-height: 1;
+        font-weight: 700;
+        letter-spacing: normal;
+    }
+}

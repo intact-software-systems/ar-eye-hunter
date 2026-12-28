@@ -1,0 +1,91 @@
+.play .home-spot {
+    position: absolute;
+    top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    margin-inline: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(44px, auto));
+    gap: 4px;
+    width: fit-content;
+    background: var(--ui-panel, #10304cec);
+    color: white;
+    padding: 4px;
+    border-radius: var(--group-radius);
+}
+
+.play .home-spot:has(button:nth-of-type(3)) {
+    grid-template-columns: repeat(3, minmax(44px, auto));
+}
+
+.play .home-spot:not(:has(button)) {
+    display: block;
+    padding: 0 6px;
+    line-height: 18px;
+    font-size: 12px;
+}
+
+.home-spot small {
+    grid-column: 1 / -1;
+    text-align: center;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}
+
+.play .home-spot button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 2px 6px;
+    font-size: 13px;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
+}
+
+@media (orientation: portrait), (min-height: 481px) {
+    .play:has(.home-spot) .hud.swim-actions {
+        top: auto;
+        bottom: calc(max(12px, env(safe-area-inset-bottom)) + var(--action-size) + 4px);
+        max-width: calc(100% - var(--stick-size) - 40px);
+        left: auto;
+        right: max(8px, env(safe-area-inset-right));
+        transform: none;
+    }
+
+    [data-hand="left"] .play:has(.home-spot) .hud.swim-actions {
+        left: max(8px, env(safe-area-inset-left));
+        right: auto;
+    }
+
+    .play:has(.home-spot) .driving ~ :is(.key-hint, .show-controls),
+    .play:has(.home-spot) .play-guidance:has(.waypoint),
+    .play:has(.home-spot) .play-status:not(:empty) {
+        top: calc(max(8px, env(safe-area-inset-top)) + 130px);
+        bottom: auto;
+    }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+    .play:has(.home-spot) .hud.swim-actions {
+        top: calc(max(8px, env(safe-area-inset-top)) + 48px);
+        left: auto;
+        right: max(8px, env(safe-area-inset-right));
+        transform: none;
+    }
+
+    /* Keep the space between thumbs clear of the stick and the two pedal columns. */
+    .play .home-spot {
+        --stick-gap: calc(var(--stick-size) + 28px);
+        --pedal-gap: max(140px, calc(var(--action-size) * 2 + 32px));
+        top: auto;
+        bottom: max(8px, env(safe-area-inset-bottom));
+        left: var(--stick-gap);
+        right: max(var(--pedal-gap), env(safe-area-inset-right));
+    }
+
+    [data-hand="left"] .play .home-spot {
+        left: max(var(--pedal-gap), env(safe-area-inset-left));
+        right: var(--stick-gap);
+    }
+
+    .play .home-spot button { padding-inline: 2px; }
+}
