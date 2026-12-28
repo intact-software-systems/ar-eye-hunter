@@ -25,6 +25,10 @@ function room() {
 
 function serve(snapshot: ReturnType<typeof room>, source = 'durable') {
     vi.stubGlobal('fetch', async (url: string, options: RequestInit) => {
+        // Workers reject this mode before sending even a direct request.
+        if (options.redirect === 'error') {
+            throw new TypeError('Invalid redirect value, must be one of "follow" or "manual"');
+        }
         const headers = new Headers(options.headers);
         if (headers.get('authorization') !== ticket.authorization || headers.get('x-client-id') !== ticket.principalId) {
             return new Response(null, { status: 401 });
@@ -46,7 +50,7 @@ function serve(snapshot: ReturnType<typeof room>, source = 'durable') {
 }
 afterEach(() => vi.unstubAllGlobals());
 
-it('binds the issued session to the active player and reads the owner and game from Rallar', async () => {
+it('verifies the active player and reads the owner and game with Cloudflare Workers fetch', async () => {
     serve(room());
     expect(await verifyPlayer(target, { ...ticket, owner: 'friend', count: 2 })).toEqual({
         groupId: 'table',
@@ -56,6 +60,23 @@ it('binds the issued session to the active player and reads the owner and game f
         version: 1,
         count: 4
     });
+});
+
+it.each(['session', 'snapshot'])('refuses a redirected %s read even if the destination would verify the player', async (redirected) => {
+    serve(room());
+    const available = fetch;
+    vi.stubGlobal('fetch', async (url: string, request: RequestInit) => {
+        const response = await available(url, request);
+        const step = url === path ? 'snapshot' : 'session';
+        if (step !== redirected || request.redirect !== 'manual') {
+            return response;
+        }
+        // The redirect carries a valid body and revisions. Its status must still disqualify it.
+        const headers = new Headers(response.headers);
+        headers.set('Location', target + '/other');
+        return new Response(response.body, { status: 307, headers });
+    });
+    expect(await verifyPlayer(target, ticket)).toBeUndefined();
 });
 
 it('refuses unissued sessions even when a development server allows a public group read', async () => {

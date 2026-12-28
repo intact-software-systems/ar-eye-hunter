@@ -62,10 +62,8 @@ the same composition root creates once
 namespace `browser:<name>:volatile`) and hands to both carriers beside it. So a
 volatile duplicate over the other carrier still meets its first admission. A WS
 server carries both lanes too, with an unbudgeted memory pair beside its shared
-PostgreSQL store, so a best-effort message such as an RTC signal is admitted and
-delivered in memory. A WS server beside other instances keeps only what
-`keepsVolatileMessageInMemory` accepts in its memory pair: an instance-local RTC signal
-(best-effort, unacknowledged, small enough for an inline live notice). Every other
+PostgreSQL store, so a best-effort message is admitted and
+delivered in memory. A WS server beside other instances is given no memory pair: every
 message takes the shared store, since another instance proves an acknowledgement's sender
 against its admission there, and reads an oversized live notice's message there. No server
 relays an acknowledgement to another instance: each counts the ones it receives in the

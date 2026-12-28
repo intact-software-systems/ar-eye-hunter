@@ -80,7 +80,10 @@ import {
 } from '../../websocket/json-web-socket-server.ts';
 import type { InboxOutboxEngine } from '../inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '../queue-box-utilities.ts';
-import type { OnWebSocketServerMessageCallback } from '../queue-message-callbacks.ts';
+import type {
+    OnDirectWebSocketServerMessageCallback,
+    OnWebSocketServerMessageCallback
+} from '../queue-message-callbacks.ts';
 import {
     createDefaultWsQueueBoxServerCapacityCounts,
     type WsQueueBoxServerCapacityCounts
@@ -184,8 +187,6 @@ export namespace WsQueueBoxServerService {
         readonly inboundStores?: ALInboundRuntimeStores;
         /** The memory pair a volatile message is admitted and delivered from; `undefined`, every message takes `inboundStores`. */
         readonly inboundVolatileStores: ALVolatileInboundRuntimeStores | undefined;
-        /** Absent on a single instance: every volatile message then stays in `inboundVolatileStores`. */
-        readonly keepsVolatileMessageInMemory?: (message: ALMessage) => boolean;
         /** Absent on a single instance: no other instance exists, so no dequeued row is published. */
         readonly clusterPublisher?: WsQueueBoxServerClusterPublication.Publisher;
         readonly outboundStores?: ALOutboundRuntimeStores<WsQueueBoxServerPreparedMessage>;
@@ -253,8 +254,6 @@ export namespace WsQueueBoxServerService {
         readonly capturedRecipientEligibilityFilters: WsCapturedRecipientEligibilityFilters | undefined;
         readonly timers: Timers;
         readonly inboundRuntime: ALInboundMessageRuntime.Resources;
-        /** Absent on a single instance: every volatile message then stays in the volatile inbound stores. */
-        readonly keepsVolatileMessageInMemory: ((message: ALMessage) => boolean) | undefined;
         /** Absent on a single instance: no other instance exists, so no dequeued row is published. */
         readonly clusterPublisher: WsQueueBoxServerClusterPublication.Publisher | undefined;
         readonly outboundRuntime: ALOutboundMessageRuntime.Resources<WsQueueBoxServerPreparedMessage>;
@@ -306,6 +305,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     private readonly trackOrder: WsQueueBoxServerTrackOrder;
     private readonly inboundAuthority: WsQueueBoxServerInboundAuthority;
     private readonly inboundDelivery: WsQueueBoxServerInboundDelivery;
+    private readonly directCallbacks = new Map<string, OnDirectWebSocketServerMessageCallback>();
     private readonly socketIngress: WsQueueBoxServerSocketIngress;
     private readonly readAuthenticatedConnectionScope:
         WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
@@ -743,7 +743,6 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
             planIncomingMessage: (message, fromPeerId, runtime) =>
                 this.inboundDelivery.planIncomingMessage(message, fromPeerId, runtime),
             canDispatchMessage: (message) => this.inboundDelivery.hasInboxConsumer(message),
-            keepsVolatileMessageInMemory: dependencies.keepsVolatileMessageInMemory,
             dispatchInboxEntry: (entry, plan, source) => this.inboundDelivery.dispatchInboxEntry(entry, plan, source),
             sendControlMessages: (messages) => this.controlDelivery.sendControlMessages(messages),
             onControlMessage: async (message) => {
@@ -839,7 +838,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
                 connectionCapacity,
                 targetResolution: this.targetResolution,
                 liveDelivery: this.liveDelivery
-            })
+            }),
+            directCallbacks: this.directCallbacks
         });
     }
 
@@ -915,6 +915,12 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         callback: OnWebSocketServerMessageCallback<ALMessage>
     ): WsQueueBoxServerService {
         this.inboundDelivery.onInboxMessageDo(id, callback);
+        return this;
+    }
+
+    /** Gives the authorized messages of a topic to `callback` in place of the inbox: none is stored or handed again. */
+    onDirectMessageDo(topicId: string, callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
+        this.directCallbacks.set(topicId, callback);
         return this;
     }
 
@@ -1298,7 +1304,6 @@ export function createDefaultWsQueueBoxServerService(input: WsQueueBoxServerServ
             toInboxEntry: (message) =>
                 QueueBoxUtilities.toResourceEntryFromMsg(message, EnqueuedType.WS_INBOX, creationNow())
         }),
-        keepsVolatileMessageInMemory: input.keepsVolatileMessageInMemory,
         clusterPublisher: input.clusterPublisher,
         outboundRuntime,
         receiptRecordStores: input.receiptRecordStores ??

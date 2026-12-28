@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 
+import { readLaneSelection } from '../lane-selection/read-lane-selection.ts';
 import { computeBuildAffectingTreeDigest } from './build-affecting-tree.mjs';
 import { readJoinedMainTree } from './joined-main-tree.ts';
 import { inspectRtcObservationChange } from './rtc-observation-change.mjs';
@@ -54,7 +55,7 @@ export function selectReusableValidationEvidence({ repoRoot, candidate, mainRef,
             reason = runIssue;
             continue;
         }
-        const result = validateRunEvidence({
+        const validated = validateRunEvidence({
             repoRoot,
             candidate,
             mainRef,
@@ -63,6 +64,10 @@ export function selectReusableValidationEvidence({ repoRoot, candidate, mainRef,
             buildTreeDigest,
             nowTime
         });
+        const result = validated.reuse &&
+                !ranSelectedLanes(validated.evidence, readLaneSelection({ repoRoot, mainRef, head: candidate.head }))
+            ? rejected('validation-evidence-lacks-selected-lanes')
+            : validated;
         if (result.reuse) {
             return { ...result, buildTreeDigest };
         }
@@ -113,6 +118,11 @@ function validateRunEvidence({ repoRoot, candidate, mainRef, run, source, buildT
     return mainTree.buildTreeDigest === buildTreeDigest
         ? { reuse: true, reason: 'reusable-validation-evidence-after-main-merge', evidence }
         : rejected('build-tree-digest-mismatch');
+}
+
+/** With the same tree a candidate can change more on `main` than the run covered, and the table can have changed (TOOL9). */
+function ranSelectedLanes(evidence, { lanes }) {
+    return lanes.every((lane) => evidence.lanes.includes(lane));
 }
 
 function validateTrustedRun(run, candidate) {

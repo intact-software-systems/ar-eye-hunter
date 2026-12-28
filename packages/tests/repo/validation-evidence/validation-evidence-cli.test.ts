@@ -16,10 +16,10 @@ afterEach(() => {
 });
 
 describe('validation evidence command', () => {
-    it('creates a transient PR-bound v2 artifact without a workflow or review ledger', () => {
+    it('creates a transient PR-bound v3 artifact without a workflow or review ledger', () => {
         const root = createGitFixture();
         const head = runGit(root, ['rev-parse', 'HEAD']).trim();
-        const output = path.join(root, 'validation-evidence-v2.json');
+        const output = path.join(root, 'validation-evidence-v3.json');
 
         const result = run([
             'create',
@@ -37,6 +37,8 @@ describe('validation evidence command', () => {
             '2',
             '--head',
             head,
+            '--lanes',
+            '["checks","unit"]',
             '--completed-at',
             '2026-08-13T09:08:00.000Z',
             '--output',
@@ -45,7 +47,7 @@ describe('validation evidence command', () => {
 
         expect(result.status).toBe(0);
         expect(JSON.parse(readFileSync(output, 'utf8'))).toMatchObject({
-            schemaVersion: 'validation-evidence-v2',
+            schemaVersion: 'validation-evidence-v3',
             repository: 'example/project',
             pullRequestNumber: 222,
             workflow: {
@@ -54,6 +56,7 @@ describe('validation evidence command', () => {
                 runAttempt: 2
             },
             head,
+            lanes: ['checks', 'unit'],
             completedAt: '2026-08-13T09:08:00.000Z'
         });
         expect(readFileSync(output, 'utf8')).not.toMatch(/review|plan|ledger/iu);
@@ -86,9 +89,13 @@ describe('validation evidence command', () => {
         expect(result.stdout).toContain('PASS: Branch Release Gate result');
     });
 
-    it('fails controlled validation before writing malformed evidence', () => {
+    it.each([
+        { problem: 'a pull request without a number', number: 'not-a-number', lanes: '["checks"]', message: 'pull request number must be a positive integer' },
+        { problem: 'a selection that wrote no lanes', number: '222', lanes: '', message: 'lanes must be a JSON list' },
+        { problem: 'an empty lane list', number: '222', lanes: '[]', message: 'lanes must name at least one lane' }
+    ])('writes no evidence for $problem', ({ number, lanes, message }) => {
         const root = createGitFixture();
-        const output = path.join(root, 'validation-evidence-v2.json');
+        const output = path.join(root, 'validation-evidence-v3.json');
 
         const result = run([
             'create',
@@ -97,7 +104,7 @@ describe('validation evidence command', () => {
             '--repository',
             'example/project',
             '--pull-request-number',
-            'not-a-number',
+            number,
             '--workflow-path',
             '.github/workflows/branch-release-gate.yml',
             '--run-id',
@@ -106,6 +113,8 @@ describe('validation evidence command', () => {
             '2',
             '--head',
             runGit(root, ['rev-parse', 'HEAD']).trim(),
+            '--lanes',
+            lanes,
             '--completed-at',
             '2026-08-13T09:08:00.000Z',
             '--output',
@@ -113,7 +122,7 @@ describe('validation evidence command', () => {
         ]);
 
         expect(result.status).toBe(1);
-        expect(result.stderr).toContain('pull request number must be a positive integer');
+        expect(result.stderr).toContain(message);
         expect(existsSync(output)).toBe(false);
     });
 });

@@ -101,10 +101,10 @@ async function readRouteRecoveryViolations(
 
 /**
  * (i) B answers no claim any more and is then asked to stop in order (SIGTERM) while it holds the recipient's old
- * socket: the claim of C came as B stopped listening, or the release of B was lost. The loss of B's notices makes
- * that moment certain. The session's one open socket is then the one on C, and it is served there at once. B lets
- * the disconnect of the older connection run 20 s later, and C must find out by itself soon after that B holds none, long
- * before the lease of B lapses.
+ * socket: the claim of C came as B stopped listening, or the release of B was lost. The loss of B's notices, which
+ * takes its links too, makes that moment certain. The session's one open socket is then the one on C, and it is served
+ * there at once. B lets the disconnect of the older connection run 20 s later, and C must find out by itself soon after
+ * that B holds none, long before the lease of B lapses.
  */
 async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
@@ -132,10 +132,11 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
 }
 
 /**
- * (j) Every notice to B is lost while its queries and its lease renewals go on, and the recipient connects on C: the
- * claim of C and its repeats never reach B. B must find the newer connection in the database and close its socket, and
- * C, which B never answers, must find that B's record of the old connection is gone. Until B closes it, the socket B
- * holds is the session's older one. Two things are put to B in that time, one after the other.
+ * (j) Every notice to B is lost, the NOTIFYs and with its links what goes over them, while its queries and its lease
+ * renewals go on, and the recipient connects on C: the claim of C and its repeats never reach B. B must find the newer
+ * connection in the database and close its socket, and C, which B never answers, must find that B's record of the old
+ * connection is gone. Until B closes it, the socket B holds is the session's older one. Two things are put to B in that
+ * time, one after the other.
  *
  * First the sender on A, a co-member of the session's room, renames its principal through B, and then the session
  * renames its own. The co-member view of the sender's rename, which is stored for the session, and the session's own
@@ -151,7 +152,8 @@ async function provePlannedRestart(trial: SessionOwnershipTrial): Promise<readon
  * Then, with A and C running again, a second sender on B itself sends until B closes the socket. Until B finds the
  * newer connection it holds the session's connection by its own view, so what that sender sends reaches the old
  * socket alone: the stated limit of D1254, which lasts no longer than B takes to close that socket. Those batches
- * are held to at-most-once; once B closed the socket, a batch from the sender on B arrives whole on C. The renames
+ * are held to at-most-once; once B closed the socket, a batch from the sender on B arrives whole on C, for which the
+ * links of B come up again: by then C has been seen to claim no more, so no claim goes over them. The renames
  * come first because these batches run until the close and the renames need the socket open. The sender's batches
  * go from B's own socket to B's own relay, and its login, the one call of its through A, is made before the move.
  */
@@ -189,13 +191,15 @@ async function proveLostNotices(trial: SessionOwnershipTrial): Promise<readonly 
     });
     const recipients = { survivors: [successor], retired: [parties.predecessor] };
     const recovered = await trial.sendUntilWhole(parties, recipients);
+    const routeViolations = await readRouteRecoveryViolations(trial, parties, {
+        handoverAtEpochMs,
+        boundMs: ROUTE_RECOVERY_BOUND_MS
+    });
+    await trial.faults.restoreLinks();
     const recoveredFromUnheardProcess = await trial.sendUntilWhole(local, recipients);
     return [
         ...staleViolations,
-        ...await readRouteRecoveryViolations(trial, parties, {
-            handoverAtEpochMs,
-            boundMs: ROUTE_RECOVERY_BOUND_MS
-        }),
+        ...routeViolations,
         ...computeSessionOwnershipViolations({
             handoverAtEpochMs,
             boundMs: UNTOLD_RETIREMENT_BOUND_MS,
@@ -268,7 +272,7 @@ async function proveUnclaimedStaleSocket(trial: SessionOwnershipTrial): Promise<
     await trial.openSocket(recipient, 'C');
     const handoverAtEpochMs = trial.setHandover();
     await trial.faults.crash('C');
-    trial.faults.restoreNotices();
+    await trial.faults.restoreNotices();
     await waitForOutcome(() => predecessor.closedByServer, UNTOLD_RETIREMENT_BOUND_MS);
     setUntoldCloseReadings(trial, predecessor, handoverAtEpochMs);
     return computeRetirementViolations(predecessor.toState(), {
@@ -279,8 +283,9 @@ async function proveUnclaimedStaleSocket(trial: SessionOwnershipTrial): Promise<
 }
 
 /**
- * (l) Every notice to B is held back while the recipient moves from B to C and back to B. Then B gets them in their
- * order, C's claim first: it names an older connection than the one B holds by now, which must stay open.
+ * (l) Every NOTIFY to B is held back, and its links are down, while the recipient moves from B to C and back to B. Then
+ * B gets them in their order, C's claim first: it names an older connection than the one B holds by now, which must
+ * stay open.
  */
 async function proveLateNotices(trial: SessionOwnershipTrial): Promise<readonly string[]> {
     await trial.faults.routeThroughDatabaseRelay('B');
@@ -293,7 +298,7 @@ async function proveLateNotices(trial: SessionOwnershipTrial): Promise<readonly 
         () => overtaken.closedByServer && parties.predecessor.closedByServer,
         SESSION_RETIREMENT_BOUND_MS
     );
-    trial.faults.restoreNotices();
+    await trial.faults.restoreNotices();
     const recovered = await trial.sendUntilWhole(parties, {
         survivors: [successor],
         retired: [parties.predecessor, overtaken]

@@ -1,5 +1,11 @@
 import type { Timers } from './timers.ts';
 
+interface KeyTail {
+    /** Settles, and never rejects, when the last task given for the key has run or held its bound. */
+    readonly ended: Promise<void>;
+    pendingCount: number;
+}
+
 export namespace KeyedSerialRuns {
     /** How long one task holds its key: once that passes, the key's next task starts while this one still runs. */
     export interface HoldBound {
@@ -22,8 +28,7 @@ export namespace KeyedSerialRuns {
  * its turn tells it so, for work it must only do while it holds the key.
  */
 export class KeyedSerialRuns<K> {
-    /** Per key, a promise that settles, and never rejects, when the last task given for it has run or held its bound. */
-    private readonly tails = new Map<K, Promise<void>>();
+    private readonly tails = new Map<K, KeyTail>();
     private readonly holdBound: KeyedSerialRuns.HoldBound | undefined;
 
     /** Without a hold bound a task holds its key until it settles. */
@@ -37,21 +42,32 @@ export class KeyedSerialRuns<K> {
         const ran = idle.then(() => task({ holdsKey: () => holdsKey }));
         // Registered after `task` on the same promise, so the hold is counted from the task's start; the turn ends
         // before the key's next task can start.
-        const tail = idle.then(() => this.toHeld(ran)).then(() => {
+        const ended = idle.then(() => this.toHeld(ran)).then(() => {
             holdsKey = false;
+            this.endTask(key);
         });
-        this.tails.set(key, tail);
-        void tail.then(() => {
-            if (this.tails.get(key) === tail) {
-                this.tails.delete(key);
-            }
-        });
+        this.tails.set(key, { ended, pendingCount: this.getPendingCount(key) + 1 });
         return ran;
     }
 
     /** Settles when everything given for the key so far has run or held its bound; at once for a key with nothing to run. */
     whenIdle(key: K): Promise<void> {
-        return this.tails.get(key) ?? Promise.resolve();
+        return this.tails.get(key)?.ended ?? Promise.resolve();
+    }
+
+    /** How many tasks given for the key still wait or hold it, for a caller that gives no more than a cap of them. */
+    getPendingCount(key: K): number {
+        return this.tails.get(key)?.pendingCount ?? 0;
+    }
+
+    private endTask(key: K): void {
+        const tail = this.tails.get(key);
+        if (tail !== undefined) {
+            tail.pendingCount -= 1;
+            if (tail.pendingCount === 0) {
+                this.tails.delete(key);
+            }
+        }
     }
 
     /** Settles, never rejecting, when the task settles or its hold bound passes, whichever comes first. */

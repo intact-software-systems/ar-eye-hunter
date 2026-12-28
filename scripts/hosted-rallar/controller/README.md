@@ -660,6 +660,10 @@ by hand.
 | `/etc/rallar-replica-link/link.crt` | `root:root` `0644`             | The certificate, for `127.0.0.1`, 2 years |
 | `/etc/rallar-replica-link/ca.crt`   | `root:root` `0644`             | The authority's certificate               |
 
+Each certificate starts a day before it is made. A server refuses one that has not
+started by its own clock, and a clock can be set back a little just after the
+certificate was made.
+
 A server listens for links on `127.0.0.1` at its HTTP port plus 100. A game server
 has no peer, so it listens and holds no link.
 
@@ -670,15 +674,31 @@ expired certificate, so run a rollout then. A certificate is good for at least o
 year after the last rollout, not two, and nobody sees the warning unless someone runs
 that script: on a host without rollouts, run it now and then.
 
-Did the links come up? Each API replica logs `status` `up` once per other replica:
+Did the links come up? The rollout does not check this: it ends green with links down, and
+`07-status-controller.sh` does not show it. Each API replica logs `status` `up` once per
+other replica; with three replicas look for six such lines, two from each:
 
 ```sh
 journalctl -u 'rallar-api-v1*' --since '-10 min' --no-pager | grep '"api-v1.replica-link"'
 ```
 
-For up to two minutes after a rollout `replicaLinks` in
-`GET /api/admin/operations/realtime` also lists the stopped processes as links that
-are down.
+Or ask each replica on the host itself, `http://127.0.0.1:8080`, `:8081` and `:8082`, with an
+administrator's access token and client id:
+
+```sh
+curl -s -H "authorization: Bearer ${TOKEN}" -H "x-client-id: ${CLIENT_ID}" \
+	http://127.0.0.1:8080/api/admin/operations/realtime
+```
+
+Good is `replicaLinks.links` with two entries, both `up`. The public address reaches any one
+of the three. A replica that stays stopped is listed as down for up to two minutes.
+
+A build with [#1460](https://github.com/intact-software-systems/ar-eye-hunter/pull/1460) and one
+before it make no link with each other. Never run both: roll back with the workflow, which
+stops all and starts all, and revert on `main`, as the next push rolls forward again.
+
+`rallar-replica-link.sh` issues for `127.0.0.1` only. For servers on separate hosts there is no
+script yet.
 
 To replace the authority, for example when its key may have been read, remove the
 folder `/etc/rallar/replica-link-ca` and run a rollout. All servers of the host
@@ -714,8 +734,11 @@ stops, migration failure, configuration rejection, nondefault public-setting
 preservation despite conflicting inputs, invalid-state rejection, and return to ordinary explicit mode:
 
 ```sh
-bash packages/tests/hetzner/api-prod-profile-lifecycle.sh
+npx vitest run packages/tests/hetzner/api-prod-profile-script.test.ts -t 'lifecycle scenario'
 ```
+
+It requires Docker and the packages of `npm ci`. Run `docker pull postgres:16` first; otherwise the first scenario
+downloads the image within its own time limit.
 
 Preserve the existing public settings during a local controlled rollout:
 
@@ -1548,7 +1571,9 @@ worker service, run `08-rollout-controller.sh` for the selected `ref`, refresh
 API/control CORS policy from the public SPA URL, and then start the headless
 worker service. The scripts then come from `ref` too, except those that
 start the workers, which come from the workflow's own commit. Set `rollout_before_start=false` when you only want to reuse the
-already-deployed build and restart browsers from the existing VM files.
+already-deployed build and restart browsers from the existing VM files. The
+rollout's last part, the services' state with their own log lines, is not in the
+public log; the full output is on the VM in `~/rallar-controller-rollout.log`.
 
 Use the optional `control_cors_origins` input only when you need additional
 browser origins for the control server. The workflow always appends `spa_url`
@@ -1560,7 +1585,10 @@ HTTP API after frequent headless browser rollouts.
 The workflow `.github/workflows/hetzner-distributed-recipe.yml` exposes a
 manual action named `Run Hetzner Distributed Recipe`. It delegates the actual
 Hetzner work to the reusable
-`.github/workflows/hetzner-distributed-recipe-runner.yml` workflow.
+`.github/workflows/hetzner-distributed-recipe-runner.yml` workflow. When that rolls
+the API out, the services' state with their own log lines, which the rollout prints
+last, is not in the public log. The full output of the last rollout is on the VM in
+`~/rallar-controller-rollout.log`.
 
 The workflow `.github/workflows/hetzner-supported-distributed-manifests.yml`
 runs on every push to `main` and can also be triggered manually. It queues every

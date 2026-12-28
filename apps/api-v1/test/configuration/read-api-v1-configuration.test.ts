@@ -15,6 +15,7 @@ import { toApiV1PublicConfiguration } from '../../src/configuration/to-api-v1-pu
 import { toApiAppInboxServiceOptions } from '../../src/services/timing-service.ts';
 import {
     CONFIGURATION_SECRET_SENTINELS,
+    REPLICA_LINK_ENVIRONMENT,
     validConfigurationDefaultsSource,
     validConfigurationEnvironment,
     validConfigurationProfileSource,
@@ -368,6 +369,7 @@ test('configuration startup summary is useful and contains no secret-derived dat
             'METERED_APP_NAME',
             'METERED_REGION',
             'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS',
+            ...Object.keys(REPLICA_LINK_ENVIRONMENT).sort(),
             'RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON'
         ]
     });
@@ -629,15 +631,6 @@ function assertRecursivelyFrozen(value: object): void {
     }
 }
 
-const REPLICA_LINK_ENVIRONMENT = {
-    RALLAR_REPLICA_LINK_LISTEN_HOSTNAME: '10.0.0.2',
-    RALLAR_REPLICA_LINK_LISTEN_PORT: '8443',
-    RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS: 'wss://10.0.0.2:8443',
-    RALLAR_REPLICA_LINK_CERTIFICATE_PATH: '/etc/rallar/link.crt',
-    RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH: '/etc/rallar/link.key',
-    RALLAR_REPLICA_LINK_CA_PATH: '/etc/rallar/link-ca.crt'
-};
-
 test('configuration reader leaves the replica links off when none of their settings is given', async () => {
     const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment()));
 
@@ -658,6 +651,30 @@ test('configuration reader turns the replica links on when all six of their sett
         privateKeyPath: '/etc/rallar/link.key',
         certificateAuthorityPath: '/etc/rallar/link-ca.crt'
     });
+});
+
+/** A production environment, on PostgreSQL pub/sub, whose deployment gave no replica link setting. */
+const PRODUCTION_WITHOUT_LINKS = Object.fromEntries(
+    Object.entries(validConfigurationEnvironment('prod')).filter(([name]) => !(name in REPLICA_LINK_ENVIRONMENT))
+);
+
+test('configuration reader refuses PostgreSQL pub/sub without the replica links, naming each of their settings', async () => {
+    const error = await captureConfigurationError(
+        readerInput(PRODUCTION_WITHOUT_LINKS)
+    );
+
+    assert.deepEqual(
+        error.issues.map((issue) => issue.environmentName).sort(),
+        Object.keys(REPLICA_LINK_ENVIRONMENT).sort()
+    );
+});
+
+test('configuration reader needs no replica link where no other process is reached through PostgreSQL', async () => {
+    const configuration = await readApiV1Configuration(
+        readerInput({ ...PRODUCTION_WITHOUT_LINKS, RALLAR_DB_PUBSUB: 'disabled' })
+    );
+
+    assert.deepEqual(configuration.replicaLink, { mode: 'disabled' });
 });
 
 for (const missing of Object.keys(REPLICA_LINK_ENVIRONMENT)) {

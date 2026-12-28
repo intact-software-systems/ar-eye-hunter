@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
+import { REPLICA_LINK_PROTOCOL_VERSION } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import { REPLICA_LINK_MAX_UNADMITTED_CONNECTIONS } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import { A, addressOf, advance, B, C, claim, defer, hello, startAlone } from './replica-link-test-cluster.ts';
 
@@ -19,7 +20,7 @@ describe('the inbound connections a replica link service refused', () => {
 
     it.each([
         ['hello-refused', hello(A, C)],
-        ['hello-refused', hello(A, B, 3)],
+        ['hello-refused', hello(A, B, REPLICA_LINK_PROTOCOL_VERSION + 1)],
         ['hello-refused', 'not a frame'],
         ['hello-refused', hello(C, B)],
         ['unknown-peer', hello('0', B)]

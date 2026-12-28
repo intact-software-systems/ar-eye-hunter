@@ -450,8 +450,8 @@ Where each gate sits, and the state it keeps:
   and send-bytes buckets, the stream floors in front of them, the session ledger,
   the tracks and their rate buckets. It judges the
   message under the policy the admission plans it under (the receipt
-  aggregation's `resolveClientPolicy`), exempts a relay-only RTC signal
-  (`isInstanceLocalRtcSignal`, injected by the middleware as `isExemptSignal`;
+  aggregation's `resolveClientPolicy`), exempts an RTC signal
+  of any size (`isRtcSignalingMessage`, injected by the middleware as `isExemptSignal`;
   none when the service is built without one), and holds a track as long as
   either lane's store keeps it (the stores' `orderingTrackTtlMs`, an hour by
   default). The ledger counts each message id once: the inbound admission
@@ -640,8 +640,8 @@ budget (`createServerWsQBoxALVolatileInboundRuntimeStores` is given none in
 instance, it holds at most:
 
 - **Data messages, on a single instance only.** With memory pub/sub every
-  volatile message stays in the pair; with PostgreSQL pub/sub only an
-  instance-local RTC signal does (`keepsVolatileMessageInMemory`). A message's
+  volatile message stays in the pair; with PostgreSQL pub/sub the API has no
+  pair, and every message takes the shared store. A message's
   rows live until its deadline plus the 30 s receipt grace
   (`AL_RECEIPT_DEADLINE_GRACE_MS`; a named deadline is the value the gate
   charges), and the sweep reclaims them at most once a minute
@@ -654,17 +654,13 @@ instance, it holds at most:
   and 1 MiB + 512 KiB × 90 = 46 MiB. In all, **5,784 messages and 50 MiB of
   envelopes**. The track rate lowers this for ordered sends only; unordered
   sends reach it.
-- **Exempt RTC signals, on every instance.** The sender gate charges them
-  nothing; only the connection gate bounds them. A signal's deadline is at most
-  60 s ahead (`signalHorizonMs`), so with the grace and the sweep its rows go
-  within 150 s: 400 + 200 × 150 = **30,400 frames and 2 MiB + 1 MiB × 150 =
-  152 MiB a connection**, each signal at most 6,976 bytes
-  (`is-instance-local-rtc-signal.ts`). A session has one current connection
-  (`JsonWebSocketServer.registerConnection` closes the one it replaces), but a
-  reconnect starts a new connection gate, and nothing bounds how often a
-  session reconnects.
 - **Ordering tracks.** At most `tracks` (256) of the sender's tracks, each kept
   an hour after its last message.
+
+An RTC signal is in no store: it goes from the connection gate straight to its
+topic's direct handler (`onDirectMessageDo`), and that gate bounds it (200
+frames and 1 MiB a second, 400 frames and 4 MiB in flight, a deadline at most 60 s
+ahead). A signal is in flight until the handler has delivered or dropped it.
 
 The figures count messages and their envelope bytes, not the rows each keeps
 beside it (the inbound README's retention lists them). **Nothing bounds the
@@ -925,9 +921,8 @@ their full text.
     the room. A client's unicast of that size travels as a key too, and a receiving
     process writes it to its addressee alone: a room unicast, at its first
     publication and at each resend, when the stored send's admitted audience names
-    that session and the room's scope is the notice's; a unicast that names no room,
-    and an RTC signal, which names its room (D1256), when the notice's scope is the
-    one its sender authenticated in. A unicast on a room topic that names no room is refused
+    that session and the room's scope is the notice's; a unicast that names no room, when the notice's scope is the one its
+    sender authenticated in. A unicast on a room topic that names no room is refused
     at admission. A key a
     receiving process cannot resolve (no stored send, another sender or message id,
     a stored deadline before the notice's, an audience it cannot rebuild) is dropped

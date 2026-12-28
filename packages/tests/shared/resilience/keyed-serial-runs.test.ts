@@ -93,6 +93,21 @@ describe('keyed serial runs', () => {
         expect(steps).toEqual(['first', 'idle']);
     });
 
+    it('counts the tasks of a key that wait or hold it, and forgets a key with none', async () => {
+        const runs = new KeyedSerialRuns<string>();
+        const first = Promise.withResolvers<void>();
+        const held = runs.run('k', () => first.promise);
+        const failed = runs.run('k', () => Promise.reject(new Error('the task failed'))).catch(() => {});
+        expect([runs.getPendingCount('k'), runs.getPendingCount('other')]).toEqual([2, 0]);
+
+        first.resolve();
+        await held;
+        await failed;
+        await runs.whenIdle('k');
+
+        expect(runs.getPendingCount('k')).toBe(0);
+    });
+
     it('starts the key\'s next task once a task held the key for its hold bound, and still gives that task its own result', async () => {
         const timers = createManualTimers(0);
         const runs = new KeyedSerialRuns<string>({ timers, maxHoldMs: 1_000 });

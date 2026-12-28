@@ -5,6 +5,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import { createValidationEvidence } from '../../../../scripts/validation-evidence/validation-evidence-record.mjs';
 import { selectReusableValidationEvidence, selectValidationEvidence } from '../../../../scripts/validation-evidence/validation-evidence-selection.mjs';
 
@@ -151,6 +152,15 @@ describe('same-PR validation reuse', () => {
             'untrusted-validation-evidence-identity'
         ],
         ['malformed artifact', { artifact: '{not json}\n' }, 'malformed-validation-evidence'],
+        [
+            'an artifact of the version that names no lanes',
+            { evidence: { schemaVersion: 'validation-evidence-v2', lanes: undefined } },
+            'malformed-validation-evidence'
+        ],
+        ['an artifact without lanes', { evidence: { lanes: undefined } }, 'malformed-validation-evidence'],
+        ['an artifact with an empty lane list', { evidence: { lanes: [] } }, 'malformed-validation-evidence'],
+        ['an artifact whose lanes are one text', { evidence: { lanes: 'unit' } }, 'malformed-validation-evidence'],
+        ['an artifact with a lane that is no name', { evidence: { lanes: ['unit', 1] } }, 'malformed-validation-evidence'],
         ['expired artifact', { now: '2026-08-21T10:01:00.000Z' }, 'expired-validation-evidence']
     ])('does not reuse evidence from %s', (_name, mutation, reason) => {
         const fixture = createFixture(mutation as Mutation);
@@ -166,7 +176,9 @@ describe('same-PR validation reuse', () => {
 interface Mutation {
     readonly artifact?: string;
     readonly candidate?: Readonly<{ pullRequestNumber?: number; baseBranch?: string; }>;
-    readonly evidence?: Readonly<{ pullRequestNumber?: number; buildTreeDigest?: string; }>;
+    readonly evidence?: Readonly<
+        { pullRequestNumber?: number; buildTreeDigest?: string; schemaVersion?: string; lanes?: string | readonly (string | number)[]; }
+    >;
     readonly now?: string;
     readonly run?: Readonly<{
         conclusion?: string;
@@ -195,6 +207,7 @@ function createFixture(mutation: Mutation = {}) {
                 runId: 4123,
                 runAttempt: 2,
                 head: evidenceHead,
+                lanes: LANES,
                 completedAt: '2026-08-13T09:08:00.000Z'
             }
         }),

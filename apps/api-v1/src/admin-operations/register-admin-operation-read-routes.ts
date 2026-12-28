@@ -1,3 +1,4 @@
+import { toDatabaseFailureResponse } from '@shared-server/http/database-failure-response.ts';
 import type { AdminOperationUseCases } from '@shared-server/rallar-system/admin-operations/admin-operation-use-cases.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
 import { decodeJsonWireValue, type JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
@@ -251,6 +252,10 @@ function toAdminReadErrorResponse(
     context: { json(value: JsonWireValue, status?: number): Response; },
     error: Error
 ): Response {
+    const databaseFailure = toDatabaseFailureResponse(context, error);
+    if (databaseFailure !== undefined) {
+        return databaseFailure;
+    }
     const message = error.message;
     const status = isStatusError(error)
         ? error.status

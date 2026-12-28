@@ -15,6 +15,18 @@ export interface GroupTableProps {
 export function GroupTable(props: GroupTableProps) {
     const connection = useTableConnection(props);
     const { game, seriesKey } = connection;
+    // A player-hosted board can start independently. Wait until the referee confirms its series first.
+    if (!connection.state && (props.table.resuming || !('counts' in game))) {
+        return (
+            <main className="page lobby">
+                <button className="link back" onClick={props.leave}>← Game library</button>
+                <p role="status">
+                    {props.table.resuming || connection.offline ? 'Reconnecting…' : 'Connecting to table…'}
+                </p>
+                {connection.offline && <button onClick={connection.reconnect}>Reconnect</button>}
+            </main>
+        );
+    }
     const Friend = game.friend;
     return (
         <Friend

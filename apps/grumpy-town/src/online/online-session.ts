@@ -4,7 +4,7 @@ import { toRequestFailureMessage, toSessionEndNotice } from '@shared-web/browser
 import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
-import type { RallarFacade, RallarRoomState } from '@shared-web/browser/rallar.ts';
+import type { RallarFacade, RallarRoomState, RallarStartResult } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import type { AuthSession, LoginRequest } from '@shared/api/api-config.ts';
@@ -15,6 +15,7 @@ import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-sn
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 import { toError } from '@shared/resilience/to-error.ts';
+import { connectOrReturn } from './connection/connect-or-return.ts';
 import type { TownConnection } from './connection/town-connection.ts';
 import { trackAccountTownRecovery, type AccountTownRecovery } from './connection/track-account-town-recovery.ts';
 import { issueTownInvitation } from './issue-town-invitation.ts';
@@ -68,6 +69,7 @@ export class OnlineSession {
             browser,
             lifetime: this.lifetime.signal,
             changed: () => this.publish(),
+            connect: (signal) => this.connect(signal),
             leaveRefused: (error) => {
                 this.error = error.message;
                 this.publish();
@@ -100,7 +102,7 @@ export class OnlineSession {
             username: this.browser.session()?.username,
             connected: this.connected,
             connection: this.recovery.getState(),
-            busy: this.busy,
+            busy: this.busy || (!this.connected && this.recovery.connection.isReturning()),
             error: this.error,
             rooms,
             entry: this.entry.getState(),
@@ -127,20 +129,13 @@ export class OnlineSession {
         this.subscriptions.add(this.friends.onChange(() => this.publish()));
         this.subscriptions.add(this.matchmaking.onChange(() => this.publish()));
         await this.run(async () => {
-            const started = await this.browser.setup({
+            const setup = this.browser.setup({
                 apiBaseUrl: this.apiBaseUrl,
                 ...GRUMPY_TOWN_SCOPE,
                 groupPresence: townGroupPresence,
                 start: { ...START_OPTIONS, signal: this.lifetime.signal }
             });
-            if (this.lifetime.signal.aborted) {
-                return;
-            }
-            this.connected = started.connected;
-            this.rooms = started.roomState ?? { rooms: [], shownRoom: undefined, members: [] };
-            if (started.session) {
-                await this.startAccount();
-            }
+            await this.openAccount(await connectOrReturn(this.browser, this.recovery.connection, setup));
         });
     }
 
@@ -166,11 +161,23 @@ export class OnlineSession {
             if (this.lifetime.signal.aborted) {
                 return;
             }
-            const started = await this.browser.start({ ...START_OPTIONS, signal: this.lifetime.signal });
-            this.connected = started.connected;
-            this.rooms = this.browser.rooms.state();
-            await this.startAccount();
+            const start = this.browser.start({ ...START_OPTIONS, signal: this.lifetime.signal });
+            await this.openAccount(await connectOrReturn(this.browser, this.recovery.connection, start));
         });
+    }
+
+    /** The way back's connect; the first one of a page also reads the rooms and opens the account. */
+    private async connect(signal: AbortSignal): Promise<void> {
+        if (this.connected) {
+            await this.browser.start({ connect: true, refreshRooms: false, refreshPeople: false, signal });
+            return;
+        }
+        if (this.busy) {
+            throw new Error('An earlier connect has not ended yet.');
+        }
+        const started = await this.browser.start({ ...START_OPTIONS, signal });
+        signal.throwIfAborted();
+        void this.run(() => this.openAccount(started));
     }
 
     async createTown(): Promise<void> {
@@ -350,8 +357,13 @@ export class OnlineSession {
         }
     }
 
-    private async startAccount(): Promise<void> {
+    private async openAccount(started: RallarStartResult): Promise<void> {
         if (this.lifetime.signal.aborted) {
+            return;
+        }
+        this.connected = started.connected;
+        this.rooms = started.roomState ?? this.rooms;
+        if (!started.session) {
             return;
         }
         await Promise.all([this.friends.start(), this.matchmaking.start()]);
