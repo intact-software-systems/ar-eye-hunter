@@ -188,6 +188,8 @@ The coordinating session asked for this repeat, because B's round 21110 made 290
 
 **Added after the first runs in Chromium, set before its own:** the replay's relay put 3 to 4 confirmations in a frame at 30 pages. The busiest relays on the bench reach 1.9 to 3.1 there, and at 15 pages in browsers 1.4 to 2.0. So the replay joins too much, because all confirmations of a child arrive in one instant. A second set has them arrive one after another, 25 ms apart, and for bundling in twos, 50 ms apart; tried out, that gives 2.1 to 2.3 in a frame. T against B, 4 to 8 publishers at 30 pages, 4 and 6 at 50, three runs each, the same marks.
 
+**Added after the recount, set before its own runs:** no rate between 285 and 417 a second had been tried, and arrivals in twos favour bundling. A third set, at 30 pages, has 8 publishers and raises their rate in six steps, from 278 to 417 confirmations due a second. Three ways: today; bundled with the arrivals exactly as today's, single and 25 ms apart; and bundled with arrivals in twos. Relays on the bench and in browsers lie between the last two. Three runs each, order rotated, the same marks. **The limit of a way** is the highest rate it keeps up with below its first failure.
+
 Two faults of the replay were mended first. It recorded arriving confirmations as single only, hence B2. And it never started the page's queue engine, which every real page does, so work that waits for a mark could stay lying at the end of a run.
 
 **Results, one page alone in Chromium.** Confirmations a second that the page sent, the median of three runs, every one of which sent all its confirmations in the end:
