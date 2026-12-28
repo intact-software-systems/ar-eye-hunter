@@ -59,6 +59,8 @@ test('keeps both seats for the competitors of a match being played', async () =>
     for (const command of toGovernanceCommands(bob)) {
         assert.deepEqual(await sendRoomCommand(roomRef, alice, command), REFUSED, command.path);
     }
+    // An unban of a player who is not banned writes nothing: the seat is still theirs to leave.
+    assert.deepEqual(await sendRoomCommand(roomRef, alice, toMemberCommand(bob, 'unban')), ACCEPTED);
 
     assert.equal(await leaveTournamentTestRoom(server, bob, roomRef), 200);
     assert.deepEqual(await sendRoomCommand(roomRef, alice, toInvitation(bob)), REFUSED);
@@ -113,7 +115,6 @@ function toGovernanceCommands(target: AuthSession): readonly RoomCommand[] {
     return [
         toMemberCommand(target, 'remove'),
         toMemberCommand(target, 'ban'),
-        toMemberCommand(target, 'unban'),
         toRoleCommand(target, 'spectator')
     ];
 }
