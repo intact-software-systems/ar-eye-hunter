@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import {
     useContext,
+    useId,
     useLayoutEffect,
     useRef,
     useState
@@ -104,7 +105,6 @@ export function AbilityEditor(focus: AbilityFocus) {
                     <ChevronRight />
                 </button>
             </div>
-            <small>Scroll for more abilities ↓</small>
             <AbilityGrid item={item} choose={select} />
             <PortalPicker {...focus} />
         </>
@@ -116,26 +116,32 @@ interface GridProps {
 }
 function AbilityGrid({ item, choose }: GridProps) {
     const goal = useContext(ChallengeGoalContext);
+    const label = useId();
     return (
-        <div className="ability-grid">
-            {abilities.map((ability) => {
-                const active = !!item.abilities?.enabled.includes(ability);
-                return (
-                    <button
-                        key={ability}
-                        aria-current={goal === ability ? 'step' : undefined}
-                        ref={goal === ability ? revealStep : undefined}
-                        aria-label={abilityLabel(ability)}
-                        aria-pressed={active}
-                        onClick={() => choose({ name: ability, item })}
-                    >
-                        <AbilityIcon name={ability} />
-                        {abilityLabel(ability)}
-                        {active && <Check className="check" />}
-                    </button>
-                );
-            })}
-        </div>
+        <>
+            <small>
+                <span id={label}>Ability settings for this creation</span> ↓
+            </small>
+            <div className="ability-grid" role="group" aria-labelledby={label}>
+                {abilities.map((ability) => {
+                    const active = !!item.abilities?.enabled.includes(ability);
+                    return (
+                        <button
+                            key={ability}
+                            aria-current={goal === ability ? 'step' : undefined}
+                            ref={goal === ability ? revealStep : undefined}
+                            aria-label={abilityLabel(ability)}
+                            aria-pressed={active}
+                            onClick={() => choose({ name: ability, item })}
+                        >
+                            <AbilityIcon name={ability} />
+                            {abilityLabel(ability)}
+                            {active && <Check className="check" />}
+                        </button>
+                    );
+                })}
+            </div>
+        </>
     );
 }
 

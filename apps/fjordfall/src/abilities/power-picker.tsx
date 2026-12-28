@@ -2,6 +2,7 @@ import { useContext, useState } from 'react';
 
 import { TrayVisible } from '../controls/settings/advanced-tools.tsx';
 import type { FjordWorld, WorldObject } from '../world/fjord-world.ts';
+import { requiredResidentSurface } from '../world/placement/resident-surface.ts';
 import type { Studio } from '../world/studio.ts';
 import { AbilityIcon } from './ability-icon.tsx';
 import {
@@ -108,6 +109,11 @@ export function MovementOptions({ world, item, apply, onEditSwim, swimReturn }: 
                     {power}
                 </button>
             ))}
+            {current.includes('Stay') && !issue && (
+                <small className="power-hint">
+                    Walk, Crawl and Drive need land. Swim and Float need water. Fly includes wings. Size stays the same.
+                </small>
+            )}
             {issue && <small role="alert">{issue}</small>}
         </div>
     );
@@ -150,7 +156,19 @@ function switchQuestion({ source, candidate, power }: SwitchChoice, current: rea
     const question = previous.length
         ? 'Replace ' + previous.join(' and ') + ' with ' + power + '?'
         : 'Add ' + power + '?';
-    const { abilities, behavior, swim, travelDesign } = source;
+    const surface = requiredResidentSurface(source, candidate);
+    const terrain = surface === 'Land'
+        ? ' ' + power + ' needs land or a road. Size stays the same.'
+        : surface === 'Water'
+        ? ' ' + power + ' needs open water. Size stays the same.'
+        : '';
+    const lost = removedSettings(source, candidate);
+    const removed = lost.length ? ' Removes ' + lost.join(', ') + '.' : '';
+    const kept = current.includes('Drive rule') ? ' The Drive rule stays.' : '';
+    return question + terrain + removed + kept;
+}
+
+function removedSettings({ abilities, behavior, swim, travelDesign }: WorldObject, candidate: WorldObject) {
     const lost: string[] = [];
     if (abilities?.route.length && !candidate.abilities?.route.length) {
         lost.push('movement path');
@@ -188,9 +206,7 @@ function switchQuestion({ source, candidate, power }: SwitchChoice, current: rea
     if (travelDesign?.gait && !candidate.travelDesign?.gait) {
         lost.push('legs');
     }
-    const removed = lost.length ? ' Removes ' + lost.join(', ') + '.' : '';
-    const kept = current.includes('Drive rule') ? ' The Drive rule stays.' : '';
-    return question + removed + kept;
+    return lost;
 }
 
 interface PowersButtonProps {
@@ -201,17 +217,16 @@ interface PowersButtonProps {
 
 export function PowersButton({ item, disabled, open }: PowersButtonProps) {
     const movement = currentMovements(item).join(' + ');
-    const still = movement === 'Stay';
     return (
         <button
             className="current-powers"
             aria-label="Powers"
-            aria-description={still ? 'Stay. Choose Fly, Walk or other powers.' : movement}
+            aria-description={movement}
             disabled={disabled}
             onClick={open}
         >
             Powers
-            <span>{still ? 'Stay → Fly…' : movement}</span>
+            <span>{movement}</span>
         </button>
     );
 }

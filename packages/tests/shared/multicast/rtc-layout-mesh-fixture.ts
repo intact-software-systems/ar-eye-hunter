@@ -42,6 +42,8 @@ export interface LayoutMeshInput {
     openingEdgePeerIds?(sessionId: string): readonly string[];
     /** Every copy one exchange may carry before the test fails: a loop that does not stop exceeds it. */
     readonly copyBudget: number;
+    /** The served overlap at every relay session; absent, the served default of 15 s. */
+    readonly replacedLayoutOverlapMs?: number;
     /** The clock of the origin's send quota; absent, the test's. */
     readonly originQuotaNow?: () => number;
     /** The durable inbound pair of each relay session it names; absent, every relay keeps an in-memory pair. */
@@ -132,6 +134,7 @@ export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
                 openingPeerIds,
                 initialOverlay,
                 inboundStores,
+                replacedLayoutOverlapMs: input.replacedLayoutOverlapMs,
                 overlayIds: ['room', toScopedOverlayId(snapshot.group)]
             })
         );

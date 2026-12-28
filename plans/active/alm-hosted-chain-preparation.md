@@ -354,8 +354,7 @@ and outside this preparation: it follows the first rung. Since D1392 (#1449) a m
 manifest 34 is this one. Ruled by the maintainer on 2026-12-26: "Build it and run twice", two hosted `rtc` runs after the 16 (D1392; the question and the other option are in the plan, after the criteria table). The first try, 52117905643 on
 2026-12-27, failed at sign-in before any room started; the cause and what follows are in the plan too. Of the two
 after it, one passed (52142421096) and one failed (52144329329, 135 of 27,000 copies lost);
-after the repair of that fault a third failed (52173371690, 4 of 27,000 lost), under investigation, and a fourth
-(52260423092, 43 of 27,000 lost), with a repair on trial.
+after the repair of that fault a third failed (52173371690, 4 of 27,000 lost), under investigation, and a fourth (52260423092, 43 of 27,000 lost), whose cause D1439 repairs (#1498, on `main` since 2026-12-28); no hosted run has confirmed that yet.
 
 ### 4.2 The rung's manifests: as found before they were written
 
@@ -536,7 +535,7 @@ four fault runs, manifests 32 and 33 twice each, on the repaired build; each pai
 Told by #1452 (D1401, merged that day as `0abd40831`): one of 600 live frames did not reach 11 of 14 receivers. A page that had reconnected took a layout its room state did
 not name yet, so it took frames in and passed none on for 0.9 s. The server's answer was not recorded in run 13; the cause is inferred from the
 order of events, and the same gap was then seen in local runs. #1452 also names a second way a frame can be lost, not repaired: the room state names a layout before the page has it. Ruled a stated limit the
-same day (D1450, "A"), knowing that one of the four runs can fail by it.
+same day (D1450, "A"), knowing that one of the four runs can fail by it. D1439 repaired it on 2026-12-28, but for a send from a neighbour that only the coming layout names.
 
 - **The level:** take the upper bound of the 95 % bucket in the slower of the two runs, add the largest joint clock uncertainty of the publisher
   and a subscriber in that run, and round up to the next bucket bound. An example with made-up figures: a bucket of 50 to 100 ms and 120 ms of
@@ -864,7 +863,7 @@ window.
 1. Done: the fix of the re-plan loss (11.7) is on `main` (#1249), which the go-ahead waited for. It ends the losses
    the clocks cause. What remains is in 11.8: overtaken frames, which the judge lists apart (D1181), and two
    platform gaps when layout changes come close together (11.9), first ruled a stated limit for 1.0 (D1230). The
-   second is repaired since (D1352), the first is not.
+   second is repaired since (D1352), and the first too (D1439, 2026-12-28).
 2. Done: the judge step (11.10), and the log setting with which a subscriber's page can prove a skip
    (`subscriberAlmDiagnostics: 'admissions'`), which manifests 26 to 31 state. It does not slow deliveries. Ran on one
    4-vCPU machine with all 15 pages and no other work on it, manifest 26 in full, three runs each way in turn, every
@@ -1016,6 +1015,9 @@ Not verified: how often a refinement happens in a real room; any of this on host
 Neither is the clocks' and neither is #1249's: both appear on the base without it. Every dispatch of every agent was
 logged in a scratch build. All clocks agreed.
 
+**Both gaps are closed by D1439 (2026-12-28, #1498):** a page keeps its route until the new one works, and serves every
+replaced layout for at least 7.5 s. What this section says is how it was before.
+
 **Gap 1: an open connection of an older replaced layout goes unused.** A sender or relay forwards over the accepted
 layout and the most recently replaced one only, while a receiver admits every replaced layout still in its window
 (`resolve-rtc-room-routing-edges.ts:82`). When a second change comes before the first one's connections open, the
@@ -1053,7 +1055,7 @@ verified: a hosted room. Among the runs with changes 9 s apart, one loss of this
 Both gaps were known as text: the first was accepted as a stated limit on 2026-12-02 (D907, R11), and D648 keeps the
 history "only for the identity the newest record names". Ruled 2026-12-23 (D1230): a
 stated limit for 1.0, with the finished fix kept. Ruled again 2026-12-25 (D1352): a repair of gap 2 is built in; what this section says of gap 2, of D648 and of D96
-is how it was before. Gap 1 stays. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
+is how it was before. Gap 1 stayed until D1439. The table above counts skips as lost and leaves out frames that reached nobody. Recounted by the judge
 of 11.10, which lists proven skips apart, with #1249: neither fix lost 27 of 4,984 deliveries in 4 runs, the second gap's trial fix alone 56 of 10,066 in 8, both
 trial fixes 17 of 10,010 in 8. Of these, 42 and 14 were frames sent while the publisher's page held no layout: over
 `rtc` alone an unreceipted send is not held then (D96), and its handle ends `failed`, `unroutable`/`no-route` (ran on

@@ -89,6 +89,19 @@ function expectWholeFish({ poses, camera }: PlayFrame, aspect: number) {
     }
 }
 
+it('keeps the whole stationary trial in view when the phone turns upright and respects a camera switch', () => {
+    const play = new SoloPlay(createTestCourse(world, trout), trout.id, { mode: 'workshop', test: 'creation' });
+    const landscape = { ...idleInput, aspect: 844 / 390 };
+    const portrait = { ...idleInput, aspect: 390 / 844 };
+    const start = play.advance(.05, landscape);
+    expectWholeFish(start, landscape.aspect);
+    const upright = play.advance(.05, portrait);
+    expectWholeFish(upright, portrait.aspect);
+    expect(upright.poses.find((pose) => pose.id === trout.id)).toEqual(start.poses.find((pose) => pose.id === trout.id));
+    play.advance(.05, { ...portrait, camera: true });
+    expect(play.advance(.05, portrait).camera.z).toBe(play.walkingView()!.z);
+});
+
 for (const aspect of [390 / 844, 820 / 1180]) {
     const input = { ...idleInput, aspect };
     it('frames a plain workshop trial at aspect ' + aspect, () => {

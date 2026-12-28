@@ -4,14 +4,17 @@ import { expect, it, vi } from 'vitest';
 
 import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { AREA } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { displayCreations } from '../../../../apps/fjordfall/src/scene/editing/display-creations.ts';
-import { groundPoint, placement } from '../../../../apps/fjordfall/src/scene/editing/scene-picking.ts';
-import { edit } from '../../../../apps/fjordfall/src/scene/editing/stage-editor.ts';
+import { groundPoint, pick, placement } from '../../../../apps/fjordfall/src/scene/editing/scene-picking.ts';
+import { edit, focus } from '../../../../apps/fjordfall/src/scene/editing/stage-editor.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { applyQuality } from '../../../../apps/fjordfall/src/scene/rendering/apply-quality.ts';
 import { SceneStage } from '../../../../apps/fjordfall/src/scene/rendering/scene-stage.ts';
 import { showPlayPoses } from '../../../../apps/fjordfall/src/scene/rendering/show-play-poses.ts';
+import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
+import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { coveWaterLevel } from '../../../../apps/fjordfall/src/world/cove.ts';
 import { createObject, createWorld, type WorldObject } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
@@ -235,6 +238,109 @@ it('shows the painted side of a fish on a portrait placement screen near the bri
         edit(stage, { worldId: 'portrait', purpose: 'placement', mode: 'Build', item });
         const view = stage.camera.getWorldDirection(new THREE.Vector3());
         expect(Math.abs(view.z)).toBeGreaterThan(.45);
+    }
+    finally {
+        stage.dispose();
+    }
+});
+
+it('focuses the chosen swimmer past a neighbour without moving either home or replacing a manual view', () => {
+    const stage = new SceneStage(document.createElement('canvas'), new GraphicsQuality());
+    stage.renderer.domElement.getBoundingClientRect = () => new DOMRect(0, 0, 390, 269);
+    stage.camera.aspect = 390 / 269;
+    const center = { x: 195, z: 134.5 };
+    const behind = { ...fish, id: 'other', z: -15 };
+    function select(item: WorldObject) {
+        displayCreations(stage, [fish, behind], { selected: item.id, preview: false });
+        edit(stage, { worldId: 'neighbours', mode: 'Build', item });
+    }
+    try {
+        stage.build.open({ worldId: 'neighbours', mode: 'Build', item: behind, cove: true, floor: stage.base(behind) });
+        select(fish);
+        expect(pick(stage, center)?.id).toBe(fish.id);
+        select(behind);
+        expect.soft(pick(stage, center)?.id).toBe(behind.id);
+        expect.soft(pick(stage, { x: 195, z: 169 })?.id).toBe(behind.id);
+        stage.build.orbit(-stage.lens.rotation.y, .33 - stage.build.angles.elevation, 1);
+        expect(pick(stage, center)?.id).toBe(fish.id);
+        const position = stage.lens.position.clone();
+        select(fish);
+        select(behind);
+        expect(stage.lens.position.distanceTo(position)).toBeLessThan(1e-8);
+        focus(stage, behind);
+        expect.soft(pick(stage, center)?.id).toBe(behind.id);
+        expect.soft(pick(stage, { x: 195, z: 169 })?.id).toBe(behind.id);
+        expect([...stage.objects.values()].map((entry) => entry.root.position.z)).toEqual([-14, -15]);
+    }
+    finally {
+        stage.dispose();
+    }
+});
+
+it('keeps both the neighbouring house and pine branches out of the selected doorway view', () => {
+    const stage = new SceneStage(document.createElement('canvas'), new GraphicsQuality());
+    const terrain = starterTerrain('Archipelago');
+    const world = createWorld('islands');
+    const house = {
+        ...createObject(world, 'house', { x: 2, z: 9 }),
+        sketch: { ...world.sketch, depth: 6, grid: world.sketch.grid.map((_, i) => Number(i % 64 < 26 && i < 27 * 64)) }
+    };
+    const neighbour = { ...house, id: 'other', x: 1, z: 10.6 };
+    try {
+        stage.terrain = terrain;
+        stage.renderer.domElement.getBoundingClientRect = () => new DOMRect(0, 0, 390, 692);
+        stage.camera.aspect = 390 / 692;
+        stage.camera.updateProjectionMatrix();
+        displayCreations(stage, [house, neighbour], { selected: house.id, preview: false });
+        edit(stage, { worldId: world.id, mode: 'Build', item: house });
+        expect(pick(stage, { x: 195, z: 346 })?.id).toBe(house.id);
+        for (let step = 1; step <= 100; step++) {
+            const cell = stage.build.center.clone().lerp(stage.lens.position, step / 100).floor();
+            expect(terrainCell(terrain, cell)).toBe('Air');
+        }
+    }
+    finally {
+        stage.dispose();
+    }
+});
+
+it('shows the painted flank after lifting the rear swimmer out of its neighbour’s way', () => {
+    const stage = new SceneStage(document.createElement('canvas'), new GraphicsQuality());
+    const rear = { ...fish, id: 'rear', z: -15 };
+    const workspace = { worldId: 'raised', mode: 'Build' } as const;
+    const center = { x: 195, z: 134.5 };
+    stage.renderer.domElement.getBoundingClientRect = () => new DOMRect(0, 0, 390, 269);
+    stage.camera.aspect = 390 / 269;
+    stage.camera.updateProjectionMatrix();
+    try {
+        displayCreations(stage, [fish, rear], { selected: rear.id, preview: false });
+        edit(stage, { ...workspace, item: rear });
+        expect(pick(stage, center)?.id).toBe(rear.id);
+        stage.build.orbit(0, 0, 1.4);
+        const outer = rear.sketch.depth - 1;
+        const overrides: Record<number, number> = {};
+        rear.sketch.grid.forEach((ink, cell) => {
+            if (ink) {
+                overrides[outer * AREA + cell] = 1;
+            }
+        });
+        const sketch = { ...rear.sketch, overrides };
+        const flyer = setAbility({ ...rear, swim: undefined, height: 4, sketch }, 'Fly', true);
+        displayCreations(stage, [fish, flyer], { selected: rear.id, preview: { ghosts: [rear.id], invalid: false, isolated: false } });
+        edit(stage, { ...workspace, purpose: 'placement', item: flyer });
+        displayCreations(stage, [fish, flyer], { selected: rear.id, preview: false });
+        expect(edit(stage, { ...workspace, item: flyer })).toBe('restored');
+        const hit = pick(stage, center);
+        expect(hit?.id).toBe(rear.id);
+        expect(overrides[hit!.block]).toBe(1);
+        const distance = stage.camera.position.distanceTo(stage.build.center);
+        focus(stage, flyer);
+        expect(distance).toBeGreaterThan(stage.camera.position.distanceTo(stage.build.center));
+        stage.build.orbit(.4, 0, 1);
+        const manual = stage.lens.position.clone();
+        edit(stage, { ...workspace, purpose: 'placement', item: flyer });
+        edit(stage, { ...workspace, item: flyer });
+        expect(stage.lens.position.distanceTo(manual)).toBeLessThan(1e-8);
     }
     finally {
         stage.dispose();

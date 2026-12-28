@@ -2,12 +2,23 @@ import { useState } from 'react';
 
 import type { BoardProps } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
-import { destinations, type Action, type Position } from './chinese-checkers.ts';
-import { centres, enamel, goal, holes, names, starts } from './star.ts';
+import {
+    destinations,
+    type Action,
+    type Position
+} from './chinese-checkers.ts';
+import {
+    centres,
+    enamel,
+    goal,
+    holes,
+    names,
+    starts
+} from './star.ts';
 import './chinese-checkers.css';
 
 export function ChineseCheckersBoard(
-    { position, seat, onTurn, disabled, ended }: BoardProps<Position, Action, number>
+    { position, seat, onTurn, disabled, ended, onActionPending }: BoardProps<Position, Action, number>
 ) {
     const [selected, setSelected] = useState<number>();
     const camps = starts(position.count);
@@ -17,12 +28,14 @@ export function ChineseCheckersBoard(
     const from = selected !== undefined && options[selected]?.length ? selected : undefined;
     const choices = from === undefined ? options.flatMap((moves, i) => moves.length ? [i] : []) : options[from];
     function choose(index: number) {
-        setSelected(undefined);
         if (from !== undefined && choices.includes(index)) {
+            setSelected(undefined);
+            onActionPending?.(false);
             onTurn({ from, to: index });
         }
-        else if (index !== from) {
-            setSelected(index);
+        else {
+            setSelected(index !== from ? index : undefined);
+            onActionPending?.(index !== from);
         }
     }
     return (

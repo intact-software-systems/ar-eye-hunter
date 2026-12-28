@@ -14,32 +14,41 @@
 }
 .quick-moves svg { width: 20px; height: 20px; }
 .quick-moves small { display: block; font-size: 12px; }
-.destination-moves { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 8px; }
+.destination-moves { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: center; gap: 4px; }
 .destination-moves small { grid-column: 1/-1; }
-.destination-moves button:last-child:nth-child(even):not(:only-of-type) { grid-column: 1/-1; }
-.destination-moves:has(button:only-of-type) small { grid-column: 2; grid-row: 1; }
+.destination-moves:has(button:only-of-type) small:first-child { grid-column: 2; grid-row: 1; }
 .destination-moves button:only-of-type { grid-column: 1; grid-row: 1; }
-
+.destination-moves:has(button:nth-of-type(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.destination-moves:has(button:nth-of-type(5)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.destination-moves:has(button:nth-of-type(4)) button {
+    align-self: stretch;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px;
+    font-size: 12px;
+    line-height: 1.15;
+}
+.destination-moves:has(button:nth-of-type(4)) button > span { max-width: 6ch; }
+.destination-moves button > span { text-wrap: balance; }
+.quick-moves + .customise .motion-picker {
+    grid-template-columns: repeat(15, minmax(0,1fr));
+    gap: 4px;
+}
+.quick-moves + .customise .motion-picker button {
+    grid-column: span 3;
+    font-size: 12px;
+    padding: 2px;
+    min-height: 48px;
+}
+.quick-moves + .customise .motion-picker button:nth-last-child(-n+3) { grid-column: span 5; }
+@media (max-width: 360px) {
+    .swim-workshop:has(.quick-moves) .swim-window { min-height: 22dvh; }
+}
 @media (max-height: 480px) and (orientation: landscape) {
     .swim-workshop:has(.quick-moves) .swim-window { max-height: 68dvh; }
-    .quick-moves, .destination-moves { gap: 4px; }
+    .quick-moves { gap: 4px; }
     .quick-moves button { min-height: 44px; line-height: 1.15; }
-    .destination-moves:has(button:nth-of-type(4)) {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-    /* Keep a fifth launch on the same row so Face remains in view. */
-    .destination-moves:has(button:nth-of-type(5):last-child) {
-        grid-template-columns: repeat(5, minmax(44px, 1fr));
-    }
-    .destination-moves button:nth-of-type(5):last-child:not(:only-of-type) { grid-column: auto; }
-    .destination-moves:has(button:nth-of-type(4)) button {
-        flex-direction: column;
-        gap: 2px;
-        padding: 2px;
-        font-size: 12px;
-    }
 }
-
 .flight-title { display: flex; gap: 3px; align-items: center; }
 .suggested-flight .flight-title svg { display: block; width: 19px; height: 19px; }
 @media (prefers-reduced-motion: no-preference) {

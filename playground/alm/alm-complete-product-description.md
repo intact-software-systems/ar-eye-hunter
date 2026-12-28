@@ -531,14 +531,16 @@ that carrier resumes nothing for it (D752).
 
 **CURRENT — #566, RTC authority gaps and redial:** a gap in the room authority an RTC send needs (no room
 snapshot, a room that is not `flowing`, no accepted layout or a `bootstrap` one, presence that moved while
-there is no overlay, an overlay other than the accepted layout) means RTC cannot carry the send now, never
+there is no overlay, an overlay that is neither the accepted layout nor the one the page holds until that one arrives,
+D1439) means RTC cannot carry the send now, never
 that the send is unauthorized. The send's strategy decides what the gap does: `rtc-with-ws-fallback` hands
 it to WS at admission (`no-route`) or, for a copy already prepared, after three `not-ready` attempts; `rtc`,
-and the RTC leg of `ws-then-rtc`, hold a durable send (a volatile one reads `no-route`, unless it can go over the layout just replaced, D1352): it reads
+and the RTC leg of `ws-then-rtc`, hold a durable send (a volatile one reads `no-route`, unless it can go over the layout the page holds, D1439): it reads
 `accepted`, states one `not-ready` attempt per claim, has no receipt row until copies are planned, and ends
 `expired` at its deadline unless the accepted overlay returns first. A peer unicast keeps its ordinary
-admission (`deferred` while there is no room snapshot); only its dispatch sees the gap, as `not-ready`. Relays plan a forward only over the exact accepted
-overlay and, for the first half of the overlap the server states at connect, over the layout the accepted one replaced. The send-time
+admission (`deferred` while there is no room snapshot); only its dispatch sees the gap, as `not-ready`. Relays plan a forward over the accepted
+overlay, or the one held until it arrives, and over each layout it replaced, for the first half of the overlap the server states
+at connect and longer while a page needs that layout (D1439). The send-time
 check of a prepared copy held `not-ready` and of a targeted repair reads the accepted layout and every replaced layout of the chain whose
 own overlap is open, so either can go to a replaced-layout neighbour in the second half. A re-plan that states no ACK tracking keeps the receiver set captured at admission. Only an overlay
 that is explicitly foreign or inactive for the message's room, or the room authority's own refusal (an
