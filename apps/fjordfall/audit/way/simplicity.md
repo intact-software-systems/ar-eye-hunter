@@ -12,8 +12,8 @@ This is the starting review and the protocol for the full live audit. It uses re
 
 The [feature freeze](../../../../docs/decisions/fjordfall/fj175.md#fj175) stays in force. The [walkthrough](simplicity/walkthrough.md#choosing-a-home-before-saving) records the placement, flight and shape comparisons. The [map decision](../../../../docs/decisions/fjordfall/fj180.md#fj180) preserves precise taps and explains a different release location.
 
-1. **Can I get my swimmer back?** Check the old home and movement settings after walking on the bank. Compare the route through Swim with undoing the last change. Preserve unrelated work.
-2. **Can I pick the right creation?** Start with two residents of the same name. Confirm that repainting and changing movement apply to the intended one after reopening.
+1. **Where does the bird live?** Compare a launch in clear air with a permanent perch in the requested pine. Verify both the home and the live flight.
+2. **What happens after I move a house?** Check the view near a tree after the move, then compare the original and restored house offline. The [swimmer and Pebble comparisons](simplicity/integrated.md) record previous results.
 
 Finish the independent challenges and reconcile the [Atlas](README.md#navigation-atlas) and [interaction budgets](budgets.md). Keep physical observations separate.
 
