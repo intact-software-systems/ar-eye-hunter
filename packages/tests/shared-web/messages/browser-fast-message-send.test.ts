@@ -44,7 +44,7 @@ describe('a fast send from the page', () => {
                 delivery: { reliability: 'fast', ack: 'none' },
                 targets: { groupRef: { groupId: 'room' } }
             });
-            expect(page.enqueue).not.toHaveBeenCalled();
+            expect(page.outboxed).toEqual([]);
             expect(handle.lifecycle()).toMatchObject({
                 state: 'transport-accepted',
                 evidence: { admittedDurable: false, attempts: [{ carrier: 'ws', outcome: 'sent' }] }
@@ -70,7 +70,7 @@ describe('a fast send from the page', () => {
             state: 'failed',
             evidence: { failure: { kind: 'unroutable', reason: 'no-route' } }
         });
-        expect(page.enqueue).not.toHaveBeenCalled();
+        expect(page.outboxed).toEqual([]);
     });
 
     it('is refused congested while the socket holds too much, so nothing waits behind a slow connection', async () => {
@@ -104,7 +104,7 @@ describe('a fast send from the page', () => {
         });
         expect(handle.lifecycle().evidence.reason).toMatch(detail);
         expect(page.sent).toEqual([]);
-        expect(page.enqueue).not.toHaveBeenCalled();
+        expect(page.outboxed).toEqual([]);
     });
 
     it.each<[string, RallarServerWsTopicPolicy.Topic[]]>([
@@ -121,7 +121,7 @@ describe('a fast send from the page', () => {
         });
         expect(handle.lifecycle().evidence.reason).toContain('does not allow a fast message on app.jump');
         expect(page.sent).toEqual([]);
-        expect(page.enqueue).not.toHaveBeenCalled();
+        expect(page.outboxed).toEqual([]);
     });
 
     it('leaves a send that does not ask for it in the outbox, also on a topic that allows it', async () => {
@@ -130,7 +130,7 @@ describe('a fast send from the page', () => {
         await page.sender.sendTyped({ ...FAST_SEND, reliability: 'best-effort', strategy: 'ws' }, COMMAND);
 
         expect(page.sent).toEqual([]);
-        await vi.waitFor(() => expect(page.enqueue).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(page.outboxed.map(({ delivery }) => delivery?.reliability)).toEqual(['best-effort']));
     });
 });
 
@@ -139,6 +139,7 @@ function createPage(
     topics: readonly RallarServerWsTopicPolicy.Topic[] = [FAST_TOPIC]
 ) {
     const sent: ALMessage[] = [];
+    const outboxed: ALMessage[] = [];
     const middleware = createDefaultApiMiddlewareTestDouble({
         middleware: {
             webSocketQueueBox: {
@@ -147,6 +148,10 @@ function createPage(
                     return 'sent';
                 },
                 isBackpressured: () => false,
+                enqueueOutboxIfAbsent: async (message) => {
+                    outboxed.push(message);
+                    return { verdict: { kind: 'admitted', durable: true, queuedAttempts: 1 }, message, entries: [], trackedReceiptAlgo: 'none' };
+                },
                 ...socket
             },
             wsTopicPolicy: { topics }
@@ -155,6 +160,6 @@ function createPage(
     return {
         ...createBrowserMessageSenderFixture(undefined, undefined, middleware),
         sent,
-        enqueue: vi.mocked(middleware.middleware.webSocketQueueBox.enqueueOutboxIfAbsent)
+        outboxed
     };
 }

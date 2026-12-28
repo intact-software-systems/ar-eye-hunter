@@ -43,6 +43,7 @@ import {
     toRallarServerWsMessage,
     toRallarServerWsTopicMetadata
 } from './decode-rallar-server-ws-ingress.ts';
+import { notifyRallarServerWsFastListeners } from './notify-rallar-server-ws-fast-listeners.ts';
 import {
     assertRallarServerWsPublishInput,
     publishRallarServerWsMessage,
@@ -350,26 +351,14 @@ export class RallarServerWsRouter {
         };
     }
 
-    /**
-     * The recipients are served first; what subscribed to the topic here runs after that and is not waited for, so a slow
-     * or failing listener costs no recipient anything (D1251).
-     */
     private async deliverFastMessage(message: ALMessage, scope: StateScope): Promise<void> {
-        const isAdmitted = await this.fastMessages?.accept(message, scope) === true;
-        if (isAdmitted && this.registry.hasListener(message)) {
-            void this.notifyFastListeners(message, scope).catch((error) =>
-                console.error('A listener of a fast message failed:', toError(error))
-            );
-        }
-    }
-
-    private async notifyFastListeners(message: ALMessage, scope: StateScope): Promise<void> {
-        const decoded = decodeRallarServerWsIngress(message);
-        if (decoded.kind === 'decoded') {
-            await this.registry.notifyListeners(
-                toRallarServerWsMessage(decoded.value, message, this.nowEpochMs()),
-                this.toMessageContext(this.registry.find(message), message, scope)
-            );
+        if (await this.fastMessages?.accept(message, scope)) {
+            notifyRallarServerWsFastListeners({
+                registry: this.registry,
+                message,
+                nowEpochMs: this.nowEpochMs(),
+                createContext: () => this.toMessageContext(this.registry.find(message), message, scope)
+            });
         }
     }
 

@@ -919,10 +919,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
         return this;
     }
 
-    /**
-     * Gives the authorized messages a client sent as fast (D1425) to `callback` in place of the inbox, whatever their
-     * topic. While there is none, each is refused.
-     */
+    /** Gives what a client sends as fast to `callback`, not to the inbox (D1425); while there is none, it is refused. */
     onFastMessageDo(callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
         this.fastCallback = callback;
         return this;

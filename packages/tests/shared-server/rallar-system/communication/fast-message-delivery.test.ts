@@ -4,6 +4,7 @@ import {
     DIRECT_MESSAGE_MAX_PENDING_BYTES,
     DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES
 } from '@shared-server/rallar-system/communication/direct-message-delivery.ts';
+import type { JsonWireValue } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -287,7 +288,7 @@ describe('a fast message at the router', () => {
     it('is handed to the server\'s own listeners after its recipients, and waits for none of them', async () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
         const receiver = await process.connect('one');
-        const heard: unknown[] = [];
+        const heard: (readonly [JsonWireValue, number])[] = [];
         process.router.on({ topicId: FAST_TOPIC }, async (message) => {
             heard.push([message.payload, receiver.sent.length]);
             await new Promise(() => {});
@@ -302,8 +303,9 @@ describe('a fast message at the router', () => {
     });
 
     it('reports a listener that throws, and delivers the next message', async () => {
-        const failures = vi.spyOn(console, 'error').mockImplementation(() => {});
-        onTestFinished(() => failures.mockRestore());
+        const failures: string[] = [];
+        const log = vi.spyOn(console, 'error').mockImplementation((_text, error: Error) => void failures.push(error.message));
+        onTestFinished(() => log.mockRestore());
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['sender', 'one']));
         const receiver = await process.connect('one');
         process.router.on({ topicId: FAST_TOPIC }, () => {
@@ -315,18 +317,18 @@ describe('a fast message at the router', () => {
         await settle();
 
         expect(receiver.sent).toHaveLength(2);
-        expect(failures).toHaveBeenCalledTimes(2);
+        expect(failures).toEqual(['listener failed', 'listener failed']);
     });
 
     it('is not handed to a listener when the room refused it', async () => {
         const process = await addFastMessageProcess(createCluster(), A, createRtcSignalingRoom(['one']));
-        const listener = vi.fn();
-        process.router.on({ topicId: FAST_TOPIC }, listener);
+        const heard: JsonWireValue[] = [];
+        process.router.on({ topicId: FAST_TOPIC }, (message) => void heard.push(message.payload));
 
         await process.hand(createFastMessage('jump'));
         await settle();
 
-        expect(listener).not.toHaveBeenCalled();
+        expect(heard).toEqual([]);
     });
 
     it('is not published by the server itself', async () => {
