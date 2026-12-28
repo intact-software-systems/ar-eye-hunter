@@ -3,7 +3,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { startPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
-import { createRallarFacade, type RallarFacade } from '@shared-web/browser/rallar.ts';
+import { createRallarFacade } from '@shared-web/browser/rallar.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 import { OnlineMatch } from '../../../apps/grumpy-town/src/online/online-match.ts';
@@ -15,13 +15,12 @@ const TOWN: GroupRef = { applicationId: 'grumpy-town', workspaceId: 'friends', g
 /** An unconnected page whose rooms answer the room the test selects, its caches empty. */
 function openTownPage() {
     let selected: GroupRef | undefined;
-    const base = createRallarFacade();
-    const browser: RallarFacade = { ...base, rooms: { ...base.rooms, selected: () => selected } };
     const facade = createSignallingPageReload();
     const reload = vi.fn<() => void>();
     const match = new OnlineMatch({
         root: document.createElement('div'),
-        browser,
+        browser: createRallarFacade(),
+        selectedTown: () => selected,
         pageReload: startPageReloadAtSafePoint({ pageReload: facade, reload, tabStorage: createTabStorage() }),
         onLeave: () => {},
         onSolo: () => {}
