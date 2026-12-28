@@ -2,6 +2,7 @@ import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import { isALControlTypeId } from '../../../al-contracts/al-control-type-ids.ts';
 import type { ALNackPayload } from '../../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
+import { isALFastMessage } from '../../../al-contracts/publication/is-al-fast-message.ts';
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { ConnectionContext } from '../../../websocket/json-web-socket-server.ts';
@@ -42,6 +43,8 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly capacityNack: WsQueueBoxServerCapacityNack;
         /** The topics whose messages skip the inbound runtime, read for each authorized message. */
         readonly directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
+        /** What takes the messages sent as fast, whatever their topic; `undefined`, and each is refused. */
+        readonly readFastCallback: () => OnDirectWebSocketServerMessageCallback | undefined;
     }
 
     /** A socket frame the connection gate judged: the connection it came in on, and the gate's hold on it. */
@@ -79,7 +82,8 @@ export namespace WsQueueBoxServerSocketIngress {
  * let through, and an attached receipt observer records the decision the sender is answered with. A gate's refusal is
  * answered at once with the `capacity` rejection and one `overloaded` NACK attempt: nothing is stored, delivered or
  * receipted for it. A frame refused past the connection's read allowance is not decoded, so no NACK can name its message.
- * A message whose topic has a direct callback goes to it in place of the inbound runtime, past the same gates and authority.
+ * A message sent as fast, or whose topic has a direct callback, goes to its callback in place of the inbound runtime, past
+ * the same gates and authority.
  */
 export class WsQueueBoxServerSocketIngress {
     readonly #serverPeerId: string;
@@ -93,6 +97,7 @@ export class WsQueueBoxServerSocketIngress {
     readonly #senderCapacity: WsQueueBoxServerSenderCapacity;
     readonly #capacityNack: WsQueueBoxServerCapacityNack;
     readonly #directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
+    readonly #readFastCallback: () => OnDirectWebSocketServerMessageCallback | undefined;
 
     constructor(dependencies: WsQueueBoxServerSocketIngress.Dependencies) {
         this.#serverPeerId = dependencies.serverPeerId;
@@ -106,6 +111,7 @@ export class WsQueueBoxServerSocketIngress {
         this.#senderCapacity = dependencies.senderCapacity;
         this.#capacityNack = dependencies.capacityNack;
         this.#directCallbacks = dependencies.directCallbacks;
+        this.#readFastCallback = dependencies.readFastCallback;
     }
 
     /**
@@ -276,10 +282,14 @@ export class WsQueueBoxServerSocketIngress {
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
         const { message, fromPeerId, authorization, proof } = input;
         const scope = { applicationId: proof.scope.applicationId, workspaceId: proof.scope.workspaceId };
-        const direct = this.#directCallbacks.get(message.route.topicId);
+        const isFast = isALFastMessage(message);
+        const direct = isFast ? this.#readFastCallback() : this.#directCallbacks.get(message.route.topicId);
         if (direct !== undefined) {
             await direct.onMessage(message, scope);
             return Either.ofRight({ kind: 'admitted' });
+        }
+        if (isFast) {
+            return Either.ofLeft({ code: 'unsupported', message: 'This server delivers no fast message' });
         }
         const admitted = await this.#inboundRuntime.admitIncomingMessage(message, {
             kind: 'ws-client',

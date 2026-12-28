@@ -305,6 +305,7 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     private readonly inboundAuthority: WsQueueBoxServerInboundAuthority;
     private readonly inboundDelivery: WsQueueBoxServerInboundDelivery;
     private readonly directCallbacks = new Map<string, OnDirectWebSocketServerMessageCallback>();
+    private fastCallback: OnDirectWebSocketServerMessageCallback | undefined;
     private readonly socketIngress: WsQueueBoxServerSocketIngress;
     private readonly readAuthenticatedConnectionScope:
         WsServerInboundConnectionScopeReader['readAuthenticatedConnectionScope'];
@@ -832,7 +833,8 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
                 connectionCapacity,
                 counts: capacityCounts
             }),
-            directCallbacks: this.directCallbacks
+            directCallbacks: this.directCallbacks,
+            readFastCallback: () => this.fastCallback
         });
     }
 
@@ -914,6 +916,15 @@ export class WsQueueBoxServerService implements WsQueueBoxServerClusterPublicati
     /** Gives the authorized messages of a topic to `callback` in place of the inbox: none is stored or handed again. */
     onDirectMessageDo(topicId: string, callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
         this.directCallbacks.set(topicId, callback);
+        return this;
+    }
+
+    /**
+     * Gives the authorized messages a client sent as fast (D1425) to `callback` in place of the inbox, whatever their
+     * topic. While there is none, each is refused.
+     */
+    onFastMessageDo(callback: OnDirectWebSocketServerMessageCallback): WsQueueBoxServerService {
+        this.fastCallback = callback;
         return this;
     }
 
