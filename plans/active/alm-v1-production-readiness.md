@@ -1335,8 +1335,8 @@ early on 2026-12-03 (above).
   machine, before the maintainer chooses between a written exception and AppInbox. No pull request
   read for the sixth reading carries it or reports its run.
 
-#1015, a draft, is a plan for ALM after 1.0, `plans/active/alm-adaptiveness.md`; its body names no
-behaviour change before 1.0 and no exit criterion that waits on it.
+#1015 is the plan for adaptive ALM, `plans/active/alm-adaptiveness.md`. No exit criterion waits on it; since
+[D1449](../../docs/decisions/alm/d1449.md) (2026-12-28) its mechanisms may land before 1.0.
 
 ### #885, the crash-surviving receipt
 
@@ -3331,7 +3331,8 @@ its own when a consumer asks.
 
 - Encrypted publications with key distribution, rotation and revocation.
 - Ordered subscription history: the snapshot and live hand-off, and authorized replay.
-- Broader QoS: non-conflating reliable pacing, pacing with `local-checkpoint`, receiver last-N
+- Broader QoS, except the adaptive work of [`alm-adaptiveness.md`](./alm-adaptiveness.md), which may land before 1.0
+  ([D1449](../../docs/decisions/alm/d1449.md)) and which no exit criterion waits on: non-conflating reliable pacing, pacing with `local-checkpoint`, receiver last-N
   history, requested and effective negotiation for subscribers.
 - RallarActor integration and native publication-key custody (S9).
 - A durable owner hosted in a worker, a per-message persistence barrier, the polyfill out of the
