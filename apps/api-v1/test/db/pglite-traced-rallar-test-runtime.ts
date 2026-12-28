@@ -51,9 +51,10 @@ export interface TracedRequest {
 }
 
 export async function createPGliteTracedRallarServer(
-    environmentSource: DecodeApiV1ConfigurationInput['environmentSource'] = {}
+    environmentSource: DecodeApiV1ConfigurationInput['environmentSource'] = {},
+    toServerDatabase: (database: PGliteSql) => PGliteSql = (database) => database
 ): Promise<PGliteTracedRallarServer> {
-    const server = await preparePGliteTracedRallarServer(environmentSource);
+    const server = await preparePGliteTracedRallarServer(environmentSource, toServerDatabase);
     server.rallar.mountRest(server.app);
     server.rallar.start();
     return server;
@@ -61,11 +62,23 @@ export async function createPGliteTracedRallarServer(
 
 /** Embedders install their own handlers after shared setup and before sealing the app inbox. */
 export async function preparePGliteTracedRallarServer(
-    environmentSource: DecodeApiV1ConfigurationInput['environmentSource']
+    environmentSource: DecodeApiV1ConfigurationInput['environmentSource'],
+    toServerDatabase: (database: PGliteSql) => PGliteSql = (database) => database,
+    featureSecrets: Readonly<Record<string, string>> = {}
 ): Promise<PGliteTracedRallarServer> {
     const databaseLifecycle = await createApiV1TestPGliteDatabaseLifecycle();
-    const configuration = decodeTracedTestConfiguration({ environmentSource });
-    return { ...await prepareTracedRallarServer(configuration, databaseLifecycle), sql: databaseLifecycle.database };
+    const { secretsSource } = validDecodeApiV1ConfigurationInput();
+    const configuration = decodeTracedTestConfiguration({
+        environmentSource,
+        secretsSource: { ...Object(secretsSource), ...featureSecrets }
+    });
+    const database = toServerDatabase(databaseLifecycle.database);
+    const server = await prepareTracedRallarServer(configuration, {
+        ...databaseLifecycle,
+        database,
+        endingReadDatabase: database
+    });
+    return { ...server, sql: databaseLifecycle.database };
 }
 
 /** The same server on the PostgreSQL that `DATABASE_URL` names when `RALLAR_POSTGRES_INTEGRATION=1`, else on PGlite. */

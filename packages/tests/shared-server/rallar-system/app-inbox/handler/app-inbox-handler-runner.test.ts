@@ -191,6 +191,34 @@ describe('AppInboxHandlerRunner registered handler finalization', () => {
         expect(harness.results.replaceCalls).toBe(1);
     });
 
+    it('ends a command whose value the database refuses at its first attempt and logs the row', async () => {
+        const harness = createRegisteredHandlerHarness();
+        harness.service.onStateMessage(AppInboxType.GROUP_CREATE, async () => {
+            throw Object.assign(new Error('invalid byte sequence for encoding "UTF8"'), { code: '22021' });
+        });
+        const errorLines: string[] = [];
+        const errorLog = vi.spyOn(console, 'error').mockImplementation((line: string) => {
+            errorLines.push(line);
+        });
+        try {
+            const pending = harness.service.enqueueAndWait(harness.enqueue);
+            await harness.reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createResilience());
+
+            expect(await pending).toMatchObject({
+                left: {
+                    code: 'app-inbox-value-refused',
+                    status: 400,
+                    message: 'The command holds a value that cannot be stored'
+                }
+            });
+        }
+        finally {
+            errorLog.mockRestore();
+        }
+        expect(await harness.readEntry()).toMatchObject({ status: EntityStatus.FAILED, dequeueAudit: { attempts: 1 } });
+        expect(errorLines).toEqual([expect.stringContaining('registered-handler-request')]);
+    });
+
     it('classifies malformed handler JSON as terminal before handler invocation', async () => {
         const harness = createRegisteredHandlerHarness();
         let domainMutationStarted = false;
