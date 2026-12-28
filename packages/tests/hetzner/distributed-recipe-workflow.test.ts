@@ -5,6 +5,7 @@ import {
     cp,
     mkdir,
     mkdtemp,
+    readdir,
     readFile,
     rename,
     rm,
@@ -268,6 +269,8 @@ const workflowDocumentSchema: JsonSchema = {
     }
 };
 
+/** Of the controller scripts, those that give a worker its run tokens and start it. */
+const startScripts = ['09-start-headless-workers.sh', 'rallar-control-server.sh', 'rallar-headless-worker-env.sh', 'rallar-build-folders.sh'];
 const repositorySecretNames = ['HETZNER_HOST', 'HETZNER_USER', 'HETZNER_SSH_PRIVATE_KEY', 'HETZNER_KNOWN_HOSTS'];
 
 const authSecretNames = ['RALLAR_BLACK_BOX_USERNAME', 'RALLAR_BLACK_BOX_PASSWORD'];
@@ -439,9 +442,10 @@ async function createRemoteRecipeFixture(context: TestContext): Promise<RemoteRe
         [
             '#!/usr/bin/env bash',
             'set -euo pipefail',
+            'while [[ "$#" -gt 0 && "$1" != -- ]]; do shift; done',
             'cat > "${OWNED_REMOTE_BODY}"',
             // Execute the remote body as stdin, like production SSH; sourcing it adds a shell function frame around EXIT cleanup.
-            '{ printf \'source "%s"\\n\' "${OWNED_REMOTE_BOUNDARIES}"; cat "${OWNED_REMOTE_BODY}"; } | bash --noprofile --norc -s'
+            '{ printf \'source "%s"\\n\' "${OWNED_REMOTE_BOUNDARIES}"; cat "${OWNED_REMOTE_BODY}"; } | bash --noprofile --norc -s "$@"'
         ].join('\n')
     );
     await chmod(sshPath, 0o755);
@@ -463,6 +467,9 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
     for (const step of steps.filter(({ uses, with: input }) => uses?.startsWith('actions/checkout@') && input?.path !== undefined)) {
         const checkedOutPath = String(step.with?.['sparse-checkout']);
         await cp(path.join(repoRoot, checkedOutPath), path.join(checkout, String(step.with?.path), checkedOutPath), { recursive: true });
+        // The journal export is a boundary of these tests, also where the workflow's own commit gives it.
+        const exportScript = '22-export-own-run-journals.sh';
+        await copyFile(path.join(checkedOutController, exportScript), path.join(checkout, String(step.with?.path), checkedOutPath, exportScript));
     }
     const scpPath = path.join(fixture.directory, 'scp');
     await writeFile(
@@ -479,6 +486,10 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
     const linkPath = path.join(fixture.directory, 'ln');
     await writeFile(linkPath, '#!/usr/bin/env bash\n');
     await chmod(linkPath, 0o755);
+    // The step names this folder of the host itself.
+    const earlierJournals = `/tmp/rallar-distributed-operations/dist-owned-${path.basename(fixture.directory)}`;
+    context.onTestFinished(() => rm(earlierJournals, { recursive: true, force: true }));
+    await mkdir(earlierJournals, { recursive: true });
     await runOwnedTestProcess(context, {
         executable: 'bash',
         args: ['-c', steps.find(({ name }) => name === 'Copy controller scripts and manifest')?.run ?? 'exit 1'],
@@ -490,11 +501,13 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
                 HETZNER_USER: 'owned-user',
                 HETZNER_HOST: 'owned-host',
                 MANIFEST_PATH: fixture.manifestPath,
+                DISTRIBUTED_RUN_ID: path.basename(earlierJournals),
                 OWNED_REMOTE_BODY: path.join(fixture.directory, 'remote-body.sh'),
                 OWNED_REMOTE_BOUNDARIES: '/dev/null'
             }
         }
     });
+    await expect(readdir(earlierJournals)).rejects.toMatchObject({ code: 'ENOENT' });
 }
 
 async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): Promise<void> {
@@ -505,7 +518,7 @@ async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): P
         '09-start-headless-workers.sh': 'printf "start|%s|%s\\n" "${RALLAR_WRITE_HEADLESS_ENV}" "${RALLAR_INSTALL_PLAYWRIGHT}" >> "${OWNED_EFFECTS}"',
         '16-wait-for-control-agents.sh': 'printf "wait\\n" >> "${OWNED_EFFECTS}"',
         '14-run-distributed-recipe.sh': 'printf "recipe\\n" >> "${OWNED_EFFECTS}"; exit "${OWNED_RECIPE_EXIT}"',
-        '17-export-run-journals.sh': 'printf "journals|%s\\n" "$*" >> "${OWNED_EFFECTS}"',
+        '22-export-own-run-journals.sh': 'printf "journals|%s\\n" "$*" >> "${OWNED_EFFECTS}"',
         'rallar-control-server.sh':
             'check_control_server_accepts_manifest() { printf "manifest-check|%s\\n" "$1" >> "${OWNED_EFFECTS}"; return "${OWNED_MANIFEST_CHECK_EXIT}"; }',
         'rallar-deployment-readiness.sh': 'validate_rallar_deployment_readiness() { printf "deployment|%s\\n" "$2" >> "${OWNED_EFFECTS}"; }'
@@ -879,7 +892,7 @@ describe('Hetzner workflow contracts and effects', () => {
         const steps = (await readWorkflow(distributedRunnerWorkflowPath)).jobs.run.steps ?? [];
         const stepIndex = (name: string) => steps.findIndex((step) => step.name === name);
         expect(steps[stepIndex('Copy run journals')]?.if).toBe(
-            'always() && inputs.operator_phase != \'prepare\' && steps.manifest_materialization.outcome == \'success\''
+            'always() && inputs.operator_phase != \'prepare\' && steps.controller_scripts.outcome == \'success\''
         );
         expect(stepIndex('Copy run journals')).toBeGreaterThan(stepIndex('Run distributed recipe'));
         expect(stepIndex('Copy run journals')).toBeLessThan(stepIndex('Generate Hetzner operation diagnostics'));
@@ -1383,6 +1396,14 @@ describe('Hetzner workflow contracts and effects', () => {
         ).toBe(true);
     });
 
+    it('keeps the artifacts of a run for a week', async () => {
+        const uploads = Object.values((await readWorkflow(distributedRunnerWorkflowPath)).jobs)
+            .flatMap((job) => job.steps ?? [])
+            .filter((step) => step.uses?.startsWith('actions/upload-artifact@'));
+
+        expect(uploads.map((step) => step.with?.['retention-days'])).toEqual([7, 7, 7]);
+    });
+
     it('stops headless browsers by default after artifact analysis publication', async () => {
         const manual = await readWorkflow(distributedWorkflowPath);
         const steps = (await readWorkflow(distributedRunnerWorkflowPath)).jobs.run.steps;
@@ -1405,6 +1426,58 @@ describe('Hetzner workflow contracts and effects', () => {
             expect(render?.env?.RALLAR_BLACK_BOX_BROWSER_LOG_LEVEL).toBe('${{ inputs.browser_log_level }}');
             const trigger = workflow.on.workflow_call ?? workflow.on.workflow_dispatch;
             expect(trigger?.inputs?.browser_log_level?.default).toBe('warning');
+        }
+    );
+
+    it.for([distributedRunnerWorkflowPath, '.github/workflows/hetzner-headless-browsers.yml'])(
+        'starts the workers of an older commit with its own scripts, which issue run tokens, in %s',
+        async (workflowPath, context) => {
+            const steps = Object.values((await readWorkflow(workflowPath)).jobs).flatMap((job) => job.steps ?? []);
+            const directory = await mkdtemp(path.join(tmpdir(), 'rallar-older-scripts-'));
+            context.onTestFinished(() => rm(directory, { recursive: true, force: true }));
+            const own = path.join(directory, '.rallar-workflow/scripts/hosted-rallar/controller');
+            const older = path.join(directory, 'scripts/hosted-rallar/controller');
+            for (const [folder, text] of [[own, 'own'], [older, 'older']] as const) {
+                await mkdir(folder, { recursive: true });
+                for (
+                    const name of [
+                        ...startScripts,
+                        'rallar-api-rollout-cause.sh',
+                        '17-export-run-journals.sh',
+                        '22-export-own-run-journals.sh'
+                    ]
+                ) {
+                    await writeFile(path.join(folder, name), text);
+                }
+            }
+            await mkdir(path.join(directory, 'host/rallar-controller'), { recursive: true });
+            await writeFile(path.join(directory, 'ssh'), '#!/usr/bin/env bash\ncat >/dev/null\n', { mode: 0o755 });
+            await writeFile(
+                path.join(directory, 'scp'),
+                '#!/usr/bin/env bash\n[[ "${*: -1}" == *rallar-controller/ ]] || exit 0\ncp -r -- "${@: -2:1}" "${HOST_HOME}/rallar-controller/"\n',
+                { mode: 0o755 }
+            );
+
+            await runOwnedTestProcess(context, {
+                executable: 'bash',
+                args: ['-c', steps.find(({ name }) => name?.startsWith('Copy controller scripts'))?.run ?? 'exit 1'],
+                options: {
+                    cwd: directory,
+                    env: {
+                        PATH: `${directory}${path.delimiter}${process.env.PATH ?? ''}`,
+                        HOST_HOME: path.join(directory, 'host'),
+                        HETZNER_USER: 'user',
+                        HETZNER_HOST: 'host',
+                        MANIFEST_PATH: 'manifest.json',
+                        DISTRIBUTED_RUN_ID: 'run'
+                    }
+                }
+            });
+
+            expect(steps.map((step) => step.with?.path)).toContain('.rallar-workflow');
+            for (const name of startScripts) {
+                expect(await readFile(path.join(directory, 'host/rallar-controller', name), 'utf8')).toBe('own');
+            }
         }
     );
 

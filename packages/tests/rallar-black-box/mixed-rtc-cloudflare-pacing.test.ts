@@ -44,17 +44,42 @@ it.each([
     vi.useFakeTimers({ toFake: ['performance'] });
     onTestFinished(() => {
         vi.useRealTimers();
+        vi.unstubAllGlobals();
     });
     provider.starts = [];
     provider.launchMs = firstMs;
     const cloudflare = Array.from({ length: count }, (_, index) => 'cloudflare-' + index);
-    const sessions = new CloudflareSessions('trial', { github: [], cloudflare });
+    const issued: string[] = [];
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        expect(new Headers(init.headers).get('authorization')).toBe('Bearer operator-token');
+        const agentId = new URL(url).pathname.split('/')[4]!;
+        issued.push(agentId);
+        return Response.json({ runId: 'trial', agentId, token: 'token-' + agentId, issuedAtEpochMs: 1, expiresAtEpochMs: 2 });
+    });
+    const sessions = new CloudflareSessions('trial', { github: [], cloudflare }, 'operator-token');
+    await sessions.issueRunTokens(new AbortController().signal);
+    expect(provider.starts).toEqual([]);
     expect(await sessions.start(new AbortController().signal)).toBe(true);
     expect(provider.starts).toHaveLength(count);
+    expect(issued.toSorted()).toEqual(cloudflare.toSorted());
     for (const start of provider.starts) {
         expect(provider.starts.filter((time) => time >= start && time < start + 1000).length).toBeLessThanOrEqual(3);
     }
     if (firstMs >= 1200) {
         expect(provider.starts[3]).toBe(firstMs);
     }
+});
+
+it('starts no Cloudflare browser without the run tokens', async () => {
+    provider.starts = [];
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'Admin token is required or invalid.' }, { status: 401 }));
+    onTestFinished(() => {
+        vi.unstubAllGlobals();
+    });
+    const sessions = new CloudflareSessions('trial', { github: [], cloudflare: ['cloudflare-1'] }, 'operator-token');
+    const { signal } = new AbortController();
+
+    await expect(sessions.issueRunTokens(signal)).rejects.toThrow('HTTP 401');
+    expect(await sessions.start(signal)).toBe(false);
+    expect(provider.starts).toEqual([]);
 });

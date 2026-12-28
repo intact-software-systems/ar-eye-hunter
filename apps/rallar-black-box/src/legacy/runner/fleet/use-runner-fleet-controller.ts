@@ -12,7 +12,6 @@ import {
     computeControlAgentBoardSummary
 } from '../../../control-agent-board.ts';
 import {
-    createDefaultControlEndpointRequest,
     toControlHttpBaseUrl
 } from '../../../control-run-manager/control-endpoint-request.ts';
 import {
@@ -32,6 +31,7 @@ import {
 import { json } from '../../shared/json-presentation.ts';
 import type { CommandCenterGlobalValues } from '../../shell/global-context-model.ts';
 import { RUN_MANAGER_SNAPSHOT_BOUNDS } from '../shared/control-snapshot-bounds.ts';
+import { useRunnerControlEndpointRequest } from '../shared/runner-control-access.tsx';
 import { toRunnerFriendlyControlFailureMessage } from '../shared/to-runner-friendly-control-failure-message.ts';
 import { useLatestRequestGuard } from '../shared/use-latest-request-guard.ts';
 import { fleetAgentDetail, fleetHeatmapRows, fleetMissingLabelAgents, fleetRegionRows } from './fleet-derivations.ts';
@@ -60,13 +60,14 @@ export function useRunnerFleetController({
     control,
     globalValues
 }: UseRunnerFleetControllerInput) {
+    const toControlEndpointRequest = useRunnerControlEndpointRequest();
     const [controlBaseUrl, setControlBaseUrl] = useState(() =>
         toControlHttpBaseUrl(control.url ?? bootstrap.controlUrl)
     );
     const [controlToken, setControlToken] = useState(
         bootstrap.controlToken ?? ''
     );
-    const controlEndpoint = createDefaultControlEndpointRequest({
+    const controlEndpoint = toControlEndpointRequest({
         baseUrl: controlBaseUrl,
         token: controlToken
     });

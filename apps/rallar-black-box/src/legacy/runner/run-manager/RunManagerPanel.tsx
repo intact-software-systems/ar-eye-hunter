@@ -11,7 +11,6 @@ import type {
 import type { RallarBlackBoxTestState } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-    createDefaultControlEndpointRequest,
     toControlHttpBaseUrl
 } from '../../../control-run-manager/control-endpoint-request.ts';
 import { toControlFailureMessage } from '../../../control-run-manager/control-request-failure.ts';
@@ -43,6 +42,7 @@ import { SchemaAuthoringPanel } from '../../shared/schema/SchemaAuthoringPanel.t
 import { formatTime } from '../../shared/time-format.ts';
 import { artifactIssueText } from '../shared/artifact-issue-presentation.ts';
 import { RUN_MANAGER_SNAPSHOT_BOUNDS } from '../shared/control-snapshot-bounds.ts';
+import { useRunnerControlEndpointRequest } from '../shared/runner-control-access.tsx';
 import { useLatestRequestGuard } from '../shared/use-latest-request-guard.ts';
 import { parseRunManagerCommandText, runManagerCommandPrefix } from './run-manager-command.ts';
 import { RunManagerAgentRow } from './RunManagerAgentRow.tsx';
@@ -57,6 +57,7 @@ export function RunManagerPanel({
     bootstrap: RallarBlackBoxBootstrapConfig;
     control: RallarBlackBoxControlSnapshot;
 }) {
+    const toControlEndpointRequest = useRunnerControlEndpointRequest();
     const diagnosticContext = useLegacyDiagnosticContext().context;
     const diagnosticControlRunId = diagnosticContext?.controlRunId;
     const [baseUrl, setBaseUrl] = useState(() => toControlHttpBaseUrl(control.url ?? bootstrap.controlUrl));
@@ -74,7 +75,7 @@ export function RunManagerPanel({
     const [busyAction, setBusyAction] = useState<string | undefined>();
     const [error, setError] = useState<string | undefined>();
     const [lastAction, setLastAction] = useState<string | undefined>();
-    const controlEndpoint = createDefaultControlEndpointRequest({ baseUrl, token });
+    const controlEndpoint = toControlEndpointRequest({ baseUrl, token });
     const lastDiagnosticControlRunId = useRef(diagnosticControlRunId);
     const selectionRequests = useLatestRequestGuard();
     const stats = useMemo(() => computeControlRunManagerStats(snapshot), [snapshot]);

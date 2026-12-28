@@ -6,8 +6,8 @@ export const UI_STORAGE_KEYS = {
     activeMode: 'rallar-black-box.ui.active-mode',
     activeTab: 'rallar-black-box.ui.active-tab',
     selectedCommandId: 'rallar-black-box.ui.selected-command-id',
-    manualDraft: 'rallar-black-box.ui.manual-draft.v1',
-    rallarServerDraft: 'rallar-black-box.ui.rallar-server-draft.v1',
+    manualDraft: 'rallar-black-box.ui.manual-draft.v2',
+    rallarServerDraft: 'rallar-black-box.ui.rallar-server-draft.v2',
     rallarServerCollectionDraft: 'rallar-black-box.ui.rallar-server-collection-draft.v1',
     eventFilters: 'rallar-black-box.ui.event-filters.v1'
 } as const;

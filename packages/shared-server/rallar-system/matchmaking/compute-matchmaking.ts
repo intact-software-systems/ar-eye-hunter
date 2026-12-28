@@ -24,13 +24,13 @@ interface ConfirmSearchInput {
 }
 
 /** Computes intent only. Admission and the resulting terminal tickets must commit in the same transaction. */
-export function computeMatchmaking(input: MatchmakingInput): MatchmakingTransition {
+export function computeMatchmaking(
+    input: MatchmakingInput,
+    stalePrincipals: readonly string[] = []
+): MatchmakingTransition {
     decodeMatchmakingPolicy(input.policy);
-    requireEpoch(input.nowEpochMs, 'Matchmaking attempt time');
-    const pool = decodeMatchmakingPool(input.pool, input.pool.scope);
-    const partySearches = decodeMatchmakingPartySearches(input.partySearches, pool);
-    const expired = retainActiveParties(expireSearches(pool, partySearches, input.nowEpochMs));
-    const transition = computeCommand(input, expired);
+    const current = computeMatchmakingInvalidation({ ...input, principalIds: stalePrincipals });
+    const transition = computeCommand(input, current);
     return retainActiveParties(transition);
 }
 
@@ -40,14 +40,14 @@ export function computeMatchmakingInvalidation(input: MatchmakingInvalidationInp
     const pool = decodeMatchmakingPool(input.pool, input.pool.scope);
     const parties = decodeMatchmakingPartySearches(input.partySearches, pool);
     const expired = retainActiveParties(expireSearches(pool, parties, input.nowEpochMs));
+    if (!input.principalIds.length) {
+        return expired;
+    }
     return retainActiveParties(invalidateSearches(expired, input.principalIds, input.nowEpochMs));
 }
 
 function retainActiveParties(transition: MatchmakingTransition): MatchmakingTransition {
-    const activeIds = new Set(
-        [...transition.pool.searching, ...transition.pool.proposals.flatMap((proposal) => proposal.participants)]
-            .map((search) => search.searchId)
-    );
+    const activeIds = new Set(activeMatchmakingSearches(transition.pool).map((search) => search.searchId));
     return {
         ...transition,
         partySearches: transition.partySearches.filter((party) => party.searchIds.some((id) => activeIds.has(id)))
@@ -59,9 +59,6 @@ function computeCommand(input: MatchmakingInput, expired: MatchmakingTransition)
     if (command.action === 'expire') {
         return expired;
     }
-    if (command.action === 'start-party') {
-        return computeMatchmakingSearch(input, expired, command);
-    }
     if (
         expired.finished.some((search) =>
             search.principalId === command.principalId && search.searchId === command.searchId
@@ -69,13 +66,19 @@ function computeCommand(input: MatchmakingInput, expired: MatchmakingTransition)
     ) {
         return { ...expired, searchId: command.searchId };
     }
+    if (command.action === 'start-event' || command.action === 'start-party') {
+        return computeMatchmakingSearch(input, expired, command);
+    }
     const current = findSearch(expired.pool, command.principalId);
     if (command.action === 'start') {
         return current === null
             ? computeMatchmakingSearch(input, expired, command)
             : { ...expired, searchId: current.searchId };
     }
-    if (current === null || current.searchId !== command.searchId) {
+    if (
+        current === null || current.searchId !== command.searchId ||
+        (current.gathering && (command.action !== 'cancel' || current.sessionId !== command.sessionId))
+    ) {
         return { ...expired, searchId: command.searchId, rejection: 'search-not-current' };
     }
     return command.action === 'cancel'
@@ -175,27 +178,42 @@ function confirmSearch(input: ConfirmSearchInput): MatchmakingTransition {
                 : player
         )
     };
-    const ready = confirmed.participants.every((player) => player.confirmedAtEpochMs !== null);
+    const next = { ...previous, searchId: current.searchId };
+    if (confirmed.participants.every((player) => player.confirmedAtEpochMs !== null)) {
+        return { ...finishMatchmakingProposal(next, confirmed, now), admission: confirmed };
+    }
     return {
-        ...previous,
-        searchId: current.searchId,
+        ...next,
         pool: {
             ...previous.pool,
-            proposals: previous.pool.proposals.flatMap((candidate) =>
-                candidate !== proposal ? [candidate] : ready ? [] : [confirmed]
+            proposals: previous.pool.proposals.map((candidate) => candidate === proposal ? confirmed : candidate)
+        }
+    };
+}
+
+/** Both cohort admission and a guest invitation handoff settle the same private tickets. */
+export function finishMatchmakingProposal(
+    previous: MatchmakingTransition,
+    proposal: MatchmakingProposal,
+    now: number
+): MatchmakingTransition {
+    const first = proposal.participants[0]!;
+    return {
+        ...previous,
+        pool: {
+            ...previous.pool,
+            proposals: previous.pool.proposals.filter((candidate) =>
+                candidate.participants[0]!.searchId !== first.searchId
             )
         },
-        admission: ready ? confirmed : null,
-        finished: ready
-            ? [
-                ...previous.finished,
-                ...confirmed.participants.map((player) => ({
-                    ...finishMatchmakingSearch(player, 'matched', now),
-                    roomRef: confirmed.roomRef,
-                    leaderPrincipalId: confirmed.leaderPrincipalId
-                }))
-            ]
-            : previous.finished
+        finished: [
+            ...previous.finished,
+            ...proposal.participants.map((player) => ({
+                ...finishMatchmakingSearch(player, 'matched', now),
+                roomRef: proposal.roomRef,
+                leaderPrincipalId: proposal.leaderPrincipalId
+            }))
+        ]
     };
 }
 
