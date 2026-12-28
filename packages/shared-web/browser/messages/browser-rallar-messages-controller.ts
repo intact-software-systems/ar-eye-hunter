@@ -88,7 +88,7 @@ export class BrowserRallarMessagesController {
     public readonly subscriptions: BrowserRallarMessageSubscriptions;
     public readonly operations: RallarMessagesOperations;
     /** Each connect is attached to it, so channels declared before one hear of their lost receivers. */
-    public readonly noneKeptLosses: BrowserNoneKeptLosses;
+    public readonly noneKeptLosses = new BrowserNoneKeptLosses();
     public readonly crdtTransport: RallarCrdtMessageTransport;
 
     public constructor(input: BrowserRallarMessagesController.Input) {
@@ -129,7 +129,6 @@ export class BrowserRallarMessagesController {
             readInboundDiagnostics: input.readInboundDiagnostics
         }).start();
 
-        this.noneKeptLosses = new BrowserNoneKeptLosses({ readMiddleware: input.readMiddleware });
         this.operations = this.createOperations(inputValidator, input, {
             readUsage: () => {
                 const context = input.requireMiddleware();

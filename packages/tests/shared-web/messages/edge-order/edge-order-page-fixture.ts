@@ -230,6 +230,7 @@ export function createEdgeOrderPage(input: EdgeOrderPageInput): EdgeOrderPage {
         readPublicationPermissions: () => undefined,
         readInboundDiagnostics: () => (event) => diagnostics.push(event)
     });
+    controller.noneKeptLosses.attach(context);
     return {
         messages: controller.operations,
         sent,

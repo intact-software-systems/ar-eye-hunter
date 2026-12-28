@@ -5,34 +5,20 @@ import type {
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { ALNoneKeptReport } from '@shared/al-contracts/none-kept/read-al-none-kept-report.ts';
 
-export namespace BrowserNoneKeptLosses {
-    export type Route = Pick<RallarTypedMessageChannelDefinition, 'topicId' | 'typeId'>;
-
-    export interface Dependencies {
-        readonly readMiddleware: () => ApiMiddleware | undefined;
-    }
-}
+type LiveRoute = Pick<RallarTypedMessageChannelDefinition, 'topicId' | 'typeId'>;
 
 /** The `onNoneKept` callbacks of the page's live channels: a receiver's report names the topic and type it is about. */
 export class BrowserNoneKeptLosses {
-    private readonly dependencies: BrowserNoneKeptLosses.Dependencies;
     private readonly listenersByRoute = new Map<string, (loss: RallarLiveNoneKept) => void>();
 
-    constructor(dependencies: BrowserNoneKeptLosses.Dependencies) {
-        this.dependencies = dependencies;
-    }
-
     /** Kept per topic and type: the latest declaration that names one stands. */
-    declare(route: BrowserNoneKeptLosses.Route, onNoneKept: (loss: RallarLiveNoneKept) => void): void {
+    declare(route: LiveRoute, onNoneKept: (loss: RallarLiveNoneKept) => void): void {
         this.listenersByRoute.set(toRouteKey(route), onNoneKept);
-        this.attach(this.dependencies.readMiddleware());
     }
 
-    /** A page whose channels declare no callback asks its connects for no report. */
-    attach(context: ApiMiddleware | undefined): void {
-        if (this.listenersByRoute.size > 0) {
-            context?.middleware.webSocketQueueBox.onNoneKeptDo((report) => this.notify(report));
-        }
+    /** Each connect is attached once, before or after the channels are declared. */
+    attach(context: ApiMiddleware): void {
+        context.middleware.webSocketQueueBox.onNoneKeptDo((report) => this.notify(report));
     }
 
     /** The server hands a page a report that names this page alone. */
@@ -49,6 +35,6 @@ export class BrowserNoneKeptLosses {
     }
 }
 
-function toRouteKey({ topicId, typeId }: BrowserNoneKeptLosses.Route): string {
+function toRouteKey({ topicId, typeId }: LiveRoute): string {
     return JSON.stringify([topicId ?? typeId, typeId]);
 }
