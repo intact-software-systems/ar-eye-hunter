@@ -9,6 +9,7 @@ import {
     useState
 } from 'react';
 
+import { placementLabel } from '../../drawing/guide/challenge-hints.tsx';
 import { isLittleFjordVillage } from '../../games/village/little-fjord-village.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
 import { isReveal } from '../../play/trip-camera.ts';
@@ -97,7 +98,11 @@ function TrialPlacement({ props, session }: PlaySession.PlayControls) {
         studio.finishTest(false);
         placeDraft(studio, draft, returnToPlay?.buildSpot(world));
     };
-    return <button className="primary trial-placement" onClick={place}>Place in world</button>;
+    return (
+        <button className="primary trial-placement" onClick={place}>
+            {placementLabel(studio, 'Place in world')}
+        </button>
+    );
 }
 
 function DrawButton({ props, session }: PlaySession.PlayControls) {
