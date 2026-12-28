@@ -1,0 +1,21 @@
+diff --git a/packages/shared-web/browser/connection/server-clock/socket-clock-watch.ts b/packages/shared-web/browser/connection/server-clock/socket-clock-watch.ts
+index cc1658ccd..7749a2318 100644
+--- a/packages/shared-web/browser/connection/server-clock/socket-clock-watch.ts
++++ b/packages/shared-web/browser/connection/server-clock/socket-clock-watch.ts
+@@ -71,15 +71,7 @@ export class SocketClockWatch {
+                 this.#input.dropSilentSocket();
+             }
+         }
+-        const nowMs = this.#input.nowMonotonicMs();
+-        watched.firstFailureAtMs ??= nowMs;
+-        if (nowMs - watched.firstFailureAtMs < MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST || !this.#isCurrent(watched)) {
+-            return answered;
+-        }
+-        return Either.ofLeft({
+-            ...answered.left,
+-            endsLifetime: new Error('No good clock answer over the open socket in time.')
+-        });
++        return answered;
+     }
+ 
+     #isCurrent({ socket }: WatchedSocket): boolean {
