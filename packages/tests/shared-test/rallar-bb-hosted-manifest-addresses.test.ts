@@ -1,14 +1,12 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-
 import { expect, test } from 'vitest';
 
 import { createCommandAddressCheck } from '@shared-test/rallar-bb-test/own-addresses/create-own-address-check.ts';
 import type { RallarBlackBoxTestRecord } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { RALLAR_BLACK_BOX_RECIPE_FIXTURES } from '@shared-test/rallar-bb-test/recipe-fixtures.ts';
 
+import { createHetznerDistributedManifestCatalog } from '../../../apps/rallar-black-box/src/create-hetzner-distributed-manifest-catalog.ts';
+
 const HOSTED_API = 'https://api.rallar.intactss.com';
-const MANIFESTS = resolve(process.cwd(), 'apps/rallar-black-box/manifests/hetzner');
 /** The fields of a command that name a server, and the ones a request or a socket is opened with. */
 const ADDRESS_FIELDS = ['apiBaseUrl', 'wsBaseUrl', 'url', 'path'];
 
@@ -31,9 +29,9 @@ test('the page of the hosted runs is built with every address its manifests and 
         env: { VITE_RALLAR_API_BASE_URL: HOSTED_API, VITE_RALLAR_CONTROL_URL: 'wss://control.rallar.intactss.com/control' },
         hostname: 'blackbox.rallar.intactss.com'
     });
-    const manifests = readdirSync(MANIFESTS).filter((file) => file.endsWith('.json'));
+    const manifests = createHetznerDistributedManifestCatalog();
     const sources = [
-        ...manifests.map((file) => ({ name: file, commands: JSON.parse(readFileSync(resolve(MANIFESTS, file), 'utf8')) })),
+        ...manifests.map(({ filePath, manifest }) => ({ name: filePath.split('/').at(-1)!, commands: JSON.parse(JSON.stringify(manifest)) })),
         ...RALLAR_BLACK_BOX_RECIPE_FIXTURES.map(({ fixtureId, recipe }) => ({
             name: fixtureId,
             commands: JSON.parse(JSON.stringify(recipe.commands))

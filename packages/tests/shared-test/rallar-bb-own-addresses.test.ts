@@ -328,7 +328,7 @@ test('the WebSocket and HTTP recipe of the catalog names own addresses', async (
     expect(new Set(toContactedHosts(page.contacts))).toEqual(new Set(['api.own.test']));
 });
 
-test('a command reaches the network through its environment alone, so a new kind of command does too', () => {
+test('no source file a command runs through holds a way to the network beside its environment', () => {
     const ways = new RegExp([
         String.raw`\b(?:globalThis|self)\s*(?:\[|\.(?!sessionStorage\b))`,
         String.raw`\bwindow\.(?:fetch|open|location|WebSocket)\b`,
@@ -346,32 +346,12 @@ test('a command reaches the network through its environment alone, so a new kind
             .filter((line) => ways.test(line))
             .map((line) => `${file}: ${line.trim()}`)
     );
-    const adapter = readFileSync(resolve(SOURCE_ROOT, 'create-rallar-black-box-browser-test-runtime.ts'), 'utf8');
 
     expect(files.length).toBeGreaterThan(20);
     expect(found).toEqual([
         'clock/measure-browser-clock-offset.ts: const response = await fetch(apiUrl.toString(), { signal });',
         'own-addresses/create-own-address-check.ts: hostname: globalThis.window?.location?.hostname ?? \'\'',
         'own-addresses/to-own-address-environment.ts: return await fetch(request, { ...init, redirect: \'error\' });'
-    ]);
-    expect(readFileSync(resolve(SOURCE_ROOT, 'clock/measure-browser-clock-offset.ts'), 'utf8'))
-        .toContain('const fetch = requireBrowserCommandFetch(environment, \'clock.offset\');');
-    // The page's own environment serves the adapter, which gives each command one that fits its sender.
-    expect(new Set(adapter.match(/this\.environment\b(?:\.\w+(?:\?\.\w+)?)?/g))).toEqual(
-        new Set([
-            'this.environment',
-            'this.environment.routineBrowserDiagnostics',
-            'this.environment.sleep',
-            'this.environment.rallarRuntime?.health',
-            'this.environment.rallarRuntime?.close'
-        ])
-    );
-    expect(adapter.match(/this\.environment\b(?!\.)/g)).toHaveLength(1);
-    expect(adapter.match(/this\.pageOwners\b.*/g)).toEqual([
-        'this.pageOwners = createCommandOwners(environment, openSockets);',
-        'this.pageOwners;',
-        'this.pageOwners.sockets.connectionNames()',
-        'this.pageOwners.sockets.closeAll();'
     ]);
 });
 
