@@ -1,0 +1,13 @@
+way,diagnosticEvents,confirmationsSent,mainThreadPercent,mainThreadMs
+bundling alone,kept,305,95,19149.5
+bundling alone,thrown away,305,87,17342.5
+one step,kept,305,71,14223.3
+one step,thrown away,305,72,14399.8
+bundling alone,kept,305,87,17363.5
+bundling alone,thrown away,305,87,17460.5
+one step,kept,305,71,14157.0
+one step,thrown away,305,76,15142.4
+bundling alone,kept,305,88,17574.7
+bundling alone,thrown away,304,90,17936.0
+one step,kept,305,73,14668.2
+one step,thrown away,305,70,14024.6

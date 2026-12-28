@@ -1,0 +1,52 @@
+diff --git a/packages/shared/alm/inbound/control/al-inbound-control-admission.ts b/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
+index 409573ed..c5d398d8 100644
+--- a/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
++++ b/packages/shared/alm/inbound/control/al-inbound-control-admission.ts
+@@ -487,7 +487,8 @@ export class ALInboundControlAdmission {
+             diagnostics: this.diagnostics
+         });
+         evidence?.commit('pending');
+-        const status = await this.admissionStore.commitBundle(signed);
++        console.error('COUNT admitted');
++        const status = ((globalThis as any).__n = ((globalThis as any).__n ?? 0) + 1) % 20 === 0 ? 'conflict' as const : await this.admissionStore.commitBundle(signed);
+         evidence?.commit(status);
+         if (status === 'committed') {
+             return { kind: 'committed', acceptance: admitted.acceptance };
+@@ -534,6 +535,7 @@ export class ALInboundControlAdmission {
+             carrier: arrival.carrier,
+             signsForRecipient: false
+         });
++        console.error(`COUNT parked ${arrival.msg.payload.typeId}`);
+         const retained = await this.port.retainIfAbsent(work.entry);
+         const parked = decodeALInboundWorkEntry(retained, this.admissionStore.namespace).payload;
+         if (parked.kind !== 'admit-control') {
+diff --git a/packages/shared/alm/inbound/lane/al-inbound-store-lane.ts b/packages/shared/alm/inbound/lane/al-inbound-store-lane.ts
+index 5b9adb1e..0b1c7b4d 100644
+--- a/packages/shared/alm/inbound/lane/al-inbound-store-lane.ts
++++ b/packages/shared/alm/inbound/lane/al-inbound-store-lane.ts
+@@ -701,14 +701,24 @@ export class ALInboundStoreLane {
+             return { status: 'completed' };
+         }
+         const replayed = await this.controlAdmission.replay(payload, evidence);
++        console.error(`COUNT replay ${replayed.admitted.kind}`);
+         if (replayed.wroteWork) {
+             this.commitWork();
+         }
+         if (this.disposed) {
++            console.error('COUNT hand-over left out: page closing');
+             return replayed.outcome;
+         }
+         const acceptance = toALReplayedControlAcceptance(replayed.admitted);
+-        const handedOver = acceptance && await this.dependencies.onControlMessage?.(payload.msg, acceptance);
++        let ended = false;
++        const handingOver = acceptance && this.dependencies.onControlMessage?.(payload.msg, acceptance).finally(() => ended = true);
++        if (handingOver) {
++            console.error('COUNT hand-over begun');
++        }
++        const handedOver = await handingOver;
++        if (ended) {
++            console.error(`COUNT hand-over ended ${handedOver?.kind ?? ''}`);
++        }
+         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
+         this.recordReplayedControl(
+             payload,

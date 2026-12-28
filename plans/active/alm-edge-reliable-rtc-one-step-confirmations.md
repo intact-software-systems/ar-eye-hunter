@@ -8,7 +8,7 @@ It goes on from [several confirmations in one frame](alm-edge-reliable-rtc-bundl
 - **It is not worse where it must not be.** On the bench at 30 and 50 pages, also with a link closed for 60 s, and in 8 counted rounds of 15 pages in browsers nothing was missed, given twice or wrongly told `acknowledged`, and messages were not later, as far as 8 rounds can show.
 - **Traffic** is about that of bundling alone, with 4 to 12 % fewer confirmation frames on the bench.
 - **Nothing stood in the way:** the rules of D582, D596, D601 and D606 and the caps hold, each with a test. The stored form of old rows is unchanged. A page with an older build drops a stored row that holds a bundle.
-- **What it costs:** about 390 lines added and 230 taken away in 16 code files of `packages/shared`, and diagnostics that no longer name each confirmation of a frame.
+- **What it costs:** 403 lines added and 230 taken away in 16 code files of `packages/shared`, and diagnostics that no longer name each confirmation of a frame.
 - **Not shown:** a dropout in which repeats pile up as in the recorded ones, browsers above 15 pages, rooms above 50, phones.
 
 **For the maintainer to decide**, nothing chosen here: keep it as a result, or make bundling with one step a candidate in the plan's search.
@@ -168,7 +168,7 @@ T is today (`bf930d7`), B bundling alone (`81b9fb7a`), O one step. The machine w
 
 ### The limit of one relay page in Chromium
 
-Highest confirmations a second kept up with before the first failure, and what an overloaded page sends (median of the highest rate that all ways of the row ran, or of each way's last rate):
+Highest confirmations a second kept up with before the first failure, and what an overloaded page sends (median of each way's last rate):
 
 | Set                                       | T limit   | B limit | O limit (`e546972a`) | B overloaded | O overloaded | More, overloaded |
 | ----------------------------------------- | --------- | ------: | -------------------: | -----------: | -----------: | ---------------: |
@@ -181,12 +181,13 @@ Highest confirmations a second kept up with before the first failure, and what a
 - **Every run** sent all its confirmations in the end.
 - **More than step 1 calculated** at 50 pages (41 %). Step 1 took what one more confirmation costs at 30 pages, and assumed the smaller joined frames of that replay.
 - **IndexedDB, 30 pages, second round (O on `29653677`):** B keeps up with 28 a second and O with 42, in steps of 14. In the first round both missed the lowest rate by rounding, and the highest rates kept were 42 and 70.
-- **The last code moved nothing for the worse:** beside each other in the afternoon, `e546972a` kept up with 417 and `29653677` with 445.
+- **One run of one step collapsed:** at 528 a second one of its runs sent only 337 a second, with half of the messages above 6.8 s. No other run in that set fell so far. The overloaded figure is from 556 a second and does not show it.
+- **The last code shows no clear difference:** beside each other in the afternoon `e546972a` kept up with 417 and `29653677` with 445, but at 473 a second the last code sent less, 437 against 453.
 - **Fewer diagnostics do not flatter O:** at 306 a second the page is 87 to 95 % busy with B and 70 to 76 % with O, with the events kept or thrown away.
 
 ### The bench: truth, traffic and the dropout
 
-26 runs, and three more of the dropout on `29653677`. In all of them no pair was missed, none given twice, no message wrongly told `acknowledged` or undelivered.
+26 runs, and three more of the dropout on `29653677`. In all of them no pair was missed, none given twice and no message wrongly told `acknowledged`. None was told undelivered though all had it and all stayed; 14 messages with O and 15 with B ended `expired` though everyone had them, each after a recipient had left. The three later dropout runs are the same as the earlier ones in every figure, so they add nothing but the count of parked controls.
 
 | Cell                              | Confirmation frames for a message, T / B / O | RTC kB, T / B / O | Median ms to `acknowledged`, T / B / O |
 | --------------------------------- | -------------------------------------------- | ----------------- | -------------------------------------- |
@@ -197,7 +198,7 @@ Highest confirmations a second kept up with before the first failure, and what a
 | 30 pages, link closed 60 s, 21331 | 278 / 128 / 117                              | 558 / 403 / 391   | 40 / 94 / 94                           |
 | 30 pages, link closed 60 s, 21332 | 264 / 126 / 114                              | 537 / 393 / 380   | 42 / 98 / 97                           |
 
-- **The dropout did not make repeats pile up:** 5 to 7 % of the confirmations were repeats, for all three ways and as without a dropout. The recorded dropouts of the Adaptive ALM research had 58 and 35 % at their busiest page. What one step does there is still open.
+- **The dropout did not make repeats pile up:** 5 to 7 % of all confirmations were repeats for all three ways, against 4 to 10 % without a dropout. At the page that sent most it was 7 to 13 %, where the recorded dropouts of the Adaptive ALM research had 58 and 35 %. What one step does there is still open.
 - **Interrupted retries:** in the three dropout rounds on the last code no control was parked at all. In a check of the counter every 20th commit was made to fail; 297 controls were parked, 120 of them bundles, all 297 were retried and handed over to the end, and nothing was lost.
 
 ### 15 pages in browsers
@@ -211,16 +212,33 @@ Highest confirmations a second kept up with before the first failure, and what a
 | Median ms to `acknowledged` |    441 |     440 |    425 |                      0.70 | 21 % longer                              |
 
 - **Not worse beyond chance**, but this test is weaker than the earlier one.
-- **The first set, every 2.5 s, has one valid round** of 16 (`e546972a`), as the machine was slower. In the void ones B missed up to 553 pairs in a run and O none. They were too full to count, so this is only a hint that one step holds out longer.
-- **One wrong `acknowledged` in a void round**, 21505, with one step: no relay had reached three pages, and none said anything about them. The author repeated, then the message went by the server after about 9.4 s. One of the three had left 0.2 s before, just late enough to be counted, and the server acknowledged for those still present. The hand-over to the server is not part of this change.
-- **One more round on the last code**, 21450, beside `e546972a`: both 92 % busy, so void; nothing missed in either.
+- **Traffic:** 28.6 confirmation frames for a message with B, 29.9 with B again, 28.0 with O.
+- **The first set, every 2.5 s, has one valid round** of 16 (21403, `e546972a`), as the machine was slower, and **in it one step was the worst of the three**: 5.3 % of the pairs later than 500 ms against 3.1 and 2.7 %, 0.59 % later than 3 s against 0.45 and 0.38 %, median 394 ms against 295 and 339. Counted together with the 8 rounds, which the marks did not foresee, p is 0.10, 0.31 and 0.54: still not beyond chance.
+- **In the void rounds of that set** B missed up to 553 pairs in a run and O none. They were too full to count.
+- **The one round on the last code beside `e546972a`**, 21450, was void, both 92 % busy, and was not replaced, against the rule for void rounds. Nothing was missed. The last code had more pairs later than 500 ms, 11.2 against 7.8 %.
+
+**The one message that a run called wrongly `acknowledged` was told right.** It is `p8-11` in the void round 21505, with one step. The server's log and the run's record say:
+
+- **The report was true.** The server counted 13 confirmations of 13 recipients and named nobody outside the audience. The page that left, p7, is among them **by a confirmation of its own**, written 9.44 s after the send. An earlier report of this trial said the server acknowledged only for those still present. That was wrong.
+- **Why the run called it wrong:** the harness notes that p7 leaves (9.19 s), reads what p7 has received (at 9.24 s or a little later), and only then closes the page. In that gap the server's copy came, and p7 confirmed it. Whether its application was handed the message before the page closed is not recorded; a confirmation has never said that.
+- **The 9 s are the harness's**, not the platform's: a recipient counts when it stays at least 9 s after the send (`--pair-stay`). p7 stayed 9.19 s.
+- **p7 left as planned:** the harness lets a page leave every 13 s, here at 0, 13, 26, 39 and 52 s. It was no presence lost under the load.
+- **Late it was:** no relay had reached p2, p7 and p9, and none had said that it had. They got the message by the server after 9.4 s.
+
+**What main tells the sender when several are missing and one of them left**, tried on `95abc0b3` with a test that is not kept. Two recipients are handed to the server, one leaves the room, the other confirms. The server does not send to the one that left, and does not end the receipt without it:
+
+- The message is never `acknowledged`. It ends `expired` at its deadline.
+- After the server's last receipt the sender's handle names the one that confirmed as confirmed, and **only the one that left as unconfirmed**. It is not named outside the audience.
+- `wait()` ended before that receipt came, at the sender's own deadline, and still named **both** as unconfirmed: the server reports confirmations only at the end.
+- A recipient that is still in the room and does not answer reads exactly the same. The sender cannot tell a page that left from one that is silent.
+- On a topic whose copies the server stores, a page that left is named outside the audience instead, and the message can end `acknowledged`; main has a test of that.
 
 ## What it changes and deletes
 
 - **One way for all:** a frame of confirmations, or a single one, is one admission, one commit and one row for what goes up. The relay's own confirmation keeps its own row, as it is signed.
 - **It deletes** the taking apart of a frame on arrival, and with it one read of five values, one commit and one queue row for each further confirmation.
 - **13 of the 17 checks of a whole message** for each further confirmation fell away by themselves. The four left are at the sending side, which is still offered each confirmation alone.
-- **Each protection has a test that fails without it**, tried by taking 14 of them out: judging each against what the ones before it left, one refusal leaving the others, the cap, the wait, the refusal over the WebSocket, a malformed frame, the parked frame and the sending side's answers. Another shows that random frames leave the same state and pass on the same as the same confirmations alone, and one a write that breaks off at its end; both in memory and in IndexedDB.
+- **Each protection has a test that fails without it**, tried by taking 14 of them out, of which the record of six is kept: judging each against what the ones before it left, one refusal leaving the others, the cap, the wait, the refusal over the WebSocket, a malformed frame, the parked frame and the sending side's answers. Another shows that random frames leave the same state and pass on the same as the same confirmations alone, and one a write that breaks off at its end; both in memory and in IndexedDB. The tests of the cap, the malformed frame and the WebSocket use memory or no store.
 
 ## An adjustment that today's way could take alone
 
@@ -233,4 +251,4 @@ Highest confirmations a second kept up with before the first failure, and what a
 - **Tests:** the tests of `alm`, `multicast`, `al-contracts` and `services` in `packages/tests/shared` fail in two files, as with bundling alone. One of them, `al-inbound-acknowledgement-evidence.test.ts`, fails by 2 to 6 tests from run to run with the 25 ms wait, in both ways; the page on bundling said three.
 - **Not run:** the conformance lane, Bun and PostgreSQL suites, any hosted run.
 
-The figures of every run are in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmations-runs/): `one-step-page-limit.csv`, `one-step-bench.csv` and `one-step-browsers-15-pages.csv`, each with its commit.
+The figures of every run are in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmations-runs/): `one-step-page-limit.csv`, `one-step-bench.csv` and `one-step-browsers-15-pages.csv`, each with its commit; `one-step-diagnostics.csv` (B on `81b9fb7a`, O on `e546972a`); and `one-step-parked-count.csv`, with the counting change to `6f93ccaa` in `one-step-parked-count.patch`.
