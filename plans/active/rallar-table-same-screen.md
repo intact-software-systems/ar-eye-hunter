@@ -133,17 +133,17 @@ would bring room and identity dependencies into offline play.
 
 ### 2. Prove both setup paths with Chess and Ludo
 
-- [ ] Add failing cases in `browser/local/same-screen.spec.ts` for Chess
+- [x] Add failing cases in `browser/local/same-screen.spec.ts` for Chess
   promotion and a four-player Ludo round. Block API and socket access. Confirm
   players can enter both from a fresh anonymous library.
-- [ ] Extend the sharing condition in `src/game-setup.tsx` to Chess. In
+- [x] Extend the sharing condition in `src/game-setup.tsx` to Chess. In
   `src/local/pass-and-play.tsx` replace the name pair with a roster sized from
   the selected game's colours. Keep the existing two-seat default. Validate
   supported counts before creating a match and clear obsolete seat selections.
-- [ ] Add the same local entry in `src/party/party-setup.tsx`. Use Ludo's
+- [x] Add the same local entry in `src/party/party-setup.tsx`. Use Ludo's
   definition to create rules for 2, 3 or 4 and render the acting seat's view.
   Keep the roll and piece choice together. A bonus turn stays with its owner.
-- [ ] Test promotion cancellation, stale taps after a roll, all three Ludo
+- [x] Test promotion cancellation, stale taps after a roll, all three Ludo
   counts, rematch seat rotation and exit back to the library. Verify Computer
   and Friend can still be selected. Commit the two working paths together.
 

@@ -316,8 +316,9 @@ their own deadlines. Releasing an unfinished table awards no points.
 
 ## Same Screen
 
-Open Four in a Row or Checkers and choose **Same Screen**. Keep the suggested
-names or enter two different names, then choose **Start game**. No account
+Open Checkers, Four in a Row, Chess or Ludo and choose **Same Screen**.
+For Ludo choose two, three or four players. Keep the suggested
+names or enter a different name for each player, then choose **Start game**. No account
 is needed. Once the board has loaded, play can continue offline.
 
 **Tabletop** keeps the board fixed for players on opposite sides. Choose
@@ -325,7 +326,7 @@ is needed. Once the board has loaded, play can continue offline.
 device to the named player and wait for them to press **Ready**. In Checkers
 you can also turn the board toward that player after Ready.
 
-**Rematch** swaps seats. Choose **Stay** to cancel an exit. Leaving or
+**Rematch** moves everyone one seat forward. Choose **Stay** to cancel an exit. Leaving or
 reloading discards the round.
 
 ## Tournament Night
