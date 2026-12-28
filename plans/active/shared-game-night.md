@@ -9,13 +9,114 @@ keep working throughout.
 
 Six friends join one evening from a QR code without creating accounts. Two play
 Checkers in Table while four play Hearts in Cards. A TV shows the board, the current
-trick and public scores. A player reloads Cards and gets their own hand back. After
+trick and scores for the invited group. A player reloads Cards and gets their own hand back. After
 the games, the players return to the same lobby, swap activities and play again.
 Nobody scans a second invitation. Closing one court leaves the other match intact.
 
 Use this as the release exercise across three distinct HTTPS origins. Start with
 Checkers and Hearts because the first already supports Game Night and the second
 requires four private views. Both choices are proposed pilot scope.
+
+## Who can find a party, game or tournament?
+
+This is the shared product proposal for Game Night and
+[Arena](https://github.com/intact-software-systems/ar-eye-hunter/pull/1517).
+Game Night presents host and participant choices for the evening. Standalone
+games present the same choices for their sessions. Rallar's existing party,
+room, event and tournament features enforce their respective decisions.
+Arena displays approved results of those decisions. Neither SPA owns a second
+directory, identity store, permission system or tournament engine.
+
+### Choose the audience
+
+Use these labels in new hosting flows. They describe what a visitor can do.
+Map them to the owning feature's controls. Do not introduce a universal visibility
+field or change defaults for existing rooms and tournaments.
+
+| Choice                                         | Discovery                                                                                      | Access                                                                                                                          |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Private** (default for new Game Night flows) | Absent from public search, previews, counts and recommendations.                               | Only authorized people can view details. An invitation follows the existing admission checks.                                   |
+| **Unlisted** (where supported)                 | Absent from discovery.                                                                         | Someone with a direct link may preview or request entry under the source's rules. Explain what the link exposes before sharing. |
+| **Public** (explicit opt-in)                   | An approved listing is visible to eligible signed-in viewers in the stated game and workspace. | Visitors still need permission to join, register or watch. Public broadcasting and replay each require separate approval.       |
+
+Before publishing, show the exact audience, listing preview and available
+actions. Only an authorized leader, host or organizer may publish their own
+resource. Show unsupported choices as unavailable. A failed change must
+show the last confirmed state. Never report an activity as private until
+the server enforces it. Do not claim that removing a listing revokes links.
+
+### Apply choices at the existing owner
+
+- **Parties and gatherings.** A public party advertises an opportunity to
+  play using an approved label and availability. Its roster stays private.
+  [Account parties](../../packages/shared/api/parties/party.ts) keep mutual
+  friend and invitation rules. Guest gatherings keep their host approval
+  flow. Offer a request only where supported. Existing
+  [Nearby](../../packages/shared/api/nearby/nearby-room.ts) advertising and
+  matchmaking remain separate opt-ins. Neither publishes to Arena. If a safe
+  party listing is missing, extend the owning feature before offering Public.
+- **Game Nights and game sessions.** The host chooses the evening audience.
+  Each court starts private. A public evening can contain a private match.
+  A private parent prevents public discovery of its children. Changing the
+  game or rotating the court resets publication for the new occurrence. Use
+  [room listing](../../packages/shared/api/group-directory/group-directory-listing.ts)
+  and existing join rules. Missing listing metadata defaults to listed for
+  eligible open rooms. Require explicit publication for Arena and never infer
+  it from that default, a QR invitation or a paired screen.
+- **Tournaments.** The organizer uses [tournament publication](../../packages/shared-server/rallar-system/tournaments/tournament-publication.ts).
+  The [current reader](../../packages/shared-server/rallar-system/tournaments/tournament-reader.ts)
+  can return an unlisted bracket by reference. Private therefore needs
+  verified audience checks on direct reads, subscriptions, results and links.
+  Until those exist, offer Unlisted with an accurate explanation. Keep private
+  Table Tournament Night within its event. Listing a bracket does not list
+  its rooms, admit spectators or identify entrants.
+
+### Give each player control
+
+**Show me in Discover** starts off, including for hosts and guests. A player
+can opt in with a public alias for this listing and appear in activity-specific
+player search. No leader may opt in another member. Keep the choice independent
+of [friends' online sharing](../../packages/shared/api/friends/friends-request.ts),
+Nearby, registration, watching and presence. Respect blocks. Never carry a
+choice to another event, court occurrence, replay or account. Explain which
+details fellow participants need to see before joining.
+
+Without consent, use anonymous positions where safe. Omit identifiers, profile
+links, private titles, presence and identifying results from discovery responses.
+Suppress the listing or broadcast if a person can still be identified. A public
+label cannot contain a private roster. Manual entrants stay anonymous unless
+they can choose for themselves. A private player may keep playing.
+
+On withdrawal, the source stops disclosure and invalidates affected views.
+Remove the alias and associations from search, brackets, notifications and
+displays. Keep authorized results intact. Recheck on reconnect and reject stale
+publication attempts after a roster, host or audience change. A new host
+cannot restore another person's consent. Use existing invalidation and access
+mechanisms. Never send a private record and depend on the UI to conceal it.
+
+### Delivery across both plans
+
+Game Night phases 1–2 establish the controls and server checks for parties
+and evenings. Phases 3–4 apply them to individual games. Phase 5 preserves
+the audience across launches and phase 6 exercises host transfer. Arena
+phase 2 is the first consumer for tournament privacy. Deliver private bracket
+access and safe public previews together through the existing tournament
+owner, including registration, direct reads and result links. Arena phases
+3–4 consume game and party listings once the corresponding checks pass.
+Keep unsupported actions hidden during rollout. Each owner must demonstrate
+both Private and Public before its discovery work is complete.
+
+### Mixed-visibility exercise
+
+In separate host, participant and outsider browsers, publish a party and
+a tournament while keeping the party's game private. One participant opts
+in and one stays hidden. Verify the outsider sees only the approved party
+offer, permitted bracket and opted-in alias. Inspect API responses, live
+updates, search totals and TV output. Joining and watching still require
+separate admission. Withdraw the alias, then hide the party during a pending
+refresh. The tournament remains listed. Reload, use Back and retry a saved
+link as the outsider. Verify private details stay inaccessible, an unlisted
+link behaves as explained and the invited group can finish the match.
 
 ## Reuse rules for every phase
 
@@ -76,6 +177,9 @@ shared controls with the current invitations and event service.
    [event tests](../../packages/tests/shared-web/rooms/events/rallar-room-event.test.ts).
    Each action has one owner. Rendering a second control cannot start a second
    subscription or claim. Keep the SDK usable without React.
+5. Show audience choices, a preview and the separate player opt-in only
+   where supported. Test the default private flow and cancellation with
+   a guest. Signing in or transferring a device cannot broaden visibility.
 
 ### Acceptance
 
@@ -118,6 +222,10 @@ Table remains the first integration test.
    and [Worker reads](../../apps/rallar-table/tests/verify-player.test.ts).
    Run shared-server checks, Table and Worker builds and the browser rotation
    and fleet scenarios. Delete any now-unused local checks after verifying parity.
+5. Check direct reads as well as directory filtering. Verify access after
+   unlisting, revocation and reconnect using the existing
+   [listing tests](../../packages/tests/shared-server/rallar-system/group-state/inbox/group-directory-listing.test.ts).
+   Keep personal fields out of discovery payloads even for a listed resource.
 
 ### Acceptance
 
@@ -147,13 +255,14 @@ If this needs an incompatible event contract, stop that slice for review.
 
 Run Checkers and Hex simultaneously in Table. Rotate one court, rename
 the event and reconnect both groups. Reject old offers, unsupported variants and
-incompatible parties. The other match continues unchanged.
+incompatible parties. The other match continues unchanged. Confirm a public
+evening does not publish a private court or its next occurrence.
 
 ## Phase 4 — Prove independent adoption in Rallar Cards
 
 A separately built and deployed Cards SPA offers one complete
 four-player Hearts match with its own invitation, shared join and resume UI,
-server referee and public spectator view. Cards owns dealing, passing, legal
+server referee and authorized spectator view. Cards owns dealing, passing, legal
 plays and scoring. Use [Rallar Game](../../packages/shared/rallar-game/mod.ts),
 [the browser match lifecycle](../../packages/shared-web/game/README.md)
 and [server authority](../../packages/shared-server/game/install-rallar-game-authority-server.ts)
@@ -186,7 +295,8 @@ a matching display name establishes access.
   exchange to the participant, role, destination, activity,
   occurrence and match. Allow only registered launch and return destinations.
   Keep reusable secrets out of URLs, logs, referrers and browser messages.
-  Never copy organizer rights or depend on cross-origin storage.
+  Never copy organizer rights or depend on cross-origin storage. Delegation
+  carries no permission to publish a player, roster or match.
 - Preserve the event identity and return path. A failed launch offers retry from
   the event after revalidation or releases the seat on expiry. A repeated
   redemption cannot create another seat. A lost response must recover the
@@ -219,7 +329,9 @@ entry. Use the existing [pairing flow](../../apps/rallar-table/server/screen-pai
 as the behavioral reference. Keep its game-specific views in Table. If both hosts
 require a shared pairing operation, establish a single owner before enabling the
 second host. Do not copy the grant store or rate limiter. TVs have read-only
-access to public projections. Clear stale tiles on rotation or revocation.
+access to approved event views. A paired TV remains private to the evening.
+Arena TV requires an independently authorized exhibition. Clear stale tiles
+on rotation or revocation.
 
 Game Night applies evening scoring policy to accepted results and uses
 [shared ranking](../../packages/shared/rallar-match/standings.ts) for comparable
@@ -230,8 +342,9 @@ Tournament consolidation is outside this pilot.
 
 ### Acceptance
 
-Run the six-person exercise above including host transfer, a paired TV,
-one disconnected phone and a second round with changed seats. Repeat with one
+Run the mixed-visibility exercise and repeat the six-person evening with
+host transfer, a paired TV and a disconnected phone. Swap seats for a second
+round. Repeat with one
 game offline. Other courts stay usable, stale displays clear and returning guests
 retain their identity. Check [display](../../apps/rallar-table/tests/game-night/display.test.ts)
 and [standings](../../apps/rallar-table/tests/game-night/standings.test.ts) regressions.
