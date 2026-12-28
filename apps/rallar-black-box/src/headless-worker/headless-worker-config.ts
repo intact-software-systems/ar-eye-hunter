@@ -67,7 +67,6 @@ export interface HeadlessWorkerConfig {
     /** Zero, the default, turns every agent page's browser census off. */
     readonly browserCensusIntervalMs: number;
     readonly heartbeatIntervalMs?: number;
-    readonly controlToken?: string;
     readonly controlReadToken?: string;
     readonly reportUploadUrl?: string;
     readonly environment?: string;
@@ -169,8 +168,7 @@ export function readHeadlessWorkerConfig(
     const exitRequest = readHeadlessWorkerExitRequest(env);
     const browserEngine = readEnvironmentBrowserEngine(env);
     const agentCredentials = readAgentCredentials(env, agentCount);
-    const controlToken = readEnvironmentString(env, 'RALLAR_BLACK_BOX_CONTROL_TOKEN');
-    const agentControlTokens = readAgentControlTokens(env, agentCount, controlToken);
+    const agentControlTokens = readAgentControlTokens(env, agentCount);
     const baseConfig = {
         ...readHeadlessWorkerPageTargetEnvironment(env),
         ...readHeadlessWorkerPageTelemetryEnvironment(env),
@@ -178,7 +176,6 @@ export function readHeadlessWorkerConfig(
         browserEngine,
         agentCount,
         agentStartIndex,
-        controlToken,
         ...readHeadlessWorkerFleetReportingEnvironment(env, browserEngine),
         ...readHeadlessWorkerSessionLifecycleEnvironment(env),
         ...readHeadlessWorkerBrowserLaunchEnvironment(env),
@@ -672,20 +669,15 @@ function readAgentCredentials(
     return credentials;
 }
 
+/** The run token each agent joins with; an agent without one joins only a control server that asks for none. */
 function readAgentControlTokens(
     env: HeadlessWorkerEnvironment,
-    agentCount: number,
-    fallback: string | undefined
+    agentCount: number
 ): readonly (string | undefined)[] {
-    const tokens: (string | undefined)[] = [];
-    for (let index = 0; index < agentCount; index += 1) {
-        const ordinal = index + 1;
-        tokens.push(
-            readEnvironmentString(env, `RALLAR_BLACK_BOX_AGENT_${ordinal}_CONTROL_TOKEN`) ??
-                fallback
-        );
-    }
-    return tokens;
+    return Array.from(
+        { length: agentCount },
+        (_, index) => readEnvironmentString(env, `RALLAR_BLACK_BOX_AGENT_${index + 1}_CONTROL_TOKEN`)
+    );
 }
 
 function setOptionalParam(

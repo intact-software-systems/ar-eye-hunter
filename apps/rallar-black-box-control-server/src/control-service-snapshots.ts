@@ -181,11 +181,7 @@ export function toControlRetentionRunSafety(run: ControlRunState): ControlRetent
         connectedAgentIds: Array.from(run.agents.values())
             .filter((agent) => agent.connected)
             .map((agent) => agent.agentId),
-        issuedRunTokens: Array.from(run.tokens.values(), (token) => ({
-            agentId: token.agentId,
-            issuedAtEpochMs: token.issuedAtEpochMs,
-            expiresAtEpochMs: token.expiresAtEpochMs
-        })),
+        issuedRunTokens: [...run.issuedRunTokens],
         runStateFingerprint: `revision:${run.retentionRevision}`,
         issuedRunTokenStateFingerprint: `revision:${run.issuedRunTokenStateRevision}`
     };
@@ -259,7 +255,7 @@ function toRestoredControlRun(
         reports: runSnapshot.reports.map((event) => toCompactedControlReport(event, redaction)),
         reportKeys: new Set(runSnapshot.reports.map(toControlReportDedupeKey)),
         heartbeats: [...runSnapshot.heartbeats],
-        tokens: new Map(),
+        issuedRunTokens: [],
         retentionRevision: 0,
         issuedRunTokenStateRevision: 0,
         barriers: new Map(),

@@ -51,8 +51,9 @@ successful socket write could reach an obsolete connection.
 [D860](../../docs/decisions/alm/d852-d961.md#d860) explains why a cache with only a TTL could not
 replace that check. Since #1229 the relay asks the session route before it writes, and the route
 reads nothing ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)). The relay's one read is the
-room's: a signal names its room and is relayed only between current members of that room, with one
-room read for each signal ([D1256](../../docs/decisions/alm/d962-onwards.md#d1256)). The worker
+room's: a signal names its room and is relayed only between current members of that room
+([D1256](../../docs/decisions/alm/d962-onwards.md#d1256)). One room read answers for the signals of
+the next second ([D1278](../../docs/decisions/alm/d1278.md#d1278), #1380). The worker
 stays, and a recipient with no connection on the relay's process still goes through PostgreSQL
 publication.
 
@@ -62,8 +63,8 @@ Browser outbox → WS ingress → volatile inbox → worker → relay
   local  → socket write → durable currentness read → publish if stale
   remote → PostgreSQL NOTIFY → receiving replica → socket
 
-Since slice 1 (#1229, D1256)
-Browser outbox → WS ingress → volatile inbox → worker → one room read → relay
+Since slice 1 (#1229, D1256, D1278)
+Browser outbox → WS ingress → volatile inbox → worker → a room read of the last second → relay
   local  → route decision in memory → socket write
   remote → PostgreSQL NOTIFY → receiving replica → route decision in memory → socket
 
@@ -565,7 +566,7 @@ Which of the two meets each condition of "Done when" below:
 | No overlapping active owners                                 | The takeover, for the view: it answers "here" on at most one process. #1229, for delivery: the four places that write a live unicast ask the view. A process that has not heard of a reconnect still writes its old socket, for 15 s at most: a sender on that process reaches the old socket alone, and a sender on a third process reaches both sockets, as on `main` before the rule (the limit D1254 states; `lost-notices` holds the bound, `rtc-signaling-cluster-delivery.test.ts` the third process). |
 | No send to an obsolete socket after fencing                  | #1225, on `main`. The evidence here is pause-past-expiry alone, which waits out the lease, is run by hand and is in no lane.                                                                                                                                                                                                                                                                                                                                                                                  |
 | No unauthorized receipt                                      | After a logout: #1234, on `main` (D1141). The takeover adds nothing to it. Both revocation scenarios pass, but "relay after logout" is not exercised: the server has closed every socket first. After a membership or a grant is revoked: no owner; an open question with the maintainer.                                                                                                                                                                                                                     |
-| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send beside its room read (D1256), and the black-box pool harness lost its mode for the deleted read (both run by hand on a hosted fleet, not run here).                                                                                                  |
+| No database lookup during resolution                         | #1229. The view answers from memory and both reads are deleted. `rtc-signaling-cluster-delivery.test.ts` ("follows a session that reconnects…") fails with any decision but the view's; the full-stack signaling spec expects no query from a local send beside its room read (D1256), if it made one (D1278), and the black-box pool harness lost its mode for the deleted read (both run by hand on a hosted fleet, not run here).                                                                          |
 | Eventual recovery after reconciliation                       | The takeover (the four recovery scenarios).                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Drops counted while uncertain                                | #1229. A unicast is dropped only where the process holds the session's connection and its own lease is not valid (D1254), counted as `wsUnicastRefusedLeaseLapsedCount` in the admin realtime read. No cluster run reaches it (the fence closes the sockets first); unit tests hold it at the view and at each place.                                                                                                                                                                                         |
 | Reconnect delay measured in the three cases, its bound ruled | #1219 and D1132. D1254 amends the bound: a signal is not held back for it.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -648,7 +649,7 @@ the merged sequence: its first step sends over the links straight from arrival (
 Done when the paired 75-agent local run on one replica shows zero expired unclaimed immediate
 messages and zero database operations on the path, and the public API snapshot, the browser
 bundle check and the new lane cell are in the same change. What "zero database operations" means
-beside the one room read of D1256 is open (see "To be decided before code").
+beside the room read of D1256 is open (see "To be decided before code").
 
 #### What slice 1 left, and the steps of slice 2
 
@@ -783,14 +784,21 @@ To be decided before code. Each is named here, not decided:
 - **Whether an immediate room event may be authorized from the room list a process holds in
   memory**, before step 4.
 - **How "zero database operations on the path" stands beside D1256**, before step 1. A signal is
-  relayed only between current members of the room it names, and the relay reads that room once for
-  each signal: one statement, two when the room's row changed. (a) The read stays, and slice 2's
-  condition reads "one room read and no other database operation". The candidate is then written
-  after an `await`, and it waits while the database does: 1 s at most before the relay goes on with the
-  other signals, and longer for its own room. (b) The rule is answered from the room
-  list the process holds in memory, which notices refresh. That needs no read, and the list can lack
-  a session that joined and can name one that left until a lease ends (D1235, D1243), so D1256 would
-  be amended.
+  relayed only between current members of the room it names, and one room read answers for the
+  signals of the next second (D1278): one statement, two when the room's row changed. (a) The read
+  stays, and slice 2's condition reads "a room read at most and no other database operation". The
+  candidate that needs the read waits while the database does: 1 s at most before the relay goes on
+  with the other signals, and longer for its own room. The check is `RtcSignalRoomCheck`, which the
+  direct path can call as the relay does. The relay handles one signal at a time and the direct path
+  many at once, so there the signals that find no remembered room at the same moment have to share
+  one read, and a pair that a shared read refuses needs a read of its own. Two more things the relay
+  does not need: reads of one room then overlap, and one that started earlier and answers later must
+  not replace the newer room; and a failed or late read has no lane that hands the signal again, so
+  what happens to the signals that waited for it is to be stated and tested (dropped and counted, or
+  read once more). (b) The rule
+  is answered from the room list the process holds in memory, which notices refresh. That needs no
+  read, and the list can lack a session that joined and can name one that left until a lease ends
+  (D1235, D1243), so D1256 would be amended.
 - **`dropped` for uncertain authority.** D1252's table maps `dropped` with no route and with no
   capacity to the handle's states. It does not map `dropped` for uncertain authority. Since D1254 a
   unicast is dropped for that reason only on the server, where the process's own lease is not
@@ -1084,8 +1092,8 @@ not counted.
   way: writing it in place could lose the database address and the secrets on a full disk.
 - **First rollout.** The old units name the clone, so the clone is simply the running build's folder. The
   new build gets its own folder like any other. Nothing is moved or converted.
-- **Going back to a commit from before this slice.** The workflows run that commit's own scripts. They
-  know only the clone, which is still a clean checkout: they move it, install there and write units that
+- **Going back to a commit from before this slice.** The workflows run that commit's own rollout
+  scripts. They know only the clone, which is still a clean checkout: they move it, install there and write units that
   name it. The build they replace is in its own folder, so it is untouched until they stop it. They have
   the old weakness only for a rollout that follows while the clone is the running folder.
 - **Forward again.** The same as the first rollout. Going from a new commit to a new commit is a rollout

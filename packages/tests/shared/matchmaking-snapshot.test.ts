@@ -5,6 +5,33 @@ const scope = { applicationId: 'game', workspaceId: 'default' };
 const view = { scope, principalId: 'alice', observedAtEpochMs: 1000 };
 
 describe('matchmaking response boundary', () => {
+    it('accepts only complete and equal opposing sides during confirmation', () => {
+        const state = {
+            status: 'confirming',
+            searchId: 'alice-search',
+            expiresAtEpochMs: 31000,
+            leaderPrincipalId: 'alice',
+            players: [
+                { principalId: 'alice', confirmed: true, matchSide: 'b' },
+                { principalId: 'bob', confirmed: false, matchSide: 'a' },
+                { principalId: 'cara', confirmed: true, matchSide: 'a' },
+                { principalId: 'dan', confirmed: false, matchSide: 'b' }
+            ]
+        };
+        expect(decodeMatchmakingSnapshot({ ...view, state })).toEqual({ ...view, state });
+        const others = state.players.slice(1);
+        for (
+            const players of [
+                state.players.slice(0, 2),
+                [{ principalId: 'alice', confirmed: true }, ...others],
+                [{ ...state.players[0], matchSide: 'a' }, ...others],
+                [{ ...state.players[0], matchSide: 'other' }, ...others]
+            ]
+        ) {
+            expect(() => decodeMatchmakingSnapshot({ ...view, state: { ...state, players } })).toThrow();
+        }
+    });
+
     it('decodes private searching, confirmation and committed destination views', () => {
         for (
             const state of [

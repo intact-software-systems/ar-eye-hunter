@@ -1,5 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
-import { AL_MESSAGE_ENVELOPE_VERSION, type ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_MESSAGE_ENVELOPE_VERSION } from '@shared/al-contracts/al-contract.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
 import type { ClientSnapshot } from '@shared/api/client-types.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
@@ -10,6 +10,7 @@ import type {
     RuntimeStateGuardedBatchWrite
 } from '../../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import type { AppInboxAttemptMetadata } from '../../app-inbox/app-inbox-contracts.ts';
+import { toStorableAppInboxMessage } from '../../app-inbox/app-inbox-queue-entry.ts';
 import { encodeAppInboxCommand } from '../../app-inbox/app-inbox-registration-codecs.ts';
 import {
     computeAppInboxCompletion,
@@ -557,7 +558,7 @@ function computeExpiredSessionSuccessorEntry(
             'Expired client sessions AppInbox continuation'
         )
     };
-    const message: ALMessage = {
+    const message = toStorableAppInboxMessage({
         id: {
             v: AL_MESSAGE_ENVELOPE_VERSION,
             msgId: key.resourceId,
@@ -575,7 +576,7 @@ function computeExpiredSessionSuccessorEntry(
             createdBy: context.message.id.senderId,
             createdTs: createdAtEpochMs
         }
-    };
+    });
     const createdAt = Temporal.Instant.fromEpochMilliseconds(createdAtEpochMs)
         .toZonedDateTimeISO('UTC')
         .toPlainDateTime();
