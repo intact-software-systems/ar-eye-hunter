@@ -1,0 +1,111 @@
+.power-picker, .power-change {
+    display: grid;
+    gap: 4px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.power-picker > button {
+    flex-direction: column;
+    min-height: 48px;
+    padding: 2px;
+    gap: 2px;
+    font-size: 14px;
+    line-height: 1.15;
+}
+.power-picker > button .ability-icon { width: 22px; height: 22px; }
+.power-picker > button[aria-pressed=true] {
+    border-color: var(--mint);
+    box-shadow: inset 0 -3px var(--mint);
+}
+.power-change { grid-template-columns: 1fr 2fr; }
+.power-change > span, .power-picker > small { grid-column: 1 / -1; }
+.power-change:has(> small) {
+    grid-template-columns: 1fr 2fr 2fr;
+}
+.power-change > small { grid-column: 1 / -1; }
+.power-change:has(> small) > button {
+    min-height: 44px;
+    padding: 2px;
+    font-size: 14px;
+    line-height: 1.15;
+}
+
+.more-powers {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.more-powers > button {
+    flex: 1 0 min-content;
+    padding-inline: 4px;
+    font-size: 14px;
+    line-height: 1.15;
+}
+
+/* Four 44px rows share 184px below the workshop header and tray controls. */
+@media (orientation: landscape) and (max-height: 440px) {
+    .workshop-panel .workshop-tools:has(.suggested-flight) {
+        padding-block: 0;
+        gap: 2px;
+    }
+    .workshop-tools .power-picker > button {
+        min-height: 44px;
+        padding-block: 0;
+    }
+    .workshop-tools .more-powers > button,
+    .workshop-tools .suggested-flight { padding-block: 0; }
+}
+
+.studio.build .spot-options button.current-powers, .build button.current-powers {
+    flex-direction: column;
+    gap: 1px;
+    padding: 1px 0;
+    font-size: 12px;
+    line-height: 1.15;
+}
+.studio.build .spot-options button.current-powers {
+    font-weight: 500;
+    letter-spacing: -0.3px;
+    /* Fit the title and a two-line movement cue in one 44px placement row. */
+    line-height: 1.08;
+}
+.current-powers span {
+    color: var(--mint);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.build .selection-actions .current-powers {
+    border-color: var(--mint);
+    background: var(--ui-selected);
+}
+.inspector:has(.object-tabs) .powers-hint {
+    order: -1;
+    font-size: var(--editor-action);
+    color: var(--mint);
+}
+@media (max-width: 700px) and (orientation: portrait) {
+    .build .collapsed .selection-actions[data-powers=true] > button,
+    .build .collapsed .selection-actions[data-powers=true] > .sheet button {
+        font-size: 12px;
+        padding-inline: 0;
+    }
+}
+@media (max-width: 320px), (max-height: 560px) and (orientation: landscape) {
+    .build .selection-actions[data-powers=true] > button,
+    .build .selection-actions[data-powers=true] > .sheet button {
+        font-size: 12px;
+        padding-inline: 0;
+        letter-spacing: -.3px;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .build .inspector:has(.selection-actions[data-powers=true]):not(.collapsed) {
+        padding-inline: 4px;
+    }
+    .build .build-body:has(.powers-hint) .selection-title strong {
+        flex: 1 0 44px;
+    }
+    .build .build-body:has(.powers-hint) .selection-title button {
+        padding-inline: 1px;
+    }
+}
