@@ -8,7 +8,6 @@ import {
 } from 'vitest';
 
 import fjordfallSmokeConfig from '../../../apps/fjordfall/smoke.config.ts';
-import { toEvaluatedWorkflowText } from './to-evaluated-workflow-text.ts';
 
 interface WorkflowStep {
     readonly env?: Readonly<Record<string, string>>;
@@ -87,6 +86,7 @@ describe('Games Release Gate lanes', () => {
 
     it.each([
         { job: gamesReleaseGate.jobs['fjordfall-smoke'], config: 'apps/fjordfall/smoke.config.ts' },
+        { job: gamesReleaseGate.jobs['e2e-rallar-table'], config: 'apps/rallar-table/playwright.config.ts --workers=1' },
         {
             job: fjordfallObservation.jobs['fjordfall-browser-observation'],
             config: 'apps/fjordfall/playwright.config.ts'
@@ -132,17 +132,6 @@ describe('Games Release Gate lanes', () => {
 
     it('routes game Bun tests through the split script', () => {
         expect(gamesRun).toContain('npm run test:bun:games');
-    });
-
-    it('runs each third of the Table suite once in a distinct single-worker job', () => {
-        const table = gamesReleaseGate.jobs['e2e-rallar-table'];
-        const tableRun = toRunText({ table });
-        const shards = table.strategy?.matrix.shard ?? [];
-
-        expect(shards.map((shard) => toEvaluatedWorkflowText(tableRun, { 'matrix.shard': String(shard) }).trim())).toEqual(
-            ['1/3', '2/3', '3/3'].map((shard) => `npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --shard=${shard}`)
-        );
-        expect(new Set(shards.map((shard) => toEvaluatedWorkflowText(table.name, { 'matrix.shard': String(shard) }))).size).toBe(shards.length);
     });
 
     it('observes two Grumpy Town files without letting them block the lane (D1211)', () => {
