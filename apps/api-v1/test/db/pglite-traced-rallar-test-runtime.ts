@@ -20,6 +20,7 @@ import {
     createDefaultApiV1DatabaseLifecycle,
     type ApiV1DatabaseLifecycle
 } from '../../src/db/api-v1-database-lifecycle.ts';
+import { readDatedWith } from '../../src/db/dated-database-read.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { validDecodeApiV1ConfigurationInput } from '../configuration/api-v1-configuration-test-fixture.ts';
 import { readFreePort } from '../runtime/read-free-port.ts';
@@ -76,7 +77,7 @@ export async function preparePGliteTracedRallarServer(
     const server = await prepareTracedRallarServer(configuration, {
         ...databaseLifecycle,
         database,
-        endingReadDatabase: database
+        readDated: (read) => readDatedWith(database, read)
     });
     return { ...server, sql: databaseLifecycle.database };
 }
