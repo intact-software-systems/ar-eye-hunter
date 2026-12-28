@@ -157,7 +157,8 @@ function canChangeGuestAdmission({ available, input, read }: GuestAdmissionChang
     const group = read.group?.value;
     if (
         !available || !group || read.idempotency || !Number.isSafeInteger(input.expiresAtEpochMs) ||
-        input.expiresAtEpochMs <= input.nowEpochMs || !isGuestAdmissionGroup(group)
+        input.expiresAtEpochMs <= input.nowEpochMs ||
+        !isGuestAdmissionGroup(group, input.action === 'invite' ? 'invite' : 'nearby')
     ) {
         return false;
     }
