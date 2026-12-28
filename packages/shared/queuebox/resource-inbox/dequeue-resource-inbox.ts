@@ -1,5 +1,6 @@
 import { DequeueController } from '../dequeue/dequeue-controller.ts';
 import type { DequeueLaneFlight } from '../dequeue/dequeue-lane-flight.ts';
+import type { FailedDequeueReleases } from '../dequeue/failed-dequeue-releases.ts';
 import type { QueueBoxResourceEntryRepository, ResourceInboxClaimOrder } from '../queue-box-types.ts';
 import type { Key, ResourceEntry } from '../ResourceEntry.ts';
 import {
@@ -43,6 +44,8 @@ export interface ResourceInboxDequeueInput {
     readonly handlerObserver?: ResourceInboxDequeueObserver;
     /** Absent, the pass drains what it claims before it resolves. */
     readonly standingFlight?: DequeueLaneFlight<Key, ResourceInboxAttempt, ResourceInboxHandlerOutcome | undefined>;
+    /** Absent, a row whose release failed waits until its claim lapses. */
+    readonly failedReleases?: FailedDequeueReleases<Key, ResourceInboxAttempt>;
 }
 
 /**
@@ -72,7 +75,8 @@ export async function dequeueResourceInbox(input: ResourceInboxDequeueInput): Pr
         workAdvertisement: input.workAdvertisement,
         resilience,
         options: input.options,
-        standingFlight: input.standingFlight
+        standingFlight: input.standingFlight,
+        failedReleases: input.failedReleases
     });
     await withDequeueOutcomeListeners(dequeuer, input, (claimed) => {
         claimedCount += claimed;

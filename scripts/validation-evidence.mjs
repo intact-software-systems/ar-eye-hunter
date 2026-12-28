@@ -69,6 +69,7 @@ function runSelection(options) {
             head: requiredOption(options, '--head'),
             currentRunId: Number(requiredOption(options, '--current-run-id'))
         },
+        mainRef: requiredOption(options, '--main-ref'),
         runs: sources.runs,
         readArtifact: sources.readArtifact,
         now: requiredOption(options, '--now')
@@ -128,7 +129,8 @@ function runConclusion(options) {
         releaseResult: requiredOption(options, '--release-result'),
         publicationResult: requiredOption(options, '--publication-result'),
         rtcObservationResult: requiredOption(options, '--rtc-observation-result'),
-        gamesResult: requiredOption(options, '--games-result')
+        gamesResult: requiredOption(options, '--games-result'),
+        reuseChecksResult: requiredOption(options, '--reuse-checks-result')
     });
     if (issues.length > 0) {
         throw new Error(issues.join('; '));

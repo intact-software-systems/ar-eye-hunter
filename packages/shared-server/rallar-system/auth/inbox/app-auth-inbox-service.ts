@@ -12,8 +12,8 @@ import type {
 import { toAppQueueCreatedBy, toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import {
     EntityStatus,
-    isKeysEqual,
     NEVER_EXPIRE_TS,
+    type Key,
     type ResourceEntry
 } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -84,6 +84,8 @@ import {
 import { AuthInboxHandler } from './auth-inbox-handler.ts';
 
 interface AuthInboxRepository {
+    findByKey(key: Key): Promise<ResourceEntry | null>;
+    /** For a caller that cannot name the context. */
     findAllByTopicAndResourceId(
         topicId: string,
         resourceId: string
@@ -521,28 +523,19 @@ export class AppAuthInboxService {
         input: AppAuthInboxService.RequestIdentity & Readonly<{ ticket: string; }>
     ): Promise<Either<AppInboxFailure, AuthSession>> {
         const ticketDigest = await hashAuthSecret(input.ticket);
-        const physicalRequestId = toAppQueueKey({
+        const entry = await this.authInboxRepository.findByKey(toAppQueueKey({
             topicId: AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME,
             resourceId: input.requestId,
-            contextId: ''
-        }).resourceId;
-        const entries = await this.authInboxRepository.findAllByTopicAndResourceId(
-            AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME,
-            physicalRequestId
-        );
-        const matchingIntents: ReservedAuthIntent<ConsumeAuthAgentTicketIntent>[] = [];
-        for (const entry of entries) {
-            const intent = readAuthReplayIntent(entry, AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME);
-            const expectedDigest = intent?.kind === 'consume-agent-ticket' ? intent.ticketDigest : '0'.repeat(43);
-            if (
-                constantTimeAuthDigestEqual(ticketDigest, expectedDigest) &&
-                intent?.kind === 'consume-agent-ticket'
-            ) {
-                matchingIntents.push(toObservedAuthIntent(intent, entry, input.traceId));
-            }
-        }
-        if (matchingIntents.length === 1) {
-            return await this.waitForReservedAuthIntent(matchingIntents[0]);
+            contextId: toAuthCredentialContextId(ticketDigest)
+        }));
+        const intent = entry === null
+            ? null
+            : readAuthReplayIntent(entry, AppInboxType.AUTH_AGENT_SESSION_TICKET_CONSUME);
+        if (
+            entry !== null && intent?.kind === 'consume-agent-ticket' &&
+            constantTimeAuthDigestEqual(ticketDigest, intent.ticketDigest)
+        ) {
+            return await this.waitForReservedAuthIntent(toObservedAuthIntent(intent, entry, input.traceId));
         }
         const reserved = await this.reserveAuthIntent(
             {
@@ -628,14 +621,8 @@ export class AppAuthInboxService {
                 senderId: reservation.senderId,
                 data: null
             }, { observedAtMs, messageId: this.newAuthMessageId(), traceId: reservation.traceId });
-            const observations = await this.authInboxRepository.findAllByTopicAndResourceId(
-                placeholder.key.topicId,
-                placeholder.key.resourceId
-            );
-            const existing = observations.find((entry) =>
-                isKeysEqual(entry.key, placeholder.key) && entry.audit.expiryTs.epochMilliseconds > observedAtMs
-            );
-            const reserved = existing
+            const existing = await this.authInboxRepository.findByKey(placeholder.key);
+            const reserved = existing !== null && existing.audit.expiryTs.epochMilliseconds > observedAtMs
                 ? { entry: existing, ownCandidate: false }
                 : await this.writeMaterializedAuthIntent(
                     placeholder,
