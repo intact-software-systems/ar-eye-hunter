@@ -2320,7 +2320,7 @@ Every receipt this owner tracks ends in a settlement (S3b, D63, D64):
 - **Whom a hand-over names.** Whatever ended the RTC leg, the browser's dispatch hands WS a copy for the recipients
   the handle does not list as confirmed at that moment (`readMissingRecipientsCopy` in
   [`browser-rallar-message-dispatch.ts`](../../../shared-web/browser/messages/browser-rallar-message-dispatch.ts),
-  [`toALMissingRecipientsMessage`](../../al-contracts/al-frozen-multicast-audience.ts), D1438), and for those that
+  [`toALMissingRecipientsMessage`](../../al-contracts/al-frozen-multicast-audience.ts), D1440), and for those that
   confirmed and are in the room under another stay than at the send
   ([`toRoomStays`](../../api/group-presence/to-room-stays.ts)): their page may be a new one. It carries no publisher
   proof, which signed the whole audience. A message that the server or the page stores, a hop-ordered one, a granted one
