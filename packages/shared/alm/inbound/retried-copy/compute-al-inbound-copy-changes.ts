@@ -1,13 +1,13 @@
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
-import type { ALInboundMessageReadDto } from '../al-inbound-admission-store.ts';
-import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
-import { isALInboundCopyFromFirstAdmissionPeer } from '../control/to-al-inbound-widened-hops-row.ts';
 import {
     computeALInboundDuplicateChanges,
     type ALInboundDuplicateChanges,
     type ComputeALInboundDuplicateChangesInput
-} from './compute-al-inbound-duplicate-changes.ts';
+} from '../admission/compute-al-inbound-duplicate-changes.ts';
+import type { ALInboundMessageReadDto } from '../al-inbound-admission-store.ts';
+import type { ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
+import { isALInboundCopyFromFirstAdmissionPeer } from '../control/to-al-inbound-widened-hops-row.ts';
 import { toALInboundRetriedForward } from './to-al-inbound-retried-forward.ts';
 
 /**

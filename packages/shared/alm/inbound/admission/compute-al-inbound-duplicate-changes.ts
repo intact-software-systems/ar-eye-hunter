@@ -22,13 +22,16 @@ import {
     toALInboundWidenedHopsRow
 } from '../control/to-al-inbound-widened-hops-row.ts';
 import { toALInboundFirstAdmission } from '../lane/al-inbound-live-id-marker.ts';
+import {
+    toALInboundRetriedEffectId,
+    toALInboundRetriedForward
+} from '../retried-copy/to-al-inbound-retried-forward.ts';
 import { isALPendingAckComplete, isALPendingAckUpwardRecipient } from '../transition-al-pending-ack.ts';
 import {
     isALInboundHeldMessage,
     toALInboundCopyCarrierMutations
 } from './al-inbound-buffered-copy-carriers.ts';
 import { isALInboundNotSubscribedPlan } from './al-inbound-not-subscribed-plan.ts';
-import { toALInboundRetriedEffectId, toALInboundRetriedForward } from './to-al-inbound-retried-forward.ts';
 
 export interface ALInboundDuplicateChanges {
     readonly mutations: readonly ALInboundAdmissionMutation[];

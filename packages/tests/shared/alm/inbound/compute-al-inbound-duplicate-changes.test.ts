@@ -18,7 +18,6 @@ import {
     computeALInboundAdmission,
     computeALInboundBufferedRelease
 } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
-import { resolveALInboundRetriedCopyNextHopPeerIds } from '@shared/alm/inbound/admission/compute-al-inbound-copy-changes.ts';
 import { validateALInboundCommitBundle } from '@shared/alm/inbound/admission/validate-al-inbound-commit-bundle.ts';
 import type {
     ALInboundAdmissionStore,
@@ -43,6 +42,7 @@ import {
     toALInboundNackCommitBundle
 } from '@shared/alm/inbound/control/compute-al-inbound-nack-admission.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
+import { resolveALInboundRetriedCopyNextHopPeerIds } from '@shared/alm/inbound/retried-copy/compute-al-inbound-copy-changes.ts';
 import { toRtcPublicationHandlingPlan, toRtcRoomSnapshotHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
