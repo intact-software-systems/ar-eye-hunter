@@ -75,7 +75,7 @@ describe('auth reservation preparation', () => {
             const auth = createAuthInboxTestHarness(new FakeRuntimeStateRepository());
             const readEveryContext = vi.spyOn(auth.queue, 'findAllByTopicAndResourceId');
             const identity = { requestId: 'keyed-lookup', traceId: 'trace-auth-test' };
-            await runAuthInboxCommand({
+            await runAuthInboxCommand<unknown>({
                 pending: kind === 'issue-ws-ticket'
                     ? auth.service.issueWebSocketTicket({
                         ...identity,
