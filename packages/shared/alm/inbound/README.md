@@ -650,19 +650,17 @@ message is answered from it
   them. The cut is not a flood effect only: an honest room at the RTC room
   limit, 256 recipients below one relay, re-forwards 256 statements beside the
   relay's own effects, so one forwarded word is cut, own words being kept
-  first; before S8-ii that retried copy was refused whole. Under a `receiver`
-  or `leader` receipt the relay first widens the row to the next hops its
+  first; before S8-ii that retried copy was refused whole. The relay first widens the row to the next hops its
   current layout names for the copy that the row never waited on, and indexes
   their controls under the message's sender, so the copy goes on to a session
-  a newer layout placed below it and its answers reach the row (D1126,
+  a newer layout placed below it and its answers reach the row (D1126, D1439,
   [`toALInboundWidenedHopsRow`](./control/to-al-inbound-widened-hops-row.ts));
 - from the origin, or from any sender that is not one of its child hops once
   the recorded parent left (no longer a member of the room, or no longer
   reachable), the relay writes that sender as the parent of its row and
   answers it as it would its recorded parent: every forwarded control again,
   the copy onward to the child hops it still waits on, and its terminal ACK only
-  once its subtree completed (R-S2c-ii-12). Under a `receiver`
-  or `leader` receipt the row is widened to the late-placed next hops first, as
+  once its subtree completed (R-S2c-ii-12). The row is widened to the late-placed next hops first, as
   for the recorded parent's copy (D1161). The origin is nobody's child, so
   its copy never comes from a sibling; a retried copy is forwarded as planned
   against the peer that sent it, not the first arrival. A former parent that
@@ -682,7 +680,7 @@ message is answered from it
   `receiver` and `leader`, confirms nobody (D1372);
 - a peer with no relay row sends its own ACK again, unless its track still holds the copy's sequence buffered
   behind a gap: it has delivered nothing yet, so it answers nothing, and its `delivered` goes out on the release, as
-  for the first copy. Under a `receiver` or `leader` receipt, it opens a row on the copy of the peer it first admitted
+  for the first copy. It opens a row on the copy of the peer it first admitted
   the message from, or of the origin, when its current layout names next hops for it, whether or not the receipt counts
   it. A recipient the receipt counts that delivered the message then repeats `accepted` while the row waits, so its parent keeps waiting on the
   hop; any other peer sends its own ACK again, and the row ends with that status (D1126, D1161,
@@ -1652,7 +1650,8 @@ page's WebSocket in the local runs with one stopped API process. The bound holds
 longer than that loses the copies past it.
 
 A copy that arrives past a bound is dropped, causes no read, and leaves those already waiting where they are, so an
-ordered lane keeps the unbroken run it already holds. The room's bound leaves a second neighbour its whole share. A copy
+ordered lane keeps the unbroken run it already holds. The copies the app has already, which wait only for the neighbours a
+coming layout adds, give way first, the oldest before the others: such a neighbour then gets the newest (D1439). The room's bound leaves a second neighbour its whole share. A copy
 that is judged again gives up its share of the bounds, though not its place in the order, and takes a share anew if it
 is refused again, so after a change a copy that arrived later can hold that share, and the earlier one is then the one
 dropped.

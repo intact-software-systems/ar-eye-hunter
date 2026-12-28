@@ -296,6 +296,28 @@ describe('the frames refused for want of their room\'s layout', () => {
         expect(neighbour!.answer).toBe('waiting');
     });
 
+    it('that the app has already give way, the oldest first, to a newer one and to one the app lacks', async () => {
+        const { refresh } = createWaits();
+        await acceptRoom(1, 1);
+        const shown = createFrames(PEER_FRAMES + 1).map(async (frame) => await judgeShown(refresh, frame));
+        const lacking = judge(refresh, createFrame('lacking'), 'b');
+        await settle();
+
+        expect(await Promise.all(shown.slice(0, 3).map(readAnswer))).toEqual(['given-up', 'given-up', 'waiting']);
+        expect(await Promise.all([shown.at(-1)!, lacking].map(readAnswer))).toEqual(['waiting', 'waiting']);
+    });
+
+    it('that the app lacks never give way to one it has', async () => {
+        const fixture = createWaits();
+        await acceptRoom(1, 1);
+        const lacking = fixture.wait('b', createFrames(PEER_FRAMES));
+
+        const shown = judgeShown(fixture.refresh, createFrame('shown'));
+
+        expect(await readAnswer(shown)).toBe('given-up');
+        expect(countAnswers(lacking)).toEqual({ waiting: PEER_FRAMES, givenUp: 0 });
+    });
+
     it('keep to one neighbour\'s bytes', async () => {
         const fixture = createWaits();
         const frames = fixture.wait('b', createFrames(PEER_KIB / 32, 32));
@@ -549,6 +571,12 @@ async function judge(
     authorityBefore = refresh.readRoomAuthority(message)
 ): Promise<boolean> {
     return await refresh.afterInboundAdmission({ message, acceptance: LAYOUT_AWAITED, fromPeerId, authorityBefore });
+}
+
+/** Hands over a frame the app has, which the page took in while it lacked the layout its room names. */
+async function judgeShown(refresh: RtcGroupSnapshotRefresh, message: ALMessage): Promise<boolean> {
+    const authorityBefore = refresh.readRoomAuthority(message);
+    return await refresh.afterInboundAdmission({ message, acceptance: { kind: 'admitted' }, fromPeerId: 'b', authorityBefore });
 }
 
 async function readAnswer(answer: Promise<boolean>): Promise<Answer> {

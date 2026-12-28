@@ -1,6 +1,5 @@
 import type { ALAckStatus, ALPendingAckSnapshot } from '../../../al-contracts/al-control.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
-import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import { isALCountedRecipient } from '../../delivery/resolve-al-counted-recipient-peer-ids.ts';
 import type { ALInboundMessageReadDto } from '../al-inbound-admission-store.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
@@ -13,9 +12,9 @@ export function isALInboundCopyFromFirstAdmissionPeer(read: ALInboundMessageRead
 }
 
 /**
- * Under a `receiver` or `leader` receipt the origin resends a message while a recipient stays unconfirmed (D1126). A
- * layout accepted since this relay first admitted it can name next hops for the resend that the relay row never waited
- * on: the parent's resend widens the row to them, so the retried copy reaches them and the row admits their answers. A
+ * The origin resends a receipted message while its receipt is open (D1126), and a relay judges a message again when the
+ * layout it awaited arrives (D1439). That layout can name next hops that the relay row never waited on: such a copy of
+ * the parent widens the row to them, so the retried copy reaches them and the row admits their answers. A
  * resend that also makes its sender the row's parent widens it the same way (D1161).
  * Undefined when the resend names no such hop.
  */
@@ -72,10 +71,7 @@ function toLatePlacedHopsRow(
     const added = read.retriedCopyNextHopPeerIds.filter((peerId) =>
         !senderPeerIds.includes(peerId) && current?.expectedFromPeerIds.includes(peerId) !== true
     );
-    if (
-        !isALLogicalReceiptMode(read.plan.ack.algo) || added.length === 0 ||
-        read.observations.storedMessage?.retainUntilMs === undefined
-    ) {
+    if (added.length === 0 || read.observations.storedMessage?.retainUntilMs === undefined) {
         return undefined;
     }
     return trackALPendingAckSnapshot({

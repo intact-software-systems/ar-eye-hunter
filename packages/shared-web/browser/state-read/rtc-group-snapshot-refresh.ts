@@ -91,7 +91,13 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
         if (roomRef === undefined || message.targets?.mode === 'unicast') {
             return undefined;
         }
-        return this.#waits.joinTurn({ message, overlayId: toScopedOverlayId(roomRef), fromPeerId, awaitsRead: false });
+        return this.#waits.joinTurn({
+            message,
+            overlayId: toScopedOverlayId(roomRef),
+            fromPeerId,
+            awaitsRead: false,
+            isShown: false
+        });
     }
 
     async afterInboundAdmission(
@@ -114,7 +120,8 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
         }
         const overlayId = toScopedOverlayId(roomRef);
         if (awaitsLayout && this.#isLayoutAwaited(authority)) {
-            return await this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead: false }) ?? false;
+            return await this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead: false, isShown: true }) ??
+                false;
         }
         if (
             authority.snapshot !== authorityBefore.snapshot ||
@@ -126,7 +133,7 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
             return false;
         }
         const awaitsRead = isRtcRoomSnapshotRefreshReason(acceptance.reason);
-        const settled = this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead });
+        const settled = this.#waits.hold({ message, overlayId, fromPeerId, awaitsRead, isShown: false });
         void this.#readRoom(roomRef, overlayId);
         return await settled ?? false;
     }

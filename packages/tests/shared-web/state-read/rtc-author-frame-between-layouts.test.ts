@@ -198,6 +198,18 @@ describe.each([
         expect(readCopies(page.readSent('d'), frame!)).toBe(1);
     });
 
+    it.each(['hop', 'subtree'] as const)('is passed on once when it asks for a %s receipt', async (algo) => {
+        const [frame] = await createOriginFrames([createHopCountedFrame(algo)]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await settle();
+        await receiveNamedLayout(page);
+
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
     it('is passed on when the room changed again before the layout arrived', async () => {
         const [frame] = await createOriginFrames([createFrame('frame-1')]);
         const page = await openPageBetweenLayouts();
