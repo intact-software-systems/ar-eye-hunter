@@ -1,4 +1,5 @@
 import { serializeCanonicalJson } from '@shared/encoding/canonical-json.ts';
+import { Either } from '@shared/resilience/Either.ts';
 
 import { computeSha256CanonicalJson } from './compute-sha256-canonical-json.ts';
 
@@ -12,16 +13,39 @@ interface InspectedJsonArray {
     readonly length: number;
 }
 
-/** One traversal's state: the objects on the current path, for cycle detection, and the first issue found. */
+/**
+ * One traversal's state: the objects on the current path, for cycle detection, the first issue found, and what is left
+ * of the bytes the value's JSON text may take. Below zero, the traversal has stopped.
+ */
 interface JsonSafetyInspection {
     readonly activeObjects: Set<object>;
     readonly issues: string[];
+    remainingBytes: number;
 }
 
 export function decodeJsonWireValue(value: unknown, label = 'JSON wire value'): JsonWireValue {
-    const inspection: JsonSafetyInspection = { activeObjects: new Set<object>(), issues: [] };
+    return decodeBoundedJsonWireValue(value, label, Infinity).right!;
+}
+
+/**
+ * Stops at the first part that takes the value past `maxBytes`. It counts the least its JSON text can take, one byte
+ * for each number and UTF-16 code unit, and refuses no value whose text fits.
+ */
+export function decodeBoundedJsonWireValue(
+    value: unknown,
+    label: string,
+    maxBytes: number
+): Either<'oversized', JsonWireValue> {
+    const inspection: JsonSafetyInspection = {
+        activeObjects: new Set<object>(),
+        issues: [],
+        remainingBytes: maxBytes
+    };
     if (isInspectedJsonWireValue(value, inspection)) {
-        return value;
+        return Either.ofRight(value);
+    }
+    if (inspection.remainingBytes < 0) {
+        return Either.ofLeft('oversized');
     }
     throw new TypeError(`${label} must be JSON-safe: ${inspection.issues[0]}`);
 }
@@ -53,8 +77,11 @@ function isInspectedJsonWireValue(value: unknown, inspection: JsonSafetyInspecti
 }
 
 function isJsonSafeValue(value: unknown, path: string, inspection: JsonSafetyInspection): value is JsonWireValue {
-    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
-        return true;
+    if (typeof value === 'string') {
+        return spendJsonBytes(inspection, value.length + 2);
+    }
+    if (value === null || typeof value === 'boolean') {
+        return spendJsonBytes(inspection, 1);
     }
     if (typeof value === 'number') {
         if (!Number.isFinite(value)) {
@@ -63,7 +90,7 @@ function isJsonSafeValue(value: unknown, path: string, inspection: JsonSafetyIns
         if (Object.is(value, -0)) {
             return rejectJsonSafety(inspection, `${path} contains negative zero`);
         }
-        return true;
+        return spendJsonBytes(inspection, 1);
     }
     if (typeof value !== 'object') {
         return rejectJsonSafety(inspection, `${path} contains unsupported ${typeof value}`);
@@ -83,6 +110,10 @@ function isJsonSafeValue(value: unknown, path: string, inspection: JsonSafetyIns
 function isJsonSafeArray(value: InspectedJsonArray, path: string, inspection: JsonSafetyInspection): boolean {
     if (Object.getPrototypeOf(value) !== Array.prototype) {
         return rejectJsonSafety(inspection, `${path} uses a non-standard array prototype`);
+    }
+    // The brackets and commas alone, spent before the keys are listed: a sparse array is refused either way.
+    if (!spendJsonBytes(inspection, value.length + 1)) {
+        return false;
     }
     const entryKeys: string[] = [];
     for (const key of Reflect.ownKeys(value)) {
@@ -126,6 +157,10 @@ function isJsonSafeObject(value: object, path: string, inspection: JsonSafetyIns
         }
         const descriptor = Object.getOwnPropertyDescriptor(value, key);
         const propertyPath = `${path}.${key}`;
+        // The key's quotes, its colon, and the comma or closing bracket after its value.
+        if (!spendJsonBytes(inspection, key.length + 4)) {
+            return false;
+        }
         if (!descriptor || !descriptor.enumerable) {
             return rejectJsonSafety(inspection, `${propertyPath} is not an enumerable data property`);
         }
@@ -137,6 +172,11 @@ function isJsonSafeObject(value: object, path: string, inspection: JsonSafetyIns
         }
     }
     return true;
+}
+
+function spendJsonBytes(inspection: JsonSafetyInspection, bytes: number): boolean {
+    inspection.remainingBytes -= bytes;
+    return inspection.remainingBytes >= 0;
 }
 
 function rejectJsonSafety(inspection: JsonSafetyInspection, issue: string): false {

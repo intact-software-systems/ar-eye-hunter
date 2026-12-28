@@ -7,6 +7,15 @@ on:
         description: 'Exact Git revision to validate'
         required: true
         type: string
+      run_other_games:
+        description: 'Run the existing game builds, server checks and room tests'
+        required: true
+        type: boolean
+      run_fjordfall:
+        description: 'Run the Fjordfall browser tests'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -19,6 +28,7 @@ env:
 
 jobs:
   checks-games:
+    if: ${{ inputs.run_other_games }}
     name: Game static checks and builds
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -50,6 +60,7 @@ jobs:
           (cd apps/relic-hunter-server-v1 && bunx tsc -p tsconfig.json --noEmit)
 
   bun-games:
+    if: ${{ inputs.run_other_games }}
     name: Game Bun tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -72,7 +83,79 @@ jobs:
       - name: Run game Bun tests
         run: npm run test:bun:games
 
+  fjordfall-smoke:
+    name: Fjordfall smoke (${{ matrix.shard }}/${{ strategy.job-total }})
+    if: ${{ inputs.run_fjordfall }}
+    runs-on: ubuntu-latest
+    # The full suite runs nightly in fjordfall-browser-observation.yml.
+    timeout-minutes: 30
+    env:
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - 1
+          - 2
+          - 3
+          - 4
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.candidate_ref }}
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          playwright: 'true'
+      - name: Install WebKit for the phone profile
+        run: npx playwright install --with-deps webkit
+      - name: Run Fjordfall smoke browser tests
+        # Wrap the shell so test reachability sees the direct Playwright command.
+        shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}
+        env:
+          FJORDFALL_CHROMIUM_RENDERER: mesa
+        run: >-
+          npx playwright test --config apps/fjordfall/smoke.config.ts
+          --workers=1 --trace=retain-on-failure --reporter=list
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - name: Upload smoke browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fjordfall-smoke-failures-${{ matrix.shard }}
+          path: tmp/fjordfall-playwright
+          if-no-files-found: warn
+          retention-days: 7
+
+  fjordfall-multiplayer:
+    name: Fjordfall multiplayer
+    if: ${{ inputs.run_fjordfall }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+    # The rooms are private, so this job uploads no test output.
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.candidate_ref }}
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+          playwright: 'true'
+      - name: Type-check Fjordfall
+        run: npm --workspace fjordfall run typecheck
+      - name: Run Fjordfall multiplayer browser tests
+        shell: xvfb-run -a bash --noprofile --norc -eo pipefail {0}
+        env:
+          FJORDFALL_CHROMIUM_RENDERER: mesa
+        run: npx playwright test --config apps/fjordfall/multiplayer.config.ts
+
   e2e-game-rooms:
+    if: ${{ inputs.run_other_games }}
     name: Browser tests (game rooms ${{ matrix.lane }}${{ matrix.shard && format(' {0}', matrix.shard) || '' }})
     runs-on: ubuntu-latest
     # Keep independent journeys inside the 30-minute budget; combined Relic full-stack tests took 26 minutes.
@@ -80,7 +163,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: ['dropworks', 'ar-eye', 'relic', 'relic-continuity', 'move-together', 'matchmaking', 'ar-eye-tournaments', 'relic-tournaments', 'grumpy-town']
+        lane:
+          - 'dropworks'
+          - 'ar-eye'
+          - 'relic'
+          - 'relic-continuity'
+          - 'move-together'
+          - 'matchmaking'
+          - 'ar-eye-tournaments'
+          - 'relic-tournaments'
+          - 'grumpy-town'
         # Each Table shard needs its own API and browser. Keep the lane name for the artifact exclusions below.
         include:
           - { lane: rallar-table, shard: '1/3' }

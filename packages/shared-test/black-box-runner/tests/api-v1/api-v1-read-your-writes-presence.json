@@ -145,6 +145,32 @@
       }
     },
     {
+      "name": "disconnectWithoutPresenceChangesNothing",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{aliceSessionId}/disconnect/requests/disconnect-absent-ryw-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "generationId": "generation-absent-{runId}",
+          "principalId": "{aliceClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "comparators": [
+          {
+            "path": "activeSessions",
+            "length": 0
+          }
+        ]
+      }
+    },
+    {
       "name": "connectAlicePresence",
       "type": "http",
       "connection": "api",

@@ -1,0 +1,109 @@
+dialog.wake-drawing[open] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: min(96vw, 510px);
+    max-height: 96dvh;
+    padding: 12px;
+    gap: 10px;
+    text-align: center;
+    margin: auto 0 auto auto;
+    border-radius: 18px 0 0 18px;
+    padding-right: max(12px, env(safe-area-inset-right));
+}
+@media (max-width: 700px) and (orientation: portrait) {
+    dialog.wake-drawing[open] {
+        margin: auto auto 0;
+        border-radius: 18px 18px 0 0;
+        padding-bottom: max(12px, env(safe-area-inset-bottom));
+    }
+}
+.wake-drawing .swim-window { min-height: min(48dvh, 78vw); }
+.wake-controls { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.wake-controls strong { color: var(--mint); }
+.wake-controls small { color: var(--soft); }
+.wake-controls > div { display: flex; gap: 6px; flex-wrap: wrap; }
+.wake-controls button { flex: 1 0 max(44px, 4.7em); padding-inline: 4px; min-height: 44px; }
+@media (max-height: 520px) and (orientation: landscape) {
+    dialog.wake-drawing[open] {
+        width: min(96vw, 740px);
+        grid-template-columns: 1fr minmax(260px, 1fr);
+    }
+    .wake-drawing .swim-window { min-height: min(75dvh, 320px); }
+    .wake-controls { align-content: safe center; overflow-y: auto; }
+}
+
+.drawing-actions > button { flex-shrink: 0; white-space: nowrap; }
+@media (max-width: 460px), (max-height: 560px) and (orientation: landscape) {
+    .drawing .drawing-actions > button { padding-inline: 3px; font-size: 12px; }
+    .drawing-actions .wake { white-space: normal; line-height: 1.1; width: 44px; }
+    .drawing-actions > .primary svg { display: none; }
+}
+@media (max-width: 360px) {
+    .drawing .drawing-actions { gap: 3px; }
+    .drawing .drawing-actions > button { padding-inline: 1px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .drawing-actions > button.primary { grid-column: 3; }
+    .drawing-actions > button.wake { width: 100%; }
+}
+
+/* Keep the entire half tappable. Only the arrow takes hover and focus feedback. */
+.wake-drawing .swim-window .wake-side {
+    inset: 0;
+    width: 50%;
+    background: transparent;
+    -webkit-tap-highlight-color: transparent;
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    padding: 5px;
+}
+.wake-drawing .swim-window .wake-side.right { left: 50%; justify-content: flex-end; }
+.wake-side span {
+    font-size: 26px;
+    line-height: 30px;
+    width: 30px;
+    border-radius: 50%;
+    background: #102532ba;
+    color: white;
+}
+.wake-side:active span { background: var(--ui-primary, var(--mint)); color: #102532; }
+@media (hover: hover) {
+    .wake-side:hover span { background: var(--ui-primary, var(--mint)); color: #102532; }
+}
+.wake-drawing .swim-window .wake-side:focus-visible { outline: none; }
+.wake-side:focus-visible span { outline: 3px solid var(--focus, #ffb751); outline-offset: 1px; }
+.wake-controls strong span { color: var(--soft); font-weight: normal; font-size: 13px; }
+.wake-drawing .preview-failure { z-index: 1; }
+
+.wake-controls .wake-moves {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.wake-moves button { flex-direction: column; gap: 2px; }
+.wake-moves small { font-size: 11px; font-weight: normal; overflow-wrap: anywhere; }
+.wake-moves button:last-child:nth-child(5) { grid-column: span 2; }
+@media (max-width: 360px), (max-height: 460px) {
+    .wake-controls button { font-size: 13px; }
+}
+@media (max-width: 360px) and (orientation: portrait) {
+    /* Reserve space for a wrapped heading and a full row for the last action. */
+    .wake-drawing .swim-window { min-height: min(40dvh, 78vw); }
+    .wake-controls { gap: 6px; }
+    .wake-controls button { padding: 4px; line-height: 1.2; }
+    .wake-controls > div > .primary { flex-basis: 100%; }
+}
+
+.wake-drawing .swim-window:has(.wake-paper) {
+    display: grid;
+    grid-template-rows: 52px 1fr;
+    background: #29475d;
+}
+.wake-paper {
+    grid-row: 2;
+    position: absolute;
+    inset: 10% 15%;
+    pointer-events: none;
+}
+.wake-paper svg { width: 100%; height: 100%; }

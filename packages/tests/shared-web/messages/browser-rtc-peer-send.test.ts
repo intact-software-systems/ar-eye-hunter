@@ -646,6 +646,7 @@ function createPeerFallbackFixture(
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
+            readRoomSessions: () => [],
             readPublicationPermissions: () => undefined
         }),
         inputValidator: new BrowserMessageInputValidator({ readMaxPayloadBytes: () => 64 * 1024 }),

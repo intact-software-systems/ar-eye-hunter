@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, type SetStateAction } from 'react';
 import {
-    answerDirectorOfferWithoutArena,
+    answerDirectorOffer,
     arenaMembershipSnapshot,
     arenaRoomRef,
     ArenaRuntimeTestHarness,
@@ -165,7 +165,7 @@ describe('arena game realtime acceptance and egress', () => {
         expect(mockMatch.publishSnapshot).not.toHaveBeenCalled();
         expect(mockMatch.publishEvent.mock.calls.map(([event]) => event.kind)).toContain('director-hand-over-offer');
 
-        await answerDirectorOfferWithoutArena();
+        await answerDirectorOffer(null);
         await waitForState(() => arena.current?.publishArenaSnapshot(scene, undefined) === true);
 
         expect(mockMatch.publishSnapshot).toHaveBeenCalledWith(scene, { reliable: true });
@@ -199,7 +199,7 @@ describe('arena game realtime acceptance and egress', () => {
             expect(mockMatch.publishSnapshot).not.toHaveBeenCalled();
             expect(arena.current?.arenaSnapshot?.revision).toBe(fixture.snapshot.revision);
 
-            await answerDirectorOfferWithoutArena();
+            await answerDirectorOffer(null);
             await waitForState(() => (arena.current?.arenaSnapshot?.revision ?? 0) > fixture.snapshot.revision);
 
             if (kind === 'start') {
@@ -230,7 +230,7 @@ describe('arena game realtime acceptance and egress', () => {
             }))
         );
         expect(arena.current?.publishArenaSnapshot(arenaSnapshot(2), arena.current?.arenaSnapshot)).toBe(false);
-        await answerDirectorOfferWithoutArena();
+        await answerDirectorOffer(null);
         await waitForState(() => mockMatch.publishSnapshot.mock.calls.length > 0);
 
         expect(arena.current?.arenaSnapshot?.match).toBeUndefined();
@@ -248,7 +248,7 @@ describe('arena game realtime acceptance and egress', () => {
         const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
 
         await act(async () => config?.onIntent?.(intentEnvelope('peer-1', fixture.message)));
-        await answerDirectorOfferWithoutArena();
+        await answerDirectorOffer(null);
         await waitForState(() => mockMatch.publishSnapshot.mock.calls.length > 0);
 
         expect(mockMatch.publishEvent.mock.calls.map(([event]) => event.kind)).not.toContain('director-combat-tick');

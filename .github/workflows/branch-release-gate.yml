@@ -131,7 +131,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      run_games: ${{ steps.detect.outputs.run_games }}
+      run_games: ${{ steps.detect.outputs.run_games == 'true' || steps.fjordfall.outputs.run_fjordfall != 'false' }}
+      run_other_games: ${{ steps.detect.outputs.run_games }}
+      run_fjordfall: ${{ steps.fjordfall.outputs.run_fjordfall }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -149,6 +151,14 @@ jobs:
           else
             echo "run_games=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Detect changes that can change Fjordfall
+        id: fjordfall
+        # A failed detection leaves the output empty, which runs the tests.
+        continue-on-error: true
+        run: node scripts/fjordfall-lane-selection.ts --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"
 
   alm-changes:
     name: Detect ALM lane changes
@@ -192,6 +202,8 @@ jobs:
     uses: ./.github/workflows/games-release-gate.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
+      run_other_games: ${{ needs.game-changes.outputs.run_other_games == 'true' }}
+      run_fjordfall: ${{ needs.game-changes.outputs.run_fjordfall != 'false' }}
 
   games-release-result:
     name: Games Release Gate result

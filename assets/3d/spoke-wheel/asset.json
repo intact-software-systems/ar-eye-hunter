@@ -1,0 +1,11 @@
+{
+  "id": "spoke-wheel",
+  "sourceRevision": "1",
+  "rights": "Original wheel, swept spokes and marked hub created with Codex for reuse in Rallar games.",
+  "bounds": {
+    "min": [-0.5, 0, -0.16],
+    "max": [0.5, 1, 0.16]
+  },
+  "pivot": "base-centre",
+  "budget": { "bytes": 49152, "triangles": 460, "materials": 1 }
+}

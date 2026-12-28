@@ -51,8 +51,8 @@ import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
 
 const TYPE_ID = 'chat.message.v1';
 
-/** A `patient-hop` receipt waits longer than the three holds of a copy after which its message goes to WS. */
-type CongestionReceipt = 'receiver' | 'patient-hop';
+/** A `patient-hop` receipt waits longer than the three holds of a copy after which its message goes to WS; `every-recipient` asks each recipient, where the others ask the next hops. */
+type CongestionReceipt = 'receiver' | 'patient-hop' | 'every-recipient';
 type CongestionStrategy = 'rtc' | 'ws' | 'rtc-with-ws-fallback';
 
 /**
@@ -146,6 +146,7 @@ async function openCongestionFixture(): Promise<CongestionFixture> {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     let sequence = 0;
@@ -196,7 +197,9 @@ function createCongestionMessage(sequence: number, reliability: 'best-effort' | 
                     reliability,
                     ack: 'receiver',
                     ttlMs: 30_000,
-                    qos: { ack: { algo: 'hop', ...(ack === 'patient-hop' ? { opts: { timeoutMs: 15_000 } } : {}) } },
+                    ...(ack === 'every-recipient'
+                        ? {}
+                        : { qos: { ack: { algo: 'hop', ...(ack === 'patient-hop' ? { opts: { timeoutMs: 15_000 } } : {}) } } }),
                     traceId: `trace-congested-${sequence}`
                 }
         }
@@ -403,5 +406,25 @@ describe('a send to an open neighbour and one whose channel is late, through the
         await vi.advanceTimersByTimeAsync(200);
 
         expect(fixture.rtc.channels.c!.sent.map((sent) => sent.id.msgId)).toEqual([later.msgId]);
+    });
+
+    it('hands the server the message for the late neighbour alone, whose waiting copy then never leaves', async () => {
+        const fixture = await openCongestionFixture();
+        fixture.rtc.ready.peerIds = ['b'];
+        const waiting = fixture.send('rtc-with-ws-fallback', 'at-least-once', 'every-recipient');
+        await drainUntil(() => fixture.rtc.channels.b!.sent.length === 1);
+        await acknowledgeAtOrigin(fixture.rtc.manager, {
+            msgId: waiting.msgId,
+            fromPeerId: 'b',
+            logicalRecipientPeerId: 'b',
+            status: 'accepted',
+            key: ROOM_PUBLICATION_CRYPTO
+        });
+        await vi.advanceTimersByTimeAsync(12_500);
+        fixture.rtc.ready.peerIds = ['b', 'c'];
+        await vi.advanceTimersByTimeAsync(12_500);
+
+        expect(new Set(fixture.socket.sent.map((frame) => JSON.parse(frame).targets.recipientPeerIds.join()))).toEqual(new Set(['c']));
+        expect(fixture.rtc.channels.c!.sent).toEqual([]);
     });
 });

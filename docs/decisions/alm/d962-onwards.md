@@ -17444,7 +17444,7 @@ Card G, a dead tab's message, asked on its own after the six:
   opens that late in played rooms was not measured.
 - Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
   the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
-- Code: `createDirectorSnapshotAcceptance` in
+- Code: `createDirectorArenaAcceptance` in
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
 - Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
 - Database writes outside AppInbox: none.
@@ -18482,8 +18482,7 @@ Card G, a dead tab's message, asked on its own after the six:
 - Measured in Chromium: a second tab of a registered player takes the connection. The first says so and stays without it
   for the 20 s watched; "Reconnect" there brings its town back, and the second tab then says the same.
 - Limits:
-  - A registered player who presses "Leave town" without a connection reads that it failed, and the page returns to that
-    town. AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). In `plans/backlog.md`.
+  - "Leave town" without a connection: D1410.
   - An outage in which nothing arrives and the socket stays open is noticed later: the bar came after 21 s in a round and
     after 32 s in the lobby (one run each). In a round the game says "Connection paused" after about 4 s in either case.
   - A round does not outlive the outage: it ends after about 30 s (D1360). The returning player sees "Round interrupted"
