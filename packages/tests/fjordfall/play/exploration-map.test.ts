@@ -68,14 +68,29 @@ it('uses the avatar in third person and the camera in free flight', () => {
     expect(observer(frame, play.walkingPosition(), undefined)).toEqual({ ...origin, y: 0 });
     expect(observer(frame, play.walkingPosition(), 'Fly').z).toBe(frame.camera.z);
 });
+const trout = {
+    sketch: createTrout(),
+    speed: 2,
+    solid: false,
+    swim: { mode: 'Free swim', radius: 6, personality: 'Lazy', route: [] }
+} as const;
+it('recognises the last reachable water beside a pin between grid points', () => {
+    const fish = { ...createObject(home, 'fish', { x: 11, z: -14 }), ...trout };
+    const play = new SoloPlay({ ...home, objects: [fish] });
+    const view = { mode: 'Become', id: fish.id } as const;
+    const map = new Navigation();
+    map.target = { name: 'Pin', x: 11, z: 1.7 };
+    expect(play.swimNear(view, map.target).right).toEqual({ x: 11, z: -10.5 });
+    const frame = play.advance(0, idleInput, view);
+    expect(map.update(frame, undefined, view)).toBe('Pin · Nearby · Ahead · 12 m');
+    map.target = { ...map.target, z: 1.8 };
+    expect(map.update(frame, undefined, view)).toBe('Pin · Ahead · 12 m');
+});
 it.each(['Left', 'Right'] as const)('guides a %s-facing swimmer along its actual forward path', (heading) => {
     const fish = {
         ...createObject(home, 'fish', { x: 22.5, z: 28.5 }),
-        sketch: createTrout(),
-        speed: 2,
-        solid: false,
-        swimDesign: { version: 1, heading },
-        swim: { mode: 'Free swim', radius: 6, personality: 'Lazy', route: [] }
+        ...trout,
+        swimDesign: { version: 1, heading }
     } as const;
     const play = new SoloPlay({ ...home, terrain: starterTerrain('Archipelago'), objects: [fish] });
     play.exploreShore();
@@ -91,26 +106,37 @@ it.each(['Left', 'Right'] as const)('guides a %s-facing swimmer along its actual
     const distance = Math.hypot(dx, dz);
     expect(distance).toBeGreaterThan(0);
     map.target = { name: 'Pin', x: fish.x + 10 * dx / distance, z: fish.z + 10 * dz / distance };
-    expect(map.update(frame, undefined, view)).toBe('Pin · Ahead · 10 m');
+    expect(map.update(frame, undefined, view)).toBe('Pin · Nearby · Ahead · 10 m');
     const guided = play.advance(0, idleInput, { ...view, landmark: { x: fish.x, z: fish.z - 10 } });
-    expect(map.update(guided, undefined, view)).toBe('Pin · Ahead · 10 m');
+    expect(map.update(guided, undefined, view)).toBe('Pin · Nearby · Ahead · 10 m');
     const watching = { ...view, mode: 'Follow' } as const;
     const follow = play.advance(0, idleInput, watching);
     expect(observer(follow, undefined, watching).yaw).toBe(follow.camera.yaw);
 });
+it('distinguishes swimming near a fixed waypoint from reaching it', () => {
+    const view = { id: 'fish', mode: 'Become' } as const;
+    const dock = { name: 'Dock', x: 0, z: -2 };
+    expect(navigate({ from: origin, target: dock, poses: [], view })).toBe('Dock · Nearby · Ahead · 12 m');
+    expect(navigate({ from: { ...origin, z: 11 }, target: dock, poses: [], view })).toBe('Dock · Ahead · 13 m');
+    expect(navigate({ from: { ...origin, z: -1 }, target: dock, poses: [], view })).toBe('Dock · Arrived');
+    expect(navigate({ from: origin, target: dock, poses: [], view: { ...view, ashore: true } })).toBe('Dock · Ahead · 12 m');
+    expect(navigate({ from: origin, target: dock, poses: [], view: { ...view, mode: 'Follow' } })).toBe('Dock · Ahead · 12 m');
+    const boat = { name: 'Boat', object: 'boat', x: 0, z: 1 };
+    expect(navigate({ from: origin, target: boat, poses: [{ ...boat, id: 'boat' }], view })).toBe('Boat · Ahead · 9 m');
+});
 it('measures distance and direction relative to the current heading and handles arrival', () => {
     const target = { name: 'Hill', x: 10, z: 10 };
-    expect(navigate(origin, target, [])).toBe('Hill · Right · 10 m');
-    expect(navigate({ ...origin, yaw: -Math.PI / 2 }, target, [])).toBe('Hill · Ahead · 10 m');
-    expect(navigate({ ...origin, x: 9 }, target, [])).toBe('Hill · Arrived');
+    expect(navigate({ from: origin, target, poses: [] })).toBe('Hill · Right · 10 m');
+    expect(navigate({ from: { ...origin, yaw: -Math.PI / 2 }, target, poses: [] })).toBe('Hill · Ahead · 10 m');
+    expect(navigate({ from: { ...origin, x: 9 }, target, poses: [] })).toBe('Hill · Arrived');
 });
 it('follows a moving creation and reports its disappearance without using the old position', () => {
     const world = { ...home, objects: [createObject(home, 'boat', origin)] };
     const poses = [{ x: 0, z: 1, id: 'boat' }];
     const target = landmarks(world, poses).find((p) => p.object === 'boat')!;
     expect(target.z).toBe(1);
-    expect(navigate(origin, target, [{ ...poses[0], z: 23 }])).toBe('Creation 1 · Behind · 13 m');
-    expect(navigate(origin, target, [])).toBe('Creation 1 · Unavailable');
+    expect(navigate({ from: origin, target, poses: [{ ...poses[0], z: 23 }] })).toBe('Creation 1 · Behind · 13 m');
+    expect(navigate({ from: origin, target, poses: [] })).toBe('Creation 1 · Unavailable');
 });
 
 it('shows the walking avatar in the chase view and hides it on returning to first person', () => {

@@ -3,6 +3,7 @@ import { hasShellBank, shellBank } from '../terrain/shell-bank.ts';
 import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
 import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
+import { canSwimNearby, withinSwimReach } from './session/swim-near.ts';
 import { travelHeading, type PlayFrame } from './solo-play.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 
@@ -135,9 +136,16 @@ export function landmarks(world: FjordWorld, poses: readonly Location[], feature
 }
 
 const directions = ['Ahead', 'Ahead right', 'Right', 'Behind right', 'Behind', 'Behind left', 'Left', 'Ahead left'];
-export function navigate(from: Bearing, target: Waypoint, poses: readonly Location[]) {
-    const pose = target.object ? poses.find((p) => p.id === target.object) : undefined;
-    const current = target.object ? pose : target;
+
+interface Navigate {
+    readonly from: Bearing;
+    readonly target: Waypoint;
+    readonly poses: readonly Location[];
+    readonly view?: SwimmerView | 'Fly';
+}
+
+export function navigate({ from, target, poses, view }: Navigate) {
+    const current = target.object ? poses.find((p) => p.id === target.object) : target;
     const label = target.name + ' · ';
     if (!current) {
         return label + 'Unavailable';
@@ -145,15 +153,16 @@ export function navigate(from: Bearing, target: Waypoint, poses: readonly Locati
     const dx = current.x - from.x, dz = current.z - from.z;
     const distance = Math.hypot(dx, dz);
     // A ground pin has no altitude. For moving toys report height only outside reach.
-    const rise = pose?.y !== undefined && from.y !== undefined ? pose.y - from.y : 0;
+    const rise = 'y' in current && current.y !== undefined && from.y !== undefined ? current.y - from.y : 0;
     const metres = Math.round(Math.abs(rise));
     const vertical = Math.abs(rise) < 2 ? '' : rise > 0 ? '↑ ' + metres + ' m above' : '↓ ' + metres + ' m below';
     if (distance <= 1.5) {
         return label + (vertical || 'Arrived');
     }
+    const nearby = !target.object && canSwimNearby(view) && withinSwimReach(from, target) ? 'Nearby · ' : '';
     const angle = Math.atan2(dx, -dz) + from.yaw;
     const sector = Math.round(angle * 4 / Math.PI);
-    return label + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) + ' m' +
+    return label + nearby + directions[(sector % 8 + 8) % 8] + ' · ' + Math.round(distance) + ' m' +
         (vertical ? ' · ' + vertical : '');
 }
 export interface MapSnapshot {
@@ -171,7 +180,7 @@ export class Navigation {
         this.poses = frame.poses;
         this.showShellBank = 'shellBank' in frame && frame.shellBank === true;
         if (this.target) {
-            return navigate(this.here, this.target, frame.poses);
+            return navigate({ from: this.here, target: this.target, poses: frame.poses, view });
         }
     }
     snapshot(world: FjordWorld): MapSnapshot | undefined {

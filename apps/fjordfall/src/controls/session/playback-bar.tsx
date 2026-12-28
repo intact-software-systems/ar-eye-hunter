@@ -12,6 +12,7 @@ import {
 import { placementLabel } from '../../drawing/guide/challenge-hints.tsx';
 import { isLittleFjordVillage } from '../../games/village/little-fjord-village.ts';
 import { QuickMessages } from '../../multiplayer/quick-messages.tsx';
+import { canSwimNearby } from '../../play/session/swim-near.ts';
 import { isReveal } from '../../play/trip-camera.ts';
 import type { FjordWorld } from '../../world/fjord-world.ts';
 import { HomeButton } from '../actions/home-button.tsx';
@@ -243,7 +244,7 @@ function PlayNavigation(
                     input={input}
                     world={world}
                     navigation={input.navigation}
-                    swim={input.view && input.view !== 'Fly' && input.view.mode === 'Become' && !input.view.ashore
+                    swim={canSwimNearby(input.view)
                         ? { cue: 'Swim to…', near: session.swimNear }
                         : undefined}
                 />
