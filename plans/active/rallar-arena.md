@@ -20,23 +20,27 @@ it already uses the [tournament panel](../../apps/relic-hunters-v1/src/game/hud/
 and [Watch controls](../../apps/relic-hunters-v1/src/game/hud/relic-lobby.tsx).
 Checkers demonstrates why visitors need to distinguish a game from its parent app.
 
-## Boundaries shared with Game Night
+## Boundaries shared with Game Night and Cards
 
 The [shared Game Night proposal](https://github.com/intact-software-systems/ar-eye-hunter/pull/1508)
-is a separate draft. Its future capabilities are dependencies only where noted.
-The signed-out game showcase can ship independently. Live listings require
-a safe response from the owning feature. The shared proposal's section
-“Who can find a party, game or tournament?” defines the proposed choices
-for both products. Rallar enforces them at the source. Arena owns presentation
-and navigation only.
+defines the audience choices and mixed-visibility exercise for all three apps.
+The [Cards proposal](https://github.com/intact-software-systems/ar-eye-hunter/pull/1520)
+owns the Hearts pilot and private views. Both are separate drafts. The Arena
+showcase and Relic Hunters pilot can proceed without either app running.
 
-| Arena needs                   | Existing owner and boundary                                                                               | Game Night alignment                                                                             |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Game descriptions and launch  | Games publish safe metadata and supported entry points. Arena curates order and filters.                  | Reuse phase 3 activity identity where available. A catalogue item conveys no seat.               |
-| Identity, access and recovery | Rallar Web and the destination game handle sessions, invitations and entry.                               | Consume phases 1–2 controls and checks where needed. Keep guest visits private.                  |
-| Tournament progress           | Rallar tournaments own publication, bracket changes and accepted results. Arena renders authorized reads. | Table Tournament Night and evening scores stay distinct from published competitions.             |
-| Watching across apps          | The game owns spectator admission and the safe view.                                                      | Cards becomes eligible after phase 4. Use phase 5 delegation only if a scoped handoff is needed. |
-| Shared screens                | Game Night controls private paired devices. Arena TV shows approved exhibitions.                          | Link to Game Night for its phase 6 private display flow. Never reuse its grants on Arena TV.     |
+| Arena surface              | Source of truth                                                                                                           | What Arena does                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Game showcase              | Each game owns its description and supported entry points. Game Night phase 3 uses the same application and activity key. | Present safe descriptions, filter and navigate. Keep live status out of static metadata.              |
+| Party and evening listings | Rallar enforces the audience selected through Game Night or the owning game.                                              | Show approved opportunities and link to the owner. Never claim an offer or acquire a host credential. |
+| Live matches               | The owning game verifies spectators and produces safe views.                                                              | Link to the game's Watch flow. A preview never opens a socket as a participant.                       |
+| Tournaments                | Rallar tournaments own publication, bracket changes and accepted results.                                                 | Display permitted progress. Never derive a bracket from game scores or evening points.                |
+| TV                         | Games authorize exhibitions. Game Night owns private paired displays.                                                     | Compose only approved exhibitions. Never accept a paired screen grant as permission to broadcast.     |
+
+Cards phases 1–3 complete Game Night phase 4. They prove private play only.
+Cards phase 4 integrates with the host and grants no Arena access. Arena
+phase 4 can display a Hearts session only when Cards phase 5 provides a safe
+listing. The cross-app seat exchange in Game Night phase 5 is unnecessary
+for a public game description or link. Arena never relays player credentials.
 
 ## What appears in Discover
 
@@ -163,12 +167,16 @@ no entrant or room membership.
 ## Phase 3 — Watch through the owning game
 
 Use [RallarRoomDirectory](../../packages/shared-web/browser/rooms/directory/rallar-room-directory.ts)
-only for approved room listings. An ordinary directory entry alone is
+only for approved room listings. Use the existing
+[spectator capacity and role rules](../../packages/shared/api/group-spectating.ts)
+at the game boundary. Arena must not infer access by counting players or
+treat a spare player seat as a spectator place. An ordinary directory entry is
 insufficient for Arena publication. A listed room, an active tournament and
 permission to broadcast are three separate facts. Require an explicitly
 permitted spectator destination before offering Watch. Open the game's own
 view through [room entry](../../packages/shared-web/browser/rooms/entry/rallar-room-entry.ts).
-If the game cannot address that match, offer its tournament preview instead.
+If direct Watch is unavailable, offer an authorized tournament preview or
+the game landing page. Do not invent a match URL.
 Keep previews free of spectator presence. Never auto-join on hover or refresh.
 
 **Acceptance**
@@ -193,15 +201,19 @@ platform decision. Never enumerate workspaces or aggregate private room views.
 
 **Acceptance**
 
-Run the mixed-visibility exercise in the shared proposal with an unrelated
-viewer. Verify a public party, a private match and a public bracket can coexist
-without revealing the hidden player. Turn off the party listing and verify it
-vanishes from search, deep-link previews and TV while the bracket remains.
-Identical tournament IDs in two scopes remain distinct. One offline source
-cannot hide another source's results. A private Table and Hearts evening is
-absent from listings and network payloads. If approved for exhibition, Hearts
-reveals only its public trick and scores. Returning to a private event follows
-Game Night's authorized return path.
+Use the outsider browser in Game Night's mixed-visibility exercise. The
+public party and Relic Hunters bracket can appear alongside the static
+Hearts description. The private Hearts session, roster and hidden player
+must be absent from payloads, suggestions and results. Withdraw the party
+alias and then the listing. Verify search and previews clear while the
+bracket remains. Identical tournament IDs in two scopes remain distinct.
+One offline source cannot hide another source's results.
+
+For a separate public Hearts session, test listing with Watch disabled,
+then explicit spectator admission through Cards. Check that discovery
+creates no seat or membership. No four-player Hearts tournament is assumed.
+The existing [tournament binding](../../packages/shared/api/tournaments/tournament-types.ts)
+uses two entrants. Returning to an evening remains a Game Night action.
 
 ## Phase 5 — Present Arena TV
 
@@ -212,6 +224,8 @@ Game Night. Clear each tile on loss of permission, rotation or expiry.
 
 **Acceptance**
 
+If Hearts is included, use only the separately approved trick and scores.
+Inspect the network for hands, pass selections and private result identities.
 Revoke one source while another is playing on a TV. Its tile clears, the other
 continues and no hidden fields reach the screen client. Verify remote or keyboard
 navigation, reconnect and bounded subscriptions when rotating views.
@@ -220,7 +234,8 @@ navigation, reconnect and bounded subscriptions when rotating views.
 
 Start with one game that already retains enough approved public history.
 The game owns reconstruction and redaction. Require separate replay consent
-and recheck publication and player choices before every playback. A checkpoint or transport log
+and recheck publication and player choices before every playback. Keep
+Hearts replay disabled without a safe source. A checkpoint or transport log
 alone does not establish replay availability. Defer recording until retention,
 consent, deletion and revocation have an approved owner.
 
