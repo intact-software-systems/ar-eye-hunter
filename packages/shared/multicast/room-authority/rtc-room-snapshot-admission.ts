@@ -6,7 +6,7 @@ import {
 import { resolveALAdmittedRoomAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageDropReasonCode, ALMessageHandlingPlan } from '../../al-contracts/al-policy.ts';
 import { resolveALRequestedAckAlgo } from '../../al-contracts/normalize-al-qos-policy.ts';
-import type { ALOverlayLayout } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
+import type { ALOverlayLayout } from '../../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
 import { isALLogicalReceiptMode } from '../../al-contracts/validate-al-ack-support.ts';
 import type { OverlayInfo } from '../../api/api-config.ts';
 import { isSameGroupRef } from '../../api/api-type-utils.ts';

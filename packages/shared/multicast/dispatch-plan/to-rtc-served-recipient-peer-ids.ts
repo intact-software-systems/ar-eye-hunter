@@ -5,7 +5,7 @@ import {
     toALOverlayAdjacency,
     toALSubtreePeerIds,
     type ALOverlayAdjacency
-} from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
+} from '../../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
 
 /** The layouts in force a copy is routed over: the accepted one, and the one it replaced while that is in force. */
 export type RtcLayoutsInForce = Pick<ALMessagePlanningContext, 'overlayNextHopsBySessionId' | 'previousOverlayLayout'>;

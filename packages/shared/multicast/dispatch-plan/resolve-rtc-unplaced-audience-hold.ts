@@ -1,6 +1,6 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import { resolveALFrozenMulticastAudience } from '../../al-contracts/al-frozen-multicast-audience.ts';
-import { isALSessionPlaced } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
+import { isALSessionPlaced } from '../../al-contracts/owned-children/is-al-session-placed.ts';
 import type { ALOutboundDispatchPlan } from '../../alm/outbound/al-outbound-message-runtime.ts';
 import type { ALOutboundTransportMessage } from '../../alm/outbound/al-outbound-transport-message.ts';
 import type { OverlayInfo } from '../../api/api-config.ts';

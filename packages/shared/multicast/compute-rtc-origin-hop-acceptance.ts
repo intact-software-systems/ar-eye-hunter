@@ -1,5 +1,5 @@
 import type { ALMessage } from '../al-contracts/al-contract.ts';
-import { resolveALOwnedChildPeerIds } from '../al-contracts/resolve-al-owned-child-peer-ids.ts';
+import { resolveALOwnedChildPeerIds } from '../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
 import type { ALDeliveryHopAcceptance } from '../alm/delivery/al-delivery-lifecycle.ts';
 import type { RtcOutboundCarrierAvailability } from './compute-rtc-outbound-carrier-availability.ts';
 import { toALLayoutPlanningContext } from './room-authority/to-al-layout-planning-context.ts';
@@ -32,6 +32,7 @@ export function computeRtcOriginHopAcceptance(
     const ownedChildPeerIds = resolveALOwnedChildPeerIds(frozen, {
         nowMs: availability.context.nowMs,
         selfPeerId,
+        connectedPeerIds: input.readyPeerIds,
         ...toALLayoutPlanningContext(availability.admission, availability.context.overlay)
     });
     return {

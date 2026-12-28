@@ -1,4 +1,7 @@
-import { toALSubtreePeerIds, type ALOverlayAdjacency } from '../../al-contracts/resolve-al-owned-child-peer-ids.ts';
+import {
+    toALSubtreePeerIds,
+    type ALOverlayAdjacency
+} from '../../al-contracts/owned-children/resolve-al-owned-child-peer-ids.ts';
 import { toRtcLayoutInForceAdjacencies, type RtcLayoutsInForce } from './to-rtc-served-recipient-peer-ids.ts';
 
 export interface ResolveRtcCarriedHopPeerIdsInput {
