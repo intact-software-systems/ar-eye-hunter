@@ -10,6 +10,8 @@ the comparison: ruling 4 of the plan and D1346, which keeps today's limit for AL
 - 2026-12-28, before any product code: an independent review found a counting fault in the reader (it dropped charges that a receipt followed: 317 for
   seed 1, where 360 is right), harm that no limit saw, limits that the instruments could not judge, and two thresholds for one choice. The tables, B's window, the limits, the
   void rule and place H4 are corrected.
+- 2026-12-28, before any product code and any counted run, at the orchestrator's request: 18 pairs in place of 5 at D1, a number that is not changed later, and D2 must agree
+  with D1 where it was only named beside it.
 
 ## What is known
 
@@ -31,8 +33,9 @@ the bad minute:
 
 - **Both weaknesses show in every seed.** In all, 269 of 590 commands (46 %) were told `failed` although every player got them in time, and 65 of
   1,180 copies were missed. Of 1,708 tries charged, 39 % had no copy behind them for any player still owed, and 24 % only for some of them.
-- **What five runs can show.** The copies missed lie between 6 and 27, a standard deviation of about 8 around a mean of 13. If B missed none at all, the difference would be
-  13 with an interval of about 10 to each side: just clear. A smaller gain probably needs the second run of each seed, or stays not shown. The false word varies less, 34 to 64, and is easy to see.
+- **How many pairs it takes.** The copies missed lie between 6 and 27, a standard deviation of 8.4 around a mean of 13. Simulated with that spread, a way that
+  truly halves them comes out clear in 18 % of comparisons with 5 pairs, 52 % with 10 and 84 % with 18; one that leaves a quarter in 96 % with 10. So the deciding
+  place gets 18 pairs. Seed 2 ran twice and missed 14 both times, a hint that much of the spread is the seed's.
 
 - **The cause of the charges, read in code.** The rule "a try whose copy is still queued charges nothing" exists
   (`computeALOutboundAttemptDeadline`). It holds only while _every_ copy of the _first_ try is queued
@@ -95,7 +98,7 @@ that gives 67, which is the page's own counter. In the room runs the message's h
 | 10  | Over `ws`: copies missed, and second copies sent by the server                                         | No more than A's highest run                     |
 
 - Limits given as a count are plain counts. The others are broken when the difference is clear and larger than the figure.
-- A difference beyond the figure that is not clear gets the second run of section 7 of the plan. If the interval then still reaches past the figure,
+- A difference beyond the figure that is not clear gets the second run of section 7 of the plan, except at D1 and D2. If the interval then still reaches past the figure,
   "no harm" is **not shown**. A way with a harm not shown is not proposed for merging: it goes to the maintainer as open, with the interval.
 
 Reported beside them: tries charged with and without a copy that left, second copies received, when the sender was told, how late
@@ -103,20 +106,21 @@ the word was for a message truly missed, the 95th percentile of the age, and the
 
 ## The places
 
-| Id | Place                                                                                                | Players | Instrument | Runs of each way | Role                            |
-| -- | ---------------------------------------------------------------------------------------------------- | ------- | ---------- | ---------------- | ------------------------------- |
-| D1 | "Poor" over `rtc`                                                                                    | 3       | Profile    | 5 seeds          | **Decides both named measures** |
-| D2 | A lossy network with stalls for every player, over `rtc`: a tree, with relays                        | 5       | Room       | 5 blocks         | Named for both; not deciding    |
-| D3 | One player with a narrow path, the others healthy, over `rtc`: does one full channel hold up others? | 5       | Room       | 5 blocks         | Limits                          |
-| D4 | D3 with a hop-ordered `command` a second from the weak player and from a healthy one                 | 5       | Room       | 3 blocks         | Limit 9                         |
-| H1 | Good, over `rtc`                                                                                     | 3       | Profile    | 5 seeds          | Limits                          |
-| H2 | "Poor" with fallback                                                                                 | 3       | Profile    | 5 seeds          | Limits                          |
-| H3 | "Narrow" over `rtc`, "narrow" with fallback, "mobile-like" over `rtc`                                | 3       | Profile    | 3 seeds each     | Described as a range            |
-| H4 | "Narrow" over `ws`, whose server shares the code                                                     | 3       | Profile    | 3 seeds          | Limit 10                        |
-| H5 | The ALM conformance lane, full scope, `rtc` and fallback                                             | 2 to 4  | Lane       | once             | Must pass, for the chosen way   |
+| Id | Place                                                                                                | Players | Instrument | Runs of each way                                   | Role                            |
+| -- | ---------------------------------------------------------------------------------------------------- | ------- | ---------- | -------------------------------------------------- | ------------------------------- |
+| D1 | "Poor" over `rtc`                                                                                    | 3       | Profile    | 18 seeds for A and B, the first 10 for a later way | **Decides both named measures** |
+| D2 | A lossy network with stalls for every player, over `rtc`: a tree, with relays                        | 5       | Room       | 10 blocks                                          | **Must agree with D1**          |
+| D3 | One player with a narrow path, the others healthy, over `rtc`: does one full channel hold up others? | 5       | Room       | 5 blocks                                           | Limits                          |
+| D4 | D3 with a hop-ordered `command` a second from the weak player and from a healthy one                 | 5       | Room       | 3 blocks                                           | Limit 9                         |
+| H1 | Good, over `rtc`                                                                                     | 3       | Profile    | 5 seeds                                            | Limits                          |
+| H2 | "Poor" with fallback                                                                                 | 3       | Profile    | 5 seeds                                            | Limits                          |
+| H3 | "Narrow" over `rtc`, "narrow" with fallback, "mobile-like" over `rtc`                                | 3       | Profile    | 3 seeds each                                       | Described as a range            |
+| H4 | "Narrow" over `ws`, whose server shares the code                                                     | 3       | Profile    | 3 seeds                                            | Limit 10                        |
+| H5 | The ALM conformance lane, full scope, `rtc` and fallback                                             | 2 to 4  | Lane       | once                                               | Must pass, for the chosen way   |
 
-- **D1 decides.** D2 is named because three players form a star: from five on the server builds a tree, and only there does a page pass on
-  another's message. If D2 contradicts D1, no gain is claimed for rooms of five and more.
+- **D1 decides, and D2 must agree.** Three players form a star; from five on the server builds a tree, and only there does a page pass on another's message. A
+  way passes only if at D2 the mean difference of its named measure favours it too, and nothing is clearly worse there, at any size. Otherwise it does not pass, whatever D1 says.
+- **The number of pairs is fixed.** None is added at D1 or D2 after a figure is seen, and the second run of section 7 is not used there.
 - "Profile" is the severe-environment profile as `main` has it. "Room" is `playground/alm/command-kept/room/`, the harness of #1415 without
   its switches: real pages, each in a network of its own in the operating system. It can cap a path, lose packets and stall. **It cannot delay
   packets,** because this kernel has no `netem`; what delay there is comes from the capped path's own queue. Its loss is drawn at random and not
@@ -129,7 +133,7 @@ the word was for a message truly missed, the 95th percentile of the age, and the
 - All ways are builds of one `main` commit, 664c41f6, in the quality they would ship in, with no switch between them.
 - One run at a time on the machine. All ways of one seed or block run in a row, and the order turns by one place from seed to seed.
 - **Clear** is as section 7 of the plan has it: the mean of the five differences is further from zero than 2.78 times their standard
-  deviation divided by the square root of 5. Where a named measure is close, or a limit looks broken, each seed is run once more in
+  deviation divided by the square root of 5. For another number of pairs the factor is that of its own 95 % interval. At the other places, where a limit looks broken, each seed is run once more in
   reversed order, its two differences are averaged, and that judgement is final.
 - **Void:** a run the profile refuses, a room that did not form, or a disturbance from outside the run. The seed is then run again for all its
   ways. A page that crashes after the room has formed is a result, and so is a processor that a way itself keeps more than 85 % busy: the share is given for each way.
@@ -146,6 +150,8 @@ the word was for a message truly missed, the 95th percentile of the age, and the
 3. What a relay does with a copy it holds for another's message.
 4. What changes for the hand-over to the server with fallback.
 5. For 2 to 200 players, what was run and what is only calculated.
+
+6. Whether a sender can be told of a true failure before the deadline in a case where it is certain, for L and T.
 
 ## What the result can say
 
