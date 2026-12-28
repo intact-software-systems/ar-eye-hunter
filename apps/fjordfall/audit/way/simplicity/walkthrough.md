@@ -22,3 +22,29 @@ The first changes should distinguish playing with a copy from customising moveme
 - **Return to a creation.** My library showed five highlighted buttons on one trout. Visit in Fjordfall placed the explorer at a distance with the trout edge-on. Play in Fjordfall put the explorer beside the stationary trout with Actions available. Compare who moves before combining routes for other creations.
 
 Independent review found no blocker in the movement or placement changes. On short screens the first Customise row could extend below the visible area. The title remained visible. These are scripted and visual checks, separate from first-choice predictions.
+
+## Returning to the right thing
+
+On Home, a second current-world card costs a choice even if the player never taps it. Compare what each button actually restores.
+
+| Starting state            | Continue                                                                                                                       | Other useful action                                                                                  |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Pending placement or move | Reopens the named creation in the named world. Place preview adds a creation on confirmation. Move preview keeps its identity. | None for this world. Rotating over the spawn pad blocks confirmation and offers Try nearby land.     |
+| Workshop                  | Restores the current tool and tray.                                                                                            | Fold tools closes an open tray. Reset tools restores the initial tool when the folded state differs. |
+| Paper with a resident     | Keeps the drawing open.                                                                                                        | Play here visits the world.                                                                          |
+| Steering                  | Resumes the session.                                                                                                           | Play from start leaves steering.                                                                     |
+| Saved arrival             | Restores Build.                                                                                                                | Omit an identical arrival. Keep other projects accessible.                                           |
+
+[Home checks](../../../../../tests/playwright/fjordfall/home.spec.ts) exercised a saved move, steering, a folded workshop and empty Build. [Offline checks](../../../../../tests/playwright/fjordfall/world-favourites.spec.ts) reopened same-name projects. At 568 × 320, adding the creation name pushed all three recent buttons across the screen edge at both 100% and 125% text. Recover the title space on short returning screens and retain the accessible heading.
+
+In [My library](../../../../../tests/playwright/fjordfall/library-play.spec.ts), keep the private drawing and each placed creation distinct. For one stationary trout, the card went from five highlighted actions to one. Visit nearby brings the explorer within reach. Watch frames the resident from farther away. Swimming as the fish changes who moves. When both paths steer or meet a companion, offer one action. With several residents, choose the subject before offering Edit, Powers or Move. Editing the second trout offline and reloading kept the first trout and source drawing intact.
+
+Two reviews raised further identity checks. A chosen world portrait can contradict a pending drawing. Equal horizontal coordinates cannot distinguish stacked creations. Test both before treating subject recognition as resolved.
+
+## Aiming in Archipelago
+
+With emulated touch at 390 × 780, open Archipelago, edit the world, draw the trout, make it 3D and open Place preview. A pine hid most of the trout. Focus looked through the tree. Select Top, zoom out three times and tap (304, 370). Open More tools and Advanced to read the position, fold the tools and repeat the tap. The point changed from (−4.8, 7.2) to (−9.6, 6.8). Height stayed at zero. The camera shifted the ground under the pointer. A [camera test](../../../../../packages/tests/fjordfall/scene/build-camera.test.ts) reproduced it without browser input.
+
+## Scope of the evidence
+
+These are assisted Chromium checks with synthetic drawings. Keep the [feature freeze](../../../../../docs/decisions/fjordfall/fj175.md#fj175). The maintainer left physical phone, iPad and unaided player observations pending. No scripted result here counts as a first-choice prediction or a physical trial.
