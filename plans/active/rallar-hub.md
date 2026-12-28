@@ -32,6 +32,20 @@ Even an opted-in alias has no place here. Public website content is
 readable anonymously. The live **Public** choice has a narrower audience
 of eligible signed-in viewers. Never generate static content from it.
 
+## Implementation order and parallel work
+
+- **Wave 1.** Start phase 1 alongside Arena phase 1 and Platform phase 1.
+  Coordinate one metadata review with Arena for Table and Relic Hunters.
+  The app owners supply the fields. Each site builds its own view.
+- **Wave 2.** Expand the validated pilot to phase 2 as owners approve
+  destinations. Coordinate deployment checks with new app registrations.
+  Add Cards and Party individually after standalone release and approval.
+- **Wave 3.** Build phase 3 filters and sharing from the approved catalogue
+  while Platform works on its controller demo. Public links need no room API.
+- **Wave 4.** Add phase 4 links as stable pages become available. A published
+  Platform phase 1 lesson is sufficient. Do not wait for the interactive
+  demo or generate a second set of capability descriptions.
+
 ## Phase 1 — Open two real applications from a static page
 
 1. Start with Table and Relic Hunters, the same examples as Arena. Inspect
