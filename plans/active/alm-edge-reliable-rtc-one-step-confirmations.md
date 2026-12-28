@@ -4,7 +4,7 @@ It goes on from [several confirmations in one frame](alm-edge-reliable-rtc-bundl
 
 ## In short
 
-- **State: only the evidence, step 1. No product code is changed.**
+- **State: the evidence, step 1, is done; one step is being built.** The maintainer chose it over cutting the repeated checks ("Build one-step handling", 2026-12-28).
 - **The gain depends on the size of the room.** At best, one step for a whole bundle lets a relay page keep up with about 16 % more than bundling alone at 15 pages, 31 % at 30 and 41 % at 50. The mark to go on was 20 %.
 - **Why:** it saves only on confirmations that arrive together. At 15 pages in browsers two frames in three bring just one.
 - **A second place to save was found:** the page checks the form and size of the same message again and again, 17 times for one confirmation. That takes 17 % of its time, whether confirmations come alone or together. About 11 of the 17 % guard only against our own code.
@@ -128,3 +128,16 @@ By calculation, without the last group the page keeps up with about 12 % more, a
 Measured only, nothing changed. It takes **16 % of the busy page's time**, 15 % of the cost of a further confirmation. Nearly all of it is for queue rows: turning a time into a date and back when a row is written (3.6 %), reading when a row is due (2.5 %), working out which rows gave up (1.3 %), what a claim lasts (1.2 %) and in what order rows go (1.0 %).
 
 The figures are in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmations-runs/): `one-step-best-case.csv`, and the changed replay in `chromium-replay.patch`.
+
+## Step 2: the form, and the marks set before building
+
+**The form.** A frame of confirmations stays whole through the relay: one admission reads the message's state once, judges each confirmation in turn against the state the ones before it left, and makes one commit with one queue row for all that goes up. The relay's own confirmation keeps a row of its own, since it is signed. A single confirmation goes the same way, as a list of one. The relay checks a signature's form and the author the signature, as today.
+
+**The marks:**
+
+- **The limit of one relay page at 30 pages:** one step (O) must keep up with at least 10 % more confirmations a second than bundling alone (B), or it is not worth its complexity. At 50 pages it is measured too.
+- **At 15 pages it must not be worse:** in the page's limit with the frame sizes that browsers bring, and in lateness in browsers, with the three measures and the test of the earlier trial.
+- **On the bench** at 30 and 50 pages nothing may be missed, given twice or wrongly told `acknowledged`, and the traffic should not differ from B's.
+- **A dropout:** a link closed for 60 s and back, on the bench, with the same marks.
+- **Each protection** has a test that fails without it. In memory and in IndexedDB.
+- **A round is void** when the machine was more than 90 % busy, by the unrounded figure, and is replaced by the next unused one.
