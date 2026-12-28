@@ -30,6 +30,7 @@ Use the split rock at (−2.5, 17.5) and a 10 m radius for swimming. Require the
 - **7 · Complete.** 13 taps, 6.1 / 70.1 s. Expected library previews. Two creative changes and three confirmations. Predicted purple paint and Fly on the unstriped Pebble, perhaps also a changed private drawing. Only resident two changed, now aloft at (11, −15) with wings. Striped swimmer and paper unchanged offline.
 - **8 · Complete.** Two taps and one wait (1 s), 6.6 / 21.2 s. Chose the road before the orange bridge at (302, 274). Confirmed once. Footer said Saved before the header. Expected the same road spot. One 490-mark resident at (−0.1, −4.4) offline.
 - **9 · Complete.** Two taps, three drags and one offline restart, 6.2 / 55.4 s. Expected paper. Continue showed the first stroke. Added the other two sides and expected an orange triangle. One 96-mark drawing after a second disconnected launch.
+- **10 · Complete with a camera defect.** 24 taps, seven drags and four holds, 5.2 / 191.2 s. Expected a canvas. A starter and six strokes. Corrected an empty Play scene with two taps. Five creations responded. A pink surface filled the camera after Gas on the fourth. Expected all five at home. Five residents offline with 490, 23, 21, 25 and 46 marks for Swim, Fly, Walk, Drive and Crawl.
 
 ## Landscape phone
 
@@ -42,6 +43,7 @@ Use the split rock at (−2.5, 17.5) and a 10 m radius for swimming. Require the
 - **7 · Complete.** 14 taps and one scroll, 5.8 / 87.7 s. Expected library previews. Two edits, two confirmations. Backed out of Fly to keep Curious. Expected purple and Stay nearby on the unstriped resident but saw only Swim and orange on the back. Only resident two changed, retaining Curious at (11, −15) with updated swimming settings and picture. Striped swimmer and paper intact offline.
 - **8 · Complete.** Two taps, 6.3 / 17.6 s. Picked grass right of the road at screen (509, 257), expected a movable preview. Right edge clipped the fish. Confirmed once. Expected it at that spot. One 490-mark resident on grass at (4.7, 5.7) offline.
 - **9 · Complete.** Two taps, three drags and one offline restart, 5.6 / 46.8 s. Expected paper and a library return. Continue showed two sides of the triangle. Added the base, predicted the finished drawing. One 95-cell drawing remained after a second disconnected launch.
+- **10 · Complete.** 33 taps, four holds and a drag, 6.3 / 212.3 s. Expected a canvas. Five starter selections and movement choices, four confirmations. Overlapping creations made motion hard to see. Walk and Crawl showed Away from home then 0 km/h on release. Expected five homes, unsure about the library. Five residents retained 490, 594, 1,170, 909 and 1,827 marks for Swim, Fly, Drive, Walk and Crawl offline.
 
 ## Tablet
 
@@ -54,3 +56,4 @@ Use the split rock at (−2.5, 17.5) and a 10 m radius for swimming. Require the
 - **7 · Complete.** 12 taps, 6.4 / 93.1 s. Expected library previews. Two edits and three confirmations. Expected blue and Fly on Gallery 1 without the stripe, but saw orange on the reverse. Only resident two changed, now at (11, −15), height 4 with Fly and revised artwork. Striped fish and paper intact offline.
 - **8 · Complete.** Two taps and one wait (1.1 s), 7.7 / 26.4 s. Chose grass left of the road in front of the house at (150, 460). Confirmed once. Saw Saved before the header caught up. Expected that exact grass spot. One 490-mark resident at (−8.1, 1.5) offline.
 - **9 · Complete.** Two taps, two drags and one offline restart, 7.1 / 46.3 s. Expected Create then My library. Continue restored the first stroke. Added the second and predicted an orange X. One 43-mark drawing after another offline launch.
+- **10 · Complete.** 22 taps, five holds and four drags, 5.8 / 190.4 s. Expected drawing and placement. Four strokes and a trout starter. All five choices led to Away from home. Three creations overlapped by the bridge. Expected all five at home, unsure about returning to the paper because Draw opened blank. Five residents with 14, 490, 10, 11 and 55 marks for Fly, Swim, Walk, Crawl and Drive offline.
