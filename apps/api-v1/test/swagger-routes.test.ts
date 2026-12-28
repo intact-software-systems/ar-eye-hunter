@@ -4,7 +4,6 @@ import type { ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 import { test } from 'bun:test';
 import { Hono } from 'hono';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { installApiDocumentationRoutes } from '../src/routes/swagger-routes.ts';
 
 const SCOPED_GROUP_PATH = '/api/state/apps/{applicationId}/workspaces/{workspaceId}' +
@@ -725,68 +724,6 @@ test('OpenAPI JSON includes SPA statistics contracts', async () => {
     ]);
     assert.equal(groupStatsGroup?.properties?.groupRef, undefined);
 });
-
-test(
-    'graph topology product docs describe implemented REST and recompute behavior',
-    async () => {
-        const apiReference = await readFile(
-            new URL('../../../docs/rallar-api-reference.md', import.meta.url),
-            'utf8'
-        );
-        const rttDoc = await readFile(
-            new URL('../../../docs/rallar-rtc-rtt-reporting.md', import.meta.url),
-            'utf8'
-        );
-
-        assert.match(apiReference, /\/graphs\/global/);
-        assert.match(apiReference, /\/topology\/reconfigure/);
-        assert.match(rttDoc, /REST reconfigure/i);
-        assert.match(rttDoc, /shared recompute path/i);
-    }
-);
-
-test(
-    'admin operations product docs describe implemented REST auth and safety behavior',
-    async () => {
-        const apiReference = await readFile(
-            new URL('../../../docs/rallar-api-reference.md', import.meta.url),
-            'utf8'
-        );
-        const envDocs = await readFile(
-            new URL('../../../docs/environment-variables.md', import.meta.url),
-            'utf8'
-        );
-
-        assert.match(apiReference, /\/api\/admin\/operations\/overview/);
-        assert.match(
-            apiReference,
-            /\/api\/admin\/operations\/maintenance\/prune-expired/
-        );
-        assert.match(apiReference, /payloads redacted/i);
-        assert.match(envDocs, /admin operations/);
-        assert.match(envDocs, /platform-admin allow-list/i);
-    }
-);
-
-test(
-    'SPA statistics product docs describe implemented REST auth and safety behavior',
-    async () => {
-        const apiReference = await readFile(
-            new URL('../../../docs/rallar-api-reference.md', import.meta.url),
-            'utf8'
-        );
-        const envDocs = await readFile(
-            new URL('../../../docs/environment-variables.md', import.meta.url),
-            'utf8'
-        );
-
-        assert.match(apiReference, /\/stats\/summary/);
-        assert.match(apiReference, /\/stats\/me\/realtime/);
-        assert.match(apiReference, /strict read auth independent/i);
-        assert.match(apiReference, /does not expose admin operations/i);
-        assert.match(envDocs, /SPA statistics/i);
-    }
-);
 
 type OpenApiOperation = {
     deprecated?: boolean;

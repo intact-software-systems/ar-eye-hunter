@@ -33,7 +33,7 @@ export default defineConfig({
         alias: {
             ...pageBundleAlias,
             ...Object.fromEntries(
-                ['shared', 'shared-web', 'shared-graph'].map(
+                ['shared', 'shared-react', 'shared-web', 'shared-graph'].map(
                     (name) => ['@' + name, fileURLToPath(new URL('../../packages/' + name, import.meta.url))]
                 )
             )

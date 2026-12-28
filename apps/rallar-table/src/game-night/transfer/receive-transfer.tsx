@@ -5,14 +5,13 @@ import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event
 import { isGuestTransferCode } from '@shared/api/room-guests/guest-transfer-code.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import type { GameNightInvitation } from '../../read-invitation.ts';
 import { connectGameNight } from '../event.ts';
 import { saveAdmission } from '../game-night-admission.ts';
 import { gameNightFailure } from '../game-night-failure.ts';
 import type { WelcomeProps } from '../lobby.tsx';
 import { tableRollout } from '../table-rollout.ts';
 
-interface ReceiveTransferProps extends WelcomeProps<'join'> {
+interface ReceiveTransferProps extends WelcomeProps<'join' | 'transfer'> {
     readonly busy: boolean;
     setBusy(value: boolean): void;
 }
@@ -32,7 +31,7 @@ function useReceiveTransfer({ entry, signal, entered, busy, setBusy }: ReceiveTr
         setBusy(true);
         setError('');
         try {
-            const next = await redeemPlace(entry.invitation, code, signal);
+            const next = await redeemPlace(entry, code, signal);
             if (!signal.aborted) {
                 entered(next);
             }
@@ -55,7 +54,8 @@ function useReceiveTransfer({ entry, signal, entered, busy, setBusy }: ReceiveTr
     return { error, submit };
 }
 
-async function redeemPlace(invitation: GameNightInvitation, code: string, signal: AbortSignal) {
+async function redeemPlace(entry: ReceiveTransferProps['entry'], code: string, signal: AbortSignal) {
+    const invitation = entry.kind === 'join' ? entry.invitation : { lobby: entry.lobby, invitationSecret: null };
     const transfer = new GuestEventTransfer(invitation.lobby);
     await transfer.redeem(code, signal);
     // The SDK saves the grant. Lobby membership supplies the original name after connection.

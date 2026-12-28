@@ -109,6 +109,10 @@ export class TestResourceInbox extends InMemoryQueueBox {
         );
     }
 
+    async findByKey(key: Key): Promise<ResourceEntry | null> {
+        return await this.getItem(key) ?? null;
+    }
+
     async readEntries(): Promise<ResourceEntry[]> {
         const entries = await Promise.all(
             (await this.getAllKeys()).map((key) => this.getItem(key))

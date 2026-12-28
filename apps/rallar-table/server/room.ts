@@ -1,14 +1,13 @@
-import { WebSocket } from 'ws';
-
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-serial-runs.ts';
+import { socketOpen, type TableSocket } from './table-socket.ts';
 
 import type { GameNight } from './game-night.ts';
 import { verifyPlayer, type VerifiedPlayer } from './verify-player.ts';
 
 export namespace Room {
     export interface Peer {
-        readonly socket: WebSocket;
+        readonly socket: TableSocket;
         readonly player: VerifiedPlayer;
         readonly credentials: ApiJsonValue;
     }
@@ -100,7 +99,7 @@ export class Room {
                 peer.socket.close(4001);
             }
         }
-        if (peers.some((peer) => peer.socket.readyState !== WebSocket.OPEN)) {
+        if (peers.some((peer) => peer.socket.readyState !== socketOpen)) {
             return;
         }
         this.admit(peers);
@@ -110,7 +109,7 @@ export class Room {
             night.accept(command.sender.player.principalId, command.action);
         }
         for (const { socket, player } of peers) {
-            if (socket.readyState === WebSocket.OPEN) {
+            if (socket.readyState === socketOpen) {
                 socket.send(JSON.stringify({ ...night.read(player.principalId), paused }));
             }
         }

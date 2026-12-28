@@ -5,8 +5,20 @@ import type { PartyRosterView, PartyView } from '@shared/api/parties/party-view.
 import { useEffect, useState } from 'react';
 
 export interface PartyPanelProps {
-    readonly owner: RallarParty;
-    readonly friends: RallarFriends;
+    readonly owner: Pick<
+        RallarParty,
+        | 'getState'
+        | 'onChange'
+        | 'start'
+        | 'stop'
+        | 'refresh'
+        | 'retry'
+        | 'create'
+        | 'invite'
+        | 'changeRoster'
+        | 'respond'
+    >;
+    readonly friends: Pick<RallarFriends, 'getState' | 'onChange'>;
 }
 
 export function PartyPanel({ owner, friends }: PartyPanelProps) {
@@ -53,7 +65,7 @@ export function PartyPanel({ owner, friends }: PartyPanelProps) {
 }
 
 interface PartyRosterProps {
-    readonly owner: RallarParty;
+    readonly owner: PartyPanelProps['owner'];
     readonly view: PartyView;
     readonly party: PartyRosterView;
     readonly disabled: boolean;
@@ -133,7 +145,7 @@ function PartyInvitations({ owner, view, party, disabled, contacts }: PartyInvit
                     Invite {person.displayName || person.username} to party
                 </button>
             ))}
-            {availableFriends.length === 0 && <p>Add friends in Friends and invitations to invite them.</p>}
+            {contacts && availableFriends.length === 0 && <p>Add friends in Friends and invitations to invite them.</p>}
             {party.invitations.map((invitation) => (
                 <article
                     key={invitation.invitationId}

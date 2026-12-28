@@ -155,8 +155,12 @@ export function isTestRunnerConfigFile(base) {
     return testRunnerNames.some((runnerName) => isTestRunnerConfigStem(stem, runnerName));
 }
 
+/**
+ * `sources` are scanned one by one: the findings of a file depend on its path and text alone. The layout rules
+ * read `layoutSources` together, which are the same files unless the caller compares two revisions.
+ */
 export function scanProductionSources(input) {
-    const layoutSources = input.sources.filter(({ file }) => isLayoutTypeScriptFile(file));
+    const layoutSources = (input.layoutSources ?? input.sources).filter(({ file }) => isLayoutTypeScriptFile(file));
     const layoutResult = scanRepositoryLayout({
         repoRoot: input.repoRoot,
         sources: layoutSources,

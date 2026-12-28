@@ -76,9 +76,9 @@ export async function joinGameNight(page: Page, player: string) {
     await expectVisitor(page);
 }
 
-export async function resumeParty(page: Page, party: string) {
+export async function resumeParty(page: Page, party: string, size = 3) {
     await page.getByRole('button', { name: 'Back to library' }).click();
     await page.getByRole('button', { name: 'Resume party' }).click();
     await expect(page.getByRole('heading', { name: party, exact: true })).toBeVisible();
-    await expect(members(page)).toHaveCount(3);
+    await expect(members(page)).toHaveCount(size);
 }

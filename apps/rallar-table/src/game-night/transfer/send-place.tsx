@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { GuestEventTransfer } from '@shared-web/browser/rooms/events/guest-event-transfer.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
+import { toTransferLink } from '../../read-invitation.ts';
 import { tableRollout } from '../table-rollout.ts';
 
 interface SendPlaceProps {
@@ -10,7 +11,7 @@ interface SendPlaceProps {
     readonly disabled: boolean;
 }
 
-export function SendPlace({ lobby, disabled }: SendPlaceProps) {
+function useTransferCode(lobby: GroupRef) {
     const [lifetime] = useState(() => new AbortController());
     const [code, setCode] = useState('');
     const [status, setStatus] = useState<'idle' | 'pending' | 'cancelled' | 'failed'>('idle');
@@ -22,11 +23,14 @@ export function SendPlace({ lobby, disabled }: SendPlaceProps) {
         const transfer = new GuestEventTransfer(lobby);
         try {
             if (action === 'issue') {
-                setCode(await transfer.issue(lifetime.signal));
+                const issued = await transfer.issue(lifetime.signal);
+                lifetime.signal.throwIfAborted();
+                setCode(issued);
                 setStatus('idle');
             }
             else {
                 await transfer.cancel(lifetime.signal);
+                lifetime.signal.throwIfAborted();
                 setStatus('cancelled');
             }
         }
@@ -37,21 +41,33 @@ export function SendPlace({ lobby, disabled }: SendPlaceProps) {
         }
     }
 
+    return { code, status, change };
+}
+
+export function SendPlace({ lobby, disabled }: SendPlaceProps) {
+    const { code, status, change } = useTransferCode(lobby);
     const busy = disabled || status === 'pending';
     return (
         <section aria-label="Move to another device">
             <h2>Move to another device</h2>
             <p>
                 {tableRollout.issueTransferCodes
-                    ? 'Open the same invitation on your other device and enter the code before joining. The seat timer keeps running.'
+                    ? 'Get a code, then open the transfer link on your other device and enter it. The seat timer keeps running.'
                     : 'New transfer codes are paused. You can still cancel an existing code.'}
             </p>
             {code && (
                 <>
                     <label>
+                        Transfer link<input
+                            readOnly
+                            value={toTransferLink(lobby)}
+                            onFocus={(event) => event.target.select()}
+                        />
+                    </label>
+                    <label>
                         Transfer code<input readOnly value={code} onFocus={(event) => event.target.select()} />
                     </label>
-                    <p>Keep this code private. Anyone with it and the invitation can take your place.</p>
+                    <p>Keep this code private. Anyone with it and the link can take your place.</p>
                 </>
             )}
             <div className="night-actions">

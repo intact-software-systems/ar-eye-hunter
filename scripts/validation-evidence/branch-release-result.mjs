@@ -20,7 +20,8 @@ function resolveCancellationIssue(input) {
         ['validation-evidence selection', input.selectionResult],
         ['broad Release Gate', input.releaseResult],
         ['validation-evidence publication', input.publicationResult],
-        ['RTC observation integrity', input.rtcObservationResult]
+        ['RTC observation integrity', input.rtcObservationResult],
+        ['checks beside reused evidence', input.reuseChecksResult]
     ].filter(([, result]) => result === 'cancelled');
     if (cancelledJobs.length === 0) {
         return undefined;
@@ -30,6 +31,20 @@ function resolveCancellationIssue(input) {
 }
 
 function validateModeConclusion(input) {
+    return [...validateModeJobs(input), ...validateReuseChecks(input)];
+}
+
+/** Reused evidence says nothing about the documents of this head, or about new `main` code beside the pull request's. */
+function validateReuseChecks({ mode, reuseChecksResult }) {
+    if (mode === 'reuse') {
+        return reuseChecksResult === 'success'
+            ? []
+            : ['the documentation tests and type checks beside reused evidence did not succeed'];
+    }
+    return reuseChecksResult === 'skipped' ? [] : ['only reused evidence runs the checks beside it'];
+}
+
+function validateModeJobs(input) {
     const issues = [];
     if (input.mode === 'reuse') {
         if (input.reuse !== 'true') {
