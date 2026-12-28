@@ -53,3 +53,8 @@ export interface ReplicaLinkTiming {
     /** How long a link must stay up before the wait starts over; a link that is lost sooner lengthens it. */
     readonly stableAfterMs: number;
 }
+
+/** Whether two states of one link agree on its status and, when it is down, on the reason. */
+export function isSameReplicaLinkCondition(one: ReplicaLinkState, other: ReplicaLinkState): boolean {
+    return one.status === 'up' || other.status === 'up' ? one.status === other.status : one.reason === other.reason;
+}

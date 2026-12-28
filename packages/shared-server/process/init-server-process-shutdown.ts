@@ -1,5 +1,4 @@
-import type { Timers } from '@shared/resilience/timers.ts';
-import { toError } from '@shared/resilience/to-error.ts';
+import { stopServerProcess, type StopServerProcessInput } from './stop-server-process.ts';
 
 export type ServerProcessSignal = 'SIGTERM' | 'SIGINT';
 
@@ -12,16 +11,10 @@ export interface ServerProcessSignals {
     exit(code: number): void;
 }
 
-export interface ServerProcessShutdownInput {
+export interface ServerProcessShutdownInput extends StopServerProcessInput {
     readonly process: ServerProcessSignals;
     readonly signals: readonly ServerProcessSignal[];
-    /** The server's ordered graceful stop; it rejects when any step failed. */
-    readonly stop: () => Promise<void>;
     readonly log: Pick<Console, 'error' | 'log'>;
-    /** Background timers: the pending deadline must not hold the process open. */
-    readonly timers: Timers;
-    /** The bound on the whole ordered stop; past it the process exits 1 without waiting further. */
-    readonly deadlineMs: number;
 }
 
 /**
@@ -42,18 +35,7 @@ export function initServerProcessShutdown(input: ServerProcessShutdownInput): vo
         }
         stoppingSinceMs = input.timers.nowMs();
         input.log.log(`Received ${signal}; stopping the server.`);
-        input.timers.schedule(() => {
-            input.log.error(`The server did not stop within ${input.deadlineMs} ms; exiting.`);
-            input.process.exit(1);
-        }, input.deadlineMs);
-        // Starting the stop inside a promise turns a step that throws before returning into a failed stop.
-        Promise.resolve().then(input.stop).then(
-            () => input.process.exit(0),
-            (error) => {
-                input.log.error('Server stop failed:', toError(error));
-                input.process.exit(1);
-            }
-        );
+        stopServerProcess(input);
     };
     for (const signal of input.signals) {
         input.process.on(signal, () => stopOnSignal(signal));

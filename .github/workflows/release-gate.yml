@@ -141,6 +141,10 @@ jobs:
         with:
           bun: 'true'
 
+      # Else the first test that starts a container downloads the image within its own limit.
+      - name: Fetch the image of the container tests
+        run: docker pull --quiet postgres:16
+
       - name: Run tooling unit tests
         run: npm run test:unit:tooling
 
@@ -753,6 +757,22 @@ jobs:
         with:
           name: api-v1-auth-logout-${{ github.sha }}
           path: .artifacts/api-v1-black-box/auth-logout
+          if-no-files-found: error
+
+      - name: Run RTC signal cluster proof
+        id: rtc_signals
+        run: |
+          mkdir -p .artifacts/api-v1-black-box/rtc-signals
+          git rev-parse HEAD > .artifacts/api-v1-black-box/rtc-signals/validated-sha.txt
+          git write-tree > .artifacts/api-v1-black-box/rtc-signals/validated-tree.txt
+          npm run test:api-v1:black-box:postgres:rtc-signals -- --artifact-dir=../../.artifacts/api-v1-black-box/rtc-signals --run-id=${{ github.run_id }}-${{ github.run_attempt }}-rtc-signals
+
+      - name: Upload RTC signal proof artifacts
+        if: ${{ !cancelled() && steps.rtc_signals.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: api-v1-rtc-signals-${{ github.sha }}
+          path: .artifacts/api-v1-black-box/rtc-signals
           if-no-files-found: error
 
       - name: Run session ownership proof without the scenarios that wait out a lease

@@ -17,8 +17,6 @@ export interface AnswerReceiver {
     readonly receiverCreatedAtEpochMs: number | null;
     readonly receiverRetiringAtEpochMs: number | null;
     readonly receiverCleanupAtEpochMs: number | null;
-    readonly expiresAtMs: number | null;
-    readonly dequeuedAtEpochMs: number | null;
     readonly socketSendObservedAtEpochMs: number | null;
     readonly publishedAtEpochMs: number | null;
     readonly noLocalSocketCount: number;
@@ -98,10 +96,6 @@ export class RtcAnswerReceivers {
         const [message] = sessions.answer.messages.keys();
         const inbound = this.timelines.get(offerer)?.measure(message, cleanup) ?? null;
         const { server, outcome } = answer.messages[0];
-        // A queue deadline alone proves neither browser expiry nor eviction.
-        const deadlines = new Set(
-            server.filter((row) => row.source === 'rtc-signaling-queue').map((row) => row.expiresAtMs)
-        );
         const successful = server.filter((row) => row.status === 'ok');
         function observedAt(stage: string): number | null {
             return unique(successful.filter((row) => row.stage === stage))?.atEpochMs ?? null;
@@ -122,10 +116,8 @@ export class RtcAnswerReceivers {
             receiverCreatedAtEpochMs: lifetime?.created[0] ?? null,
             receiverRetiringAtEpochMs: lifetime?.retiring[0] ?? null,
             receiverCleanupAtEpochMs: cleanup,
-            expiresAtMs: unique([...deadlines]) ?? null,
-            dequeuedAtEpochMs: observedAt('dequeued'),
             socketSendObservedAtEpochMs: observedAt('local-send'),
-            publishedAtEpochMs: observedAt('cluster-notice'),
+            publishedAtEpochMs: observedAt('link-send'),
             noLocalSocketCount: new Set(
                 server.filter((row) => row.stage === 'no-local-socket' && row.receiver !== undefined).map((row) =>
                     row.receiver

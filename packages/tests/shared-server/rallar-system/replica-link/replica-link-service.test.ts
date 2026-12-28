@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
-import { encodeReplicaLinkFrame, REPLICA_LINK_CLOSE } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import {
+    encodeReplicaLinkFrame,
+    REPLICA_LINK_CLOSE,
+    REPLICA_LINK_PROTOCOL_VERSION
+} from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import {
     A,
     addProcess,
@@ -84,7 +88,7 @@ describe('the round trip a replica link reports', () => {
         a.service.setPeers([{ streamId: B, address: addressOf(B) }]);
         await cluster.sockets.settle();
         const raw = accepted[0]!;
-        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: 2, streamId: B, peerStreamId: A }));
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId: B, peerStreamId: A }));
         await cluster.sockets.settle();
         const roundTripMs = () => {
             const state = a.service.getLinkStates()[0]!;
@@ -111,7 +115,7 @@ describe('the round trip a replica link reports', () => {
         const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
         await a.timers.advance(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
         await cluster.sockets.settle();
-        const [ping] = pingsSeen();
+        const ping = pingsSeen().at(-1);
         await a.timers.advance(100);
 
         raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: ping.sentAtMs }));
@@ -128,9 +132,9 @@ describe('the round trip a replica link reports', () => {
         const { cluster, a, raw, roundTripMs, pingsSeen } = await startUpWithRawPeer();
         await a.timers.advance(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs * 2);
         await cluster.sockets.settle();
-        const [first] = pingsSeen();
+        const answered = pingsSeen().at(-2);
 
-        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: first.sentAtMs }));
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'pong', sentAtMs: answered.sentAtMs }));
         await cluster.sockets.settle();
 
         expect(roundTripMs()).toBe(REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
@@ -190,9 +194,14 @@ describe('the identity a replica link accepts', () => {
 
     it.each(
         [
-            ['names another process as its target', { kind: 'hello', protocolVersion: 2, streamId: A, peerStreamId: C }],
-            ['comes from a process the accepting end was not told about', { kind: 'hello', protocolVersion: 2, streamId: '0', peerStreamId: B }],
-            ['speaks another protocol version', { kind: 'hello', protocolVersion: 3, streamId: A, peerStreamId: B }],
+            ['names another process as its target', { kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId: A, peerStreamId: C }],
+            ['comes from a process the accepting end was not told about', {
+                kind: 'hello',
+                protocolVersion: REPLICA_LINK_PROTOCOL_VERSION,
+                streamId: '0',
+                peerStreamId: B
+            }],
+            ['speaks another protocol version', { kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION + 1, streamId: A, peerStreamId: B }],
             ['is not a hello', { kind: 'ping', sentAtMs: 0 }]
         ] as const
     )('refuses a first frame that %s', async (_name, frame) => {
@@ -219,7 +228,7 @@ describe('the identity a replica link accepts', () => {
 
         const raw = cluster.sockets.dialRaw(addressOf(A));
         await cluster.sockets.settle();
-        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: 2, streamId: B, peerStreamId: A }));
+        raw.socket.send(encodeReplicaLinkFrame({ kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId: B, peerStreamId: A }));
         await cluster.sockets.settle();
 
         expect(raw.closeCode()).toBe(REPLICA_LINK_CLOSE.refused);

@@ -737,7 +737,8 @@ function createOtherProcess(
         published,
         cluster: {
             channel: 'ws-session-route',
-            transport: {
+            links: { publish: async () => undefined, subscribe: async () => undefined },
+            notify: {
                 publish: async (notice) => {
                     published.push(notice);
                 },
