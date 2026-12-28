@@ -6,6 +6,7 @@ import { build, preview } from 'vite';
 
 import { checkersTitle } from '../players.ts';
 
+const appRoot = join(import.meta.dirname, '../..');
 const games = [
     checkersTitle,
     /Nine Men’s Morris/,
@@ -115,6 +116,7 @@ test('a damaged release keeps the previous library playable offline', async ({ p
         await expect.poll(() => page.evaluate(async () => !!await caches.match('/'))).toBe(true);
 
         await build({
+            root: appRoot,
             build: { outDir },
             logLevel: 'error',
             plugins: [{ name: 'next-release', transformIndexHtml: (html) => html + '<!-- updated -->' }]
@@ -160,8 +162,9 @@ test('a damaged release keeps the previous library playable offline', async ({ p
 });
 
 async function previewLibrary(outDir: string) {
-    await build({ build: { outDir }, logLevel: 'error' });
+    await build({ root: appRoot, build: { outDir }, logLevel: 'error' });
     return preview({
+        root: appRoot,
         logLevel: 'silent',
         build: { outDir },
         preview: { host: '127.0.0.1', port: 0, proxy: {} }

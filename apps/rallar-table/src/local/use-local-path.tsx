@@ -4,8 +4,25 @@ import {
     useState
 } from 'react';
 
-import type { TableSelection } from '../main.tsx';
+import type { catalogue } from '../catalogue.ts';
+import type { GameNightScreen } from '../game-night/game-night-navigation.ts';
+import type { SavedSetup } from '../library/library-preferences.ts';
 import { LocalNavigation, type LocalEntry } from './local-navigation.ts';
+
+export type TableSelection =
+    | GameNightScreen
+    | { readonly mode: 'scan'; }
+    | {
+        readonly mode: 'setup';
+        readonly previous?: SavedSetup;
+        readonly game: typeof catalogue[number];
+    }
+    | {
+        readonly mode: 'friend';
+        readonly friends?: boolean;
+        readonly game?: typeof catalogue[number];
+        readonly link: string;
+    };
 
 export function useLocalPath(other: TableSelection | undefined, setOther: (selection: TableSelection) => void) {
     const [entry, publish] = useState<LocalEntry>({ screen: 'library' });

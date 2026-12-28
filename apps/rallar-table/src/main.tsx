@@ -7,17 +7,19 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import type { catalogue } from './catalogue.ts';
 import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
-import { gameNightNavigation, type GameNightScreen } from './game-night/game-night-navigation.ts';
+import { gameNightNavigation } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
 import { InstallTable, TableInstallation } from './install/install-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
 import { GameLibrary } from './library/game-library.tsx';
-import type { SavedSetup } from './library/library-preferences.ts';
 import { LocalPath } from './local/local-navigation.ts';
-import { LeaveDialog, useLocalPath } from './local/use-local-path.tsx';
+import {
+    LeaveDialog,
+    useLocalPath,
+    type TableSelection
+} from './local/use-local-path.tsx';
 import './table.css';
 
 const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
@@ -38,21 +40,6 @@ if (enabled && launch && !gameNightNavigation.active) {
     gameNightNavigation.openAlert(launch);
 }
 const incoming = gameNightNavigation.takeInvitation();
-
-export type TableSelection =
-    | GameNightScreen
-    | { readonly mode: 'scan'; }
-    | {
-        readonly mode: 'setup';
-        readonly previous?: SavedSetup;
-        readonly game: typeof catalogue[number];
-    }
-    | {
-        readonly mode: 'friend';
-        readonly friends?: boolean;
-        readonly game?: typeof catalogue[number];
-        readonly link: string;
-    };
 
 function invitationScreen(link: string): TableSelection {
     const fragment = URL.parse(link)?.hash;
