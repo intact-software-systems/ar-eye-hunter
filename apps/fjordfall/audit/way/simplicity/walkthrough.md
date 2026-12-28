@@ -123,3 +123,15 @@ The [shape preview](../../../src/controls/outline-tools.tsx) now describes both 
 ## Review after the three comparisons
 
 At `f334a52d0` the map and copy checks passed. An interrupted swim no longer reports a distance from an imaginary pin. The map labels, preview and return fit 320 × 568 and 568 × 320. Steer now inherits the dark foreground of Keep here. The guided tests include a narrow channel where turning changes the fit. These checks establish what a player can reach. The independent challenge still has to establish what they choose. Product and code reviewers found no further issues in the three comparisons. The enlarged-text check remains separate.
+
+## Can I see what I am controlling?
+
+At (12.7, 1.7) on the bank in Archipelago, the phone player steered a new walker behind a pine. The [first attempt](integrated.md) established movement through Away from home, even though the player could barely see the fish. Applying the existing side view to actual obstructions made the whole rider, body and both feet visible before and after Go.
+
+A check against the highest solid cell in a column turned the camera even with empty space below a floating block. The [camera](../../../src/play/travel/compute-chase-offset.ts) now checks the material at lens height. The [tests](../../../../../packages/tests/fjordfall/play/walker-camera.test.ts) follow the path from lens to body over 97 frames and guard the heading under an overhead block for Walk, Drive and Fly. The reviewer repeated the original case and confirmed the fix. Neither the home nor the direction of travel changes.
+
+## Does text still fit when I rotate?
+
+At 20 px, Shape, Powers and Bring to life exceeded their available space by two pixels on compact layouts. Blocky also ran out of horizontal space at 480 × 320. Flexible surface choices, space for text under category icons and room for the two-line save status fixed the measured overflows. Four guided Chromium checks passed, including both [rotation checks](../../../../../tests/playwright/fjordfall/workshop-fit.spec.ts). The screenshots still showed the last letter of Place preview on its own line at 480 × 320. A control can fit its box without being easy to read.
+
+Both rotation checks then reproduced the three-line split with a word-fit assertion. Reserving the longest word and narrowing the gaps between actions gives two complete words at 480 × 320. The four checks cover normal and enlarged text including simulated insets. There is little horizontal margin at 20 px. Physical reach remains untested.
