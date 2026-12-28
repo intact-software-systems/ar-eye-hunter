@@ -464,7 +464,7 @@ slice's evidence select it.
   - A cost found by the review: the renewals also made the server look for members whose lease had ended, once a second. Without
     them a guest who drops out silently is announced 11.5 to 20.7 s after the cut instead of 10.2 to 11.6 s, and in a room of
     eight the pages behind that guest lose unrepaired messages for 17.5 s on average instead of 11.3 s. A room of four lost none.
-- **A silent dropout is noticed when the lease ends: built (draft PR 1486), lands before the change above.** The maintainer decided on
+- **A silent dropout is noticed when the lease ends: merged on 2026-12-28 (PR 1486, f32aac4a82).** It is the condition of the change above, which can now go on. The maintainer decided on
   2026-12-28: "Remove them at once" (RM12, which amends D914). The same gap is on `main` in every
   room without a director. Measured, room of eight, 11 s lease, 5 of 5 runs: the departure is published 9.6 to 28.6 s after the
   lease end, and unrepaired messages are lost until 20.2 to 39.2 s after the cut. Nobody looks until the layout is refreshed (about
@@ -483,6 +483,9 @@ slice's evidence select it.
   slower than 2 s makes the client send the whole message again, and one slower than about 8 s turns a message that the
   server holds into a failed one (read from the code; a build without it was not run). Merging the two needs a timer that
   works across API instances for the same saving at best.
+- **When a ready change goes in.** The maintainer on 2026-12-28: "I think we should go ahead with the ready PRs once the evidence is clear
+  and the branches are green. We don't have to wait for 1.0 cleared." A change whose measured target is missed is not ready: silent
+  director renewals still have to pass their takeover test. Whether this also moves the envelope version (RW7) is asked separately.
 - **Room deltas are dropped for now.** A room event without its unchanged facts saves 9.5% compressed at best, under the
   10% bar, and nothing after silent liveness. The meter decides if they return.
 - **The envelope version.** One change across `packages/shared`, `packages/shared-web`,
