@@ -249,16 +249,17 @@ describe('overlay repository layout transitions', () => {
         nowEpochMs += 1_000;
         setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 3 }));
         nowEpochMs += MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS;
-        setReplacedLayoutNeeded({ overlayId: OVERLAY_ID, transition: readTransitions()[1]!, neededForMs: 5_000 });
+        readTransitions()?.filter(({ replaced }) => replaced.overlayVersion === 1)
+            .forEach((transition) => setReplacedLayoutNeeded({ overlayId: OVERLAY_ID, transition, neededForMs: 5_000 }));
         nowEpochMs += 4_000;
 
         setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 4 }));
-        const whileNeeded = readTransitions().map(({ replaced }) => replaced.overlayVersion);
+        const whileNeeded = readTransitions()?.map(({ replaced }) => replaced.overlayVersion);
         nowEpochMs += 1_000 + MAX_RTC_REPLACED_LAYOUT_OVERLAP_MS;
         setAcceptedOverlayById(OVERLAY_ID, overlay({ version: 5 }));
 
         expect(whileNeeded).toEqual([3, 2, 1]);
-        expect(readTransitions().map(({ replaced }) => replaced.overlayVersion)).toEqual([4]);
+        expect(readTransitions()?.map(({ replaced }) => replaced.overlayVersion)).toEqual([4]);
     });
 
     it('clearing the layout clears its history', () => {
