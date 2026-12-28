@@ -318,6 +318,20 @@ describe('the frames refused for want of their room\'s layout', () => {
         expect(countAnswers(lacking)).toEqual({ waiting: PEER_FRAMES, givenUp: 0 });
     });
 
+    it('that the app has stay when one that arrives does not fit even without them', async () => {
+        const fixture = createWaits();
+        await acceptRoom(1, 1);
+        fixture.wait('c', createFrames(PEER_KIB / 32 - 1, 32));
+        fixture.wait('d', createFrames(PEER_KIB / 32 - 1, 32));
+        const shown = createFrames(4).map((frame) => readAnswer(judgeShown(fixture.refresh, frame)));
+
+        const [large] = fixture.wait('b', createFrames(1, PEER_KIB - 8));
+        await settle();
+
+        expect(large!.answer).toBe('given-up');
+        expect(await Promise.all(shown)).toEqual(shown.map(() => 'waiting'));
+    });
+
     it('keep to one neighbour\'s bytes', async () => {
         const fixture = createWaits();
         const frames = fixture.wait('b', createFrames(PEER_KIB / 32, 32));

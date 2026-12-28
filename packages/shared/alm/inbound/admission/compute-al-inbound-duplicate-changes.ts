@@ -4,6 +4,7 @@ import {
     type ALPendingAckSnapshot
 } from '../../../al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '../../../al-contracts/al-frozen-multicast-audience.ts';
+import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALOwnWord, type ALReceiptControl } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
@@ -49,6 +50,46 @@ interface ALInboundRepeatedAck {
 const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects: [] };
 
 /**
+ * A copy of a message this peer already admitted. A `hop` or `subtree` receipt waits for no hop a newer layout adds, so
+ * such a hop is passed the message beside whatever answers the copy, and no row awaits it (D1439).
+ */
+export function computeALInboundDuplicateChanges(
+    read: ALInboundMessageReadDto,
+    input: ComputeALInboundDuplicateChangesInput
+): ALInboundDuplicateChanges {
+    const answer = computeCopyAnswer(read, input);
+    const { ack, dropReasonCode } = read.plan;
+    const retainUntilMs = read.observations.storedMessage?.retainUntilMs;
+    const addedPeerIds = read.retriedCopyNextHopPeerIds.filter((peerId) => peerId !== read.fromPeerId);
+    const passesOn = dropReasonCode === 'duplicate' && ack.algo !== 'none' && !isALLogicalReceiptMode(ack.algo) &&
+        addedPeerIds.length > 0 && isALInboundCopyFromFirstAdmissionPeer(read);
+    return passesOn && retainUntilMs !== undefined
+        ? {
+            mutations: answer.mutations,
+            effects: [...answer.effects, toRetriedForward(read, addedPeerIds, retainUntilMs)]
+        }
+        : answer;
+}
+
+/**
+ * The next hops of `prePlan` that a parent's repeat of a message goes to. Under a `hop` or `subtree` receipt that is none
+ * but those a newer layout added since the message went over the held one to `heldRouteServedPeerIds`: the parent repeats
+ * such a message for this peer's own ACK alone.
+ */
+export function resolveALInboundRetriedCopyNextHopPeerIds(
+    prePlan: Pick<ALMessageHandlingPlan, 'ack' | 'forwarding'>,
+    heldRouteServedPeerIds: readonly string[] | undefined
+): readonly string[] {
+    const { ack, forwarding } = prePlan;
+    if (ack.algo === 'none' || isALLogicalReceiptMode(ack.algo)) {
+        return forwarding.nextHopPeerIds;
+    }
+    return heldRouteServedPeerIds === undefined
+        ? []
+        : forwarding.nextHopPeerIds.filter((peerId) => !heldRouteServedPeerIds.includes(peerId));
+}
+
+/**
  * A copy of a message this peer already admitted. It is never delivered again. A retried copy addressed to
  * this peer (D25): a peer with no relay row sends its own ACK again. A relay answers its parent in full:
  * every child control it already forwarded again, since any of them may be the one the origin lost, then its terminal
@@ -68,7 +109,7 @@ const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects
  * renewal of the gap. The copy adds its carrier to the slot instead, and the release sends `delivered` on each carrier
  * recorded before it commits; a copy after the release's commit waits for a retry after the completion.
  */
-export function computeALInboundDuplicateChanges(
+function computeCopyAnswer(
     read: ALInboundMessageReadDto,
     input: ComputeALInboundDuplicateChangesInput
 ): ALInboundDuplicateChanges {

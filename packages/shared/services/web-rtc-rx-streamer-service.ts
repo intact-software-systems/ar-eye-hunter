@@ -223,6 +223,7 @@ export class WebRtcRxStreamerService {
                 forwardRetriedCopy: async (copy) => {
                     await this.multicast.forwardRetriedCopy(copy);
                 },
+                readHeldRouteServedPeerIds: (msg) => this.multicast.readHeldRouteServedPeerIds(msg),
                 ...this.multicast.toInboundRoutes(),
                 isRoomPeerPresent: (msg, peerId) => this.multicast.isRoomPeerPresent(msg, peerId),
                 onResyncRequired: dependencies.onResyncRequired,
@@ -292,6 +293,9 @@ export class WebRtcRxStreamerService {
                 })
             ) {
                 return;
+            }
+            if (acceptance?.kind === 'admitted') {
+                this.multicast.acceptJudgedAgain(message);
             }
             pass = 'after-authority-refresh';
         }

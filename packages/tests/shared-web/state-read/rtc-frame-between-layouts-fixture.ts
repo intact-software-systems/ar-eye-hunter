@@ -121,19 +121,29 @@ export function readResourceId(message: ALMessage): string {
  */
 export async function openPageAwaitingTheChain(openPeerIds: readonly string[] = ['b', 'd']): Promise<ConnectedRtcPage> {
     const page = await openPage({ revision: EARLIER, tree: CHAIN, openPeerIds });
-    await replaceLayoutPastOverlap(page, CHAIN_BY_G);
+    await replaceLayoutPastOverlap(page, CHAIN_BY_G, ['g']);
     page.server.state = createServerRoom(CURRENT, REPLACING);
     await receiveRoom(page);
     return page;
 }
 
-/** The page takes the layout of `HELD`, and stops admitting the neighbours of the one it held before. */
-export async function replaceLayoutPastOverlap(page: ConnectedRtcPage, tree: LayoutTree): Promise<void> {
+/**
+ * The page takes the layout of `HELD`, whose new neighbours `opensPeerIds` it connects to, and stops admitting the
+ * neighbours of the one it held before.
+ */
+export async function replaceLayoutPastOverlap(
+    page: ConnectedRtcPage,
+    tree: LayoutTree,
+    opensPeerIds: readonly string[] = []
+): Promise<void> {
     const layout = createLayout(HELD, tree);
     page.server.state = { ...createServerRoom(HELD, HELD), planned: layout, accepted: layout };
     await receiveRoom(page);
     await page.receiveLayout(layout);
     await settle();
+    for (const peerId of opensPeerIds) {
+        await page.openPeer(peerId);
+    }
     await vi.advanceTimersByTimeAsync(REPLACED_LAYOUT_OVERLAP_MS);
 }
 

@@ -177,20 +177,31 @@ export class RtcRoomFrameWaits {
             { share: 2, counts: (frame) => frame.overlayId === arriving.overlayId },
             { share: 4, counts: () => true }
         ];
-        return bounds.every((bound) => {
-            while (!this.#isWithinBound(bound, byteLength)) {
-                const oldestShown = this.select((frame) => frame.isShown && bound.counts(frame))[0];
+        const leaving = new Set<WaitingFrame>();
+        const fits = bounds.every((bound) => {
+            while (!this.#isWithinBound(bound, byteLength, leaving)) {
+                const oldestShown = this.select((frame) =>
+                    frame.isShown && !leaving.has(frame) && bound.counts(frame)
+                )[0];
                 if (oldestShown === undefined) {
                     return false;
                 }
-                oldestShown.settle(false);
+                leaving.add(oldestShown);
             }
             return true;
         });
+        if (fits) {
+            leaving.forEach((frame) => frame.settle(false));
+        }
+        return fits;
     }
 
-    #isWithinBound({ share, counts }: WaitBound, byteLength: number): boolean {
-        const counted = this.select(counts);
+    #isWithinBound(
+        { share, counts }: WaitBound,
+        byteLength: number,
+        leaving: ReadonlySet<WaitingFrame>
+    ): boolean {
+        const counted = this.select((frame) => counts(frame) && !leaving.has(frame));
         return counted.length < MAX_PEER_FRAMES * share &&
             counted.reduce((sum, frame) => sum + frame.byteLength, byteLength) <= MAX_PEER_BYTES * share;
     }

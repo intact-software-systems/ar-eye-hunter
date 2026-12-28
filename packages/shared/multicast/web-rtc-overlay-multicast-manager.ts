@@ -745,11 +745,10 @@ export class WebRtcOverlayMulticastManager {
      */
     async forwardRetriedCopy(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {
         await this.verifyPublicationProof(copy.msg);
-        const context = this.readRoutedOverlayContext(copy.msg);
-        const servedPeerIds = context && this.#heldRouteForwards.readServedPeerIds(copy.msg, context.overlay);
-        if (servedPeerIds !== undefined) {
+        const servedPeerIds = this.readHeldRouteServedPeerIds(copy.msg) ?? [];
+        if (servedPeerIds.length > 0) {
             const toPeerIds = copy.toPeerIds.filter((peerId) => !servedPeerIds.includes(peerId));
-            await this.forwardToAddedChildren({ ...copy, toPeerIds }, context);
+            await this.forwardToAddedChildren({ ...copy, toPeerIds });
             return;
         }
         const forwarding = this.planForwarding(copy.msg, copy.fromPeerId, 'left-out');
@@ -763,14 +762,22 @@ export class WebRtcOverlayMulticastManager {
         writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, copy.msg, retried.verdict);
     }
 
-    private async forwardToAddedChildren(
-        copy: ALInboundMessageRuntime.RetriedCopy,
-        context: OverlayMulticasterContext | undefined
-    ): Promise<void> {
+    /** Whom the message went to over a layout replaced since; undefined when it waited for none (D1439). */
+    readHeldRouteServedPeerIds(msg: ALMessage): readonly string[] | undefined {
+        const context = this.readRoutedOverlayContext(msg);
+        return context && this.#heldRouteForwards.readServedPeerIds(msg, context.overlay);
+    }
+
+    /** A message the app has is judged again, as the layout it awaited is there (D1439). */
+    acceptJudgedAgain(msg: ALMessage): void {
+        this.#heldRouteForwards.acceptJudgedAgain(msg);
+    }
+
+    private async forwardToAddedChildren(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {
         const forwarding = this.planForwarding(copy.msg, copy.fromPeerId, 'awaited');
         const retransmission = toRtcRetriedCopyRetransmission(copy, forwarding);
         const { plan } = retransmission;
-        this.#heldRouteForwards.acceptForward(copy.msg, context, plan);
+        this.#heldRouteForwards.acceptForward(copy.msg, this.readRoutedOverlayContext(copy.msg), plan);
         if (plan.preparedMessages.length > 0) {
             const result = await this.lateChildCopies.admitForward(
                 { plan, readyPeerIds: this.connectionService.readyPeerIdsForLane() },

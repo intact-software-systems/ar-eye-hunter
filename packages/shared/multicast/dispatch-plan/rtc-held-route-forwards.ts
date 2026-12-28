@@ -14,8 +14,8 @@ import type { OverlayMulticasterContext } from '../overlay-multicast-contracts.t
 import { toRtcChildCopyKey } from './rtc-child-copy-order.ts';
 
 interface RtcHeldRouteForward {
-    /** The layout the message was last passed on over. */
-    readonly overlay: OverlayInfo;
+    /** The layout the message was last passed on over; absent, it was not. */
+    readonly overlay: OverlayInfo | undefined;
     /** Everyone this session passed the message on to since it began to wait for a layout. */
     readonly servedPeerIds: readonly string[];
 }
@@ -46,13 +46,29 @@ export class RtcHeldRouteForwards {
             this.#forwardByMessageKey.delete(key);
             return;
         }
-        const nowEpochMs = this.#clock.nowMs();
-        const earlierPeerIds = this.#forwardByMessageKey.readAt(key, nowEpochMs)?.servedPeerIds ?? [];
+        const earlierPeerIds = this.#forwardByMessageKey.readAt(key, this.#clock.nowMs())?.servedPeerIds ?? [];
         const peerIds = plan.preparedMessages.flatMap((prepared) => prepared.forwarding?.nextHopPeerIds ?? []);
+        this.#setForward(msg, {
+            overlay: context.overlay,
+            servedPeerIds: [...new Set([...earlierPeerIds, ...peerIds])]
+        });
+    }
+
+    /**
+     * Records that a message the app has is judged again, as the layout it awaited is there. The held one may have put
+     * nobody below this session, so that the message went to no one.
+     */
+    acceptJudgedAgain(msg: ALMessage): void {
+        if (this.#forwardByMessageKey.readAt(toRtcChildCopyKey(msg), this.#clock.nowMs()) === undefined) {
+            this.#setForward(msg, { overlay: undefined, servedPeerIds: [] });
+        }
+    }
+
+    #setForward(msg: ALMessage, value: RtcHeldRouteForward): void {
         this.#forwardByMessageKey.acceptAt({
-            key,
-            value: { overlay: context.overlay, servedPeerIds: [...new Set([...earlierPeerIds, ...peerIds])] },
-            nowEpochMs,
+            key: toRtcChildCopyKey(msg),
+            value,
+            nowEpochMs: this.#clock.nowMs(),
             expireAtEpochMs: resolveALMessageEffectiveExpireAtMs(msg) ?? computeALOutboundDefaultExpiresAtMs(msg)
         });
     }
@@ -60,8 +76,8 @@ export class RtcHeldRouteForwards {
     /** Whom the message reached over earlier layouts than `overlay`; undefined when it waited for none. */
     readServedPeerIds(msg: ALMessage, overlay: OverlayInfo): readonly string[] | undefined {
         const forward = this.#forwardByMessageKey.readAt(toRtcChildCopyKey(msg), this.#clock.nowMs());
-        return forward === undefined || isOverlayIdentity(forward.overlay, toOverlayLayoutIdentity(overlay))
-            ? undefined
-            : forward.servedPeerIds;
+        const isServedOverIt = forward?.overlay !== undefined &&
+            isOverlayIdentity(forward.overlay, toOverlayLayoutIdentity(overlay));
+        return isServedOverIt ? undefined : forward?.servedPeerIds;
     }
 }

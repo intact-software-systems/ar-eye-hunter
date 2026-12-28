@@ -60,6 +60,7 @@ const NEED_BEGINS_AFTER_MS = 4_000;
 /** Asked again well inside it, so that one lost request ends nothing. */
 const NEED_LASTS_MS = 5_000;
 const CHECK_INTERVAL_MS = 2_000;
+const MIN_CHECK_INTERVAL_MS = 100;
 /** A need that prolongs a known one by less is an echo of it, and ends there. */
 const NEWER_NEED_MS = 1_000;
 /** Taken off at each page that passes a need on, so that one going round in a mesh over slow links ends too. */
@@ -86,10 +87,14 @@ export class RtcRouteNeeds {
         // A shorter overlap ends the forwarding sooner, and the first request has to come before that.
         const halfForwardingMs = Math.floor(computeReplacedLayoutForwardingMs(input.replacedLayoutOverlapMs) / 2);
         this.#beginsAfterMs = Math.min(NEED_BEGINS_AFTER_MS, halfForwardingMs);
-        this.#checkIntervalMs = Math.min(CHECK_INTERVAL_MS, Math.max(halfForwardingMs, 1));
+        this.#checkIntervalMs = Math.min(CHECK_INTERVAL_MS, Math.max(halfForwardingMs, MIN_CHECK_INTERVAL_MS));
     }
 
+    /** Without an overlap no route is kept past its replacement, so none is asked for. */
     start(): void {
+        if (this.#input.replacedLayoutOverlapMs === 0) {
+            return;
+        }
         this.#isStarted = true;
         this.#input.connections.onRtcPeerLifecycleDo(CALLBACK_ID, {
             onCreated: (peer) => {
@@ -154,11 +159,14 @@ export class RtcRouteNeeds {
         }
         const nowMs = this.#input.nowEpochMs();
         const room = this.#input.readRooms().find(({ group }) => isSameGroupRef(group, value));
+        // A room planned anew counts from one again, so the number alone can name two routes.
         const route = room &&
-            this.#readRoutes(room, nowMs).find(({ layoutVersion }) => layoutVersion === value.layoutVersion);
+            this.#readRoutes(room, nowMs).find(({ layoutVersion, neighborPeerIds }) =>
+                layoutVersion === value.layoutVersion && neighborPeerIds.includes(fromPeerId)
+            );
         const neededForMs = Math.min(value.neededForMs, NEED_LASTS_MS) - PASSED_ON_NEED_MS;
         if (
-            route?.neighborPeerIds.includes(fromPeerId) &&
+            route !== undefined &&
             nowMs + neededForMs > this.#getNeededUntilMs(route) + NEWER_NEED_MS
         ) {
             this.#keepRoute(route, { neededForMs, nowMs, fromPeerId });
@@ -201,7 +209,8 @@ export class RtcRouteNeeds {
             acceptedOverlays.read(toScopedOverlayId(room.group)),
             room.group
         );
-        const works = (route: Route) => route.neighborPeerIds.every((peerId) => this.#isOpen(peerId));
+        const works = ({ neighborPeerIds }: Route) =>
+            neighborPeerIds.length > 0 && neighborPeerIds.every((peerId) => this.#isOpen(peerId));
         const earlier = isNamedHere ? routes.slice(1) : routes;
         if (routes[0] === undefined || isGroupSessionDraining(room, selfPeerId) || (isNamedHere && works(routes[0]))) {
             return undefined;

@@ -269,6 +269,20 @@ describe('a layout that changes again before the one before it worked', () => {
         expect(longestGap).toBe(0);
     });
 
+    it('asks for the last route that worked past a change that left the page no neighbour', async () => {
+        const toTree = (dNeighbor: string, trees: RoomLayout['tree']): RoomLayout['tree'] => ({ a: ['b', 'c'], ...trees, d: [dNeighbor] });
+        const first = toTree('b', { b: ['a', 'd'], c: ['a'] });
+        const left: RoomLayout = { version: 2, tree: toTree('gone', { b: ['a'], c: ['a'] }) };
+        const last: RoomLayout = { version: 3, tree: toTree('c', { b: ['a'], c: ['a', 'd'] }) };
+        const mesh = createMesh({ sessionIds: ['a', 'b', 'c', 'd'], before: { version: 1, tree: first }, after: last, lateEdge: ['c', 'd'] });
+        acceptLayout(mesh, left);
+        acceptLayout(mesh, last);
+
+        const { longestGap } = await runUpdates(mesh, { durationMs: 20_000 });
+
+        expect(longestGap).toBe(0);
+    });
+
     it('keeps the route when the server states the new layout again', async () => {
         const mesh = createMesh(NEAR);
         acceptLayout(mesh, NEAR_AFTER);
@@ -356,6 +370,52 @@ describe('a page that is asked for the route before', () => {
 
         expect({ afterFourSeconds, afterFiveSeconds: await isServedToF() })
             .toEqual({ afterFourSeconds: true, afterFiveSeconds: false });
+    });
+
+    it('keeps the replaced route where the new one has the same number, as in a room planned anew', async () => {
+        const mesh = createMesh(FAR);
+        acceptLayout(mesh, { version: 1, groupRevision: 2, tree: FAR_AFTER.tree });
+
+        await mesh.peers.get('b')!.receiveRouteNeed(NEED, 'd');
+
+        expect(mesh.peers.get('b')!.getSentRouteNeeds('r')).toEqual([{ ...NEED, neededForMs: 4_900 }]);
+    });
+
+    it('neither asks nor keeps a route where the overlap is switched off', async () => {
+        const { sessionIds, before, after } = FAR;
+        const mesh = createLayoutMesh({
+            snapshot: createOriginSnapshot(sessionIds, sessionIds.length - 1),
+            initialTree: before.tree,
+            sessionIds,
+            openEdgePeerIds: (sessionId) => toOpenEdgePeerIds(sessionId, [before.tree, after.tree]),
+            copyBudget: 100,
+            replacedLayoutOverlapMs: 0
+        });
+        const d = mesh.peers.get('d')!;
+        nameLayout(mesh, 'd', after);
+
+        await vi.advanceTimersByTimeAsync(10_000);
+        await d.receiveRouteNeed(NEED, 'b');
+
+        expect(d.getSentRouteNeeds('b')).toEqual([]);
+    });
+
+    it('sends its own updates over the route for as long, when it is their author', async () => {
+        const mesh = createMesh(NEAR);
+        acceptMeshLayout(mesh, 'a', { version: 2, tree: { ...NEAR_AFTER.tree, a: ['b'] } });
+        const readCopiesToC = async () => {
+            const update = createUpdate();
+            await enqueueAndDrain(mesh.origin.manager, update);
+            return mesh.origin.channels['c']!.sent.filter((copy) => copy.id.msgId === update.id.msgId).length;
+        };
+        await vi.advanceTimersByTimeAsync(7_000);
+        mesh.origin.keepReplacedLayout(5_000);
+
+        await vi.advanceTimersByTimeAsync(4_000);
+        const whileNeeded = await readCopiesToC();
+        await vi.advanceTimersByTimeAsync(1_500);
+
+        expect({ whileNeeded, afterwards: await readCopiesToC() }).toEqual({ whileNeeded: 1, afterwards: 0 });
     });
 
     it('ignores a need once the route before has ended for good', async () => {
