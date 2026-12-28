@@ -70,6 +70,10 @@ Useful query parameters:
 - `browserCensusIntervalMs`: browser census interval; `0`, the default, turns it off, otherwise 5000 to 600000
 - `reportUploadUrl`: optional REST endpoint for final reports
 
+The page uses `controlUrl`, `apiBaseUrl` and `reportUploadUrl` only when it was built with their origin, or when the page
+and the address are both loopback. Otherwise it keeps its own address, says so, and starts no agent. The same holds for
+the agent pages you open after typing another control or API address on the page.
+
 ## Recipe Console Navigation
 
 Recipe Console keeps the current provider, control state, operational run, and URL normalization state in its top

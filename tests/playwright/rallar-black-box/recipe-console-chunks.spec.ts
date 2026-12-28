@@ -1,4 +1,9 @@
 import { expect, test, type Browser } from '@playwright/test';
+
+import type {
+    AnalyzeWorkerRequest,
+    AnalyzeWorkerResponse
+} from '../../../apps/rallar-black-box/src/recipe-console/analyze/analyze-worker-contract.ts';
 import { createAnalyzeLooseFiles } from './recipe-console-analyze-artifacts.ts';
 import { installRecipeConsoleAnalyzeFixture } from './recipe-console-analyze-fixture.ts';
 import { chooseAnalyzeFiles } from './recipe-console-analyze-helpers.ts';
@@ -103,7 +108,7 @@ test('scrubs an explicit Recipe Console URL even while the login gate delays laz
 
 test('does not auto-consume a Recipe Console ticket at a URL-selected API origin', async ({ context, page }) => {
     const untrustedRequests: string[] = [];
-    await context.route('https://untrusted-api.test/**', async (route) => {
+    await context.route('http://127.0.0.1:5998/**', async (route) => {
         untrustedRequests.push(`${route.request().method()} ${route.request().url()}`);
         await route.fulfill({
             status: 500,
@@ -115,7 +120,7 @@ test('does not auto-consume a Recipe Console ticket at a URL-selected API origin
 
     await page.goto(
         '/?provider=browser-rallar&v=1&experience=recipe-console&view=execute' +
-            '&apiBaseUrl=https%3A%2F%2Funtrusted-api.test' +
+            '&apiBaseUrl=http%3A%2F%2F127.0.0.1%3A5998' +
             '#agentSessionTicket=victim-one-time-ticket'
     );
     await page.waitForTimeout(250);
@@ -132,7 +137,7 @@ test('does not auto-consume a Recipe Console ticket at a URL-selected API origin
     expect(untrustedRequests).toEqual([]);
 });
 
-test('retains endpoint provenance when legacy transitions to Recipe Console', async ({ context, page }) => {
+test('uses no foreign endpoint of the link when legacy transitions to Recipe Console', async ({ context, page }) => {
     const controlAuthorizations: Array<string | null> = [];
     const brokerAuthorizations: Array<string | null> = [];
     await context.addInitScript(() => {
@@ -194,9 +199,9 @@ test('retains endpoint provenance when legacy transitions to Recipe Console', as
     });
 
     await expect(page.locator('.recipe-console')).toBeVisible();
-    await expect(page.locator('[data-command-bar]').getByRole('status'))
-        .toContainText('Authorization required');
-    expect(controlAuthorizations).toEqual([null]);
+    await expect(page.getByRole('alert').filter({ hasText: 'does not use the controlUrl of its link' }))
+        .toBeVisible();
+    expect(controlAuthorizations).toEqual([]);
     expect(brokerAuthorizations).toEqual([]);
 });
 
@@ -264,22 +269,18 @@ test('loads the real production Analyze worker only on import and paints pending
         class TrackedWorker extends NativeWorker {
             constructor(url: string | URL, options?: WorkerOptions) {
                 super(url, options);
-                this.addEventListener('message', (event) => {
-                    const type = (event.data as { type?: unknown; } | undefined)?.type;
-                    if (typeof type === 'string') {
-                        tracked.__analyzeWorkerProtocol?.push(`response:${type}`);
-                    }
+                this.addEventListener('message', (event: MessageEvent<AnalyzeWorkerResponse>) => {
+                    tracked.__analyzeWorkerProtocol?.push(`response:${event.data.type}`);
                 });
             }
 
-            override postMessage(message: unknown, transfer?: Transferable[]): void;
-            override postMessage(message: unknown, options?: StructuredSerializeOptions): void;
+            override postMessage(message: AnalyzeWorkerRequest, transfer?: Transferable[]): void;
+            override postMessage(message: AnalyzeWorkerRequest, options?: StructuredSerializeOptions): void;
             override postMessage(
-                message: unknown,
+                message: AnalyzeWorkerRequest,
                 transferOrOptions?: Transferable[] | StructuredSerializeOptions
             ): void {
-                const type = (message as { type?: unknown; } | undefined)?.type;
-                if (type === 'start') {
+                if (message.type === 'start') {
                     const pending = document.querySelector<HTMLElement>(
                         '[data-analyze-workspace]'
                     )?.dataset.analyzePendingPainted;

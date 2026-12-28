@@ -22,6 +22,7 @@ source "${SCRIPT_DIR}/rallar-playwright-install.sh"
 source "${SCRIPT_DIR}/rallar-headless-worker-env.sh"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
 source "${SCRIPT_DIR}/rallar-build-folders.sh"
+source "${SCRIPT_DIR}/rallar-control-server.sh"
 
 bool_enabled() {
 	local value="${1:-0}"
@@ -46,6 +47,7 @@ load_env_file() {
 	# shellcheck disable=SC1090
 	source "${ENV_FILE}"
 	set +a
+	read_rallar_control_token
 }
 
 validate_positive_integer() {
@@ -135,33 +137,6 @@ write_systemd_service() {
 	write_rallar_headless_worker_unit "${SERVICE_NAME}" "${ENV_FILE}" "${running_build_dir}"
 }
 
-control_run_snapshot_url() {
-	local control_url="$1"
-	local run_id="$2"
-	local scheme rest host encoded_run_id
-
-	if [[ "${control_url}" == ws://* ]]; then
-		scheme="http"
-		rest="${control_url#ws://}"
-	elif [[ "${control_url}" == wss://* ]]; then
-		scheme="https"
-		rest="${control_url#wss://}"
-	elif [[ "${control_url}" == http://* ]]; then
-		scheme="http"
-		rest="${control_url#http://}"
-	elif [[ "${control_url}" == https://* ]]; then
-		scheme="https"
-		rest="${control_url#https://}"
-	else
-		echo "Unsupported control URL: ${control_url}" >&2
-		return 1
-	fi
-
-	host="${rest%%/*}"
-	encoded_run_id="$(jq -nr --arg v "${run_id}" '$v|@uri')"
-	printf '%s://%s/runs/%s' "${scheme}" "${host}" "${encoded_run_id}"
-}
-
 install_playwright_if_requested() {
 	if bool_enabled "${RALLAR_INSTALL_PLAYWRIGHT}"; then
 		install_rallar_playwright_browser "${running_build_dir}" "${RALLAR_BLACK_BOX_BROWSER_ENGINE}"
@@ -173,33 +148,29 @@ wait_for_workers() {
 		return 0
 	fi
 
-	require_command curl
-	require_command jq
 	validate_positive_integer RALLAR_HEADLESS_READY_TIMEOUT_SECONDS "${RALLAR_HEADLESS_READY_TIMEOUT_SECONDS}"
 
-	local snapshot_url expected prefix agent_start agent_end connected total snapshot last_state read_token
-	snapshot_url="$(control_run_snapshot_url "${RALLAR_BLACK_BOX_CONTROL_URL}" "${RALLAR_BLACK_BOX_RUN_ID}")"
+	local expected prefix agent_start agent_end connected total snapshot read_failed last_state deadline
 	expected="${RALLAR_BLACK_BOX_AGENT_COUNT}"
 	prefix="${RALLAR_BLACK_BOX_AGENT_PREFIX}-"
 	agent_start="${RALLAR_BLACK_BOX_AGENT_START_INDEX}"
 	agent_end="$((agent_start + expected - 1))"
 	last_state="no snapshot yet"
-	read_token="${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN:-${RALLAR_BLACK_BOX_CONTROL_TOKEN:-}}"
-	local curl_args=(-fsS)
-	if [[ -n "${read_token}" ]]; then
-		curl_args+=(-H "Authorization: Bearer ${read_token}")
-	fi
+	deadline="$((SECONDS + RALLAR_HEADLESS_READY_TIMEOUT_SECONDS))"
 
-	echo "==> Waiting for ${expected} connected headless agent(s) ${prefix}${agent_start}..${prefix}${agent_end} in ${snapshot_url}"
-	for _ in $(seq 1 "${RALLAR_HEADLESS_READY_TIMEOUT_SECONDS}"); do
+	echo "==> Waiting for ${expected} connected headless agent(s) ${prefix}${agent_start}..${prefix}${agent_end} in run ${RALLAR_BLACK_BOX_RUN_ID} at ${RALLAR_CONTROL_HTTP_URL}"
+	while ((SECONDS < deadline)); do
 		if ! systemctl is-active --quiet "${SERVICE_NAME}"; then
 			echo "${SERVICE_NAME} is not active." >&2
 			journalctl -u "${SERVICE_NAME}" -n 80 --no-pager || true
 			return 1
 		fi
 
-		snapshot="$(curl "${curl_args[@]}" "${snapshot_url}" 2>/dev/null || true)"
-		if [[ -n "${snapshot}" ]]; then
+		read_failed=0
+		snapshot="$(read_control_run "${RALLAR_BLACK_BOX_RUN_ID}" 2>&1)" || read_failed=1
+		if [[ "${read_failed}" == 1 ]]; then
+			last_state="${snapshot}"
+		elif [[ -n "${snapshot}" ]]; then
 			connected="$(jq --arg prefix "${prefix}" --argjson start "${agent_start}" --argjson end "${agent_end}" '[.agents[]? | select(.connected == true and (.agentId | startswith($prefix)) and ((.agentId[$prefix | length:] | tonumber?) as $ordinal | ($ordinal >= $start and $ordinal <= $end)))] | length' <<<"${snapshot}" 2>/dev/null || echo 0)"
 			total="$(jq '[.agents[]?] | length' <<<"${snapshot}" 2>/dev/null || echo 0)"
 			last_state="connected=${connected}/${expected}, totalAgents=${total}"
@@ -218,6 +189,8 @@ wait_for_workers() {
 
 require_command npm
 require_command systemctl
+require_command curl
+require_command jq
 
 # The workers run from the same build as the servers of this host.
 apply_rallar_controller_role
@@ -227,11 +200,14 @@ if [[ ! -d "${running_build_dir}/apps/rallar-black-box" ]]; then
 	exit 1
 fi
 
+# The worker keeps the environment it has until the new one holds a run token for every agent.
+new_env_file="${ENV_FILE}.new"
+trap 'rm -f -- "${new_env_file}"' EXIT
 if bool_enabled "${RALLAR_WRITE_HEADLESS_ENV}"; then
 	apply_default_worker_env
 	validate_worker_env
 	install -d -m 0700 -o root -g root "$(dirname "${ENV_FILE}")"
-	write_rallar_headless_worker_env_file "${ENV_FILE}"
+	write_rallar_headless_worker_env_file "${new_env_file}"
 else
 	load_env_file
 	validate_required_value RALLAR_BLACK_BOX_CONTROL_URL
@@ -243,7 +219,13 @@ else
 	validate_positive_integer RALLAR_BLACK_BOX_AGENT_COUNT "${RALLAR_BLACK_BOX_AGENT_COUNT}"
 	validate_positive_integer RALLAR_BLACK_BOX_AGENT_START_INDEX "${RALLAR_BLACK_BOX_AGENT_START_INDEX}"
 	validate_browser_engine RALLAR_BLACK_BOX_BROWSER_ENGINE
+	cp -p -- "${ENV_FILE}" "${new_env_file}"
 fi
+
+echo "==> Issuing the agents' run tokens"
+RALLAR_CONTROL_HTTP_URL="$(to_rallar_control_http_url "${RALLAR_BLACK_BOX_CONTROL_URL}")"
+replace_rallar_headless_worker_run_tokens "${new_env_file}"
+mv -f -- "${new_env_file}" "${ENV_FILE}"
 
 install_playwright_if_requested
 write_systemd_service
@@ -258,6 +240,8 @@ echo "Browser eng.: ${RALLAR_BLACK_BOX_BROWSER_ENGINE}"
 echo "SPA URL     : ${RALLAR_BLACK_BOX_SPA_URL:-from ${ENV_FILE}}"
 echo "Control URL : ${RALLAR_BLACK_BOX_CONTROL_URL}"
 
+# Starts by hand count towards the unit's start limit.
+systemctl reset-failed "${SERVICE_NAME}" 2>/dev/null || true
 systemctl restart "${SERVICE_NAME}"
 wait_for_workers
 

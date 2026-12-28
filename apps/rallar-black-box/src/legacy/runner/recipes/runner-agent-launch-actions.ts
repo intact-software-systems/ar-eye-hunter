@@ -6,6 +6,12 @@ import {
     releaseReservedBrowserAgentPopups,
     reserveBrowserAgentPopups
 } from '../../../browser-agent-popup.ts';
+import {
+    toControlHttpBaseUrl,
+    type ControlEndpointRequest
+} from '../../../control-run-manager/control-endpoint-request.ts';
+import { toControlFailureMessage } from '../../../control-run-manager/control-request-failure.ts';
+import { issueControlRunToken } from '../../../control-run-manager/issue-control-run-token.ts';
 import { runnerNewAgentLaunchSuffix } from '../../../runner-agent-launch.ts';
 import { runnerFriendlyErrorMessage } from '../../../runner-readiness.ts';
 import { runnerBrowserOrigin } from './runner-endpoints.ts';
@@ -21,7 +27,7 @@ type RunnerAgentLaunchActionsInput = Readonly<{
     groupId: string;
     applicationId: string;
     workspaceId: string;
-    controlToken: string;
+    controlEndpoint: ControlEndpointRequest;
     copyText(text: string, message: string): Promise<void>;
     setBusyAction(value: string | undefined): void;
     setAgentLaunchMessage(value: string | undefined): void;
@@ -40,7 +46,7 @@ export function createRunnerAgentLaunchActions({
     groupId,
     applicationId,
     workspaceId,
-    controlToken,
+    controlEndpoint,
     copyText,
     setBusyAction,
     setAgentLaunchMessage,
@@ -54,17 +60,18 @@ export function createRunnerAgentLaunchActions({
         apiBaseUrl,
         authSession,
         issueAgentSessions: agentRestoreSession,
-        allowAnonymousControlToken: true,
-        allowSharedControlToken: true,
-        issueRunToken: async ({ runId, agentId }) => {
-            const issuedAtEpochMs = Date.now();
-            return {
+        issueRunToken: async ({ runId, agentId, signal }) => {
+            const issued = await issueControlRunToken({
+                ...controlEndpoint,
+                baseUrl: toControlHttpBaseUrl(agentControlWsUrl),
                 runId,
                 agentId,
-                token: controlToken,
-                issuedAtEpochMs,
-                expiresAtEpochMs: issuedAtEpochMs + 60 * 60 * 1_000
-            };
+                signal
+            });
+            if (issued.right === undefined) {
+                throw new Error(toControlFailureMessage(issued.left));
+            }
+            return issued.right;
         }
     });
 

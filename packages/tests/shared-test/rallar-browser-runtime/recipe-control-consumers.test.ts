@@ -817,8 +817,9 @@ describe('SDK recipe execution across actual control consumers', () => {
             const launch = {
                 search:
                     '?mode=control&provider=browser-rallar&autoConnect=1&controlUrl=ws%3A%2F%2Freload.test%2Fcontrol&runId=sdk-reload&agentId=reload-agent&apiBaseUrl=https%3A%2F%2Ftest.invalid&applicationId=app&sessionId=session&actor=tester&rallarRestoreSession=1',
-                env: {},
-                hash: ''
+                env: { VITE_RALLAR_CONTROL_URL: 'ws://reload.test/control', VITE_RALLAR_API_BASE_URL: 'https://test.invalid' },
+                hash: '',
+                hostname: 'localhost'
             };
             let agent = createDefaultRallarBlackBoxBrowserControlAgent(launch);
             let second: CaptureApplicationRuntime | undefined;
