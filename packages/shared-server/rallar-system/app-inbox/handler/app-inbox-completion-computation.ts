@@ -35,16 +35,17 @@ export interface AppInboxCompletionFacts {
     readonly finishedRetentionMs: number;
 }
 
-export interface AppInboxCompletionInput<Result> extends AppInboxCompletionFacts {
+export interface AppInboxCompletionInput<Result> extends AppInboxCompletionValidationFacts {
     readonly durableResult: Result;
-    readonly status: ResourceInboxReservationFinish['status'];
 }
 
 interface AppInboxCompletionValidationFacts extends AppInboxCompletionFacts {
     readonly status: ResourceInboxReservationFinish['status'];
+    readonly validBeforeEpochMs?: number | null;
 }
 
 export interface AppInboxCompletionComputed<Result> {
+    readonly validBefore: Date | null;
     readonly durableResult: Result;
     readonly encodedResult: JsonWireValue;
     readonly resultReplacement: ResourceInboxResultReplacement;
@@ -63,6 +64,7 @@ export function computeAppInboxCompletion<Result>(
     };
     return {
         durableResult: input.durableResult,
+        validBefore: input.validBeforeEpochMs == null ? null : new Date(input.validBeforeEpochMs),
         encodedResult,
         resultReplacement: computeResourceInboxResultReplacement(
             toResourceEntryWithUpdatedResource(retainedEntry, input.status, encodedResult)
@@ -105,6 +107,11 @@ export function validateAppInboxCompletionFacts(
 ): AppInboxCompletionValidationIssue[] {
     const issues: AppInboxCompletionValidationIssue[] = [];
     const completedAtIsValid = isEpochMs(input.completedAtEpochMs);
+    if (input.validBeforeEpochMs != null && !isEpochMs(input.validBeforeEpochMs)) {
+        issues.push(
+            toAppInboxCompletionValidationIssue('validBeforeEpochMs', 'must be a valid epoch millisecond timestamp')
+        );
+    }
     if (!completedAtIsValid) {
         issues.push(
             toAppInboxCompletionValidationIssue('completedAtEpochMs', 'must be a valid epoch millisecond timestamp')

@@ -1,5 +1,5 @@
 import { toWebRtcGroupKey } from '@shared/api/api-type-utils.ts';
-import type { GroupPresenceSession } from '@shared/api/group-types.ts';
+import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import type { WebRtcGroupService } from '@shared/services/web-rtc-group-service.ts';
@@ -43,7 +43,7 @@ function getRoomLayoutLinks(
     { ledger, connections }: LayoutLinkSources
 ): readonly LayoutLink[] {
     const snapshot = group.readGroup();
-    const stays = new Map(snapshot?.activeSessions.map((session) => [session.sessionId, toStay(session)]));
+    const stays = toRoomStays(snapshot?.activeSessions ?? []);
     const ownStay = stays.get(ledger.localSessionId);
     if (ownStay === undefined || snapshot?.group.memberPolicy.transports === 'ws-only') {
         return [];
@@ -66,9 +66,4 @@ function getLane(peer: WebRtcConnectionService.Peer | undefined): LayoutLink['la
         return 'open';
     }
     return peer?.channel.hasFallenBack() ? 'fallen-back' : 'not-open';
-}
-
-/** One stay of a session in the room, as the server tells it from the next under the same session id. */
-function toStay({ generationId, generationVersion }: GroupPresenceSession): string {
-    return `${generationId}/${generationVersion}`;
 }

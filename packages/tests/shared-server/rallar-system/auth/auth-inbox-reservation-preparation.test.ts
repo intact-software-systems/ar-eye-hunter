@@ -4,7 +4,7 @@ import type { AppInboxFailure } from '@shared-server/rallar-system/app-inbox/app
 import { toAuthSessionContextId } from '@shared-server/rallar-system/auth/inbox/auth-app-inbox-routing.ts';
 import { newALRoute, newALUntargetedMessage } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
-import type { LogoutResponse } from '@shared/api/api-config.ts';
+import type { AuthSession, LogoutResponse, WebSocketTicketResponse } from '@shared/api/api-config.ts';
 import { toAppQueueCreatedBy, toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import {
@@ -68,6 +68,62 @@ describe('auth reservation preparation', () => {
         expect(hashObservations.length).toBeGreaterThan(0);
         expect(hashObservations.every((insideWrite) => !insideWrite)).toBe(true);
     });
+
+    it('logs a command the database refuses before its row exists, by its codes', async () => {
+        const auth = createAuthInboxTestHarness(new FakeRuntimeStateRepository());
+        vi.spyOn(auth.queue, 'writeMaterializedIfAbsentOrReplaceExpired').mockRejectedValue(
+            Object.assign(new Error('invalid byte sequence'), { code: '22021', parameters: ['secret-token'] })
+        );
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const result = await auth.service.logoutSession({
+            requestId: 'refused-logout',
+            traceId: 'trace-auth-test',
+            session: {
+                clientId: 'client-1',
+                username: 'alice',
+                sessionId: 'session-1',
+                accessToken: 'secret-token',
+                issuedAtEpochMs: 500,
+                expiresAtEpochMs: 2_000
+            }
+        });
+
+        expect(result.left).toMatchObject({ code: 'app-inbox-value-refused', status: 400 });
+        const logged = JSON.stringify(errorLog.mock.calls);
+        expect(logged).toContain('refused-logout');
+        expect(logged).toContain('22021');
+        expect(logged).not.toContain('secret-token');
+    });
+
+    it.each(['issue-ws-ticket', 'consume-agent-ticket'] as const)(
+        'looks up the %s row by its whole key',
+        async (kind) => {
+            const auth = createAuthInboxTestHarness(new FakeRuntimeStateRepository());
+            const readEveryContext = vi.spyOn(auth.queue, 'findAllByTopicAndResourceId');
+            const identity = { requestId: 'keyed-lookup', traceId: 'trace-auth-test' };
+            await runAuthInboxCommand<AuthSession | WebSocketTicketResponse>({
+                pending: kind === 'issue-ws-ticket'
+                    ? auth.service.issueWebSocketTicket({
+                        ...identity,
+                        session: {
+                            clientId: 'client-1',
+                            username: 'alice',
+                            sessionId: 'session-1',
+                            accessToken: 'absent-access-token',
+                            issuedAtEpochMs: 500,
+                            expiresAtEpochMs: 2_000
+                        },
+                        ttlMs: 1_000
+                    })
+                    : auth.service.consumeAgentSessionTicket({ ...identity, ticket: 'absent-ticket' }),
+                queue: auth.queue,
+                reader: auth.reader
+            });
+            expect(await auth.queue.readEntries()).toHaveLength(1);
+            expect(readEveryContext).not.toHaveBeenCalled();
+        }
+    );
 
     it.each(['logout-session', 'consume-agent-ticket'] as const)(
         'waits on the reserved %s row without enqueueing it a second time',
@@ -209,7 +265,7 @@ describe('auth reservation preparation', () => {
             audit: { ...candidate.audit, expiryTs: Temporal.Instant.fromEpochMilliseconds(observedAtMs + 30_000) }
         };
         const before = JSON.stringify(existing);
-        vi.spyOn(auth.queue, 'findAllByTopicAndResourceId').mockResolvedValue([existing]);
+        vi.spyOn(auth.queue, 'findByKey').mockResolvedValue(existing);
         const write = vi.spyOn(auth.queue, 'writeMaterializedIfAbsentOrReplaceExpired');
 
         await expect(auth.service.logoutSession(input)).resolves.toEqual(

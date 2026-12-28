@@ -25,7 +25,10 @@ interface CloudflareWebTarget {
 
 /** The part of an app's `cloudflare.config.ts` that names the Worker it deploys to. */
 interface CloudflareConfig {
-    readonly worker: { readonly name: string; };
+    readonly worker: {
+        readonly name: string;
+        readonly assets?: { readonly notFoundHandling: string; };
+    };
 }
 
 interface DeployWorkflowJob {
@@ -123,6 +126,19 @@ describe('Deploy workflow release gate', () => {
         expect(targets.map(({ app, worker }) => ({ app, worker })).sort(byApp)).toEqual(configuredApps.sort(byApp));
     });
 
+    it('deploys Fjordfall once with the hosted API and SPA navigation fallback', async () => {
+        const workflow = await readDeployWorkflow();
+        const targets = workflow.jobs['cloudflare-web'].strategy?.matrix.include ?? [];
+        expect(targets.filter((target) => target.app === 'fjordfall')).toEqual([{
+            app: 'fjordfall',
+            worker: 'fjordfall',
+            api_variable: 'VITE_RALLAR_API_BASE_URL',
+            api_base_url: 'https://api.rallar.intactss.com'
+        }]);
+        const config = await readCloudflareConfig('fjordfall');
+        expect(config?.worker.assets?.notFoundHandling).toBe('single-page-application');
+    });
+
     // Each page states the commit it was built from, so a page can tell when a newer server build replaced its own.
     it('builds every web app with the checkout\'s build baked in', async (context) => {
         const workflow = await readDeployWorkflow();
@@ -153,7 +169,7 @@ describe('Deploy workflow release gate', () => {
         const names = steps.map((step) => step.name);
         const keep = steps[names.indexOf('Keep the files of older builds')];
 
-        expect(names.slice(-3)).toEqual(['Build for production', 'Keep the files of older builds', 'Deploy']);
+        expect(names.slice(-4)).toEqual(['Build for production', 'Keep the files of older builds', 'Package Table assets and referee', 'Deploy']);
         expect(keep['continue-on-error']).toBe(true);
         // Well inside the job's 20 minutes, so a hanging read cannot use up the deployment's time.
         expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
@@ -169,7 +185,8 @@ describe('Deploy workflow release gate', () => {
             CLOUDFLARE_ACCOUNT_ID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}',
             CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}'
         });
-        expect(credentialedSteps[0].run).toMatch(/^npx --yes cf@\d+\.\d+\.\d+ deploy \.\/dist /u);
+        expect(credentialedSteps[0].run).toContain('matrix.app == \'rallar-table\' && \'--prebuilt\' || \'./dist\'');
+        expect(steps.find((step) => step.name === 'Package Table assets and referee')?.run).toBe('node edge/build.ts');
     });
 
     it('defaults manual release-gate skipping off while keeping push-to-main deploys gated', async () => {

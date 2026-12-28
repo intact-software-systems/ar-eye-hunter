@@ -13,6 +13,7 @@ import {
     getRallarBlackBoxFirstFailure
 } from '@shared-test/rallar-bb-test/test-state-accessors.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { CONTROL_AGENT_BOARD_STALE_AFTER_MS } from '../../../control-agent-board-contract.ts';
 import {
@@ -27,7 +28,6 @@ import {
     startDistributedRun
 } from '../../../control-run-manager/control-distributed-run-endpoints.ts';
 import {
-    createDefaultControlEndpointRequest,
     toControlHttpBaseUrl
 } from '../../../control-run-manager/control-endpoint-request.ts';
 import type { ControlRequestFailure } from '../../../control-run-manager/control-request-failure.ts';
@@ -55,6 +55,7 @@ import type { CommandCenterGlobalValues } from '../../shell/global-context-model
 import { validateDistributedRecipeManifest } from '../distributed-recipes/distributed-manifest-validation.ts';
 import type { RunnerDistributedRunSelection } from '../runner-contracts.ts';
 import { RUN_MANAGER_SNAPSHOT_BOUNDS } from '../shared/control-snapshot-bounds.ts';
+import { useRunnerControlCredentialPolicy, useRunnerControlEndpointRequest } from '../shared/runner-control-access.tsx';
 import { toRunnerFriendlyControlFailureMessage } from '../shared/to-runner-friendly-control-failure-message.ts';
 import { useLatestRequestGuard } from '../shared/use-latest-request-guard.ts';
 import { createRunnerAgentLaunchActions } from './runner-agent-launch-actions.ts';
@@ -86,13 +87,15 @@ export function useRunnerRecipesController({
     lastError,
     onDistributedRunStarted
 }: UseRunnerRecipesControllerInput) {
+    const credentialPolicy = useRunnerControlCredentialPolicy();
+    const toControlEndpointRequest = useRunnerControlEndpointRequest();
     const [controlBaseUrl, setControlBaseUrl] = useState(() =>
         toControlHttpBaseUrl(control.url ?? bootstrap.controlUrl)
     );
     const [controlToken, setControlToken] = useState(
         bootstrap.controlToken ?? ''
     );
-    const controlEndpoint = createDefaultControlEndpointRequest({
+    const controlEndpoint = toControlEndpointRequest({
         baseUrl: controlBaseUrl,
         token: controlToken
     });
@@ -104,6 +107,10 @@ export function useRunnerRecipesController({
     const {
         agentRunId,
         setAgentRunId,
+        getOperatorRunId,
+        claimAgentRunId,
+        typeAgentRunId,
+        releaseUntypedAgentRunId,
         agentPrefix,
         setAgentPrefix,
         agentCount,
@@ -258,6 +265,9 @@ export function useRunnerRecipesController({
 
     const resolveDistributedControlToken = async (): Promise<string> => {
         try {
+            if (!controlToken.trim() && !credentialPolicy.allowBrokeredToken) {
+                throw new Error(credentialPolicy.blockedMessage);
+            }
             const resolved = await resolveBlackBoxControlToken({
                 manualToken: controlToken,
                 brokeredToken: brokeredControlToken,
@@ -277,7 +287,19 @@ export function useRunnerRecipesController({
         }
     };
 
+    /** The run to use among those the control server knows. A run that a person chose is never replaced by another one. */
+    const resolveKnownRunId = (serverSnapshot: ControlServerSnapshot, operatorRunId: string | undefined): string => {
+        const knownRunIds = new Set(serverSnapshot.runs.map((run) => run.runId));
+        const candidates = operatorRunId === undefined
+            ? [controlRunId, agentRunId, control.runId, bootstrap.runId, serverSnapshot.runs[0]?.runId]
+            : [operatorRunId];
+        return candidates.find((candidate) => candidate && knownRunIds.has(candidate)) ?? '';
+    };
+
+    const isAnotherRunChosen = (runId: string): boolean => (getOperatorRunId() ?? runId) !== runId;
+
     const refreshReadiness = async (): Promise<void> => {
+        releaseUntypedAgentRunId();
         const request = readinessRequests.begin();
         setBusyAction('refresh-readiness');
         setApiProbe({ status: 'checking', detail: 'Checking API' });
@@ -339,13 +361,11 @@ export function useRunnerRecipesController({
                     if (!response.ok) {
                         throw new Error(`HTTP ${response.status}`);
                     }
-                    const payload = await response.json() as {
-                        iceServers?: unknown;
-                    };
+                    const payload: ApiJsonValue = await response.json();
                     if (!request.isCurrent()) {
                         return;
                     }
-                    const iceServerCount = Array.isArray(payload.iceServers)
+                    const iceServerCount = isApiJsonObject(payload) && Array.isArray(payload.iceServers)
                         ? payload.iceServers.length
                         : 0;
                     setTurnProbe({
@@ -388,28 +408,19 @@ export function useRunnerRecipesController({
                     status: 'online',
                     detail: `${serverSnapshot.runs.length} run(s)`
                 });
-                const knownRunIds = new Set(
-                    serverSnapshot.runs.map((run) => run.runId)
-                );
-                const knownPreferredRunId = [
-                    controlRunId,
-                    agentRunId,
-                    control.runId,
-                    bootstrap.runId,
-                    serverSnapshot.runs[0]?.runId
-                ].find(
-                    (candidate) => candidate && knownRunIds.has(candidate)
-                ) ?? '';
-                const nextRunId = knownPreferredRunId || agentRunId;
-                setControlRunId(nextRunId);
+                const operatorRunId = getOperatorRunId();
+                const knownPreferredRunId = resolveKnownRunId(serverSnapshot, operatorRunId);
+                setControlRunId(knownPreferredRunId || (operatorRunId ?? agentRunId));
                 if (knownPreferredRunId) {
-                    setAgentRunId(knownPreferredRunId);
+                    if (operatorRunId === undefined) {
+                        setAgentRunId(knownPreferredRunId);
+                    }
                     const controlRunOutcome = await readControlRunSnapshot({
                         ...controlEndpoint,
                         runId: knownPreferredRunId,
                         bounds: RUN_MANAGER_SNAPSHOT_BOUNDS
                     });
-                    if (!request.isCurrent()) {
+                    if (!request.isCurrent() || isAnotherRunChosen(knownPreferredRunId)) {
                         return;
                     }
                     const nextControlRun = controlRunOutcome.right;
@@ -467,7 +478,7 @@ export function useRunnerRecipesController({
         groupId: globalValues.roomId,
         applicationId: globalValues.applicationId,
         workspaceId: globalValues.workspaceId,
-        controlToken,
+        controlEndpoint,
         copyText,
         setBusyAction,
         setAgentLaunchMessage,
@@ -538,6 +549,7 @@ export function useRunnerRecipesController({
             setLaunchError(distributedDisabledReason);
             return;
         }
+        const operatorRunId = getOperatorRunId();
         setBusyAction('distributed-run');
         setLaunchState('preparing');
         setLaunchError(undefined);
@@ -553,18 +565,7 @@ export function useRunnerRecipesController({
                 return;
             }
             setControlSnapshot(serverSnapshot);
-            const knownRunIds = new Set(
-                serverSnapshot.runs.map((run) => run.runId)
-            );
-            const nextRunId = [
-                controlRunId,
-                agentRunId,
-                control.runId,
-                bootstrap.runId,
-                serverSnapshot.runs[0]?.runId
-            ].find(
-                (candidate) => candidate && knownRunIds.has(candidate)
-            ) ?? '';
+            const nextRunId = resolveKnownRunId(serverSnapshot, operatorRunId);
             if (!nextRunId) {
                 throw new Error('Control run missing.');
             }
@@ -578,8 +579,10 @@ export function useRunnerRecipesController({
                 reportDistributedLaunchFailure(controlRunOutcome.left);
                 return;
             }
-            setControlRunId(nextRunId);
-            setControlRun(latestControlRun);
+            if (!isAnotherRunChosen(nextRunId)) {
+                setControlRunId(nextRunId);
+                setControlRun(latestControlRun);
+            }
             const preflight = distributedRecipePreflight(
                 selectedRecipe.distributedItem.recipe
             );
@@ -619,7 +622,7 @@ export function useRunnerRecipesController({
             }
 
             const distributedControlToken = await resolveDistributedControlToken();
-            const distributedControlEndpoint = createDefaultControlEndpointRequest({
+            const distributedControlEndpoint = toControlEndpointRequest({
                 baseUrl: controlBaseUrl,
                 token: distributedControlToken
             });
@@ -717,7 +720,8 @@ export function useRunnerRecipesController({
         controlRun,
         agentIds,
         agentLaunchMessage,
-        setAgentRunId,
+        claimAgentRunId,
+        typeAgentRunId,
         setControlRunId,
         setControlRun,
         setAgentPrefix,

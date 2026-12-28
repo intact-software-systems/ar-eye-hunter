@@ -339,7 +339,7 @@ test('topic subscription requests name the topic and the asserting generation an
     }
     assert.deepEqual(
         Object.keys(document.paths[`${GROUP_ID_PATH}/sessions/{sessionId}/subscriptions`]?.get?.responses ?? {}),
-        ['200', '401', '403']
+        ['200', '401', '403', '503']
     );
 });
 

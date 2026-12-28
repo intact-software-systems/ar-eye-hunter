@@ -1,5 +1,6 @@
 import type { MatchmakingSnapshot, MatchmakingState } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { matchSidesBySearch } from './matchmaking-party-search.ts';
 import type { MatchmakingRepository } from './matchmaking-repository.ts';
 
 export namespace MatchmakingReader {
@@ -57,16 +58,22 @@ function projectState(
     if (proposal === undefined || current.searchId === null) {
         return { status: 'idle' };
     }
-    return proposal.expiresAtEpochMs <= account.nowEpochMs
-        ? { status: 'ended', searchId: current.searchId, reason: 'confirmation-timeout' }
-        : {
-            status: 'confirming',
-            searchId: current.searchId,
-            expiresAtEpochMs: proposal.expiresAtEpochMs,
-            leaderPrincipalId: proposal.leaderPrincipalId,
-            players: proposal.participants.map((player) => ({
+    if (proposal.expiresAtEpochMs <= account.nowEpochMs) {
+        return { status: 'ended', searchId: current.searchId, reason: 'confirmation-timeout' };
+    }
+    const sides = matchSidesBySearch(proposal, current.partySearches);
+    return {
+        status: 'confirming',
+        searchId: current.searchId,
+        expiresAtEpochMs: proposal.expiresAtEpochMs,
+        leaderPrincipalId: proposal.leaderPrincipalId,
+        players: proposal.participants.map((player) => {
+            const matchSide = sides.get(player.searchId);
+            return {
                 principalId: player.principalId,
-                confirmed: player.confirmedAtEpochMs !== null
-            }))
-        };
+                confirmed: player.confirmedAtEpochMs !== null,
+                ...(matchSide && { matchSide })
+            };
+        })
+    };
 }

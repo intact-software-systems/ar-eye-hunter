@@ -25,20 +25,14 @@ if [[ "${1:-}" == --inspect-query ]]; then
 fi
 
 if [[ "${1:-}" != --inside ]]; then
-	for scenario in deploy-success deploy-initial deploy-stop-api-fail deploy-still-active deploy-configuration-refused deploy-migration-fail deploy-secret-directory deploy-api-on-control-host \
-		deploy-control-success deploy-games-success \
-		rollout-success rollout-metered-preserve rollout-configuration-refused rollout-install-fail rollout-migration-fail rollout-secret-directory rollout-secret-syntax \
-		rollout-public-preserve rollout-public-missing rollout-public-malformed rollout-public-mirror \
-		rollout-public-api-cors rollout-public-control-cors rollout-public-spa-origin rollout-public-syntax; do
-		docker run --rm --network none --user root \
-			--mount "type=bind,src=${repo_root},dst=/repo,readonly" \
-			-e "TEST_SCENARIO=${scenario}" postgres:16 \
-			bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside || {
-				echo "The scenario ${scenario} failed." >&2
-				exit 1
-			}
-	done
-	echo 'deployAndRolloutLifecycle=passed stopFailureFence=passed configPreflight=passed migrationFailureFence=passed publicPreservation=passed'
+	scenario="${1:?Name the scenario to run.}"
+	docker run --rm --network none --user root \
+		--mount "type=bind,src=${repo_root},dst=/repo,readonly" \
+		-e "TEST_SCENARIO=${scenario}" postgres:16 \
+		bash /repo/packages/tests/hetzner/api-prod-profile-lifecycle.sh --inside || {
+			echo "The scenario ${scenario} failed." >&2
+			exit 1
+		}
 	exit 0
 fi
 
@@ -417,7 +411,7 @@ deploy-control-success)
 	[[ "${commands}" != *'runuser -u postgres'* && "${commands}" != *'prisma migrate deploy'* ]]
 	[[ "${commands}" != *'apt install -y postgresql'* ]]
 	[[ "${commands}" != *'systemctl enable --now postgresql.service'* ]]
-	grep -Fq 'ExecStart=/usr/local/bin/bun run src/main.ts' /etc/systemd/system/rallar-black-box-control.service
+	grep -Eq '^ExecStart=.*/usr/local/bin/bun run src/main\.ts$' /etc/systemd/system/rallar-black-box-control.service
 	grep -Fq 'worker:headless' /etc/systemd/system/rallar-black-box-headless-worker.service
 	grep -Eq "^WorkingDirectory=${build_folder}$" /etc/systemd/system/rallar-black-box-headless-worker.service
 	assert_every ' ci' "^(runuser -u rallar -- )?npm --prefix ${build_folder} ci$"

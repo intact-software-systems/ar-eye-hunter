@@ -735,6 +735,73 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
         expect(staleNative.channels).toHaveLength(2);
     });
 
+    describe('an association that reads closed below an open channel (D1421)', () => {
+        const REALTIME_LANE = { id: 'realtime', label: 'rtc-realtime' };
+
+        async function openMisreadLink() {
+            const fixture = createFixture({ ...createInput(), dataChannelLanes: [REALTIME_LANE] });
+            const peer = fixture.service.ensurePeerConnectionStarted('z-peer', true).right?.peer;
+            const native = fixture.nativePeer('z-peer');
+            native.setConnected();
+            native.endSctpAssociation();
+            for (const channel of native.channels) {
+                await channel.open();
+            }
+            return { fixture, peer, native };
+        }
+
+        it('keeps the peer active and ready, and dials no other one', async () => {
+            const { fixture, peer, native } = await openMisreadLink();
+
+            expect(fixture.service.activePeerIds()).toEqual(['z-peer']);
+            expect(fixture.service.readyPeerIdsForLane()).toEqual(['z-peer']);
+            expect(fixture.service.peerIdsWithNoReconnectableLanes()).toEqual(['z-peer']);
+            expect(fixture.service.ensurePeerConnectionStarted('z-peer', true).right?.peer).toBe(peer);
+            expect(await fixture.service.ensurePeerLaneOpen('z-peer', 'realtime', { timeoutMs: 0 }))
+                .toMatchObject({ status: 'open' });
+            expect(runtime.createdConnections).toEqual([native]);
+        });
+
+        it('keeps the peer while one lane is open and reconnects the closed one on it', async () => {
+            const { fixture, native } = await openMisreadLink();
+            await native.channels[0].close();
+
+            expect(fixture.service.activePeerIds()).toEqual(['z-peer']);
+            expect(fixture.service.readyPeerIdsForLane()).toEqual([]);
+            expect(fixture.service.readyPeerIdsForLane('realtime')).toEqual(['z-peer']);
+            fixture.service.ensurePeerConnectionStarted('z-peer', true);
+            expect(native.channels.map(({ label }) => label)).toEqual(['room', 'rtc-realtime', 'room']);
+            expect(runtime.createdConnections).toEqual([native]);
+        });
+
+        it('reads the peer as down once its last channel closed', async () => {
+            const { fixture, native } = await openMisreadLink();
+            for (const channel of native.channels) {
+                channel.readyState = 'closing';
+            }
+            expect(fixture.service.activePeerIds()).toEqual([]);
+            for (const channel of [...native.channels]) {
+                await channel.close();
+            }
+
+            expect(fixture.service.activePeerIds()).toEqual([]);
+            fixture.service.ensurePeerConnectionStarted('z-peer', true);
+            expect(runtime.createdConnections).toHaveLength(2);
+        });
+
+        it.each(['disconnected', 'failed', 'closed'] as const)(
+            'reads the peer as down when its connection is %s, whatever its channels say',
+            async (connectionState) => {
+                const { fixture, native } = await openMisreadLink();
+                native.connectionState = connectionState;
+
+                expect(native.channels.map(({ readyState }) => readyState)).toEqual(['open', 'open']);
+                expect(fixture.service.activePeerIds()).toEqual([]);
+                expect(fixture.service.readyPeerIdsForLane()).toEqual([]);
+            }
+        );
+    });
+
     it('separates known, active, reconciled and ready lanes with reliable and realtime configuration', async () => {
         const fixture = createFixture({
             ...createInput(),
@@ -1087,8 +1154,8 @@ describe('WebRtcConnectionService injected epoch clock', () => {
                     onConnectExhausted: (event) => exhausted.push(event)
                 });
                 expect(service.ensurePeerConnectionStarted('z-peer', true).right?.outcome).toBe('setup-started');
-                service.removePeerIfPresent('z-peer', { resetAttemptBudget: false });
                 selectedEpochMs = 1_099;
+                service.removePeerIfPresent('z-peer', { resetAttemptBudget: false });
                 expect(service.ensurePeerConnectionStarted('z-peer', true).right?.outcome).toBe('setup-started');
                 service.removePeerIfPresent('z-peer', { resetAttemptBudget: false });
 

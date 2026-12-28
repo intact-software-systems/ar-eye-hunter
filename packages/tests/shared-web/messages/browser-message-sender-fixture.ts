@@ -79,6 +79,7 @@ export function createBrowserMessageSenderFixture(
             deliveries: registry,
             sessionDeliveries,
             publicationStages,
+            readRoomSessions: () => [],
             readPublicationPermissions: () => undefined
         }),
         inputValidator: new BrowserMessageInputValidator({ readMaxPayloadBytes: () => maxPayloadBytes }),

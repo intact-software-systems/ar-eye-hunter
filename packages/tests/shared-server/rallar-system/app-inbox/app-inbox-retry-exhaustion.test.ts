@@ -4,17 +4,18 @@ import {
     it
 } from 'vitest';
 
-import { AppInboxReservationConflictError, AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import {
     createAppInboxRetryFinalizer,
     recordAppInboxRetryExhaustionTiming
 } from '@shared-server/rallar-system/app-inbox/app-inbox-retry-finalization.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
-import type {
-    ResourceInboxReservationObservationRequest,
-    ResourceInboxReservationObservationResult,
-    ResourceInboxReservationRequest
+import {
+    ResourceInboxLostReservationError,
+    type ResourceInboxReservationObservationRequest,
+    type ResourceInboxReservationObservationResult,
+    type ResourceInboxReservationRequest
 } from '@shared/queuebox/queue-box-types.ts';
 import {
     createDefaultResourceInboxDequeuer,
@@ -302,7 +303,7 @@ describe('AppInbox retry exhaustion', () => {
         });
 
         await expect(recover(toRecovery(harness.entry, 21))).rejects.toBeInstanceOf(
-            AppInboxReservationConflictError
+            ResourceInboxLostReservationError
         );
         expect(harness.database.state.results.size).toBe(0);
         expect(harness.database.state.inbox.get(toKeyAsString(harness.entry.key))?.status).toBe(

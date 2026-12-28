@@ -75,6 +75,16 @@ export class RateLimiter {
         return true;
     }
 
+    /** Returns `tokens` that `allowAt` spent, up to the bucket's capacity; an amount that is no number of at least 0 returns nothing. */
+    giveBackAt(nowEpochMs: number, tokens: number = 1): void {
+        if (!(tokens >= 0)) {
+            return;
+        }
+        const scaledReturn = tokens * this.policy.timebasedFilterMs;
+        this.scaledTokens = Math.min(this.toScaledCapacity(), this.computeScaledTokensAt(nowEpochMs) + scaledReturn);
+        this.refilledAtMs = Math.max(nowEpochMs, this.refilledAtMs);
+    }
+
     /** How long until `allowAt` would spend `tokens`, without spending: 0 now, `Infinity` for a cost it never spends. */
     computeWaitMsAt(nowEpochMs: number, tokens: number): number {
         if (!(tokens >= 0) || tokens > this.policy.maxNumberToAllow) {

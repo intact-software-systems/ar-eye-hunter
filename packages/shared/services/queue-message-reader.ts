@@ -5,6 +5,7 @@ import { decodePersistedALMessage } from '../al-contracts/al-message-persistence
 import { EnqueuedType } from '../api/api-config.ts';
 import type { DequeueController } from '../queuebox/dequeue/dequeue-controller.ts';
 import type { DequeueLaneFlight } from '../queuebox/dequeue/dequeue-lane-flight.ts';
+import { FailedDequeueReleases } from '../queuebox/dequeue/failed-dequeue-releases.ts';
 import type {
     QueueBoxResourceEntryRepository,
     QueueBoxWrittenIfAbsent,
@@ -25,7 +26,7 @@ import type {
 } from '../queuebox/resource-inbox/resource-inbox-attempt-telemetry.ts';
 import type { ResourceInboxHandlerOutcome } from '../queuebox/resource-inbox/resource-inbox-handler-outcome.ts';
 import type { ResourceInboxResilience } from '../queuebox/resource-inbox/resource-inbox-resilience.ts';
-import type { Key, ResourceEntry } from '../queuebox/ResourceEntry.ts';
+import { EntityStatus, type Key, type ResourceEntry } from '../queuebox/ResourceEntry.ts';
 import { readRtcTopologyWorkEntry, RTC_TOPOLOGY_OUTBOX_TOPIC } from '../queuebox/rtc-topology-work-entry-contract.ts';
 import { QueueBoxUtilities } from './queue-box-utilities.ts';
 import type { OnQueuedMessageCallback, OnRejectedQueuedMessageCallback } from './queue-message-callbacks.ts';
@@ -70,10 +71,17 @@ export class QueueMessageReader {
     private dequeuePassObserver: QueueMessageReader.DequeuePassObserver | undefined;
     private readonly repository: QueueBoxResourceEntryRepository;
     private readonly config: QueueMessageReader.Config;
+    /** The rows this reader claimed and could not release. */
+    readonly failedReleases: FailedDequeueReleases<Key, ResourceInboxAttempt>;
 
     constructor(repository: QueueBoxResourceEntryRepository, config: QueueMessageReader.Config) {
         this.repository = repository;
         this.config = config;
+        this.failedReleases = new FailedDequeueReleases({
+            nowEpochMs: config.dequeueOptions.nowEpochMs ?? Date.now,
+            willRunAgain: ({ entry }) => entry.status === EntityStatus.RETRY,
+            log: console
+        });
     }
 
     /** The persisted message a claimed entry carries, as the dispatcher reads it; malformed throws. */
@@ -184,7 +192,8 @@ export class QueueMessageReader {
                     readLaneBudgets: input.readLaneBudgets,
                     workAdvertisement: input.workAdvertisement,
                     handlerObserver: observer,
-                    standingFlight: input.standingFlight
+                    standingFlight: input.standingFlight,
+                    failedReleases: this.failedReleases
                 }
             );
         }

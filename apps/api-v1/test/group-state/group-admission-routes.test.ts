@@ -77,7 +77,7 @@ const EXPECTED_ADMISSION_COMMANDS = [
             scope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
             groupId: 'room-1',
             request: {
-                joinCode: 'next-code',
+                joinCode: 'next-code-1234',
                 expiresAtEpochMs: 2000,
                 actorPrincipalId: 'alice',
                 actorSessionId: 'alice-session',
@@ -187,7 +187,7 @@ test('group admission commands retain every authenticated AppInbox envelope', ()
             operation: 'rotate-group-join-code',
             ...commandBase,
             request: {
-                joinCode: 'next-code',
+                joinCode: 'next-code-1234',
                 expiresAtEpochMs: 2000,
                 ...forgedActor,
                 requestId: 'group-route-rotate-request'
@@ -241,7 +241,7 @@ test('group join-code response omits its event while preserving response fields'
         written: {
             status: 'ok',
             result: {
-                joinCode: 'next-code',
+                joinCode: 'next-code-1234',
                 expiresAtEpochMs: 2000,
                 snapshot,
                 event: createGroupStateRouteEvent('join-code-event')
@@ -250,7 +250,7 @@ test('group join-code response omits its event while preserving response fields'
     });
     assert.strictEqual(response.snapshot, snapshot);
     assert.deepEqual(response, {
-        joinCode: 'next-code',
+        joinCode: 'next-code-1234',
         expiresAtEpochMs: 2000,
         snapshot
     });
@@ -298,7 +298,7 @@ test('group admission routes retain every AppInbox envelope and actor override',
             requestId: 'group-route-accept-request'
         }),
         await postGroupStateMutation(runtime.app, `${API_BASE}/join-code/rotate`, {
-            joinCode: 'next-code',
+            joinCode: 'next-code-1234',
             expiresAtEpochMs: 2000,
             actorPrincipalId: 'forged-actor',
             actorSessionId: 'forged-session',
@@ -379,7 +379,7 @@ test(
 test('group join-code route enqueues rotation workflow with authenticated actor', async () => {
     await withStrictGroupStateRouteReadAuth(false, async () => {
         const snapshot = createOwnerGroupStateRouteSnapshot('room-1', ['alice']);
-        const responseBody = { joinCode: 'code-1', expiresAtEpochMs: 2_000, snapshot };
+        const responseBody = { joinCode: 'next-code-1234', expiresAtEpochMs: 2_000, snapshot };
         const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
         const { app } = createRejectingGroupStateRouteTestRuntime({
             session: createLiveGroupStateRouteAuthSession('alice'),
@@ -395,7 +395,7 @@ test('group join-code route enqueues rotation workflow with authenticated actor'
             {
                 headers: AUTHENTICATED_HEADERS,
                 body: {
-                    joinCode: 'code-1',
+                    joinCode: 'next-code-1234',
                     expiresAtEpochMs: 2_000,
                     requestId: 'group-route-rotate-code-1'
                 }
@@ -415,7 +415,7 @@ test('group join-code route enqueues rotation workflow with authenticated actor'
                     scope: TEST_GROUP_SCOPE,
                     groupId: 'room-1',
                     request: {
-                        joinCode: 'code-1',
+                        joinCode: 'next-code-1234',
                         expiresAtEpochMs: 2_000,
                         actorPrincipalId: 'alice',
                         actorSessionId: 'alice-session',
@@ -425,6 +425,19 @@ test('group join-code route enqueues rotation workflow with authenticated actor'
             }
         ]);
     });
+});
+
+test('group join-code route refuses a custom code with fewer than 12 letters or digits before it enqueues', async () => {
+    const enqueued: AuthenticatedGroupMutationEnqueue[] = [];
+    const { app } = createGroupStateRouteTestRuntime({
+        writeGroupAppInbox: captureGroupStateRouteWrite(enqueued, createGroupStateRouteSnapshot('room-1'))
+    });
+    const response = await postGroupStateMutation(app, `${API_BASE}/join-code/rotate`, {
+        joinCode: 'next-code-123',
+        requestId: 'group-route-rotate-short-code'
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(enqueued, []);
 });
 
 async function verifyGroupInviteRoutes(): Promise<void> {

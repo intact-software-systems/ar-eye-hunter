@@ -1,3 +1,4 @@
+import { toDatabaseFailureResponse } from '@shared-server/http/database-failure-response.ts';
 import type {
     AdminSupportUseCases,
     AdminSupportWriteInput
@@ -144,6 +145,10 @@ function toErrorResponse(
     context: { json(value: { readonly error: string; }, status?: number): Response; },
     error: Error
 ): Response {
+    const databaseFailure = toDatabaseFailureResponse(context, error);
+    if (databaseFailure !== undefined) {
+        return databaseFailure;
+    }
     const message = error.message;
     const status = isStatusError(error)
         ? error.status

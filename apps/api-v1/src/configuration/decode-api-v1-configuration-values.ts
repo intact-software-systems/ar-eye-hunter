@@ -15,6 +15,7 @@ export interface ApiV1ConfigurationSecrets {
     readonly authenticationCredentialSecret: string | undefined;
     readonly blackBoxOperatorTokenSecret: string | undefined;
     readonly databaseUrl: string | undefined;
+    readonly nearby: string | undefined;
     readonly webPushVapid: string | undefined;
     readonly meteredApiKey: string | undefined;
 }
@@ -23,6 +24,7 @@ const SECRET_ENVIRONMENT_NAME_BY_KEY = {
     authenticationCredentialSecret: 'RALLAR_AUTH_CREDENTIAL_SECRET',
     blackBoxOperatorTokenSecret: 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET',
     databaseUrl: 'DATABASE_URL',
+    nearby: 'RALLAR_NEARBY_JSON',
     webPushVapid: 'RALLAR_WEB_PUSH_VAPID_JSON',
     meteredApiKey: 'METERED_API_KEY'
 } as const;
@@ -31,6 +33,7 @@ const SECRET_PATH_BY_KEY = {
     authenticationCredentialSecret: 'authentication.credentialSecret',
     blackBoxOperatorTokenSecret: 'blackBox.operatorToken.secret',
     databaseUrl: 'database.url',
+    nearby: 'nearby',
     webPushVapid: 'webPush',
     meteredApiKey: 'ice.apiKey'
 } as const;
@@ -50,6 +53,7 @@ export function readApiV1ConfigurationSecrets(
             authenticationCredentialSecret: undefined,
             blackBoxOperatorTokenSecret: undefined,
             databaseUrl: undefined,
+            nearby: undefined,
             webPushVapid: undefined,
             meteredApiKey: undefined
         };
@@ -74,9 +78,17 @@ export function readApiV1ConfigurationSecrets(
             source.blackBoxOperatorTokenSecret
         ),
         databaseUrl: decoder.optionalSecret('databaseUrl', source.databaseUrl),
+        nearby: decoder.optionalSecret('nearby', source.nearby),
         webPushVapid: decoder.optionalSecret('webPushVapid', source.webPushVapid),
         meteredApiKey: decoder.optionalSecret('meteredApiKey', source.meteredApiKey)
     };
+}
+
+export interface InvalidSourceValue {
+    readonly sourceValue: ApiV1ConfigurationResolvedSourceValue;
+    readonly path: string;
+    readonly code: string;
+    readonly message: string;
 }
 
 export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvariantCollector {
@@ -128,12 +140,12 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             return false;
         }
         if (typeof sourceValue.value !== 'boolean') {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-boolean',
-                'Value must be a boolean.'
-            );
+                code: 'invalid-boolean',
+                message: 'Value must be a boolean.'
+            });
             return false;
         }
         return sourceValue.value;
@@ -152,12 +164,12 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             typeof sourceValue.value !== 'string' ||
             !values.includes(sourceValue.value)
         ) {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-enum',
-                `Value must be one of ${values.join(', ')}.`
-            );
+                code: 'invalid-enum',
+                message: `Value must be one of ${values.join(', ')}.`
+            });
             return values[0];
         }
         return sourceValue.value as T[number];
@@ -179,14 +191,14 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             value < minimum ||
             value > maximum
         ) {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-integer',
-                maximum === Number.MAX_SAFE_INTEGER
+                code: 'invalid-integer',
+                message: maximum === Number.MAX_SAFE_INTEGER
                     ? `Value must be a safe integer greater than or equal to ${minimum}.`
                     : `Value must be a safe integer from ${minimum} through ${maximum}.`
-            );
+            });
             return minimum;
         }
         return value;
@@ -220,12 +232,12 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             value < 0 ||
             value > 1
         ) {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-ratio',
-                'Value must be a finite number from 0 through 1.'
-            );
+                code: 'invalid-ratio',
+                message: 'Value must be a finite number from 0 through 1.'
+            });
             return 0;
         }
         return value;
@@ -245,12 +257,12 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
             sourceValue.value.length === 0 ||
             sourceValue.value.trim() !== sourceValue.value
         ) {
-            this.reportInvalidSourceValue(
+            this.reportInvalidSourceValue({
                 sourceValue,
                 path,
-                'invalid-string',
-                'Value must be a non-empty string without surrounding whitespace.'
-            );
+                code: 'invalid-string',
+                message: 'Value must be a non-empty string without surrounding whitespace.'
+            });
             return '';
         }
         return sourceValue.value;
@@ -384,12 +396,7 @@ export class ApiV1ConfigurationValueDecoder implements ApiV1ConfigurationInvaria
         });
     }
 
-    reportInvalidSourceValue(
-        sourceValue: ApiV1ConfigurationResolvedSourceValue,
-        path: string,
-        code: string,
-        message: string
-    ): void {
+    reportInvalidSourceValue({ sourceValue, path, code, message }: InvalidSourceValue): void {
         this.#invalidPaths.add(path);
         this.#issues.push({
             source: sourceValue.source,

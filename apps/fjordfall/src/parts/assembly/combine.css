@@ -1,0 +1,92 @@
+dialog.invention[open] {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    width:min(96vw,480px);
+    max-width:96vw;
+    max-height:96dvh;
+    padding:8px;
+    gap:5px;
+    color:inherit;
+}
+.invention .row { justify-content:space-between; }
+.invention label { display:flex; align-items:center; gap:8px; }
+.invention select { min-width:0; flex:1; height:44px; }
+.invention-model { position:relative; height:clamp(110px,100dvh - 438px,290px); border-radius:12px; overflow:hidden; background:radial-gradient(ellipse at 50% 60%, #315f79, #0b192f); }
+@media (orientation:portrait) {
+    .invention:has(.pair-wings) .invention-model { height:clamp(110px,100dvh - 456px,290px); }
+}
+.invention-model { touch-action:none; cursor:grab; }
+.invention-model:active { cursor:grabbing; }
+.invention-model canvas { position:static; }
+.joint-marker {
+    position:absolute;
+    pointer-events:none;
+    width:14px;
+    height:14px;
+    border-radius:50%;
+    border:3px solid #fff;
+    background:#17d7b5;
+    box-shadow:0 0 0 2px #0b192f;
+    transform:translate(-50%,-50%);
+    translate:var(--joint-drag,0 0);
+}
+.invention-options { display:flex; gap:4px; }
+.invention .invention-options button { flex:1; min-width:0; min-height:44px; padding:2px; font-size:14px; }
+.invention-options button[aria-pressed=true] { background:#24564f; outline:2px solid var(--mint); outline-offset:-2px; }
+.invention small { line-height:1.2; font-size:13px; }
+.invention .nudge-copy button { flex-direction:column; gap:0; font-size:13px; }
+.nudge-copy svg { width:18px; height:18px; }
+@media (orientation:landscape) and (max-height:620px) {
+    dialog.invention[open]:has(.invention-model) {
+        width:min(96vw,840px);
+        grid-template-columns:minmax(0,1fr) minmax(268px,1fr);
+        grid-template-rows:repeat(6,auto);
+        padding:6px;
+        gap:4px 8px;
+    }
+    .invention .row {grid-row:1; grid-column:1;}
+    .invention-model {grid-column:1;grid-row:2/6;height:100%;min-height:130px;}
+    .invention-model canvas {position:absolute;}
+    .invention small {grid-column:1;grid-row:6;}
+    .invention:has(.pair-wings) .invention-model { grid-row:2/5; }
+    .invention:has(.pair-wings) small { grid-row:5/7;align-self:center; }
+    .invention .kit-parts + small {
+        grid-column: 2;
+        grid-row: 2;
+        /* Wrap within the Copy from field's column without narrowing the kit buttons. */
+        contain: inline-size;
+    }
+    .invention > label, .invention > .invention-options {grid-column:2;}
+}
+
+.kit-parts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+}
+.invention .kit-parts button {
+    flex-direction: column;
+    padding: 4px;
+    font-size: 14px;
+    gap: 2px;
+}
+.invention .kit-parts svg {
+    width: min(100%, 18dvh, 76px);
+    height: min(18dvh, 76px);
+}
+
+.invention-options[aria-label="Attach on"] button {
+    flex-direction: column;
+    gap: 0;
+    line-height: 17px;
+}
+.invention-options[aria-label="Attach on"] span {
+    color: var(--mint);
+}
+.invention-options button[aria-description="Suggested pivot"] {
+    box-shadow:inset 0 0 0 2px #ffe589;
+}
+.invention-options button[aria-description="Suggested pivot"]::before {
+    content:"✦ ";
+    font-size:11px;
+}

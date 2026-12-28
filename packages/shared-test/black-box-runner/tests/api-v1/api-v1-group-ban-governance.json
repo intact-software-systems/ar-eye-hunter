@@ -200,6 +200,32 @@
       }
     },
     {
+      "name": "strangerDisconnectIsRefused",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/sessions/{offenderSessionId}/disconnect/requests/bangov-stranger-disconnect-{runId}",
+        "headers": {
+          "Authorization": "{offenderAuthHeader}",
+          "x-client-id": "{offenderClientId}"
+        },
+        "body": {
+          "generationId": "bangov-stranger-{runId}",
+          "principalId": "{offenderClientId}"
+        }
+      },
+      "expect": {
+        "status": 400,
+        "body": {
+          "type": "api-mutation-failure",
+          "version": "canonical.v2",
+          "code": "group-mutation-rejected",
+          "status": 400
+        }
+      }
+    },
+    {
       "name": "founderRotatesTheJoinCode",
       "type": "http",
       "connection": "api",

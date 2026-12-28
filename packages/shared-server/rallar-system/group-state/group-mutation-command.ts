@@ -23,6 +23,7 @@ import type {
     GroupTopicSubscriptionOperation,
     GroupUpdateCommand
 } from './mutation/group-mutation-contracts.ts';
+import { toNormalizedJoinCode } from './policy/group-join-code.ts';
 
 export interface GroupMutationIdentity {
     readonly commandId: string;
@@ -412,11 +413,7 @@ export function toGroupMutationActorInput(
 }
 
 function normalizeJoinCode(value: string): string {
-    const normalized = value
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/gu, '')
-        .slice(0, 12);
+    const normalized = toNormalizedJoinCode(value);
     if (normalized.length < 4) {
         throw new NonRetryableException('Group join code must contain at least four characters');
     }

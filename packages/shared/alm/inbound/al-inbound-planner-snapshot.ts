@@ -3,6 +3,7 @@ import type { ALAckPayload, ALNackPayload, ALPendingAckSnapshot } from '../../al
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan, ALStoreDurability } from '../../al-contracts/al-policy.ts';
 import type { ALOrderingObservationStatus, ALOrderingTrackSnapshot } from '../../al-contracts/al-runtime.ts';
+import { toALMessageCreatedAtMs } from '../../al-contracts/expiry/to-al-message-created-at-ms.ts';
 import { computeUtf8ByteLength } from '../../encoding/compute-utf8-byte-length.ts';
 import type { ALBufferedOrderedMessageSnapshot } from '../al-runtime-state-snapshots.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../ALStoreRetention.ts';
@@ -134,7 +135,7 @@ export function computeALInboundPlanningObservations(
                 msgId: read.msg.id.msgId,
                 replacesMsgId: read.prePlan.supersedence.replacesMsgId,
                 seq: read.msg.ordering?.seq,
-                ts: read.msg.audit?.createdTs ?? read.msg.id.ts
+                ts: toALMessageCreatedAtMs(read.msg)
             },
             latest: read.supersedence.latest,
             replacement: read.supersedence.replacement,
@@ -166,7 +167,7 @@ export function computeALInboundStoredPlanningObservations(
                     key: read.supersedenceKey,
                     msgId: read.msg.id.msgId,
                     seq: read.msg.ordering?.seq,
-                    ts: read.msg.audit?.createdTs ?? read.msg.id.ts
+                    ts: toALMessageCreatedAtMs(read.msg)
                 },
                 latest: read.supersedence.latest,
                 replacement: read.supersedence.replacement,
@@ -208,7 +209,7 @@ export function computeALInboundBufferedReleaseSupersedenceAcceptance(
             msgId: read.snapshot.msg.id.msgId,
             replacesMsgId: read.snapshot.plan.supersedence.replacesMsgId,
             seq: read.snapshot.msg.ordering?.seq,
-            ts: read.snapshot.msg.audit?.createdTs ?? read.snapshot.msg.id.ts
+            ts: toALMessageCreatedAtMs(read.snapshot.msg)
         },
         latest: read.supersedence.latest,
         replacement: read.supersedence.replacement,

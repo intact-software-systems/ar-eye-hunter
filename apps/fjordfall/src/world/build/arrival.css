@@ -1,0 +1,120 @@
+.studio.build:has(> .placement-arrival) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.build > .placement-arrival {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) repeat(7, minmax(6rem, auto));
+    gap: var(--group-gap);
+    align-items: center;
+    padding: var(--group-gap);
+    background: var(--panel);
+}
+.build > .placement-arrival small {
+    padding-inline: var(--group-gap);
+    font-size: var(--editor-action);
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    max-height: 4.9em;
+    overflow: auto;
+}
+.placement-arrival [role=alert] { color: var(--ui-danger); }
+.build > .placement-arrival button {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 2px 4px;
+    font-size: 13px;
+    line-height: 1.15;
+    color: var(--ui-text);
+}
+@media (max-width: 860px) {
+    .build > .placement-arrival {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--tool-gap);
+        padding: var(--tool-gap) var(--group-gap);
+    }
+    .build > .placement-arrival small {
+        padding-inline: 0;
+        text-align: center;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .studio.build:has(> .placement-arrival) {
+        grid-template-columns: minmax(0, 1fr) clamp(164px, 33vw, 238px);
+    }
+    .build > .placement-arrival {
+        grid-area: 2 / 2;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-content: safe center;
+        overflow: auto;
+        padding: var(--tool-gap);
+    }
+    .build > .placement-arrival small { text-align: center; }
+}
+
+/* Build tools restores the full editor, including the three mode tabs. */
+.studio.build:has(> .placement-arrival) > header > nav > button[aria-pressed] {
+    display: none;
+}
+.studio.build:has(> .placement-arrival) > header :is(.another-drawing, .enter-world:not(.resume-play)) { display:none; }
+.build > .placement-arrival .primary { color:#0a2633; }
+@media (max-width:700px) and (orientation:portrait) {
+    .build > .placement-arrival {
+        gap:3px;
+        padding:4px;
+    }
+    .build > .placement-arrival small { font-size:12px; }
+    .studio.build:has(> .placement-arrival) > header {
+        padding-inline:0;
+        gap:2px;
+    }
+}
+@media (max-width:700px) and (orientation:portrait), (max-height:560px) and (orientation:landscape) {
+    .studio.build:has(> .placement-arrival) > header:not(:has(.challenge,.resume-play)) {
+        grid-column:1/-1;
+        display:flex;
+        align-items:center;
+        justify-content:space-between;
+    }
+    .studio.build:has(> .placement-arrival) > header:not(:has(.challenge,.resume-play)) > nav {
+        position:static;
+        width:auto;
+        gap:2px;
+        padding:0;
+    }
+    .studio.build:has(> .placement-arrival) .studio-bar { min-width:0; padding-right:0; }
+}
+@media (max-width:370px) {
+    .studio.build:has(> .placement-arrival) > header:not(:has(.challenge,.resume-play)),
+    .studio.build:has(> .placement-arrival) > header:not(:has(.challenge,.resume-play)) > nav { gap:0; }
+}
+@media (max-width:700px), (max-height:560px) and (orientation:landscape) {
+    .studio.build .studio-bar > .resume-play.exploring { flex-basis:60px; }
+}
+@media (max-width:1300px), (max-height:560px) {
+    .studio.build .studio-bar > .resident-play {
+        font-size:12px;
+        line-height:1.1;
+        white-space:normal;
+        letter-spacing:normal;
+        padding:0;
+    }
+}
+@media (min-width:440px) and (max-height:560px) and (orientation:landscape) {
+    .studio.build:has(> .placement-arrival) > header:has(.resume-play):not(:has(.challenge)) {
+        display:flex;
+        padding-inline:4px;
+        justify-content:space-between;
+    }
+    .studio.build:has(> .placement-arrival) > header:has(.resume-play):not(:has(.challenge)) > nav {
+        width:auto;
+    }
+}
+.studio.build .studio-bar > .resume-play.exploring {
+    flex-direction: column;
+    min-width: 64px;
+    gap: 1px;
+    padding: 0;
+    font-size: 13px;
+}

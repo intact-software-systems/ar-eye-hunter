@@ -7,7 +7,8 @@ export interface LocalSendSummary {
     readonly attempts: number;
     /**
      * How many local sends had a room read of each query count (D1256): one, or two when the room's row changed since
-     * the kept snapshot. `0` counts those with no observed query.
+     * the kept snapshot. `0` counts those with no observed query: a room read of the last second answered for them
+     * (D1278), or the server did not time its queries.
      */
     readonly byRoomReadQueryCount: Readonly<Record<string, number>>;
     /** Local sends that issued a query beside the room read: the session route is decided without one (D1254). */

@@ -1,18 +1,56 @@
 import { Temporal } from '@js-temporal/polyfill';
+
 import { AL_MESSAGE_ENVELOPE_VERSION } from '@shared/al-contracts/al-contract.ts';
 import { decodePersistedALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { EnqueuedType } from '@shared/api/api-config.ts';
-import { requireEpoch, requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
-import { decodeStateScope } from '@shared/api/state-types.ts';
-import type { StateScope } from '@shared/api/state-types.ts';
+import {
+    requireEpoch,
+    requireExactKeys,
+    requireRecord,
+    requireString
+} from '@shared/api/exact-object-decoding.ts';
+import { decodeStateScope, type StateScope } from '@shared/api/state-types.ts';
 import { toAppQueueKey } from '@shared/queuebox/AppQueueIdentity.ts';
 import type { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
+
 import { computeAppOutboxInsert, type AppOutboxInsert } from '../app-outbox/app-outbox-insert.ts';
 import { AppOutboxType } from '../app-outbox/app-outbox-type.ts';
 import { groupStateScopeStorageKey } from '../group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
-import type { MatchmakingPool } from './matchmaking-pool.ts';
+import type { EventMatchAuthority } from './event-match-authority.ts';
+import type { MatchmakingPool, MatchmakingTransition } from './matchmaking-pool.ts';
+
+/** AppInbox rechecks this bound on commit, even when approval was timely at the read. */
+export function matchmakingCommitDeadline(
+    eventAuthority: EventMatchAuthority | null,
+    transition: MatchmakingTransition,
+    partyValidBeforeEpochMs: number | null
+): number | null {
+    if (transition.admission) {
+        return Math.min(
+            transition.admission.expiresAtEpochMs,
+            partyValidBeforeEpochMs ?? Infinity,
+            ...transition.admission.participants.map((player) => player.sessionExpiresAtEpochMs)
+        );
+    }
+    if (transition.rejection) {
+        return null;
+    }
+    if (!eventAuthority) {
+        return partyValidBeforeEpochMs;
+    }
+    const { manager, opponent } = eventAuthority;
+    const proposal = transition.pool.proposals.find((row) =>
+        row.participants.some((member) => member.searchId === transition.searchId)
+    );
+    const search = transition.pool.searching.find((row) => row.searchId === transition.searchId);
+    return Math.min(
+        manager.validBeforeEpochMs,
+        opponent?.validBeforeEpochMs ?? Infinity,
+        proposal?.expiresAtEpochMs ?? search?.expiresAtEpochMs ?? Infinity
+    );
+}
 
 export interface MatchmakingDeadline {
     readonly scope: StateScope;

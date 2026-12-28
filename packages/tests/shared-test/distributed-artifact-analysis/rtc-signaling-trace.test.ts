@@ -390,7 +390,7 @@ it('counts each local send by the queries its room read issued, and those that i
         toLocalSend(2),
         // One query of the room read, and one of something else.
         toLocalSend(1, { ...phases, queryCount: 1 }),
-        // No query was observed at all.
+        // No query was observed at all, as when a room read of the last second answered (D1278).
         local,
         // No hand-over is a failed local send.
         { ...local, status: 'error' },

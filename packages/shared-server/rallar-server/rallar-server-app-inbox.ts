@@ -1,6 +1,7 @@
 import { decodePersistedALMessage } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { EntityStatus, type Key, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 
 import type { PSqlSql, PSqlTransactionWrite } from '../postgres/p-sql-sql.ts';
@@ -9,6 +10,7 @@ import {
     validateAppInboxCommandIdentity
 } from '../rallar-system/app-inbox/app-inbox-command-identity.ts';
 import {
+    AppInboxCommandTooLargeError,
     AppInboxIdempotencyConflictError,
     isAppInboxType,
     type AppInboxEnqueue,
@@ -21,6 +23,7 @@ import type {
     AppInboxEntryRepository,
     AppInboxResultRepository
 } from '../rallar-system/app-inbox/app-inbox-persistence-ports.ts';
+import { encodeAppInboxCommand } from '../rallar-system/app-inbox/app-inbox-registration-codecs.ts';
 import type { AppInboxResultWaiter } from '../rallar-system/app-inbox/client/app-inbox-result-waiter.ts';
 import {
     createAppInboxClientRuntime,
@@ -34,7 +37,11 @@ import {
     createAppInboxHandlerRuntime,
     type AppInboxHandlerRuntime
 } from '../rallar-system/app-inbox/handler/app-inbox-handler-runtime.ts';
-import type { RallarTimingSink } from '../rallar-system/observability/timing.ts';
+import {
+    timeRallarAsync,
+    type RallarTimingEventInput,
+    type RallarTimingSink
+} from '../rallar-system/observability/timing.ts';
 import {
     computeMutationCommandDigest,
     decodeJsonWireText,
@@ -71,6 +78,16 @@ export namespace RallarServerAppInbox {
     export interface Binding {
         readonly contextId: string;
         readonly resourceId: string;
+    }
+
+    /** A deadline lost during a write rolls the entire attempt back for a fresh delivery. */
+    export interface ConditionalWrite {
+        readonly validBeforeEpochMs: number | null;
+        readonly write: PSqlTransactionWrite<void>;
+        readonly timing: {
+            readonly sink: RallarTimingSink | undefined;
+            readonly event: RallarTimingEventInput;
+        } | null;
     }
 
     /** Existing canonical application envelope; optional fields follow the persisted AppInbox wire contract. */
@@ -200,13 +217,18 @@ export class RallarServerAppInbox {
     async commit<Result>(
         context: AppInboxMessageContext<Result>,
         result: Result,
-        write: PSqlTransactionWrite<void>
+        mutation: PSqlTransactionWrite<void> | RallarServerAppInbox.ConditionalWrite
     ): Promise<Result> {
         if (!this.activeContexts.has(context)) {
             throw new TypeError('Application AppInbox commit requires its active registered attempt');
         }
+        const { write, validBeforeEpochMs, timing }: RallarServerAppInbox.ConditionalWrite =
+            typeof mutation === 'function'
+                ? { write: mutation, validBeforeEpochMs: null, timing: null }
+                : mutation;
         const completionInput = {
             ...this.handlers.transactionWriter.readCompletionFacts(context),
+            validBeforeEpochMs,
             status: EntityStatus.COMPLETED,
             durableResult: encodeJsonWireValue(context.encodeResult(result), 'Application AppInbox result')
         } as const;
@@ -215,7 +237,13 @@ export class RallarServerAppInbox {
         if (issues[0]) {
             throw issues[0].cause;
         }
-        await this.handlers.transactionWriter.writeComputedMutation(context, completion, write);
+        const persist = () => this.handlers.transactionWriter.writeComputedMutation(context, completion, write);
+        if (timing) {
+            await timeRallarAsync(timing.sink, timing.event, persist);
+        }
+        else {
+            await persist();
+        }
         this.wakeOwningQueue();
         return result;
     }
@@ -291,10 +319,7 @@ export class RallarServerAppInbox {
             return Either.ofRight(this.createAdmission(registration, reservation));
         }
         catch (error) {
-            if (error instanceof AppInboxIdempotencyConflictError) {
-                return Either.ofLeft(toTerminalAppInboxFailure(error));
-            }
-            throw error;
+            return Either.ofLeft(toRefusedCommandFailure(toError(error)));
         }
     }
 
@@ -311,10 +336,7 @@ export class RallarServerAppInbox {
             return retained ? Either.ofRight(this.createAdmission(registration, retained)) : undefined;
         }
         catch (error) {
-            if (error instanceof AppInboxIdempotencyConflictError) {
-                return Either.ofLeft(toTerminalAppInboxFailure(error));
-            }
-            throw error;
+            return Either.ofLeft(toRefusedCommandFailure(toError(error)));
         }
     }
 
@@ -461,6 +483,14 @@ async function readBoundResult(repository: AppInboxResultRepository, key: Key): 
     return result;
 }
 
+/** The answer to a command that is refused before it is stored; throws any other error again. */
+function toRefusedCommandFailure(error: Error): AppInboxFailure {
+    if (error instanceof AppInboxIdempotencyConflictError || error instanceof AppInboxCommandTooLargeError) {
+        return toTerminalAppInboxFailure(error);
+    }
+    throw error;
+}
+
 function detachWireValue(value: JsonWireValue): JsonWireValue {
-    return decodeJsonWireText(JSON.stringify(encodeJsonWireValue(value)));
+    return decodeJsonWireText(JSON.stringify(encodeAppInboxCommand(value, 'Application AppInbox command')));
 }

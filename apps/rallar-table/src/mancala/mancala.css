@@ -1,0 +1,101 @@
+[data-game=mancala] .colour0 {
+    background: radial-gradient(circle at 35% 25%, #ccfff5, #159a92 32%, #035654 75%);
+}
+[data-game=mancala] .colour1 {
+    background: radial-gradient(circle at 35% 25%, #fff1ae, #edab32 32%, #a44b07 75%);
+}
+.mancala {
+    width: min(100%, 1100px);
+    color: #fff3da;
+    text-align: center;
+    font-weight: 600;
+    container-type: inline-size;
+}
+.mancala-frame {
+    padding: 2%;
+    margin-bottom: 28px;
+    border-radius: 5cqw;
+    background: repeating-linear-gradient(-4deg, #e7a9671a, #25050021 2px, transparent 5px),
+        repeating-radial-gradient(ellipse 90% 13% at 40% 110%, #42110021, transparent 18%, #ffcb811a 22%),
+        linear-gradient(115deg, #693619, #a36032 35%, #784223 66%, #59290f);
+    box-shadow: inset 0 2px 4px #ffcf8fcd, inset 0 -2px 6px #391e12, 0 7px #442311, 0 16px 26px #07120ec9;
+}
+.mancala-grid {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(8,1fr);
+    grid-template-rows: repeat(2,1fr);
+    aspect-ratio: 8/3.6;
+}
+.mancala-grid button, .mancala-store {
+    position: relative;
+    padding: 0;
+    border: 0;
+    display: grid;
+    place-items: center;
+    font-size: clamp(15px,3cqw,29px);
+    font-variant-numeric: tabular-nums;
+}
+.mancala-grid button:not(:disabled):hover,
+.mancala-grid button:focus-visible {
+    background: #ffefba2b;
+    outline: 2px solid #ffe09f;
+    outline-offset: -1px;
+}
+.mancala-grid small {
+    position: absolute;
+    top: 0;
+    color: #ffe6bd;
+    font-size: clamp(11px,1.85cqw,19px);
+    text-shadow: 0 1px 2px #360e00;
+}
+.mancala-grid b {
+    position: absolute;
+    bottom: 0;
+    color: #ffebc8;
+    line-height: 1.25;
+    border-radius: 2em;
+    background: #3c180e;
+    min-width: 1.65em;
+    box-shadow: 0 1px 1px #e29b63;
+}
+.mancala-grid button:not(:disabled) b {
+    background: #ffecbe;
+    color: #452613;
+}
+.mancala-store {
+    grid-row: 1/3;
+    grid-column: 1;
+}
+.mancala-store:last-child {
+    grid-column: 8;
+}
+.mancala-store b {
+    bottom: 4%;
+    border: 2px solid;
+}
+.mancala-store.side0 b {
+    background: #045458;
+    border-color: #70e0d4;
+}
+.mancala-store.side1 b {
+    background: #713407;
+    border-color: #ffc259;
+}
+.mancala-grid.flat i {
+    width: 90%;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: radial-gradient(circle at 60% 75%, #82431e,#3b1407);
+    box-shadow: inset 0 .2em .4em #1a0702,0 1px 2px #ffdfa9;
+}
+.mancala-grid.flat .mancala-store i {
+    aspect-ratio: 1/3;
+}
+.mancala-grid.flat b {
+    bottom:auto;
+    font-size: 1.2em;
+}
+.mancala p:last-child {
+    margin-top: 6px;
+}

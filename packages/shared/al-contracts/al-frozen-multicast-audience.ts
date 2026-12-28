@@ -46,6 +46,24 @@ export function toALFrozenMulticastMessage(message: ALMessage, audience: ALFroze
 }
 
 /**
+ * A frozen message for the recipients still missing: its audience less those that confirmed. The proof signed the whole
+ * audience, so the copy carries none. A message no copy of which may name fewer recipients stays as it is: an ordered
+ * one, whose positions belong to its whole audience, and a granted one, which only its proof shows as granted.
+ */
+export function toALMissingRecipientsMessage(message: ALMessage, confirmedPeerIds: readonly string[]): ALMessage {
+    const frozen = resolveALFrozenMulticastAudience(message.targets);
+    if (frozen === undefined || message.ordering !== undefined || isALMarkedGranted(message.targets)) {
+        return message;
+    }
+    const recipientPeerIds = frozen.recipientPeerIds.filter((peerId) => !confirmedPeerIds.includes(peerId));
+    if (recipientPeerIds.length === 0 || recipientPeerIds.length === frozen.recipientPeerIds.length) {
+        return message;
+    }
+    const { proof: _proof, ...unsigned } = message;
+    return toALFrozenMulticastMessage(unsigned, { ...frozen, recipientPeerIds });
+}
+
+/**
  * The candidate as the original would compare to it. Freezing an unfrozen multicast's audience, with the granted mark
  * a granted publication's freeze adds, is the one change a planned or stored copy may add to its original, so that
  * change alone is removed; a copy that drops or changes a frozen audience still differs. A room broadcast, or a

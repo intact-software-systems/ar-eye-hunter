@@ -32,8 +32,9 @@ test('retention cleanup authorizes before validating queries or reading plans', 
             }
         },
         tokens: tokenAdapter(),
-        persist: () => {
+        persistNow: async () => {
             serviceCalls += 1;
+            return true;
         }
     });
 
@@ -61,8 +62,9 @@ test('retention preview whitelists safe consequence fields and never mutates', a
             readRetainedRunCount: () => 2
         },
         tokens: tokenAdapter('v1.abc.safe-token'),
-        persist: () => {
+        persistNow: async () => {
             persistCalls += 1;
+            return true;
         }
     });
 
@@ -116,8 +118,9 @@ test('retention confirmation rejects crypto-race drift without deletion', async 
                 return true;
             }
         },
-        persist: () => {
+        persistNow: async () => {
             persistCalls += 1;
+            return true;
         }
     });
 
@@ -152,8 +155,9 @@ test('retention confirmation replans compares and applies without an await gap',
             readRetainedRunCount: () => 2
         },
         tokens: tokenAdapter('v1.abc.safe-token', true),
-        persist: () => {
+        persistNow: async () => {
             persistCalls += 1;
+            return true;
         }
     });
 
@@ -186,7 +190,10 @@ test('retention immediate mode preserves exact cleanup shape and sequence', asyn
             }
         },
         tokens: tokenAdapter(),
-        persist: () => calls.push('persist')
+        persistNow: async () => {
+            calls.push('persist');
+            return true;
+        }
     });
 
     assertJsonEquals(calls, ['prune', 'persist', 'count']);
@@ -212,7 +219,7 @@ test('retention planning limits fail closed without changing immediate cleanup',
         authorize: () => true,
         service: boundedService,
         tokens: tokenAdapter('v1.abc.safe-token', true),
-        persist: () => undefined
+        persistNow: () => Promise.resolve(true)
     };
 
     assertJsonEquals(await applyRetentionCleanup({ ...common, url: url('?dryRun=true') }), {
