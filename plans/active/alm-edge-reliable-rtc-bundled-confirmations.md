@@ -172,7 +172,7 @@ The coordinating session asked for this repeat, because B's round 21110 made 290
 - **Load:** 3 to 9 publishers of 3 messages a second for 30 pages and 2 to 6 for 50, 20 s, three runs of each way and rate, the ways in turn with their order rotated. Nothing else runs meanwhile.
 - **A run keeps up** when the page sent at least 95 % of the confirmations due while messages still came, and half of the messages had their last one within 500 ms. A way keeps up with a rate when at least two of its three runs do.
 - **Two answers for each way:** the highest rate it keeps up with below its first failure, and the confirmations a second it sends when overloaded (the median at the highest rate).
-- **In Node** the same marks, with rates of 10 to 60 messages a second from five senders at 30 pages, two seeds. Confirmations sent for the first time and repeats are counted apart.
+- **In Node** the same marks, with rates of 10 to 60 messages a second from five senders at 20 pages, two seeds. The first pair of runs, at 30 pages, showed that the tool did not count the work a page does as a frame arrives. That was mended, those runs do not count, and the room is 20 pages because a run at 30 takes ten minutes and more. Confirmations sent for the first time and repeats are counted apart.
 - **Where the time goes** comes from sampled profiles of runs that give no rate: checking, storing, signatures, reading and writing frames, the rest.
 
 Two faults of the replay were mended first. It recorded arriving confirmations as single only, hence B2. And it never started the page's queue engine, which every real page does, so work that waits for a mark could stay lying at the end of a run.
