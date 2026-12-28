@@ -614,13 +614,13 @@ test('renders credential-trust truth when a URL-selected control rejects Resolve
         await fulfillExecuteJsonResponse(route, { error: 'Broker must not be called.' }, 500);
     });
     const control = await installExecuteControlFixture(context, {
-        controlRoute: 'https://untrusted-control.test/**',
+        controlRoute: 'http://127.0.0.1:5999/**',
         snapshot: createExecuteLiveSnapshot()
     });
 
     await page.goto(
         `${EXECUTE_ROUTE}&controlRunId=execute-control-a` +
-            '&controlUrl=https%3A%2F%2Funtrusted-control.test%2Fcontrol'
+            '&controlUrl=http%3A%2F%2F127.0.0.1%3A5999%2Fcontrol'
     );
     await page
         .locator('[data-execute-action-runway]')

@@ -53,12 +53,11 @@ export interface ControlAgentState {
     commandEnqueueTimestamps: number[];
 }
 
-export interface ControlTokenState {
-    runId: string;
-    agentId: string;
-    token: string;
-    issuedAtEpochMs: number;
-    expiresAtEpochMs: number;
+/** What is known of a token after it was handed out; the token itself is kept nowhere. */
+export interface ControlIssuedRunToken {
+    readonly agentId: string;
+    readonly issuedAtEpochMs: number;
+    readonly expiresAtEpochMs: number;
 }
 
 export interface ControlRunState {
@@ -73,7 +72,8 @@ export interface ControlRunState {
     reports: ControlEventEnvelope[];
     reportKeys: Set<string>;
     heartbeats: ControlHeartbeatEnvelope[];
-    tokens: Map<string, ControlTokenState>;
+    /** Kept in memory for the retention preview. */
+    issuedRunTokens: ControlIssuedRunToken[];
     retentionRevision: number;
     issuedRunTokenStateRevision: number;
     barriers: Map<string, ControlRecipeBarrierState>;
@@ -159,7 +159,7 @@ export function toInitialControlRunState(runId: string, nowEpochMs: number): Con
         reports: [],
         reportKeys: new Set(),
         heartbeats: [],
-        tokens: new Map(),
+        issuedRunTokens: [],
         retentionRevision: 0,
         issuedRunTokenStateRevision: 0,
         barriers: new Map(),

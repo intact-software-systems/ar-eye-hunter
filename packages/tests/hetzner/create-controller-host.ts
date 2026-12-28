@@ -68,6 +68,9 @@ export interface ControllerHost {
     readonly merge: (name: string, hasCheck: boolean) => Promise<string>;
     readonly rollOut: (run: ControllerRun) => Promise<OwnedTestProcessOutcome>;
     /** Starts the headless workers of this host, as a workflow does after a rollout, or as another role by mistake. */
+    /** The worker's environment file, and the files beside it. */
+    readonly readWorkerEnvironment: () => Promise<Readonly<Record<string, string>>>;
+    readonly refuseRunTokens: () => Promise<void>;
     readonly startWorkers: (asRole?: ControllerRole) => Promise<OwnedTestProcessOutcome>;
     /** The commands of the last run that reach outside the script, in order. */
     readonly readCommands: () => Promise<readonly string[]>;
@@ -197,6 +200,11 @@ export async function createControllerHost(context: TestContext, role: Controlle
         processDir: at('processes'),
         addProcess,
         merge,
+        readWorkerEnvironment: async () => {
+            const files = Object.entries(await readDirectory(at('env')));
+            return Object.fromEntries(files.filter(([name]) => name.includes('worker')));
+        },
+        refuseRunTokens: () => writeFile(at('refuses-run-tokens'), ''),
         startWorkers: async (asRole = role) => {
             await writeFile(at('commands.log'), '');
             return await runOwnedTestProcess(context, {
@@ -354,6 +362,16 @@ curl:*'-D '*)
 	# The public control address: the headers go to the file after -D, the status to the output.
 	printf 'access-control-allow-origin: https://blackbox.rallar.intactss.com\\r\\n' >"$3"
 	printf 200
+	;;
+curl:*/tokens)
+	# The control server's answer to a run token request: the token goes to the file after -o, the status to the output.
+	while [[ "$1" != -o ]]; do shift; done
+	if [[ -e "${at('refuses-run-tokens')}" ]]; then
+		printf 401
+	else
+		printf '{"token":"run-token"}' >"$2"
+		printf 201
+	fi
 	;;
 esac
 `,
