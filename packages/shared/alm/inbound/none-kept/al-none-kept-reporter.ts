@@ -33,7 +33,8 @@ export class ALNoneKeptReporter {
 
     recordAdmission(msg: ALMessage, admission: ALInboundMessageRuntime.Admission): void {
         const isKept = admission.kind === 'admitted' || admission.kind === 'pending-admission';
-        if (!isKept && !isALExpiredCopy(admission)) {
+        // A kept value ends a loss, so a page that holds none reads no stream for one: every value it shows comes here.
+        if (isKept ? !this.streams.hasLosses() : !isALExpiredCopy(admission)) {
             return;
         }
         const stream = toALUnreceiptedLiveStream(msg, this.dependencies.selfPeerId);

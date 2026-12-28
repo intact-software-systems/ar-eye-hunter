@@ -51,6 +51,10 @@ export class ALNoneKeptStreams {
         this.random = random;
     }
 
+    hasLosses(): boolean {
+        return this.losses.size > 0;
+    }
+
     recordKept(stream: ALNoneKeptStreams.Stream): void {
         this.losses.delete(toStreamKey(stream));
     }
@@ -74,6 +78,7 @@ export class ALNoneKeptStreams {
             newest: copy,
             againAtMs: held?.againAtMs ?? 0
         };
+        // Deleted first, so it goes to the end of the order that `deleteEndedLosses` stops by.
         this.losses.delete(key);
         this.losses.set(key, loss);
         if (!isDue(loss, nowMs) || !this.turns.allowAt(nowMs)) {
