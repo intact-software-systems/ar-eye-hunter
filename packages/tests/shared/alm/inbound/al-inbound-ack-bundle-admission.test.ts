@@ -9,7 +9,12 @@ import {
 import { createTestALInboundControlAdmission } from '@shared-test/shared/create-test-al-inbound-work-port.ts';
 import { decodeALAcks, toALAckMessages } from '@shared/al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import type { ALAckPayload, ALAckStatus, ALPendingAckSnapshot } from '@shared/al-contracts/al-control.ts';
+import {
+    newALNackControlMessage,
+    type ALAckPayload,
+    type ALAckStatus,
+    type ALPendingAckSnapshot
+} from '@shared/al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
 import { planALMessageHandling } from '@shared/al-contracts/al-policy.ts';
 import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@shared/alm/al-admission-backend.ts';
@@ -33,7 +38,7 @@ import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
 import * as signingInput from '@shared/signature/to-classified-signing-input.ts';
 
-import { toTestALAckPayload, toTestSignatureProof } from '../../../al-control-test-payloads.ts';
+import { toTestALAckPayload, toTestALNackPayload, toTestSignatureProof } from '../../../al-control-test-payloads.ts';
 import { readInboundTestAcknowledgements } from '../read-inbound-test-acknowledgements.ts';
 
 import '../../../setup-browser-indexeddb.ts';
@@ -176,7 +181,7 @@ async function createRelay(kind: 'memory' | 'indexed-db') {
         readState: () => readInboundTestAcknowledgements({ backend, namespace: NAMESPACE, msgId, senderId }),
         /** What waits to go up: the statements passed on for the child, and how often the relay ends its own hop. */
         readUpward: async () => {
-            const acks = (await readRows()).flatMap((row) => row.kind === 'send-control' ? decodeALAcks(row.msg).right! : []);
+            const acks = (await readRows()).flatMap((row) => row.kind === 'send-control' ? decodeALAcks(row.msg).right ?? [] : []);
             return {
                 forwarded: acks.filter((ack) => ack.logicalRecipientPeerId !== 'relay').map(toStatement).toSorted(),
                 own: acks.filter((ack) => ack.logicalRecipientPeerId === 'relay').length
@@ -207,16 +212,26 @@ describe.each(['memory', 'indexed-db'] as const)('the ACKs of one frame in one s
 
     it('refuses an ACK it already admitted and one for a recipient that answered it is not subscribed, and takes the others', async () => {
         const relay = await createRelay(kind);
-        // Two absent proofs are one statement whatever the content, so the second about `d` contradicts the first.
-        const outside = toAck('d', { status: 'subtree-complete-not-subscribed', proof: null });
-        await relay.control.admit(toFrame([toAck('b'), outside]), CHILD);
-        const contradicting = toAck('d', { status: 'accepted', proof: null, observedAtEpochMs: 7 });
+        const outside = newALNackControlMessage(
+            { v: 4, msgId: 'outside', senderId: 'child', ts: 1, traceId: MESSAGE.id.traceId },
+            toTestALNackPayload({
+                msgId: MESSAGE.id.msgId,
+                originPeerId: MESSAGE.id.senderId,
+                fromPeerId: 'child',
+                toPeerId: 'relay',
+                logicalRecipientPeerId: 'd',
+                reason: 'not-subscribed'
+            })
+        );
+        await relay.control.admit(toFrame([toAck('b')]), CHILD);
+        expect((await relay.control.admit(outside, CHILD)).kind).toBe('committed');
 
-        const admitted = await relay.control.admit(toFrame([toAck('b'), contradicting, toAck('c')]), CHILD);
+        // Two absent proofs are one statement whatever the content, so this one contradicts the NACK.
+        const admitted = await relay.control.admit(toFrame([toAck('b'), toAck('d', { proof: null }), toAck('c')]), CHILD);
 
         expect(admitted.kind).toBe('committed');
-        expect((await relay.readState()).acks).toEqual([toAck('b'), outside, toAck('c')]);
-        expect((await relay.readUpward()).forwarded).toEqual([toAck('b'), outside, toAck('c')].map(toStatement).toSorted());
+        expect((await relay.readState()).acks).toEqual([toAck('b'), toAck('c')]);
+        expect((await relay.readUpward()).forwarded).toEqual([toAck('b'), toAck('c')].map(toStatement).toSorted());
     });
 
     it('answers a repeated frame as repeated ACKs: refused, with nothing written', async () => {
