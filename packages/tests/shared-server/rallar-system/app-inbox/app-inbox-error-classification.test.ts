@@ -1,3 +1,4 @@
+import { Temporal } from '@js-temporal/polyfill';
 import {
     describe,
     expect,
@@ -12,6 +13,8 @@ import { GroupConnectDeniedError } from '@shared-server/rallar-system/group-stat
 import { GroupPolicyDeniedError } from '@shared-server/rallar-system/group-state/policy/group-policy-result.ts';
 import { GroupTopologyConfigValidationError } from '@shared-server/rallar-system/topology/config/group-topology-config.ts';
 import { GROUP_CONNECT_REJECTION_CODES } from '@shared/api/group-lifecycle/group-connect-rejection-codes.ts';
+import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 describe('AppInbox error classification', () => {
     it('serializes typed validation issues into the current failure contract', () => {
@@ -197,6 +200,33 @@ describe('AppInbox error classification', () => {
         expect(classifyAppInboxError(error)).toMatchObject({ kind: 'terminal', queueFailure: 'operational', result: { code, status } });
     });
 
+    it.each([
+        ['a date that is no date', () => Temporal.PlainDate.from('soon')],
+        ['a text that is no Unicode', () => encodeURIComponent('\ud800')]
+    ])('refuses a command with %s, which fails the same way each time', (_name, run) => {
+        expect(classifyAppInboxError(catchError(run))).toMatchObject({
+            kind: 'terminal',
+            result: { code: 'app-inbox-malformed-command', status: 400, message: 'App inbox command is malformed' }
+        });
+    });
+
+    it('says which rule of the Rallar validation a refused command breaks', () => {
+        const error = catchError(() => assertValidRallarRouteId('a'.repeat(129)));
+
+        expect(classifyAppInboxError(error)).toMatchObject({
+            kind: 'terminal',
+            result: {
+                code: 'app-inbox-malformed-command',
+                status: 400,
+                message: '$: Route ID must be at most 128 characters.'
+            }
+        });
+    });
+
+    it('retries a command that met a server without free memory', () => {
+        expect(classifyAppInboxError(new RangeError('Out of memory')).kind).toBe('retryable');
+    });
+
     it('keeps malformed commands as operational failures', () => {
         expect(classifyAppInboxError(new TypeError('Malformed persisted command'))).toMatchObject({
             kind: 'terminal',
@@ -253,3 +283,13 @@ describe('AppInbox error classification', () => {
         expect(isAppInboxRetryableConflict(error)).toBe(conflict);
     });
 });
+
+function catchError(run: () => object | string): Error {
+    try {
+        run();
+    }
+    catch (error) {
+        return toError(error);
+    }
+    throw new Error('Expected an error');
+}
