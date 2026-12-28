@@ -96,13 +96,15 @@ async function runStep(context: TestContext, input: StepRun, job: WorkflowJob, s
     if (step.uses?.startsWith('./') !== true) {
         return '';
     }
-    const action = await readYaml<CompositeAction>(path.join(toRepositoryPath(job, step), 'action.yml'), actionSchema);
+    const actionPath = toRepositoryPath(job, step);
+    const action = await readYaml<CompositeAction>(path.join(actionPath, 'action.yml'), actionSchema);
+    const environment = { ...input.environment, GITHUB_ACTION_PATH: path.join(repoRoot, actionPath) };
     const inputs = Object.entries(resolveValues(step.with ?? {}, input.expressions)).map(([name, value]) => [`inputs.${name}`, value]);
     // An action sees its own inputs and the runner, never the job's secrets.
     const expressions = { 'runner.temp': input.expressions['runner.temp'] ?? '', ...Object.fromEntries(inputs) };
     let output = '';
     for (const actionStep of action.runs.steps) {
-        output += await runStep(context, { ...input, expressions, stepNames: isSelected ? undefined : input.stepNames }, job, actionStep);
+        output += await runStep(context, { ...input, environment, expressions, stepNames: isSelected ? undefined : input.stepNames }, job, actionStep);
     }
     return output;
 }

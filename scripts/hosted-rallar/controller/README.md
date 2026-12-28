@@ -1548,7 +1548,9 @@ worker service, run `08-rollout-controller.sh` for the selected `ref`, refresh
 API/control CORS policy from the public SPA URL, and then start the headless
 worker service. The scripts then come from `ref` too, except those that
 start the workers, which come from the workflow's own commit. Set `rollout_before_start=false` when you only want to reuse the
-already-deployed build and restart browsers from the existing VM files.
+already-deployed build and restart browsers from the existing VM files. The
+rollout's last part, the services' state with their own log lines, is not in the
+public log; the full output is on the VM in `~/rallar-controller-rollout.log`.
 
 Use the optional `control_cors_origins` input only when you need additional
 browser origins for the control server. The workflow always appends `spa_url`
@@ -1560,7 +1562,10 @@ HTTP API after frequent headless browser rollouts.
 The workflow `.github/workflows/hetzner-distributed-recipe.yml` exposes a
 manual action named `Run Hetzner Distributed Recipe`. It delegates the actual
 Hetzner work to the reusable
-`.github/workflows/hetzner-distributed-recipe-runner.yml` workflow.
+`.github/workflows/hetzner-distributed-recipe-runner.yml` workflow. When that rolls
+the API out, the services' state with their own log lines, which the rollout prints
+last, is not in the public log. The full output of the last rollout is on the VM in
+`~/rallar-controller-rollout.log`.
 
 The workflow `.github/workflows/hetzner-supported-distributed-manifests.yml`
 runs on every push to `main` and can also be triggered manually. It queues every

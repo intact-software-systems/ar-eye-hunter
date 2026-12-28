@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import {
     chmod,
     copyFile,
+    cp,
     mkdir,
     mkdtemp,
     readFile,
@@ -165,6 +166,19 @@ async function createServerHost(context: TestContext): Promise<ServerHost> {
     };
 }
 
+/** Holds the controller lock as a rollout that still runs does, until the test ends. */
+async function holdControllerLock(context: TestContext, host: ServerHost, lockScript: string): Promise<void> {
+    const holder = spawn('bash', ['-c', 'source "$0" && rallar_lock_controller && echo held && cat', lockScript], {
+        env: host.environment,
+        stdio: ['pipe', 'pipe', 'inherit']
+    });
+    context.onTestFinished(() => {
+        holder.kill('SIGKILL');
+    });
+    const [firstOutput] = await once(holder.stdout, 'data', { signal: context.signal });
+    expect(String(firstOutput)).toBe('held\n');
+}
+
 function rollOutGames(context: TestContext, host: ServerHost, rollout: ServerRollout): Promise<string> {
     return runWorkflowSteps(context, {
         workflow: 'deploy-hetzner-games.yml',
@@ -306,21 +320,12 @@ describe('the games server rollout workflow', () => {
         const before = await readFile(path.join(host.hostHome, 'rallar-controller-rollout.log'), 'utf8');
         await rm(path.join(host.environment.RUNNER_TEMP, 'rollout-source'), { recursive: true });
         const lockScript = path.join(host.hostHome, 'rallar-controller/rallar-controller-lock.sh');
-        const holder = spawn('bash', ['-c', 'source "$0" && rallar_lock_controller && echo held && cat', lockScript], {
-            env: host.environment,
-            stdio: ['pipe', 'pipe', 'inherit']
-        });
-        context.onTestFinished(() => {
-            holder.kill('SIGKILL');
-        });
-        const [firstOutput] = await once(holder.stdout, 'data', { signal: context.signal });
-        expect(String(firstOutput)).toBe('held\n');
+        await holdControllerLock(context, host, lockScript);
         await expect(rollOutGames(context, host, { commit: host.previousCommit })).rejects.toMatchObject({
             stderr: expect.stringContaining('Another rollout or test still runs')
         });
         expect(await readFile(path.join(host.hostHome, 'rallar-controller/source-marker'), 'utf8')).toBe('requested');
         expect(await readFile(path.join(host.hostHome, 'rallar-controller-rollout.log'), 'utf8')).toBe(before);
-        holder.stdin.end();
     });
 
     it('refuses a server that presents another host key', async (context) => {
@@ -427,7 +432,60 @@ describe('the control server rollout workflow', () => {
     );
 });
 
+describe('the headless browser workflow', () => {
+    async function startWorkers(context: TestContext, host: ServerHost, environment: Readonly<Record<string, string>> = {}): Promise<string> {
+        const controller = path.join(host.hostHome, 'rallar-controller');
+        await cp(path.join(host.source, 'scripts/hosted-rallar/controller'), controller, { recursive: true });
+        await copyFile(path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-public-rollout.sh'), path.join(controller, 'rallar-public-rollout.sh'));
+        await writeFile(path.join(controller, '10-stop-headless-workers.sh'), '#!/usr/bin/env bash\n');
+        await writeFile(path.join(controller, '09-start-headless-workers.sh'), '#!/usr/bin/env bash\necho "workers started" >> "$HOST_HOME/effects"\n');
+        return await runWorkflowSteps(context, {
+            workflow: 'hetzner-headless-browsers.yml',
+            job: 'manage',
+            stepNames: ['Run headless browser operation'],
+            expressions: { 'secrets.HETZNER_HOST': 'api.example.test', 'secrets.HETZNER_USER': 'root', 'inputs.action': 'start' },
+            cwd: host.source,
+            environment: { ...host.environment, RALLAR_ROLLOUT_BEFORE_HEADLESS_START: 'true', RALLAR_REPO_REF: host.mainCommit, ...environment }
+        });
+    }
+
+    it('rolls out without the servers\' own log lines in the public log', async (context) => {
+        const host = await createServerHost(context);
+
+        expect(await startWorkers(context, host)).not.toContain('private journal line');
+        expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).toContain('workers started');
+        expect(await readFile(path.join(host.hostHome, 'rallar-controller-rollout.log'), 'utf8')).toContain('private journal line');
+    });
+
+    it('starts no worker after a failed rollout', async (context) => {
+        const host = await createServerHost(context);
+
+        await expect(startWorkers(context, host, { ROLLOUT_EXIT: '7' })).rejects.toMatchObject({ code: 7 });
+        expect(await readFile(path.join(host.hostHome, 'effects'), 'utf8')).not.toContain('workers started');
+    });
+
+    it('leaves the log of a rollout that still runs as it is, and is refused', async (context) => {
+        const host = await createServerHost(context);
+        const log = path.join(host.hostHome, 'rallar-controller-rollout.log');
+        await writeFile(log, 'the first rollout\n');
+        await holdControllerLock(context, host, path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-controller-lock.sh'));
+
+        await expect(startWorkers(context, host)).rejects.toMatchObject({ stderr: expect.stringContaining('Controller mutation already in progress.') });
+        expect(await readFile(log, 'utf8')).toBe('the first rollout\n');
+    });
+});
+
 describe('the API controller workflow', () => {
+    it('has the script that keeps the servers\' own log lines private beside the shared actions', async () => {
+        const text = await readFile(path.join(repoRoot, '.github/workflows/deploy-hetzner-controller.yml'), 'utf8');
+        const { jobs } = load(text) as {
+            readonly jobs: { readonly deploy: { readonly steps: readonly { readonly with?: Readonly<Record<string, string>>; }[]; }; };
+        };
+        const checkout = jobs.deploy.steps.find((step) => step.with?.path === '.rallar-workflow');
+
+        expect(checkout?.with?.['sparse-checkout'].trim().split('\n')).toEqual(['.github/actions', 'scripts/hosted-rallar/controller']);
+    });
+
     it('connects and copies through the shared actions, taken from the workflow\'s own commit', async (context) => {
         const host = await createServerHost(context);
         await rollOutApi(context, host, { stepNames: ['Configure SSH', 'Copy controller scripts'] });

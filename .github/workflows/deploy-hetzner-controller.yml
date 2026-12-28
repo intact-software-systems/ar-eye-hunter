@@ -113,7 +113,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: .rallar-workflow
-          sparse-checkout: .github/actions
+          sparse-checkout: |
+            .github/actions
+            scripts/hosted-rallar/controller
 
       - name: Configure SSH
         uses: ./.rallar-workflow/.github/actions/hetzner-ssh
