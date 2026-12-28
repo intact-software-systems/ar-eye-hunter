@@ -47,3 +47,14 @@ These cases sample all seven categories. Counts represent checks, including vari
 The tablet Back timeouts occurred at different controls, including Try the trout, Back one stage and Place here. One Escape attempt reached Saving copy. SwiftShader passed Escape alone. Rerunning all three switch exits on Mesa llvmpipe passed with the same action and assertion timeouts. Mesa also timed out on Start drawing in the two Redo checks with their own six-second limit. Both passed separately using SwiftShader. These results establish successful recovery on each route, with unresolved timing variance between runs.
 
 All 23 cases in each configuration have at least one pass. The original phone run passed 22 and the tablet run passed 19. None of the successful repeats changed the action timeouts or recovery assertions.
+
+## Anything, Anywhere · Separate starts
+
+Fourteen guided Chromium checks passed at 390 × 844 on the production build of dc6f8b468. These checks explain which paths worked after the [independent attempts](anywhere.md). They do not change the first-attempt scores.
+
+- [Find a spot](../../../../../tests/playwright/fjordfall/find-spot.spec.ts) checked a drawing without a template, a dry island and the proposed distance from the rock before placement.
+- [Abilities](../../../../../tests/playwright/fjordfall/abilities.spec.ts) kept Float on the car and blocked a dry move. [Movement changes](../../../../../tests/playwright/fjordfall/movement-switch.spec.ts) compared returning to the old water home with cancelling and choosing another.
+- [Resident cove](../../../../../tests/playwright/fjordfall/resident-cove.spec.ts) started with an existing creation, taught it to swim, checked Free and Undo before confirming, played beside a twin and recovered a changed pose offline.
+- [Home](../../../../../tests/playwright/fjordfall/home.spec.ts) recovered an unfinished placement. [Direct placement](../../../../../tests/playwright/fjordfall/direct-placement.spec.ts) checked retry after a move and double confirmation. [Workshop recovery](../../../../../tests/playwright/fjordfall/workshop-recovery.spec.ts) resumed the offline edit and transferred the tested creation without its private workspace.
+
+The [Atlas owner list](../owners.tsv) matched the 313 distinct browser spec paths at this checkpoint. That comparison verifies file ownership. The paired journeys above supply the evidence about effects and exits.

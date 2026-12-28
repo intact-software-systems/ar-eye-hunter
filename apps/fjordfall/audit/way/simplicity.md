@@ -6,17 +6,20 @@
 
 [Revised walkthrough and remaining choices](simplicity/walkthrough.md) · [First independent replay](simplicity/replay.md) · [Integrated challenge](simplicity/full.md)
 
-This is the starting review and the protocol for the full live audit. It uses recorded screenshots and journeys. It does not claim a new walkthrough of every branch. The Atlas previously sampled 951 phone and 1,013 tablet transition groups. Those are observations of label changes, not counts of distinct screens or duplicate actions. A button can change a drawing without changing the screen at all.
+[No Instructions](simplicity/silent.md) · [Wrong Turn](simplicity/route-comparisons.md#wrong-turn--integrated-checks) · [Anything, Anywhere](simplicity/anywhere.md)
+
+The integrated challenge scored 8/10 on desktop, 9/10 on portrait phone, 10/10 on landscape phone and 10/10 on tablet. Desktop missed a required goal. No Instructions scored 8/10 on both sizes. These are independent software trials. Scripted repeats explain what happened and do not replace misses.
 
 ## What remains open
 
 The [feature freeze](../../../../docs/decisions/fjordfall/fj175.md#fj175) stays in force. The [walkthrough](simplicity/walkthrough.md#choosing-a-home-before-saving) records the placement, flight and shape comparisons. The [map decision](../../../../docs/decisions/fjordfall/fj180.md#fj180) preserves precise taps and explains a different release location.
 
-1. **Which tree, and how do I leave it?** The [integrated challenge](simplicity/full.md) recorded a neighbouring pine twice. The reference shows too little of the surrounding terrain to distinguish the trees reliably. Go alone also left three birds stationary. Verify the climb instruction during steering.
+1. **Which tree, and how do I leave it?** The [integrated challenge](simplicity/full.md) recorded a neighbouring pine twice. The reference shows too little of the surrounding terrain to distinguish the trees reliably. Go alone also left three birds stationary. The [perch controls](../../src/controls/session/home-spot.tsx) now give the lift-off input for touch, keyboard or controller. Tree recognition remains open.
 2. **How close am I to the rock?** A desktop launch saved 13.42 m from the landmark after the player moved the pin. The corrected open-water directions reached 7 m in a guided replay. Retain the independent miss.
-3. **What did I save?** Two players could not predict whether cancelling a resident edit left a separate draft. Check the editor wording and the arrival message while a workspace save is still pending.
+3. **What did I save?** Two players could not predict whether cancelling a resident edit left a separate draft. The solo editor now says Editing and Discard edits. Discard restores the earlier drawing. Arrival waits for the workspace before declaring success. A delayed save still postpones drawing again.
+4. **Which one is mine?** Two synthetic residents shared the name Pebble. The unstriped one could be identified by its appearance. The word “yesterday” alone provided no usable cue. Repeat with a real return before inferring recognition from the synthetic trial.
 
-The house move and Undo restored the same object in the phone and desktop trials. All 13 [interaction budgets](budgets.md) passed in both sizes. Finish the independent challenges and reconcile the [Atlas](README.md#navigation-atlas). Keep physical observations separate.
+The house move and Undo restored the same object in the phone and desktop trials. All 13 [interaction budgets](budgets.md) passed in both sizes on the integrated build. Physical phone and iPad observations and unaided human sessions remain pending.
 
 ## What the evidence already tells us
 
