@@ -95,7 +95,7 @@ class TestRoom {
             role: sessionId === host ? 'director' : 'client',
             state: isFresh ? 'fresh' : 'stale',
             appointment,
-            isDirector: isFresh && sessionId === host,
+            isDirector: !!appointment && sessionId === host,
             isFresh,
             active: isFresh,
             freshness: isFresh ? 'fresh' : 'stale',
@@ -201,6 +201,7 @@ function beginTest(): TestRoom {
 }
 
 afterEach(() => {
+    vi.unstubAllGlobals();
     vi.useRealTimers();
 });
 
@@ -468,4 +469,34 @@ it('refuses to restart a switched game when the host reloads without its accepte
     expect(room.view(host).ended).toBe(true);
     expect(room.view(host).match).toBeUndefined();
     reloaded.stop();
+});
+
+it('keeps a restored host paused until a fresh director heartbeat and then accepts the next turn', async () => {
+    const saved = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+        getItem: (key: string) => saved.get(key) ?? null,
+        removeItem: (key: string) => saved.delete(key),
+        setItem: (key: string, value: string) => saved.set(key, value)
+    });
+    const room = beginTest();
+    const original = room.table(host);
+    const friend = room.table(guest);
+    await original.start();
+    await friend.start();
+    await vi.advanceTimersByTimeAsync(1000);
+    original.play(7);
+    expect(room.view(guest).match?.history).toEqual(['7']);
+    original.saveForReload();
+    original.stop();
+    room.fresh = false;
+    const reloaded = room.table(host, { resuming: true });
+    await reloaded.start();
+    expect(room.view(host)).toMatchObject({ ended: false, connected: false, canPlay: false });
+    room.fresh = true;
+    await vi.advanceTimersByTimeAsync(3000);
+    friend.play(4);
+    expect(room.view(host).match?.history).toEqual(['7', '4']);
+    expect(room.view(host).canPlay).toBe(true);
+    reloaded.stop();
+    friend.stop();
 });
