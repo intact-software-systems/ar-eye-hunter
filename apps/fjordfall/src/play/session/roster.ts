@@ -20,9 +20,7 @@ interface SessionRoster {
 }
 
 export function roster(session: SimulationState, inputs: ReadonlyMap<string, PlayInput | TickInput>): SessionRoster {
-    const workshop = !session.players.size && session.previewMode === 'workshop' && session.previewId
-        ? session.byId.get(session.previewId)
-        : undefined;
+    const previousAspect = session.previewMode === 'workshop' ? session.players.get('solo')?.aspect : undefined;
     const everyone = syncParticipants({
         members: session.players,
         inputs,
@@ -31,9 +29,13 @@ export function roster(session: SimulationState, inputs: ReadonlyMap<string, Pla
         enterPreview: (player) => enterPreview(session, player)
     });
     const players = everyone.filter((player) => !player.spectating);
-    // The first input supplies the viewport aspect after enterPreview runs.
-    if (workshop && players[0]?.onFoot && !session.machineTrial) {
-        frameArrival(players[0], session.space(players[0]), workshop);
+    // Input supplies the aspect after entry. A narrower viewport can crop a previously fitting subject.
+    const player = players[0];
+    if (
+        session.previewMode === 'workshop' && player?.framing?.kind === 'Arrival' &&
+        (previousAspect === undefined || player.aspect < previousAspect)
+    ) {
+        frameArrival(player, session.space(player), player.framing.subject);
     }
     session.game?.syncPlayers(players);
     return { everyone, players };
@@ -95,5 +97,8 @@ function enterPreview(session: SimulationState, player: Participant) {
         // Keep the player in reach of the hinge while the camera frames the assembly.
         player.framing = { kind: 'Assembly', subject: preview };
         player.thirdPerson = true;
+    }
+    if (session.previewMode === 'workshop' && player.onFoot && !player.framing) {
+        player.framing = { kind: 'Arrival', subject: preview };
     }
 }
