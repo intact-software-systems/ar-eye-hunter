@@ -304,6 +304,22 @@ describe('a player who leaves the town without a connection', () => {
         await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market', 'enter market']));
     });
 
+    it('reads nothing when it was removed from the town meanwhile, whose server then refuses the leave', async () => {
+        const { page, asked, recovery } = openPageInMarket();
+        page.refresh = async () => {
+            throw new ApiHttpError('GET', '/groups/market', 403, NOT_A_MEMBER);
+        };
+        page.leave = async () => {
+            page.room = undefined;
+            throw new ApiHttpError('POST', '/sessions/first/disconnect', 400, 'Group presence session not found: first');
+        };
+        await recovery.leaveTown();
+        await vi.waitFor(() => expect(asked).toEqual(['connect', 'leave market']));
+        await vi.waitFor(() => expect(page.told.at(-1)).toBe('steady'));
+        expect(page.refused).toEqual([]);
+        expect(recovery.selectedTown()).toBeUndefined();
+    });
+
     it('has left a town that no longer exists', async () => {
         const { page, recovery } = openPageInMarket();
         page.refresh = async () => {
