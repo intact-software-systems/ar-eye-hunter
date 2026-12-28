@@ -8,7 +8,27 @@
 
 [No Instructions](simplicity/silent.md) · [Wrong Turn](simplicity/route-comparisons.md#wrong-turn--integrated-checks) · [Anything, Anywhere](simplicity/anywhere.md)
 
-The integrated challenge scored 8/10 on desktop, 9/10 on portrait phone, 10/10 on landscape phone and 10/10 on tablet. Desktop missed a required goal. No Instructions scored 8/10 on both sizes. These are independent software trials. Scripted repeats explain what happened and do not replace misses.
+**Keep the freeze.** The independent software trials missed required goals. Guided repeats explain what happened and do not replace misses.
+
+| Challenge                        | Desktop | Portrait phone | Landscape phone | Tablet |
+| -------------------------------- | ------- | -------------- | --------------- | ------ |
+| Simplicity                       | 8/10    | 9/10           | 10/10           | 10/10  |
+| Anything, Anywhere               | 8/10    | 8/10           | 8/10            | 9/10   |
+| No Instructions                  | —       | 8/10           | —               | 8/10   |
+| Wrong Turn, initial scripted run | —       | 22/23          | —               | 19/23  |
+
+Desktop missed the required rock task in Simplicity. Every layout missed the required hand-drawn fish in Anything, Anywhere. Rescue rotation was checked separately. Counting it as required during each independent attempt lowers No Instructions to 7/10 on both sizes. Each Wrong Turn check passed at least once after retries.
+
+### Which choice leads where?
+
+| Player goal                   | What to choose                           | What changes                                                                                                                            |
+| ----------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Finish what I started         | Continue                                 | Returns to the current task. My library lets me choose a different drawing or resident.                                                 |
+| Decide where it will live     | Place preview, then Place here           | The preview can be cancelled. Move here changes the home of an existing creation.                                                       |
+| Visit without relocating      | Visit nearby or Swim nearby              | Visit puts the explorer by the creation. Swim nearby takes a swimmer to water near a landmark. Keep here deliberately changes its home. |
+| Control it                    | Steer it or Swim as it                   | These act on a resident that can move. Free flight moves the camera. All four players gave a stationary fish wings in goal 8.           |
+| Make the car float            | Float → Keep ability, or Switch to Float | Adding kept Drive on desktop. Switching removed Drive on landscape phone. Both players predicted the result correctly.                  |
+| Try an idea without saving it | Try it, then Back                        | Returns to the editor. Discard edits abandons an uncommitted solo resident edit.                                                        |
 
 ## What remains open
 

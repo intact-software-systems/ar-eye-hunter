@@ -40,3 +40,5 @@ Both sizes passed separate rotation and Rescue checks. Rotating released Gas unt
 - Goal 4 cannot establish recognition of yesterday’s work given same-session creations. Both players could identify and change one resident without changing its neighbour. Use actual return visits for recognition.
 - Goal 8 exposed a real wait. Both players tapped disabled Create. The original placement survived. Keep the protection against leaving before save completion. Simultaneous editing during an unresolved write is unproven.
 - Both Explorers returned to the starting animal but the landmark guide stayed active. Both Minimal Readers relied on words for the route between drawing and flight. Rescue appeared to travel sideways on both sizes. These repeated observations remain visible even when the task was completed.
+
+The independent review treated 8/10 as an upper bound. Neither first Rescue attempt included rotation while playing. If rotation must occur during the independent run, both goal 7 results are partial and the totals become 7/10 each. The separate held-input rotation checks cannot supply that observation.

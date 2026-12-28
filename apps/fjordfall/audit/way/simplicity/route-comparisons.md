@@ -58,3 +58,17 @@ Fourteen guided Chromium checks passed at 390 × 844 on the production build of 
 - [Home](../../../../../tests/playwright/fjordfall/home.spec.ts) recovered an unfinished placement. [Direct placement](../../../../../tests/playwright/fjordfall/direct-placement.spec.ts) checked retry after a move and double confirmation. [Workshop recovery](../../../../../tests/playwright/fjordfall/workshop-recovery.spec.ts) resumed the offline edit and transferred the tested creation without its private workspace.
 
 The [Atlas owner list](../owners.tsv) matched the 313 distinct browser spec paths at this checkpoint. That comparison verifies file ownership. The paired journeys above supply the evidence about effects and exits.
+
+## Checks after independent review
+
+All 13 selected return checks passed in Chromium at 390 × 844 on 7ccf7338d. These target distinct outcomes in the [exit inventory](../surfaces/checks.md). They do not cover all 351 missing first-example observations.
+
+| Start                                                                                                                                                     | Expected result on return                                                                              | Cases |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----- |
+| [Build](../../../../../tests/playwright/fjordfall/build-intents.spec.ts)                                                                                  | Restore the belt list or the same keyboard selection among repeated names.                             | 2     |
+| [Swim](../../../../../tests/playwright/fjordfall/first-swim.spec.ts)                                                                                      | Keep the loop after checking destinations.                                                             | 1     |
+| [Home](../../../../../tests/playwright/fjordfall/home-panel-back.spec.ts)                                                                                 | Back returns from a trial to its caller or leaves the gallery before the library.                      | 2     |
+| [Library](../../../../../tests/playwright/fjordfall/library-play.spec.ts) and [exhibit](../../../../../tests/playwright/fjordfall/living-gallery.spec.ts) | Restore draft focus and the same library after offline viewing.                                        | 2     |
+| [Adventure](../../../../../tests/playwright/fjordfall/panel-steps.spec.ts)                                                                                | Back finds the mission. Cancel returns to world choices.                                               | 1     |
+| [Placement](../../../../../tests/playwright/fjordfall/placement-back.spec.ts)                                                                             | Escape, browser Back and Back one stage unwind Advanced, tools and placement. Home waits for the save. | 4     |
+| [Workshop](../../../../../tests/playwright/fjordfall/workshop-return.spec.ts)                                                                             | Continue restores Shape after cancelling a touch preview.                                              | 1     |

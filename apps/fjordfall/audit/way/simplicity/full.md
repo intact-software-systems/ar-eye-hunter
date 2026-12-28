@@ -78,3 +78,7 @@ Players predict the first action before input and the saved result before closur
 **The frozen run misses the release bar.** The desktop player needed to discover a separate way to place an original in open water. Two players chose a different pine. On all four layouts forward motion alone appeared ineffective from the perch. The save messages disagreed in landscape goal 7 and tablet goal 3. Reopening confirmed the expected data, but this cannot excuse a premature save claim. Keep the feature freeze and the physical trials pending.
 
 First predictions concern the effect of an action. Edit opened the selected fish in Build with access to Powers. It did not open a dedicated legs editor. The score credits being able to edit that fish. Save predictions concern which work survives. In particular the two players unsure about a separate machine draft received no save credit.
+
+### What counted as play
+
+Goal 8 follows the [original scoring rule](baseline.md). Visiting the creation as the explorer in the right world qualifies once the player draws again and the same resident survives. [Visit nearby](../../../src/world/studio.ts) puts the explorer beside a stationary creation. It cannot steer a stationary fish. All four players changed the fish to Fly. In landscape the player flew in Try it. The preceding visit was in the actual world. That score gives no evidence that players found an immediate way to steer an unpowered creation. In tablet goal 5, Undo restored the right house but returning to Build surprised the player.

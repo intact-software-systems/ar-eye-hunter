@@ -53,3 +53,5 @@ Chromium touch emulation at 390 × 844 and 820 × 1180 on the production build o
 The checks used four separate sessions per layout. The exports and their Close actions were measurement steps. The counts describe routes a tester already knows. See the [independent replay](simplicity/replay.md) for first attempts.
 
 On the production build of 7ccf7338d, all four sessions per size passed again, covering all 13 budgets. The three [first-visit checks](../../../../tests/playwright/fjordfall/first-visit.spec.ts) passed in Chromium at 390 × 844. The initial response bodies totalled 1,954,062 gzip bytes, leaving 45,938 bytes below the 2,000,000 limit.
+
+After both camera repairs at 5391f5e3a the same eight sessions passed, retaining all 13 budgets at both widths. All three first-visit checks passed on the production build `index-CM0ala4K.js` at 1,954,049 gzip bytes, 45,951 below the limit.

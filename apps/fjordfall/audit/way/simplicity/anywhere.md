@@ -57,3 +57,20 @@ Use the split rock at (−2.5, 17.5) and a 10 m radius for swimming. Require the
 - **8 · Complete.** Two taps and one wait (1.1 s), 7.7 / 26.4 s. Chose grass left of the road in front of the house at (150, 460). Confirmed once. Saw Saved before the header caught up. Expected that exact grass spot. One 490-mark resident at (−8.1, 1.5) offline.
 - **9 · Complete.** Two taps, two drags and one offline restart, 7.1 / 46.3 s. Expected Create then My library. Continue restored the first stroke. Added the second and predicted an orange X. One 43-mark drawing after another offline launch.
 - **10 · Complete.** 22 taps, five holds and four drags, 5.8 / 190.4 s. Expected drawing and placement. Four strokes and a trout starter. All five choices led to Away from home. Three creations overlapped by the bridge. Expected all five at home, unsure about returning to the paper because Draw opened blank. Five residents with 14, 490, 10, 11 and 55 marks for Fly, Swim, Walk, Crawl and Drive offline.
+
+## Scores and interpretation
+
+| Layout          | Complete | Required goals missed | Other misses |
+| --------------- | -------- | --------------------- | ------------ |
+| Desktop         | 8/10     | 1                     | 2            |
+| Portrait phone  | 8/10     | 1                     | 2            |
+| Landscape phone | 8/10     | 1                     | 2            |
+| Tablet          | 9/10     | 1                     | None         |
+
+**No layout met the full bar.** A starter trout with an added stripe does not establish that a player can draw the fish from scratch. Two of those four players also kept a home outside the area. The other two reached the required distance but struggled to swim closer. A screenshot does not show an open native dropdown, so a failed attempt to pick a landmark by tap needs a physical repeat.
+
+The tree picture showed too little context to distinguish adjacent trunks. Two players chose the other pine. One of them flew the camera, explicitly predicting the bird would stay still. A third flew the bird but saved its home above the leaves. See [the later comparisons](walkthrough.md#replaying-the-misses-after-the-frozen-challenge) for these and the conflicting save labels. The original results stand.
+
+For goal 10 count five controlled creations and five distinct offline residents. Camera visibility remains a separate problem. On portrait phone the fourth creation moved away from home after Gas but the scene filled with pink. This also happened on the guided replay at 7ccf7338d and persisted two seconds after release. All four players reported clustering or occlusion. The [separate starts](route-comparisons.md#anything-anywhere--separate-starts) cover existing drawings, cancellation, a second move, interrupted saves and retry.
+
+The [chase camera regression](../../../../../packages/tests/fjordfall/play/walker-camera.test.ts) reproduced exact contact between two thin drawings. The camera treated the lens touching the post as though it overlapped. Correcting the rounding tolerance restored the rider, wheels and bridge after Gas and two seconds later. Independent checks kept a genuinely overlapping position blocked. The drive and the saved positions were unchanged.
