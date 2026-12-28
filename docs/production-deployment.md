@@ -44,10 +44,14 @@ which take effect at the next Hetzner rollout.
 
 Fjordfall uses `VITE_RALLAR_API_BASE_URL` for hosted builds and the same-origin Vite proxy locally.
 If the controller overrides `RALLAR_API_CORS_ORIGINS`, include
-`https://fjordfall.intact-software-systems.workers.dev` in that list. For online rooms, library and
-copy sharing, verify the hosted API permits the three document types and scopes listed in
-[`apps/fjordfall/start-rallar.ts`](../apps/fjordfall/start-rallar.ts). Deploying the SPA leaves API
-access policies unchanged.
+`https://fjordfall.intact-software-systems.workers.dev` in that list.
+
+The hosted API grants CRDT access in application `fjordfall`, workspace `default`, for
+`fjordfall` (room), `fjordfall-library` (principal) and `fjordfall-copy` (app). A final
+disabled wildcard denies other documents. Keep it last. An existing
+`RALLAR_CRDT_DOCUMENT_TYPE_POLICIES_JSON` override takes precedence on rollout.
+The controller's read-only inspection reports the SHA-256 of that setting for each replica.
+Deploying the SPA alone leaves API access policies unchanged.
 
 Only the deploy step receives `CLOUDFLARE_ACCOUNT_ID` and
 `CLOUDFLARE_API_TOKEN`. The token needs **Workers Scripts: Edit** on the account.
