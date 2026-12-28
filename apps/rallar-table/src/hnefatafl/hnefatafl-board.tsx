@@ -25,7 +25,7 @@ interface SquareProps {
     readonly choose: (index: number) => void;
 }
 
-export function HnefataflBoard({ position, disabled, onTurn }: BoardProps<Position, Action>) {
+export function HnefataflBoard({ position, disabled, onTurn, onActionPending }: BoardProps<Position, Action>) {
     const [from, select] = useState<number>();
     const { canvas, visible } = useBoardScene(position.board, loadScene);
     const turns = disabled ? [] : legalTurns(position);
@@ -35,10 +35,12 @@ export function HnefataflBoard({ position, disabled, onTurn }: BoardProps<Positi
         const move = destinations.get(index);
         if (move) {
             select(undefined);
+            onActionPending?.(false);
             onTurn(move);
         }
         else {
             select(index === from ? undefined : index);
+            onActionPending?.(index !== from);
         }
     }
     return (

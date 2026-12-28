@@ -14,6 +14,7 @@ import {
 import { travelParts } from './travel-parts.ts';
 
 export interface TravelWorkshopProps {
+    readonly originalRoute?: string;
     readonly studio: Studio;
     readonly source: WorldObject;
     readonly name: TravelControl | Gait;

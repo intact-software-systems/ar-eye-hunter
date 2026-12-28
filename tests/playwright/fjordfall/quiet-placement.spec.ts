@@ -9,7 +9,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 async function openPlacement(page: Page) {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place preview']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Place here')).toBeVisible();

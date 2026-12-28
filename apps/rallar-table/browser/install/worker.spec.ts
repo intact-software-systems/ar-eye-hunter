@@ -6,7 +6,7 @@ import {
 
 import { checkersTitle } from '../players.ts';
 
-test('the installed app offers a retry without caching the library offline', async ({ page, context }) => {
+test('the development worker offers Retry when there is no production bundle', async ({ page, context }) => {
     await page.goto('/');
     await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state))
         .toBe('activated');

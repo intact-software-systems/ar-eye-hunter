@@ -12,8 +12,7 @@ import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { computeRtcOutboundCarrierAvailability } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import { findGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
 import type { BootstrapOverlayPolicy } from '@shared/repository/overlay-bootstrap.ts';
-import type { OverlayLayoutTransition } from '@shared/repository/overlay-layout-transition.ts';
-import { findAcceptedOverlayById, readableLayoutTransitionsCache } from '@shared/repository/overlays-repository.ts';
+import { findAcceptedOverlayById } from '@shared/repository/overlays-repository.ts';
 import {
     acceptGroupSnapshotRemoval,
     acceptGroupSnapshotUpdate,
@@ -33,7 +32,6 @@ const POLICY: BootstrapOverlayPolicy = { localSessionId: 'sender', bootstrapDegr
 
 interface AvailabilityInput {
     readonly room?: GroupSnapshot | undefined;
-    readonly transitions?: readonly OverlayLayoutTransition[];
 }
 
 /** The native connection effect is outside this cache/authority test; all cache adoption and send policy are real. */
@@ -53,45 +51,49 @@ beforeEach(() => {
     configureTestCacheRepositories();
 });
 
+const AVAILABLE_OVER_HELD = { kind: 'available', context: { overlay: { overlayVersion: 7 } } };
+
 describe('RTC authority advancing past the layout received before reconnect', () => {
-    it.each(['group-first', 'layout-first'] as const)('recovers through %s delivery while refusing the superseded layout', async (order) => {
-        const deferredTopologies = new DeferredOverlayTopologies();
-        const old = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
-        await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, old));
-        await publish(old, deferredTopologies);
-        expect(availability().kind).toBe('available');
+    it.each(['group-first', 'layout-first'] as const)(
+        'sends over the layout held until %s delivery replaces it, and refuses the superseded one',
+        async (order) => {
+            const deferredTopologies = new DeferredOverlayTopologies();
+            const old = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+            await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, old));
+            await publish(old, deferredTopologies);
+            expect(availability().kind).toBe('available');
 
-        // The plan made during the sender's disconnect was delivered only to the receiver.
-        // Its subsequent acceptance reaches both now-present sessions, as in #754.
-        const whileAway = topology({ groupRevision: 36, presenceRevision: 25 }, 8, ['receiver']);
-        await acceptSnapshot(snapshot({ groupRevision: 37, presenceRevision: 26 }, whileAway));
-        expect(findAcceptedOverlayById(overlayId)).toBeUndefined();
-        expect(availability()).toMatchObject({ kind: 'unavailable', reason: 'RTC room has no cached overlay that is its exact accepted layout' });
-        expect(await publish(old, deferredTopologies)).toMatchObject({ role: 'superseded', changed: false });
+            // The plan made during the sender's disconnect was delivered only to the receiver.
+            // Its subsequent acceptance reaches both now-present sessions, as in #754.
+            const whileAway = topology({ groupRevision: 36, presenceRevision: 25 }, 8, ['receiver']);
+            await acceptSnapshot(snapshot({ groupRevision: 37, presenceRevision: 26 }, whileAway));
+            expect(availability()).toMatchObject(AVAILABLE_OVER_HELD);
+            expect(await publish(old, deferredTopologies)).toMatchObject({ role: 'superseded', changed: false });
 
-        const current = topology({ groupRevision: 37, presenceRevision: 26 }, 9);
-        const authority = snapshot({ groupRevision: 38, presenceRevision: 26 }, current);
-        if (order === 'group-first') {
-            await acceptSnapshot(authority);
-            expect(availability().kind).toBe('unavailable');
-            await publish(current, deferredTopologies);
+            const current = topology({ groupRevision: 37, presenceRevision: 26 }, 9);
+            const authority = snapshot({ groupRevision: 38, presenceRevision: 26 }, current);
+            if (order === 'group-first') {
+                await acceptSnapshot(authority);
+                expect(availability()).toMatchObject(AVAILABLE_OVER_HELD);
+                await publish(current, deferredTopologies);
+            }
+            else {
+                await publish(current, deferredTopologies);
+                expect(availability()).toMatchObject(AVAILABLE_OVER_HELD);
+                await acceptSnapshot(authority);
+            }
+
+            expect(availability().kind).toBe('available');
+            expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(9);
+            expect(await publish(whileAway, deferredTopologies)).toMatchObject({ role: 'superseded', changed: false });
+            expect(availability().kind).toBe('available');
         }
-        else {
-            await publish(current, deferredTopologies);
-            expect(availability().kind).toBe('unavailable');
-            await acceptSnapshot(authority);
-        }
-
-        expect(availability().kind).toBe('available');
-        expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(9);
-        expect(await publish(whileAway, deferredTopologies)).toMatchObject({ role: 'superseded', changed: false });
-        expect(availability().kind).toBe('available');
-    });
+    );
 });
 
 describe('a draining session whose room moves past the layout it holds', () => {
-    // The layout planned without the draining session reaches only the sessions it names, so the session sees it only as
-    // its room's accepted identity; it keeps relaying over the layout it holds until it leaves.
+    // The layout planned without the draining session reaches only the sessions it names, so the one awaited never comes and
+    // the session keeps relaying over the layout it holds until it leaves.
     it('keeps the layout it holds and stays available over it', async () => {
         const deferredTopologies = new DeferredOverlayTopologies();
         const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
@@ -120,7 +122,7 @@ describe('a draining session whose room moves past the layout it holds', () => {
         expect(availability().kind).toBe('available');
     });
 
-    it('keeps the layout it holds when the room names one it received as removed', async () => {
+    it('gives up the layout it holds when the room names one the server removed', async () => {
         const deferredTopologies = new DeferredOverlayTopologies();
         const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
         await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
@@ -130,7 +132,8 @@ describe('a draining session whose room moves past the layout it holds', () => {
 
         await acceptSnapshot(toDrainingGroupSnapshot(snapshot({ groupRevision: 36, presenceRevision: 26 }, removed), 'sender', 1_000));
 
-        expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(7);
+        expect(findAcceptedOverlayById(overlayId)).toBeUndefined();
+        expect(availability().kind).toBe('unavailable');
     });
 
     it('promotes the layout that the room names accepted after a newer one overtook it', async () => {
@@ -150,31 +153,21 @@ describe('a draining session whose room moves past the layout it holds', () => {
 
 // Each simulated session of the relay mesh fixture holds its own repositories, so the reconcile takes them as an input.
 describe('a session reconciling the layout held in its own repositories', () => {
-    it.each(
-        [
-            ['keeps the layout it holds while it drains', true, 7],
-            ['drops the layout it holds when it does not drain', false, undefined]
-        ] as const
-    )('%s', (name, draining, heldVersion) => {
+    it('keeps the layout it holds until the one its room names arrives', () => {
         const repositories = new RepositoryManager();
         configureTestCacheRepositories(repositories, () => Date.now());
         const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
         writeAcceptedServerOverlay(overlayId, toOverlayInfoForSession(held, 'sender'), repositories);
-        const moved = snapshot({ groupRevision: 36, presenceRevision: 26 }, topology({ groupRevision: 36, presenceRevision: 26 }, 8, ['receiver']));
+        const named = topology({ groupRevision: 36, presenceRevision: 26 }, 8, ['receiver']);
 
-        reconcileGroupSnapshotAcceptedLayout({
-            snapshot: draining ? toDrainingGroupSnapshot(moved, 'sender', 1_000) : moved,
-            localSessionId: 'sender',
-            overlayId,
-            repositories
-        });
+        reconcileGroupSnapshotAcceptedLayout({ snapshot: snapshot({ groupRevision: 36, presenceRevision: 26 }, named), overlayId, repositories });
 
-        expect(findAcceptedOverlayById(overlayId, repositories)?.overlayVersion, name).toBe(heldVersion);
+        expect(findAcceptedOverlayById(overlayId, repositories)?.overlayVersion).toBe(7);
         expect(findAcceptedOverlayById(overlayId)).toBeUndefined();
     });
 });
 
-describe('an own send over the replaced layout once the room is over for the sender', () => {
+describe('an own send over the held layout once the room is over for the sender', () => {
     async function openGap(): Promise<GroupSnapshot> {
         const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
         await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
@@ -184,15 +177,13 @@ describe('an own send over the replaced layout once the room is over for the sen
         return between;
     }
 
-    const readTransitions = () => readableLayoutTransitionsCache().read(overlayId) ?? [];
-
     it('goes out while the room still names the layout awaited', async () => {
         await openGap();
 
-        expect(availability({ transitions: readTransitions() })).toMatchObject({ kind: 'available', context: { overlay: { overlayVersion: 7 } } });
+        expect(availability()).toMatchObject(AVAILABLE_OVER_HELD);
     });
 
-    // The room asked about is the one before the change, so only the cleared record can refuse the send.
+    // The room asked about is the one before the change, so only the held layout given up can refuse the send.
     it.each<readonly [string, (between: GroupSnapshot) => GroupSnapshot]>([
         ['its session is no longer in the room', (between) => ({
             ...between,
@@ -216,8 +207,8 @@ describe('an own send over the replaced layout once the room is over for the sen
 
         await acceptGroupSnapshotUpdate(change(between), rtc, POLICY);
 
-        expect(readTransitions()).toEqual([]);
-        expect(availability({ room: between, transitions: readTransitions() }).kind).toBe('unavailable');
+        expect(findAcceptedOverlayById(overlayId)).toBeUndefined();
+        expect(availability({ room: between }).kind).toBe('unavailable');
     });
 
     it('meets the carrier gap after the room left the cache', async () => {
@@ -225,8 +216,8 @@ describe('an own send over the replaced layout once the room is over for the sen
 
         await acceptGroupSnapshotRemoval(between, rtc);
 
-        expect(readTransitions()).toEqual([]);
-        expect(availability({ room: between, transitions: readTransitions() }).kind).toBe('unavailable');
+        expect(findAcceptedOverlayById(overlayId)).toBeUndefined();
+        expect(availability({ room: between }).kind).toBe('unavailable');
     });
 });
 
@@ -247,8 +238,8 @@ function publish(value: RallarOverlayTopologySnapshot, deferredTopologies: Defer
     });
 }
 
-/** The sender's availability; `room` and the recorded replacements are the cached ones unless a test hands them. */
-function availability({ room = findGroupStateSnapshotByRef(roomRef), transitions = [] }: AvailabilityInput = {}) {
+/** The sender's availability; `room` is the cached one unless a test hands it. */
+function availability({ room = findGroupStateSnapshotByRef(roomRef) }: AvailabilityInput = {}) {
     return computeRtcOutboundCarrierAvailability({
         message: newALMulticastMessage({
             createdAtEpochMs: Date.now(),
@@ -270,7 +261,7 @@ function availability({ room = findGroupStateSnapshotByRef(roomRef), transitions
             overlayId,
             room,
             overlay: findAcceptedOverlayById(overlayId),
-            layoutChanges: { transitions, replacedLayoutOverlapMs: 15_000, planned: null },
+            layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null },
             connectedPeerIds: ['receiver'],
             nowMs: Date.now()
         }

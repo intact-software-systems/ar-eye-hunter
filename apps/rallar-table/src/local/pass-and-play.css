@@ -36,7 +36,7 @@
     color: var(--ink);
 }
 
-.local-players input[type=checkbox] {
+.local-rotation input[type=checkbox] {
     width: 20px;
     height: 20px;
     margin: 0 10px 0 0;
@@ -58,4 +58,129 @@
     color: var(--ink);
     overflow-wrap: anywhere;
     font-size: 1.22rem;
+}
+
+.local-links {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.page > .local-links {
+    margin-bottom: 18px;
+}
+
+.local-layout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.local-layout button {
+    flex: 1 0 auto;
+    padding: .75em .55em;
+    font-size: .9rem;
+}
+
+.local-layout button[aria-pressed=true] {
+    background: var(--ink);
+    color: white;
+}
+
+.local-layout button:disabled, .local-rotation:has(:disabled) {
+    opacity: .6;
+}
+
+.local-rotation {
+    display: block;
+    margin-top: 12px;
+}
+
+.local-table .play {
+    gap: 14px;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+.local-table .board-frame {
+    width: min(100%, max(304px, calc(94dvh - 220px)));
+}
+
+.local-table .four-rack {
+    width: min(94%, max(304px, calc(94dvh - 200px)));
+    margin: min(10%, 6vh) 0 min(6%, 4vh);
+}
+
+.local-seat {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    border: 2px solid transparent;
+    border-radius: 14px;
+    padding: 6px 14px;
+    color: white;
+    font-weight: 600;
+}
+
+.local-seat .piece {
+    width: 28px;
+    flex: none;
+}
+
+.local-seat[aria-current=true] {
+    color: var(--ink);
+    background: #fff6e5;
+    border-color: #f3c25e;
+}
+
+.local-seat[aria-current=true]::before {
+    content: "▶";
+    color: var(--accent);
+}
+
+.local-table[data-layout="Tabletop"] .local-seats:first-child {
+    transform: rotate(180deg);
+}
+
+.local-table[data-layout="Couch"] strong {
+    font-size: clamp(1.75rem, 3vw, 3rem);
+}
+
+.local-players input:focus-visible, .local-table [role=status]:focus-visible {
+    outline: 3px solid #e69c24;
+    outline-offset: 3px;
+}
+
+@media (max-width: 820px) {
+    .local-table .local-links {
+        order: -2;
+        width: 100%;
+    }
+
+    .local-table .local-layout button[aria-pressed=true] {
+        color: var(--ink);
+        background: #fff6e5;
+    }
+}
+
+.local-seats {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 4px;
+}
+
+.local-table .ludo {
+    width: min(100%, max(300px, calc(92dvh - 260px)));
+}
+
+.local-table .ludo .board-frame {
+    width: 100%;
+}
+
+.local-table:not(:has(.play)) {
+    grid-template-columns: minmax(0, 440px);
+    justify-content: center;
 }

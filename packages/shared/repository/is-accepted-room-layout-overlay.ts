@@ -1,8 +1,7 @@
 import type { OverlayInfo } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
-import { isGroupSessionDraining } from '@shared/api/group-client-views.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
-import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef } from '@shared/api/group-types.ts';
 
 import {
     compareOverlayLayoutIdentity,
@@ -37,10 +36,13 @@ export function isPlannedLayoutAheadOfAccepted(planned: OverlayInfo, accepted: O
             'dominates';
 }
 
+/** A room with the layout its newest state names accepted. */
+export type RoomNamingLayout = GroupRef & Readonly<{ acceptedLayoutIdentity: GroupLayoutIdentity | null; }>;
+
 /** The accepted slot counts only while it holds the exact layout the room names as accepted. */
 export function isAcceptedRoomLayoutOverlay(
     overlay: OverlayInfo | undefined,
-    room: GroupRef & Readonly<{ acceptedLayoutIdentity: GroupLayoutIdentity | null; }>
+    room: RoomNamingLayout
 ): overlay is OverlayInfo {
     return (
         isRoomLayoutOverlay(overlay, room) &&
@@ -50,15 +52,30 @@ export function isAcceptedRoomLayoutOverlay(
 }
 
 /**
- * The layout a session routes the room's frames over: the exact layout the room names accepted, or, while the session's
- * own presence drains, the room layout it still holds. The layout planned without a draining session reaches only the
- * sessions it names, so the relay keeps relaying over the layout it holds until it leaves.
+ * The live layout a session holds while its room names another one that has not arrived. The session keeps it until that
+ * one takes its place (D1439): the news that a new layout exists carries no route. A layout the room names removed, or
+ * one older than the held layout, ends it, as a room that names none does.
+ */
+export function isHeldUntilNamedLayoutArrives(
+    overlay: OverlayInfo | undefined,
+    room: RoomNamingLayout
+): overlay is OverlayInfo {
+    const named = room.acceptedLayoutIdentity;
+    if (!isRoomLayoutOverlay(overlay, room) || named?.state !== 'active') {
+        return false;
+    }
+    const order = compareOverlayLayoutIdentity(named, toOverlayLayoutIdentity(overlay));
+    return order === 'dominates' || order === 'incomparable';
+}
+
+/**
+ * The layout a session routes the room's frames over: the exact layout the room names accepted, or the one the session
+ * holds until that one arrives. A layout planned without a leaving session never reaches it, so a relay keeps relaying
+ * over the layout it holds until it leaves.
  */
 export function isRoutedRoomLayoutOverlay(
     overlay: OverlayInfo | undefined,
-    room: GroupSnapshot,
-    selfPeerId: string
+    room: RoomNamingLayout
 ): overlay is OverlayInfo {
-    return isAcceptedRoomLayoutOverlay(overlay, room.group) ||
-        (isRoomLayoutOverlay(overlay, room.group) && isGroupSessionDraining(room, selfPeerId));
+    return isAcceptedRoomLayoutOverlay(overlay, room) || isHeldUntilNamedLayoutArrives(overlay, room);
 }

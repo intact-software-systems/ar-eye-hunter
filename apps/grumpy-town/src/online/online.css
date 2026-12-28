@@ -31,3 +31,4 @@
 #town-connection p { margin: 0; font-size: 14px; font-weight: 700; }
 #town-connection button { flex: none; }
 #town-connection button[hidden] { display: none; }
+#lost-start:empty { margin: 0; }

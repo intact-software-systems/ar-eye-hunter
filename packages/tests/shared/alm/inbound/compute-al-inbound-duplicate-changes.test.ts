@@ -42,6 +42,7 @@ import {
     toALInboundNackCommitBundle
 } from '@shared/alm/inbound/control/compute-al-inbound-nack-admission.ts';
 import { readALInboundEffectFacts } from '@shared/alm/inbound/prepare-al-inbound-commit-bundle.ts';
+import { resolveALInboundRetriedCopyNextHopPeerIds } from '@shared/alm/inbound/retried-copy/compute-al-inbound-copy-changes.ts';
 import { toRtcPublicationHandlingPlan, toRtcRoomSnapshotHandlingPlan } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
@@ -258,7 +259,13 @@ function createRelayedMessage(msgId: string): ALMessage {
 async function computeArrival(
     store: ALInboundAdmissionStore,
     msg: ALMessage,
-    arrival: Readonly<{ peer: ReceivingPeer; carrier: ALDeliveryCarrier; source?: ALInboundMessageRuntime.Source; recordedParentPresent?: boolean; }>
+    arrival: Readonly<{
+        peer: ReceivingPeer;
+        carrier: ALDeliveryCarrier;
+        source?: ALInboundMessageRuntime.Source;
+        recordedParentPresent?: boolean;
+        heldRouteServedPeerIds?: readonly string[];
+    }>
 ): Promise<ALInboundCommitBundle> {
     const { peer } = arrival;
     const source = arrival.source ?? SOURCES[arrival.carrier];
@@ -280,7 +287,9 @@ async function computeArrival(
         canForward: peer.canForward,
         recordedParentPresent: arrival.recordedParentPresent ?? true,
         gapRenewalStretch: 1,
-        retriedCopyNextHopPeerIds: peer.forwardsRetriedCopies ? read.prePlan.forwarding.nextHopPeerIds : []
+        retriedCopyNextHopPeerIds: peer.forwardsRetriedCopies
+            ? resolveALInboundRetriedCopyNextHopPeerIds(read.prePlan, arrival.heldRouteServedPeerIds)
+            : []
     });
 }
 
@@ -1850,6 +1859,25 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
         expect(toWrittenKinds(retried)).not.toEqual(expect.arrayContaining(['set-control-owners']));
         expect(toForwardedRetryPeerIds(retried).flat()).not.toContain(LATE_PLACED_PEER_ID);
     });
+
+    it.each(['hop', 'subtree'] as const)(
+        'passes a copy with a %s receipt on to the hop a layout added since it went over the held one, and answers as before',
+        async (algo) => {
+            const hopMsg: ALMessage = { ...msg, qos: { ...msg.qos, ack: { algo } } };
+            const { admissionStore: store } = createDefaultInMemoryALInboundRuntimeStores();
+            expect(await store.commitBundle(await computeArrival(store, hopMsg, { peer: RELAY_PEER, carrier: 'rtc' }))).toBe('committed');
+            const readSecondArrival = async (heldRouteServedPeerIds?: readonly string[]) =>
+                await computeArrival(store, toRetriedHopCopy(hopMsg), { peer: PLACED_RELAY_PEER, carrier: 'rtc', heldRouteServedPeerIds });
+
+            const resent = await readSecondArrival();
+            const judgedAgain = await readSecondArrival(DOWNSTREAM_PEER_IDS);
+
+            expect(toForwardedRetryPeerIds(judgedAgain)).toEqual([[...toForwardedRetryPeerIds(resent).flat(), LATE_PLACED_PEER_ID]]);
+            expect(toOpenedRows(judgedAgain)).toEqual([]);
+            expect(toRepeatedAcks(judgedAgain).map((ack) => ack.status)).toEqual(toRepeatedAcks(resent).map((ack) => ack.status));
+            expect(await store.commitBundle(judgedAgain)).toBe('committed');
+        }
+    );
 
     it('pin: a sibling\'s copy widens no row and gets the relay\'s terminal ACK', async () => {
         const store = await createCompleteRelayRow('rtc');
