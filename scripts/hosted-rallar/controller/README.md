@@ -714,7 +714,7 @@ stops, migration failure, configuration rejection, nondefault public-setting
 preservation despite conflicting inputs, invalid-state rejection, and return to ordinary explicit mode:
 
 ```sh
-bash packages/tests/hetzner/api-prod-profile-lifecycle.sh
+npx vitest run packages/tests/hetzner/api-prod-profile-script.test.ts -t 'lifecycle scenario'
 ```
 
 Preserve the existing public settings during a local controlled rollout:
