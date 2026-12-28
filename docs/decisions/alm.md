@@ -1,12 +1,15 @@
 # ALM decisions
 
-The decision record for ALM (application-level multicast): the index of its entries. The entries
-themselves are in [`docs/decisions/alm/`](alm/), split by id range so that each file stays readable
-on GitHub. The format, the statuses and the rule for adding an entry are in
+The decision record for ALM (application-level multicast). The entries are in
+[`docs/decisions/alm/`](alm/). A new one has a file of its own there, and `grep -rn '^# ' docs/decisions/alm/`
+lists their titles. The format, the statuses and the rule for adding an entry are in
 [the record's README](README.md).
 
+The list below is closed (TOOL6). It gives the titles of the entries that share a file by id range, with
+their statuses as of 2026-12-27; the entry's own status line is the current one.
+
 Find an entry by its id with `grep -rn '^### D515$' docs/decisions/`; its anchor is `#d515` in the
-file that holds it, and the list below links each id to that file.
+file that holds it.
 
 - D1 to D794 are the rows of the ALM decision ledger in
   [`playground/alm/alm-improvement-plan.md`](../../playground/alm/alm-improvement-plan.md), moved with their ids and text
@@ -20,13 +23,13 @@ file that holds it, and the list below links each id to that file.
 - D1096 onwards are added one at a time, each by the pull request that records it.
 - An id never moves, so each later batch does not sit in date order with the one before it.
 
-| File                                         | Ids              |
-| -------------------------------------------- | ---------------- |
-| [`alm/d1-d476.md`](alm/d1-d476.md)           | D1 to D476       |
-| [`alm/d477-d681.md`](alm/d477-d681.md)       | D477 to D681     |
-| [`alm/d682-d851.md`](alm/d682-d851.md)       | D682 to D851     |
-| [`alm/d852-d961.md`](alm/d852-d961.md)       | D852 to D961     |
-| [`alm/d962-onwards.md`](alm/d962-onwards.md) | D962 to the last |
+| File                                         | Ids                    |
+| -------------------------------------------- | ---------------------- |
+| [`alm/d1-d476.md`](alm/d1-d476.md)           | D1 to D476             |
+| [`alm/d477-d681.md`](alm/d477-d681.md)       | D477 to D681           |
+| [`alm/d682-d851.md`](alm/d682-d851.md)       | D682 to D851           |
+| [`alm/d852-d961.md`](alm/d852-d961.md)       | D852 to D961           |
+| [`alm/d962-onwards.md`](alm/d962-onwards.md) | D962 to D1418, not all |
 
 ## Other numberings in the code
 
@@ -54,7 +57,7 @@ resend judges its sender by membership"); the caps' ids from section 8 of the re
 ## Index
 
 Each line: the id, linked to its entry; a one-line title (the row's bold lead-in, its first
-sentence, or the question); its status.
+sentence, or the question); its status when the list was closed.
 
 - [D1](alm/d1-d476.md#d1): Target is the full general product, conformance-driven. Status: In force.
 - [D2](alm/d1-d476.md#d2): A typed send with no options is reliable, receipted, and volatile. Status: In force.
