@@ -1,6 +1,6 @@
 # AR Eye Hunter: fewer positions only while the director's upload is full
 
-**Build neither of the two changes tried here for pages that keep up; for a busy device it is open** (D1439). The maintainer was asked "May a session build and measure for AR Eye Hunter that the director sends fewer positions only while their upload is full?" and answered on 27 December 2026:
+**Build neither of the two changes tried here for pages that keep up; for a busy device it is open** (D1445). The maintainer was asked "May a session build and measure for AR Eye Hunter that the director sends fewer positions only while their upload is full?" and answered on 27 December 2026:
 "Build and measure". This is the measurement. The code of the trial is not in the repository.
 
 - **Sending half as often while the upload is full** helps at 1.25 Mbit/s, gains nothing over today at 1.0, and at 0.75 it is about 43 points worse than today: 38 % of the director's position frames arrive within a second, not 81 %.
