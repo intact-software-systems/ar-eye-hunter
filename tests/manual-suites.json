@@ -1,5 +1,11 @@
 [
   {
+    "paths": ["apps/rallar-cards/browser"],
+    "owner": "Rallar Cards",
+    "command": "npm --workspace rallar-cards run test:browser",
+    "reason": "The isolated Hearts practice page exercises keyboard and touch controls before multiplayer integration."
+  },
+  {
     "paths": ["tests/playwright/game-assets"],
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config tests/playwright/game-assets/playwright.config.ts",
