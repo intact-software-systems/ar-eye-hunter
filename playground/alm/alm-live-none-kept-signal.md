@@ -34,7 +34,7 @@ Written before the sessions they judge; a pair is "lost" when the receiver refus
 
 A session counts when 99% of its pages' sends were on time; one that misses this is run again whole.
 
-## 4. Results of the present code on today's `main`
+## 4. Results of the present code
 
 Forty browser sessions on 2026-12-28, five a case, five players, one machine with a local API and PostgreSQL. The pages and the server were built from this branch on `main` 108c58853; the pages without the warning from that commit itself, on the same server. All sessions count (99.2% at the least), none was run again. Another agent recomputed the figures from the raw files.
 
@@ -53,6 +53,8 @@ Forty browser sessions on 2026-12-28, five a case, five players, one machine wit
 | One report a second                                 | The shortest gap was 997 ms by the machine's clock                                                                                                                                                                                                                             |
 
 These sessions ran the example of the API reference. They did not repeat a stall, eight players or two far players; those were measured with the forms before (section 5). No loss lasted long enough for a repeat after 30 to 60 s, which is shown in simulation only.
+
+**Repeated once on `main` 664c41f6f,** with the share of each reporter: over `ws` the last sender heard after 4.4 s with all five far and 4.3 s with one far; none of 97 names in 74 reports was false; the app that acts brought the worst-off player from 0% to 99.8% over `ws`, 36% over the fallback and 17% over `rtc`. On the good network all values arrived on all carriers and nothing was reported. The session of the pages without the warning beside it missed the rule of 99% twice (98.8 and 98.6%), so this repeat gives no comparison of cost; the values arrived there too.
 
 **In a simulation with fake clocks,** without the 0.35 s of the way: with ten values a second and 5, 50 and 200 players, one to all of them far, every sender first hears within 4.2 s, on a second channel within 5.2 s, and with one value a second within 5.1 s. So with the way added, a second channel and a slow one miss the 5 s by up to half a second.
 
