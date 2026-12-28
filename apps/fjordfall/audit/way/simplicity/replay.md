@@ -1,6 +1,6 @@
 # What players expected on the revised screens
 
-[Scoring rules](../simplicity.md#the-simplicity-challenge) · [Earlier attempts](baseline.md) · [Guided walkthrough](walkthrough.md)
+[Scoring rules](../simplicity.md#the-simplicity-challenge) · [Earlier attempts](baseline.md) · [Guided walkthrough](walkthrough.md) · [Integrated attempts](integrated.md)
 
 Production build `4c5ea192a`, bundle `index-CH5xc2dr.js`. A fresh agent saw one goal and a disposable session through screenshots. Desktop used Chromium with mouse input at 1366 × 768. The other layouts used Chromium touch emulation for taps and mouse input for drags and holds. Portrait was 390 × 844, landscape 844 × 390 and tablet 820 × 1180. This run cannot establish WebKit or physical device behavior. Startup changes after this build do not enter the scores.
 

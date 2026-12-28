@@ -41,3 +41,13 @@ One WebKit browser ran separate disposable touch contexts at 390 × 844 and 820 
 For the Resume check, Swim now → Return to shore → Edit fish → Apply changes established an existing walking viewpoint. Resume returned to that context. One initial setup tried Edit fish while steering. That control appears after returning to shore. The measured Resume transition starts after Apply changes. It does not include choosing what to change or recovering from the steering detour.
 
 The [second challenge](repeat.md#attempts) captured whole tasks, including decisions and creative work. The four phone totals were 5, 10, 15 and 37 taps, the three tablet totals 12, 17 and 28. The two Creators each backtracked from starters. The Lost explorer drew a mark directly after Draw. There is no independent first-attempt distribution for every row, and no reliable per-row decision or elapsed-time distribution. This sample does not establish the cost of finding an older item in a large library, repairing an invalid placement, switching worlds or navigating with physical assistive controls.
+
+## Simplicity replay
+
+Chromium touch emulation at 390 × 844 and 820 × 1180 on the production build of `afa2f1eec`. All 13 categories met their targets again. The table above preserves the earlier words and engines. Here is what changed on the current route.
+
+- Make 3D revealed Shape, Paint, Parts and Powers. From there, Place preview took one tap. It offered Place here for the default spot. After saving, Draw another and Edit creation were each one direct tap in separate attempts.
+- A mark took on the blank page after both Start drawing and Draw another. The first mark disappeared from export on Undo. The second drawing left Creation 1 in the exported world. My library from Home showed that name after one tap.
+- Home from shore or editing, Edit world, Enter world, Resume play after applying a change and Cancel in Shape by touch each took one tap. More tools followed by Advanced exposed X in two taps.
+
+The checks used four separate sessions per layout. The exports and their Close actions were measurement steps. The counts describe routes a tester already knows. See the [independent replay](simplicity/replay.md) for first attempts.
