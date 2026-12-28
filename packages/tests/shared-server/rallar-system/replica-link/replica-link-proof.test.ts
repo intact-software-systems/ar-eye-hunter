@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { REPLICA_LINK_DEFAULT_TIMING } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
-import { REPLICA_LINK_MAX_FRAME_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import { REPLICA_LINK_MAX_FRAME_BYTES, REPLICA_LINK_PROTOCOL_VERSION } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import {
     A,
     addressOf,
@@ -32,7 +32,7 @@ async function startChallenged() {
     await cluster.sockets.settle();
     raw.socket.send(hello(A, B));
     await cluster.sockets.settle();
-    const subject = { protocolVersion: 2, dialerStreamId: A, acceptorStreamId: B, nonce: challengeOf(raw) };
+    const subject = { protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, dialerStreamId: A, acceptorStreamId: B, nonce: challengeOf(raw) };
     return { cluster, b, raw, subject };
 }
 
@@ -202,11 +202,11 @@ describe('the proof the dialing end of a replica link gives', () => {
         await cluster.sockets.settle();
 
         expect(accepted[0]!.texts.map((text) => JSON.parse(text))).toEqual([
-            { kind: 'hello', protocolVersion: 2, streamId: A, peerStreamId: B },
+            { kind: 'hello', protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, streamId: A, peerStreamId: B },
             { kind: 'certificate', certificate: certificateOf(A) },
             {
                 kind: 'proof',
-                signature: signatureOf({ protocolVersion: 2, dialerStreamId: A, acceptorStreamId: B, nonce: 'n' }, A)
+                signature: signatureOf({ protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, dialerStreamId: A, acceptorStreamId: B, nonce: 'n' }, A)
             }
         ]);
     });

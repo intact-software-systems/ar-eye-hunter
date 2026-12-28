@@ -1,17 +1,24 @@
+import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
+import { AL_MESSAGE_RESOURCE_LIMITS } from '@shared/al-contracts/al-message-resource-limits.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
+
 import { decodeJsonWireText, type JsonWireObject, type JsonWireValue } from '../protocol/json-wire-identity.ts';
 
 /**
  * Stated in every hello. During a rollout that restarts the API processes one after another (D1261), a process
  * refuses a peer that speaks another version instead of guessing what its frames mean.
  */
-export const REPLICA_LINK_PROTOCOL_VERSION = 2;
+export const REPLICA_LINK_PROTOCOL_VERSION = 3;
 
 /**
- * The largest frame an end reads. The largest frame of this protocol is the certificate; it travels apart from its
- * proof so that each fits. 1 KiB keeps anything that reaches the port from making a process parse megabytes. The
- * step that puts messages on a link raises it to what those need.
+ * The largest frame an end reads before the link is up. The largest frame of the handshake is the certificate; it
+ * travels apart from its proof so that each fits. 1 KiB keeps an end that is not admitted from making a process
+ * parse more.
  */
 export const REPLICA_LINK_MAX_FRAME_BYTES = 1_024;
+
+/** The largest frame an end reads on a link that is up: the largest message a client may send, and its scope. */
+export const REPLICA_LINK_MAX_MESSAGE_FRAME_BYTES = AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes + 4 * 1_024;
 
 /** WebSocket close codes of a link, from the range the protocol leaves to applications. */
 export const REPLICA_LINK_CLOSE = {
@@ -55,15 +62,66 @@ export interface ReplicaLinkProofFrame {
     readonly signature: string;
 }
 
-export type ReplicaLinkFrame =
+/** A client's RTC signal on its way to a process that may hold its recipient's connection. */
+export interface ReplicaLinkSignal {
+    /** The scope the sending process authenticated the sender in. */
+    readonly scope: StateScope;
+    readonly message: ALMessage;
+}
+
+/** A signal a peer sent over its link. */
+export interface ReplicaLinkReceivedSignal extends Omit<ReplicaLinkSignalFrame, 'kind'> {
+    readonly peerStreamId: string;
+}
+
+/**
+ * A signal as it is read from a link: the message is JSON its reader still has to decode, so one that this
+ * process's build does not take costs that signal and not the link.
+ */
+export interface ReplicaLinkSignalFrame {
+    readonly kind: 'signal';
+    readonly scope: StateScope;
+    readonly message: JsonWireObject;
+}
+
+/** What one API process tells the others. The link carries it as JSON; its reader decodes it, as with a signal. */
+export interface ReplicaLinkNoticeFrame {
+    readonly kind: 'notice';
+    readonly notice: JsonWireObject;
+}
+
+/** A notice a peer sent over its link. The link proves who sent it, so its reader can refuse one about another process. */
+export interface ReplicaLinkReceivedNotice extends Omit<ReplicaLinkNoticeFrame, 'kind'> {
+    readonly peerStreamId: string;
+}
+
+/** The frames of the handshake and the heartbeat. */
+export type ReplicaLinkControlFrame =
     | ReplicaLinkHelloFrame
     | ReplicaLinkChallengeFrame
     | ReplicaLinkCertificateFrame
     | ReplicaLinkProofFrame
     | ReplicaLinkHeartbeatFrame;
 
-export function encodeReplicaLinkFrame(frame: ReplicaLinkFrame): string {
+export type ReplicaLinkFrame = ReplicaLinkControlFrame | ReplicaLinkMessageFrame;
+
+/** The frames that carry something for a reader beyond the link. */
+export type ReplicaLinkMessageFrame = ReplicaLinkSignalFrame | ReplicaLinkNoticeFrame;
+
+export function encodeReplicaLinkFrame(frame: ReplicaLinkControlFrame): string {
     return JSON.stringify(frame);
+}
+
+export function encodeReplicaLinkSignal({ scope, message }: ReplicaLinkSignal): string {
+    return JSON.stringify({ kind: 'signal', scope, message });
+}
+
+export function isReplicaLinkMessage(frame: ReplicaLinkFrame | undefined): frame is ReplicaLinkMessageFrame {
+    return frame?.kind === 'signal' || frame?.kind === 'notice';
+}
+
+export function encodeReplicaLinkNotice(notice: object): string {
+    return JSON.stringify({ kind: 'notice', notice });
 }
 
 /**
@@ -77,6 +135,15 @@ export const REPLICA_LINK_MAX_CERTIFICATE_BYTES = 3 * Math.floor(
     (REPLICA_LINK_MAX_FRAME_BYTES - encodeReplicaLinkFrame({ kind: 'certificate', certificate: '' }).length) / 4
 );
 
+/** The stream id of the end that sent a hello of this protocol version to `streamId`; undefined for any other frame. */
+export function readReplicaLinkHelloSender(frame: ReplicaLinkFrame | undefined, streamId: string): string | undefined {
+    return frame?.kind === 'hello' &&
+            frame.protocolVersion === REPLICA_LINK_PROTOCOL_VERSION &&
+            frame.peerStreamId === streamId
+        ? frame.streamId
+        : undefined;
+}
+
 /** `undefined` for text that is not a frame of this protocol. */
 export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefined {
     const wire = readJsonWireText(text);
@@ -86,7 +153,13 @@ export function decodeReplicaLinkFrame(text: string): ReplicaLinkFrame | undefin
     if (wire.kind === 'hello') {
         return toHelloFrame(wire);
     }
-    const { sentAtMs, nonce, certificate, signature } = wire;
+    if (wire.kind === 'signal') {
+        return toSignalFrame(wire);
+    }
+    const { sentAtMs, nonce, certificate, signature, notice } = wire;
+    if (wire.kind === 'notice') {
+        return notice !== undefined && isWireRecord(notice) ? { kind: 'notice', notice } : undefined;
+    }
     if (wire.kind === 'challenge' && isNonEmptyWireString(nonce)) {
         return { kind: 'challenge', nonce };
     }
@@ -111,6 +184,16 @@ function toHelloFrame(wire: JsonWireObject): ReplicaLinkHelloFrame | undefined {
         return undefined;
     }
     return { kind: 'hello', protocolVersion, streamId, peerStreamId };
+}
+
+function toSignalFrame({ scope, message }: JsonWireObject): ReplicaLinkSignalFrame | undefined {
+    if (scope === undefined || message === undefined || !isWireRecord(scope) || !isWireRecord(message)) {
+        return undefined;
+    }
+    const { applicationId, workspaceId } = scope;
+    return isNonEmptyWireString(applicationId) && isNonEmptyWireString(workspaceId)
+        ? { kind: 'signal', scope: { applicationId, workspaceId }, message }
+        : undefined;
 }
 
 function readJsonWireText(text: string): JsonWireValue | undefined {

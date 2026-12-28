@@ -9,7 +9,7 @@ import {
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { createPSqlResourceInboxRepository } from '@shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts';
 import { PSqlQueueBox } from '@shared-server/queuebox/postgres/p-sql-queue-box.ts';
-import { isInstanceLocalRtcSignal } from '@shared-server/rallar-system/communication/is-instance-local-rtc-signal.ts';
+import { isRtcSignalingMessage } from '@shared-server/rallar-system/communication/is-rtc-signaling-message.ts';
 import { createGroupFormationMetricsRecorder } from '@shared-server/rallar-system/observability/formation-metrics.ts';
 import {
     installLiveWsNoticeSubscriber,
@@ -256,8 +256,7 @@ function createRoomSendWsService(input: RoomSendWsServiceInput): WsQueueBoxServe
         targetResolver: input.targetResolver,
         readAuthenticatedConnectionScope: readAuthorisedWsConnectionEligibility,
         inboundStores: stores.inbound,
-        inboundVolatileStores: createVolatileALInboundRuntimeStores({ namespace: stores.volatileNamespace }, undefined),
-        keepsVolatileMessageInMemory: isInstanceLocalRtcSignal,
+        inboundVolatileStores: undefined,
         clusterPublisher: input.queueBoxPublisher.publish,
         outboundStores: stores.outbound,
         receiptRecordStores: stores.receiptRecord,
@@ -268,7 +267,7 @@ function createRoomSendWsService(input: RoomSendWsServiceInput): WsQueueBoxServe
         ),
         deliveryDiagnostics: input.deliveryDiagnostics,
         capacityCounts: input.capacityCounts,
-        isExemptSignal: isInstanceLocalRtcSignal,
+        isExemptSignal: isRtcSignalingMessage,
         forwardsRoomScopedMessages: false
     });
 }

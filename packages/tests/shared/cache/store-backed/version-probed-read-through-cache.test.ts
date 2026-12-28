@@ -72,6 +72,21 @@ function createCache(
 }
 
 describe('VersionProbedReadThroughCache', () => {
+    it('makes the reads of a call with the store reads that call names, and keeps their value for every caller', async () => {
+        const document = { version: '1', body: 'one', validUntilEpochMs: null };
+        const own = createStore(document);
+        const named = createStore(document);
+        const cache = createCache(own, () => 0);
+
+        const first = await cache.readMany(['doc'], named);
+        const second = await cache.readMany(['doc'], named);
+        const third = await cache.read('doc');
+
+        expect([first.values, second.values, third]).toEqual([['one'], ['one'], 'one']);
+        expect(named.counts).toMatchObject({ probes: 1, fullReads: 1 });
+        expect(own.counts).toMatchObject({ probes: 1, fullReads: 0 });
+    });
+
     it('reads a key it keeps nothing for once, and serves the unchanged value after from one probe', async () => {
         const store = createStore({ version: 'v1', body: 'first', validUntilEpochMs: null });
         const cache = createCache(store, () => 1_000);

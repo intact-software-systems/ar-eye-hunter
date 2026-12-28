@@ -1,14 +1,7 @@
 import { AppTopics } from '../../../../shared/api/api-config.ts';
 import { isApiJsonObject, type ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import { isFiniteNumber, isNonEmptyText, isOneOf } from '../artifact-json-value-guards.ts';
-import {
-    decodeRtcTiming,
-    decodeVolatileDrain,
-    type RtcDispatchPhases,
-    type RtcRelayPhases,
-    type RtcTiming,
-    type VolatileDrain
-} from './decode-rtc-timing.ts';
+import { decodeRtcTiming, type RtcRelayPhases, type RtcTiming } from './decode-rtc-timing.ts';
 import type { BrowserDelivery } from './receiver/rtc-browser-delivery.ts';
 
 export interface Observation {
@@ -20,13 +13,9 @@ export interface Observation {
 }
 
 interface ServerObservation extends Observation, RtcRelayPhases {
-    readonly dispatch?: RtcDispatchPhases;
     readonly status: string;
     readonly sentCount?: number;
     readonly durationMs?: number;
-    readonly queueSequence?: number;
-    readonly queueAgeMs?: number;
-    readonly expiresAtMs?: number;
     readonly publisher?: number;
     readonly receiver?: number;
     readonly socketGenerationStartedAtEpochMs?: number;
@@ -50,15 +39,9 @@ export interface ServerJoin {
     readonly message: Message;
 }
 
-interface JournalPosition {
-    readonly replicas: Map<string, number>;
-    readonly queueSequence: number;
-}
-
 interface ServerCoverage {
     readonly availableServerRows: number;
     readonly matchedServerRows: number;
-    readonly drains: Map<number, VolatileDrain[]>;
 }
 
 export function joinRtcApiTiming(
@@ -66,19 +49,10 @@ export function joinRtcApiTiming(
     rows: Iterable<ApiJsonObject>
 ): ServerCoverage {
     const replicas = new Map<string, number>();
-    const drains: ServerCoverage['drains'] = new Map();
     let availableServerRows = 0;
     let matchedServerRows = 0;
     for (const row of rows) {
-        const drain = decodeVolatileDrain(row);
-        if (drain) {
-            const publisher = replicaIndex(replicas, drain.details.publisherId);
-            const batches = drains.get(publisher) ?? [];
-            batches.push(drain);
-            drains.set(publisher, batches);
-            continue;
-        }
-        const match = recordTiming(joins, row, { replicas, queueSequence: availableServerRows });
+        const match = recordTiming(joins, row, replicas);
         if (match === 'ignored') {
             continue;
         }
@@ -87,14 +61,14 @@ export function joinRtcApiTiming(
             matchedServerRows++;
         }
     }
-    return { availableServerRows, matchedServerRows, drains };
+    return { availableServerRows, matchedServerRows };
 }
 
 // Only the closed projection from the API timing adapter enters this join.
 function recordTiming(
     joins: ReadonlyMap<string, ServerJoin | null>,
     row: ApiJsonObject,
-    position: JournalPosition
+    replicas: Map<string, number>
 ): 'ignored' | 'unmatched' | 'matched' {
     const { component, operation, status, atEpochMs, wsReceipt } = row;
     if (
@@ -117,14 +91,14 @@ function recordTiming(
     }
     const key = toMessageKey({ ...timing.details, traceId: timing.traceId });
     const join = joins.get(key ?? '');
-    if (!join || ('sessionId' in timing && join.target !== timing.sessionId)) {
+    if (!join || join.target !== timing.sessionId) {
         return 'unmatched';
     }
-    join.message.server.push(toServerObservation(timing, position));
+    join.message.server.push(toServerObservation(timing, replicas));
     return 'matched';
 }
 
-function toServerObservation(timing: RtcTiming, { replicas, queueSequence }: JournalPosition): ServerObservation {
+function toServerObservation(timing: RtcTiming, replicas: Map<string, number>): ServerObservation {
     const common = {
         source: timing.component,
         stage: timing.operation,
@@ -132,14 +106,6 @@ function toServerObservation(timing: RtcTiming, { replicas, queueSequence }: Jou
         status: timing.status,
         durationMs: timing.durationMs
     };
-    if (timing.component === 'rtc-signaling-dispatch') {
-        const { ordinal, startedAtEpochMs, returnedAtEpochMs, requestedMs, heldMs } = timing.details;
-        return { ...common, dispatch: { ordinal, startedAtEpochMs, returnedAtEpochMs, requestedMs, heldMs } };
-    }
-    if (timing.component === 'rtc-signaling-queue') {
-        const { publisherId, queueAgeMs, expiresAtMs } = timing.details;
-        return { ...common, publisher: replicaIndex(replicas, publisherId), queueSequence, queueAgeMs, expiresAtMs };
-    }
     if (timing.component === 'rtc-signaling-receiver') {
         const { publisherId, receiverId, socketGenerationStartedAtEpochMs, sentCount } = timing.details;
         return {
@@ -150,19 +116,8 @@ function toServerObservation(timing: RtcTiming, { replicas, queueSequence }: Jou
             sentCount
         };
     }
-    const { details } = timing;
-    return {
-        ...common,
-        sentCount: details.sentCount,
-        socketSendMs: details.socketSendMs,
-        publicationMs: details.publicationMs,
-        queryCount: details.queryCount,
-        queryPreSendMs: details.queryPreSendMs,
-        queryResponseMs: details.queryResponseMs,
-        queryCompletionMs: details.queryCompletionMs,
-        roomReadQueryCount: details.roomReadQueryCount,
-        roomReadMs: details.roomReadMs
-    };
+    const { sentCount, socketSendMs } = timing.details;
+    return { ...common, sentCount, socketSendMs };
 }
 
 function replicaIndex(replicas: Map<string, number>, id: string): number {
@@ -200,11 +155,6 @@ function resolveOutcome({ transport, server }: Message): string {
     }
     if (relay) {
         return relay.stage;
-    }
-    const queue = server.filter((event) => event.source === 'rtc-signaling-queue');
-    const last = queue.at(-1);
-    if (last) {
-        return last.stage;
     }
     const decision = server.find((event) => event.source === 'ws-receipt');
     if (decision) {

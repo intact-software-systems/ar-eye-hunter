@@ -33,7 +33,7 @@ it('requires exclusive dispatch control', () => {
     expect(readFormationPressure({})).toBeUndefined();
     expect(readFormationPressure(settings)).toBe('delay');
     expect(readFormationPressure({ ...settings, RALLAR_BLACK_BOX_FORMATION_PRESSURE: 'paired' })).toBe('paired');
-    for (const key of ['RETRY_REPLAY', 'ANSWER_DELAY', 'WRITE_PRESSURE', 'GROUP_READ_REPLAY', 'SCHEDULING_DELAY', 'FORMATION_PRESSURE']) {
+    for (const key of ['RETRY_REPLAY', 'SCHEDULING_DELAY', 'FORMATION_PRESSURE']) {
         expect(() => readFormationPressure({ ...settings, ['RALLAR_BLACK_BOX_' + key]: 'bad' })).toThrow();
     }
 });

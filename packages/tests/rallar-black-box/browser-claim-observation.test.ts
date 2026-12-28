@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'vite';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 
 import { createBrowserClaimProbe } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
 
@@ -24,25 +24,10 @@ it('distinguishes expiration of a never-claimed dispatch from claim, early remov
         }
     });
     const fixture = await import(join(storage, 'headless-claims', 'fixture.mjs'));
-    const exposures: { effectId: string; heldMs: number; }[] = [];
-    vi.stubGlobal('window', {
-        __answerDelay: async () => 12,
-        async __answerHeld(effectId: string, heldMs: number) {
-            // A concurrent commit requests a head read while the rotation read is held.
-            expect(Reflect.get(globalThis, '__readBrowserClaims')()).not.toContainEqual(expect.objectContaining({ stage: 'page-start' }));
-            exposures.push({ effectId, heldMs });
-        }
-    });
-    onTestFinished(() => {
-        vi.unstubAllGlobals();
-    });
     expect(await fixture.runBrowserClaimFixture()).toBe(1);
-    expect(exposures).toEqual([{ effectId: 'dispatch:peer:delivered', heldMs: expect.any(Number) }]);
-    expect(exposures[0].heldMs).toBeGreaterThanOrEqual(10);
     const noReads = { pages: 0, newPages: 0, visits: 0 };
     expect(Reflect.get(globalThis, '__readBrowserClaims')()).toEqual([
         { effectId: 'dispatch:peer:delivered', stage: 'queued', atEpochMs: 100, expiresAtMs: 200 },
-        { effectId: 'dispatch:peer:delivered', stage: 'selector-delay', atEpochMs: 100, expiresAtMs: 200 },
         { effectId: 'dispatch:peer:delivered', stage: 'page-start', atEpochMs: 100, expiresAtMs: 200 },
         { effectId: 'dispatch:peer:delivered', stage: 'new-page-start', atEpochMs: 100, expiresAtMs: 200 },
         { effectId: 'dispatch:peer:delivered', stage: 'row-visit', atEpochMs: 100, expiresAtMs: 200 },

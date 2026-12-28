@@ -1,6 +1,6 @@
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { describe, expect, it } from 'vitest';
-import { stopApiOnRtcTopologyDeliveryHealthFailure } from '../../../apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
+import { stopApiAfterHealthFailure } from '../../../apps/api-v1/src/runtime/rtc-topology/rtc-topology-delivery-health-shutdown.ts';
 import {
     createFrozenProcessCluster,
     toNamedGenerations,
@@ -69,11 +69,10 @@ interface LeaseLossShutdown {
 
 /** Starts the real lease-loss shutdown, whose queue-worker stop is still joining work, and waits past the fence. */
 async function startLeaseLossShutdown(process: ClusterProcess): Promise<LeaseLossShutdown> {
-    const healthFailure = Promise.withResolvers<never>();
     const inFlightQueueWork = Promise.withResolvers<void>();
     let socketsClosed = false;
-    const shutdown = stopApiOnRtcTopologyDeliveryHealthFailure({
-        healthFailure: healthFailure.promise,
+    const shutdown = stopApiAfterHealthFailure({
+        healthFailure: new Error('the lease ran out by the process\'s own clock'),
         onHealthFailure: () => undefined,
         stopReceivingClusterNotices: () => process.stopReceivingClusterNotices(),
         // `InboxOutboxEngine.stop` joins the tasks it has in flight.
@@ -84,9 +83,9 @@ async function startLeaseLossShutdown(process: ClusterProcess): Promise<LeaseLos
         },
         stopBackgroundTasks: () => undefined,
         shutdownHttp: async () => undefined,
+        closeRemainingHttp: async () => undefined,
         onShutdownStepFailure: () => undefined
     });
-    healthFailure.reject(new Error('the lease ran out by the process\'s own clock'));
     await expect.poll(() => socketsClosed).toBe(true);
     return {
         finishJoin: async () => {

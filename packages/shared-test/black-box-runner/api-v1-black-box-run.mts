@@ -13,6 +13,7 @@ import {
     withManagedPGliteRunStorage,
     type ManagedPGliteRunStorage
 } from './managed-api/api-v1-managed-process-lifecycle.mts';
+import { configureManagedReplicaLinks } from './managed-api/create-managed-replica-link-environment.mts';
 import {
     cutManagedApiDatabaseSessions,
     toManagedApiDatabaseUrl
@@ -127,6 +128,8 @@ export function toApiV1BlackBoxEnvironment(
         env.RALLAR_BUILD_ID = env.RALLAR_BUILD_ID ?? MANAGED_API_BUILD.id;
         env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS = env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS ??
             MANAGED_API_BUILD.committedAtEpochMs;
+        // A process on PostgreSQL pub/sub does not start without its links; the others are given none.
+        env.RALLAR_BB_REPLICA_LINK_MODE = options.backend === 'postgres' ? 'mutual-tls' : 'disabled';
     }
 
     if (options.backend === 'postgres') {
@@ -467,7 +470,10 @@ async function main(): Promise<void> {
         const runEnvironment = pgliteStorage
             ? toManagedPGliteRunEnvironment(options, env, pgliteStorage)
             : env;
-        const serverPlans = toManagedApiServerPlans(options, runEnvironment, artifactDir);
+        const configuredPlans = toManagedApiServerPlans(options, runEnvironment, artifactDir);
+        const serverPlans = options.recipesOnly
+            ? configuredPlans
+            : configureManagedReplicaLinks(configuredPlans, artifactDir, runEnvironment);
         if (options.runMigrations) {
             await runCommand(['npm', 'run', 'db:migrate'], runEnvironment);
         }

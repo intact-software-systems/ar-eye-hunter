@@ -11,6 +11,7 @@ import type {
 import {
     STATE_SNAPSHOT_READ_EXPOSED_HEADERS
 } from '../routes/state-snapshot-read/state-snapshot-read-exposed-headers.ts';
+import { createJsonBodyLevelsMiddleware } from '../runtime/create-json-body-levels-middleware.ts';
 import { createHttpTimingMiddleware } from './http-timing-middleware.ts';
 import { createStateApiResilienceMiddleware } from './state-api/state-api-resilience-middleware.ts';
 
@@ -41,6 +42,7 @@ export function installApiHttpMiddleware(app: Hono, input: InstallApiHttpMiddlew
     app.use('/api/*', createHttpTimingMiddleware({ timing: input.timing }));
     app.use('/api/*', apiCors);
     app.use('/api/state/*', createStateApiResilienceMiddleware({ configuration: input.stateApi }));
+    app.use('/api/*', createJsonBodyLevelsMiddleware());
 }
 
 function resolveCorsOrigin(

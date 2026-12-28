@@ -1,10 +1,11 @@
 import type { RallarServerAppInbox } from '@shared-server/mod.ts';
 import { ViewWatchRepository } from '@shared-server/rallar-system/view-watch/view-watch-repository.ts';
 import { ViewWatchService } from '@shared-server/rallar-system/view-watch/view-watch-service.ts';
-import type { AdminOperationsReplicaLinks } from '@shared/api/admin-operations-types.ts';
+import type { AdminOperationsReplicaLinks, AdminOperationsRtcSignalCounts } from '@shared/api/admin-operations-types.ts';
 import { test } from 'bun:test';
 import assert from 'node:assert/strict';
 import { createTestServerAppInbox } from '../../../../packages/tests/shared-server/rallar-server/create-test-server-app-inbox.ts';
+import { NO_RTC_SIGNAL_COUNTS } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
 import { FakeRuntimeStateRepository } from '../../../../packages/tests/shared-server/runtime-state/test-support/fake-runtime-state-repository.ts';
 
 import { AuthPasswordDerivationAdmission } from '@shared-server/rallar-system/auth/credentials/auth-password-derivation-admission.ts';
@@ -74,6 +75,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.almParkLosses, additions.almParkLosses);
     assert.equal(complete.readAlmDeliveredMarkers, additions.readAlmDeliveredMarkers);
     assert.equal(complete.readReplicaLinks, additions.readReplicaLinks);
+    assert.equal(complete.readRtcSignalCounts, additions.readRtcSignalCounts);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
     assert.equal(complete.groupMembershipCache, additions.groupMembershipCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
@@ -154,6 +156,7 @@ interface RuntimeAdditions {
     readonly almParkLosses: ALInboundParkLosses;
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
+    readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -206,6 +209,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         almCapacityCounts: createDefaultWsQueueBoxServerCapacityCounts(),
         almParkLosses: new ALInboundParkLosses(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
+        readRtcSignalCounts: () => NO_RTC_SIGNAL_COUNTS,
         readReplicaLinks: () => ({
             mode: 'disabled' as const,
             links: [],
@@ -226,6 +230,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
                 expired: 0,
                 'bad-signature': 0
             },
+            notices: { sent: 0, dropped: { 'link-down': 0, 'link-full': 0 } },
             processLocal: true
         }),
         groupCurrentSnapshotCache: {} as GroupStateCurrentSnapshotCache,

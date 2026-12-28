@@ -177,7 +177,6 @@ function createClockFixture(): LiveClockFixture {
 function createClockService(fixture: LiveClockFixture): WsQueueBoxServerService {
     const service = new WsQueueBoxServerService({
         creationNow: Temporal.Now.instant,
-        keepsVolatileMessageInMemory: undefined,
         receiptObserver: undefined,
         dequeueTiming: undefined,
         socket: fixture.socket,

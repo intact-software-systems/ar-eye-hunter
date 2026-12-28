@@ -2,7 +2,6 @@ import type { ApiJsonObject } from '../../../../shared/api/api-json-value.ts';
 import type { QRtcSignalingType } from '../../../../shared/webrtc/qrtc-signaling-contracts.ts';
 import type { ParsedDistributedArtifactJsonlRow } from '../../distributed-artifact-pipeline.ts';
 import { isNonEmptyText } from '../artifact-json-value-guards.ts';
-import { computeObservedQueue, type ObservedQueue } from './compute-observed-queue.ts';
 import { computeSignalSummary, type SignalSummary } from './compute-signal-summary.ts';
 import {
     decodeBrowserSample,
@@ -78,7 +77,6 @@ export interface RtcSignalingTrace {
     readonly iceApplications: readonly IceApplications[];
     readonly endpointGenerations: readonly EndpointGenerations[];
     readonly answerReceivers: readonly AnswerReceiver[];
-    readonly observedQueue: readonly ObservedQueue[];
     readonly summary: Readonly<Record<QRtcSignalingType, SignalSummary>>;
     readonly iceCandidates: readonly TracedIceCandidate[];
     readonly malformedRows: number;
@@ -115,7 +113,7 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
     }
     const joins = indexMessages(evidence);
     delivery.attach(joins, evidence.agents);
-    const { drains, ...coverage } = joinRtcApiTiming(joins, input.timings);
+    const coverage = joinRtcApiTiming(joins, input.timings);
     const exchanges = [...evidence.negotiations.values()];
     const negotiations = exchanges.map((exchange) => ({
         answerTiming: measureAnswer(evidence, exchange, joins),
@@ -143,7 +141,6 @@ export function computeRtcSignalingTrace(input: RtcSignalingTraceInput): RtcSign
         answerReceivers,
         endpointGenerations,
         iceApplications: evidence.iceApplications.trace(endpointGenerations, exchanges, negotiations),
-        observedQueue: computeObservedQueue({ negotiations, iceCandidates }, drains),
         iceCandidates,
         summary: {
             Offer: computeSignalSummary(negotiations.flatMap((exchange) => exchange.offer.messages)),

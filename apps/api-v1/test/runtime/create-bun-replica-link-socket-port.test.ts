@@ -8,13 +8,19 @@ import {
     REPLICA_LINK_HEARTBEAT_TIMEOUT_MS,
     REPLICA_LINK_RECONNECT_BACKOFF
 } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
-import { REPLICA_LINK_MAX_FRAME_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import {
+    encodeReplicaLinkSignal,
+    REPLICA_LINK_MAX_FRAME_BYTES,
+    type ReplicaLinkSignal
+} from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type {
     ReplicaLinkPeerClaim,
     ReplicaLinkTlsMaterial
 } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 import type { ReplicaLinkState } from '@shared-server/rallar-system/replica-link/replica-link-state.ts';
+import { REPLICA_LINK_MAX_UNANSWERED_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-unanswered-bytes.ts';
+import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { createBunReplicaLinkSocketPort } from '../../src/runtime/create-bun-replica-link-socket-port.ts';
@@ -130,6 +136,20 @@ async function spawnPeer(input: { streamId: string; port: number; own: LinkEnd; 
     throw new Error('the peer process ended before it listened');
 }
 
+/** A signal of about 60 KB, named by its trace id. The links read nothing of the message, so its payload is free. */
+function signalOf(traceId: string, senderId: string): ReplicaLinkSignal {
+    const message = newALUnicastMessage({
+        createdAtEpochMs: Date.now(),
+        senderId,
+        route: newALEventRoute('signals', 'recipient', 'offer'),
+        toPeerId: 'recipient',
+        typeId: 'signals',
+        resource: { sdp: 'x'.repeat(60_000) },
+        options: { traceId, ttlMs: 30_000 }
+    });
+    return { scope: { applicationId: 'app', workspaceId: 'workspace' }, message };
+}
+
 const addressOf = (port: number): string => `wss://127.0.0.1:${port}`;
 
 interface RawClient {
@@ -226,6 +246,49 @@ describe('replica links over the native Bun WebSocket with mutual TLS', () => {
 
             peer.kill('SIGKILL');
             await own.waitFor(isDownFor('closed-by-peer'), KILL_DETECTION_BOUND_MS);
+        }, 20_000);
+
+        test(`the ${role} end holds at most the bound for a frozen peer, and all it reported as sent arrives in order`, async () => {
+            const own = await startEnd(ownStreamId);
+            const returned: string[] = [];
+            own.service.onSignalDo(({ message }) => {
+                returned.push(Object(message['id']).traceId);
+            });
+            const peerPort = readFreePort();
+            own.service.setPeers([{ streamId: peerStreamId, address: addressOf(peerPort) }]);
+            const peer = await spawnPeer({ streamId: peerStreamId, port: peerPort, own, ownStreamId });
+            await own.waitFor(isUp, UP_AGAIN_BOUND_MS);
+            await Bun.sleep(REPLICA_LINK_HEARTBEAT_INTERVAL_MS * 2);
+
+            peer.kill('SIGSTOP');
+            const sent: string[] = [];
+            let sentBytes = 0;
+            let refusals = 0;
+            let signalBytes = 0;
+            // Two senders: one alone would be refused at its own share, before the bound of the link.
+            for (let index = 0; index < 400; index += 1) {
+                const signal = signalOf(`signal-${index}`, `sender-${index % 2}`);
+                signalBytes = encodeReplicaLinkSignal(signal).length;
+                const outcomes = own.service.sendSignal(signal);
+                refusals += outcomes['link-full'];
+                if (outcomes.sent === 1) {
+                    sent.push(signal.message.id.traceId!);
+                    sentBytes += signalBytes;
+                }
+            }
+            expect(refusals).toBe(400 - sent.length);
+            expect(sentBytes).toBeLessThanOrEqual(REPLICA_LINK_MAX_UNANSWERED_BYTES);
+            expect(sentBytes).toBeGreaterThan(REPLICA_LINK_MAX_UNANSWERED_BYTES - 2 * signalBytes);
+
+            await Bun.sleep(300);
+            peer.kill('SIGCONT');
+            const deadline = performance.now() + 5_000;
+            while (returned.length < sent.length && performance.now() < deadline) {
+                await Bun.sleep(10);
+            }
+
+            expect(returned).toEqual(sent);
+            expect(own.service.getLinkStates()).toMatchObject([{ status: 'up' }]);
         }, 20_000);
     }
 });

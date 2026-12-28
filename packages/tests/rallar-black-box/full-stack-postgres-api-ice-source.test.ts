@@ -3,6 +3,7 @@ import {
     mkdir,
     mkdtemp,
     rm,
+    symlink,
     writeFile
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -112,6 +113,8 @@ async function readPostgresApiLaunchObservation(input: PostgresApiLaunchInput): 
     onTestFinished(() => rm(checkout, { recursive: true, force: true }));
     await mkdir(join(checkout, 'apps', 'api-v1'), { recursive: true });
     await mkdir(join(checkout, 'apps', 'rallar-black-box'), { recursive: true });
+    // The command prepares the replica link settings with a script of the repository before it starts the API.
+    await symlink(new URL('packages', repositoryRoot), join(checkout, 'packages'));
     const envFile = `${input.envFileLines.join('\n')}\n`;
     await writeFile(join(checkout, 'apps', 'api-v1', '.env.local'), envFile);
     await writeFile(join(checkout, 'apps', 'api-v1', '.env'), envFile);

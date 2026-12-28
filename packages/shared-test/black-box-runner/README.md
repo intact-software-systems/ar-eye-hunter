@@ -78,8 +78,24 @@ processes and release the run database.
   over mutual TLS, with certificates the proof issues itself. Each process lists the other two up within 2 s of the
   newest one's registration, on the first start, on ten restarts of C and on a start after a kill; a killed C is
   listed down at once and leaves the lists when its lease expires, so one run takes about three minutes. It writes
-  its measured times to `replica-link-cluster-result.json`. It runs in no lane. `RALLAR_BB_REPLICA_LINKS=1` gives
-  the other cluster proofs the same links.
+  its measured times to `replica-link-cluster-result.json`. It runs in no lane.
+
+- `npm run test:api-v1:black-box:postgres:rtc-signals` runs
+  [RTC signals](./cluster-proofs/rtc-signals/rtc-signal-cluster-scenario.mts) from a sender on A to recipients on A,
+  B and C, all live in one room, which each signal names (D1256). Each arrives once and in order: in a burst, at 60,000 characters, and at 200 a second, where the
+  database's own statistics show no more transactions and rows written than the same time without signals. It then
+  floods one connection, moves a recipient to another process under traffic, lets a recipient read nothing, freezes
+  B, kills it, and stops C in order with signals under way: what is lost is counted, and no other recipient waits.
+  One run takes about 80 s and writes `rtc-signal-cluster-result.json`. The PostgreSQL Release Gate runs it and
+  uploads its artifacts.
+
+Every managed API process with `RALLAR_DB_PUBSUB=postgres` gets the replica link settings it needs, with a private
+authority and one certificate in the temporary directory, never in the artifacts; they are removed when the run's
+process exits by itself; a run stopped by a signal leaves them. The script of the hosted servers
+makes them, `scripts/hosted-rallar/controller/rallar-replica-link.sh`. A link listens
+`RALLAR_BB_REPLICA_LINK_PORT_OFFSET` ports above its process (100 unless set). The recipe `api-v1-admin-operations`
+expects the link mode of `RALLAR_BB_REPLICA_LINK_MODE`, which the runner sets for the servers it starts; for a server
+of your own with links, set it to `mutual-tls`.
 
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states what the
@@ -90,8 +106,8 @@ processes and release the run database.
   co-member view of a rename a member of its room makes. It also states that what a sender connected to that process
   sends until the close arrives at most once, on the old socket (D1254). One run takes about nine minutes: the three
   process faults (`pause-past-expiry`, `restart`, `partition`) each wait out the 126 s after which a process's lease
-  is provably lost. The PostgreSQL Release Gate runs the nine others and uploads their artifacts, about two and a
-  half minutes:
+  is provably lost. The PostgreSQL Release Gate runs the twelve others and uploads their artifacts, about four
+  minutes:
 
   ```sh
   npm run test:api-v1:black-box:postgres:session-ownership:short
@@ -107,7 +123,7 @@ processes and release the run database.
   `SESSION_OWNERSHIP_SCENARIOS` carries out only the scenarios it names, or with the one word `short` those that wait
   out no lease; such a run prints `FILTERED RUN` and marks its evidence `filtered`. Unlike the other cluster proofs it
   runs the queue workers on every process (`queueWorkers: 'every-process'`), so a faulted process holds the work a
-  production process holds. The scenarios, in four families:
+  production process holds. The scenarios, in five families:
 
   - handover (`session-handover-scenarios.mts`): the session reconnects on another process while its earlier socket
     is open, on two processes at once, and with a late disconnect of the earlier socket. Within a bound the server closes
@@ -140,14 +156,16 @@ processes and release the run database.
     generation's snapshot and event) up to 65 ms after the resume and closed it after 101 to 116 ms; it is green
     since, with no frame and a close within 25 ms. Partition guards at-most-once on a process that lost the
     database: a signal from a sender on the cut-off process reaches the socket there once. It was red before
-    470e525 (#1236, D1142), when that socket took 34 to 45 frames for 5 signals; it is green since, with 5 frames
-    for 5. The partition is a TCP relay of the proof's own between B and PostgreSQL
-    (`proof-database-relay.mts`) that refuses B, so B's reads throw; a partition in which reads hang is not
-    covered. The managed `cut-database-sessions` fault ends the sessions once and does not stop the pool
+    470e525 (#1236, D1142), when that socket took 34 to 45 frames for 5 signals; it was green after that, with 5 frames
+    for 5. Since a signal needs a read of its room (D1256), the cut-off process passes none on, and the socket takes 0. The
+    partition is a TCP relay of the proof's own between B and PostgreSQL
+    (`relays/proof-database-relay.mts`) that refuses B, so B's reads throw; `silent-database` below has a
+    database whose reads hang. The managed `cut-database-sessions` fault ends the sessions once and does not stop the pool
     reconnecting, so it sustains no partition.
   - recovery without a notice (`session-recovery-scenarios.mts`): B, behind the same relay, holds the session's socket
     and the session moves to C. The relay knows the connection B listens on by its `LISTEN` and refuses it, or holds
-    it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
+    it back, while B's queries and lease renewals go on. The notices go over the replica links too (D1420), so a second
+    relay (`relays/proof-link-relay.mts`) breaks the links of B for as long. Lost-notices: B hears nothing, closes the socket within 20 s
     all the same, and C stops awaiting B within 10 s of that close. Meanwhile a co-member renames its principal once
     and the session its own three times, all through B, and the socket B holds must take no client-state frame
     (D1154). B hears no notice, so only the
@@ -166,6 +184,18 @@ processes and release the run database.
     notice channel, which it repeats while it does: a live unicast is written to C meanwhile too. Lost-notices and
     unclaimed-stale-socket were red before the claimant read holder records and each process compared its sockets
     with the database: the socket was still open after 20 s, and claims went on.
+  - a notice that only the links bring (`session-linked-notice-scenarios.mts`): B, behind the relays, holds the sockets of
+    two sessions, a sender on A sends each a signal every 100 ms, and one session moves to C. B loses every NOTIFY
+    (lost-notify), or its database answers nothing any more (silent-database); its links stay up. B closes the socket of
+    the session that moved within 5 s, no signal reaches both of its sockets, and none is lost, also not for the session
+    that stays. Both were red while the notices went by NOTIFY alone: all of about 100 signals were on both sockets.
+    Refused-notify: C, behind the relays, takes over a session from A, which was killed, and one from B. Its first claims
+    are lost over the links, and its database refuses every NOTIFY of a claim (the relay spoils the text of that one
+    statement). C repeats both claims, B closes the older socket within 5 s once the links are up, and C logs the outage
+    once at its start and once at its end, with the number of notices it cost. It proves the repeats over the links:
+    without them it fails, as B does not close the older socket in time. That a refused NOTIFY does not end the round of
+    the repeats by NOTIFY is stated by a unit test (`session-route-linked-notices.test.ts`), as the links repeat apart
+    from it.
 
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each

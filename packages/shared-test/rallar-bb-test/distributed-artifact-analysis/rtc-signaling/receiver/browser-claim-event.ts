@@ -5,7 +5,7 @@ import { isNonEmptyText, isOneOf } from '../../artifact-json-value-guards.ts';
 const unclaimed = ['expired-unclaimed', 'removed-unclaimed', 'pending-at-teardown'] as const;
 const terminal = ['claimed', ...unclaimed] as const;
 const decisions = ['claimable', 'deferred', 'not-due', 'expired-skip'] as const;
-const progress = ['queued', 'selector-delay', 'page-start', 'new-page-start', 'row-visit', ...decisions] as const;
+const progress = ['queued', 'page-start', 'new-page-start', 'row-visit', ...decisions] as const;
 
 export interface BrowserSelectorCounts {
     readonly pages: number;
@@ -90,7 +90,6 @@ export function measureBrowserClaim(rows: readonly BrowserClaimEvent[], claimObs
         if (
             seen.has(stage) || deadline !== expiresAtMs || atEpochMs < previous.atEpochMs ||
             'selector' in previous ||
-            (stage === 'selector-delay' && previous.stage !== 'queued') ||
             (stage === 'new-page-start' && !seen.has('page-start')) ||
             (isOneOf(stage, decisions) && !seen.has('row-visit')) ||
             (claimObserved && isOneOf(stage, unclaimed)) ||
@@ -115,7 +114,6 @@ export function measureBrowserClaim(rows: readonly BrowserClaimEvent[], claimObs
     }
     return {
         selector,
-        firstSelectorDelayAtEpochMs: seen.get('selector-delay') ?? null,
         firstPageAtEpochMs: seen.get('page-start') ?? null,
         firstNewPageAtEpochMs: seen.get('new-page-start') ?? null,
         firstVisitAtEpochMs: seen.get('row-visit') ?? null,
