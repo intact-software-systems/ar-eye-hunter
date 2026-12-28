@@ -13,11 +13,10 @@ import {
     createGameNight,
     expectVisitor,
     join,
-    launchAlert,
     openInvitation,
-    readNextOffer,
     takeSeat
 } from '../guest-lobby.ts';
+import { launchAlert, readNextOffer } from './launch-alert.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');

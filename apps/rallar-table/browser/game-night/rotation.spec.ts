@@ -5,13 +5,12 @@ import {
 } from '@playwright/test';
 
 import { play, readBoard } from '../players.ts';
+import { launchAlert, readNextOffer } from './alerts/launch-alert.ts';
 import {
     admit,
     copyInvitation,
     createGameNight,
     finishCheckers,
-    launchAlert,
-    readNextOffer,
     releaseTable,
     replayEventRequest,
     takeSeat

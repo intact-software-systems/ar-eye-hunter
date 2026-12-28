@@ -1,7 +1,5 @@
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
 
-import type { CourtAlertMessage } from '@shared/api/room-events/court-alert-message.ts';
-
 import type { NightGame, nightGames } from '../../src/game-night/round.ts';
 import { play } from '../players.ts';
 
@@ -63,28 +61,6 @@ export async function openInvitation(page: Page, link: string) {
     await page.evaluate((invitation) => location.replace(invitation), link);
     await expect(page.getByRole('main')).toBeVisible();
     expect(new URL(page.url()).hash === '').toBe(true);
-}
-
-export async function readNextOffer(page: Page): Promise<CourtAlertMessage> {
-    const response = await page.waitForResponse(async (response) =>
-        response.url().endsWith('/event') && response.ok() && !!(await response.json())?.offer
-    );
-    const { lobby, offer } = await response.json();
-    return {
-        type: 'rallar-court-ready',
-        lobby,
-        offerRevision: offer.offerRevision,
-        tag: crypto.randomUUID().replaceAll('-', '')
-    };
-}
-
-export async function launchAlert(page: Page, message: CourtAlertMessage) {
-    const target = new URL('/', page.url());
-    target.hash = new URLSearchParams({ courtAlert: JSON.stringify(message) }).toString();
-    const returning = await page.context().newPage();
-    await page.close();
-    await openInvitation(returning, target.href);
-    return returning;
 }
 
 export async function join(page: Page, name: string) {
