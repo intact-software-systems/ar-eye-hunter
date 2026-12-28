@@ -58,6 +58,7 @@ interface ManualDispatch {
 }
 
 interface WorkflowJob {
+    readonly 'timeout-minutes'?: number;
     readonly if?: string;
     readonly uses?: string;
     readonly env?: Readonly<Record<string, string | number | boolean>>;
@@ -402,7 +403,7 @@ node -e 'console.log(JSON.stringify({wsCapture: process.env.RALLAR_BLACK_BOX_CAP
         expect(rehearsal.strategy).toEqual(agents.strategy);
         expect(rehearsal['runs-on']).toBe(agents['runs-on']);
         const steps = required(agents.steps, 'agent steps');
-        const mint = findStep(agents, 'Mint per-agent control run tokens');
+        const mint = findStep(agents, 'Issue the shard agents\' run tokens');
         const provision = steps.slice(0, steps.indexOf(mint));
         expect(rehearsal.steps).toEqual(provision);
         expect(provision.at(-1)?.run).toContain('probe-browser.ts');
@@ -886,14 +887,19 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
 
     it('writes private per-agent credentials consumed only by the external worker step', async () => {
         const githubAgents = required((await readWorkflow()).jobs?.['github-agents'], 'github-agents job');
-        const mint = findStep(githubAgents, 'Mint per-agent control run tokens');
+        const mint = findStep(githubAgents, 'Issue the shard agents\' run tokens');
         const worker = findStep(githubAgents, 'Run headless worker shard');
         // The Hetzner worker env writer owns the user naming rule; the mint step names its users through it.
+        expect(Number(mint.env?.RUN_TOKEN_TTL_SECONDS)).toBeGreaterThan(Number(githubAgents['timeout-minutes']) * 60);
         expect(mint.env?.RALLAR_BLACK_BOX_ROOM_ID).toBe('${{ inputs.room_id }}');
         expect(mint.run).toContain('source scripts/hosted-rallar/controller/rallar-headless-worker-env.sh');
         const directory = await mkdtemp(path.join(tmpdir(), 'rallar-github-free-credentials-'));
         try {
-            await writeFile(path.join(directory, 'curl'), `#!/bin/sh\nprintf '%s\\n' '{"token":"test-agent-token"}'\n`);
+            // As curl does: the answer goes to the file after `-o`, the status to standard output.
+            await writeFile(
+                path.join(directory, 'curl'),
+                `#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\nprintf '{"token":"test-agent-token"}' > "$2"\nprintf 201\n`
+            );
             await chmod(path.join(directory, 'curl'), 0o700);
             const result = spawnSync('bash', ['-c', required(mint.run, 'mint command')], {
                 cwd: repoRoot,
@@ -906,7 +912,8 @@ node -e 'console.log(JSON.stringify({capture: process.env.INPUT_RTC_CAPTURE_MODE
                     RALLAR_BLACK_BOX_AGENT_PREFIX: 'controller',
                     RALLAR_BLACK_BOX_AGENT_COUNT: '2',
                     RALLAR_BLACK_BOX_AGENT_START_INDEX: '4',
-                    RALLAR_BLACK_BOX_CONTROL_AUTH_TOKEN: 'test-admin-token',
+                    RALLAR_BLACK_BOX_ADMIN_TOKEN: 'test-admin-token',
+                    RUN_TOKEN_TTL_SECONDS: String(mint.env?.RUN_TOKEN_TTL_SECONDS),
                     RALLAR_BLACK_BOX_PASSWORD: 'test-password',
                     RALLAR_BLACK_BOX_ROOM_ID: 'test-room'
                 }

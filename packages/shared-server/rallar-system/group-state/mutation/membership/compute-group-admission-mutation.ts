@@ -1,7 +1,7 @@
 import { computeGroupAdmissionDecision } from '@shared/api/group-lifecycle/compute-group-admission-decision.ts';
 import type { GroupLifecyclePolicy } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import { countGroupPlayers } from '@shared/api/group-spectating.ts';
-import type { GroupMember } from '@shared/api/group-types.ts';
+import type { GroupMember, GroupSnapshot } from '@shared/api/group-types.ts';
 import { canActivateGroupMember, canDecideGroupAdmission } from '../../policy/group-membership-admission-policy.ts';
 import { GroupPolicyDeniedError, type GroupPolicyActor } from '../../policy/group-policy-result.ts';
 
@@ -18,7 +18,7 @@ import { computeGroupMembershipWrite } from '../write/compute-group-membership-w
 import { transitionGroupMemberLifecycle } from './transition-group-member-lifecycle.ts';
 
 interface ResolveAdmittedMemberStatusInput {
-    readonly guestInvitation?: boolean;
+    readonly verifiedInvitation?: boolean;
     readonly read: GroupMutationRead;
     readonly facts: GroupMutationFacts;
     readonly existing: GroupMember | undefined;
@@ -44,7 +44,7 @@ export function resolveAdmittedMemberStatus(
         admission: policy.admission,
         lifecycleState: group.lifecycleState,
         activeMemberCount: countGroupPlayers(toPolicySnapshot(input.read, group, input.facts.attemptAtEpochMs)),
-        invited: input.guestInvitation === true || isUnexpiredInvite(input.existing, input.facts.attemptAtEpochMs),
+        invited: input.verifiedInvitation === true || isUnexpiredInvite(input.existing, input.facts.attemptAtEpochMs),
         nowEpochMs: input.facts.attemptAtEpochMs
     });
     if (decision.kind === 'deny') {
@@ -58,7 +58,7 @@ export function computeGrantGroupAdmission(
     read: GroupMutationRead,
     facts: GroupMutationFacts
 ): GroupMutationComputed {
-    const stored = requireGroup(read, command.aggregateRef);
+    requireGroup(read, command.aggregateRef);
     const policy = requireReadableLifecyclePolicy(read);
     const snapshot = toPolicySnapshot(read, command.aggregateRef, facts.attemptAtEpochMs);
     assertAllowed(
@@ -79,18 +79,7 @@ export function computeGrantGroupAdmission(
             `No pending admission for group member: ${command.targetPrincipalId}`
         );
     }
-    // The group's consent lands second, in a fresh attempt: capacity and the
-    // admission windows are re-checked at grant time, not at parking time.
-    assertAllowed(
-        canActivateGroupMember({
-            snapshot,
-            targetPrincipalId: command.targetPrincipalId,
-            nowEpochMs: facts.attemptAtEpochMs,
-            capacity: facts.capacity,
-            sessionReservations: read.sessionReservations?.value
-        })
-    );
-    assertGroupAdmissionWindowsOpen(read, facts);
+    assertGroupAdmissionAllowed({ snapshot, targetPrincipalId: command.targetPrincipalId, read, facts });
     const audit = auditStamp(command, facts, command.input.actorPrincipalId ?? undefined);
     return computeGroupMembershipWrite({
         command,
@@ -101,6 +90,27 @@ export function computeGrantGroupAdmission(
         publicationGrantEffects: [],
         subscriptionEffects: []
     });
+}
+
+interface GroupAdmissionCheck {
+    readonly snapshot: GroupSnapshot;
+    readonly targetPrincipalId: string;
+    readonly read: GroupMutationRead;
+    readonly facts: GroupMutationFacts;
+}
+
+/** Approval and a verified invitation both need the current seat and admission windows. */
+export function assertGroupAdmissionAllowed({ snapshot, targetPrincipalId, read, facts }: GroupAdmissionCheck): void {
+    assertAllowed(
+        canActivateGroupMember({
+            snapshot,
+            targetPrincipalId,
+            nowEpochMs: facts.attemptAtEpochMs,
+            capacity: facts.capacity,
+            sessionReservations: read.sessionReservations?.value
+        })
+    );
+    assertGroupAdmissionWindowsOpen(read, facts, snapshot);
 }
 
 export function computeDeclineGroupAdmission(
@@ -145,7 +155,8 @@ export function computeDeclineGroupAdmission(
  */
 export function assertGroupAdmissionWindowsOpen(
     read: GroupMutationRead,
-    facts: GroupMutationFacts
+    facts: GroupMutationFacts,
+    snapshot?: GroupSnapshot
 ): void {
     if (read.group === null) {
         throw new GroupMutationRejectedError('Group not found');
@@ -154,7 +165,9 @@ export function assertGroupAdmissionWindowsOpen(
     const decision = computeGroupAdmissionDecision({
         admission: policy.admission,
         lifecycleState: read.group.value.lifecycleState,
-        activeMemberCount: countGroupPlayers(toPolicySnapshot(read, read.group.value, facts.attemptAtEpochMs)),
+        activeMemberCount: countGroupPlayers(
+            snapshot ?? toPolicySnapshot(read, read.group.value, facts.attemptAtEpochMs)
+        ),
         invited: true,
         nowEpochMs: facts.attemptAtEpochMs
     });

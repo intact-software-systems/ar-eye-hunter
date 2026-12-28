@@ -20,6 +20,7 @@ describe('what a page build takes in place of a package (D1364)', () => {
             'apps/grumpy-town/vite.config.ts',
             'apps/rallar-black-box/vite.config.ts',
             'apps/rallar-black-box-headless/vite.config.ts',
+            'apps/rallar-table/vite.config.ts',
             'apps/relic-hunters-v1/vite.config.ts'
         ]));
     });

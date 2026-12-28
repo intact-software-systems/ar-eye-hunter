@@ -2,7 +2,13 @@
 import type { Either } from '@shared/resilience/Either.ts';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it, vi } from 'vitest';
+import {
+    describe,
+    expect,
+    it,
+    onTestFinished,
+    vi
+} from 'vitest';
 import {
     createBrowserAgentLaunchService,
     type BrowserAgentLaunchService
@@ -319,7 +325,7 @@ describe('Recipe Console browser-agent launch service', () => {
         })).rejects.toThrow('valid agent session ticket');
     });
 
-    it('keeps explicit anonymous and interactive-login compatibility at the legacy boundary', async () => {
+    it('leaves the sign-in to the agent page when no agent sessions are issued', async () => {
         const issueAgentTickets = vi.fn();
         const service = createBrowserAgentLaunchService({
             origin: 'https://blackbox.example.test',
@@ -327,11 +333,10 @@ describe('Recipe Console browser-agent launch service', () => {
             controlWsUrl: 'wss://control.example.test/control',
             apiBaseUrl: 'https://api.example.test',
             issueAgentSessions: false,
-            allowAnonymousControlToken: true,
             issueRunToken: async ({ runId, agentId }) => ({
                 runId,
                 agentId,
-                token: '',
+                token: 'legacy-run-token',
                 issuedAtEpochMs: 1_000,
                 expiresAtEpochMs: 61_000
             }),
@@ -348,7 +353,7 @@ describe('Recipe Console browser-agent launch service', () => {
         expect(issueAgentTickets).not.toHaveBeenCalled();
         expect(url.searchParams.get('actor')).toBe('legacy-agent');
         expect(url.searchParams.get('sessionId')).toBe('legacy-agent-session');
-        expect(url.hash).toBe('');
+        expect(url.hash).toBe('#controlToken=legacy-run-token');
     });
 
     it('normalizes an HTTP control base into the compatible control WebSocket endpoint', () => {
@@ -426,11 +431,19 @@ describe('Recipe Console browser-agent launch authority', () => {
 });
 
 describe('legacy runner browser-agent launch compatibility', () => {
-    it('copies multiple secured agent links that share the legacy run token', async () => {
+    it('copies agent links that each carry the run token issued to that agent', async () => {
         const copyText = vi.fn<(text: string, message: string) => Promise<void>>(
             async () => undefined
         );
         let message: string | undefined;
+        vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+            expect(new Headers(init.headers).get('authorization')).toBe('Bearer typed-operator-token');
+            const [, , runId, , agentId] = new URL(url).pathname.split('/');
+            return Response.json({ runId, agentId, token: `token-of-${agentId}`, issuedAtEpochMs: 1, expiresAtEpochMs: 2 });
+        });
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
         const actions = createRunnerAgentLaunchActions({
             agentRestoreSession: false,
             providerMode: 'simulated',
@@ -441,7 +454,8 @@ describe('legacy runner browser-agent launch compatibility', () => {
             groupId: group.groupId,
             applicationId: group.applicationId,
             workspaceId: group.workspaceId,
-            controlToken: 'shared-legacy-token',
+            // As typed; the agents join the server of `agentControlWsUrl`.
+            controlEndpoint: { baseUrl: 'https://control.example.test/control', token: 'typed-operator-token', fetchFn: fetch },
             copyText,
             setBusyAction: vi.fn(),
             setAgentLaunchMessage: (value) => {
@@ -460,8 +474,8 @@ describe('legacy runner browser-agent launch compatibility', () => {
             new URLSearchParams(new URL(link).hash.slice(1))
                 .get('controlToken')
         )).toEqual([
-            'shared-legacy-token',
-            'shared-legacy-token'
+            'token-of-legacy-agent-1',
+            'token-of-legacy-agent-2'
         ]);
         expect(message).toContain('Copied 2 one-time, short-lived agent links.');
     });
@@ -519,7 +533,7 @@ describe('Recipe Console control agent-launch API', () => {
         );
         expect(requests[0].init).toMatchObject({
             method: 'POST',
-            body: '{}'
+            body: '{"ttlMs":86400000}'
         });
     });
 
@@ -715,7 +729,7 @@ function liveLaunchConnection(
 function popup() {
     return {
         closed: false,
-        opener: {} as unknown,
+        opener: {},
         document: {
             title: '',
             body: { textContent: '' }

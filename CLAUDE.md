@@ -400,18 +400,18 @@ parallel:
 | `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                         |
 | `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over every carrier on the PostgreSQL API, two runners each, split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                       |
 
-The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town` and
+The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town`, `rallar-table` and
 `fjordfall`) validate in `games-release-gate.yml` on broad ready-PR runs. The gate runs when either
 Fjordfall or the other games are selected. For example, API-only changes run Fjordfall without the other
 games. Drafts and deployments skip the gate. Its lanes run in parallel:
 
-| Lane                    | Runs                                                                                                                                                                                                                             |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks-games`          | game app builds and game Bun server checks                                                                                                                                                                                       |
-| `bun-games`             | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
-| `fjordfall-smoke`       | the Fjordfall smoke set on desktop, tablet and phone, as four Playwright shards; only when selected                                                                                                                              |
-| `fjordfall-multiplayer` | Fjordfall type check and multiplayer browser tests; only when selected                                                                                                                                                           |
-| `e2e-game-rooms`        | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
+| Lane                    | Runs                                                                                                                                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `checks-games`          | game app builds and game Bun server checks                                                                                                                                                                                                                         |
+| `bun-games`             | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                                                                |
+| `fjordfall-smoke`       | the Fjordfall smoke set on desktop, tablet and phone, as four Playwright shards; only when selected                                                                                                                                                                |
+| `fjordfall-multiplayer` | Fjordfall type check and multiplayer browser tests; only when selected                                                                                                                                                                                             |
+| `e2e-game-rooms`        | the game-room browser lanes include three `rallar-table` shards and `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.

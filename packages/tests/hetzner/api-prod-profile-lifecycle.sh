@@ -417,7 +417,7 @@ deploy-control-success)
 	[[ "${commands}" != *'runuser -u postgres'* && "${commands}" != *'prisma migrate deploy'* ]]
 	[[ "${commands}" != *'apt install -y postgresql'* ]]
 	[[ "${commands}" != *'systemctl enable --now postgresql.service'* ]]
-	grep -Fq 'ExecStart=/usr/local/bin/bun run src/main.ts' /etc/systemd/system/rallar-black-box-control.service
+	grep -Eq '^ExecStart=.*/usr/local/bin/bun run src/main\.ts$' /etc/systemd/system/rallar-black-box-control.service
 	grep -Fq 'worker:headless' /etc/systemd/system/rallar-black-box-headless-worker.service
 	grep -Eq "^WorkingDirectory=${build_folder}$" /etc/systemd/system/rallar-black-box-headless-worker.service
 	assert_every ' ci' "^(runuser -u rallar -- )?npm --prefix ${build_folder} ci$"

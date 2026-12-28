@@ -1416,3 +1416,5 @@ sentence, or the question); its status.
 - [D1390](alm/d962-onwards.md#d1390): For which messages does a recipient give a receipt? "Repair it for 1.0": only for a message it took in. Status: In force.
 - [D1393](alm/d962-onwards.md#d1393): Who states the caller's address to the games servers? Caddy, for Relic and AR Eye as for the API, and both servers listen on `127.0.0.1` only. Status: In force.
 - [D1395](alm/d962-onwards.md#d1395): How does a Grumpy Town page behave during and after a long outage? It returns by itself for 15 minutes with the way back shared with the other games, and after 7 s says that the connection is lost, and offers "Reconnect" as soon as a press has an effect. Carries out D1376. Status: In force.
+- [D1396](alm/d962-onwards.md#d1396): What does the access key of the control server for test runs cover? An operator's key to read runs, a signed run token for each agent that outlasts a restart, and the server behind Caddy only. Status: In force.
+- [D1398](alm/d962-onwards.md#d1398): Which addresses may a link to the black-box pages name? Only an origin the page was built with, or a loopback address on a loopback page. Status: In force.
