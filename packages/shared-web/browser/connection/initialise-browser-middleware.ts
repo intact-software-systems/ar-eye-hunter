@@ -120,10 +120,7 @@ import {
     closeBrowserTransportResources,
     reportBrowserConnectionCleanupFailure
 } from './close-browser-transport-resources.ts';
-import {
-    createBrowserRtcHeldOfferReleases,
-    createBrowserRtcPeerAdmission
-} from './create-browser-rtc-peer-admission.ts';
+import { createBrowserRtcPeerAdmission } from './create-browser-rtc-peer-admission.ts';
 import {
     readBrowserServerCreationEpochMs,
     readBrowserServerExpiryEpochMs,
@@ -976,7 +973,6 @@ function initBrowserRtcGroupManager(
         timers: createDefaultTimers(),
         signal: input.options.signal
     });
-    const heldOfferReleases = createBrowserRtcHeldOfferReleases(webRtcConnectionService);
     const webRtcGroupManager = new WebRtcGroupManager(
         webRtcConnectionService,
         groupPeerLedger,
@@ -984,9 +980,8 @@ function initBrowserRtcGroupManager(
             rttReportingDegreeLimit: input.options.rttReportingDegreeLimit,
             onDesiredPeerIdsChanged: ({ rttReportingPeerIds }) =>
                 rtcRxStreamer.setRttReportingPeerIds(rttReportingPeerIds),
-            onOverlayAdopted: heldOfferReleases.onOverlayAdopted,
             onReconcilePassEnded: () => {
-                heldOfferReleases.onReconcilePassEnded();
+                webRtcConnectionService.releaseHeldInboundSignals();
                 deadLinkReporter?.observeLinks();
             },
             timers: createDefaultTimers()

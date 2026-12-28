@@ -356,7 +356,6 @@ describe('native observation handoff cleanup', () => {
             signalingDiagnostics: capture.diagnostics,
             readServerExpiryEpochMs: () => Date.now(),
             firstConnectionGeneration: Date.now(),
-            writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
         onTestFinished(() => service.disposeNativeObservations());
@@ -418,7 +417,6 @@ describe('the inbound stores a connect hands its two carriers', () => {
             faultPort: createPassThroughTransportFaultPort(),
             readServerExpiryEpochMs: () => Date.now(),
             firstConnectionGeneration: Date.now(),
-            writeRetainedSignalsDueNow: async () => [],
             peerAdmission: UNGATED_TEST_PEER_ADMISSION
         });
         const middleware = createDefaultApiMiddlewareTestDouble({
@@ -482,19 +480,12 @@ describe('browser RTC layout adoption composition', () => {
     it('applies an offer the browser held for its layout as soon as the connect adopts that layout', async () => {
         const nativeRuntime = installNativeRtcRuntime();
         onTestFinished(() => nativeRuntime.dispose());
-        const inboundEvents: ALInboundRuntimeDiagnosticsEvent[] = [];
         const group = createAcceptedGroupSnapshotFixture([SESSION.sessionId, 'startup-peer']);
-        const options: BrowserConnectOptions = {
-            ...OPTIONS,
-            scope: group.group,
-            diagnosticsPorts: toRallarDiagnosticsPorts({ inboundDiagnostics: (event) => inboundEvents.push(event) })
-        };
+        const options: BrowserConnectOptions = { ...OPTIONS, scope: group.group };
 
         const { connected } = await connectWithCarrierDoubles(options, NO_DECLARATIONS);
         const { webSocketQueueBox, webRtcGroupManager } = connected.middleware;
         await webSocketQueueBox.acceptIncomingMessage(toHeldOfferEnvelope('startup-peer'));
-        // The sixth refusal leaves the offer's next retry a second out.
-        await vi.waitFor(() => expect(readRetriedOfferCount(inboundEvents)).toBe(6), { timeout: 5_000 });
         expect(nativeRuntime.createdConnections).toEqual([]);
 
         groupStateSnapshotsRepository.setGroupStateSnapshot(group);
@@ -507,7 +498,6 @@ describe('browser RTC layout adoption composition', () => {
             () => expect(nativeRuntime.createdConnections[0]?.receivedDescriptions).toEqual([{ type: 'offer', sdp: 'held-offer-sdp' }]),
             { timeout: 400 }
         );
-        expect(readRetriedOfferCount(inboundEvents)).toBe(6);
     });
 });
 
@@ -988,10 +978,6 @@ function toHeldOfferEnvelope(senderId: string): ALMessage {
     return { ...message, id: { ...message.id, msgId: 'held-offer' } };
 }
 
-function readRetriedOfferCount(events: readonly ALInboundRuntimeDiagnosticsEvent[]): number {
-    return events.filter((event) => event.kind === 'consumer-invocation' && event.msgId === 'held-offer' && event.outcome === 'retry').length;
-}
-
 function createConnectionService(): WebRtcConnectionService {
     return new WebRtcConnectionService({
         send: async () => undefined,
@@ -1009,7 +995,6 @@ function createConnectionService(): WebRtcConnectionService {
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     });
 }

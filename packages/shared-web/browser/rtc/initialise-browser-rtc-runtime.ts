@@ -257,7 +257,6 @@ export async function initialiseRtcConnectionService(
         firstConnectionGeneration,
         timers: createDefaultTimers(),
         signalingDiagnostics: capture.diagnostics,
-        writeRetainedSignalsDueNow: (envelopes) => input.webSocketQueueBox.writeRetainedInboxMessagesDueNow(envelopes),
         peerAdmission: input.peerAdmission
     };
     try {

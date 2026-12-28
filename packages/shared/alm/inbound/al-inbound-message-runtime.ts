@@ -399,21 +399,6 @@ export class ALInboundMessageRuntime {
         return await this.resolveDataLane(msg).readOrderingSnapshot(trackKey, this.dependencies.clock.nowMs());
     }
 
-    async writeRetainedDeliveriesDueNow(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        if (this.disposed) {
-            return [];
-        }
-        const msgsByLane = new Map<ALInboundStoreLane, ALMessage[]>();
-        for (const msg of msgs) {
-            const lane = this.resolveDataLane(msg);
-            msgsByLane.set(lane, [...msgsByLane.get(lane) ?? [], msg]);
-        }
-        const broughtDue = await Promise.all(
-            [...msgsByLane].map(([lane, laneMsgs]) => lane.writeRetainedDeliveriesDueNow(laneMsgs))
-        );
-        return broughtDue.flat();
-    }
-
     /**
      * The lifetime the store a data message's lane writes it to gives a message that names no deadline: that store's
      * own `durableEffectTtlMs`. The lane is the one `admitIncomingMessage` and `retainIncomingMessage` choose.

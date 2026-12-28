@@ -1,10 +1,8 @@
-import { Temporal } from '@js-temporal/polyfill';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
 import { NonRetryableException } from '../../../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
-import { EntityStatus, type ResourceEntry } from '../../../queuebox/ResourceEntry.ts';
 import { Either } from '../../../resilience/Either.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { toError } from '../../../resilience/to-error.ts';
@@ -37,7 +35,6 @@ import { resolveALWorkEntryDueAtMs } from '../../work/read-al-work-ready-at.ts';
 import { retryALInboundLostWrite } from '../admission/retry-al-inbound-lost-write.ts';
 import type { ALInboundGapRenewalEffect, ALInboundPlanner } from '../al-inbound-admission-store.ts';
 import { ALInboundAdmittedDelivery } from '../al-inbound-admitted-delivery.ts';
-import { toALInboundLocalDeliveryEffectId } from '../al-inbound-effect-intent.ts';
 import { ALInboundMessageAdmission } from '../al-inbound-message-admission.ts';
 import type { ALInboundMessageRuntime, ALInboundRuntimeStores } from '../al-inbound-message-runtime.ts';
 import type { ALInboundOrderedDelivery } from '../al-inbound-ordered-delivery.ts';
@@ -54,7 +51,6 @@ import {
     AL_INBOUND_WORK_LEASE_MS,
     assertALInboundWorkCarrier,
     decodeALInboundWorkEntry,
-    toALInboundWorkKey,
     toALInboundWorkType,
     type ALPersistedInboundEffect
 } from '../al-inbound-work-entry.ts';
@@ -297,46 +293,6 @@ export class ALInboundStoreLane {
                 this.announceRetention(await this.admission.retainIncomingMessage(msg, source, planIncomingMessage)),
             () => ({ kind: 'not-admitted', reason: 'storage-unavailable' })
         );
-    }
-
-    /**
-     * Brings each message's local delivery that waits out a retry delay due now. The row keeps its status,
-     * attempts and deadline, so the retry schedule and its exhaustion are unchanged; a row claimed, settled
-     * or brought due meanwhile is left as it is. Answers the messages whose row it brought due.
-     */
-    async writeRetainedDeliveriesDueNow(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        if (this.disposed) {
-            return [];
-        }
-        const broughtDue = await this.readiness.runStoreOperation(
-            () => this.writeRetainedDeliveriesDueNowInStore(msgs),
-            (): readonly ALMessage[] => []
-        );
-        if (broughtDue.length > 0) {
-            this.work.committed(AL_WORK_UNDESCRIBED_COMMIT);
-        }
-        return broughtDue;
-    }
-
-    private async writeRetainedDeliveriesDueNowInStore(msgs: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        const { admissionStore } = this.input.stores;
-        const workType = toALInboundWorkType(admissionStore.namespace, this.input.runtime.carrier);
-        const nowMs = this.readNowMs();
-        const broughtDue: ALMessage[] = [];
-        for (const msg of msgs) {
-            if (await this.writeRetainedDeliveryDueNow(toALInboundLocalDeliveryEffectId(msg), workType, nowMs)) {
-                broughtDue.push(msg);
-            }
-        }
-        return broughtDue;
-    }
-
-    /** One retained delivery row of this lane's carrier, brought due now when it waits out a retry delay. */
-    private async writeRetainedDeliveryDueNow(effectId: string, workType: string, nowMs: number): Promise<boolean> {
-        const { workQueue, admissionStore } = this.input.stores;
-        const observed = await workQueue.getItem(toALInboundWorkKey(admissionStore.namespace, effectId));
-        return observed?.typeId === workType && isALInboundRetryDueAfter(observed, nowMs) &&
-            await workQueue.replaceIfObserved(observed, toALInboundRetryDueAt(observed, nowMs)) !== null;
     }
 
     /**
@@ -812,17 +768,6 @@ function createALInboundLaneControlAdmission(
         readGapNackRelayHops: dependencies.readGapNackRelayHops,
         isLayoutChildPeer: dependencies.isLayoutChildPeer
     });
-}
-
-function isALInboundRetryDueAfter(entry: ResourceEntry, nowMs: number): boolean {
-    return entry.status === EntityStatus.RETRY && resolveALWorkEntryDueAtMs(entry) > nowMs;
-}
-
-function toALInboundRetryDueAt(entry: ResourceEntry, nowMs: number): ResourceEntry {
-    return {
-        ...entry,
-        dequeueAudit: { ...entry.dequeueAudit, nextTs: Temporal.Instant.fromEpochMilliseconds(nowMs) }
-    };
 }
 
 function toALInboundReplayOutcome(

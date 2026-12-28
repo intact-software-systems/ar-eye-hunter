@@ -255,7 +255,7 @@ describe('WebRtcConnectionService signaling and creation', () => {
         }
     );
 
-    it('requests durable retry while inbound peer admission is transient', async () => {
+    it('creates no peer and spends no attempt while inbound peer admission is transient', async () => {
         const fixture = createFixture(budgetInput(), {
             ...UNGATED_TEST_PEER_ADMISSION,
             decideInbound: () => ({
@@ -265,9 +265,8 @@ describe('WebRtcConnectionService signaling and creation', () => {
         });
         await fixture.service.connectSignaler();
 
-        const result = await fixture.receive(offer());
+        await fixture.receive(offer());
 
-        expect(result).toBe('retry');
         expect(runtime.createdConnections).toHaveLength(0);
         expect(fixture.service.readPeerConnectionAttemptBudgetDiagnostics().consumedCount).toBe(0);
     });
@@ -1441,7 +1440,6 @@ async function withClockService(
         createOfferId: new DeterministicRtcOfferIds().createOfferId,
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: FIRST_CONNECTION_GENERATION,
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission: UNGATED_TEST_PEER_ADMISSION
     };
     const service = new WebRtcConnectionService(signaler, input, dependencies);

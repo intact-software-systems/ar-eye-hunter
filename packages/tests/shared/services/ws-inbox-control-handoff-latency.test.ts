@@ -46,18 +46,11 @@ import type {
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
-import { DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY } from '@shared/services/web-rtc-connection-service.ts';
 import {
     createDefaultWsQueueBoxClientService,
     type WsQueueBoxClientService
 } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
-import {
-    QRtcSignalingChannel,
-    QRtcSignalingMsgType,
-    QRtcSignalingType
-} from '@shared/webrtc/qrtc-signaling-contracts.ts';
-import { WsRtcSignalingTransportUsingWsQBox } from '@shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
 
 import '../../setup-browser-indexeddb.ts';
@@ -72,6 +65,7 @@ import { toTestALAckPayload } from '../../al-control-test-payloads.ts';
 
 const BATCH_STARTED_AT_MS = 1_800_000_000_000;
 const BACKGROUND_CONTROL_COUNT = 31;
+const MESSAGE_LIFETIME_MS = 30_000;
 
 afterEach(() => {
     vi.restoreAllMocks();
@@ -79,16 +73,16 @@ afterEach(() => {
     TestWebSocket.instances.length = 0;
 });
 
-it('hands RTC admission past a full control page before held outbound locks can consume the peer lifetime', async () => {
-    const fixture = await RtcControlHandoffFixture.create();
+it('hands an application message past a full control page before held outbound locks can consume its lifetime', async () => {
+    const fixture = await ControlHandoffFixture.create();
 
     const firstReservation = await fixture.seedFullInboundControlPage();
     expect(firstReservation).toHaveLength(16);
     expect(new Set(firstReservation.map((event) => event.kind))).toEqual(new Set(['send-control']));
     expect(firstReservation.every((event) => event.atMs === BATCH_STARTED_AT_MS)).toBe(true);
 
-    const admission = await fixture.admitRtcSignalThroughRealConflict();
-    await fixture.expectRtcDeliveryBeforeControlLocks(admission);
+    const admission = await fixture.admitMessageThroughRealConflict();
+    await fixture.expectDeliveryBeforeControlLocks(admission);
     await fixture.releaseControlLocksAndExpectExactDrain();
 }, 30_000);
 
@@ -134,9 +128,9 @@ class HeldOutboundControlLocks {
     }
 }
 
-namespace RtcControlHandoffFixture {
+namespace ControlHandoffFixture {
     export interface ReceiverClock {
-        readonly signalEpochMs: number;
+        readonly admittedAtMs: number;
         readonly startedAtMonotonicMs: number;
     }
 
@@ -144,7 +138,7 @@ namespace RtcControlHandoffFixture {
         controlSendCount: number;
         readonly controlStatuses: string[];
         receiverClock: ReceiverClock | undefined;
-        rtcDeliveredAtMs: number | undefined;
+        deliveredAtMs: number | undefined;
     }
 
     export interface Dependencies {
@@ -160,23 +154,23 @@ namespace RtcControlHandoffFixture {
     }
 
     export interface ConflictedAdmission extends ReceiverClock {
-        readonly signal: ALMessage;
-        readonly peerDeadlineAtMs: number;
+        readonly message: ALMessage;
+        readonly deadlineAtMs: number;
     }
 }
 
-class RtcControlHandoffFixture {
-    private readonly dependencies: RtcControlHandoffFixture.Dependencies;
+class ControlHandoffFixture {
+    private readonly dependencies: ControlHandoffFixture.Dependencies;
 
-    private constructor(dependencies: RtcControlHandoffFixture.Dependencies) {
+    private constructor(dependencies: ControlHandoffFixture.Dependencies) {
         this.dependencies = dependencies;
     }
 
-    static async create(): Promise<RtcControlHandoffFixture> {
+    static async create(): Promise<ControlHandoffFixture> {
         const locks = new HeldOutboundControlLocks();
         onTestFinished(() => locks.release());
         vi.stubGlobal('WebSocket', TestWebSocket);
-        const stores = await createRtcAdmissionStores();
+        const stores = await createAdmissionStores();
         const claimTrace: InboundClaimTrace[] = [];
         const firstBatchSelected = Promise.withResolvers<readonly InboundClaimTrace[]>();
         const releaseFirstBatch = Promise.withResolvers<void>();
@@ -193,19 +187,19 @@ class RtcControlHandoffFixture {
         const queueEngine = new InboxOutboxEngine();
         onTestFinished(() => queueEngine.stop());
         const connected = await connectWsQueueBoxService({ ...stores, queueEngine });
-        const observations: RtcControlHandoffFixture.Observations = {
+        const observations: ControlHandoffFixture.Observations = {
             controlSendCount: 0,
             controlStatuses: [],
             receiverClock: undefined,
-            rtcDeliveredAtMs: undefined
+            deliveredAtMs: undefined
         };
         onTestFinished(() => {
             // Held fixture work must resume before the separately owned shutdown hooks join it.
             releaseFirstBatch.resolve();
             locks.release();
         });
-        await observeRtcControlTraffic(connected.service, observations);
-        return new RtcControlHandoffFixture({
+        observeTraffic(connected.service, observations);
+        return new ControlHandoffFixture({
             locks,
             inboundStores: stores.inbound,
             queueEngine,
@@ -219,7 +213,7 @@ class RtcControlHandoffFixture {
 
     async seedFullInboundControlPage(): Promise<readonly InboundClaimTrace[]> {
         const bootstrap = newALAckControlMessage(
-            { v: 4, senderId: 'bootstrap-peer', msgId: 'unknown-control', ts: BATCH_STARTED_AT_MS, traceId: 'trace-ws-rtc-control-handoff-latency' },
+            { v: 4, senderId: 'bootstrap-peer', msgId: 'unknown-control', ts: BATCH_STARTED_AT_MS, traceId: 'trace-ws-inbox-control-handoff-latency' },
             toTestALAckPayload({
                 ackedMsgId: 'unknown',
                 originPeerId: 'self',
@@ -246,10 +240,10 @@ class RtcControlHandoffFixture {
         return await this.dependencies.waitForFirstBatch();
     }
 
-    async admitRtcSignalThroughRealConflict(): Promise<RtcControlHandoffFixture.ConflictedAdmission> {
-        const peerStartedAtMs = BATCH_STARTED_AT_MS + 18_539;
+    async admitMessageThroughRealConflict(): Promise<ControlHandoffFixture.ConflictedAdmission> {
+        const startedAtMs = BATCH_STARTED_AT_MS + 18_539;
         this.dependencies.locks.setNowMs(BATCH_STARTED_AT_MS + 29_947);
-        const signal = createRtcSignal();
+        const message = createNote();
         const commit = this.dependencies.inboundStores.admissionStore.commitBundle.bind(
             this.dependencies.inboundStores.admissionStore
         );
@@ -263,28 +257,28 @@ class RtcControlHandoffFixture {
             }
             return 'conflict';
         });
-        // Every later attempt's write is lost too, so the signal is retained however often its owner looks again; the
+        // Every later attempt's write is lost too, so the message is retained however often its owner looks again; the
         // store commits again once the row is retained, before its replay.
         restoreInboundWritesOnRetention(
             this.dependencies.inboundStores,
             loseInboundWritesFromNowOn(this.dependencies.inboundStores.admissionStore)
         );
         const receiverClock = {
-            signalEpochMs: Date.now(),
+            admittedAtMs: Date.now(),
             startedAtMonotonicMs: performance.now()
         };
         this.dependencies.observations.receiverClock = receiverClock;
-        const pending = await this.dependencies.service.acceptIncomingMessage(signal);
+        const pending = await this.dependencies.service.acceptIncomingMessage(message);
         expect(pending.right).toEqual({ kind: 'pending-admission' });
         return {
-            signal,
-            peerDeadlineAtMs: peerStartedAtMs + DEFAULT_WEB_RTC_PEER_ESTABLISHMENT_TIMEOUT_POLICY.timeoutMs,
+            message,
+            deadlineAtMs: startedAtMs + MESSAGE_LIFETIME_MS,
             ...receiverClock
         };
     }
 
-    async expectRtcDeliveryBeforeControlLocks(
-        admission: RtcControlHandoffFixture.ConflictedAdmission
+    async expectDeliveryBeforeControlLocks(
+        admission: ControlHandoffFixture.ConflictedAdmission
     ): Promise<void> {
         this.dependencies.releaseFirstBatch();
         for (let pass = 0; pass < 20; pass += 1) {
@@ -292,20 +286,20 @@ class RtcControlHandoffFixture {
             await Promise.resolve();
         }
         const elapsedBeforeWaitMs = performance.now() - admission.startedAtMonotonicMs;
-        const remainingPeerBudgetMs = Math.floor(
-            admission.peerDeadlineAtMs - admission.signalEpochMs - elapsedBeforeWaitMs
+        const remainingBudgetMs = Math.floor(
+            admission.deadlineAtMs - admission.admittedAtMs - elapsedBeforeWaitMs
         );
-        expect(remainingPeerBudgetMs).toBeGreaterThan(0);
+        expect(remainingBudgetMs).toBeGreaterThan(0);
         await expect.poll(async () => {
             await this.dependencies.queueEngine.runOnce();
             return {
-                admissionCompleted: this.hasCompletedAdmission(admission.signal),
-                rtcDelivered: this.dependencies.observations.rtcDeliveredAtMs !== undefined,
+                admissionCompleted: this.hasCompletedAdmission(admission.message),
+                delivered: this.dependencies.observations.deliveredAtMs !== undefined,
                 completedControlCount: this.completedControlCount()
             };
-        }, { timeout: remainingPeerBudgetMs }).toEqual({
+        }, { timeout: remainingBudgetMs }).toEqual({
             admissionCompleted: true,
-            rtcDelivered: true,
+            delivered: true,
             completedControlCount: BACKGROUND_CONTROL_COUNT
         });
         expect(this.dependencies.observations.controlSendCount).toBe(BACKGROUND_CONTROL_COUNT);
@@ -313,9 +307,9 @@ class RtcControlHandoffFixture {
             Array.from({ length: BACKGROUND_CONTROL_COUNT }, () => 'admitted')
         );
         expect(this.dependencies.locks.count()).toBe(0);
-        expect(this.dependencies.observations.rtcDeliveredAtMs).toBeGreaterThan(admission.signalEpochMs);
-        expect(this.dependencies.observations.rtcDeliveredAtMs).toBeLessThanOrEqual(
-            admission.peerDeadlineAtMs
+        expect(this.dependencies.observations.deliveredAtMs).toBeGreaterThan(admission.admittedAtMs);
+        expect(this.dependencies.observations.deliveredAtMs).toBeLessThanOrEqual(
+            admission.deadlineAtMs
         );
     }
 
@@ -356,10 +350,10 @@ class RtcControlHandoffFixture {
         return admission;
     }
 
-    private hasCompletedAdmission(signal: ALMessage): boolean {
+    private hasCompletedAdmission(message: ALMessage): boolean {
         return this.dependencies.claimTrace.some((event) =>
             event.phase === 'released' && event.kind === 'admit-message' &&
-            event.effectId === toALInboundPendingAdmissionId(signal) && event.status === EntityStatus.COMPLETED
+            event.effectId === toALInboundPendingAdmissionId(message) && event.status === EntityStatus.COMPLETED
         );
     }
 
@@ -370,13 +364,13 @@ class RtcControlHandoffFixture {
     }
 }
 
-interface RtcAdmissionStores {
+interface AdmissionStores {
     readonly inbound: ALInboundRuntimeStores;
     readonly outbound: ALOutboundRuntimeStores<ALOutboundTransportMessage>;
 }
 
-async function createRtcAdmissionStores(): Promise<RtcAdmissionStores> {
-    const database = { dbName: `signaling-pending-${crypto.randomUUID()}`, namespace: 'browser-ws' };
+async function createAdmissionStores(): Promise<AdmissionStores> {
+    const database = { dbName: `inbox-pending-${crypto.randomUUID()}`, namespace: 'browser-ws' };
     const inbound = createDefaultIndexedDbALInboundRuntimeStores({ ...database, nowMs: Date.now });
     const outbound = createDefaultIndexedDbALOutboundRuntimeStores({
         ...database,
@@ -387,7 +381,7 @@ async function createRtcAdmissionStores(): Promise<RtcAdmissionStores> {
     return { inbound, outbound };
 }
 
-interface ConnectWsQueueBoxServiceInput extends RtcAdmissionStores {
+interface ConnectWsQueueBoxServiceInput extends AdmissionStores {
     readonly queueEngine: InboxOutboxEngine;
 }
 
@@ -399,13 +393,13 @@ interface ConnectedWsQueueBoxService {
 async function connectWsQueueBoxService(
     input: ConnectWsQueueBoxServiceInput
 ): Promise<ConnectedWsQueueBoxService> {
-    const client = new JsonWebSocketClient('ws://pending-signaling-test', createPassThroughTransportFaultPort());
+    const client = new JsonWebSocketClient('ws://pending-inbox-test', createPassThroughTransportFaultPort());
     onTestFinished(() => client.close());
     const connecting = client.connect();
     await Promise.resolve();
     const socket = TestWebSocket.instances.at(-1);
     if (!socket) {
-        throw new Error('Expected the signaling test WebSocket to be created');
+        throw new Error('Expected the test WebSocket to be created');
     }
     socket.open();
     await connecting;
@@ -425,10 +419,7 @@ async function connectWsQueueBoxService(
     return { socket, service };
 }
 
-async function observeRtcControlTraffic(
-    service: WsQueueBoxClientService,
-    observations: RtcControlHandoffFixture.Observations
-): Promise<void> {
+function observeTraffic(service: WsQueueBoxClientService, observations: ControlHandoffFixture.Observations): void {
     const sendControl = service.enqueueOutboxAllIfAbsent.bind(service);
     vi.spyOn(service, 'enqueueOutboxAllIfAbsent').mockImplementation(async (messages) => {
         observations.controlSendCount += messages.length;
@@ -436,24 +427,13 @@ async function observeRtcControlTraffic(
         observations.controlStatuses.push(...result.map((entry) => entry.verdict.kind));
         return result;
     });
-    const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
-        creationEpochMs: Date.now,
-        resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
-    });
-    await transport.connect({
-        sessionId: 'self',
-        token: 'test-token',
-        callbacks: {
-            onOpen: async () => {},
-            onClose: async () => {},
-            onError: async () => {},
-            onMessage: async () => {
-                const clock = observations.receiverClock;
-                if (!clock) {
-                    throw new Error('RTC delivery arrived before signal admission timing began');
-                }
-                observations.rtcDeliveredAtMs = clock.signalEpochMs + performance.now() - clock.startedAtMonotonicMs;
+    service.onInboxMessageDo('notes', {
+        onMessage: async () => {
+            const clock = observations.receiverClock;
+            if (!clock) {
+                throw new Error('The message arrived before its admission timing began');
             }
+            observations.deliveredAtMs = clock.admittedAtMs + performance.now() - clock.startedAtMonotonicMs;
         }
     });
 }
@@ -537,25 +517,16 @@ function createBackgroundMessages(): readonly ALMessage[] {
         ));
 }
 
-function createRtcSignal(): ALMessage {
+function createNote(): ALMessage {
     return newALUnicastMessage(
         {
             createdAtEpochMs: Date.now(),
             senderId: 'peer-c',
-            route: newALEventRoute('rtc', 'self'),
+            route: newALEventRoute('notes', 'self'),
             toPeerId: 'self',
-            typeId: 'rtc',
-            resource: {
-                channel: QRtcSignalingChannel.RtcSignal,
-                type: QRtcSignalingMsgType.Signal,
-                fromId: 'peer-c',
-                toId: 'self',
-                sessionId: 'self',
-                token: 'test-token',
-                signalType: QRtcSignalingType.IceCandidate,
-                connectionGeneration: 1,
-                payload: { description: null, candidate: { candidate: 'test-candidate' } }
-            }
+            typeId: 'notes',
+            resource: { text: 'note' },
+            options: { ttlMs: MESSAGE_LIFETIME_MS }
         }
     );
 }

@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-    BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON,
-    createBrowserRtcHeldOfferReleases,
     createBrowserRtcPeerAdmission
 } from '@shared-web/browser/connection/create-browser-rtc-peer-admission.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
@@ -98,8 +96,7 @@ describe('browser RTC peer admission', () => {
                     expect(dial.left?.kind).toBe('dial-denied');
                 }
 
-                const inboundResult = await inbound.connection.receive(offer(peerId));
-                expect(inboundResult).toBe(allowed ? undefined : 'retry');
+                await inbound.connection.receive(offer(peerId));
                 if (allowed) {
                     expect(inbound.connection.nativePeer(peerId).remoteDescription?.type).toBe('offer');
                 }
@@ -226,7 +223,7 @@ describe('browser RTC peer admission', () => {
 
             // The policy holds the offer for a retry because no layout this room dials names the peer.
             expect(runtime.groupPeerLedger.isPeerDialAllowedByAnyGroup('peer-planned')).toBe(false);
-            expect(await runtime.connection.receive(offer('peer-planned'))).toBe('retry');
+            await runtime.connection.receive(offer('peer-planned'));
             expect(runtime.connection.service.readPeer('peer-planned')).toBeUndefined();
             expect(runtime.connection.service.knownPeerIds().slice().sort()).toEqual(['peer-accepted', 'peer-shared']);
         }
@@ -241,7 +238,7 @@ describe('browser RTC peer admission', () => {
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
             await hydrateSecondRoomWithoutReconcile(runtime, ['c1']);
 
-            expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
+            await runtime.connection.receive(offer('c1'));
 
             expect(runtime.connection.nativePeer('c1').remoteDescription?.type).toBe('offer');
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, 'b2', 'b3', 'b4', 'b5', 'c1']);
@@ -251,7 +248,7 @@ describe('browser RTC peer admission', () => {
             const runtime = await createFullCapRuntime({ accepted, planned: early });
             await hydrateSecondRoomWithoutReconcile(runtime, ['c1']);
 
-            expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
+            await runtime.connection.receive(offer('c1'));
 
             expect(runtime.connection.service.readPeer('b1')).toBeUndefined();
             expect(runtime.manager.readDiagnostics()).toMatchObject({ disconnectCount: 1, retainedEvictionCount: 0 });
@@ -277,7 +274,7 @@ describe('browser RTC peer admission', () => {
             expect(runtime.manager.readDiagnostics()).toMatchObject({ retainedCreatedCount: 1, retainedEvictionCount: 0, disconnectCount: 0 });
             await hydrateSecondRoomWithoutReconcile(runtime, ['c1']);
 
-            expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
+            await runtime.connection.receive(offer('c1'));
 
             expect(runtime.connection.service.readPeer('b1')).toBeUndefined();
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, 'b2', 'b3', 'b4', 'b5', 'c1']);
@@ -294,7 +291,7 @@ describe('browser RTC peer admission', () => {
             await hydrateSecondRoomWithoutReconcile(runtime, ['c1']);
             const passesBefore = runtime.manager.readDiagnostics().reconcileRunCount;
 
-            expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
+            await runtime.connection.receive(offer('c1'));
             await runtime.manager.whenReconciled();
 
             expect(runtime.connection.service.readPeer('b1')).toBeUndefined();
@@ -312,7 +309,7 @@ describe('browser RTC peer admission', () => {
             const runtime = await createFullCapRuntimeOverReplacedLayout(replaced, current);
             await hydrateSecondRoomWithoutReconcile(runtime, ['c1']);
 
-            expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
+            await runtime.connection.receive(offer('c1'));
 
             expect(runtime.connection.nativePeer('c1').remoteDescription?.type).toBe('offer');
             expect(sortedKnownPeerIds(runtime)).toEqual([...replaced.slice(1), ...current, 'c1']);
@@ -325,7 +322,7 @@ describe('browser RTC peer admission', () => {
             const current = ['b1', 'b2', 'b3', 'b4', 'b5'];
             const runtime = await createFullCapRuntimeOverReplacedLayout(replaced, current);
 
-            expect(await runtime.connection.receive(offer('c1'))).toBe('retry');
+            await runtime.connection.receive(offer('c1'));
 
             expect(runtime.connection.service.readPeer('c1')).toBeUndefined();
             expect(sortedKnownPeerIds(runtime)).toEqual([...replaced, ...current]);
@@ -335,16 +332,16 @@ describe('browser RTC peer admission', () => {
             const runtime = await createFullCapRuntime({ accepted, planned: [...early, 'b6'] });
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
 
-            expect(await runtime.connection.receive(offer('b6'))).toBe('retry');
+            await runtime.connection.receive(offer('b6'));
 
             expect(runtime.connection.service.readPeer('b6')).toBeUndefined();
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
         });
 
-        it('an early peer\'s offer held at a full cap is brought due by the reconcile pass after a peer closes', async () => {
+        it('an early peer\'s offer held at a full cap is applied by the reconcile pass after a peer closes', async () => {
             const runtime = await createFullCapRuntime({ accepted, planned: [...early, 'b6'] });
-            expect(await runtime.connection.receive(offer('b6'))).toBe('retry');
-            expect(runtime.connection.broughtDueSenderIds).toEqual([]);
+            await runtime.connection.receive(offer('b6'));
+            expect(runtime.connection.service.readPeer('b6')).toBeUndefined();
 
             // The planned layout drops b1 and this browser closes it, so the pass frees its slot and does not redial it.
             runtime.plannedOverlays.set(toScopedOverlayId(runtime.group.group), {
@@ -355,13 +352,13 @@ describe('browser RTC peer admission', () => {
             runtime.connection.service.removePeerIfPresent('b1');
             await runtime.manager.notifyOverlayTopologyChanged();
 
-            expect(runtime.connection.broughtDueSenderIds).toEqual(['b6']);
+            expect(runtime.connection.nativePeer('b6').receivedDescriptions).toEqual([{ type: 'offer', sdp: 'b6-offer' }]);
         });
 
         it('an offer from a peer of a layout this browser has not adopted yet is held, not dropped, while an early peer could make room', async () => {
             const runtime = await createFullCapRuntime({ accepted, planned: early });
 
-            expect(await runtime.connection.receive(offer('c1'))).toBe('retry');
+            await runtime.connection.receive(offer('c1'));
 
             expect(runtime.connection.service.readPeer('c1')).toBeUndefined();
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
@@ -370,31 +367,25 @@ describe('browser RTC peer admission', () => {
         it('the side that sends the offers keeps no such offer and closes no one for it; it makes its own once the layout names the peer', async () => {
             const runtime = await createFullCapRuntime({ accepted, planned: early });
 
-            expect(await runtime.connection.receive(offer('0-peer'))).toBeUndefined();
+            await runtime.connection.receive(offer('0-peer'));
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
 
             await adoptSecondRoomLayout(runtime, ['0-peer']);
-            await runtime.connection.service.writeHeldInboundSignalsDueNow(BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON);
             const native = runtime.connection.nativePeer('0-peer');
             await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
 
-            expect(runtime.connection.broughtDueSenderIds).toEqual([]);
             expect(native.receivedDescriptions).toEqual([]);
             expect(native.localDescription?.type).toBe('offer');
         });
 
         it('the held offer is delivered when the layout is adopted, and one early peer closes for it', async () => {
             const runtime = await createFullCapRuntime({ accepted, planned: early });
-            expect(await runtime.connection.receive(offer('c1'))).toBe('retry');
+            await runtime.connection.receive(offer('c1'));
             await hydrateSecondRoomWithoutReconcile(runtime, ['c1']);
 
-            await runtime.connection.service.writeHeldInboundSignalsDueNow(BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON);
-            expect(runtime.connection.broughtDueSenderIds).toEqual(['c1']);
-            expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...early]);
+            runtime.connection.service.releaseHeldInboundSignals();
 
-            // The transport delivers the released signal again.
-            expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
-            expect(runtime.connection.nativePeer('c1').remoteDescription?.type).toBe('offer');
+            await vi.waitFor(() => expect(runtime.connection.nativePeer('c1').remoteDescription?.type).toBe('offer'));
             expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, 'b2', 'b3', 'b4', 'b5', 'c1']);
         });
 
@@ -402,21 +393,12 @@ describe('browser RTC peer admission', () => {
             const newPeers = ['c1', 'c2', 'c3', 'c4', 'c5'];
             const runtime = await createFullCapRuntime({ accepted, planned: early });
             for (const peerId of newPeers) {
-                expect(await runtime.connection.receive(offer(peerId))).toBe('retry');
+                await runtime.connection.receive(offer(peerId));
             }
 
             await adoptSecondRoomLayout(runtime, newPeers);
-            expect(sortedKnownPeerIds(runtime)).toEqual([...accepted, ...newPeers]);
-            const entries = newPeers.map((peerId) => runtime.connection.nativePeer(peerId));
 
-            await runtime.connection.service.writeHeldInboundSignalsDueNow(BROWSER_RTC_STAGE_LAYOUT_MISMATCH_REASON);
-            expect(runtime.connection.broughtDueSenderIds.slice().sort()).toEqual(newPeers);
-            // The transport delivers each released signal again.
-            for (const peerId of newPeers) {
-                expect(await runtime.connection.receive(offer(peerId))).toBeUndefined();
-            }
-
-            expect(newPeers.map((peerId) => runtime.connection.nativePeer(peerId))).toEqual(entries);
+            expect(runtime.connection.createdPeerIds().filter((peerId) => newPeers.includes(peerId)).sort()).toEqual(newPeers);
             for (const peerId of newPeers) {
                 expect(runtime.connection.nativePeer(peerId).receivedDescriptions).toContainEqual({ type: 'offer', sdp: `${peerId}-offer` });
             }
@@ -427,7 +409,7 @@ describe('browser RTC peer admission', () => {
             const fullAccepted = [...accepted, ...early];
             const runtime = await createFullCapRuntime({ accepted: fullAccepted, planned: fullAccepted });
 
-            expect(await runtime.connection.receive(offer('c1'))).toBeUndefined();
+            await runtime.connection.receive(offer('c1'));
 
             expect(runtime.connection.service.readPeer('c1')).toBeUndefined();
             expect(sortedKnownPeerIds(runtime)).toEqual(fullAccepted);
@@ -482,7 +464,7 @@ async function createFullCapRuntime(layouts: FullCapLayouts): Promise<AdmissionR
     const manager = new WebRtcGroupManager(
         connection.service,
         groupPeerLedger,
-        { ...createBrowserRtcHeldOfferReleases(connection.service), timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => connection.service.releaseHeldInboundSignals(), timers: createDefaultTimers() }
     );
     await connection.service.connectSignaler();
     await manager.acceptGroupUpdate(group);
@@ -621,7 +603,7 @@ async function createAdmissionRuntime(scenario: AdmissionScenario): Promise<Admi
     const manager = new WebRtcGroupManager(
         connection.service,
         groupPeerLedger,
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     // Hydrate the real group owner without starting automatic reconciliation;
     // outbound and inbound tests must each attempt creation from an empty service.

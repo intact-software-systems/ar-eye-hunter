@@ -18,7 +18,6 @@ import {
 } from '@shared-web/browser/al-runtime/browser-al-runtime-stores.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import {
-    createBrowserRtcHeldOfferReleases,
     createBrowserRtcPeerAdmission
 } from '@shared-web/browser/connection/create-browser-rtc-peer-admission.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
@@ -54,7 +53,6 @@ import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { WebRtcGroupPeerLedger } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
-import type { WebRtcGroupManagerOptions } from '@shared/services/webrtc-group-manager-contracts.ts';
 import {
     createDefaultWsQueueBoxClientService,
     WsQueueBoxClientService
@@ -107,12 +105,6 @@ describe('browser RTC runtime composition', () => {
         expect(service.knownPeerIds()).toEqual([]);
         expect(startup.nativeRuntime.createdConnections).toHaveLength(0);
         expect(service.readPeerConnectionAttemptBudgetDiagnostics().consumedCount).toBe(0);
-        await vi.waitFor(() =>
-            expect(startup.consumerEvents).toContainEqual(expect.objectContaining({
-                kind: 'consumer-invocation',
-                outcome: 'retry'
-            }))
-        );
         if (mode !== 'off') {
             expect(startup.signalingEvents).toContainEqual(expect.objectContaining({ kind: 'service-signal-route', disposition: 'policy-retry' }));
         }
@@ -134,19 +126,13 @@ describe('browser RTC runtime composition', () => {
         ]);
     });
 
-    it('answers an offer that arrives during startup with a retry that creates no peer and spends no attempt, and admits it once a room names its sender', async () => {
+    it('holds an offer that arrives during startup, which creates no peer and spends no attempt, and admits it once a room names its sender', async () => {
         const startup = await startRtcRuntimeWithStartupOffer('off');
         const service = startup.initialized.webRtcConnectionService;
 
         expect(service.knownPeerIds()).toEqual([]);
         expect(startup.nativeRuntime.createdConnections).toHaveLength(0);
         expect(service.readPeerConnectionAttemptBudgetDiagnostics().consumedCount).toBe(0);
-        await vi.waitFor(() =>
-            expect(startup.consumerEvents).toContainEqual(expect.objectContaining({
-                kind: 'consumer-invocation',
-                outcome: 'retry'
-            }))
-        );
 
         await nameStartupPeerInRoom(startup);
 
@@ -154,27 +140,6 @@ describe('browser RTC runtime composition', () => {
         expect(startup.nativeRuntime.createdConnections[0].receivedDescriptions).toEqual([
             { type: 'offer', sdp: 'startup-peer-offer' }
         ]);
-    });
-
-    it('brings an offer held during startup due at the first adoption of a layout that names its sender', async () => {
-        const startup = await startRtcRuntimeWithStartupOffer('off');
-        const service = startup.initialized.webRtcConnectionService;
-        await vi.waitFor(() =>
-            expect(startup.consumerEvents).toContainEqual(expect.objectContaining({
-                kind: 'consumer-invocation',
-                outcome: 'retry'
-            }))
-        );
-        const manager = await joinStartupRoom(startup, createBrowserRtcHeldOfferReleases(service));
-        const writeDueNow = vi.spyOn(startup.queueBox, 'writeRetainedInboxMessagesDueNow');
-
-        publishStartupPeerLayout(startup);
-        await manager.notifyOverlayTopologyChanged();
-
-        expect(writeDueNow).toHaveBeenCalledWith([
-            expect.objectContaining({ id: expect.objectContaining({ msgId: startup.offerMsgId }) })
-        ]);
-        await vi.waitFor(() => expect(service.knownPeerIds()).toEqual(['startup-peer']));
     });
 
     it('disposes only diagnostic scope when the original signaling connection rejects', async () => {
@@ -732,11 +697,6 @@ function createKeyedRoomSnapshot(sessionIds: readonly string[]): GroupSnapshot {
     };
 }
 
-const IGNORED_HELD_OFFER_RELEASES: Pick<WebRtcGroupManagerOptions, 'onOverlayAdopted' | 'onReconcilePassEnded'> = {
-    onOverlayAdopted: async () => {},
-    onReconcilePassEnded: () => {}
-};
-
 interface StartupRtcRuntime {
     readonly queueBox: WsQueueBoxClientService;
     readonly offerMsgId: string;
@@ -841,29 +801,22 @@ function publishStartupPeerLayout(startup: StartupRtcRuntime): void {
 }
 
 /** Publishes the startup room and gives it to a group manager over the startup's ledger. */
-async function joinStartupRoom(
-    startup: StartupRtcRuntime,
-    heldOfferReleases: Pick<WebRtcGroupManagerOptions, 'onOverlayAdopted' | 'onReconcilePassEnded'>
-): Promise<WebRtcGroupManager> {
+async function joinStartupRoom(startup: StartupRtcRuntime): Promise<WebRtcGroupManager> {
     groupStateSnapshotsRepository.setGroupStateSnapshot(startup.room);
-    const manager = new WebRtcGroupManager(
-        startup.initialized.webRtcConnectionService,
-        startup.groupPeerLedger,
-        { ...heldOfferReleases, timers: createDefaultTimers() }
-    );
+    const { webRtcConnectionService } = startup.initialized;
+    const manager = new WebRtcGroupManager(webRtcConnectionService, startup.groupPeerLedger, {
+        onReconcilePassEnded: () => webRtcConnectionService.releaseHeldInboundSignals(),
+        timers: createDefaultTimers()
+    });
     await startup.groupPeerLedger.getOrCreate(startup.room.group).acceptGroupUpdate(startup.room);
     return manager;
 }
 
-/**
- * Publishes a room whose accepted layout names `startup-peer` to the startup's group peer ledger, then runs the
- * release the browser's adoption of that layout runs, so the offer held for it is due at once and its admission
- * waits on no retry delay.
- */
+/** Publishes a room, then has the browser adopt its accepted layout, which names `startup-peer`. */
 async function nameStartupPeerInRoom(startup: StartupRtcRuntime): Promise<void> {
+    const manager = await joinStartupRoom(startup);
     publishStartupPeerLayout(startup);
-    await joinStartupRoom(startup, IGNORED_HELD_OFFER_RELEASES);
-    await createBrowserRtcHeldOfferReleases(startup.initialized.webRtcConnectionService).onOverlayAdopted();
+    await manager.notifyOverlayTopologyChanged();
 }
 
 /** A native peer connection to `peerId` whose channels are open, torn down with the test. */

@@ -603,13 +603,6 @@ export class WsQueueBoxClientService {
             : Either.ofRight(direct);
     }
 
-    async writeRetainedInboxMessagesDueNow(messages: readonly ALMessage[]): Promise<readonly ALMessage[]> {
-        if (this.closed || messages.length === 0) {
-            return [];
-        }
-        return await this.inboundRuntime.writeRetainedDeliveriesDueNow(messages);
-    }
-
     cancelOutbox(msgId: string, traceId: string): ALOutboundCancelOutcome {
         return this.outboundRuntime.cancel(msgId, traceId);
     }

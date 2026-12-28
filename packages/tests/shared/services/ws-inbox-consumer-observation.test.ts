@@ -232,7 +232,7 @@ it('does not leak message identity between simultaneous clients and later callba
     }]);
 });
 
-it('observes a returned RTC receiver when that receiver catches its native callback error', async () => {
+it('observes an RTC receiver whose native callback throws, and keeps the error out of the diagnostics', async () => {
     vi.stubGlobal('WebSocket', TestWebSocket);
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
     const fixture = createConsumerFixture({ sinkThrows: true });
@@ -262,10 +262,13 @@ it('observes a returned RTC receiver when that receiver catches its native callb
     }
     socket.open();
     await connected;
-    expect(await fixture.service.acceptIncomingMessage(signal)).toMatchObject({ left: undefined, right: { kind: 'admitted' } });
-    await expect.poll(() => toConsumerInvocations(fixture.events)).toMatchObject([{ outcome: 'returned' }]);
+    expect(await fixture.service.acceptIncomingMessage({ ...signal, route: { ...signal.route, topicId: 'rtc-signaling' } })).toMatchObject({
+        left: undefined,
+        right: { kind: 'admitted' }
+    });
+    await expect.poll(() => toConsumerInvocations(fixture.events)).toMatchObject([{ selection: 'exact-type', outcome: 'threw' }]);
     expect(calls).toBe(1);
-    expect(errorLog).toHaveBeenCalledWith('Error in onMessage handler', original);
+    expect(errorLog).toHaveBeenCalledWith('A direct message callback failed', original);
     expect(JSON.stringify(toConsumerInvocations(fixture.events))).not.toContain('private');
 });
 

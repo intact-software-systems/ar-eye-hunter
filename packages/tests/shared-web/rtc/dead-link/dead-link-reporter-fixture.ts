@@ -129,7 +129,6 @@ export class DeadLinkReporterFixture {
             signal: this.#lifetime.signal
         });
         this.manager = new WebRtcGroupManager(this.connections, ledger, {
-            onOverlayAdopted: async () => {},
             onReconcilePassEnded: () => reporter?.observeLinks(),
             timers: createDefaultTimers()
         });

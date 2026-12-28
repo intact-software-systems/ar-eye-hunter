@@ -49,8 +49,11 @@ export class RtcPeerAdmission {
         if (this.context.entries.has(signal.fromId)) {
             return this.readKnownPeerAdmission(signal).allowed;
         }
+        if (this.context.attemptBudget.wouldRefuse(signal.fromId)) {
+            return false;
+        }
         if (this.context.entries.size >= this.context.maxPeerConnections()) {
-            return !this.context.attemptBudget.wouldRefuse(signal.fromId) && this.wouldAdmitAtCap(signal);
+            return this.wouldAdmitAtCap(signal);
         }
         const answer = this.readInboundPeerCreationAdmission(signal, 'below-cap');
         return answer.kind === 'answered' && answer.admission.allowed;

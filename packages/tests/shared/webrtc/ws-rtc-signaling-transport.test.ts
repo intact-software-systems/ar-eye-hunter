@@ -83,30 +83,6 @@ describe('WsRtcSignalingTransportUsingWsQBox', () => {
         ]);
     });
 
-    it('retains admitted signaling until the consumer accepts it', async () => {
-        const service = createSignalingQueueBox();
-        const observations = createSignalingObservations();
-        let deliveryAttempts = 0;
-        observations.callbacks.onMessage = async (_sessionId, _token, message) => {
-            deliveryAttempts += 1;
-            if (deliveryAttempts === 1) {
-                return 'retry';
-            }
-            observations.messages.push(message);
-        };
-        const transport = new WsRtcSignalingTransportUsingWsQBox(service, 'rtc', {
-            creationEpochMs: Date.now,
-            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
-        });
-        const socket = await openSignalingConnection(transport, observations.callbacks);
-        const message = createEnvelope('rtc', { hello: true });
-
-        socket.receive(JSON.stringify(message));
-
-        await vi.waitFor(() => expect(deliveryAttempts).toBe(2));
-        expect(observations.messages).toEqual([message]);
-    });
-
     it('hands a signal that was sent twice to its receiver twice, and one frame that arrives twice once', async () => {
         const sender = new WsRtcSignalingTransportUsingWsQBox(createSignalingQueueBox('peer-1'), 'rtc', {
             creationEpochMs: Date.now,

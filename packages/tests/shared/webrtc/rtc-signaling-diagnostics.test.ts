@@ -221,11 +221,12 @@ describe('owned RTC signaling observations', () => {
             sessionId: 'self',
             recipientId: 'self'
         };
-        expect(await receive(answeringSideDelivery)).toBe('retry');
+        await receive(answeringSideDelivery);
         expect(runtime.createdConnections).toHaveLength(0);
         expect(events).toContainEqual(expect.objectContaining({ kind: 'service-signal-route', disposition: 'policy-retry' }));
         inboundDecision = true;
-        await receive(answeringSideDelivery);
+        service.releaseHeldInboundSignals();
+        await vi.waitFor(() => expect(sent).toHaveLength(1));
         expect(runtime.createdConnections[0].receivedDescriptions).toHaveLength(1);
         expect(sent).toMatchObject([{ signalType: 'Answer', offerId: 'remote' }]);
         inboundDecision = false;
@@ -417,7 +418,7 @@ interface ObservedServiceFixture {
     readonly service: WebRtcConnectionService;
     readonly runtime: NativeRtcRuntime;
     readonly sent: readonly QRtcSignalingMessage[];
-    receive(input: SignalingReceiptInput): Promise<void | 'retry'>;
+    receive(input: SignalingReceiptInput): Promise<void>;
 }
 
 function isRelease(event: RtcSignalingDiagnostics.Event, disposition: RtcSignalingDiagnostics.CallerRelease): boolean {
@@ -493,7 +494,6 @@ function createObservedService(
         signalingDiagnostics: { nowEpochMs, record },
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async () => [],
         peerAdmission
     };
     const service = new WebRtcConnectionService({
@@ -520,7 +520,7 @@ function createObservedService(
             runtime.dispose();
         }
     });
-    const receive = async ({ resource, senderId, sessionId, recipientId }: SignalingReceiptInput): Promise<void | 'retry'> => {
+    const receive = async ({ resource, senderId, sessionId, recipientId }: SignalingReceiptInput): Promise<void> => {
         if (!registered) {
             throw new Error('Expected registered signaling port');
         }
@@ -532,7 +532,7 @@ function createObservedService(
             typeId: 'rtc',
             resource: null
         });
-        return await registered.callbacks.onMessage(sessionId, 'private-token', { ...envelope, payload: { ...envelope.payload, resource } });
+        await registered.callbacks.onMessage(sessionId, 'private-token', { ...envelope, payload: { ...envelope.payload, resource } });
     };
     return { service, runtime, sent, receive };
 }
