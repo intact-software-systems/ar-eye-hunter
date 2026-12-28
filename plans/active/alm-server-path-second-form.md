@@ -1,0 +1,97 @@
+# The second form of the switch to the server path
+
+Follows [the first form's comparison](alm-server-path-hold.md) (D1378, #1413). Decision id reserved: D1448. The maintainer, 28 December: "I think we should go ahead with the plan and start all we can. Evidence-based research towards a more
+adaptive Rallar", and on when it may land: "I think we should go ahead with the adaptive behavior into main once the evidence is clear and the branches are green. We don't have to wait for 1.0 cleared." (D1449). The writes outside AppInbox need an answer of their own.
+
+This page was committed before any code of the second form.
+
+## What the first form did wrong
+
+1. It starts on a good network: after one 60 kB message, at a match's start, when one player vanishes.
+2. It loses more `command` copies than today while the server path is silent, because it moves them too.
+
+## Step 1: which signal tells a full upload from a burst
+
+Read from the recorded runs of the first comparison (unsent bytes each 500 ms, 45 publishers on a good network, 70 on a bad one), then from 28 new recordings of today's code (`main` 664c41f6f, each 100 ms, seeds 31 to 43 of the bench and
+nine runs of AR Eye Hunter; one or two recordings a case; none is used in the comparison below).
+
+| Signal                                             | Good network                                                                         | Upload too narrow                              | Verdict                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------------------------- |
+| 64 KiB unsent (the first form)                     | A 60 kB message and a match's start reach it                                         | After 1.1 to 7 s                               | Cannot tell them apart                                                  |
+| Bytes over a mark for a time, and still draining   | None                                                                                 | After 4 to 50 s                                | Too late: a link that is suddenly too narrow sends nothing for 4 to 5 s |
+| Unsent bytes through the drain rate, against 0.5 s | Starts in most runs                                                                  | After 0.5 to 2 s                               | Too nervous                                                             |
+| **How long the oldest unsent bytes have waited**   | At most 0.34 s; one 0.8 s with 5 % loss; one 0.52 s when the page itself was blocked | Over 0.5 s after 0.6 to 5.4 s, then up to 29 s | **Separates them**                                                      |
+
+- **The rule, as simple as it can be:** _a link stands when something handed to it one second ago is still unsent._ One second is what a `live` message lives. One mark for each link is enough: the time, and the bytes handed over so far. When the
+  marked bytes have left, a new mark is set. The page looks only when it sends a `live` message.
+- Replayed on the 28 recordings like that: no start in the 16 publishers' recordings with 3 or 7 players on a good network, a 60 kB message each 10 s, a page that stalls 3 s each 20 s, both together, or 5 % loss, and none in five runs of AR Eye Hunter. With a narrow
+  upload it starts after 1.2 to 2.3 s, and after 5 to 6 s where the upload is nearly enough. At 0.75 s it would start falsely in one run of the game.
+- **What no rule tells in time:** a player who vanished looks the same as a narrow upload for the first seconds, since neither link moves. The page drops such a link after 5 to 8 s. So a false start there is made short instead: the switch ends with the link that caused it.
+- **Why the match's start is no longer a problem:** the first arena puts 20 to 54 KiB on a link at once, and it is gone within 0.1 s.
+
+**The silent server.** The page's own unsent bytes show it only after 12 to 26 s, because the operating system takes them first. On a quiet day the page hears from the server every 15 s at most, so silence alone proves nothing. It has to ask: the
+clock request over the socket exists on both sides and costs no row.
+
+**Where today chooses badly.** `live` in time from the weak player, today's code, one run each:
+
+| Upload    | 240  | 500  | 625   | 1,000 kbit/s |
+| --------- | ---- | ---- | ----- | ------------ |
+| 3 players | 56 % | 91 % | 100 % | 100 %        |
+| 7 players | 6 %  | 73 % | 46 %  | 15 %         |
+| AR Eye, 3 | 50 % | 44 % | 60 %  | 51 %         |
+
+With 7 players it is worst where the upload is best: with five links one or two always have room, and today a message goes to the server only when all are full. In AR Eye at 240 to 625 kbit/s 84 to 97 % of the frames already go over the server
+and half are late, because the game's other lanes, which have no server path, fill the upload. No switch repairs that.
+
+## The second form
+
+- Only `live` sends with a fallback move. `command`, `notification` and `rtc`-only messages go exactly as today.
+- It starts at a `live` send when any open peer link stands (the rule above).
+- It lasts 60 s, as the first form's did, and then the links are looked at again. It ends at once when the link that started it is gone.
+- It holds only while the server answers: when nothing came from the server for 2 s the page asks, and when nothing comes within 2 s more, `live` goes as today until the server is heard again.
+- No setting, no public surface, no change on the wire.
+
+**Does the per-recipient fallback ([plan](alm-per-recipient-fallback.md), sections 5 and 12) do part of this better?** AR Eye's session found that 4 to 14 % of the due frames at 1.0 Mbit/s and more went to one player only, 98 % of them because one of two links
+was full. The second form covers that, since one standing link is enough. The per-recipient way would leave the good link in use, but costs the server the same rows, needs a second leg for each send, and in rooms of 5 or more only sees direct neighbours. It
+stays the way for a link that never opens, which this switch does not see.
+
+**What it cannot do:** a relay with a full link holds messages of others, and their senders do not see it. So in rooms of 5 or more it helps the weak player's own `live`, not what passes through that player.
+
+## What is measured, and what decides
+
+Ways: A today (`main` 664c41f6f), H the first form, N the second form, W always over the server. All built from that `main`. Five seeds, 1 to 5, the ways of a seed in a row in the orders of the first comparison; 60 s of bad time; the instruments of the
+first comparison. The first form's rules for clear differences, close results and void runs hold.
+
+| Condition                                                       | Players | Ways                    |
+| --------------------------------------------------------------- | ------- | ----------------------- |
+| Upload 240 kbit/s                                               | 3       | A, H, N, W              |
+|                                                                 | 7       | A, N, W                 |
+| Upload 500 kbit/s                                               | 3, 7    | A, H, N, W              |
+| Upload 625 kbit/s                                               | 3       | A, N                    |
+|                                                                 | 7       | A, N, W                 |
+| Upload 1,000 kbit/s                                             | 3       | A, N                    |
+|                                                                 | 7       | A, H, N, W              |
+| One receiver with 256 kbit/s down                               | 3       | A, H, N, W              |
+| Good network                                                    | 3       | A, H, N                 |
+|                                                                 | 7       | A, N                    |
+| A 60 kB message each 10 s                                       | 3       | A, H, N                 |
+| The publisher's page stalls 3 s each 20 s                       | 3       | A, N                    |
+| 5 % loss                                                        | 3       | A, N                    |
+| One player vanishes                                             | 3       | A, H, N                 |
+| 384 kbit/s, and the server path silent from 20 to 50 s          | 3       | A, H, N, W              |
+| AR Eye Hunter: no cap; no cap with stalls; 625 and 1,000 kbit/s | 3       | A, N, and W at the caps |
+
+**The named measure:** the share of the weak player's `live` copies that arrive within 1 s. **The smallest gain worth having:** 10 points. **The deciding places:** 240 kbit/s with 3 players and 1,000 kbit/s with 7.
+
+N is proposed only if all of this holds:
+
+1. **Gain:** clearly better than A by 10 points or more in both deciding places, and in no condition clearly worse.
+2. **No false start:** in every run on a good network, with the 60 kB message, with stalls and with loss, no `live` goes over the server that would not under A. When a player vanishes, `live` is back on the links 12 s after at the latest.
+3. **Commands never worse than today:** over all runs of a condition not more `command` copies missed than under A, beyond one in a thousand; the same for `rtc`-only copies. Judged first where the server is silent.
+4. **Silent server:** `live` in time during the silence is not clearly worse than under A.
+5. **Nothing else clearly worse:** `live` between the others, forwarded copies, duplicates, messages told `failed` that everyone had, mean age on a good network (limit 20 ms).
+6. **Against the first form:** not clearly worse than H by more than 5 points where H gains. **Against W:** its figures and its server cost stand beside; N must cost the server less where the network is good.
+
+**The range:** measured at 3 and 7 players. A star up to 4 players, a tree from 5 and a mesh from 16 behave differently; anything said for 2 to 200 beyond these sizes is calculation and marked as such.
+
+**The database.** This writes outside AppInbox, as the first form does. The rows a second are counted again in the runs at 240 kbit/s. What the same messages would cost through AppInbox is measured with an existing AppInbox mutation, which is named here before its run.
