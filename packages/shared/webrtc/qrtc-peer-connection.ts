@@ -1,10 +1,12 @@
 import { IceConfig } from '../api/api-config.ts';
+import { retainNewest } from '../cache/retain-newest.ts';
 import { toExponentialBackoffMs } from '../resilience/ComputeAsyncTask.ts';
 import { toError } from '../resilience/to-error.ts';
 import { applyRtcMediaPolicy } from './apply-rtc-media-policy.ts';
 import {
     computeHeldRtcIceCandidates,
     flushRtcIceCandidateQueue,
+    MAX_HELD_RTC_ICE_CANDIDATES,
     resolveRtcHeldIceCandidateRelease,
     resolveRtcIceCandidateAdmission
 } from './flush-rtc-ice-candidate-queue.ts';
@@ -273,7 +275,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     private signalingLifetime = new AbortController();
     private outstandingOfferId: string | undefined;
     private offerResendTimer: ReturnType<typeof setTimeout> | undefined;
-    /** What met a closed socket, in order, with the newest copy of the offer alone. */
+    /** What met a closed socket, oldest first, until the socket opens or another native connection starts. */
     private unwrittenSignals: readonly QRtcSignal[] = [];
     /**
      * The newest remote connection generation whose Offer or Answer this connection applied. It is kept across
@@ -587,9 +589,9 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
     }
 
     /**
-     * Sends once more what met a closed socket, now that it is open. Nothing else sends a candidate again, and two peers
-     * behind NATs do not connect without the candidates of both. An offer goes only while it is open, and keeps the time
-     * of its next copy: the server drops what arrives before the page is back in its room.
+     * Sends what met a closed socket, now that it is open. Nothing else sends a candidate again, and two peers behind NATs
+     * do not connect without the candidates of both. An offer goes only while it is open. The time of its next copy
+     * stays: the server drops what arrives before this page is back in its room.
      */
     sendUnwrittenSignals(): void {
         const pc = this.status.pc;
@@ -601,7 +603,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         for (const signal of unwritten) {
             if (signal.signalType !== QRtcSignalingType.Offer || signal.offerId === this.outstandingOfferId) {
                 this.sendSignal(pc, signal)
-                    .catch((caught) => console.warn('RTC signal was not sent again', toError(caught)));
+                    .catch((caught) => console.warn('RTC signal was not sent', toError(caught)));
             }
         }
     }
@@ -1426,18 +1428,23 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         }
         catch (caught) {
             this.diagnostics.outboundSignalingErrorCount++;
-            if (isNoRoute(toQRtcSignalingAdmission(toError(caught)))) {
+            if (this.status.pc === pc && isNoRoute(toQRtcSignalingAdmission(toError(caught)))) {
                 this.keepUnwritten(signal);
             }
             throw caught;
         }
     }
 
+    /** A copy of a kept offer is not kept: the candidates it carries beyond the first are kept behind that one. */
     private keepUnwritten(signal: QRtcSignal): void {
-        const kept = signal.signalType === QRtcSignalingType.Offer
-            ? this.unwrittenSignals.filter(({ signalType }) => signalType !== QRtcSignalingType.Offer)
-            : this.unwrittenSignals;
-        this.unwrittenSignals = [...kept, signal];
+        const isKeptOffer = signal.signalType === QRtcSignalingType.Offer &&
+            this.unwrittenSignals.some((kept) =>
+                kept.signalType === QRtcSignalingType.Offer && kept.offerId === signal.offerId
+            );
+        if (!isKeptOffer) {
+            this.unwrittenSignals =
+                retainNewest([...this.unwrittenSignals, signal], MAX_HELD_RTC_ICE_CANDIDATES).retained;
+        }
     }
 
     private recordOutboundSignal(signalType: QRtcSignalingType): void {

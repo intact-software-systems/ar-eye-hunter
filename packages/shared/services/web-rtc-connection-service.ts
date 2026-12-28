@@ -598,8 +598,8 @@ export class WebRtcConnectionService {
     private toSignalingProtocol(): QRtcSignalingTransportCallbacks {
         return {
             onOpen: async () => {
-                for (const { connection } of this.livePeers()) {
-                    connection.sendUnwrittenSignals();
+                for (const { peer } of this.peerEntryByPeerId.values()) {
+                    peer.connection.sendUnwrittenSignals();
                 }
             },
             onClose: async () => {},

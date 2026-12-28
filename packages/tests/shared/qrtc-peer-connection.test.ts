@@ -8,8 +8,6 @@ import {
 } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage } from '@shared/al-contracts/al-contract.ts';
-import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
-import { toALOutboundMessage } from '@shared/alm/outbound/to-al-outbound-message.ts';
 import {
     decodeRtcSignalingEnvelope,
     decodeRtcSignalingMessage
@@ -1704,10 +1702,10 @@ function createCandidateFrame(candidate: string): string {
             sessionId: 'peer-1',
             token: 'token-1',
             ...createRemoteCandidate(candidate, REMOTE_GENERATION)
-        }
+        },
+        options: { ttlMs: 30_000 }
     });
-    // The sender's carrier stamps the deadline its outbound admission keeps the signal for: 30 s from its creation.
-    return JSON.stringify(toALOutboundMessage(message, normalizeALQosPolicy(message).effective));
+    return JSON.stringify(message);
 }
 
 function createRecordingDependencies(events: RtcSignalingDiagnostics.Event[]): QRtcPeerConnection.Dependencies {
