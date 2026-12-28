@@ -22,6 +22,8 @@ test('new accounts can become friends and join the same party', async ({ browser
         for (const player of [page, guest]) {
             await player.getByText('Friends and invitations', { exact: true }).click();
         }
+        await expect(page.getByText('No friends or pending requests yet.')).toBeVisible();
+        await expect(page.getByRole('combobox', { name: 'Invitation destination' })).toHaveCount(0);
         await page.getByLabel('Friend username').fill(username);
         await page.getByRole('button', { name: 'Send friend request' }).click();
         await expect(page.getByText('Friend request sent')).toBeVisible();
@@ -31,6 +33,7 @@ test('new accounts can become friends and join the same party', async ({ browser
 
         await page.getByRole('button', { name: 'Refresh friends' }).click();
         await page.getByRole('button', { name: 'Invite ' + username + ' to party' }).click();
+        await expect(page.getByRole('button', { name: 'Invite to destination' })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Revoke party invitation' })).toBeVisible();
         await guest.getByRole('button', { name: 'Refresh party' }).click();
         await guest.getByRole('button', { name: 'Accept party invitation' }).click();

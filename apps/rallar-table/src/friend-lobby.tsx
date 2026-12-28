@@ -6,7 +6,6 @@ import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarParty } from '@shared-web/browser/parties/rallar-party.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
-import { RallarScheduledSessions } from '@shared-web/browser/rooms/sessions/rallar-scheduled-sessions.ts';
 
 import { playerCounts } from './catalogue.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
@@ -100,10 +99,9 @@ function AccountParty() {
     const [party] = useState(() => RallarParty.createBrowser(rallar, { scope }));
     const [entry] = useState(() => RallarRoomEntry.createBrowser(rallar, { scope }));
     const [friends] = useState(() => RallarFriends.createBrowser(rallar, entry, { scope }));
-    const [sessions] = useState(() => RallarScheduledSessions.createBrowser(rallar, entry, { scope }));
     return (
         <>
-            <FriendsPanel owner={friends} sessions={sessions} enabled={true} roomRef={null} scope={scope} />
+            <FriendsPanel owner={friends} enabled={true} roomRef={null} scope={scope} />
             <PartyPanel owner={party} friends={friends} />
         </>
     );
