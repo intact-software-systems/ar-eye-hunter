@@ -61,3 +61,39 @@ One weak player, whose whole traffic passes one queue in each direction. "Mostly
 
 - The server runs with `RALLAR_DB_PUBSUB=disabled`. Since #1460 links between servers need certificates, and here there is one server.
 - The page counts every frame by its type, on the WebSocket, the direct links and HTTP. That is new and the same in every arm.
+
+## Step 1: it happens on today's `main`
+
+`main` 664c41f6f, 3 players, "bad for 2 min", three runs on each carrier, 2026-12-28. Processor at most 65 %, none void.
+
+| Carrier       | Connection lost      | Socket open again | Back in the room   | Away in the bad time |
+| ------------- | -------------------- | ----------------- | ------------------ | -------------------- |
+| `ws`          | 3 of 3, after 70.1 s | after 91 to 95 s  | after 112 to 121 s | 42 to 50 s           |
+| With fallback | 3 of 3, after 70.1 s | after 79 to 93 s  | after 115 to 122 s | 45 to 50 s           |
+| `rtc` alone   | 0 of 3               |                   |                    | 0 s                  |
+
+- **The cause is the one known:** "No good clock answer over the open socket in time." The first clock request failed 16.6 s into the bad time, and then all of them for 54 s.
+- **The connection worked.** In the 20 s before the loss 126 to 166 other frames came down that WebSocket.
+- **Over `rtc` alone it is near:** 19 to 21 clock requests failed there as well, for up to 40 s in a row. A few good answers between them kept the connection.
+- **Weak `command`s in time:** out 56 to 65 % and in 30 to 34 % over `ws`; out 38 to 54 %, in 61 to 75 % with fallback; out 82 to 89 %, in 67 to 74 % over `rtc`.
+- **What changed on `main` since the last trial** does not touch this: #1460 sends RTC signals straight to their recipient, and #1490 links a returned page again sooner. The time of the loss is the same to the tenth of a second. #1498 is not merged.
+
+## Step 2: the platform floor
+
+Everything the weak and a healthy page sent and received, counted by type in the nine runs above. The app's messages, their receipts and the login are not in the table. Sizes are of the uncompressed text.
+
+| What                    | Carrier and frames                                                                         | How often, on a good link                                                      | Bytes                 |
+| ----------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | --------------------- |
+| Clock                   | WebSocket, `rallar.clock.request.v1` and `.reply.v1`                                       | every 15 s; after a failure again after 0.5 to 2 s                             | 60 up, 143 down       |
+| Session and presence    | HTTP `POST`, one for the session and one for each room                                     | about every 20 s each, 23 to 31 s on the bad path; the lease is 120 s          | 2,800 and 6,800 down  |
+| Membership, room state  | WebSocket `group-state.event`, `client-state.*`, `view.invalidated`; HTTP reads after them | when somebody comes, goes or changes something                                 | 1,000 to 6,800        |
+| Layout                  | WebSocket `overlay.topology`                                                               | when the layout changes                                                        | about 3,250           |
+| Links between the pages | WebSocket `rtc-signaling`; ping on each data channel; `rtt` and `rtc-dead-link` reports    | signals while a link is made; a ping every 5 s; a report about every 3 to 15 s | 1,500; 55; 670 to 820 |
+| Receipts and repairs    | `al.control.*`, on the carrier of the message                                              | one or more for each receipted message                                         | about 1,000 to 1,300  |
+
+- **It is small.** Without receipts, a page whose room changes nothing uses about 0.8 kB a second (`rtc` runs, healthy page), 4 % of the narrow path of 20 kB. Receipts take more: 4.6 to 5 kB a second on that path with fallback and over `rtc`, 1.8 over `ws`.
+- **Most of it is the presence renewal's answer:** the server sends the whole room back each time, 6.8 kB with 3 players. How it grows with the room is not counted yet.
+- **Nothing orders it before other traffic,** read in the code. The browser hands each frame to the one WebSocket at once (`json-web-socket-client.ts`), the server does the same (`json-web-socket-server.ts`). A clock answer skips the server's own work, but waits behind whatever the connection already holds. HTTP calls have connections of their own and share only the path. On the direct links the ping shares ALM's data channel.
+- **And yet it got through.** All 47 renewals that the weak page made while its connection stood were answered, in 2 to 8 s, on a path that was full. One more failed, in the second the page ended its own connection. The lease of 120 s leaves room for several failed tries.
+
+So in this condition the traffic that keeps a player in the room needs no protection. What ends the connection is the page's own rule about the clock.
