@@ -1,7 +1,5 @@
 import {
     isALHopCompletionAck,
-    type ALAckPayload,
-    type ALNackPayload,
     type ALPendingAckSnapshot
 } from '../../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
@@ -12,29 +10,27 @@ import type { ALInboundControlAdmissionCandidate } from './compute-al-inbound-co
 import {
     hasALOutsideStatement,
     isALSameReceiptStatement,
-    toALReceiptStatementHistory,
-    toALReceiptStatementSubject,
+    type ALReceiptAckSubject,
+    type ALReceiptStatementHistory,
     type ALReceiptStatementSubject
 } from './is-al-same-receipt-statement.ts';
 
 /** One acknowledgement, and what the relay holds of its message once those before it were judged. */
 export interface ALInboundAcknowledgementJudgement {
-    readonly ack: ALAckPayload;
+    readonly ack: ALReceiptAckSubject;
     readonly pending: ALPendingAckSnapshot | undefined;
-    readonly acks: readonly ALAckPayload[];
-    readonly nacks: readonly ALNackPayload[];
+    readonly history: ALReceiptStatementHistory;
     readonly owner: ALInboundMessageOwner;
 }
 
 /** Every reason this acknowledgement may not be admitted; an absent obligation makes the rest moot. */
 export function validateALInboundAcknowledgement(
-    { ack, pending, acks, nacks, owner }: ALInboundAcknowledgementJudgement
+    { ack: subject, pending, history, owner }: ALInboundAcknowledgementJudgement
 ): readonly ALMessageRejection[] {
     if (!pending) {
         return [rejectInboundControl('Inbound acknowledgement sender has no pending obligation')];
     }
-    const history = toALReceiptStatementHistory(acks, nacks);
-    const subject = toALReceiptStatementSubject(ack);
+    const ack = subject.control.payload;
     const issues: ALMessageRejection[] = [];
     if (!pending.expectedFromPeerIds.includes(ack.fromPeerId)) {
         issues.push(rejectInboundControl('Inbound acknowledgement sender has no pending obligation'));

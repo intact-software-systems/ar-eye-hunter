@@ -1,5 +1,6 @@
+import { decodeALAcks } from '../../al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
-import { AL_CONTROL_ACK_TYPE_ID } from '../../al-contracts/al-control-type-ids.ts';
+import { AL_CONTROL_ACK_BUNDLE_TYPE_ID, AL_CONTROL_ACK_TYPE_ID } from '../../al-contracts/al-control-type-ids.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import { parseALControlMessage } from '../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../al-contracts/al-message-persistence-validation.ts';
@@ -481,6 +482,9 @@ export function toALInboundClaimTrace(payload: ALInboundDurableEffect): ALMessag
 
 /** An ACK names the message it acknowledges; a NACK and a repair name the message they concern. */
 function toALControlSubjectMsgId(msg: ALMessage): string | null {
+    if (msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID) {
+        return decodeALAcks(msg).right?.[0]?.ackedMsgId ?? null;
+    }
     const control = parseALControlMessage(msg);
     if (control === undefined) {
         return null;

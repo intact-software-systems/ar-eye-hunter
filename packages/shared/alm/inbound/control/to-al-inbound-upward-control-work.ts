@@ -4,9 +4,9 @@ import {
     newALAckControlMessage,
     type ALAckPayload,
     type ALAckStatus,
+    type ALNackPayload,
     type ALPendingAckSnapshot
 } from '../../../al-contracts/al-control.ts';
-import type { ALReceiptControl } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import type { NormalizedALRuntimeStoreRetentionConfig } from '../../ALStoreRetention.ts';
 import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
 import type { ALInboundMessageOwner } from '../al-inbound-admission-store.ts';
@@ -41,7 +41,7 @@ export interface ALInboundUpwardControlContext {
 /** What a relay sends toward the origin: its own ACK, or a child's control it forwards readdressed. */
 export type ALInboundUpwardControl =
     | Readonly<{ kind: 'own-ack'; status: ALAckStatus; }>
-    | Readonly<{ kind: 'forwarded'; control: ALReceiptControl; }>
+    | Readonly<{ kind: 'forwarded-nack'; nack: ALNackPayload; }>
     /** The ACKs of one child's control, in one message; one or more. */
     | Readonly<{ kind: 'forwarded-acks'; acks: readonly ALAckPayload[]; }>;
 
@@ -92,8 +92,8 @@ function toUpwardControlMessages(
         traceId: context.traceId
     };
     switch (control.kind) {
-        case 'forwarded':
-            return [toALForwardedReceiptControlMessage(id, control.control, hop)];
+        case 'forwarded-nack':
+            return [toALForwardedReceiptControlMessage(id, { type: 'nack', payload: control.nack }, hop)];
         case 'forwarded-acks':
             return toALForwardedAcks(id, control.acks, hop);
         case 'own-ack':

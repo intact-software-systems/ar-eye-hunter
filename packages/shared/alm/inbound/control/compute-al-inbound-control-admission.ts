@@ -18,6 +18,11 @@ import type {
 import type { ALInboundDurableEffectWrite } from '../al-inbound-work-entry.ts';
 import { acceptALPendingAckPayload } from '../transition-al-pending-ack.ts';
 import type { AcksControlValue, PendingControlValue } from './al-inbound-control-rows.ts';
+import {
+    toALReceiptAckSubject,
+    toALReceiptStatementHistory,
+    type ALReceiptStatementHistory
+} from './is-al-same-receipt-statement.ts';
 import { toALInboundUpwardControlWork, type ALInboundUpwardControl } from './to-al-inbound-upward-control-work.ts';
 import { validateALInboundAcknowledgement } from './validate-al-inbound-control-admission.ts';
 
@@ -51,10 +56,13 @@ export interface ALInboundControlAdmissionCandidate {
     readonly pendingExpireAtTimestamp: number;
 }
 
-/** What the acknowledgements judged so far left: the row's state and history, and what goes upward. */
+/**
+ * What the acknowledgements judged so far left: the row's state and history, and what goes upward. The history keeps
+ * its subjects, so one frame encodes the signed content of a statement at most once.
+ */
 interface ALInboundAcknowledgementFold {
     readonly pending: ALPendingAckSnapshot | undefined;
-    readonly acks: readonly ALAckPayload[];
+    readonly history: ALReceiptStatementHistory;
     readonly forwarded: readonly ALAckPayload[];
     readonly completed: ALCompletedPendingAck | undefined;
     readonly refusals: readonly (readonly ALMessageRejection[])[];
@@ -64,11 +72,11 @@ export function computeALInboundControlAdmission(
     read: ALInboundControlAdmissionRead,
     retention: NormalizedALRuntimeStoreRetentionConfig
 ): ALInboundControlAdmissionCandidate {
-    const { pending, acks, forwarded, completed, refusals } = read.arrived.reduce(
+    const { pending, history, forwarded, completed, refusals } = read.arrived.reduce(
         (fold, ack) => foldAcknowledgement(read, fold, ack),
         {
             pending: read.pending,
-            acks: read.acks,
+            history: toALReceiptStatementHistory(read.acks, read.nacks),
             forwarded: [],
             completed: undefined,
             refusals: []
@@ -77,7 +85,7 @@ export function computeALInboundControlAdmission(
     return {
         read,
         refusals,
-        acks: { kind: 'acks', values: acks },
+        acks: { kind: 'acks', values: history.acks.map(({ control }) => control.payload) },
         pending: pending === undefined ? undefined : { kind: 'pending', value: pending },
         upwardEffects: computeUpwardAcknowledgementWork(read, { pending, forwarded, completed }, retention),
         acceptance: {
@@ -99,17 +107,21 @@ function foldAcknowledgement(
     fold: ALInboundAcknowledgementFold,
     ack: ALAckPayload
 ): ALInboundAcknowledgementFold {
-    const { pending, acks } = fold;
-    const issues = validateALInboundAcknowledgement({ ack, pending, acks, nacks: read.nacks, owner: read.owner });
+    const { pending, history } = fold;
+    const subject = toALReceiptAckSubject(ack);
+    const issues = validateALInboundAcknowledgement({ ack: subject, pending, history, owner: read.owner });
     if (issues.length > 0) {
         return { ...fold, refusals: [...fold.refusals, issues] };
     }
-    const transition = acceptALPendingAckPayload({ current: pending, acks, nacks: read.nacks, ack });
+    const transition = acceptALPendingAckPayload({ current: pending, history, ack: subject });
     const forwards = transition.relayedRecipientPeerIds.length > 0 || transition.relayedOutsidePeerIds.length > 0;
     return {
         ...fold,
         pending: transition.pending,
-        acks: [...acks.slice(-(AL_MESSAGE_RESOURCE_LIMITS.collectionEntries - 1)), ack],
+        history: {
+            ...history,
+            acks: [...history.acks.slice(-(AL_MESSAGE_RESOURCE_LIMITS.collectionEntries - 1)), subject]
+        },
         forwarded: forwards ? [...fold.forwarded, ack] : fold.forwarded,
         completed: transition.completed ?? fold.completed
     };

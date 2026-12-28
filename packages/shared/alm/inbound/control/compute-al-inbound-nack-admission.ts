@@ -148,13 +148,13 @@ export function resolveALInboundGapNackRelayGrant(route: ALInboundGapNackRoute |
  */
 function toALInboundRelayedNackControls(nack: ALNackPayload, relayGrant: number): readonly ALInboundUpwardControl[] {
     if (nack.relayHopsLeft === undefined) {
-        return [{ kind: 'forwarded', control: { type: 'nack', payload: nack } }];
+        return [{ kind: 'forwarded-nack', nack }];
     }
     const relayHopsLeft = computeALRelayedGapNackHops(nack.relayHopsLeft, relayGrant);
     // Validation alone refuses this case; the guard only keeps the discarded candidate buildable, as no control encodes -1.
     return relayHopsLeft < 0
         ? []
-        : [{ kind: 'forwarded', control: { type: 'nack', payload: { ...nack, relayHopsLeft } } }];
+        : [{ kind: 'forwarded-nack', nack: { ...nack, relayHopsLeft } }];
 }
 
 /** A child's gap NACK about a stored message that asked for no receipt, for which the relay keeps no row (6c). */

@@ -127,6 +127,19 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
         expect(offered).toEqual(['b', 'c']);
     });
 
+    it('tells the sender of a frame when the sending side holds another control under the name of one of its ACKs', async () => {
+        const { relay, leafAcks: [own, other] } = await createAnsweringRelay();
+        const accept = vi.spyOn(WebRtcOverlayMulticastManager.prototype, 'acceptControlMessage')
+            .mockResolvedValueOnce({ kind: 'rejected', reason: 'held by another', senderNack: 'identity-conflict' });
+        const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);
+
+        await relay.receive(frame!, 'b');
+
+        expect(accept).toHaveBeenCalledTimes(2);
+        expect((await relay.readSentControls('b')).map((control) => control.type === 'nack' && control.payload.reason))
+            .toContain('identity-conflict');
+    });
+
     it('takes nothing from a frame that names another sender than its channel', async () => {
         const { relay, leafAcks: [own, other] } = await createAnsweringRelay();
         const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);

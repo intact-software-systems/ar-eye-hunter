@@ -2,7 +2,6 @@ import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '../../al-contracts/al-control-value-codec.ts';
 import {
     isALHopCompletionAck,
-    type ALAckPayload,
     type ALAckStatus,
     type ALCompletedPendingAck,
     type ALNackPayload,
@@ -16,8 +15,7 @@ import {
     hasALConfirmedStatement,
     hasALOutsideStatement,
     isALSameReceiptStatement,
-    toALReceiptStatementHistory,
-    toALReceiptStatementSubject,
+    type ALReceiptAckSubject,
     type ALReceiptStatementHistory,
     type ALReceiptStatementSubject
 } from './control/is-al-same-receipt-statement.ts';
@@ -43,11 +41,9 @@ export interface MarkALPendingAckLocalReadySnapshotInput {
 
 export interface AcceptALPendingAckPayloadInput {
     readonly current: ALPendingAckSnapshot | undefined;
-    /** The child ACKs the row admitted before this one. */
-    readonly acks: readonly ALAckPayload[];
-    /** The outside-audience NACKs the row admitted before this ACK. */
-    readonly nacks: readonly ALNackPayload[];
-    readonly ack: ALAckPayload;
+    /** The child ACKs and the outside-audience NACKs the row admitted before this ACK. */
+    readonly history: ALReceiptStatementHistory;
+    readonly ack: ALReceiptAckSubject;
 }
 
 export interface ALPendingAckTransition {
@@ -142,12 +138,11 @@ export function isALPendingAckUpwardRecipient(pending: ALPendingAckSnapshot, rec
 export function acceptALPendingAckPayload(
     input: AcceptALPendingAckPayloadInput
 ): ALPendingAckTransition {
-    const { current, ack } = input;
+    const { current, history, ack: subject } = input;
+    const ack = subject.control.payload;
     if (current === undefined) {
         return NO_AL_PENDING_ACK_TRANSITION;
     }
-    const history = toALReceiptStatementHistory(input.acks, input.nacks);
-    const subject = toALReceiptStatementSubject(ack);
     const ackedFromPeerIds = isALHopCompletionAck(ack)
         ? [...new Set([...current.ackedFromPeerIds, ack.fromPeerId])]
         : current.ackedFromPeerIds;

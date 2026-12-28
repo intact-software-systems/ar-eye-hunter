@@ -16,7 +16,11 @@ import { createInMemoryALAdmissionState, InMemoryAdmissionBackend } from '@share
 import { normalizeALRuntimeStoreRetention } from '@shared/alm/ALStoreRetention.ts';
 import { createALInboundAdmissionStore } from '@shared/alm/inbound/al-inbound-admission-store.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
-import { decodeALInboundWorkEntry, toALInboundWorkType } from '@shared/alm/inbound/al-inbound-work-entry.ts';
+import {
+    computeALInboundWorkEntry,
+    decodeALInboundWorkEntry,
+    toALInboundWorkType
+} from '@shared/alm/inbound/al-inbound-work-entry.ts';
 import { computeALInboundControlAdmission } from '@shared/alm/inbound/control/compute-al-inbound-control-admission.ts';
 import {
     readALInboundMessageAuthorization,
@@ -27,6 +31,7 @@ import { AL_ADMISSION_SCHEMA_ID } from '@shared/alm/open-indexed-db-admission-da
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { EntityStatus } from '@shared/queuebox/ResourceEntry.ts';
 import { createSeededRandom } from '@shared/random/create-seeded-random.ts';
+import * as signingInput from '@shared/signature/to-classified-signing-input.ts';
 
 import { toTestALAckPayload, toTestSignatureProof } from '../../../al-control-test-payloads.ts';
 import { readInboundTestAcknowledgements } from '../read-inbound-test-acknowledgements.ts';
@@ -202,19 +207,16 @@ describe.each(['memory', 'indexed-db'] as const)('the ACKs of one frame in one s
 
     it('refuses an ACK it already admitted and one for a recipient that answered it is not subscribed, and takes the others', async () => {
         const relay = await createRelay(kind);
-        const outside = toAck('d', { fromPeerId: 'child', status: 'subtree-complete-not-subscribed' });
+        // Two absent proofs are one statement whatever the content, so the second about `d` contradicts the first.
+        const outside = toAck('d', { status: 'subtree-complete-not-subscribed', proof: null });
         await relay.control.admit(toFrame([toAck('b'), outside]), CHILD);
-        const before = await relay.readUpward();
+        const contradicting = toAck('d', { status: 'accepted', proof: null, observedAtEpochMs: 7 });
 
-        const admitted = await relay.control.admit(
-            toFrame([toAck('b'), toAck('d', { status: 'delivered', proof: outside.proof, observedAtEpochMs: 1 }), toAck('c')]),
-            CHILD
-        );
+        const admitted = await relay.control.admit(toFrame([toAck('b'), contradicting, toAck('c')]), CHILD);
 
         expect(admitted.kind).toBe('committed');
-        const upward = await relay.readUpward();
-        expect(upward.forwarded.filter((statement) => !before.forwarded.includes(statement))).toContain(toStatement(toAck('c')));
-        expect(upward.forwarded.filter((statement) => statement === toStatement(toAck('b')))).toHaveLength(1);
+        expect((await relay.readState()).acks).toEqual([toAck('b'), outside, toAck('c')]);
+        expect((await relay.readUpward()).forwarded).toEqual([toAck('b'), outside, toAck('c')].map(toStatement).toSorted());
     });
 
     it('answers a repeated frame as repeated ACKs: refused, with nothing written', async () => {
@@ -312,6 +314,40 @@ describe('the ACKs of one frame in one step', () => {
         const { acks } = await relay.readState();
         expect(acks).toHaveLength(cap);
         expect(acks.at(-1)!.logicalRecipientPeerId).toBe(`r${Math.ceil((cap + 20) / 20) * 20 - 1}`);
+    });
+
+    it('encodes what each statement signed once, however many of a frame are compared', async () => {
+        const relay = await createRelay('memory');
+        const proof = toTestSignatureProof(1);
+        const encode = vi.spyOn(signingInput, 'toClassifiedSigningInput');
+
+        await relay.control.admit(
+            toFrame(Array.from({ length: 40 }, (_, index) => toAck('b', { proof, observedAtEpochMs: 1 + index }))),
+            CHILD
+        );
+
+        expect(encode.mock.calls.length).toBeLessThanOrEqual(40);
+        expect((await relay.readState()).acks).toHaveLength(40);
+    });
+
+    it('is refused as a whole when it is malformed, at its arrival and in a stored row', async () => {
+        const frame = toFrame([toAck('b'), toAck('c')]);
+        const damaged = { ...frame, payload: { ...frame.payload, resource: '{"confirmations":[]}' } };
+        const { left } = await readALInboundMessageAuthorization(damaged, CHILD, toALInboundReceiver('relay', undefined, undefined));
+        const toRow = (msg: ALMessage) =>
+            computeALInboundWorkEntry({
+                namespace: NAMESPACE,
+                effectId: 'send',
+                payload: { kind: 'send-control', msg },
+                observedAtMs: Date.now(),
+                expireAtTimestamp: Date.now() + 1_000,
+                carrier: 'rtc',
+                signsForRecipient: false
+            }).entry;
+
+        expect(left?.code).toBe('malformed');
+        expect(decodeALInboundWorkEntry(toRow(frame), NAMESPACE).payload).toEqual({ kind: 'send-control', msg: frame });
+        expect(() => decodeALInboundWorkEntry(toRow(damaged), NAMESPACE)).toThrow();
     });
 
     it('is not for a WebSocket: neither the server nor a client of it speaks in bundles', async () => {

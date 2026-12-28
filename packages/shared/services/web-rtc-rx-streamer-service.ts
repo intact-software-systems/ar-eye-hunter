@@ -2,6 +2,7 @@ import { Temporal } from '@js-temporal/polyfill';
 
 import { decodeALAckBundle, toALAckBundles } from '../al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '../al-contracts/al-contract.ts';
+import { AL_CONTROL_ACK_BUNDLE_TYPE_ID } from '../al-contracts/al-control-type-ids.ts';
 import {
     decodeALMessageValue,
     decodePersistedALMessage,
@@ -304,7 +305,8 @@ export class WebRtcRxStreamerService {
     ): Promise<ALInboundMessageRuntime.UnpersistedControl | ALControlIdentityConflict | undefined> {
         let refused: ALInboundMessageRuntime.UnpersistedControl | ALControlIdentityConflict | undefined;
         let failure: Error | undefined;
-        for (const control of decodeALAckBundle(msg).right ?? [msg]) {
+        const isBundle = msg.payload.typeId === AL_CONTROL_ACK_BUNDLE_TYPE_ID;
+        for (const control of isBundle ? decodeALAckBundle(msg).right ?? [] : [msg]) {
             try {
                 const admitted = await this.multicast.acceptControlMessage(control);
                 refused ??= admitted.kind === 'storage-unavailable' || isALControlIdentityConflict(admitted)
