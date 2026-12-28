@@ -334,7 +334,7 @@ function toRealtimeSendOptions(
     };
 }
 
-/** They never stand in for the layout's own neighbours: a send only they took is `partial`. */
+/** They never stand in for the layout's own neighbours: a send that one of those missed is `partial`. */
 function withReplacedNeighborResults(
     result: RallarRoomRealtimeSendResult,
     replacedResults: readonly RallarRealtimeSendResult[]

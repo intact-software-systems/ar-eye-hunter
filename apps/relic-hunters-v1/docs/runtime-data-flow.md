@@ -252,7 +252,8 @@ gate. A known halt records a typed diagnostic and does no per-frame transport
 work. An attempt already in flight retains its allocated sequence number if it
 later fails or reports a halt, preserving unique sequence numbers across
 concurrent frames. A send advances
-the send gate when it starts, so frames do not repeat it while it waits for a peer; a failed one opens the gate again.
+the send gate when it starts, so not every
+frame repeats it while it waits for a peer; a failed one opens the gate again.
 
 Motion uses the app-private `relic.motion.v2` protocol with `version: 2`. Each
 payload carries a mandatory `roomRef` containing application, workspace, and
