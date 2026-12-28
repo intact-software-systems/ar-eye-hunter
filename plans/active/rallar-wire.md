@@ -572,7 +572,14 @@ slice's evidence select it.
 
 1. The traffic budgets that remain: the default 20 s renewal, growth from 2 to 8 members, and a Grumpy Town guest before
    compression (RW5). RW26 sets the others. Also whether a run
-   over a limit blocks a pull request: the check reports first, and the question is put after ten clean runs on `main`.
+   over a limit blocks a pull request: the check reports first, and the question is put after ten clean runs on `main`. The first
+   check, for the Town row, is draft PR 1519; the idle row follows.
+   - On GitHub's machines nine trial runs gave 619 to 662 B a match frame at 8.1 to 10.5 frames a second (Measured, 2026-12-28).
+   - What a walking guest receives is about 437 B a match frame and about 2,000 B a second of everything else, at any pace (Derived from
+     12 recorded runs). So the figure falls when the game sends more often, and one limit a frame cannot tell pace from cost.
+   - With PR 1474 a frame falls to about 440 to 470 B (old workload) and 700 B would then miss both renewals announced again and PR 1401
+     undone (Derived). So that change does not merge without a new limit, measured with walking players and put to the maintainer. Two
+     limits, one a frame and one a second for the rest, are the proposal to weigh then.
 2. Whether to limit what many connections can cost together. With the read limit (RW18) one connection costs 0.6 to 0.8 s of
    CPU per MB it uploads, but about 20 connections, each within its limits, can still fill one process with some 54 KB/s
    (Derived). No limit on open connections per account, guest or address was found. Clock requests are answered before the
