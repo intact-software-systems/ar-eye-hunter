@@ -148,7 +148,7 @@ export function computeGovernedMember(
     const action = governanceActionFor(command);
     assertGovernance({ command, read, facts, action });
     const existing = read.targetMember ?? undefined;
-    if (!existing && command.operation === 'unbanGroupMember') {
+    if (command.operation === 'unbanGroupMember' && existing?.status !== 'banned') {
         return noOp(command, read, facts);
     }
     if (!existing && command.operation === 'setGroupMemberRole') {

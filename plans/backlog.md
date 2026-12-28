@@ -1346,7 +1346,7 @@ fault that was only read before building its repair.
   promotion (`pending` never reports it), a heartbeat that drops or restores a
   session or the presence expiry reconciliation that runs every 60 s
   (`DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS`,
-  `packages/shared-server/rallar-system/group-state/presence/reconcile-expired-group-presence.ts`),
+  `packages/shared-server/rallar-system/presence/session-expiry.ts`),
   a page whose cache lapsed and was restored at the same revision, a page whose
   cache dropped the room after an earlier cell's `held` event and did not
   restore it, an un-tagged late event of an earlier cell that matches a wait
@@ -1570,12 +1570,16 @@ fault that was only read before building its repair.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test. [run not recorded]
-- In a Grumpy Town lobby a player whom the host loses sight of for a moment must press "Ready" again, and the host "Start
-  round" again; nobody is told so. The lobby takes the player out and forgets the choice (`round-roster.ts`,
-  `computeTownMatchRoster`). Brought about by five server stalls of 1.8 s in a row: `main` 1 of 11 runs, #1439 4 of 11.
-  In 3 of these 5 the round started once both had pressed again, one started without that, and in one the guest's "Ready"
-  did not arrive. One stall of 2 s did it in 0 of 15 runs. A repair keeps the choice of a session that comes back, and
-  starts with a red test. Found on 2026-12-27 (D1395). [run: D1395]
+- In a Grumpy Town lobby a start that is lost when the host loses sight of a player could wait up to 10 s for the same
+  players to be ready again, instead of asking the host to press again (option A of D1411). Not chosen: it needs a time
+  limit, and a round can start by itself. With five server stalls of 1.8 s in a row a second press was needed in 7 of 60
+  runs. [run: D1411]
+- In Grumpy Town the "Ready" of a player who only watches the round is not always kept for the next lobby (D1411). A
+  "Not ready" from a page that lost its graphics and its connection for less than the host notices is never sent, so the
+  next round can start with that page. A press that crosses "New round" is lost, and the page then does not count as safe
+  to reload until the next press. The page copies what the new lobby shows and not what the player chose
+  (`pending-choice.ts`, `resolveReadyChoiceInLobby`). Reproduced in the simulated town on 2026-12-27; the first two are
+  older than D1411. A repair carries the choice itself into the new lobby and starts with a red test. [run: this entry]
 - A player of Grumpy Town whose session has ended and who presses "Join town" gets the sign-in form without a reason:
   room entry takes the server's 401 as a failed entry. Found with a scratch test in the review of D1410 on 2026-12-27;
   by reading it is older than that change. [run: this entry]

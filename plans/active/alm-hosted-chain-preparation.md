@@ -536,7 +536,7 @@ four fault runs, manifests 32 and 33 twice each, on the repaired build; each pai
 Told by #1452 (D1401, merged that day as `0abd40831`): one of 600 live frames did not reach 11 of 14 receivers. A page that had reconnected took a layout its room state did
 not name yet, so it took frames in and passed none on for 0.9 s. The server's answer was not recorded in run 13; the cause is inferred from the
 order of events, and the same gap was then seen in local runs. #1452 also names a second way a frame can be lost, not repaired: the room state names a layout before the page has it. Ruled a stated limit the
-same day (D1402, "A"), knowing that one of the four runs can fail by it.
+same day (D1450, "A"), knowing that one of the four runs can fail by it.
 
 - **The level:** take the upper bound of the 95 % bucket in the slower of the two runs, add the largest joint clock uncertainty of the publisher
   and a subscriber in that run, and round up to the next bucket bound. An example with made-up figures: a bucket of 50 to 100 ms and 120 ms of

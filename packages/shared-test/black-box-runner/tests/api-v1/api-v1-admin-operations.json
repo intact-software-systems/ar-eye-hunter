@@ -1322,6 +1322,36 @@
       }
     },
     {
+      "name": "theRoomStateShowsTheConnectedSession",
+      "type": "http.poll-until",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/state/apps/{scopeApplicationId}/workspaces/{scopeWorkspaceId}/groups/adminops-group-{runId}",
+        "headers": {
+          "Authorization": "{scopeAuthHeader}",
+          "x-client-id": "{scopeClientId}"
+        },
+        "poll": {
+          "maxAttempts": 12,
+          "maxDurationMs": 10000,
+          "backoffMs": 100,
+          "backoffMultiplier": 2
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "activeSessions": [
+            {
+              "sessionId": "{scopeSessionId}",
+              "status": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "queueRoomTopologyRecovery",
       "type": "http",
       "connection": "api",
