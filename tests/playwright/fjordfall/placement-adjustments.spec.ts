@@ -4,7 +4,7 @@ import { button, placementPrecision, worldFile } from './studio-controls.ts';
 
 test('Undo walks back rotation, Swim and the water spot, then stops at the original draft', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring into my world']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Place preview']) {
         await button(page, name).click();
     }
     const undo = button(page, 'Undo adjustment');
@@ -24,7 +24,7 @@ test('Undo walks back rotation, Swim and the water spot, then stops at the origi
     await button(page, 'Cancel').click();
     await button(page, 'Powers').click();
     await expect(button(page, 'Stay')).toHaveAttribute('aria-pressed', 'true');
-    await button(page, 'Bring into my world').click();
+    await button(page, 'Place preview').click();
     await button(page, 'Place here').click();
     await expect(button(page, 'Saved')).toBeVisible();
     const [resident] = (await worldFile(page)).world.objects;
@@ -41,7 +41,7 @@ for (const input of ['coordinates', 'tap']) {
                 'Blank world',
                 'Try the trout',
                 'Make 3D',
-                'Bring into my world',
+                'Place preview',
                 'Water',
                 'Rotate'
             ]
@@ -79,7 +79,7 @@ test('Undo after rotating a failed Water search keeps placement blocked until a 
             'Blank world',
             'Try the trout',
             'Make 3D',
-            'Bring into my world',
+            'Place preview',
             'Water',
             'Rotate'
         ]

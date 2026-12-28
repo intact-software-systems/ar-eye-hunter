@@ -33,7 +33,7 @@ for (const stage of ['Create', 'Placement']) {
             await button(page, name).click();
         }
         if (stage === 'Placement') {
-            await button(page, 'Bring into my world').click();
+            await button(page, 'Place preview').click();
             await button(page, 'Powers').click();
         }
         const swim = button(page, 'Swim');

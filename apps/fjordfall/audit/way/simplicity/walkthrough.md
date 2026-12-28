@@ -13,3 +13,12 @@ Chromium, 390 × 844, emulated touch, clean browser profile, local development b
 5. Return Home. Continue shows Placed and Fjordfall · Build. The same world appears again below. Compare what each restores before treating them as equivalent.
 
 The first changes should distinguish playing with a copy from customising movement, and previewing a location from saving it. Keep quick play, precise placement and a safe way back. Check the same journey after each change.
+
+## What changes on the way to play
+
+- **Customise or play now.** The first failing browser check found wings in the description of Swim now. Immediate choices now name the automatic copy and its world. Only flight announces wings and only swimming announces a size adjustment. Customise says Preview first. The two rows stay because the first starts play and the second allows a reversible change. Cancelling a flight preview and then swimming produced one free swimmer after a reload.
+- **Choose a home.** Place preview opens the existing solo placement screen. Place here or Move here commits. The Powers button now reports the current movement, including Stay. The earlier suggestion made it appear that flight was already being applied. The guide follows the same action as the workshop. Shared creation and direct launches keep their separate effects.
+- **Return to work.** In paired checks, Continue and the current recent project opened the same pending preview and the same saved arrival. After editing Shape, Continue restored the expanded tool and the recent project folded it. After Draw another, Continue opened paper and the recent project entered Play.
+- **Return to a creation.** My library showed five highlighted buttons on one trout. Visit in Fjordfall placed the explorer at a distance with the trout edge-on. Play in Fjordfall put the explorer beside the stationary trout with Actions available. Compare who moves before combining routes for other creations.
+
+Independent review found no blocker in the movement or placement changes. On short screens the first Customise row could extend below the visible area. The title remained visible. These are scripted and visual checks, separate from first-choice predictions.

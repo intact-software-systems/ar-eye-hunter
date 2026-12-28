@@ -201,17 +201,16 @@ interface PowersButtonProps {
 
 export function PowersButton({ item, disabled, open }: PowersButtonProps) {
     const movement = currentMovements(item).join(' + ');
-    const still = movement === 'Stay';
     return (
         <button
             className="current-powers"
             aria-label="Powers"
-            aria-description={still ? 'Stay. Choose Fly, Walk or other powers.' : movement}
+            aria-description={movement}
             disabled={disabled}
             onClick={open}
         >
             Powers
-            <span>{still ? 'Stay → Fly…' : movement}</span>
+            <span>{movement}</span>
         </button>
     );
 }

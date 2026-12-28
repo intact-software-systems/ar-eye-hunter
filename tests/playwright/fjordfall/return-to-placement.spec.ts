@@ -4,7 +4,7 @@ import { button, placementPrecision, worldFile } from './studio-controls.ts';
 
 test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Place here']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Place here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();

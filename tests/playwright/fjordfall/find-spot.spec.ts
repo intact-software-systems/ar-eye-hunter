@@ -73,7 +73,7 @@ test('a missing surface still blocks a valid old spot with tools closed and afte
             'Blank world',
             'Try the trout',
             'Make 3D',
-            'Bring into my world',
+            'Place preview',
             'Water',
             'More tools',
             'Hide tools'
@@ -106,7 +106,7 @@ test('a dry island offers a water visit without moving an existing creation to a
     await page.goto('/');
     await button(page, 'Choose world').click();
     await drawInQuickWorld(page, 'Sky Islands');
-    for (const step of ['Try the trout', 'Make 3D', 'Bring into my world', 'Water', 'More tools', 'Hide tools']) {
+    for (const step of ['Try the trout', 'Make 3D', 'Place preview', 'Water', 'More tools', 'Hide tools']) {
         await button(page, step).click();
     }
     await expect(button(page, 'Visit Archipelago')).toBeVisible({ timeout: 1500 });

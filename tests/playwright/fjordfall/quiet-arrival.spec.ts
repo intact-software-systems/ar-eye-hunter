@@ -5,7 +5,7 @@ import { button, worldFile } from './studio-controls.ts';
 
 test('keeping a drawing leaves room to see it until I ask to edit', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Place here']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Place here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
@@ -73,7 +73,7 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
             'Start drawing',
             'Try the trout',
             'Make 3D',
-            'Bring into my world',
+            'Place preview',
             'Place here',
             'Move again',
             'Air',
@@ -105,7 +105,7 @@ test('undo and redo leave a quiet move quiet until tools are opened', async ({ p
 
 test('Undo placement gives keyboard focus to Show tools when the confirmation closes', async ({ page }) => {
     await page.goto('/');
-    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Place here']) {
+    for (const name of ['Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Place here']) {
         await button(page, name).click();
     }
     await button(page, 'Undo placement').press('Enter');
@@ -157,12 +157,16 @@ test('a drawing made from Play can learn to fly directly after placement', async
     await button(page, 'Place in world').click();
     const powers = button(page, 'Powers');
     for (const stage of ['placement', 'arrival']) {
-        await expect(powers).toHaveAccessibleDescription(/Stay/, { timeout: 2000 });
+        await expect(powers).toHaveAccessibleDescription('Stay', { timeout: 2000 });
         for (const [width, height] of [[320, 568], [390, 780], [568, 320], [820, 1180]]) {
             await page.setViewportSize({ width, height });
             await expect(powers).toBeInViewport({ ratio: .98 });
-            await expect(powers.getByText(/Stay.*Fly/)).toBeInViewport({ ratio: .98, timeout: 1200 });
-            expect(await powers.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+            await expect(powers.getByText('Stay', { exact: true })).toBeInViewport({ ratio: .98, timeout: 1200 });
+            expect(
+                await powers.evaluate((node) =>
+                    node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight
+                )
+            ).toBe(true);
             const box = (await powers.boundingBox())!;
             expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
             await page.screenshot({ path: test.info().outputPath(stage + '-bird-' + width + '.jpg') });

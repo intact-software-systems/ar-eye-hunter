@@ -51,7 +51,7 @@ test('changing one copy preserves the original through Undo', async ({ page }) =
 
 test('Retry saves each placement once after a double tap and preserves the moved drawing offline', async ({ page, context }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Bring into my world']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Place preview']) {
         await button(page, name).click();
     }
     await expect(button(page, 'Place here')).toBeEnabled();

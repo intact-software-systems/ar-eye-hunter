@@ -42,7 +42,7 @@ for (const width of [480, 568]) {
         await expect(button(page, 'Saved')).toBeVisible();
         await picture(page, 'paint-' + width);
         await fits(page.getByLabel('Object name', { exact: true }));
-        for (const action of ['Rectangle', 'Try it', 'Bring into my world']) {
+        for (const action of ['Rectangle', 'Try it', 'Place preview']) {
             await fits(button(page, action));
         }
     });
@@ -200,7 +200,7 @@ test('enlarged Shape leaves the model and lower controls reachable after rotatio
                 'Guide',
                 'Try it',
                 'Bring to life',
-                'Bring into my world'
+                'Place preview'
             ]
         ) {
             await fits(button(page, name));
