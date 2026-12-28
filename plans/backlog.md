@@ -1991,12 +1991,6 @@ and it has no status list.
     does not: no `pagehide` listener of `packages/shared-web/browser` leaves the room (read in the code). A page that
     closes cannot wait, so the time to win is in the new layout and the links it needs.
   - Not measured: a faster stream, and whether the updates of the gap could have gone another way.
-- D1369's leftover: a new number with the same neighbours (a new room name, a changed kind or degree setting) within 7.5
-  s of a real change still ends the use of the layout before, and a message can be lost or come late. In one forced
-  double change, 0.49 s apart, 14 pages missed a message because the open link of the layout before was not used; with
-  D1359 it waits for the new link instead. Comparing the neighbours alone would cover it with less code; then `takes
-  each of two published layouts in turn when both arrive before the snapshot that names the first` fails, cause not
-  examined, and D1369's test for a newer number with the same neighbours has to change.
 - Relic Hunters' room list can show "1 player" for a room its owner has just left. It was still so 14 s after the leave in
   13 of 20 leaves, and in 7 more it corrected itself after at most 35 s (Chromium, in-memory server, 2026-12-26). AR Eye
   Hunter reads the room list after a leave: 0 of 20. The page already reads the right answer when it leaves:

@@ -12,7 +12,8 @@ import { toPauseCommand } from '../to-pause-command.ts';
  * waits the bound itself; the bound is the server's, read from `/api/config` by the lane, never a constant of its own.
  * The wait starts once the page accepted the layout its head read names or one that replaced it, so it covers the
  * promotion of the layout the page accepted then only: a later promotion, an RTT re-plan or a presence change during
- * the wait or the body, opens a window of its own that nothing here waits out.
+ * the wait or the body, opens a window of its own that nothing here waits out. Nor does it wait for a page that lacks a
+ * connection of the new layout for 4 s and has the replaced one served longer (D1439).
  */
 export function toReplacedLayoutForwardingWait(
     step: AlmConformanceStepInput,

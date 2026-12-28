@@ -14,8 +14,8 @@ import type { OverlayMulticasterContext } from '../overlay-multicast-contracts.t
 import { toRtcChildCopyKey } from './rtc-child-copy-order.ts';
 
 interface RtcHeldRouteForward {
-    /** The layout the message was last passed on over; absent, it was not. */
-    readonly overlay: OverlayInfo | undefined;
+    /** The layout the message was last taken in or passed on over. */
+    readonly overlay: OverlayInfo;
     /** Everyone this session passed the message on to since it began to wait for a layout. */
     readonly servedPeerIds: readonly string[];
 }
@@ -55,12 +55,15 @@ export class RtcHeldRouteForwards {
     }
 
     /**
-     * Records that a message the app has is judged again, as the layout it awaited is there. The held one may have put
-     * nobody below this session, so that the message went to no one.
+     * Records a message this session took in over the layout it holds, whether or not that layout puts anyone below it to
+     * pass the message on to.
      */
-    acceptJudgedAgain(msg: ALMessage): void {
-        if (this.#forwardByMessageKey.readAt(toRtcChildCopyKey(msg), this.#clock.nowMs()) === undefined) {
-            this.#setForward(msg, { overlay: undefined, servedPeerIds: [] });
+    acceptAdmission(msg: ALMessage, context: OverlayMulticasterContext | undefined): void {
+        const isRecorded = this.#forwardByMessageKey.readAt(toRtcChildCopyKey(msg), this.#clock.nowMs()) !== undefined;
+        if (
+            context !== undefined && !isRecorded && isHeldUntilNamedLayoutArrives(context.overlay, context.room.group)
+        ) {
+            this.#setForward(msg, { overlay: context.overlay, servedPeerIds: [] });
         }
     }
 
@@ -76,8 +79,8 @@ export class RtcHeldRouteForwards {
     /** Whom the message reached over earlier layouts than `overlay`; undefined when it waited for none. */
     readServedPeerIds(msg: ALMessage, overlay: OverlayInfo): readonly string[] | undefined {
         const forward = this.#forwardByMessageKey.readAt(toRtcChildCopyKey(msg), this.#clock.nowMs());
-        const isServedOverIt = forward?.overlay !== undefined &&
-            isOverlayIdentity(forward.overlay, toOverlayLayoutIdentity(overlay));
-        return isServedOverIt ? undefined : forward?.servedPeerIds;
+        return forward === undefined || isOverlayIdentity(forward.overlay, toOverlayLayoutIdentity(overlay))
+            ? undefined
+            : forward.servedPeerIds;
     }
 }

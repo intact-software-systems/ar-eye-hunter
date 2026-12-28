@@ -768,9 +768,9 @@ export class WebRtcOverlayMulticastManager {
         return context && this.#heldRouteForwards.readServedPeerIds(msg, context.overlay);
     }
 
-    /** A message the app has is judged again, as the layout it awaited is there (D1439). */
-    acceptJudgedAgain(msg: ALMessage): void {
-        this.#heldRouteForwards.acceptJudgedAgain(msg);
+    /** This session took the message in; while it holds a layout, whom the coming one adds is owed it (D1439). */
+    acceptAdmission(msg: ALMessage): void {
+        this.#heldRouteForwards.acceptAdmission(msg, this.readRoutedOverlayContext(msg));
     }
 
     private async forwardToAddedChildren(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {

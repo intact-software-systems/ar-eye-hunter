@@ -1622,8 +1622,8 @@ A copy that comes straight from its author needs no layout to be admitted, so a 
 once, keeps it, and gives it its first forward when a layout is accepted. The copy waits again while the room names yet
 another layout, and it stays when its author's connection ends, to be judged once more. When its author has left the room
 it is not passed on. A page whose own presence drains never receives the layout planned without it, so it keeps nothing.
-Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
-only acknowledged again and never passed on.
+Under a `hop` or `subtree` receipt that copy waits undelivered instead, as a relayed one does: admitted without a layout
+it would only be acknowledged again and never passed on.
 
 The copies are let in in the order they were first refused, at most eight in each browser task, so the page draws and
 takes input between them, and each is judged by the room as it is at its turn. A copy of the room that arrives before

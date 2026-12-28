@@ -16142,8 +16142,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1354
 
 - Date: 2026-12-25
-- Status: In force; amended by D1439 (a page now holds no layout only before its first one; otherwise it passes the frame
-  on at once over the one it holds)
+- Status: In force; amended by D1439 (a page now holds no layout only before its first one or once the room withdrew it;
+  otherwise it passes the frame on at once over the one it holds)
 - Other entries: D1326 (a frame waits for its room; it named this case as not covered), D1355 (the turns in which waiting
   frames are judged), D1353 (a relay's copy for a child whose link is still opening)
 - Question: A page holds no accepted layout for a moment, because its room names one that has not arrived or that the page

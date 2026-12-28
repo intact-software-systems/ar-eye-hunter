@@ -55,7 +55,7 @@ export class RtcGroupSnapshotRefresh implements WebRtcRxStreamerService.RoomAuth
         this.#waits = new RtcRoomFrameWaits(input.timers);
         this.#unsubscribes = [
             onAcceptedOverlayChange(({ overlayId, overlay }) => {
-                // A newer snapshot removes the layout it replaced; the layout that replaces it is the change.
+                // A room that withdraws its layout lets no frame in; a layout that arrives does.
                 if (overlay) {
                     this.#admitRoomAgain(overlayId);
                 }

@@ -159,18 +159,17 @@ export class RtcRouteNeeds {
         }
         const nowMs = this.#input.nowEpochMs();
         const room = this.#input.readRooms().find(({ group }) => isSameGroupRef(group, value));
-        // A room planned anew counts from one again, so the number alone can name two routes.
-        const route = room &&
-            this.#readRoutes(room, nowMs).find(({ layoutVersion, neighborPeerIds }) =>
-                layoutVersion === value.layoutVersion && neighborPeerIds.includes(fromPeerId)
-            );
         const neededForMs = Math.min(value.neededForMs, NEED_LASTS_MS) - PASSED_ON_NEED_MS;
-        if (
-            route !== undefined &&
-            nowMs + neededForMs > this.#getNeededUntilMs(route) + NEWER_NEED_MS
-        ) {
-            this.#keepRoute(route, { neededForMs, nowMs, fromPeerId });
+        if (room === undefined || neededForMs <= 0) {
+            return;
         }
+        // A room planned anew counts from one again, so the number can name two routes of the asking page: both are kept.
+        this.#readRoutes(room, nowMs)
+            .filter((route) =>
+                route.layoutVersion === value.layoutVersion && route.neighborPeerIds.includes(fromPeerId) &&
+                nowMs + neededForMs > this.#getNeededUntilMs(route) + NEWER_NEED_MS
+            )
+            .forEach((route) => this.#keepRoute(route, { neededForMs, nowMs, fromPeerId }));
     }
 
     #getNeededUntilMs(route: Route): number {

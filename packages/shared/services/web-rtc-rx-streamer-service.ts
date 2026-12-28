@@ -283,6 +283,9 @@ export class WebRtcRxStreamerService {
         while (!this.disposed) {
             const authorityBefore = refresh?.readRoomAuthority(message);
             const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
+            if (acceptance?.kind === 'admitted') {
+                this.multicast.acceptAdmission(message);
+            }
             if (
                 !refresh || !authorityBefore || !this.isCurrentPeer(peer) ||
                 !await refresh.afterInboundAdmission({
@@ -293,9 +296,6 @@ export class WebRtcRxStreamerService {
                 })
             ) {
                 return;
-            }
-            if (acceptance?.kind === 'admitted') {
-                this.multicast.acceptJudgedAgain(message);
             }
             pass = 'after-authority-refresh';
         }

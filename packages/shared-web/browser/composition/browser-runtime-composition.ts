@@ -23,6 +23,7 @@ import {
     createRoomLayoutSlots,
     type RallarRoomLayoutSlotsPort
 } from '@shared-web/browser/rooms/formation/room-layout-slots.ts';
+import { readServedReplacedNeighborPeerIds } from '@shared-web/browser/rooms/read-served-replaced-neighbor-peer-ids.ts';
 import {
     createRoomEvents,
     type RallarRoomEventsPort
@@ -202,12 +203,15 @@ export function createBrowserStateComposition(
         resolveDefaultRoom,
         resolveRoomTransportTarget: (room) => {
             const snapshot = roomStateStore.findGroupSnapshot(room);
+            const acceptedOverlay = snapshot && roomLayoutSlots.readAccepted(snapshot.group);
+            const connected = input.runtime.readMiddleware();
             return resolveBrowserRoomTransportTarget({
                 sessionId: readSession()?.sessionId,
                 snapshot,
-                acceptedOverlay: snapshot
-                    ? roomLayoutSlots.readAccepted(snapshot.group)
-                    : undefined
+                acceptedOverlay,
+                replacedNeighborPeerIds: connected && snapshot && acceptedOverlay
+                    ? readServedReplacedNeighborPeerIds(connected, snapshot, acceptedOverlay)
+                    : []
             });
         },
         subscribeRoomTransportTarget: (room, listener) =>

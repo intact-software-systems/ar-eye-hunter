@@ -381,6 +381,27 @@ describe('a page that is asked for the route before', () => {
         expect(mesh.peers.get('b')!.getSentRouteNeeds('r')).toEqual([{ ...NEED, neededForMs: 4_900 }]);
     });
 
+    it('keeps it also where the page that needs it is a neighbour in both', async () => {
+        const mesh = createMesh(FAR);
+        const b = mesh.peers.get('b')!;
+        acceptLayout(mesh, { version: 1, groupRevision: 2, tree: { ...FAR_AFTER.tree, b: ['d'], r: ['a', 'c', 'g'] } });
+
+        await b.receiveRouteNeed(NEED, 'd');
+        await vi.advanceTimersByTimeAsync(4_000);
+        await b.receiveRouteNeed(NEED, 'd');
+
+        expect(b.getSentRouteNeeds('r')).toHaveLength(2);
+    });
+
+    it('does not pass on a need that ends on the way', async () => {
+        const mesh = createMesh(FAR);
+        acceptLayout(mesh, FAR_AFTER);
+
+        await mesh.peers.get('b')!.receiveRouteNeed({ ...NEED, neededForMs: 100 }, 'd');
+
+        expect(mesh.peers.get('b')!.getSentRouteNeeds('r')).toEqual([]);
+    });
+
     it('neither asks nor keeps a route where the overlap is switched off', async () => {
         const { sessionIds, before, after } = FAR;
         const mesh = createLayoutMesh({

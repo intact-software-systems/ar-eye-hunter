@@ -1872,9 +1872,10 @@ describe('a receiver relay row complete before a newer layout placed a frozen re
             const resent = await readSecondArrival();
             const judgedAgain = await readSecondArrival(DOWNSTREAM_PEER_IDS);
 
-            expect(toForwardedRetryPeerIds(judgedAgain)).toEqual([...toForwardedRetryPeerIds(resent), [LATE_PLACED_PEER_ID]]);
+            expect(toForwardedRetryPeerIds(judgedAgain)).toEqual([[...toForwardedRetryPeerIds(resent).flat(), LATE_PLACED_PEER_ID]]);
             expect(toOpenedRows(judgedAgain)).toEqual([]);
             expect(toRepeatedAcks(judgedAgain).map((ack) => ack.status)).toEqual(toRepeatedAcks(resent).map((ack) => ack.status));
+            expect(await store.commitBundle(judgedAgain)).toBe('committed');
         }
     );
 

@@ -66,8 +66,8 @@ export class BrowserTargetedRealtimeRuntime {
             roomRef,
             peerIds: authority.transportState === 'halted'
                 ? []
-                : (explicitPeerIds === undefined ? authority.peerIds : selectedPeerIds)
-                    .filter((peerId) => authority.peerIds.includes(peerId))
+                : (explicitPeerIds === undefined ? authority.sendPeerIds : selectedPeerIds)
+                    .filter((peerId) => authority.sendPeerIds.includes(peerId))
         };
     }
 

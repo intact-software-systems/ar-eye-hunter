@@ -63,12 +63,22 @@ export function computeALInboundDuplicateChanges(
     const addedPeerIds = read.retriedCopyNextHopPeerIds.filter((peerId) => peerId !== read.fromPeerId);
     const passesOn = dropReasonCode === 'duplicate' && ack.algo !== 'none' && !isALLogicalReceiptMode(ack.algo) &&
         addedPeerIds.length > 0 && isALInboundCopyFromFirstAdmissionPeer(read);
-    return passesOn && retainUntilMs !== undefined
-        ? {
-            mutations: answer.mutations,
-            effects: [...answer.effects, toRetriedForward(read, addedPeerIds, retainUntilMs)]
-        }
-        : answer;
+    if (!passesOn || retainUntilMs === undefined) {
+        return answer;
+    }
+    // The bundle holds one retried forward of a copy: the hops a waiting row still owes go with the added ones.
+    const owedPeerIds = answer.effects.flatMap(toRetriedForwardPeerIds);
+    return {
+        mutations: answer.mutations,
+        effects: [
+            ...answer.effects.filter((effect) => toRetriedForwardPeerIds(effect).length === 0),
+            toRetriedForward(read, [...new Set([...owedPeerIds, ...addedPeerIds])], retainUntilMs)
+        ]
+    };
+}
+
+function toRetriedForwardPeerIds({ payload }: ALInboundEffectIntent): readonly string[] {
+    return payload.kind === 'forward-message' ? payload.retryPeerIds ?? [] : [];
 }
 
 /**
