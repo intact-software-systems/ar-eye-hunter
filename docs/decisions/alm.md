@@ -1176,7 +1176,7 @@ sentence, or the question); its status.
 - [D1112](alm/d962-onwards.md#d1112): How do database deadlines affect the holder lease and loss detection? Status: In force; amended by D1113 and D1341.
 - [D1113](alm/d962-onwards.md#d1113): Should the holder lease depend on an application database deadline? Status: In force; amended by D1114.
 - [D1114](alm/d962-onwards.md#d1114): How should the application pool limit long PostgreSQL statements? Status: In force; amended by D1115.
-- [D1115](alm/d962-onwards.md#d1115): What happens when a PostgreSQL renewal statement times out? Status: In force; amended by D1404.
+- [D1115](alm/d962-onwards.md#d1115): What happens when a PostgreSQL renewal statement times out? Status: In force.
 - [D1149](alm/d962-onwards.md#d1149): What carries the ownership view's claim and release notices between API processes? "NOTIFY only (Recommended)": a PostgreSQL NOTIFY after the connect's AppInbox commit and after the predecessor closed its socket; it writes no row. Status: In force.
 - [D1256](alm/d962-onwards.md#d1256): What does the RTC signaling relay check of the room a signal belongs to? "yes, build the room check on every signal, continue": a signal names its room, and the relay delivers it only between current members of that room, with one room read for each signal on the sender's process. Status: In force.
 - [D1254](alm/d962-onwards.md#d1254): A connection signal for a player who reconnected on another API process, while the new process does not know whether the old one stopped: "yes, deliver to the newest connection, continue". A process writes to the newest connection it holds and drops only when its own lease is not valid; D1132's hold of about two minutes becomes no hold. Status: In force; amended by D1256.
@@ -1411,4 +1411,3 @@ sentence, or the question); its status.
 - [D1388](alm/d962-onwards.md#d1388): Is the duplicate filter by an application's own key removed for 1.0? "Yes": the dedup mode `semantic-key` is gone; an application puts an id into its payload. Status: In force.
 - [D1390](alm/d962-onwards.md#d1390): For which messages does a recipient give a receipt? "Repair it for 1.0": only for a message it took in. Status: In force.
 - [D1393](alm/d962-onwards.md#d1393): Who states the caller's address to the games servers? Caddy, for Relic and AR Eye as for the API, and both servers listen on `127.0.0.1` only. Status: In force.
-- [D1404](alm/d962-onwards.md#d1404): Should the servers ride out database outages of up to 30 seconds without stopping? "A: Ride out outages": a server stops 40 to 55 s after its database last answered, a confirmed renewal or a small query, when it still cannot be reached; in a silent outage its last question adds up to 5 s. Status: In force.
