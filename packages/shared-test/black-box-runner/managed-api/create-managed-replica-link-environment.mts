@@ -19,7 +19,10 @@ const CERTIFICATE_SCRIPT = fileURLToPath(
 /** Certificates that end sooner are made anew, so that no run outlives the ones it starts with. */
 const REUSE_VALID_SECONDS = String(24 * 60 * 60);
 
-/** The plans whose processes reach each other through PostgreSQL, each with the replica link settings it must have. */
+/**
+ * The plans whose processes reach each other through PostgreSQL, each with the replica link settings it must have.
+ * The process that calls this starts and stops theirs, so the certificates and keys are removed when it exits.
+ */
 export function configureManagedReplicaLinks(
     plans: readonly ManagedApiServerPlan[],
     artifactDir: string,
@@ -29,6 +32,7 @@ export function configureManagedReplicaLinks(
         return plans;
     }
     const toLinkEnvironment = createManagedReplicaLinkEnvironment(artifactDir, environment);
+    process.once('exit', () => rmSync(toCertificateDirectory(artifactDir), { recursive: true, force: true }));
     return plans.map((plan) =>
         hasPostgresPubSub(plan) ? { ...plan, env: { ...plan.env, ...toLinkEnvironment(plan.port) } } : plan
     );
@@ -45,8 +49,7 @@ export function createManagedReplicaLinkEnvironment(
     artifactDir: string,
     environment: Readonly<Record<string, string | undefined>>
 ): (apiPort: number) => Record<string, string> {
-    const run = createHash('sha256').update(resolve(artifactDir)).digest('hex').slice(0, 16);
-    const directory = join(tmpdir(), 'rallar-managed-replica-links', run);
+    const directory = toCertificateDirectory(artifactDir);
     if (!hasCurrentCertificates(directory)) {
         createCertificates(directory);
     }
@@ -59,6 +62,11 @@ export function createManagedReplicaLinkEnvironment(
         RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH: join(directory, 'link.key'),
         RALLAR_REPLICA_LINK_CA_PATH: join(directory, 'ca.crt')
     });
+}
+
+function toCertificateDirectory(artifactDir: string): string {
+    const run = createHash('sha256').update(resolve(artifactDir)).digest('hex').slice(0, 16);
+    return join(tmpdir(), 'rallar-managed-replica-links', run);
 }
 
 function hasPostgresPubSub(plan: ManagedApiServerPlan): boolean {
@@ -86,6 +94,7 @@ function createCertificates(directory: string): void {
         made
     ], { encoding: 'utf8' });
     if (status !== 0) {
+        rmSync(made, { recursive: true, force: true });
         throw new Error(`The replica link certificates cannot be made: ${error?.message ?? stderr}`);
     }
     if (hasCurrentCertificates(directory)) {
