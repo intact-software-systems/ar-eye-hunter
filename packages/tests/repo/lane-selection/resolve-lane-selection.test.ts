@@ -1,0 +1,121 @@
+import {
+    describe,
+    expect,
+    it
+} from 'vitest';
+
+import { ALWAYS_RUN_LANES, GAME_ROOM_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
+import { resolveLaneSelection } from '../../../../scripts/lane-selection/resolve-lane-selection.ts';
+
+const AR_EYE_ROOMS = ['ar-eye', 'move-together', 'matchmaking', 'ar-eye-tournaments'];
+const GAME_LANES = ['checks-games', 'bun-games', ...GAME_ROOM_LANES];
+
+/** The selected lanes beside those that always run, in the order the gate lists them. */
+function select(...changedPaths: readonly string[]): readonly string[] {
+    const { lanes } = resolveLaneSelection(changedPaths);
+    expect(lanes).toEqual(expect.arrayContaining([...ALWAYS_RUN_LANES]));
+    return lanes.filter((lane) => !ALWAYS_RUN_LANES.some((always) => always === lane));
+}
+
+function everyLaneExcept(...excluded: readonly string[]): readonly string[] {
+    return LANES.filter((lane) => ![...excluded, ...ALWAYS_RUN_LANES].includes(lane));
+}
+
+describe('lane selection by changed path', () => {
+    it.each([
+        ['a game app nobody named', 'apps/new-game/src/main.ts'],
+        ['a new top-level folder', 'some/new/file.ts'],
+        ['a shared package', 'packages/shared-web/browser/rallar.ts'],
+        ['the black-box runner, which is product', 'packages/shared-test/black-box-runner/runner.ts'],
+        ['a loose file of the tests, which every lane may load', 'packages/tests/setup-vitest.ts'],
+        ['the lockfile', 'package-lock.json'],
+        ['the games gate itself', '.github/workflows/games-release-gate.yml']
+    ])('runs every lane for %s', (_label, changedPath) => {
+        expect(select(changedPath)).toEqual(everyLaneExcept());
+    });
+
+    it('runs every lane when nothing changed', () => {
+        expect(resolveLaneSelection([])).toEqual({ lanes: LANES, decidingPaths: [] });
+    });
+
+    it('runs what one game app can change', () => {
+        expect(select('apps/grumpy-town/src/main.tsx')).toEqual(['unit', 'grumpy-town']);
+        expect(select('apps/dropworks/src/main.tsx')).toEqual(['unit', 'dropworks']);
+        // The guest vacancy proof builds and serves the AR Eye page.
+        expect(select('apps/ar-eye-hunter-v1/src/app.tsx')).toEqual(['unit', 'postgres-proofs', 'checks-games', ...AR_EYE_ROOMS]);
+        expect(select('apps/relic-hunter-server-v1/src/main.ts')).toEqual([
+            'unit',
+            'postgres-integration',
+            'checks-games',
+            'bun-games',
+            'relic',
+            'relic-continuity',
+            'matchmaking',
+            'relic-tournaments'
+        ]);
+    });
+
+    it('adds up the lanes of every changed path, so an app with its own tests needs no rule of its own', () => {
+        expect(select('apps/grumpy-town/src/main.tsx', 'packages/tests/grumpy-town/round.test.ts', 'tests/playwright/grumpy-town/round.spec.ts'))
+            .toEqual(['unit', 'grumpy-town']);
+        expect(select('apps/grumpy-town/src/main.tsx', 'apps/dropworks/src/main.tsx')).toEqual(['unit', 'dropworks', 'grumpy-town']);
+    });
+
+    it('runs every lane when one shared-package file changes beside a game app', () => {
+        expect(select('apps/grumpy-town/src/main.tsx', 'packages/shared/resilience/Either.ts')).toEqual(everyLaneExcept());
+    });
+
+    it('runs only the lane a test belongs to', () => {
+        expect(select('packages/tests/shared-web/rallar-data.test.ts')).toEqual(['unit']);
+        expect(select('packages/tests/repo/task-file-references.test.ts')).toEqual([]);
+        expect(select('tests/playwright/grumpy-town/guest-entry.spec.ts')).toEqual(['grumpy-town']);
+        expect(select('tests/playwright/rallar-black-box/recipe-console-history.spec.ts')).toEqual(['e2e-recipe-console']);
+    });
+
+    it('runs every lane that uses a shared test helper', () => {
+        expect(select('packages/tests/shared-web/authoritative-group-fixtures.ts')).toEqual([
+            'unit',
+            'bun',
+            'e2e-app',
+            'e2e-recipe-console',
+            'postgres-integration',
+            'ar-eye',
+            'relic'
+        ]);
+        expect(select('tests/playwright/dropworks/live-rtc-trial.ts')).toEqual(['dropworks', 'ar-eye']);
+    });
+
+    it.each([
+        'apps/api-v1/src/main.ts',
+        'apps/rallar-black-box/src/main.tsx',
+        'scripts/governance-gate.mjs',
+        '.github/workflows/release-gate.yml'
+    ])('leaves the games out for the platform path %s', (changedPath) => {
+        expect(select(changedPath)).toEqual(everyLaneExcept(...GAME_LANES));
+    });
+
+    it.each([
+        'packages/relic-hunters/rules.ts',
+        'packages/ar-eye-hunter/simulation.ts',
+        'packages/tests/a-new-package/rules.test.ts',
+        'plans/active/plan.md'
+    ])('leaves only the full ALM scope out for %s', (changedPath) => {
+        expect(select(changedPath)).toEqual(everyLaneExcept('alm-full'));
+    });
+
+    it.each([
+        'docs/guide.md',
+        'apps/api-v1/notes.md',
+        'scripts/hosted-rallar/controller/run.sh',
+        '.github/workflows/hetzner-supported-distributed-manifests.yml'
+    ])('leaves the full ALM scope and the games out for %s', (changedPath) => {
+        expect(select(changedPath)).toEqual(everyLaneExcept('alm-full', ...GAME_LANES));
+    });
+
+    it('names each changed path with the lanes it asks for', () => {
+        expect(resolveLaneSelection(['tests/playwright/grumpy-town/a.spec.ts', 'some/new/file.ts']).decidingPaths).toEqual([
+            { path: 'tests/playwright/grumpy-town/a.spec.ts', lanes: ['grumpy-town'] },
+            { path: 'some/new/file.ts', lanes: 'every lane' }
+        ]);
+    });
+});
