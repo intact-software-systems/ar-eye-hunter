@@ -76,7 +76,7 @@ test('Play from an edited swimmer frames the placed fish and keeps unapplied cha
     const name = page.getByLabel('Object name');
     await name.fill('River trout');
     await name.press('Enter');
-    await expect(button(page, 'Saved')).toBeVisible();
+    await expect(button(page, 'Editing')).toBeVisible();
     await page.clock.pauseAt(new Date(start.getTime() + 120000));
     await button(page, 'Enter world').click();
     await expect(button(page, 'Follow fish')).toBeVisible();

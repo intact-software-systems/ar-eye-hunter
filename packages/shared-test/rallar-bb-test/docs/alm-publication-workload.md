@@ -1540,9 +1540,9 @@ the run: nothing was measured.
     logged admissions: a copy over `ws` reaches every page without a path, and a page's arrivals name the carrier of
     its first copy alone.
 
-  A page routes over the layout it accepted last and, for a time, over the one before. For an agent that had the frame
-  the judge takes that time to be 7.5 s, half the API's default overlap of 15 s, which can only add losses; no run
-  records the API's own value. For a refusing page it takes the accepted layout alone, since the old one's edge proves
+  A page routes over the layout it accepted last and, for a time, over those before: for at least half the API's
+  overlap, and longer while a page of the room needs one of them (D1439). No log states when that ended. So for an agent
+  that had the frame the judge counts every layout it had accepted until then, which can only add losses. For a refusing page it takes the accepted layout alone, since the old one's edge proves
   nothing. A holder's removed layout counts like a replaced one. An accepted edge counts as in force although its lane
   may still be opening, so a frame missed for that reason is a loss.
 - **Overtaken needs `almDiagnostics` `true` or `'admissions'`.** The verdict reads the setting each page applied from

@@ -430,7 +430,8 @@ function computeRoomState(group: GroupSnapshot, accepted: RallarOverlayTopologyS
     const target = resolveBrowserRoomTransportTarget({
         sessionId: 'A',
         snapshot: group,
-        acceptedOverlay: toOverlayInfoForSession(accepted, 'A')
+        acceptedOverlay: toOverlayInfoForSession(accepted, 'A'),
+        replacedNeighborPeerIds: []
     });
     return resolveRtcRoomTransportState({
         mode: 'lazy',

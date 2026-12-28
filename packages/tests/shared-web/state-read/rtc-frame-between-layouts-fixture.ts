@@ -23,7 +23,7 @@ import { openConnectedRtcPage, type ConnectedRtcPage, type RoomServerState } fro
 
 /**
  * A page whose WebSocket is down while the room's layout is replaced. A frame of the new state reaches it over RTC
- * before the room does: reading the room by HTTP removes the layout the page holds, and the layout that replaces it
+ * before the room does: reading the room by HTTP names the layout that replaces the one the page holds, and that layout
  * arrives a moment later over the WebSocket.
  *
  * The chain is `a` (origin), `b` (relay), `y` (the page), `d` (the page behind it). `g` is another session of the room.
@@ -54,7 +54,7 @@ const SETTLE_STEPS = 8;
 /** The served overlap in which a page still admits the neighbours of the layout it replaced. */
 export const REPLACED_LAYOUT_OVERLAP_MS = 1_000;
 
-/** `message` reaches the page, which reads the room again and finds the layout it holds replaced. */
+/** `message` reaches the page, which reads the room for it; the read does not bring the layout the room names. */
 export async function receiveBeforeLayout(page: ConnectedRtcPage, message: ALMessage, fromPeerId: string): Promise<void> {
     page.startReceive(message, fromPeerId);
     await settle();
@@ -114,11 +114,37 @@ export function readResourceId(message: ALMessage): string {
     return message.route.resourceId;
 }
 
-/** The page holds the layout of `HELD`; since then the server replaced it and the page heard nothing. */
-export async function openPageThatMissedTheReplacement(): Promise<ConnectedRtcPage> {
-    const page = await openPage({ revision: HELD, tree: CHAIN, openPeerIds: ['b', 'd'] });
+/**
+ * The page holds the layout of `HELD`, in which `b` is no neighbour of it any more; its room names the chain, which names
+ * `b` again and has not arrived. A frame from `b`, whose connection is still open, waits for the chain, although the page
+ * routes over the layout it holds until then (D1439).
+ */
+export async function openPageAwaitingTheChain(openPeerIds: readonly string[] = ['b', 'd']): Promise<ConnectedRtcPage> {
+    const page = await openPage({ revision: EARLIER, tree: CHAIN, openPeerIds });
+    await replaceLayoutPastOverlap(page, CHAIN_BY_G, ['g']);
     page.server.state = createServerRoom(CURRENT, REPLACING);
+    await receiveRoom(page);
     return page;
+}
+
+/**
+ * The page takes the layout of `HELD`, whose new neighbours `opensPeerIds` it connects to, and stops admitting the
+ * neighbours of the one it held before.
+ */
+export async function replaceLayoutPastOverlap(
+    page: ConnectedRtcPage,
+    tree: LayoutTree,
+    opensPeerIds: readonly string[] = []
+): Promise<void> {
+    const layout = createLayout(HELD, tree);
+    page.server.state = { ...createServerRoom(HELD, HELD), planned: layout, accepted: layout };
+    await receiveRoom(page);
+    await page.receiveLayout(layout);
+    await settle();
+    for (const peerId of opensPeerIds) {
+        await page.openPeer(peerId);
+    }
+    await vi.advanceTimersByTimeAsync(REPLACED_LAYOUT_OVERLAP_MS);
 }
 
 export function readNackedMsgIds(page: ConnectedRtcPage, peerId: string): readonly string[] {
@@ -182,7 +208,7 @@ export function createRoom(
     };
 }
 
-const LAYOUT_VERSION = 4;
+export const LAYOUT_VERSION = 4;
 
 export function createLayout(revision: GroupStateCausalRevision, tree: LayoutTree): RallarOverlayTopologySnapshot {
     return {

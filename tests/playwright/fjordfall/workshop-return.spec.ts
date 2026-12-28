@@ -52,8 +52,11 @@ test('Continue keeps the selected panel and tray size only for the current works
 
 test('opening the recent project starts with a folded tray', async ({ page }) => {
     await page.goto('/#studio');
-    for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Home screen', 'Open Fjordfall']) {
+    for (const name of ['Try the trout', 'Make 3D', 'Shape', 'Home screen']) {
         await button(page, name).click();
     }
+    const reset = button(page, 'Open Fjordfall');
+    await expect(reset).toHaveAccessibleDescription('Fold tools');
+    await reset.click();
     await reopenFoldedShape(page);
 });

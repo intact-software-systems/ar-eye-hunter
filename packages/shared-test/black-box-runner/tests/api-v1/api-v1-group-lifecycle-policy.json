@@ -652,9 +652,9 @@
       }
     },
     {
-      "name": "deriveNameAboveQueueLimit",
+      "name": "deriveTextAboveQueueLimit",
       "type": "set",
-      "output": "nameAboveQueueLimit",
+      "output": "textAboveQueueLimit",
       "transform": {
         "concat": [
           {
@@ -688,7 +688,8 @@
         },
         "body": {
           "groupId": "command-size-{runId}",
-          "displayName": "{nameAboveQueueLimit}",
+          "displayName": "Command size {runId}",
+          "metadata": { "text": "{textAboveQueueLimit}" },
           "kind": "room",
           "joinMode": "open",
           "createdByPrincipalId": "{aliceClientId}"

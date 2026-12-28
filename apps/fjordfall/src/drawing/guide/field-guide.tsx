@@ -29,7 +29,7 @@ const tips = [
     ],
     [
         'Build',
-        'Choose Bring into my world. Drag to a spot, then choose Place here. Use Move here to change its home. Wait for Saved. In shared worlds use Place.'
+        'Choose Place preview. Drag to a spot, then choose Place here. Move here changes its home. Wait for Saved. In shared worlds use Place in world, then Place.'
     ],
     [
         'Context menu',
@@ -269,7 +269,7 @@ function GuideChallenges({ studio, challengeState, close, matches }: ChallengeLi
                         </strong>
                         <p>{entry.objective}</p>
                         <p>
-                            Make 3D · Powers → Abilities · {entry.ability} · Keep ability · Bring into my world
+                            Make 3D · Powers → Abilities · {entry.ability} · Keep ability · Place preview · Place here
                         </p>
                         <button
                             disabled={locked}

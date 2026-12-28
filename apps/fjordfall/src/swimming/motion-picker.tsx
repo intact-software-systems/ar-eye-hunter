@@ -8,6 +8,7 @@ import {
     RotateCw
 } from 'lucide-react';
 import {
+    useId,
     useLayoutEffect,
     useMemo,
     useRef
@@ -73,6 +74,7 @@ interface PickerProps {
 }
 
 export function MotionPicker(props: PickerProps) {
+    const preview = useId();
     const { item, choice, previewing, paused, toggle, launch, recipes } = props;
     const { swim, travel, choose, studio } = props;
     const swimming = previewing && !choice;
@@ -80,8 +82,10 @@ export function MotionPicker(props: PickerProps) {
     return (
         <div className="motion-controls">
             {!choice && <QuickMoves studio={studio} source={item} />}
-            <div className="customise" role="group" aria-label="Customise">
-                <strong>Customise</strong>
+            <div className="customise" role="group" aria-label="Customise" aria-describedby={preview}>
+                <div>
+                    <strong>Customise</strong> <small id={preview}>Preview first</small>
+                </div>
                 <MotionGrid swimming={swimming} swim={swim} travel={travel} choice={choice} choose={choose} />
                 <div className="row life-options">
                     <button onClick={props.face}>
