@@ -8,6 +8,7 @@ import {
 } from 'vitest';
 
 import fjordfallSmokeConfig from '../../../apps/fjordfall/smoke.config.ts';
+import rallarTableConfig from '../../../apps/rallar-table/playwright.config.ts';
 
 interface WorkflowStep {
     readonly env?: Readonly<Record<string, string>>;
@@ -25,7 +26,7 @@ interface WorkflowJob {
     readonly outputs?: Readonly<Record<string, string>>;
     readonly needs?: string | readonly string[];
     readonly steps?: readonly WorkflowStep[];
-    readonly strategy?: Readonly<{ 'fail-fast': boolean; matrix: Readonly<{ shard?: readonly (number | string)[]; }>; }>;
+    readonly strategy?: Readonly<{ 'fail-fast': boolean; matrix: Readonly<{ project?: readonly string[]; shard?: readonly (number | string)[]; }>; }>;
 }
 
 interface WorkflowDocument {
@@ -86,7 +87,6 @@ describe('Games Release Gate lanes', () => {
 
     it.each([
         { job: gamesReleaseGate.jobs['fjordfall-smoke'], config: 'apps/fjordfall/smoke.config.ts' },
-        { job: gamesReleaseGate.jobs['e2e-rallar-table'], config: 'apps/rallar-table/playwright.config.ts --workers=1' },
         {
             job: fjordfallObservation.jobs['fjordfall-browser-observation'],
             config: 'apps/fjordfall/playwright.config.ts'
@@ -132,6 +132,16 @@ describe('Games Release Gate lanes', () => {
 
     it('routes game Bun tests through the split script', () => {
         expect(gamesRun).toContain('npm run test:bun:games');
+    });
+
+    it('runs both halves of every project of the Rallar Table suite', () => {
+        const table = gamesReleaseGate.jobs['e2e-rallar-table'];
+
+        expect(rallarTableConfig.projects?.map((project) => project.name)).toEqual(table.strategy?.matrix.project);
+        expect(table.strategy?.matrix.shard).toEqual([1, 2]);
+        expect(toRunText({ job: table })).toContain(
+            'npx playwright test --config apps/rallar-table/playwright.config.ts --workers=1 --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2'
+        );
     });
 
     it('observes two Grumpy Town files without letting them block the lane (D1211)', () => {

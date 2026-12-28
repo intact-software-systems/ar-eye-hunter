@@ -425,7 +425,7 @@ Its lanes run in parallel:
 | `bun-games`             | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
 | `fjordfall-smoke`       | the Fjordfall smoke set on desktop, tablet and phone, as four Playwright shards                                                                                                                                                  |
 | `fjordfall-multiplayer` | Fjordfall type check and multiplayer browser tests                                                                                                                                                                               |
-| `e2e-rallar-table`      | the browser tests of Rallar Table, as four Playwright shards                                                                                                                                                                     |
+| `e2e-rallar-table`      | the browser tests of Rallar Table in four parts, two of them for the game night tests                                                                                                                                            |
 | `e2e-game-rooms`        | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
