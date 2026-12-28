@@ -40,7 +40,7 @@
 }
 @media (max-width: 361px) and (orientation: portrait) {
     /* On the narrowest paper, use the start of the navigation row to keep two colours visible. */
-    .studio.draw:has(.paper-action) > header > nav { padding-left: 60px; }
+    .studio.draw:has(.paper-action) > header > nav { padding-left: 72px; }
     .studio.draw:has(.paper-action) .drawing > .swatches {
         grid-template-columns: minmax(52px,1fr) 44px 176px 44px;
     }
@@ -48,7 +48,7 @@
         position: absolute;
         left: env(safe-area-inset-left);
         bottom: env(safe-area-inset-bottom);
-        width: 60px;
+        width: 72px;
         z-index: 2;
     }
 }

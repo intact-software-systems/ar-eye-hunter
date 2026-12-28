@@ -85,6 +85,7 @@ test('Larger text stays inside paper tools and Wake controls', async ({ page }) 
         return range.getClientRects().length;
     });
     expect.soft(lines).toBe(1);
+    expect.soft(await button(page, 'Paper contrast').evaluate(visibleLines)).toBe(1);
     for (const action of ['Paper contrast', 'Pencil', 'Eraser', 'More tools', 'Move & play', 'Make 3D']) {
         await fits(button(page, action));
     }
