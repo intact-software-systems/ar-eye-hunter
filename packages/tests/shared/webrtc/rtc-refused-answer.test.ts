@@ -210,19 +210,6 @@ describe('an answer the browser refuses', () => {
         expect(failures).toMatchObject([{ signalType: 'Answer', error: { message: 'offer not taken' } }]);
     });
 
-    it('keeps a connection whose own offer was rolled back, because the peer may know it', async () => {
-        const { fixture, runtime, failures } = await createAnsweringPage(1);
-        await fixture.receive(candidate('before'));
-        const [native] = runtime.createdConnections;
-        vi.spyOn(native, 'currentLocalDescription', 'get').mockReturnValue(null);
-        await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
-
-        await expect(fixture.receive(offer)).rejects.toThrow(REFUSAL);
-
-        expect(runtime.createdConnections).toEqual([native]);
-        expect(failures).toMatchObject([{ signalType: 'Answer' }]);
-    });
-
     it('stops after three fresh connections and reports the answer that never left', async () => {
         const { fixture, runtime, failures } = await createAnsweringPage(Number.POSITIVE_INFINITY);
 

@@ -2,6 +2,7 @@ import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { runInPSqlTransaction } from '@shared-server/postgres/run-in-p-sql-transaction.ts';
 import { writeResourceInboxRetainedReservationFinish } from '@shared-server/queuebox/postgres/resource-inbox-reservation-write.ts';
 import { writeResourceInboxResultReplacement } from '@shared-server/queuebox/postgres/resource-inbox-result-replacement.ts';
+import { ResourceInboxLostReservationError } from '@shared/queuebox/queue-box-types.ts';
 import type {
     ResourceInboxRetryExhaustion,
     ResourceInboxRetryExhaustionRecovery,
@@ -16,7 +17,6 @@ import {
     type RallarTimingSink
 } from '../observability/timing.ts';
 import { validateAppInboxCommandIdentity } from './app-inbox-command-identity.ts';
-import { AppInboxReservationConflictError } from './app-inbox-contracts.ts';
 import type { AppInboxFailure } from './app-inbox-failure.ts';
 import {
     computeAppInboxCompletion,
@@ -125,20 +125,30 @@ async function finalizeAppInboxRetry(
     dependencies: AppInboxRetryFinalizerDependencies,
     work: AppInboxRetryFinalizationWork
 ): Promise<ResourceEntry> {
-    await runInPSqlTransaction(dependencies.database, async (transaction) => {
-        await writeAppInboxRetryFinalization(transaction, work.completion);
-    });
-    return work.completion.finalizedEntry;
+    const { completion } = work;
+    const finalized = await runInPSqlTransaction(
+        dependencies.database,
+        (transaction) => writeAppInboxRetryFinalization(transaction, completion)
+    );
+    if (!finalized) {
+        throw new ResourceInboxLostReservationError(
+            completion.reservationFinish.key,
+            completion.reservationFinish.expectedAttempts
+        );
+    }
+    return completion.finalizedEntry;
 }
 
+/** False, with nothing written, when the reservation is no longer this attempt's. */
 async function writeAppInboxRetryFinalization(
     transaction: PSqlSql,
     computed: AppInboxCompletionComputed<AppInboxFailure>
-): Promise<void> {
+): Promise<boolean> {
     if (!await writeResourceInboxRetainedReservationFinish(transaction, computed.reservationFinish)) {
-        throw new AppInboxReservationConflictError(computed.reservationFinish.key);
+        return false;
     }
     await writeResourceInboxResultReplacement(transaction, computed.resultReplacement);
+    return true;
 }
 
 function toDiagnostics(exhaustion: AppInboxRetryFinalization): AppInboxFailure {

@@ -1384,12 +1384,10 @@ and it has no status list.
 - The byte sizes the game fixtures send (the AR Eye and position frames) are
   stated nowhere. Measure them in one small task; the first campaign rung sends
   those sizes (D643).
-- The changed-range style check (`scripts/check-changed-repo-style.mjs`) scans
-  the whole base and the whole head for its per-file rules. A range that
-  touches a navigation product source also builds the type-checked program at
-  both (`navigationProductChanged` in `computeChangedFindings`). Ruled by the
-  maintainer (2026-11-13): scan the changed files only, then scan base and head
-  in parallel.
+- The changed-range style check (`scripts/check-changed-repo-style.mjs`) builds the
+  type-checked program of the whole head for a range that touches a navigation
+  product source, and that of the whole base when a navigation finding then looks
+  new. Ruled by the maintainer (2026-11-13): scan base and head in parallel.
 - A queue retry's due time (`next_ts`) is written from the application clock
   (`PSqlQueueBox.releaseEntries`, `Temporal.Now.instant`) and compared with the
   database's `now()` by the claim predicate (`toEligibleRowPredicate`). Two
@@ -1624,6 +1622,10 @@ and it has no status list.
 - AR Eye Hunter can show the arena its player just left again until the next connection, when the platform reports its
   rooms between Leave without a connection and the page's change to "rejoining" (`rooms.onChange` in
   `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser.
+- A leave of a room could name the stay it means. Today it belongs to the account: someone who left on a device without a
+  network, and then entered the same room on another one, is taken out of it when the first device tells its leave
+  (D1415). The page keeps such a leave for AR Eye Hunter and Relic Hunters (D1205). A repair gives the leave the stay it
+  ends, and the server ends no later one; it concerns every game, and starts with a red test on the route.
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
   `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.

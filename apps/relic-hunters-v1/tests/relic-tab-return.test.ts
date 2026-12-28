@@ -273,6 +273,32 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             }
         );
 
+        it.each(['room-1', 'room-2'])('never lands after its player has entered %s, chosen while the request runs', async (chosen) => {
+            const order: string[] = [];
+            const answer = Promise.withResolvers<void>();
+            const runtime = await leaveWhileAway();
+            const leaveRoom = backend.leaveRoom.bind(backend);
+            const enterRoom = backend.enterRoom.bind(backend);
+            backend.leaveRoom = async (roomId) => {
+                order.push(`leave ${roomId} asked`);
+                await answer.promise;
+                await leaveRoom(roomId);
+                order.push(`leave ${roomId} done`);
+            };
+            backend.enterRoom = async (...entry) => {
+                order.push(`enter ${chosen}`);
+                return await enterRoom(...entry);
+            };
+            await vi.waitFor(() => expect(order).toEqual(['leave room-1 asked']));
+
+            chooseRoom(chosen);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(order).toEqual(['leave room-1 asked']);
+            answer.resolve();
+            await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ connectionState: 'ready', roomId: chosen }));
+            expect(order.slice(0, 3)).toEqual(['leave room-1 asked', 'leave room-1 done', `enter ${chosen}`]);
+        });
+
         it.each([
             {
                 answer: 'took it before and reads no expedition to a player who is out',

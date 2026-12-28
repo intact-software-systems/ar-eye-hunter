@@ -60,7 +60,8 @@ describe('PR handoff admission', () => {
                     'games-release-gate',
                     'navigation-report-observation',
                     'publish-validation-evidence',
-                    'rtc-observation-integrity'
+                    'rtc-observation-integrity',
+                    'reused-evidence-checks'
                 ]
             ) {
                 expect(isAdmitted(workflow.jobs[job].if, scenario), job).toBe(false);
@@ -100,7 +101,14 @@ describe('PR handoff admission', () => {
         }
     );
 
-    it.each(['validation-evidence', 'release-gate', 'games-release-gate', 'navigation-report-observation', 'rtc-observation-integrity'])(
+    it.each([
+        'validation-evidence',
+        'release-gate',
+        'games-release-gate',
+        'navigation-report-observation',
+        'rtc-observation-integrity',
+        'reused-evidence-checks'
+    ])(
         'starts %s without waiting for the Governance Gate',
         (job) => {
             expect([readHandoffWorkflow().jobs[job].needs ?? []].flat()).not.toContain('governance-gate');
@@ -136,6 +144,7 @@ describe('PR handoff admission', () => {
         const scenario = { draft, cancelled: false, governanceResult: 'success', mode };
 
         expect(isAdmitted(workflow.jobs['rtc-observation-integrity'].if, scenario)).toBe(integrity);
+        expect(isAdmitted(workflow.jobs['reused-evidence-checks'].if, scenario)).toBe(mode === 'reuse');
         for (const job of ['release-gate', 'games-release-gate', 'publish-validation-evidence']) {
             expect(isAdmitted(workflow.jobs[job].if, scenario), job).toBe(false);
         }
@@ -195,7 +204,7 @@ function isAdmitted(condition: string | undefined, scenario: HandoffScenario): b
         needs: {
             'governance-gate': { result: scenario.governanceResult },
             'validation-evidence': { result: 'success', outputs: { mode: scenario.mode } },
-            'game-changes': { result: 'success', outputs: { run_games: 'true' } },
+            'game-changes': { result: 'success', outputs: { run_games: 'true', run_fjordfall: 'true' } },
             'alm-changes': { result: 'success', outputs: { run_full_scope: 'true' } },
             'release-gate': { result: 'success' },
             'games-release-result': { outputs: { result: 'success' } }

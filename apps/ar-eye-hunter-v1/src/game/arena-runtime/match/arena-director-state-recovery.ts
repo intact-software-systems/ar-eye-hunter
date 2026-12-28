@@ -21,7 +21,9 @@ export namespace ArenaDirectorStateRecovery {
         readonly match: ArenaRallarGameMatchHandle;
         readonly roomId: string;
         readonly readSnapshot: () => ArenaSnapshot | undefined;
-        /** Takes a player's arena as the page's own; false when the page refused it. */
+        /** Whether the page opened that arena itself at a match start: it lacks the room's wave, enemies and pickups. */
+        readonly holdsOwnArena: () => boolean;
+        /** Takes an arena as the room's; false when the page refused it. */
         readonly adoptSnapshot: (snapshot: ArenaSnapshot) => boolean;
     }
 }
@@ -118,7 +120,11 @@ export class ArenaDirectorStateRecovery {
         }
     }
 
-    /** The newest arena a player answered, when it is ahead of the page's own. */
+    /**
+     * The newest arena a player answered, when it is ahead of the page's own. An arena the page opened itself is not the
+     * room's, so any answered arena replaces it; only its match is kept, when that is the later one (D1430). When nobody
+     * answers with an arena, it becomes the room's.
+     */
     private async readNewestArena(page: ArenaDirectorStateRecovery.Page): Promise<ArenaSnapshot | undefined> {
         const { timers, answers } = this.input;
         const sessionId = page.match.status().localPeerId;
@@ -126,7 +132,7 @@ export class ArenaDirectorStateRecovery {
         const readOthers = () =>
             sessionId === undefined ? [] : readArenaOtherPlayers(rallar.rooms.state().currentRoom, sessionId);
         if (readOthers()?.length === 0) {
-            return undefined;
+            return page.holdsOwnArena() ? page.readSnapshot() : undefined;
         }
         const answered = await offerArenaDirectorState({
             match: page.match,
@@ -143,13 +149,31 @@ export class ArenaDirectorStateRecovery {
                 roomArenas.set(sessionId, snapshot);
             }
         }
-        const newest = resolveNewestArenaAnswer(page.readSnapshot(), roomArenas);
-        return newest === undefined ? undefined : roomArenas.get(newest);
+        const held = page.readSnapshot();
+        const own = page.holdsOwnArena() ? held : undefined;
+        const newest = resolveNewestArenaAnswer(own ? undefined : held, roomArenas);
+        const answer = newest === undefined ? undefined : roomArenas.get(newest);
+        return answer && own ? computeArenaWithLaterMatch(answer, own) : answer ?? own;
     }
 
     private isDirecting(page: ArenaDirectorStateRecovery.Page): boolean {
         return this.page === page && isArenaLocalDirector(page.match.status());
     }
+}
+
+/** The room's arena as a player holds it, with the match that `own` heard of when the player missed its start or end. */
+function computeArenaWithLaterMatch(answer: ArenaSnapshot, own: ArenaSnapshot): ArenaSnapshot {
+    const isOwnLater = own.match !== undefined && (
+        answer.match === undefined ||
+        own.match.startedAtEpochMs > answer.match.startedAtEpochMs ||
+        (own.match.matchId === answer.match.matchId && own.match.status === 'complete' &&
+            answer.match.status === 'active')
+    );
+    return {
+        ...answer,
+        revision: Math.max(answer.revision, own.revision),
+        match: isOwnLater ? own.match : answer.match
+    };
 }
 
 function isArenaLocalDirector(status: RallarGameMatchStatus): boolean {

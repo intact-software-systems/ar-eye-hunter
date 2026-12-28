@@ -119,6 +119,8 @@ describe('heartbeat group recovery', () => {
         vi.setSystemTime(START);
         configureTestCacheRepositories();
         configureApiClient({ apiBaseUrl: '' });
+        // The latest first renewal, so the deadlines below are exact.
+        vi.spyOn(Math, 'random').mockReturnValue(0);
     });
     afterEach(() => {
         stopHeartbeat();

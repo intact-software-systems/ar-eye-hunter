@@ -1,0 +1,44 @@
+.build-body:has(.rule-controls, .switch-editor) .trace-signal {
+    display: none;
+}
+
+.machine-connections {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0,1fr);
+}
+.machine-connections button {
+    text-align: left;
+    justify-content: space-between;
+    min-height: 48px;
+    overflow-wrap: anywhere;
+}
+.machine-connections small { display: block; }
+.machine-connections b { font-size: 1.2em; margin-inline: 4px; }
+.machine-markers {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.machine-markers button {
+    pointer-events: auto;
+    position: absolute;
+    width: 80px;
+    height: 44px;
+    overflow-wrap: anywhere;
+    padding: 0;
+    line-height: 1.1;
+    font-size: var(--editor-detail);
+    transform: translate(-50%, -50%);
+    box-shadow: 0 2px 8px #0006;
+    border: 2px solid var(--mint);
+}
+.machine-markers button:first-of-type {
+    left: var(--switch-x);
+    top: var(--switch-y);
+    border-color: #ffbf69;
+}
+.machine-markers button:last-of-type {
+    left: var(--part-x);
+    top: var(--part-y);
+}

@@ -79,7 +79,7 @@ Use `npm run pr:delivery -- status` to select the next action:
 | Action                        | Next step                                                                                                                                                                                                      |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WORK`                        | Continue in draft with focused validation; inspect any actual governance/typecheck failure.                                                                                                                    |
-| `REPAIR_CONFLICT`             | Repair the real source conflict before broad validation.                                                                                                                                                       |
+| `REPAIR_CONFLICT`             | Repair the real source conflict before broad validation. Merge `main`, do not rebase: if only documents conflicted, the earlier green run counts (TOOL7).                                                      |
 | `WAIT_CI` / `WAIT_GITHUB`     | Keep monitoring with bounded waits; do not end with a completion claim.                                                                                                                                        |
 | `REPAIR_CHECK`                | Diagnose the latest handoff run. Retry only failed jobs for a confirmed transient failure, an `alm-full` job only once its cause is written down (`publishing-plan-progress`); return to draft for code fixes. |
 | `AWAIT_REVIEW_OR_ADMIN_MERGE` | Verification is complete; await native review or an authorized administrator merge.                                                                                                                            |
@@ -148,7 +148,7 @@ npm run test:ci      # test:unit + test:bun + test:e2e + test:full-stack:memory
 Suite-wide commands (choose by affected surface; this is not a checklist to run on every commit):
 
 ```sh
-npm run test:unit    # vitest, both projects: unit (test:unit:main) + tooling (test:unit:tooling)
+npm run test:unit    # vitest, all projects: unit (test:unit:main) + tooling (test:unit:tooling) + docs (test:unit:docs)
 npm run test:bun     # bun test in the Bun server apps + shared-test files
 npm run test:e2e     # Playwright: rallar-black-box app-local
 npm run test:full-stack  # Playwright full-stack against in-memory API
@@ -382,7 +382,10 @@ requests (`opened`, `synchronize`, `reopened`, `ready_for_review`, `converted_to
 `unlabeled`), not on bare branch pushes. Draft runs admit governance and type checks plus the
 intentional awaiting-handoff refusal. Ready runs admit broad suites under the existing validation
 selection policy; converting back to draft cancels superseded broad work. The main-push deploy
-calls only `release-gate.yml`. For a broad ready run, the platform gate's blocking lanes run in
+calls only `release-gate.yml`. An earlier green run of the same pull request counts for a ready head
+whose build-affecting files are unchanged, or are exactly what Git's own merge with `main` gives, so
+that a person resolved nothing but documents (TOOL7). Then only the Governance Gate, the
+documentation tests and `typecheck` run. For a broad ready run, the platform gate's blocking lanes run in
 parallel:
 
 | Lane                   | Runs                                                                                                                                                                                                                                                                                               |
@@ -400,22 +403,26 @@ parallel:
 | `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                         |
 | `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over every carrier on the PostgreSQL API, two runners each, split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                       |
 
-The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks` and `grumpy-town`)
-validate in `games-release-gate.yml`: required for broad ready-PR validation when game/shared
-changes select it, skipped in draft or when the diff is exclusively platform, and never run on the
-deploy path.
-Its lanes run in parallel:
+The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town`, `rallar-table` and
+`fjordfall`) validate in `games-release-gate.yml` on broad ready-PR runs. The gate runs when either
+Fjordfall or the other games are selected. For example, API-only changes run Fjordfall without the other
+games. Drafts and deployments skip the gate. Its lanes run in parallel:
 
-| Lane             | Runs                                                                                                                                                                                                                             |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks-games`   | game app builds and game Bun server checks                                                                                                                                                                                       |
-| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
-| `e2e-game-rooms` | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
+| Lane                    | Runs                                                                                                                                                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `checks-games`          | game app builds and game Bun server checks                                                                                                                                                                                                                         |
+| `bun-games`             | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                                                                |
+| `fjordfall-smoke`       | the Fjordfall smoke set on desktop, tablet and phone, as four Playwright shards; only when selected                                                                                                                                                                |
+| `fjordfall-multiplayer` | Fjordfall type check and multiplayer browser tests; only when selected                                                                                                                                                                                             |
+| `e2e-game-rooms`        | the game-room browser lanes include three `rallar-table` shards and `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.
 
-Together `unit`, `unit-tooling`, `bun`, `bun-games`, `e2e-app` and `e2e-recipe-console` run exactly
+One more lane of `release-gate.yml`, `docs`, runs `test:unit:docs` (Vitest project `docs`): the tests of what the
+documents say. It also runs beside an earlier green run that still counts.
+
+Together `unit`, `unit-tooling`, `docs`, `bun`, `bun-games`, `e2e-app` and `e2e-recipe-console` run exactly
 what `npm run test:ci` runs;
 `packages/tests/repo/release-gate-lanes.test.ts` (and its `games-release-gate-lanes.test.ts` sibling)
 fails if a lane drops a suite or a Vitest project.
@@ -436,6 +443,10 @@ runs the `three-agent` family over `rtc` again with the API at the server's defa
 of 15 s, where the lane's own scripts start it at 120 s; nothing waits for it, the lane ledger counts
 it nowhere, and its log is read for two things only: a layout change named under a relayed gap cell's
 hold, and a failed track step.
+Fjordfall's browser tests run in a pull request's games gate only when `scripts/fjordfall-lane-selection.ts`
+finds a changed path that can affect them; a failed detection runs them. The pull request runs the smoke set in
+`apps/fjordfall/smoke.config.ts`. `fjordfall-browser-observation.yml` runs the full suite nightly on `main` and on
+dispatch, and nothing waits for it (TOOL5).
 The IDE navigation report (`npm run check:repo-style:navigation-details`, which always exits 0) runs the
 same way in `navigation-report-observation.yml`, started beside the gate by
 `branch-release-gate.yml` and by `deploy.yml` on a `main` push.

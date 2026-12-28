@@ -15246,6 +15246,8 @@ Card G, a dead tab's message, asked on its own after the six:
 - Date: 2026-12-24
 - Status: In force; amended by [RTC3](../rtc.md#rtc3): the offering page sends its offer again after 2 s, and the answering page takes
   it, whichever side of the pair it is, so it tries again before the establishment timeout.
+  Amended by [D1422](d1422.md): a page without a data channel of its own makes no first offer, so there is none to
+  withdraw; a connection that has answered once is never replaced.
 - Question: What does a page do when the browser refuses the answer it is about to give? RTC2 covers a refused offer only.
 - Evidence. Chromium 159 can refuse the answering page's `setLocalDescription` as it can the offering page's ("Fingerprint
   provided but no identity available"): 10 times in 19,045 connections of plain pages and 15 times in 29,255. The page
@@ -17433,7 +17435,7 @@ Card G, a dead tab's message, asked on its own after the six:
   opens that late in played rooms was not measured.
 - Relic Hunters has no such case: its events only show a banner or feedback, and every snapshot is compared with the one
   the page holds (`classifyRelicSnapshotAcceptance` in `relic-snapshot-ordering.ts`).
-- Code: `createDirectorSnapshotAcceptance` in
+- Code: `createDirectorArenaAcceptance` in
   `apps/ar-eye-hunter-v1/src/game/arena-runtime/match/create-arena-match-runtime.ts`.
 - Test: `packages/tests/ar-eye-hunter-v1/arena-snapshot-order.test.ts`.
 - Database writes outside AppInbox: none.

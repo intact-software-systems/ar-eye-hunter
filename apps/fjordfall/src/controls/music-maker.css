@@ -1,0 +1,28 @@
+dialog.music-maker { width:min(94vw,390px); max-height:94dvh; color:inherit; }
+.music-maker .row { justify-content:space-between; }
+.music-score { display:flex; gap:14px; align-items:center; padding:10px; background:radial-gradient(ellipse at 20% 45%, #305e74,#12263e); color:#fff; border-radius:14px; overflow-wrap:anywhere; }
+.music-maker .music-score svg { width:96px; height:84px; flex:none; }
+.music-score [role=status] { color:#89f7d8; font-size:24px; font-weight:700; }
+.music-beats,.music-keys {display:grid; grid-template-columns:repeat(3,1fr); gap:6px;}
+.music-beats button {font-size:20px;gap:10px;}
+.music-beats button[aria-pressed=true] { border-color:var(--mint); box-shadow:inset 0 0 0 2px var(--mint); }
+.music-keys {grid-template-columns:repeat(5,1fr);}
+.music-maker .music-keys button {height:84px;font-size:20px;align-items:end;background:#9ae6d6;color:#112437; box-shadow:inset 0 -6px #10223c36; padding-bottom:12px;}
+.music-maker .music-keys button:nth-child(2) {background:#93d4fc;}
+.music-maker .music-keys button:nth-child(3) {background:#d9bbfa;}
+.music-maker .music-keys button:nth-child(4) {background:#ffae9d;}
+.music-maker .music-keys button:last-child {background:#ffda84;}
+.music-maker .music-keys button:active {box-shadow:inset 0 5px #10223c50;}
+@media (orientation:landscape) and (max-height:500px) {
+    dialog.music-maker[open] { display:grid; grid-template-columns:minmax(0,1fr) minmax(260px,1.2fr); width:min(96vw,700px); gap:6px 12px; padding:10px; }
+    .music-maker > .row:first-child { grid-area:1/1; }
+    .music-maker .music-score { grid-area:2/1; gap:6px; padding:6px; }
+    .music-maker .music-score svg { width:64px; height:60px; }
+    .music-maker .music-score [role=status] { font-size:18px; }
+    .music-maker > small { grid-column:1; }
+    .music-maker .music-beats { grid-area:1/2; }
+    .music-maker .music-keys { grid-area:2/2; }
+    .music-maker .music-keys button { height:100%; min-height:64px; }
+    .music-maker .music-keys + .row { grid-area:3/2; }
+    .music-maker > button.primary { grid-area:4/2; }
+}

@@ -85,6 +85,7 @@ jobs:
           --base-branch "${{ github.event.pull_request.base.ref }}"
           --base "${{ github.event.pull_request.base.sha }}"
           --head "${{ github.event.pull_request.head.sha }}"
+          --main-ref refs/remotes/origin/main
           --current-run-id "$GITHUB_RUN_ID"
           --now "$(date -u +'%Y-%m-%dT%H:%M:%S.000Z')"
           --output "$GITHUB_OUTPUT"
@@ -130,7 +131,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      run_games: ${{ steps.detect.outputs.run_games }}
+      run_games: ${{ steps.detect.outputs.run_games == 'true' || steps.fjordfall.outputs.run_fjordfall != 'false' }}
+      run_other_games: ${{ steps.detect.outputs.run_games }}
+      run_fjordfall: ${{ steps.fjordfall.outputs.run_fjordfall }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -148,6 +151,14 @@ jobs:
           else
             echo "run_games=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Detect changes that can change Fjordfall
+        id: fjordfall
+        # A failed detection leaves the output empty, which runs the tests.
+        continue-on-error: true
+        run: node scripts/fjordfall-lane-selection.ts --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"
 
   alm-changes:
     name: Detect ALM lane changes
@@ -191,6 +202,8 @@ jobs:
     uses: ./.github/workflows/games-release-gate.yml
     with:
       candidate_ref: ${{ github.event.pull_request.head.sha }}
+      run_other_games: ${{ needs.game-changes.outputs.run_other_games == 'true' }}
+      run_fjordfall: ${{ needs.game-changes.outputs.run_fjordfall != 'false' }}
 
   games-release-result:
     name: Games Release Gate result
@@ -331,6 +344,32 @@ jobs:
               --index-entry=.artifacts/rtc-observation/index-entry.jsonl
           done
 
+  # An earlier green run counts for this head (TOOL7). These are the checks its result does not cover: the documents
+  # as they are now, and the types of the pull request's code beside what main brought in.
+  reused-evidence-checks:
+    name: Documentation tests and type checks
+    needs:
+      - validation-evidence
+    if: ${{ !cancelled() && github.event.pull_request.draft == false && needs.validation-evidence.outputs.mode == 'reuse' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+      - name: Run documentation tests
+        run: npm run test:unit:docs
+      - name: Check workspace and test types
+        run: npm run typecheck
+
   branch-release-result:
     name: Branch Release Gate result
     needs:
@@ -340,6 +379,7 @@ jobs:
       - games-release-result
       - publish-validation-evidence
       - rtc-observation-integrity
+      - reused-evidence-checks
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -370,3 +410,4 @@ jobs:
           --publication-result "${{ needs.publish-validation-evidence.result }}"
           --rtc-observation-result "${{ needs.rtc-observation-integrity.result }}"
           --games-result "${{ needs.games-release-result.outputs.result }}"
+          --reuse-checks-result "${{ needs.reused-evidence-checks.result }}"

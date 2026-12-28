@@ -192,6 +192,23 @@ describe('changed repository style structural lineage', () => {
         expect(result.stdout).toContain('apps/example/target-b.ts [function.input-contract]');
     });
 
+    it('counts the findings of a source that the change copied from but left as it was', () => {
+        const fixture = createSplitFixture({
+            baseFindings: [overParameterizedSource('base')],
+            targetFindings: [[overParameterizedSource('copy')]],
+            targetPaths: ['apps/example/a-copy.ts'],
+            manifest: true
+        });
+        writeFixture(fixture.root, fixture.sourcePath, overParameterizedSource('base'));
+        commitAll(fixture.root, 'restore the source');
+
+        const result = runChangedChecker({ root: fixture.root, mergeBase: fixture.mergeBase });
+
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain('FAIL: 1 new or worsened repository style finding');
+        expect(result.stdout).toContain(`${fixture.sourcePath} [function.input-contract]`);
+    });
+
     it('keeps a larger mapped target magnitude as worsened', () => {
         const fixture = createSplitFixture({
             baseFindings: [overParameterizedSource('base')],

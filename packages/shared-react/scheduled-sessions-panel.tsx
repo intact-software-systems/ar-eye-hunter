@@ -48,6 +48,7 @@ export function ScheduledSessionsPanel({ owner, connected, defaultName, maxPlaye
                 time.
             </p>
             <ScheduleForm owner={owner} disabled={disabled} defaultName={defaultName} maxPlayers={maxPlayers} />
+            {connected && !state.sessionsRead && !state.error && <p role="status">Loading scheduled sessions…</p>}
             <SessionList state={state} owner={owner} disabled={disabled} />
             {state.selected && (
                 <SessionCard
@@ -83,7 +84,9 @@ interface SessionListProps extends Pick<ScheduledSessionsPanelProps, 'owner'> {
 function SessionList({ state, owner, disabled }: SessionListProps) {
     return (
         <div className="stack" aria-label="Your scheduled sessions">
-            {state.sessions.length === 0 && <p>No scheduled sessions saved for this account.</p>}
+            {state.sessionsRead && state.sessions.length === 0 && !state.hasMore && (
+                <p>No scheduled sessions saved for this account.</p>
+            )}
             {state.sessions.map((session) => (
                 <div key={session.roomRef.groupId}>
                     <button
