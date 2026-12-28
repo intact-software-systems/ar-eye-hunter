@@ -16,7 +16,7 @@ import {
     isReplacedLayoutAdmitted,
     resolveReplacingTransitionChain
 } from '../room-authority/resolve-rtc-room-routing-edges.ts';
-import { isRtcRouteNeed, RTC_ROUTE_NEED_TYPE, toRtcRouteNeed } from './rtc-route-need.ts';
+import { isRtcRouteNeed, RTC_ROUTE_NEED_TYPE, toRtcRouteNeed, type RtcRouteNeed } from './rtc-route-need.ts';
 
 export namespace RtcRouteNeeds {
     export interface Input {
@@ -99,7 +99,7 @@ export class RtcRouteNeeds {
         this.#input.connections.onRtcPeerLifecycleDo(CALLBACK_ID, {
             onCreated: (peer) => {
                 peer.channel.onRtcMessageDo(CALLBACK_ID, {
-                    onMessage: async (value) => this.#acceptNeed(peer.peerId, value)
+                    onMessage: async (value) => isRtcRouteNeed(value) ? this.#acceptNeed(peer.peerId, value) : undefined
                 }, RTC_ROUTE_NEED_TYPE);
             },
             onDeleted: (peer) => {
@@ -153,8 +153,8 @@ export class RtcRouteNeeds {
         }
     }
 
-    #acceptNeed(fromPeerId: PeerId, value: unknown): void {
-        if (!this.#isStarted || !isRtcRouteNeed(value)) {
+    #acceptNeed(fromPeerId: PeerId, value: RtcRouteNeed): void {
+        if (!this.#isStarted) {
             return;
         }
         const nowMs = this.#input.nowEpochMs();

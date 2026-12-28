@@ -635,7 +635,7 @@ hop-end and refuses the later NACK: the origin records the recipient outside in 
 reaches it only when the NACK comes first. A row stored before `outsideAudiencePeerIds` existed reads none. The row
 stays until it expires, so a child ACK that arrives after completion is still relayed, and a retried copy of the
 message is answered from it
-([`computeALInboundDuplicateChanges`](./admission/compute-al-inbound-duplicate-changes.ts)):
+([`computeALInboundCopyChanges`](./admission/compute-al-inbound-copy-changes.ts)):
 
 - from the relay's recorded parent, the relay forwards again each child
   control it already forwarded (per recipient the first of each distinct

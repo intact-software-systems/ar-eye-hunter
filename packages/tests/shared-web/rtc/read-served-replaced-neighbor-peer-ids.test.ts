@@ -1,18 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { readServedReplacedNeighborPeerIds } from '@shared-web/browser/rooms/read-served-replaced-neighbor-peer-ids.ts';
+import { readServedReplacedNeighborPeerIds } from '@shared-web/browser/rtc/read-served-replaced-neighbor-peer-ids.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { readableLayoutTransitionsCache, setCurrentAcceptedServerOverlayById, setReplacedLayoutNeeded } from '@shared/repository/overlays-repository.ts';
+import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 
 import { configureTestCacheRepositories } from '../../configure-test-cache-repositories.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { createRoomTransportFixture, type RoomTransportFixture } from '../realtime/create-room-transport-fixture.ts';
+import { createNativeRealtimeLaneFixture } from '../realtime/native-realtime-lane-fixture.ts';
 
 const ROOM: GroupRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const OVERLAP_MS = 15_000;
 
+let openPeer: WebRtcConnectionService.Peer;
+let closedPeer: WebRtcConnectionService.Peer;
+
+/** The lane stands for the connection's own channel. */
+async function readConnectedPeer(open: boolean): Promise<WebRtcConnectionService.Peer> {
+    const { peer, channel } = await createNativeRealtimeLaneFixture('peer', 'motion', { open });
+    return { ...peer, channel };
+}
+
 describe('the neighbours of a replaced layout that a page\'s direct sends still reach', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+        openPeer = await readConnectedPeer(true);
+        closedPeer = await readConnectedPeer(false);
         vi.useFakeTimers();
         configureTestCacheRepositories();
     });
@@ -56,12 +69,11 @@ function replaceLayout(before: readonly string[], after: readonly string[]): Roo
 }
 
 function readPeerIds({ snapshot, acceptedOverlay }: RoomTransportFixture): readonly string[] {
-    const context = createDefaultApiMiddlewareTestDouble();
-    const readPeer = (peerId: string) => ({ channel: { isOpen: () => peerId !== 'old-closed' } });
-    const middleware = {
-        ...context.middleware,
-        webRtcConnectionService: { ...context.middleware.webRtcConnectionService, readPeer },
-        webRtcOverlayMulticastManager: { replacedLayoutOverlapMs: OVERLAP_MS }
-    } as unknown as typeof context.middleware;
+    const { middleware } = createDefaultApiMiddlewareTestDouble({
+        middleware: {
+            webRtcConnectionService: { readPeer: (peerId) => peerId === 'old-closed' ? closedPeer : openPeer },
+            webRtcOverlayMulticastManager: { replacedLayoutOverlapMs: OVERLAP_MS }
+        }
+    });
     return readServedReplacedNeighborPeerIds({ middleware }, snapshot, acceptedOverlay);
 }

@@ -23,7 +23,6 @@ import {
     createRoomLayoutSlots,
     type RallarRoomLayoutSlotsPort
 } from '@shared-web/browser/rooms/formation/room-layout-slots.ts';
-import { readServedReplacedNeighborPeerIds } from '@shared-web/browser/rooms/read-served-replaced-neighbor-peer-ids.ts';
 import {
     createRoomEvents,
     type RallarRoomEventsPort
@@ -37,6 +36,7 @@ import {
     type RallarRoomStateStorePort
 } from '@shared-web/browser/rooms/room-state-store.ts';
 import { subscribeRoomTransportTarget } from '@shared-web/browser/rooms/room-transport-target-observation.ts';
+import { readServedReplacedNeighborPeerIds } from '@shared-web/browser/rtc/read-served-replaced-neighbor-peer-ids.ts';
 import { browserTabSession, type BrowserTabSession } from '@shared-web/browser/session/browser-tab-session.ts';
 import {
     createRallarLifecycleCoordinator,

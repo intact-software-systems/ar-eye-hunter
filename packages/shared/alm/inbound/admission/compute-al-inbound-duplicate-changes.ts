@@ -4,7 +4,6 @@ import {
     type ALPendingAckSnapshot
 } from '../../../al-contracts/al-control.ts';
 import { resolveALFrozenMulticastAudience } from '../../../al-contracts/al-frozen-multicast-audience.ts';
-import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
 import { isALOwnWord, type ALReceiptControl } from '../../../al-contracts/receipt-proof/al-receipt-proof.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
@@ -12,7 +11,6 @@ import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts'
 import { isALRecipientConfirmationAck } from '../../delivery/is-al-recipient-confirmation-ack.ts';
 import { isALCountedRecipient } from '../../delivery/resolve-al-counted-recipient-peer-ids.ts';
 import type { ALInboundAdmissionMutation, ALInboundMessageReadDto } from '../al-inbound-admission-store.ts';
-import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { toALInboundAckEffect, type ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { toALInboundEffectId } from '../al-inbound-work-entry.ts';
@@ -30,6 +28,7 @@ import {
     toALInboundCopyCarrierMutations
 } from './al-inbound-buffered-copy-carriers.ts';
 import { isALInboundNotSubscribedPlan } from './al-inbound-not-subscribed-plan.ts';
+import { toALInboundRetriedEffectId, toALInboundRetriedForward } from './to-al-inbound-retried-forward.ts';
 
 export interface ALInboundDuplicateChanges {
     readonly mutations: readonly ALInboundAdmissionMutation[];
@@ -48,57 +47,6 @@ interface ALInboundRepeatedAck {
 }
 
 const NO_DUPLICATE_CHANGES: ALInboundDuplicateChanges = { mutations: [], effects: [] };
-
-/**
- * A copy of a message this peer already admitted. A `hop` or `subtree` receipt waits for no hop a newer layout adds, so
- * such a hop is passed the message beside whatever answers the copy, and no row awaits it (D1439).
- */
-export function computeALInboundDuplicateChanges(
-    read: ALInboundMessageReadDto,
-    input: ComputeALInboundDuplicateChangesInput
-): ALInboundDuplicateChanges {
-    const answer = computeCopyAnswer(read, input);
-    const { ack, dropReasonCode } = read.plan;
-    const retainUntilMs = read.observations.storedMessage?.retainUntilMs;
-    const addedPeerIds = read.retriedCopyNextHopPeerIds.filter((peerId) => peerId !== read.fromPeerId);
-    const passesOn = dropReasonCode === 'duplicate' && ack.algo !== 'none' && !isALLogicalReceiptMode(ack.algo) &&
-        addedPeerIds.length > 0 && isALInboundCopyFromFirstAdmissionPeer(read);
-    if (!passesOn || retainUntilMs === undefined) {
-        return answer;
-    }
-    // A bundle holds one retried forward of a copy, so the hops a waiting row still owes are named with the added ones.
-    // The forward leaves out those the message already went to over the held layout: the parent's next repeat resends.
-    const owedPeerIds = answer.effects.flatMap(toRetriedForwardPeerIds);
-    return {
-        mutations: answer.mutations,
-        effects: [
-            ...answer.effects.filter((effect) => toRetriedForwardPeerIds(effect).length === 0),
-            toRetriedForward(read, [...new Set([...owedPeerIds, ...addedPeerIds])], retainUntilMs)
-        ]
-    };
-}
-
-function toRetriedForwardPeerIds({ payload }: ALInboundEffectIntent): readonly string[] {
-    return payload.kind === 'forward-message' ? payload.retryPeerIds ?? [] : [];
-}
-
-/**
- * The next hops of `prePlan` that a parent's repeat of a message goes to. Under a `hop` or `subtree` receipt that is none
- * but those a newer layout added since the message went over the held one to `heldRouteServedPeerIds`: the parent repeats
- * such a message for this peer's own ACK alone.
- */
-export function resolveALInboundRetriedCopyNextHopPeerIds(
-    prePlan: Pick<ALMessageHandlingPlan, 'ack' | 'forwarding'>,
-    heldRouteServedPeerIds: readonly string[] | undefined
-): readonly string[] {
-    const { ack, forwarding } = prePlan;
-    if (ack.algo === 'none' || isALLogicalReceiptMode(ack.algo)) {
-        return forwarding.nextHopPeerIds;
-    }
-    return heldRouteServedPeerIds === undefined
-        ? []
-        : forwarding.nextHopPeerIds.filter((peerId) => !heldRouteServedPeerIds.includes(peerId));
-}
 
 /**
  * A copy of a message this peer already admitted. It is never delivered again. A retried copy addressed to
@@ -120,7 +68,7 @@ export function resolveALInboundRetriedCopyNextHopPeerIds(
  * renewal of the gap. The copy adds its carrier to the slot instead, and the release sends `delivered` on each carrier
  * recorded before it commits; a copy after the release's commit waits for a retry after the completion.
  */
-function computeCopyAnswer(
+export function computeALInboundDuplicateChanges(
     read: ALInboundMessageReadDto,
     input: ComputeALInboundDuplicateChangesInput
 ): ALInboundDuplicateChanges {
@@ -173,7 +121,7 @@ function computeUnreceiptedParentCopyChanges(
     return isALInboundCopyFromFirstAdmissionPeer(read) &&
             read.msg.forwarding?.nextHopPeerIds?.includes(selfPeerId) === true &&
             nextHopPeerIds.length > 0 && retainUntilMs !== undefined
-        ? { mutations: [], effects: [toRetriedForward(read, nextHopPeerIds, retainUntilMs)] }
+        ? { mutations: [], effects: [toALInboundRetriedForward(read, nextHopPeerIds, retainUntilMs)] }
         : NO_DUPLICATE_CHANGES;
 }
 
@@ -375,7 +323,7 @@ function toParentAnswer(
             : []),
         ...(owedPeerIds.length === 0 || retainUntilMs === undefined
             ? []
-            : [toRetriedForward(read, owedPeerIds, retainUntilMs)])
+            : [toALInboundRetriedForward(read, owedPeerIds, retainUntilMs)])
     ];
 }
 
@@ -496,7 +444,7 @@ function toRepeatedForward(
         control.payload.logicalRecipientPeerId
     ]);
     return {
-        effectId: toRetriedEffectId(effectId, read.nowMs),
+        effectId: toALInboundRetriedEffectId(effectId, read.nowMs),
         expireAtTimestamp: resolveALMessageExpireAtMs(read.msg, read.plan.effective),
         carrier: toALDeliveryCarrier(read.source),
         payload: { kind: 'forward-control', toPeerId, control }
@@ -511,37 +459,5 @@ function toRepeatedAck(read: ALInboundMessageReadDto, repeated: ALInboundRepeate
         expireAtTimestamp: resolveALMessageExpireAtMs(read.msg, read.plan.effective),
         carrier: toALDeliveryCarrier(read.source)
     });
-    return { ...ack, effectId: toRetriedEffectId(ack.effectId, read.nowMs) };
-}
-
-/** A retried forward reads the stored envelope, which the lane's sweep may have released while the owner row lives. */
-function toRetriedForward(
-    read: ALInboundMessageReadDto,
-    owedPeerIds: readonly string[],
-    envelopeRetainUntilMs: number
-): ALInboundEffectIntent {
-    const { msg } = read;
-    return {
-        effectId: toRetriedEffectId(
-            ['forward', msg.id.senderId, msg.id.msgId, read.fromPeerId].map(encodeURIComponent).join(':'),
-            read.nowMs
-        ),
-        // It reads the first copy's envelope, so it ends no later than that, whatever deadline this copy names.
-        expireAtTimestamp: Math.min(
-            resolveALMessageExpireAtMs(msg, read.plan.effective) ?? envelopeRetainUntilMs,
-            envelopeRetainUntilMs
-        ),
-        carrier: toALDeliveryCarrier(read.source),
-        payload: {
-            kind: 'forward-message',
-            message: toALInboundMessageReference(msg),
-            fromPeerId: read.fromPeerId,
-            retryPeerIds: owedPeerIds
-        }
-    };
-}
-
-/** Each retried copy is its own arrival, so its work never collides with the rows the first copy wrote. */
-function toRetriedEffectId(effectId: string, nowMs: number): string {
-    return `${effectId}:retried:${nowMs}`;
+    return { ...ack, effectId: toALInboundRetriedEffectId(ack.effectId, read.nowMs) };
 }

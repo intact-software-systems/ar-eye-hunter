@@ -9,7 +9,7 @@ import { Either } from '../../resilience/Either.ts';
 import { ALAdmissionCorruptionError } from '../al-admission-decoder.ts';
 import type { ALWorkQueuePort } from '../work/al-work-queue-port.ts';
 import { computeALInboundAdmission } from './admission/compute-al-inbound-admission.ts';
-import { resolveALInboundRetriedCopyNextHopPeerIds } from './admission/compute-al-inbound-duplicate-changes.ts';
+import { resolveALInboundRetriedCopyNextHopPeerIds } from './admission/compute-al-inbound-copy-changes.ts';
 import { recordALInboundOrderingPosition } from './admission/record-al-inbound-ordering-position.ts';
 import { retryALInboundLostWrite } from './admission/retry-al-inbound-lost-write.ts';
 import { validateALInboundCommitBundle } from './admission/validate-al-inbound-commit-bundle.ts';

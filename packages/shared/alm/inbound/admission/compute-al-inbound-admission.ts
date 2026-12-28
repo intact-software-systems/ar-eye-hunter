@@ -64,10 +64,8 @@ import {
     isALInboundNotSubscribedPlan,
     toALInboundHopCompletionStatus
 } from './al-inbound-not-subscribed-plan.ts';
-import {
-    computeALInboundDuplicateChanges,
-    resolveALInboundBoundedRetriedEffects
-} from './compute-al-inbound-duplicate-changes.ts';
+import { computeALInboundCopyChanges } from './compute-al-inbound-copy-changes.ts';
+import { resolveALInboundBoundedRetriedEffects } from './compute-al-inbound-duplicate-changes.ts';
 import type { ALOrderingObserver } from './resolve-al-ordering-observer-role.ts';
 
 interface ALInboundAdmissionChanges {
@@ -193,7 +191,7 @@ function computeALInboundAdmissionChanges(
         fromPeerId: read.fromPeerId
     };
     if (read.plan.dropReason) {
-        const duplicate = computeALInboundDuplicateChanges(read, {
+        const duplicate = computeALInboundCopyChanges(read, {
             selfPeerId: input.facts.selfPeerId,
             recordedParentPresent: input.recordedParentPresent
         });

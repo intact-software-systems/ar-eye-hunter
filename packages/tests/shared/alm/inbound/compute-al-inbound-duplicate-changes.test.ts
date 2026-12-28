@@ -18,7 +18,7 @@ import {
     computeALInboundAdmission,
     computeALInboundBufferedRelease
 } from '@shared/alm/inbound/admission/compute-al-inbound-admission.ts';
-import { resolveALInboundRetriedCopyNextHopPeerIds } from '@shared/alm/inbound/admission/compute-al-inbound-duplicate-changes.ts';
+import { resolveALInboundRetriedCopyNextHopPeerIds } from '@shared/alm/inbound/admission/compute-al-inbound-copy-changes.ts';
 import { validateALInboundCommitBundle } from '@shared/alm/inbound/admission/validate-al-inbound-commit-bundle.ts';
 import type {
     ALInboundAdmissionStore,
