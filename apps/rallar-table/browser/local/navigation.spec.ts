@@ -233,6 +233,9 @@ test('a valid alert remains available without interrupting play or Back', async 
             offerRevision: 1
         };
         location.hash = new URLSearchParams({ courtAlert: JSON.stringify(alert) }).toString();
+        // A busy page lets a return to the match overtake hashchange, which reads the alert from the address.
+        const busyUntil = performance.now() + 100;
+        while (performance.now() < busyUntil);
     });
     await expect(page.getByRole('button', { name: /Open table alert/ })).toBeVisible();
     await expect(page).toHaveURL('/');

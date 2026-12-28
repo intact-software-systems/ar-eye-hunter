@@ -57,6 +57,7 @@ export class LocalNavigation {
         }
         return () => {
             this.browser.removeEventListener('popstate', this.traverse);
+            this.browser.removeEventListener('hashchange', this.leaveFragment);
             this.browser.removeEventListener('beforeunload', warnBeforeReload);
         };
     }
@@ -129,8 +130,12 @@ export class LocalNavigation {
         const target: LocalEntry = event.state?.tableLocal;
         if (!target || !Object.hasOwn(depth, target.screen)) {
             // Fragments add a history stop outside the local path, even after their URL is scrubbed.
-            if (this.screen !== 'library') {
-                this.browser.history.back();
+            if (this.browser.location.hash) {
+                // Alerts are read from the address at hashchange. Returning before then would lose them.
+                this.browser.addEventListener('hashchange', this.leaveFragment, { once: true });
+            }
+            else {
+                this.leaveFragment();
             }
             return;
         }
@@ -173,6 +178,12 @@ export class LocalNavigation {
             return;
         }
         this.display(target);
+    };
+
+    private leaveFragment = () => {
+        if (this.screen !== 'library') {
+            this.browser.history.back();
+        }
     };
 
     private write(entry: LocalEntry, replace = false) {
