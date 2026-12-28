@@ -176,6 +176,7 @@ EOF
 }
 
 # States the build of its folder in the unit. Needs rallar-controller-role.sh for that, which the caller loads.
+# The command says where the server listens and that it asks for a token.
 write_rallar_control_server_unit() {
 	local build_dir="$1"
 	local storage_dir="$2"
@@ -197,7 +198,7 @@ WorkingDirectory=${build_dir}/apps/rallar-black-box-control-server
 EnvironmentFile=/etc/rallar/control-server.env
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
-ExecStart=/usr/local/bin/bun run src/main.ts
+ExecStart=/usr/bin/env RALLAR_HTTP_HOSTNAME=${RALLAR_LOOPBACK_SERVER_HOSTNAME} RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1 RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1 /usr/local/bin/bun run src/main.ts
 Restart=always
 RestartSec=5
 $(print_rallar_bun_service_hardening "${storage_dir}")

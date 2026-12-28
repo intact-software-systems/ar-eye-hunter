@@ -6,7 +6,12 @@ import { Either } from '@shared/resilience/Either.ts';
 
 import { computeFriendship } from './compute-friendship.ts';
 import type { FriendsMutationRead } from './friends-mutation-contracts.ts';
-import { areMutualFriends, type FriendsProfile } from './friends-profile.ts';
+import {
+    areMutualFriends,
+    friendInvitationId,
+    withoutFriendInvitation,
+    type FriendsProfile
+} from './friends-profile.ts';
 
 export function computeFriendProfiles(read: FriendsMutationRead): Either<FriendsRefusal, readonly FriendsProfile[]> {
     const { request } = read.input;
@@ -15,10 +20,7 @@ export function computeFriendProfiles(read: FriendsMutationRead): Either<Friends
         return Either.ofRight([{ ...actor, shareOnline: request.shareOnline }]);
     }
     if (request.action === 'dismiss') {
-        return Either.ofRight([{
-            ...actor,
-            invitations: actor.invitations.filter((invitation) => invitation.invitationId !== request.invitationId)
-        }]);
+        return Either.ofRight([withoutFriendInvitation(actor, request.invitationId)]);
     }
     const target = read.target?.profile;
     if (!target || target.principalId === actor.principalId) {
@@ -84,7 +86,7 @@ function computeFriendInvitation(
         return Either.ofLeft('invitation-expired');
     }
     const invitation = {
-        invitationId: `${encodeURIComponent(actor.principalId)}:${encodeURIComponent(read.input.requestId)}`,
+        invitationId: friendInvitationId(actor.principalId, read.input.requestId),
         senderPrincipalId: actor.principalId,
         kind: request.kind,
         roomRef: request.roomRef,

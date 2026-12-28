@@ -226,7 +226,8 @@ export class TemporaryEventService {
         const writes = await this.dependencies.roomAccess.prepare({ before: before?.value ?? null, after, lobbyRef: after.lobby,
             guestCreation: transition.guestCreation, command: transition.command, actor: transition.actor, guestTransport: transition.guestTransport, actorGuestLease: authority.guestLease,
             requestId: transition.requestId, nowEpochMs, traceId });
-        const publication = this.repository.prepare(before, after, remainingAuthorityFences(authority.fences, writes), {
+        const publication = this.repository.prepare({
+            before, after, fences: remainingAuthorityFences(authority.fences, writes),
             createdAtEpochMs: nowEpochMs, retentionMs: this.config.finishedRetentionMs, serviceId: this.config.serviceId, traceId, audience: authority.audience
         });
         return await this.dependencies.appInbox.commit(context, result, async transaction => {

@@ -1,0 +1,102 @@
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
+
+import { deployFleet } from '../battleship/deploy-fleet.ts';
+import { play, readBoard } from '../players.ts';
+import {
+    copyInvitation,
+    createGameNight,
+    join,
+    openInvitation,
+    takeSeat
+} from './guest-lobby.ts';
+
+test.use({ trace: 'off', video: 'off', screenshot: 'off' });
+test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
+
+async function fillHumanTable(host: Page, guest: Page, solo: Page) {
+    const invitation = await copyInvitation(host);
+    for (const [page, name] of [[guest, 'Bea'], [solo, 'Cam']] as const) {
+        await openInvitation(page, invitation);
+        await join(page, name);
+    }
+    await takeSeat(host);
+    await expect(host.getByText('Waiting for opponent')).toBeVisible();
+    await takeSeat(guest);
+    await expect(guest.getByRole('region', { name: 'Table 1', exact: true }).getByText('2 of 2 seats taken'))
+        .toBeVisible();
+    await solo.getByRole('button', { name: 'Play next' }).click();
+    await expect(solo.getByRole('button', { name: 'Decline' })).toBeEnabled();
+    await expect(solo.getByRole('button', { name: 'Take seat' })).toHaveCount(0);
+    await expect(solo.getByRole('button', { name: 'Play against computer' })).toBeEnabled();
+    return invitation;
+}
+
+function moves(page: Page) {
+    return page.getByRole('list', { name: 'Moves' }).getByRole('listitem');
+}
+
+async function watchComputer(page: Page) {
+    const table = page.getByRole('region', { name: 'Table 2', exact: true });
+    await expect(table).toContainText(/computer/i);
+    await table.getByRole('button', { name: 'Watch', exact: true }).click();
+}
+
+test('a guest chooses the computer after the human pair and keeps playing when a waiting watcher returns', async ({ browser, page: host }) => {
+    test.setTimeout(90000);
+    const guest = await browser.newPage();
+    const solo = await browser.newPage();
+    const watcher = await browser.newPage();
+    await createGameNight(host, 'mixed', 'four-in-a-row');
+    const invitation = await fillHumanTable(host, guest, solo);
+    await solo.getByRole('button', { name: 'Decline' }).click();
+    await solo.getByRole('button', { name: 'Play next' }).click();
+    await solo.getByRole('button', { name: 'Play against computer' }).click();
+    await play(solo, ['Column 3']);
+    await expect(moves(solo)).toHaveCount(2);
+
+    await openInvitation(watcher, invitation);
+    await join(watcher, 'Dani');
+    await watcher.getByRole('button', { name: 'Play next' }).click();
+    await expect(watcher.getByText('Waiting for a seat')).toBeVisible();
+    await watchComputer(watcher);
+    await expect(moves(watcher)).toHaveCount(2);
+    await watcher.reload();
+    await watchComputer(watcher);
+    const board = 'Four in a Row board';
+    await expect(watcher.getByRole('group', { name: board }).getByRole('button', { disabled: true })).toHaveCount(7);
+    expect(await readBoard(watcher, board, 7)).toEqual(await readBoard(solo, board, 7));
+    await play(solo, ['Column 5']);
+    await expect(moves(watcher)).toHaveCount(4);
+    await expect(watcher.getByText('Waiting for a seat')).toBeVisible();
+    await play(host, ['Column 1']);
+    await play(guest, ['Column 4']);
+    await expect(moves(host)).toHaveText(['1', '4']);
+    await expect(host.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(4);
+    await Promise.all([guest.close(), solo.close(), watcher.close()]);
+});
+
+test('a Battleship computer deploys and answers shots while the watcher sees only public waters', async ({ browser, page: host }) => {
+    test.setTimeout(90000);
+    const guest = await browser.newPage();
+    const solo = await browser.newPage();
+    const watcher = await browser.newPage();
+    await createGameNight(host, 'mixed', 'battleship');
+    const invitation = await fillHumanTable(host, guest, solo);
+    await solo.getByRole('button', { name: 'Play against computer' }).click();
+    await openInvitation(watcher, invitation);
+    await join(watcher, 'Dani');
+    await watchComputer(watcher);
+    await expect(watcher.getByText('Deploying fleets')).toBeVisible();
+    await deployFleet(solo);
+    await expect(moves(watcher)).toHaveText(['Navy deployed', 'Gold deployed']);
+    await solo.getByRole('button', { name: 'Fire A1', exact: true }).click();
+    await expect(moves(watcher)).toHaveCount(4);
+    await expect(watcher.getByRole('button', { name: /Deploy|Shuffle|Fire |Your fleet/ })).toHaveCount(0);
+    await expect(watcher.getByRole('group', { name: 'Navy shots' }).getByRole('button', { disabled: true }))
+        .toHaveCount(100);
+    await Promise.all([guest.close(), solo.close(), watcher.close()]);
+});

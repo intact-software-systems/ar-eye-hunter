@@ -55,9 +55,10 @@ export function isPrivateGroupReservationCommand(command: GroupMutationCommand):
 
 export function toGroupMutationEvent(input: GroupMutationEventInput): GroupEvent {
     const { causalRevision, command, eventType, facts, group } = input;
-    // Reservations are private account intent. Publish only an anonymous invalidation;
-    // the authenticated command and receipt retain the authoritative audit identity.
-    const privateReservation = isPrivateGroupReservationCommand(command);
+    // A join that invalidates the group without publishing a member is a private admission request.
+    // As for reservations, keep its audit identity in the command and receipt.
+    const privateChange = isPrivateGroupReservationCommand(command) ||
+        (command.operation === 'joinGroup' && eventType === 'group-updated');
     return {
         applicationId: group.applicationId,
         workspaceId: group.workspaceId,
@@ -67,12 +68,12 @@ export function toGroupMutationEvent(input: GroupMutationEventInput): GroupEvent
         snapshotVersion: group.snapshotVersion,
         causalRevision,
         occurredAtEpochMs: facts.nowEpochMs,
-        actor: privateReservation
+        actor: privateChange
             ? { kind: 'service', serviceId: facts.serviceId }
             : toGroupMutationActor(command, facts, undefined),
-        reason: privateReservation ? null : command.input.reason,
-        traceId: privateReservation ? facts.eventId : facts.traceId,
-        requestId: privateReservation ? null : command.requestId,
+        reason: privateChange ? null : command.input.reason,
+        traceId: privateChange ? facts.eventId : facts.traceId,
+        requestId: privateChange ? null : command.requestId,
         payload: toGroupEventPayload(input)
     };
 }

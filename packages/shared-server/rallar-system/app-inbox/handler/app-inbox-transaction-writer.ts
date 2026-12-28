@@ -8,6 +8,7 @@ import type { PSqlSql, PSqlTransactionWrite } from '../../../postgres/p-sql-sql.
 import { runInPSqlTransaction } from '../../../postgres/run-in-p-sql-transaction.ts';
 import { writeResourceInboxRetainedReservationFinish } from '../../../queuebox/postgres/resource-inbox-reservation-write.ts';
 import { writeResourceInboxResultReplacement } from '../../../queuebox/postgres/resource-inbox-result-replacement.ts';
+import { RuntimeStateWriteConflictError } from '../../../runtime-state/optimistic-runtime-state-write.ts';
 import type { RallarTimingDetails, RallarTimingSink } from '../../observability/timing.ts';
 import { toAppInboxEntryCompletionAwaitability } from '../app-inbox-command-identity.ts';
 import {
@@ -233,4 +234,14 @@ async function writeAppInboxCompletion<Result>(
         throw new AppInboxReservationConflictError(computed.reservationFinish.key);
     }
     await writeResourceInboxResultReplacement(transaction, computed.resultReplacement);
+    if (computed.validBefore !== null) {
+        // now() is fixed at transaction start. A conditional write may have waited past the authority deadline.
+        const [guard] = await transaction<readonly { live: boolean; }[]>`
+            select greatest(${computed.reservationFinish.completedAt}::timestamptz, clock_timestamp())
+                < ${computed.validBefore}::timestamptz as live
+        `;
+        if (!guard?.live) {
+            throw new RuntimeStateWriteConflictError();
+        }
+    }
 }

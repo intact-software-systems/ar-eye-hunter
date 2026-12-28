@@ -17,6 +17,8 @@ import {
 export type BlackBoxControlEnvironment = Readonly<Record<string, string | undefined>>;
 
 export interface BlackBoxControlServerConfiguration {
+    /** The bind address. */
+    readonly hostname: string;
     /** The build the process was started from, null without one; left holds what is wrong with the one stated. */
     readonly build: Either<readonly string[], PlatformBuild | null>;
     readonly artifactRecorder: ControlArtifactRecorderConfig;
@@ -26,7 +28,7 @@ export interface BlackBoxControlServerConfiguration {
     readonly requireReadToken: boolean;
     /** Absent when no shared admin token is configured; with no operator secret either, admin routes are open. */
     readonly adminToken?: string;
-    /** Absent when operator tokens are not accepted. */
+    /** Also signs the run tokens. Absent when operator tokens are not accepted. */
     readonly operatorTokenSecret?: string;
     readonly runTokenTtlMs: number;
     readonly maxRequestBytes: number;
@@ -50,6 +52,9 @@ export interface BlackBoxControlServerConfiguration {
     /** The bound on the whole graceful stop after SIGTERM or SIGINT. */
     readonly shutdownDeadlineMs: number;
 }
+
+/** Every interface, as local dev, CI and containers need; the hosted unit names the address Caddy reaches. */
+const DEFAULT_HOSTNAME = '0.0.0.0';
 
 type SnapshotBoundsPrefix = 'SNAPSHOT_PERSIST' | 'RUNTIME_RETAIN';
 
@@ -89,6 +94,7 @@ export function readBlackBoxControlServerConfiguration(
         !isBlackBoxControlProductionHardeningEnabled(environment);
     return {
         ...readAccessConfiguration(environment),
+        hostname: readEnvironmentString(environment, 'RALLAR_HTTP_HOSTNAME') ?? DEFAULT_HOSTNAME,
         build: decodePlatformBuildEnvironment(environment),
         // The coordinated 75-agent native trace exceeded the 160 MiB queue by 105 MiB before a flush.
         artifactRecorder: isolatedSignaling
@@ -149,6 +155,9 @@ export function validateBlackBoxControlServerConfiguration(
             ? [
                 `RALLAR_BLACK_BOX_MAX_REQUEST_BYTES must be at least ${RALLAR_BLACK_BOX_CONTROL_MAX_FRAME_BYTES}, the frame limit agents send to; got ${configuration.maxRequestBytes}.`
             ]
+            : []),
+        ...(configuration.requireRunToken && configuration.operatorTokenSecret === undefined
+            ? ['RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN needs RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET, which signs the run tokens.']
             : []),
         ...(configuration.snapshotFlushIntervalMs < 1
             ? [`RALLAR_BLACK_BOX_SNAPSHOT_FLUSH_INTERVAL_MS must be at least 1; got ${configuration.snapshotFlushIntervalMs}.`]
