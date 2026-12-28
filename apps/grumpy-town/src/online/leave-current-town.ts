@@ -39,7 +39,7 @@ async function leaveTownAsMember(browser: RallarFacade, current: GroupRef, signa
         }
         // The server shows the town only to members, so the player is out: an earlier leave whose answer was lost, or a
         // removal. The platform forgets the town with a leave of its own, which the server may refuse.
-        await forgetTown(browser.rooms.leave({ roomRef, ...options }));
+        await forgetTown(browser, roomRef, signal);
         return;
     }
     const snapshot = browser.rooms.session(current).snapshot();
@@ -62,9 +62,9 @@ async function leaveTownAsMember(browser: RallarFacade, current: GroupRef, signa
     await browser.rooms.leave({ roomRef, ...options });
 }
 
-async function forgetTown(leaving: Promise<unknown>): Promise<void> {
+async function forgetTown(browser: RallarFacade, roomRef: GroupRef, signal: AbortSignal): Promise<void> {
     try {
-        await leaving;
+        await browser.rooms.leave({ roomRef, signal });
     }
     catch (error) {
         if (!isApiAnswer(toError(error), [400, 403, 404])) {
