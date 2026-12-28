@@ -7,7 +7,7 @@ It goes on from [several confirmations in one frame](alm-edge-reliable-rtc-bundl
 - **State: only the evidence, step 1. No product code is changed.**
 - **The gain depends on the size of the room.** At best, one step for a whole bundle lets a relay page keep up with about 16 % more than bundling alone at 15 pages, 31 % at 30 and 41 % at 50. The mark to go on was 20 %.
 - **Why:** it saves only on confirmations that arrive together. At 15 pages in browsers two frames in three bring just one.
-- **A second place to save was found:** the page checks the form and size of the same message again and again, 17 times for one confirmation. That takes 17 % of its time, whether confirmations come alone or together.
+- **A second place to save was found:** the page checks the form and size of the same message again and again, 17 times for one confirmation. That takes 17 % of its time, whether confirmations come alone or together. About 11 of the 17 % guard only against our own code.
 
 ## Step 1: what one confirmation costs today, with bundling
 
@@ -74,7 +74,54 @@ That agrees with the 1.5 ms above. The page spends about 2.85 ms for each confir
 
 ### The other place to save
 
-Checking the form and size of a whole message takes **17 % of the busy page's time**, the same share with single and with bundled confirmations. A message is checked where it arrives, and then again at nearly every step inside the page: when it enters the store, when its row is written, picked, read and run, and several times on the sending side. If all checks after the first could go, the page would keep up with at most 20 % more, in rooms of every size. Not all can: what comes out of a stored row must be checked once. How many could go was not looked at in detail.
+Checking the form and size of a whole message takes **17 % of the busy page's time**, the same share with single and with bundled confirmations. A message is checked where it arrives, and then again at nearly every step inside the page: when it enters the store, when its row is written, picked, read and run, and several times on the sending side. If all checks after the first could go, the page would keep up with at most 20 % more, in rooms of every size. Not all can.
+
+### Which of those checks could go
+
+Read from the code and shares from two profiles of a busy page with bundling (arrivals single and in twos). **Nothing was changed or run**, so "could go" means only that the value was already checked or was made by our own code. Shares are of the page's busy time and cover the form-and-size check of the whole message, not the other checks at the same place. All files are in `packages/shared`.
+
+| What the check guards                           |  Share | Could go? |
+| ----------------------------------------------- | -----: | --------- |
+| A frame from outside                            |  1.1 % | no        |
+| A stored row, read for the first time           |  2.8 % | no        |
+| The same stored row or value, checked again     |  2.7 % | yes, most |
+| Only our own code or an already checked message | 10.6 % | yes       |
+
+By calculation, without the last group the page keeps up with about 12 % more, and without the last two with about 15 % more. That is a ceiling.
+
+**From outside, stays:** `admitPeerMessage` in `web-rtc-rx-streamer-service.ts` (0.9 %) and the rebuilding of each confirmation in `al-ack-bundle.ts` (0.2 %), whose new id can make a message too long.
+
+**First reading of a stored row, stays:** the pick of inbound rows in `read-al-inbound-work-selection.ts` (0.6 %), the stored outbound message in `al-outbound-canonical-message.ts` (1.0 %), the copy to send in `al-outbound-effect-validation.ts` when its row is read (0.9 %), the stored inbound message in `al-inbound-canonical-message.ts` (0.2 %) and the row handed to the app (0.1 %). In memory these rows never left the page, but IndexedDB and the server use the same code.
+
+**The same row or value again:**
+
+| Where                                                                 | Share | What happens                                                                  |
+| --------------------------------------------------------------------- | ----: | ----------------------------------------------------------------------------- |
+| `decodeInboundDurableEffect` in `al-inbound-work-entry.ts`, each read | 1.5 % | checks the message, and `decodeALControlMessage` checks it again a line later |
+| `isAdmissionClaim` in `al-session-conversation-look.ts`               | 0.6 % | reads the whole row again only to learn its kind                              |
+| `runInboundClaim` in `al-inbound-store-lane.ts`                       | 0.7 % | reads the row that the pick read; safe only if its text is still the same     |
+
+**Only our own code or an already checked message:**
+
+| Where                                                                                                                                                                                                                                                                              | Share | What it checks                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----: | -------------------------------------------------------------------------- |
+| Six on one arriving confirmation: `read-al-inbound-message-authorization.ts`, `is-al-origin-acknowledgement.ts`, `al-inbound-control-admission.ts`, `al-outbound-message-runtime.ts` (`readLaneForControl`), `al-outbound-repair-admission.ts`, `al-outbound-control-admission.ts` | 3.3 % | the message that the arrival has just checked                              |
+| `validateALInboundWorkWrites` in `al-inbound-work-entry.ts`                                                                                                                                                                                                                        | 1.5 % | the row it has just built, twice over                                      |
+| `validateALOutboundMessageAuthority` in `validate-al-outbound-dispatch.ts`                                                                                                                                                                                                         | 1.5 % | our planner's copy; its comparison with the original must stay             |
+| Building our own confirmations: `newALControlMessage` in `al-control.ts`, from four places                                                                                                                                                                                         | 0.9 % | what we have just written                                                  |
+| `admitIncomingMessage` in `al-inbound-message-runtime.ts`                                                                                                                                                                                                                          | 0.9 % | the arrival's message again; the WebSocket client checks it before as well |
+| `readEffects` in `al-outbound-admission-effect-store.ts`                                                                                                                                                                                                                           | 0.8 % | the copy to send before it is stored                                       |
+| `validateCanonicalMessages` in `validate-al-inbound-commit-bundle.ts`                                                                                                                                                                                                              | 0.6 % | the message about to be stored                                             |
+| `prepareAttempt` in `al-inbound-message-admission.ts`                                                                                                                                                                                                                              | 0.5 % | the message after we added its deadline                                    |
+| `validateQueueMessage` in `validate-al-outbound-dispatch.ts`                                                                                                                                                                                                                       | 0.5 % | the row we have just built                                                 |
+| `toALInboundMarkedControl` in `sign-al-inbound-receipt-controls.ts`                                                                                                                                                                                                                | 0.2 % | our own confirmation before signing                                        |
+
+**What to mind before any goes:**
+
+- **The simplest cut is the control path:** the six checks and the doubled one in `decodeInboundDurableEffect`, about 5.5 % together with the row just built. They all go through `decodeALControlMessage`, which mixes the check of the whole message with the check of the confirmation in it. The second must still run once.
+- **`decodeALControlMessage` and `admitIncomingMessage` are shared** with the WebSocket client and the server, and take any message or value. A caller that relies on their check has to be looked for first; that was not done for the server.
+- **A check of our own rows is also a guard against storing a fault for later.** Dropping it moves the discovery from the write to the first read. That is a choice, not only a repeat.
+- **At least three test files expect such refusals** and would have to be read: `al-outbound-dispatch-sender-fence.test.ts`, `al-outbound-admission-transactions.test.ts` and `validate-al-outbound-dispatch.test.ts`.
 
 ### The date library
 
