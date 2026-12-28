@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { currentMovements, proposePower } from '../../abilities/movement-power.ts';
 import { MovementOptions, PowersButton } from '../../abilities/power-picker.tsx';
 import { computeSize, computeVolume } from '../../drawing/extrusion.ts';
-import { perchedOnTree } from '../../play/exploration-map.ts';
+import { heightAboveTreetop } from '../../play/exploration-map.ts';
 import { EditSwimming } from '../../swimming/edit-swimming.tsx';
 import type { WorldObject } from '../fjord-world.ts';
 import { computeFootprint } from '../geometry/footprint.ts';
@@ -190,7 +190,7 @@ export function SpotTools(props: SpotToolsProps) {
             </div>
         );
     }
-    const perched = solo && placement === 'new' && perchedOnTree(world, item);
+    const perched = solo && placement === 'new' && heightAboveTreetop(world, item) === 0;
     const hint = perched
         ? 'Treetop · Place here, then Steer it to fly.'
         : panel === 'Free'

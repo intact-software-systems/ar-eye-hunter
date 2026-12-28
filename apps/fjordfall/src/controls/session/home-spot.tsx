@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { perchedOnTree } from '../../play/exploration-map.ts';
+import { heightAboveTreetop } from '../../play/exploration-map.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { canSwitchWorld } from '../../world/studio-view.ts';
 import type { PlayControls } from '../play-session.tsx';
@@ -58,7 +58,7 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
     return (
         <div className="home-spot">
             <small role="status" aria-label={item.name}>
-                {saved && !issue && !accepted && !away && perchedOnTree(world, item) && (
+                {saved && !issue && !accepted && !away && heightAboveTreetop(world, item) === 0 && (
                     <LiftOff controller={controls.session.hud.controller} />
                 )}
                 {hint} · {world.name}

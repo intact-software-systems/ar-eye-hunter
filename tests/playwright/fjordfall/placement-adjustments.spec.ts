@@ -150,6 +150,52 @@ async function checkCompactPerch(cue: Locator, name: string) {
     await page.setViewportSize(viewport);
 }
 
+test('lower a hovering flyer onto a treetop before Move here', async ({ page }) => {
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Archipelago');
+    for (
+        const name of [
+            'Try the trout',
+            'Make 3D',
+            'Bring to life',
+            'Fly',
+            'Keep for later',
+            'Place preview',
+            'Air',
+            'Place here',
+            'Move again',
+            'Free'
+        ]
+    ) {
+        await button(page, name).click();
+    }
+    await placementPrecision(page);
+    await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('5.3');
+    await page.getByRole('spinbutton', { name: 'Z', exact: true }).fill('10.8');
+    const height = page.getByLabel('Height (m)', { exact: true });
+    await height.fill('2.6');
+    await picture(page, 'hover');
+    const hint = page.getByText(/2\.6\sm above treetop/);
+    await expect.soft(hint).toContainText(/Advanced → Height 0\u00a0m/, { timeout: 900 });
+    await checkCompactPerch(hint, 'hover');
+    await button(page, 'Hide tools').click();
+    await picture(page, 'hover-closed');
+    await expect.soft(hint).toContainText('More tools → Advanced → Height 0 m', { timeout: 900 });
+    await checkCompactPerch(hint, 'hover-closed');
+    await placementPrecision(page);
+    await expect(height).toHaveValue('2.6');
+    await height.fill('0');
+    await picture(page, 'on-tree');
+    await expect.soft(page.getByText(/On treetop/)).toBeInViewport({ ratio: .98, timeout: 900 });
+    await button(page, 'Move here').click();
+    await expect(button(page, 'Saved')).toBeVisible();
+    const { world } = await worldFile(page);
+    expect(world.objects).toMatchObject([{ x: 5.3, z: 10.8, abilities: { enabled: ['Fly'] } }]);
+    expect(world.objects[0].height ?? 0).toBe(0);
+});
+
 test('choose a treetop home instead of launching a copy in clear air', async ({ page, context, hasTouch, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');

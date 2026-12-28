@@ -72,8 +72,10 @@ export function mapSurface(world: FjordWorld, point: GroundPoint): TerrainMateri
     return terrainCell(terrain, { x: Math.floor(point.x), z: Math.floor(point.z), y });
 }
 
-export function perchedOnTree(world: FjordWorld, item: WorldObject) {
-    return !item.height && item.abilities?.enabled.includes('Fly') && mapSurface(world, item) === 'Leaves';
+export function heightAboveTreetop(world: FjordWorld, item: WorldObject) {
+    if (item.abilities?.enabled.includes('Fly') && mapSurface(world, item) === 'Leaves') {
+        return item.height ?? 0;
+    }
 }
 
 interface MapFeatures {
