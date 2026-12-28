@@ -6,10 +6,12 @@ const prefix = 'fjordfall-shell-';
 const version = prefix + fjordfallVersion;
 const root = self.registration.scope;
 // Static hosts can redirect index.html to the scope. A redirected response cannot serve a navigation.
-const files = new Map(fjordfallAssets.map(({ path, integrity }) => [
-    path === 'index.html' ? root : new URL(path, root).href,
-    integrity
-] as const));
+const files = new Map(fjordfallAssets.map(({ path, integrity }) =>
+    [
+        path === 'index.html' ? root : new URL(path, root).href,
+        integrity
+    ] as const
+));
 
 self.addEventListener('install', (event) => {
     event.waitUntil(install());
