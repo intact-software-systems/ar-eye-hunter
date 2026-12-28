@@ -62,7 +62,7 @@ export class WsQueueBoxServerNoneKeptReports {
         return isHandedOn;
     }
 
-    /** A session's peer id is its connection's id. Its own rate comes last before the write. */
+    /** A session's peer id is its connection's id. Its own rate and the reporter's share of it come last before the write. */
     private handOnTo(
         origin: ALNackRefusedOrigin,
         report: ALNoneKeptReport,
@@ -71,7 +71,7 @@ export class WsQueueBoxServerNoneKeptReports {
         const { clock, connectionCapacity, liveDelivery, targetResolution } = this.#dependencies;
         const generation = targetResolution.getConnectionGeneration(origin.peerId);
         return generation !== undefined &&
-            connectionCapacity.admitHeardNoneKeptReport(generation, clock.nowMs()) &&
+            connectionCapacity.admitHeardNoneKeptReport(generation, report.fromPeerId, clock.nowMs()) &&
             liveDelivery.sendToResolvedPeer({
                     peerId: origin.peerId,
                     message: toALNoneKeptReportFor({ id: message.id, report, origin }),

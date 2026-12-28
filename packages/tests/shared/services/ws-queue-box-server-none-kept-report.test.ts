@@ -80,12 +80,13 @@ describe('a receiver\'s none-kept report at the WS server', () => {
         ['has no socket here', undefined, async (fixture) => fixture.sockets.origin.close()],
         ['was written ten reports already', undefined, async (fixture) => {
             for (let index = 0; index < 10; index += 1) {
-                await fixture.service.acceptIncomingMessage(toReport(`earlier-${index}`), 'receiver');
+                const reporter = `earlier-${index}`;
+                await fixture.service.acceptIncomingMessage(toNack({ fromPeerId: reporter }), reporter);
             }
             fixture.sockets.origin.sent.length = 0;
         }]
     ])('reaches the origins named after one that %s, and not that one', async (_, authorization, arrange) => {
-        const fixture = await createReportFixture({ authorization });
+        const fixture = await createReportFixture({ authorization, reporters: Array.from({ length: 10 }, (_, index) => `earlier-${index}`) });
         await arrange(fixture);
 
         const answer = await fixture.service.acceptIncomingMessage(toNack({ refusedChannel: { ...CHANNEL, origins: NAMED } }), 'receiver');
@@ -195,10 +196,11 @@ describe('a receiver\'s none-kept report at the WS server', () => {
         const connection = fixture.socketServer.connections.get('receiver')!;
 
         for (let index = 0; index < 10; index += 1) {
-            await fixture.socketServer.dispatchConnectionMessage(connection, JSON.stringify(toReport(`report-${index}`)));
+            const report = toNack({ toPeerId: index % 2 === 0 ? 'origin' : 'other' }, `report-${index}`);
+            await fixture.socketServer.dispatchConnectionMessage(connection, JSON.stringify(report));
         }
 
-        expect(readFrames(fixture.sockets.origin)).toHaveLength(4);
+        expect([readFrames(fixture.sockets.origin).length, readFrames(fixture.sockets.other).length]).toEqual([2, 2]);
         expect(fixture.authorized).toHaveLength(4);
         expect(readFrames(fixture.sockets.receiver)).toEqual([]);
     });
@@ -229,10 +231,11 @@ describe('a receiver\'s none-kept report at the WS server', () => {
     });
 
     it('finds the origin\'s rate unspent on a new connection of its session, and nothing is held for the old one', async () => {
-        const fixture = await createReportFixture();
+        const reporters = Array.from({ length: 12 }, (_, index) => `receiver-${index}`);
+        const fixture = await createReportFixture({ reporters });
         const reportTwelveTimes = async () => {
-            for (let index = 0; index < 12; index += 1) {
-                await fixture.service.acceptIncomingMessage(toReport(`report-${index}`), 'receiver');
+            for (const reporter of reporters) {
+                await fixture.service.acceptIncomingMessage(toNack({ fromPeerId: reporter }), reporter);
             }
         };
         await reportTwelveTimes();
@@ -248,6 +251,61 @@ describe('a receiver\'s none-kept report at the WS server', () => {
         attachTestWebSocket(fixture.socketServer, new ConnectionContext({ id: 'origin', socket: reconnected }));
         await reportTwelveTimes();
         expect(readFrames(reconnected)).toHaveLength(10);
+    });
+
+    it('reaches the origin while five other members report about it as often as their connections may', async () => {
+        const startMs = 1_760_000_000_000;
+        vi.useFakeTimers({ toFake: ['Date'], now: startMs });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const frequent = ['frequent-0', 'frequent-1', 'frequent-2', 'frequent-3', 'frequent-4'];
+        const single = Array.from({ length: 20 }, (_, index) => `single-${index}`);
+        const fixture = await createReportFixture({ reporters: [...frequent, ...single] });
+        const report = async (elapsedMs: number, reporter: string) => {
+            vi.setSystemTime(startMs + elapsedMs);
+            const connection = fixture.socketServer.connections.get(reporter)!;
+            await fixture.socketServer.dispatchConnectionMessage(connection, JSON.stringify(toNack({ fromPeerId: reporter }, `${reporter}-${elapsedMs}`)));
+        };
+
+        for (let elapsedMs = 0; elapsedMs <= 21_000; elapsedMs += 100) {
+            // The first time each may send four at once, and then one every 500 ms.
+            for (let copy = 0; copy < (elapsedMs < 500 ? 4 : 1); copy += 1) {
+                await report(elapsedMs, frequent[elapsedMs / 100 % 5]!);
+            }
+            if (elapsedMs % 1_000 === 0 && elapsedMs > 0 && elapsedMs <= 20_000) {
+                await report(elapsedMs + 50, single[elapsedMs / 1_000 - 1]!);
+            }
+        }
+
+        const heardFrom = readFrames(fixture.sockets.origin).map(({ id }) => id.senderId);
+        expect(single.filter((reporter) => !heardFrom.includes(reporter))).toEqual([]);
+        // Three at once, and one more every five seconds.
+        expect(frequent.map((reporter) => heardFrom.filter((senderId) => senderId === reporter).length)).toEqual([7, 7, 7, 7, 7]);
+    });
+
+    it('of one session reach the origin three times at once and once more every five seconds, on a new connection too', async () => {
+        const startMs = 1_760_000_000_000;
+        vi.useFakeTimers({ toFake: ['Date'], now: startMs });
+        onTestFinished(() => {
+            vi.useRealTimers();
+        });
+        const fixture = await createReportFixture();
+        const reportAt = async (elapsedMs: number) => {
+            vi.setSystemTime(startMs + elapsedMs);
+            for (let index = 0; index < 5; index += 1) {
+                await fixture.service.acceptIncomingMessage(toReport(`report-${elapsedMs}-${index}`), 'receiver');
+            }
+            return readFrames(fixture.sockets.origin).length;
+        };
+        expect([await reportAt(0), await reportAt(4_999)]).toEqual([3, 3]);
+
+        await fixture.sockets.receiver.receiveClose(1006, '');
+        const reconnected = new SimulatedWebSocket('ws://receiver');
+        await reconnected.open();
+        attachTestWebSocket(fixture.socketServer, new ConnectionContext({ id: 'receiver', socket: reconnected }));
+
+        expect([await reportAt(4_999), await reportAt(5_000), await reportAt(10_000), await reportAt(60_000)]).toEqual([3, 4, 5, 8]);
     });
 
     it('of several flooding connections reaches the origin ten times, and one origin\'s flood costs another nothing', async () => {

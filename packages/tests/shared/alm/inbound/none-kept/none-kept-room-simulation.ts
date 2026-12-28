@@ -1,8 +1,7 @@
 import { ALNoneKeptStreams } from '@shared/alm/inbound/none-kept/al-none-kept-streams.ts';
-import {
-    createWsQueueBoxServerRateLimiter,
-    WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS
-} from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { WsQueueBoxServerCapacityCounts } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-counts.ts';
+import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { WsQueueBoxServerConnectionCapacity } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-connection-capacity.ts';
 
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
 
@@ -125,11 +124,11 @@ function runReceiver({ receiver, far, cadenceMs, values, random, durationMs }: R
     return told;
 }
 
-/** The reports about one sender that the server writes it: the others are over its connection's rate. */
+/** The reports about one sender that the server writes it: the others are over its connection's rate or their reporter's share. */
 function toHeard(aboutOneSender: readonly Told[]): readonly Told[] {
-    const { refusalNackRate } = WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS.connection;
-    const limiter = createWsQueueBoxServerRateLimiter(refusalNackRate, 0);
-    return aboutOneSender.toSorted((left, right) => left.atMs - right.atMs).filter(({ atMs }) => limiter.allowAt(atMs));
+    const capacity = new WsQueueBoxServerConnectionCapacity(new WsQueueBoxServerCapacityCounts(WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS));
+    return aboutOneSender.toSorted((left, right) => left.atMs - right.atMs)
+        .filter(({ atMs, receiver }) => capacity.admitHeardNoneKeptReport('sender', `p${receiver}`, atMs));
 }
 
 function toFirstTimeByPair(reports: readonly Told[]): ReadonlyMap<string, number> {
