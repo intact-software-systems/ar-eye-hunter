@@ -40,8 +40,14 @@ export class BrowserTargetedRealtimeRuntime {
         this.input = input;
     }
 
+    /** Whom a call or a fixed list is made of: a neighbour of a replaced layout only gets the sends of its overlap. */
     resolvePeerIds(input: RallarTargetSelector = {}): readonly string[] {
-        return this.resolveTarget(input, false).peerIds;
+        const { roomRef, peerIds } = this.resolveTarget(input, false);
+        if (roomRef === undefined) {
+            return peerIds;
+        }
+        const layoutPeerIds = this.input.resolveRoomTransportTarget(roomRef).peerIds;
+        return peerIds.filter((peerId) => layoutPeerIds.includes(peerId));
     }
 
     private resolveTarget(

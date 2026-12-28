@@ -19,6 +19,7 @@ import type {
 import type { RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import { isAcceptedRealtimeSendResult } from '@shared-web/browser/realtime/browser-realtime-send-runtime.ts';
 import type { BrowserRealtimeWaitingSends } from '@shared-web/browser/realtime/browser-realtime-waiting-sends.ts';
+import type { BrowserRoomTransportTarget } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 
 export namespace BrowserRoomRealtimeRuntime {
@@ -27,6 +28,7 @@ export namespace BrowserRoomRealtimeRuntime {
         readDefaultRoom(): string | GroupRef | undefined;
         readCurrentRoomRef(): GroupRef | undefined;
         resolveRoomRef(room: string | GroupRef): GroupRef | undefined;
+        resolveRoomTransportTarget(room: GroupRef): BrowserRoomTransportTarget;
         resolveLaneId(laneId?: string): string;
         readonly rtc: RallarRtcFacade;
         readonly waitingSends: BrowserRealtimeWaitingSends;
@@ -50,6 +52,8 @@ export namespace BrowserRoomRealtimeRuntime {
         readonly laneId: string;
         readonly desiredPeerIds: readonly string[];
         readonly readyPeerIds: readonly string[];
+        /** The connected neighbours of the replaced layouts still served, which the send also goes to (D1439). */
+        readonly replacedPeerIds: readonly string[];
         readonly readiness?: RallarRtcRoomLaneWaitResult;
         readonly transportStatus: RallarRoomTransportStatus;
     }
@@ -132,7 +136,7 @@ export class BrowserRoomRealtimeRuntime {
             return await sendToRoom();
         }
         const { rtc } = this.input.rtc.roomStatus(roomRef, { laneId });
-        return rtc.readyPeerIds.length > 0
+        return rtc.readyPeerIds.length > 0 || this.readReplacedPeerIds(roomRef).length > 0
             ? await sendToRoom()
             : await this.input.waitingSends.waitDuring(
                 request,
@@ -152,21 +156,22 @@ export class BrowserRoomRealtimeRuntime {
         if (unavailable) {
             return unavailable;
         }
+        const peerIds = [...target.readyPeerIds, ...target.replacedPeerIds];
         const results = await this.input.sendRequestedJson<T>(request, {
             ...input,
             laneId,
             roomRef,
-            peerIds: target.readyPeerIds
+            peerIds
         });
         const transportStatus = this.input.rtc.roomStatus(roomRef, { laneId });
-        const status = toRoomSendStatus(target.desiredPeerIds, target.readyPeerIds, results);
+        const status = toRoomSendStatus(target.desiredPeerIds, results);
         return {
             transport: 'rtc',
             status: status === 'failed' && transportStatus.rtc.state === 'halted' ? 'halted' : status,
             laneId,
             roomId: roomRef.groupId,
             roomRef,
-            peerIds: target.readyPeerIds,
+            peerIds,
             desiredPeerIds: target.desiredPeerIds,
             readiness: target.readiness,
             transportStatus,
@@ -187,6 +192,7 @@ export class BrowserRoomRealtimeRuntime {
         if (
             transportStatus.rtc.state !== 'halted' &&
             readyPeerIds.length === 0 &&
+            this.readReplacedPeerIds(input.roomRef).length === 0 &&
             waitForReady
         ) {
             readiness = await this.input.rtc.waitForRoomLane(input.roomRef, input.laneId, {
@@ -207,9 +213,15 @@ export class BrowserRoomRealtimeRuntime {
             laneId: input.laneId,
             desiredPeerIds: transportStatus.rtc.desiredPeerIds,
             readyPeerIds,
+            replacedPeerIds: this.readReplacedPeerIds(input.roomRef),
             readiness,
             transportStatus
         };
+    }
+
+    private readReplacedPeerIds(roomRef: GroupRef): readonly string[] {
+        const { peerIds, sendPeerIds } = this.input.resolveRoomTransportTarget(roomRef);
+        return sendPeerIds.filter((peerId) => !peerIds.includes(peerId));
     }
 
     private resolveRoom(
@@ -276,6 +288,9 @@ function toUnavailableRoomResult(
                 'Room realtime transport is halted.'
         };
     }
+    if (target.replacedPeerIds.length > 0) {
+        return undefined;
+    }
     if (target.desiredPeerIds.length === 0) {
         return { ...common, status: 'no-targets', reason: 'Room has no RTC peer targets.' };
     }
@@ -303,22 +318,16 @@ function toRealtimeSendOptions(
     };
 }
 
+/** `sent` once every neighbour of the room's layout took it; those of a replaced layout do not stand in for them. */
 function toRoomSendStatus(
     desiredPeerIds: readonly string[],
-    peerIds: readonly string[],
     results: readonly RallarRealtimeSendResult[]
 ): RallarRoomRealtimeSendStatus {
-    if (desiredPeerIds.length === 0) {
-        return 'no-targets';
-    }
-    if (peerIds.length === 0) {
-        return 'not-ready';
-    }
-    const sentCount = results.filter(isAcceptedRealtimeSendResult).length;
-    if (sentCount === 0) {
+    const sentPeerIds = results.filter(isAcceptedRealtimeSendResult).map(({ peerId }) => peerId);
+    if (sentPeerIds.length === 0) {
         return 'failed';
     }
-    return sentCount >= desiredPeerIds.length ? 'sent' : 'partial';
+    return desiredPeerIds.every((peerId) => sentPeerIds.includes(peerId)) ? 'sent' : 'partial';
 }
 
 function uniquePeerIds(peerIds: readonly string[]): readonly string[] {

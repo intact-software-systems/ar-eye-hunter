@@ -66,7 +66,8 @@ export function computeALInboundDuplicateChanges(
     if (!passesOn || retainUntilMs === undefined) {
         return answer;
     }
-    // The bundle holds one retried forward of a copy: the hops a waiting row still owes go with the added ones.
+    // A bundle holds one retried forward of a copy, so the hops a waiting row still owes are named with the added ones.
+    // The forward leaves out those the message already went to over the held layout: the parent's next repeat resends.
     const owedPeerIds = answer.effects.flatMap(toRetriedForwardPeerIds);
     return {
         mutations: answer.mutations,

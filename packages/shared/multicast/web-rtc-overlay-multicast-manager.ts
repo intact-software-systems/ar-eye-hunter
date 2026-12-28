@@ -768,9 +768,14 @@ export class WebRtcOverlayMulticastManager {
         return context && this.#heldRouteForwards.readServedPeerIds(msg, context.overlay);
     }
 
-    /** This session took the message in; while it holds a layout, whom the coming one adds is owed it (D1439). */
-    acceptAdmission(msg: ALMessage): void {
-        this.#heldRouteForwards.acceptAdmission(msg, this.readRoutedOverlayContext(msg));
+    /** The room and layout a message arrives in; `acceptAdmission` takes it, as another can arrive meanwhile. */
+    readArrivalContext(msg: ALMessage): OverlayMulticasterContext | undefined {
+        return this.readRoutedOverlayContext(msg);
+    }
+
+    /** This session took the message in; if it held a layout then, whom the coming one adds is owed it (D1439). */
+    acceptAdmission(msg: ALMessage, context: OverlayMulticasterContext | undefined): void {
+        this.#heldRouteForwards.acceptAdmission(msg, context);
     }
 
     private async forwardToAddedChildren(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {

@@ -282,9 +282,10 @@ export class WebRtcRxStreamerService {
         // A copy that waited is judged also when its connection has ended since, and then waits no more.
         while (!this.disposed) {
             const authorityBefore = refresh?.readRoomAuthority(message);
+            const arrivalContext = this.multicast.readArrivalContext(message);
             const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
             if (acceptance?.kind === 'admitted') {
-                this.multicast.acceptAdmission(message);
+                this.multicast.acceptAdmission(message, arrivalContext);
             }
             if (
                 !refresh || !authorityBefore || !this.isCurrentPeer(peer) ||

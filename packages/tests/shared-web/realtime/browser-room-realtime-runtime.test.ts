@@ -17,6 +17,7 @@ import type * as AuthModule from '@shared/api/auth.ts';
 import type * as ClientStateSnapshotsRepositoryModule from '@shared/repository/client-state-snapshots-repository.ts';
 import type * as GroupStateSnapshotsRepositoryModule from '@shared/repository/group-state-snapshots-repository.ts';
 import type * as OverlaysRepositoryModule from '@shared/repository/overlays-repository.ts';
+import { configureOverlayRepositories, setCurrentAcceptedServerOverlayById } from '@shared/repository/overlays-repository.ts';
 import type { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 
 import { createDefaultBrowserServerClockFixture } from '../connection/browser-server-clock-fixture.ts';
@@ -28,7 +29,7 @@ const rtcCaptureReceipt = await vi.hoisted(async () => (await import('../rtc/bro
 
 const mocks = await vi.hoisted(async () => {
     const { createDefaultApiMiddlewareTestDouble } = await import('../api-middleware-test-double.ts');
-    const context = createDefaultApiMiddlewareTestDouble();
+    const context = createDefaultApiMiddlewareTestDouble({ middleware: { webRtcOverlayMulticastManager: { replacedLayoutOverlapMs: 15_000 } } });
     return {
         context,
         findAcceptedOverlayById: vi.fn<typeof OverlaysRepositoryModule.findAcceptedOverlayById>(),
@@ -152,6 +153,28 @@ describe('Rallar room realtime channel', () => {
         expect(ready.native.sent).toEqual([JSON.stringify({ x: 1 })]);
         expect(slow.native.sent).toEqual([]);
         expect(connection.ensurePeerLaneOpen).toHaveBeenCalledWith('peer-ready', 'motion', expect.objectContaining({ timeoutMs: 100 }));
+    });
+
+    describe('after a layout replaced another', () => {
+        afterEach(() => vi.useRealTimers());
+
+        it('sends to the old neighbour at once while the new one\'s lane is closed, and counts the send as partial', async () => {
+            const { lanes, channel } = await openAfterLayoutChange({ isNewOpen: false });
+
+            const result = await channel.send({ x: 1 });
+
+            expect([result.status, result.peerIds, result.desiredPeerIds]).toEqual(['partial', ['peer-old'], ['peer-new']]);
+            expect(lanes.old.native.sent).toEqual([JSON.stringify({ x: 1 })]);
+        });
+
+        it('sends to both while the old layout is served, and to the new neighbour alone after that', async () => {
+            const { lanes, channel } = await openAfterLayoutChange({ isNewOpen: true });
+
+            expect(await channel.send({ x: 1 })).toMatchObject({ status: 'sent', peerIds: ['peer-new', 'peer-old'] });
+            vi.advanceTimersByTime(7_500);
+            expect(await channel.send({ x: 2 })).toMatchObject({ status: 'sent', peerIds: ['peer-new'] });
+            expect(lanes.old.native.sent).toEqual([JSON.stringify({ x: 1 })]);
+        });
     });
 
     it('preserves room send defaults and applies explicit per-send overrides', async () => {
@@ -418,11 +441,11 @@ function mockReadyPeer(ready: NativeRealtimeLaneFixture): void {
     connection.readPeer.mockImplementation((peerId) => peerId === 'peer-ready' ? ready.peer : undefined);
 }
 
-function mockRoomMembers(sessionIds: readonly string[]): RoomTransportFixture {
+function mockRoomMembers(sessionIds: readonly string[], acceptedPeerIds = sessionIds): RoomTransportFixture {
     const fixture = createRoomTransportFixture({
         roomRef: { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' },
         sessionIds,
-        acceptedPeerIds: sessionIds,
+        acceptedPeerIds,
         version: ++roomVersion
     });
     mockRoomTransport(fixture);
@@ -437,4 +460,32 @@ function mockRoomTransport(fixture: RoomTransportFixture): void {
         snapshot.activeSessions.some((session) => session.sessionId === sessionId) ? snapshot.group : undefined
     );
     mocks.findAcceptedOverlayById.mockImplementation((overlayId) => overlayId === acceptedOverlay.overlayId ? acceptedOverlay : undefined);
+}
+
+/** The room moved this page from below `peer-old` to below `peer-new`, whose lane is open or not. */
+async function openAfterLayoutChange({ isNewOpen }: { readonly isNewOpen: boolean; }) {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    configureOverlayRepositories({ plannedOverlays: { ttlMs: 60_000 }, acceptedOverlays: { ttlMs: 60_000 }, nowEpochMs: Date.now });
+    const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
+    const lanes = {
+        old: await createNativeRealtimeLaneFixture('peer-old', 'motion'),
+        new: await createNativeRealtimeLaneFixture('peer-new', 'motion', { open: isNewOpen })
+    };
+    const sessionIds = ['session-1', 'peer-old', 'peer-new'];
+    for (const acceptedPeerIds of [['peer-old'], ['peer-new']]) {
+        const { acceptedOverlay } = mockRoomMembers(sessionIds, acceptedPeerIds);
+        setCurrentAcceptedServerOverlayById(acceptedOverlay.overlayId, acceptedOverlay);
+    }
+    const toLane = (peerId: string) => peerId === 'peer-old' ? lanes.old : lanes.new;
+    connection.knownPeerIds.mockReturnValue(['peer-old', 'peer-new']);
+    connection.readyPeerIdsForLane.mockReturnValue(isNewOpen ? ['peer-old', 'peer-new'] : ['peer-old']);
+    // The fixture opens the room's lane alone; the connection's own channel opens with it.
+    connection.readPeer.mockImplementation((peerId) => ({ ...toLane(peerId).peer, channel: toLane(peerId).channel }));
+    connection.ensurePeerLaneOpen.mockImplementation(async (peerId, laneId = 'motion') => ({
+        status: 'open',
+        peerId,
+        laneId,
+        channel: toLane(peerId).channel
+    }));
+    return { lanes, channel: createRallarFacade().realtime.room<PositionUpdate>({ roomId: 'room-1', laneId: 'motion' }) };
 }

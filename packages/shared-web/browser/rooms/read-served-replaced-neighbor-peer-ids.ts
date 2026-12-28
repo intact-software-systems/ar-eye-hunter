@@ -4,7 +4,7 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import { readGroupMemberSessionIds } from '@shared/api/group-client-views.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { readConfiguredValue } from '@shared/cache/RepositoryManager.ts';
-import { resolveRtcRoomRoutingEdges } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
+import { resolveServedReplacedNeighborPeerIds } from '@shared/multicast/room-authority/resolve-rtc-room-routing-edges.ts';
 import {
     readableLayoutTransitionsCache,
     readLayoutTransitionClockEpochMs
@@ -20,8 +20,8 @@ export function readServedReplacedNeighborPeerIds(
     accepted: OverlayInfo
 ): readonly string[] {
     const { webRtcConnectionService, webRtcOverlayMulticastManager } = middleware;
-    const edges = readConfiguredValue(() =>
-        resolveRtcRoomRoutingEdges({
+    const peerIds = readConfiguredValue(() =>
+        resolveServedReplacedNeighborPeerIds({
             roomRef: snapshot.group,
             accepted,
             layoutChanges: {
@@ -33,7 +33,5 @@ export function readServedReplacedNeighborPeerIds(
             nowMs: readLayoutTransitionClockEpochMs()
         })
     );
-    return (edges?.previous?.neighborPeerIds ?? []).filter((peerId) =>
-        webRtcConnectionService.readPeer(peerId)?.channel.isOpen() === true
-    );
+    return (peerIds ?? []).filter((peerId) => webRtcConnectionService.readPeer(peerId)?.channel.isOpen() === true);
 }

@@ -87,8 +87,7 @@ function resolveReplacedLayoutEdges(
 ): RtcReplacedLayoutEdges {
     const chain = resolveReplacingTransitionChain(input.roomRef, input.accepted, input.layoutChanges.transitions);
     const overlapMs = input.layoutChanges.replacedLayoutOverlapMs;
-    const forwardingMs = computeReplacedLayoutForwardingMs(overlapMs);
-    const served = chain.filter((transition) => isReplacedLayoutServed(transition, input.nowMs, forwardingMs));
+    const served = selectServedTransitions(chain, input.layoutChanges, input.nowMs);
     const admittedPeerIds = chain
         .filter((transition) => isReplacedLayoutAdmitted(transition, input.nowMs, overlapMs))
         .flatMap((transition) => toAuthorizedNeighborPeerIds(transition.replaced, authorizedPeerIdSet));
@@ -100,6 +99,24 @@ function resolveReplacedLayoutEdges(
             ),
         admittedPeerIds
     };
+}
+
+/** The authorized neighbours of the replaced layouts a session still serves, without the edges of the whole room. */
+export function resolveServedReplacedNeighborPeerIds(input: ResolveRtcRoomRoutingEdgesInput): readonly string[] {
+    const authorizedPeerIdSet = new Set(input.authorizedPeerIds);
+    const chain = resolveReplacingTransitionChain(input.roomRef, input.accepted, input.layoutChanges.transitions);
+    const neighborPeerIds = selectServedTransitions(chain, input.layoutChanges, input.nowMs)
+        .flatMap(({ replaced }) => toAuthorizedNeighborPeerIds(replaced, authorizedPeerIdSet));
+    return [...new Set(neighborPeerIds)];
+}
+
+function selectServedTransitions(
+    chain: readonly OverlayLayoutTransition[],
+    { replacedLayoutOverlapMs }: RtcRoomLayoutChanges,
+    nowMs: number
+): readonly OverlayLayoutTransition[] {
+    const forwardingMs = computeReplacedLayoutForwardingMs(replacedLayoutOverlapMs);
+    return chain.filter((transition) => isReplacedLayoutServed(transition, nowMs, forwardingMs));
 }
 
 /** Whether a session still takes copies over the replaced layout: for the overlap, and that second half after its last need. */

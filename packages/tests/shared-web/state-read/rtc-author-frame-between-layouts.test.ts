@@ -210,6 +210,17 @@ describe.each([
             .toEqual({ delivered: 1, passedOn: 1 });
     });
 
+    it('is passed on once under a hop receipt when the layout arrives while it is being admitted', async () => {
+        const [frame] = await createOriginFrames([createHopCountedFrame('hop')]);
+        const page = await openPageBetweenLayouts();
+
+        page.startReceive(frame!, 'a');
+        await receiveNamedLayout(page);
+
+        expect({ delivered: readCopies(page.delivered, frame!), passedOn: readCopies(page.readSent('d'), frame!) })
+            .toEqual({ delivered: 1, passedOn: 1 });
+    });
+
     it('is passed on when the room changed again before the layout arrived', async () => {
         const [frame] = await createOriginFrames([createFrame('frame-1')]);
         const page = await openPageBetweenLayouts();

@@ -16009,7 +16009,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1369
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1439 (every replaced layout is served now, so the loss under "Not repaired" no longer
+  occurs that way)
 - Other entries: amends D645 and D1352 (which layout counts as the one replaced last).
 - Question: when the server states a room's layout again, the same number and neighbours under a newer room revision,
   does that end the use of the layout really replaced before it?

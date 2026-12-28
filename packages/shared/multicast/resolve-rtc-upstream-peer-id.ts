@@ -15,7 +15,7 @@ import type { ReadableKeyedValues } from '../cache/RepositoryInterfaces.ts';
 import { isRoutedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
 import { toRoutedOverlayContext } from './compute-rtc-outbound-carrier-availability.ts';
 import { readRtcGroupSnapshotByRef, type RtcOutboundObservation } from './read-rtc-outbound-observation.ts';
-import { resolveRtcRoomRoutingEdges } from './room-authority/resolve-rtc-room-routing-edges.ts';
+import { resolveServedReplacedNeighborPeerIds } from './room-authority/resolve-rtc-room-routing-edges.ts';
 
 /** The inbound runtime's route capabilities on an RTC lane (6d). */
 export type RtcInboundRoutes = Pick<
@@ -92,14 +92,13 @@ export function isRtcRoutedPeerReady(observation: RtcOutboundObservation, selfPe
     if (context === undefined || !observation.connectedPeerIds.includes(peerId)) {
         return false;
     }
-    const edges = resolveRtcRoomRoutingEdges({
+    return resolveServedReplacedNeighborPeerIds({
         roomRef: context.room.group,
         accepted: context.overlay,
         layoutChanges: context.layoutChanges,
         authorizedPeerIds: readGroupMemberSessionIds(context.room),
         nowMs: context.nowMs
-    });
-    return edges.previous?.neighborPeerIds.includes(peerId) === true;
+    }).includes(peerId);
 }
 
 /** The parent a relay holding nothing of a message forwards a child's gap NACK to, and the relays it grants it. */
