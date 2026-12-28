@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { perchedOnTree } from '../../play/exploration-map.ts';
 import type { WorldObject } from '../../world/fjord-world.ts';
 import { canSwitchWorld } from '../../world/studio-view.ts';
 import type { PlayControls } from '../play-session.tsx';
@@ -33,6 +34,18 @@ const saveMessages = {
     Saving: 'Saving…'
 };
 
+function LiftOff({ controller }: { controller?: boolean; }) {
+    if (controller) {
+        return <strong>Hold RB to lift off{' · '}</strong>;
+    }
+    return (
+        <>
+            <strong className="keyboard-directions">Hold R to lift off{' · '}</strong>
+            <strong className="stick-directions">Hold Up to lift off</strong>
+        </>
+    );
+}
+
 function HomeActions({ controls, item }: { readonly controls: PlayControls; readonly item: WorldObject; }) {
     const { studio } = controls.props;
     const view = studio.snapshot();
@@ -44,7 +57,12 @@ function HomeActions({ controls, item }: { readonly controls: PlayControls; read
     const hint = saved ? issue || location : saveMessages[status];
     return (
         <div className="home-spot">
-            <small role="status" aria-label={item.name}>{hint} · {world.name}</small>
+            <small role="status" aria-label={item.name}>
+                {saved && !issue && !accepted && !away && perchedOnTree(world, item) && (
+                    <LiftOff controller={controls.session.hud.controller} />
+                )}
+                {hint} · {world.name}
+            </small>
             {accepted && saved
                 ? (
                     <>

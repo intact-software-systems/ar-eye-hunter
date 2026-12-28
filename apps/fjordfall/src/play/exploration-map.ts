@@ -2,7 +2,7 @@ import type { TerrainMaterial } from '../terrain/landscapes.ts';
 import { hasShellBank, shellBank } from '../terrain/shell-bank.ts';
 import { groundLevel, terrainCell } from '../terrain/voxel-world.ts';
 import { COVE_GROUND, SPAWN } from '../world/cove.ts';
-import type { FjordWorld, GroundPoint } from '../world/fjord-world.ts';
+import type { FjordWorld, GroundPoint, WorldObject } from '../world/fjord-world.ts';
 import { travelHeading, type PlayFrame } from './solo-play.ts';
 import type { SwimmerView } from './swimming/swimmer-view.ts';
 
@@ -69,6 +69,10 @@ export function mapSurface(world: FjordWorld, point: GroundPoint): TerrainMateri
     }
     const y = groundLevel(terrain, point) - 1;
     return terrainCell(terrain, { x: Math.floor(point.x), z: Math.floor(point.z), y });
+}
+
+export function perchedOnTree(world: FjordWorld, item: WorldObject) {
+    return !item.height && item.abilities?.enabled.includes('Fly') && mapSurface(world, item) === 'Leaves';
 }
 
 interface MapFeatures {

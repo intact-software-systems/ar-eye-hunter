@@ -150,7 +150,7 @@ async function checkCompactPerch(cue: Locator, name: string) {
     await page.setViewportSize(viewport);
 }
 
-test('choose a treetop home instead of launching a copy in clear air', async ({ page, context, hasTouch }) => {
+test('choose a treetop home instead of launching a copy in clear air', async ({ page, context, hasTouch, browserName }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await button(page, 'Choose world').click();
@@ -189,10 +189,36 @@ test('choose a treetop home instead of launching a copy in clear air', async ({ 
     await button(page, 'Draw another').waitFor();
     await picture(page, 'saved');
     await button(page, 'Steer it').click();
-    await button(page, 'Ascend').waitFor();
-    await page.keyboard.down('r');
+    const ascend = button(page, 'Ascend');
+    await ascend.waitFor();
+    const lift = page.getByRole('status').getByText(hasTouch ? 'Hold Up to lift off' : 'Hold R to lift off');
+    const sizes = hasTouch ? [[320, 568], [390, 844], [568, 320], [844, 390]] : [[1366, 768]];
+    for (const [width, height] of sizes) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'lift-' + width);
+        await expect.soft(lift).toBeInViewport({ ratio: .98, timeout: 2000 });
+        const invite = await page.getByRole('button', { name: /^Invite / }).boundingBox();
+        const hint = await lift.boundingBox();
+        expect.soft(invite!.y + invite!.height).toBeLessThanOrEqual(hint!.y);
+    }
+    const touch = hasTouch && browserName === 'chromium' ? await context.newCDPSession(page) : undefined;
+    if (touch) {
+        const box = (await ascend.boundingBox())!;
+        const point = { id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
+    }
+    else {
+        await page.keyboard.down('r');
+    }
     await expect(page.getByText(/Away from home/)).toBeVisible();
-    await page.keyboard.up('r');
+    if (touch) {
+        await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        await touch.detach();
+    }
+    else {
+        await page.keyboard.up('r');
+    }
+    await expect(lift).toBeHidden();
     await picture(page, 'away');
     await button(page, 'Return home').click();
     await button(page, 'Edit world').click();
