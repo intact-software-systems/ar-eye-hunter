@@ -701,10 +701,10 @@ export class ALInboundStoreLane {
         if (replayed.wroteWork) {
             this.commitWork();
         }
-        const acceptance = toALControlHandOverAcceptance(replayed.admitted);
         if (this.disposed) {
-            return acceptance === undefined ? replayed.outcome : { status: 'retry' };
+            return { status: 'retry' };
         }
+        const acceptance = toALControlHandOverAcceptance(replayed.admitted);
         const handedOver = acceptance && await this.dependencies.onControlMessage?.(payload.msg, acceptance);
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         this.recordReplayedControl(
