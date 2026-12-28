@@ -13,7 +13,7 @@ export interface RetentionAdminRouteDependencies {
     readonly security: Pick<ControlHttpSecurity, 'authorizeAdminRequest'>;
     readonly retentionMaxRuns: number;
     readonly retentionPlanTokens: RetentionPlanTokenAdapter;
-    readonly persistence: Pick<ControlSnapshotPersistence, 'persist'>;
+    readonly persistence: Pick<ControlSnapshotPersistence, 'persistNow'>;
     readonly responses: ControlHttpResponses;
 }
 
@@ -38,7 +38,7 @@ export async function routeRetentionAdminRequest(
             readRetainedRunCount: () => controlService.snapshot().runs.length
         },
         tokens: retentionPlanTokens,
-        persist: () => persistence.persist()
+        persistNow: () => persistence.persistNow()
     });
     return responses.json(cleanup.body, cleanup.status);
 }

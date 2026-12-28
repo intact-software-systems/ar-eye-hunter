@@ -1,5 +1,7 @@
 # Game asset decisions
 
+This list is closed. A new decision has a file of its own in `docs/decisions/game-assets/`, as [the record's README](README.md#the-rule) says.
+
 | ID                            | Decision                                              | Status                   |
 | ----------------------------- | ----------------------------------------------------- | ------------------------ |
 | [GA1](game-assets/ga1.md#ga1) | Share static asset preparation across renderers       | In force, amended by GA2 |

@@ -1,4 +1,5 @@
 import type { AuditStamp, GroupEventType, GroupMember, GroupMemberStatus } from '@shared/api/group-types.ts';
+import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
 import type { GroupMutationCommand, GroupMutationFacts } from '../group-mutation-contracts.ts';
 import { auditStamp } from '../group-mutation-result.ts';
@@ -10,6 +11,44 @@ type GroupMemberLifecycleInput =
         removed: AuditStamp | null;
         banned: AuditStamp | null;
     }>;
+
+interface CreateJoinedGroupMemberInput {
+    readonly command: Extract<GroupMutationCommand, { operation: 'joinGroup' | 'acceptGroupInvite'; }>;
+    readonly existing: GroupMember | undefined;
+    readonly role: GroupMember['role'];
+    readonly status: 'active' | 'pending';
+    readonly audit: AuditStamp;
+    readonly facts: GroupMutationFacts;
+}
+
+export function createJoinedGroupMember(
+    { command, existing, role, status, audit, facts }: CreateJoinedGroupMemberInput
+): GroupMember {
+    const guestLease = status === 'active' && facts.internalAuthority === 'guest-redemption'
+        ? {
+            ...(command.input.guestBookingRevision !== undefined && command.input.guestTransport &&
+                { bookingSessionId: command.input.guestTransport.sessionId }),
+            ...(command.input.guestDisplayName && { displayName: command.input.guestDisplayName }),
+            admittedAtEpochMs: facts.attemptAtEpochMs,
+            expiresAtEpochMs: facts.attemptAtEpochMs + ROOM_GUEST_LIFETIME_MS
+        }
+        : existing?.guestLease;
+    return {
+        ...command.aggregateRef,
+        principalId: command.targetPrincipalId,
+        ...(guestLease && { guestLease }),
+        role,
+        updated: audit,
+        left: null,
+        removed: null,
+        banned: null,
+        invitedByPrincipalId: existing?.invitedByPrincipalId ?? null,
+        invitationExpiresAtEpochMs: existing?.invitationExpiresAtEpochMs ?? null,
+        ...(status === 'active'
+            ? { status, joined: existing?.joined ?? audit }
+            : { status, joined: null })
+    };
+}
 
 interface CreateUpsertGroupMemberInput {
     readonly command: Extract<GroupMutationCommand, { operation: 'upsertMember'; }>;

@@ -1,0 +1,113 @@
+import { useState } from 'react';
+
+import type { BoardProps } from '../table-match.ts';
+import { legalTurns, type Action, type Tile, type View } from './dominoes.ts';
+import './dominoes.css';
+
+export function DominoesBoard({ position, disabled, ended, onTurn }: BoardProps<View, Action, number>) {
+    const { chain, stockCount, opponentCount, hand } = position;
+    const [selection, setSelection] = useState<Tile>();
+    const selected = selection ? hand.indexOf(selection) : -1;
+    const moves = disabled ? [] : legalTurns(position);
+    function play(action: Action) {
+        setSelection(undefined);
+        onTurn(action);
+    }
+    return (
+        <div className="bones" role="group" aria-label="Dominoes board">
+            <div className="bones-counts">
+                <span>Opponent · {opponentCount}</span>
+                <span>Stock · {stockCount}</span>
+            </div>
+            <Chain chain={chain} />
+            <div className="bones-options" aria-live="polite">
+                {ended ? 'Round over' : disabled ? 'Your hand' : moves[0] === 'draw'
+                    ? <button onClick={() => play('draw')}>Draw tile</button>
+                    : moves[0] === 'pass'
+                    ? <button onClick={() => play('pass')}>Pass</button>
+                    : selected < 0
+                    ? <span>{chain.length ? 'Choose a highlighted tile' : 'Lead with any tile'}</span>
+                    : (
+                        <>
+                            <button onClick={() => play([selected, 'left'])}>Play left</button>
+                            <button onClick={() => play([selected, 'right'])}>Play right</button>
+                            <button onClick={() => setSelection(undefined)}>Cancel</button>
+                        </>
+                    )}
+            </div>
+            <div className="bones-hand" role="group" aria-label="Your hand">
+                {hand.map((tile, index) => {
+                    const choices = moves.filter((move) => move[0] === index);
+                    const label = tile.join('–');
+                    return (
+                        <button
+                            key={label}
+                            aria-label={'Tile ' + label}
+                            aria-pressed={index === selected}
+                            disabled={!choices.length || index === selected}
+                            onClick={() => choices.length === 1 ? play(choices[0]) : setSelection(tile)}
+                        >
+                            <Face tile={tile} />
+                        </button>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+function Chain({ chain }: { readonly chain: readonly Tile[]; }) {
+    const last = chain.at(-1);
+    return (
+        <div className="bones-felt" role="group" aria-label="Chain">
+            {last
+                ? (
+                    <>
+                        <div className="bones-ends">
+                            <span>Left · {chain[0][0]}</span>
+                            <span>Right · {last[1]}</span>
+                        </div>
+                        <div className="bones-line">
+                            {chain.map((tile, index) => (
+                                <span
+                                    key={tile.join('-')}
+                                    className={'domino' + (index === 0 || index === chain.length - 1 ? ' tip' : '')}
+                                    role="img"
+                                    aria-label={tile.join('–')}
+                                >
+                                    <Face tile={tile} />
+                                </span>
+                            ))}
+                        </div>
+                    </>
+                )
+                : <div className="bones-empty">Opening tile</div>}
+        </div>
+    );
+}
+
+function Face({ tile }: { readonly tile: Tile; }) {
+    return (
+        <>
+            <Pips count={tile[0]} />
+            <Pips count={tile[1]} />
+        </>
+    );
+}
+
+const dots = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+
+function Pips({ count }: { readonly count: number; }) {
+    return (
+        <svg viewBox="0 0 30 30" aria-hidden="true">
+            {dots[count].map((dot) => (
+                <circle
+                    key={dot}
+                    cx={7 + 8 * (dot % 3)}
+                    cy={7 + 8 * Math.floor(dot / 3)}
+                    r={3}
+                />
+            ))}
+        </svg>
+    );
+}

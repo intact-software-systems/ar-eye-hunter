@@ -52,7 +52,12 @@ import { snapshotExecutableCommand } from '@shared-test/rallar-bb-test/recipe/sn
 import { Either } from '@shared/resilience/Either.ts';
 
 import { markControlAgentHeartbeat, markControlAgentRegistered } from './agent-session/control-agent-presence.ts';
-import { hasActiveControlRunToken, isValidControlRunToken } from './agent-session/control-run-tokens.ts';
+import {
+    hasActiveControlRunToken,
+    issueControlRunToken,
+    isValidControlRunToken,
+    type ControlRunTokenRequest
+} from './agent-session/control-run-tokens.ts';
 import { toDuplicateAgentSocketDiagnostic } from './control-agent-sockets.ts';
 import {
     computeControlCommandQueueWrite,
@@ -99,8 +104,7 @@ import {
     type ControlAgentState,
     type ControlCommandState,
     type ControlDistributedRunState,
-    type ControlRunState,
-    type ControlTokenState
+    type ControlRunState
 } from './control-service-state.ts';
 import {
     bindDistributedAlmReloadCommands,
@@ -180,7 +184,8 @@ import {
 export interface RallarBlackBoxControlServiceDependencies {
     readonly now: () => number;
     readonly createCommandId: () => string;
-    readonly createRunToken: () => string;
+    /** Tells apart two run tokens issued to one agent at the same time. */
+    readonly createRunTokenId: () => string;
     readonly toDistributedRunRollup: (input: DistributedRunEvaluationInput) => RallarBlackBoxDistributedRunRollup;
     /** Absent when barrier resolutions are not timed. */
     readonly timingSink: RallarTimingSink | undefined;
@@ -192,6 +197,8 @@ export interface RallarBlackBoxControlServiceConfig {
     readonly commandRateLimitMax: number;
     readonly commandRateLimitWindowMs: number;
     readonly runtimeRetentionBounds: ControlRunSnapshotBounds;
+    /** Signs the run tokens, and is all a restarted server needs to accept them. */
+    readonly runTokenSecret: string;
 }
 
 export interface CreateRallarBlackBoxControlServiceInput {
@@ -205,12 +212,6 @@ export interface EnqueueControlCommandInput {
     readonly commandId?: string;
     readonly command: RallarBlackBoxTestCommand;
     readonly deadlineEpochMs?: number;
-}
-
-export interface IssueControlRunTokenInput {
-    readonly runId: string;
-    readonly agentId: string;
-    readonly ttlMs: number;
 }
 
 export interface RallarBlackBoxControlServiceReceiveResult {
@@ -327,21 +328,21 @@ export class RallarBlackBoxControlService {
         return write.result;
     }
 
-    issueRunToken(input: IssueControlRunTokenInput): ControlRunToken {
-        const run = this.ensureRun(input.runId);
-        this.ensureAgent(run, input.agentId);
-        const issuedAtEpochMs = this.dependencies.now();
-        const token: ControlTokenState = {
-            runId: input.runId,
-            agentId: input.agentId,
-            token: this.dependencies.createRunToken(),
-            issuedAtEpochMs,
-            expiresAtEpochMs: issuedAtEpochMs + Math.max(1, input.ttlMs)
-        };
-        run.tokens.set(token.token, token);
-        run.issuedRunTokenStateRevision += 1;
+    issueRunToken(request: ControlRunTokenRequest): ControlRunToken {
+        const run = this.ensureRun(request.runId);
+        this.ensureAgent(run, request.agentId);
         this.touch(run);
-        return token;
+        return issueControlRunToken({
+            run,
+            request,
+            secret: this.config.runTokenSecret,
+            tokenId: this.dependencies.createRunTokenId(),
+            nowEpochMs: this.dependencies.now()
+        });
+    }
+
+    readRunCreatedAtEpochMs(runId: string): number | undefined {
+        return this.runs.get(runId)?.createdAtEpochMs;
     }
 
     hasActiveRunToken(runId: string, agentId: string): boolean {
@@ -353,6 +354,7 @@ export class RallarBlackBoxControlService {
             run: this.runs.get(runId),
             agentId,
             token,
+            secret: this.config.runTokenSecret,
             nowEpochMs: this.dependencies.now()
         });
     }
@@ -735,7 +737,7 @@ export class RallarBlackBoxControlService {
         }
         const owner = resolveControlRecipeReloadOwner(run, envelope.commandId);
         const queued = run.commands.get(envelope.commandId);
-        if (!queued && envelope.ok) {
+        if (queued?.envelope.agentId !== envelope.agentId) {
             return false;
         }
         const evidence = toControlRunEvidenceView(run);

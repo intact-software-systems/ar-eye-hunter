@@ -19,8 +19,7 @@ RALLAR_CONTROL_PORT_DEFAULT="5180"
 # RestartSec loop costs neither HTTP requests nor WS upgrades.
 # Multi-instance correctness (cross-instance WS/RTC fanout) relies on RALLAR_DB_PUBSUB=postgres.
 RALLAR_API_REPLICA_PORTS_DEFAULT=(8080 8081 8082)
-# Caddy reaches the API replicas and the game servers over loopback, so they bind only loopback and nothing reaches
-# them around Caddy.
+# Caddy reaches every Bun server over loopback, so they bind only loopback and nothing reaches them around Caddy.
 RALLAR_LOOPBACK_SERVER_HOSTNAME="127.0.0.1"
 RALLAR_API_REPLICA_SERVICES_DEFAULT=(rallar-api-v1.service rallar-api-v1-2.service rallar-api-v1-3.service)
 
@@ -330,7 +329,7 @@ EOF
 		control)
 			cat <<EOF
 ${RALLAR_CONTROL_HOST:-${RALLAR_CONTROL_HOST_DEFAULT}} {
-	reverse_proxy 127.0.0.1:${RALLAR_CONTROL_PORT:-${RALLAR_CONTROL_PORT_DEFAULT}}
+	reverse_proxy ${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${RALLAR_CONTROL_PORT:-${RALLAR_CONTROL_PORT_DEFAULT}}
 	handle_errors {
 		header Access-Control-Allow-Origin "${spa_origin}"
 		header Access-Control-Allow-Methods "GET,POST,DELETE,OPTIONS"

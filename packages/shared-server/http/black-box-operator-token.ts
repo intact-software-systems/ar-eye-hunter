@@ -1,10 +1,11 @@
-import { decodeBase64Any, toBase64Url } from '@shared/encoding/base64url.ts';
-
+import type { JsonWireValue } from '../rallar-system/protocol/json-wire-identity.ts';
 import {
-    decodeJsonWireValue,
-    type JsonWireObject,
-    type JsonWireValue
-} from '../rallar-system/protocol/json-wire-identity.ts';
+    createRandomTokenId,
+    decodeSignedJsonToken,
+    isJsonWireObjectWithKeys,
+    signJsonToken,
+    type SignedJsonTokenRefusal
+} from './signed-json-token.ts';
 
 export const RALLAR_BLACK_BOX_OPERATOR_TOKEN_AUDIENCE = 'rallar-black-box-control-server' as const;
 export const RALLAR_BLACK_BOX_OPERATOR_TOKEN_SCOPE = 'rallar-black-box:distributed-operator' as const;
@@ -39,20 +40,12 @@ export type RallarBlackBoxOperatorTokenVerifyResult =
     | Readonly<{
         ok: false;
         reason:
-            | 'missing-token'
-            | 'missing-secret'
-            | 'malformed'
-            | 'bad-signature'
+            | SignedJsonTokenRefusal
             | 'wrong-audience'
             | 'wrong-scope'
             | 'expired'
             | 'invalid-claims';
     }>;
-
-interface TokenHeader {
-    readonly alg: 'HS256';
-    readonly typ: 'JWT';
-}
 
 interface DecodedOperatorTokenClaims {
     readonly aud: string;
@@ -63,19 +56,6 @@ interface DecodedOperatorTokenClaims {
     readonly exp: number;
     readonly jti: string;
 }
-
-interface DecodedSignedOperatorToken {
-    readonly encodedHeader: string;
-    readonly encodedClaims: string;
-    readonly header: JsonWireValue;
-    readonly claims: JsonWireValue;
-    readonly signature: Uint8Array;
-}
-
-const HEADER: TokenHeader = {
-    alg: 'HS256',
-    typ: 'JWT'
-};
 
 export async function signRallarBlackBoxOperatorToken(
     input: SignRallarBlackBoxOperatorTokenInput
@@ -93,45 +73,17 @@ export async function signRallarBlackBoxOperatorToken(
         sessionId: input.sessionId,
         iat: input.issuedAtEpochMs,
         exp: input.expiresAtEpochMs,
-        jti: input.tokenId ?? randomTokenId()
+        jti: input.tokenId ?? createRandomTokenId()
     };
-    const encodedHeader = toBase64UrlJson(HEADER);
-    const encodedClaims = toBase64UrlJson(claims);
-    const unsignedToken = `${encodedHeader}.${encodedClaims}`;
-    const signature = await hmacSha256(secret, unsignedToken);
-
-    return `${unsignedToken}.${toBase64Url(signature)}`;
+    return signJsonToken(claims, secret);
 }
 
 export async function verifyRallarBlackBoxOperatorToken(
     input: VerifyRallarBlackBoxOperatorTokenInput
 ): Promise<RallarBlackBoxOperatorTokenVerifyResult> {
-    const token = input.token?.trim();
-    if (!token) {
-        return { ok: false, reason: 'missing-token' };
-    }
-    const secret = input.secret?.trim();
-    if (!secret) {
-        return { ok: false, reason: 'missing-secret' };
-    }
-
-    const decodedToken = decodeSignedOperatorToken(token);
-    if (decodedToken === undefined || !isTokenHeader(decodedToken.header)) {
-        return { ok: false, reason: 'malformed' };
-    }
-
-    const verified = await verifyHmacSha256(
-        secret,
-        `${decodedToken.encodedHeader}.${decodedToken.encodedClaims}`,
-        decodedToken.signature
-    );
-    if (!verified) {
-        return { ok: false, reason: 'bad-signature' };
-    }
-
-    return toOperatorTokenClaimsVerifyResult(
-        decodedToken.claims,
-        input.nowEpochMs ?? Date.now()
+    return decodeSignedJsonToken(input.token, input.secret).fold<RallarBlackBoxOperatorTokenVerifyResult>(
+        (reason) => ({ ok: false, reason }),
+        (claims) => toOperatorTokenClaimsVerifyResult(claims, input.nowEpochMs ?? Date.now())
     );
 }
 
@@ -161,35 +113,6 @@ function validateOperatorTokenSigningInput(
         issues.push('Operator token ID must not be empty');
     }
     return issues;
-}
-
-function decodeSignedOperatorToken(
-    token: string
-): DecodedSignedOperatorToken | undefined {
-    const parts = token.split('.');
-    if (parts.length !== 3 || parts.some((part) => part.length === 0)) {
-        return undefined;
-    }
-
-    const [encodedHeader, encodedClaims, encodedSignature] = parts;
-    const headerBytes = decodeBase64Any(encodedHeader).right;
-    const claimsBytes = decodeBase64Any(encodedClaims).right;
-    const signature = decodeBase64Any(encodedSignature).right;
-    if (headerBytes === undefined || claimsBytes === undefined || signature === undefined) {
-        return undefined;
-    }
-    try {
-        return {
-            encodedHeader,
-            encodedClaims,
-            header: decodeOperatorTokenJson(headerBytes),
-            claims: decodeOperatorTokenJson(claimsBytes),
-            signature
-        };
-    }
-    catch (_error) {
-        return undefined;
-    }
 }
 
 function toOperatorTokenClaimsVerifyResult(
@@ -224,8 +147,7 @@ function decodeOperatorTokenClaims(
     claims: JsonWireValue
 ): DecodedOperatorTokenClaims | undefined {
     if (
-        !isJsonWireObject(claims) ||
-        !hasExactKeys(claims, [
+        !isJsonWireObjectWithKeys(claims, [
             'aud',
             'scope',
             'sub',
@@ -269,94 +191,4 @@ function decodeOperatorTokenClaims(
         exp: claims.exp,
         jti: claims.jti
     };
-}
-
-async function hmacSha256(secret: string, value: string): Promise<Uint8Array> {
-    const key = await importHmacKey(secret, ['sign']);
-    const signature = await crypto.subtle.sign(
-        'HMAC',
-        key,
-        new TextEncoder().encode(value)
-    );
-    return new Uint8Array(signature);
-}
-
-async function verifyHmacSha256(
-    secret: string,
-    value: string,
-    signature: Uint8Array
-): Promise<boolean> {
-    const key = await importHmacKey(secret, ['verify']);
-    return crypto.subtle.verify(
-        'HMAC',
-        key,
-        arrayBufferFromBytes(signature),
-        new TextEncoder().encode(value)
-    );
-}
-
-async function importHmacKey(
-    secret: string,
-    usages: KeyUsage[]
-): Promise<CryptoKey> {
-    if (!crypto.subtle) {
-        throw new Error('Web Crypto HMAC support is required');
-    }
-
-    return crypto.subtle.importKey(
-        'raw',
-        new TextEncoder().encode(secret),
-        {
-            name: 'HMAC',
-            hash: 'SHA-256'
-        },
-        false,
-        usages
-    );
-}
-
-function toBase64UrlJson(
-    value: TokenHeader | RallarBlackBoxOperatorTokenClaims
-): string {
-    return toBase64Url(new TextEncoder().encode(JSON.stringify(value)));
-}
-
-function decodeOperatorTokenJson(bytes: Uint8Array): JsonWireValue {
-    return decodeJsonWireValue(
-        JSON.parse(new TextDecoder().decode(bytes)),
-        'Black-box operator token JSON'
-    );
-}
-
-function arrayBufferFromBytes(bytes: Uint8Array): ArrayBuffer {
-    return bytes.buffer.slice(
-        bytes.byteOffset,
-        bytes.byteOffset + bytes.byteLength
-    ) as ArrayBuffer;
-}
-
-function randomTokenId(): string {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return toBase64Url(bytes);
-}
-
-function isJsonWireObject(value: JsonWireValue): value is JsonWireObject {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys(
-    value: JsonWireObject,
-    expectedKeys: readonly string[]
-): boolean {
-    const keys = Object.keys(value);
-    return keys.length === expectedKeys.length &&
-        expectedKeys.every((key) => Object.hasOwn(value, key));
-}
-
-function isTokenHeader(value: JsonWireValue): boolean {
-    return isJsonWireObject(value) &&
-        hasExactKeys(value, ['alg', 'typ']) &&
-        value.alg === 'HS256' &&
-        value.typ === 'JWT';
 }

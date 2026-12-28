@@ -1,0 +1,47 @@
+.invitation-local {
+    border-left: 3px solid var(--accent);
+    padding-left: 12px;
+    margin-bottom: 20px;
+    font-size: .94rem;
+}
+
+.invitation {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 20px;
+}
+
+.invitation-qr {
+    width: min(100%, 264px, 70dvh);
+    margin-inline: auto;
+    text-align: center;
+}
+
+.invitation-qr.large {
+    width: min(100%, 512px, calc(100dvh - 56px));
+}
+
+.invitation-qr img {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    background: white;
+    box-shadow: 0 0 0 1px var(--line);
+}
+
+.invitation-qr button {
+    min-height: 44px;
+    text-decoration: underline;
+    text-underline-offset: .25em;
+    text-decoration-color: var(--accent);
+}
+
+.invitation-fields {
+    min-width: 0;
+    flex: 1 1 230px;
+}
+
+.invitation-fields button {
+    margin-top: 16px;
+}

@@ -13,7 +13,7 @@ import type { PlatformBuild } from '@shared/api/api-config.ts';
 import { BUILD, BUILD_ENVIRONMENT } from '../../../packages/tests/shared/api/platform-build-environment-spellings.ts';
 import { registerAgent, waitForJsonl, waitForSocketClose, waitForSocketOpen } from './support/control-api-test-agent.ts';
 import { reportEnvelope } from './support/control-api-test-fixtures.ts';
-import { ADMIN_TOKEN, adminHeaders, canBindLoopback, getJson, startControlServer } from './support/control-api-test-server.ts';
+import { ADMIN_TOKEN, adminHeaders, canBindLoopback, getJson, OPERATOR_TOKEN_SECRET, startControlServer } from './support/control-api-test-server.ts';
 
 interface HealthResponse {
     readonly ok: boolean;
@@ -30,6 +30,7 @@ test('REST API enforces tokens, queues commands, and exports run artifacts', asy
     const server = await startControlServer({
         ...BUILD_ENVIRONMENT,
         RALLAR_BLACK_BOX_ADMIN_TOKEN: ADMIN_TOKEN,
+        RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET: OPERATOR_TOKEN_SECRET,
         RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN: '1'
     });
     try {
@@ -215,6 +216,12 @@ test('artifact JSONL retains full evidence after runtime trimming', async () => 
     let socket: WebSocket | undefined;
     try {
         socket = await registerAgent(server.baseUrl, 'trim-run', 'agent-a');
+        const queued = await fetch(`${server.baseUrl}/runs/trim-run/agents/agent-a/commands`, {
+            method: 'POST',
+            headers: adminHeaders(),
+            body: JSON.stringify({ commandId: 'heavy-result', command: { kind: 'health' } })
+        });
+        expect(queued.status).toBe(202);
         socket.send(JSON.stringify({
             kind: 'result',
             protocolVersion: 1,

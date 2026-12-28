@@ -8,6 +8,7 @@ export type TrialStop =
     | 'deployment'
     | 'capacity'
     | 'workflow'
+    | 'run-token'
     | 'acquisition'
     | 'cancelled'
     | 'timeout';
@@ -87,6 +88,7 @@ function resolveTrialFailure(attempt: TrialEvidence, runs: ReadonlySet<string>):
     switch (reason) {
         case 'workflow':
         case 'capacity':
+        case 'run-token':
         case 'acquisition':
             return 'infrastructure';
         case 'pin':
