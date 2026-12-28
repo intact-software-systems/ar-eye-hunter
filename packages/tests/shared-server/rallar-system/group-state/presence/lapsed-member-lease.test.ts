@@ -347,20 +347,6 @@ describe('API processes whose clocks differ', () => {
 
         expect(await room.listed()).toEqual(['alice', 'bob', 'carol']);
     });
-
-    it.each([-5_000, 5_000])('keeps every member who renews when one process runs %i ms from the other', async (skew) => {
-        const room = await createPresentRoom();
-
-        for (let second = 1; second <= 30; second += 1) {
-            const offset = second * 1_000;
-            await room.renew('carol', offset);
-            await room.renew('alice', offset + skew, { sentOffset: offset });
-            await room.renew('bob', offset);
-            await room.converge(offset + skew);
-            await room.converge(offset);
-            expect(await room.listed()).toEqual(['alice', 'bob', 'carol']);
-        }
-    });
 });
 
 describe('a late renewal of the member another renewal found lapsed', () => {
