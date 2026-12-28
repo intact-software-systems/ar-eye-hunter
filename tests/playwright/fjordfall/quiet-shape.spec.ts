@@ -11,9 +11,21 @@ test('shape a trout before opening precise measurements', async ({ page }) => {
     }
     const thickness = page.getByRole('slider', { name: 'Thickness', exact: true });
     const preset = page.getByLabel('Shape preset');
-    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [568, 320], [480, 320], [1366, 768]]) {
+    for (
+        const [width, height] of [[320, 568], [390, 844], [844, 390], [568, 320], [480, 320], [820, 1180], [1366, 768]]
+    ) {
         await page.setViewportSize({ width, height });
         await page.screenshot({ path: test.info().outputPath('shape-' + width + '.jpg'), quality: 80 });
+        const clipped = await preset.evaluate((select: HTMLSelectElement) => {
+            const pen = document.createElement('canvas').getContext('2d')!;
+            const style = getComputedStyle(select);
+            pen.font = style.font;
+            const room = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            return Array.from(select.options, (option) => option.label).filter((label) =>
+                pen.measureText(label).width > room
+            );
+        });
+        expect.soft(clipped, String(width)).toEqual([]);
         await expect.soft(page.getByText(/blocks · .*footprint/)).toBeHidden({ timeout: 350 });
         for (
             const control of [
@@ -38,7 +50,7 @@ test('shape a trout before opening precise measurements', async ({ page }) => {
     await expect(dialog.getByRole('button', { name: 'Stretch' })).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Cancel').click();
     const original = await preset.inputValue();
-    await preset.selectOption('Round');
+    await preset.selectOption({ label: 'Round edges' });
     await expect(preset).toHaveValue('Round');
     await button(page, 'Undo').click();
     await expect(preset).toHaveValue(original);

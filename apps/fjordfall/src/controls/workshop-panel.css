@@ -344,10 +344,10 @@
 .workshop-tools:has(.shape-actions) > label:has(select) + label:has(input[type=range]) {
     grid-column: auto;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(4.4em, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.6em), 1fr));
     gap: 2px;
     font-size: var(--editor-detail);
-    line-height: 1.1;
+    line-height: round(1.1em, 1px);
 }
 .workshop-tools:has(.shape-actions) > label:has(+ label) select {
     flex-shrink: 0;
