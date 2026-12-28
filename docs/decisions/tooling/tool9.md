@@ -17,10 +17,15 @@
   matches decides, and the lanes of all changed paths add up. A path without a row runs every lane: a new app, a shared
   package or a loose file in `packages/tests/` does. So a change of tests runs their whole lanes, and a change of one game
   runs that game's lanes and the unit tests, without a mode for either.
-- Beyond the maintainer's two ideas: a Markdown file that `isBuildAffectingPath` says no build and no test beside
-  the lane `docs` reads asks for no lane beside those that always run. TOOL7 already leaves such a file out of the digest of
-  a green run; this applies the same function to a first run. It is a commit of its own, so it can be reverted alone; such a
-  file then runs what it ran before, every lane but the ALM full scope, and no game lane for a file in `docs/`.
+- Documents, beyond the maintainer's two ideas and asked as a question of its own on 2026-12-28: "May documents count as
+  harmless in the rule for test-only and game-only PRs (#1475)? The governance check, static checks, tooling tests and docs
+  tests would still run. Yes: 59 of 228 changes would have needed fewer lanes, about 15 % less machine time. No: 35 of 228,
+  about 6 % less, and almost no PR would be done sooner. I recommend yes."
+  - Options: "Yes" and "No", as the question states them.
+  - Decision: "Approved recommended all", the answer to every question of that message, so yes.
+  - The rule: a Markdown file that `isBuildAffectingPath` says no build and no test beside the lane `docs` reads asks for no
+    lane beside those that always run. TOOL7 already leaves such a file out of the digest of a green run; this applies the
+    same function to a first run.
 - What always runs: the static checks, `unit-tooling` and `docs`, beside the Governance Gate. The static checks hold the type
   check of every workspace and of the tests, so a lane left out is still type checked. `unit-tooling` holds the tests that
   list the folder of every app or package.
@@ -74,4 +79,4 @@
   `.github/workflows/release-gate.yml`, `.github/workflows/games-release-gate.yml`,
   `packages/tests/repo/lane-selection/lane-reach.test.ts`,
   `packages/tests/repo/lane-selection/lane-selection-workflow.test.ts`
-- Source: the maintainer's answer of 2026-12-27, relayed by the coordinating session.
+- Source: the maintainer's answers of 2026-12-27 and 2026-12-28, relayed by the coordinating session.
