@@ -67,7 +67,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: wire-budget-figures-${{ github.sha }}
+          name: wire-budget-figures-${{ matrix.repeat }}
           path: tmp/perf/wire-meter
           if-no-files-found: ignore
           retention-days: 14
