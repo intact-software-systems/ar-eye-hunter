@@ -3351,7 +3351,7 @@ paths:
               $ref: '#/components/schemas/UnbanGroupMemberRequest'
       responses:
         '200':
-          description: Updated group snapshot after unbanning the member.
+          description: Group snapshot after the request. A member who is not banned stays as they are.
           headers:
             x-request-id:
               $ref: '#/components/headers/XRequestId'
