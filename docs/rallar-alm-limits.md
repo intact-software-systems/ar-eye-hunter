@@ -848,8 +848,8 @@ test or a documented limit may prove a cell the lane cannot stage.
 - **Stated; not ruled.** A sender does not hear of a player behind a relay that drops the expired copies itself: the player gets no copy, so it refuses none and has nothing to report. This is the largest hole of `onNoneKept`: replayed on recorded sessions with 350 ms between players and a lifetime of 250 ms, it was 60 of the 100 lost pairs. Over `ws` the same holds for a value that expired before the server passed it on.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` channels with `onNoneKept`, in rooms with relays.
   - Removed by: Nothing planned. It would take a report by the relay for the players behind it, or a passed-on copy that says only that a value was sent.
-  - Source: [the rules, section 6](../playground/alm/alm-live-none-kept-signal.md); [D1432](decisions/alm/d1432.md#d1432).
-- **Stated; not ruled.** `onNoneKept` on a `live` channel tells a sender only of players that keep none of its values, never that a player keeps them again, and silence means nothing. A player reports once a second at most, one channel at a time, and names up to 256 senders of it in one report; those over that, and other channels, wait for the next second. A lost report is repeated after at least 30 s and at most 60 s, later if the player's turns are taken. A report that waits for its second goes with the player's next refused copy. A player is not reported while it keeps one value in a loss of many, nor on a channel whose values come more than 3 s apart, nor for values sent without a room. Do not take a player as well because it was not heard of.
+  - Source: [the rules, section 7](../playground/alm/alm-live-none-kept-signal.md); [D1432](decisions/alm/d1432.md#d1432).
+- **Stated; not ruled.** `onNoneKept` on a `live` channel tells a sender only of players that keep none of its values, never that a player keeps them again, and silence means nothing. A player reports once a second at most, one channel at a time, and names up to 256 senders of it in one report; those over that, and other channels, wait for the next second. A lost report is repeated after at least 30 s and at most 60 s, later if the player's turns are taken. A kept value ends the loss, so a player that keeps one now and then can report again 3 s later. A report that waits for its second goes with the player's next refused copy. A player is not reported while it keeps one value in a loss of many, nor on a channel whose values come more than 3 s apart, nor for values sent without a room. Do not take a player as well because it was not heard of.
   - Applies to: every carrier; `live` channels with `onNoneKept`.
   - Removed by: Nothing planned.
   - Source: [API reference, `publication`](rallar-api-reference.md); [`al-none-kept-streams.ts`](../packages/shared/alm/inbound/none-kept/al-none-kept-streams.ts); [D1432](decisions/alm/d1432.md#d1432).
@@ -860,7 +860,7 @@ test or a documented limit may prove a cell the lane cannot stage.
 - **Stated; not ruled.** One member of a room can make the server write up to 256 messages with one `none-kept` report, twice a second and four times at once, one to each sender it names. Judging one report of 199 names took 12 to 23 ms of CPU, measured in one process without sockets and PostgreSQL. Each sender still gets ten at once and ten a second at most, whoever reports.
   - Applies to: every carrier, as the report always goes over `ws`; rooms with many players, whether or not a channel declares `onNoneKept`.
   - Removed by: Nothing planned. Fewer names in a report would lower both.
-  - Source: [the rules, section 9](../playground/alm/alm-live-none-kept-signal.md); `AL_MESSAGE_RESOURCE_LIMITS.collectionEntries` in [`al-message-resource-limits.ts`](../packages/shared/al-contracts/al-message-resource-limits.ts); [`ws-queue-box-server-none-kept-reports.ts`](../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-none-kept-reports.ts); [D1432](decisions/alm/d1432.md#d1432).
+  - Source: [the rules, section 5](../playground/alm/alm-live-none-kept-signal.md); `AL_MESSAGE_RESOURCE_LIMITS.collectionEntries` in [`al-message-resource-limits.ts`](../packages/shared/al-contracts/al-message-resource-limits.ts); [`ws-queue-box-server-none-kept-reports.ts`](../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-none-kept-reports.ts); [D1432](decisions/alm/d1432.md#d1432).
 - **Stated; not ruled.** The server does not check whether a report is true, since it keeps nothing it could compare it with, and all reports to one sender share that sender's rate. False reports by members of the room can therefore hold back true ones, which repeat after 30 to 60 s.
   - Applies to: every carrier, as the report always goes over `ws`; `live` channels with `onNoneKept`. It takes members of the same room.
   - Removed by: Nothing planned. It would take a share of a sender's rate for each reporter.
@@ -872,7 +872,7 @@ test or a documented limit may prove a cell the lane cannot stage.
 - **Stated; not ruled.** With a lifetime of 1,000 ms and 350 ms between players over `rtc`, 16 of 29 lost pairs would not be reported, and 2 of the 15 senders that lost a player would hear nothing.
   - Applies to: `rtc`; `live` channels with `onNoneKept`. Replayed on recorded sessions, not run with the signal built.
   - Removed by: Nothing planned. It would take a rule that does not need refused copies to arrive.
-  - Source: [the rules, section 6](../playground/alm/alm-live-none-kept-signal.md); [D1432](decisions/alm/d1432.md#d1432).
+  - Source: [the rules, section 7](../playground/alm/alm-live-none-kept-signal.md); [D1432](decisions/alm/d1432.md#d1432).
 - **Stated; not ruled.** A page without WebCrypto never reports values it lost over `rtc`: a late copy counts only once its origin's signature is checked. Such a page keeps no signed `rtc` value either.
   - Applies to: `rtc`, the RTC leg of `rtc-with-ws-fallback`; `live` channels with `onNoneKept`; a receiving page that is no secure context.
   - Removed by: Serving the page over HTTPS.
@@ -881,7 +881,7 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: `rtc`; `live` channels with `onNoneKept`.
   - Removed by: Nothing planned. It would take turns that go by sender first.
   - Source: `recordRefused` in [`al-none-kept-streams.ts`](../packages/shared/alm/inbound/none-kept/al-none-kept-streams.ts).
-- **Stated; not ruled.** A player can report a loss that is none after a sender stopped: when second copies of values it had kept go on arriving past their deadline for 3 s, the player counts them as refused. While the sender goes on, each kept value ends the count, so it does not happen.
+- **Stated; not ruled.** A player can report a loss that is none after a sender stopped: when second copies of values it had kept go on arriving past their deadline for 3 s, the player counts them as refused. While the sender goes on, each kept value ends the count, so it does not happen. Over `rtc` each such late copy also costs the page a signature check, about 0.16 ms of CPU on the measuring machine.
   - Applies to: `live` channels with `onNoneKept`; a value that reaches a player twice, with the second way 3 s or more behind the first.
   - Removed by: Nothing planned. It would take a look at the stored record of each late copy.
   - Source: [`ws-queue-box-client-none-kept.test.ts`](../packages/tests/shared/services/ws-queue-box-client-none-kept.test.ts).
