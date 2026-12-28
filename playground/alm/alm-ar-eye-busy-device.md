@@ -125,7 +125,7 @@ Shots of the others reached the director in time in 99 % or more everywhere. The
 
 ### Frames that were sent to one player only
 
-When only one of the director's two links is over its limit, the frame goes to the other player only. It does not go over the server for the one who is left out. The next frame may meet the same.
+When only one of the director's two links is over its limit, the frame goes to the other player only. It does not go over the server for the one who is left out. The next frame may meet the same. In five cells with many such frames (A at 1.0 and 1.25 and F at 0.75 with load, B at 1.0 and 1.25 without), 5,160 of them, exactly one link held 64 KiB or more unsent at the last look before the frame in 98 %, and both did in 1 %. What ended the missing copy, a newer frame or its lifetime, was not recorded.
 
 Share of the due frames that the director never sent to a player by any path, mean and highest single run. The first round is in its own values file:
 
