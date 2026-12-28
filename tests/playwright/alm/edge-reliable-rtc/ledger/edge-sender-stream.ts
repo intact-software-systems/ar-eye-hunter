@@ -30,10 +30,13 @@ export interface EdgeOpenMessage<TPayload> {
     /** The recipients of the frozen audience that have not confirmed. */
     readonly owed: ReadonlySet<string>;
     readonly resends: number;
-    /** Every copy offered to a carrier, refused ones too: it tells a late refusal from that of the copy now under way. */
+    /** Every copy offered to RTC, refused ones too: it tells a late refusal from that of the copy now under way. */
     readonly copies: number;
-    /** `refused` waits for its copy to go again; `handed-over` is with the server, and RTC sends it no more. */
-    readonly stage: 'on-rtc' | 'refused' | 'handed-over';
+    /**
+     * `refused` waits for its resend to go again, `refused-at-once` for the server, which gets a message once.
+     * `handed-over` is with the server, and RTC sends it no more.
+     */
+    readonly stage: 'on-rtc' | 'refused' | 'refused-at-once' | 'handed-over';
     readonly waitMs: number;
     readonly nextDueAtMs: number;
 }
@@ -127,19 +130,19 @@ export class EdgeSenderStream<TPayload> {
     }
 
     /**
-     * The carrier did not take a copy. A first copy goes to the server at once, as today's fallback does, any other
-     * soon again to the same carrier, which counts as no resend.
+     * RTC did not take a copy. A first copy goes to the server at once, as today's fallback does, any other soon again
+     * over RTC, which counts as no resend.
      */
     acceptRefusal(position: number, copy: number, nowMs: number): void {
         const message = this.open.get(position);
         const { refusedRetryMs, handOverAfterMs } = this.policy;
-        if (message === undefined || message.copies !== copy || refusedRetryMs === undefined) {
+        if (message?.stage !== 'on-rtc' || message.copies !== copy || refusedRetryMs === undefined) {
             return;
         }
         const goesToServerNow = message.copies === 1 && handOverAfterMs !== undefined;
         this.open.set(position, {
             ...message,
-            stage: message.stage === 'handed-over' || goesToServerNow ? 'handed-over' : 'refused',
+            stage: goesToServerNow ? 'refused-at-once' : 'refused',
             nextDueAtMs: this.toBoundedDueAtMs(message, goesToServerNow ? nowMs : nowMs + refusedRetryMs)
         });
     }
@@ -152,10 +155,7 @@ export class EdgeSenderStream<TPayload> {
             ends: [] as EdgeSendEnd[]
         };
         for (const message of [...this.open.values()].filter((held) => held.nextDueAtMs <= nowMs)) {
-            if (message.owed.size === 0) {
-                work.ends.push(this.end(message, 'acknowledged'));
-            }
-            else if (message.expiresAtMs <= nowMs) {
+            if (message.expiresAtMs <= nowMs) {
                 work.ends.push(this.end(message, 'expired'));
             }
             else if (!this.isRtcDone(message, nowMs)) {
@@ -173,7 +173,7 @@ export class EdgeSenderStream<TPayload> {
 
     private isRtcDone(message: EdgeOpenMessage<TPayload>, nowMs: number): boolean {
         const { maxResends, handOverAfterMs = Infinity } = this.policy;
-        return message.stage === 'handed-over' || nowMs >= message.sentAtMs + handOverAfterMs ||
+        return message.stage === 'refused-at-once' || nowMs >= message.sentAtMs + handOverAfterMs ||
             (message.stage === 'on-rtc' && message.resends >= maxResends);
     }
 
@@ -205,7 +205,6 @@ export class EdgeSenderStream<TPayload> {
             ...message,
             owed,
             stage: 'handed-over',
-            copies: message.copies + 1,
             nextDueAtMs: message.expiresAtMs
         };
         this.open.set(message.position, handedOver);
@@ -218,9 +217,7 @@ export class EdgeSenderStream<TPayload> {
     }
 
     private toBoundedDueAtMs(message: EdgeOpenMessage<TPayload>, dueAtMs: number): number {
-        const handOverAtMs = message.stage === 'handed-over'
-            ? Infinity
-            : message.sentAtMs + (this.policy.handOverAfterMs ?? Infinity);
+        const handOverAtMs = message.sentAtMs + (this.policy.handOverAfterMs ?? Infinity);
         return Math.min(dueAtMs, handOverAtMs, message.expiresAtMs);
     }
 

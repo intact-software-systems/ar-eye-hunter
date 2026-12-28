@@ -33,12 +33,16 @@ interface TrialPlayer {
     readonly ends: (EdgeSendEnd & { readonly atMs: number; })[];
 }
 
-/** A room whose carriers the test decides for each copy. Its server confirms, for each page that takes a copy, that it did. */
+/**
+ * A room whose carriers the test decides for each copy. Its server sends a listed room send to who is in the room, and
+ * expects a receipt from those alone, as Rallar's does with a broadcast (`toWsQueueBoxServerFrozenAudience`).
+ */
 class TestRoom {
     readonly copies: Copy[] = [];
     nowMs = 0;
     /** Of each session whose page is in the room. */
     readonly stays = new Map<string, string>();
+    knowsRoom = true;
     /** Whether the copy arrives; every one does unless the test says otherwise. */
     arrives: (copy: Copy) => boolean = () => true;
     toTravelMs: (copy: Copy) => number = () => LINK_MS;
@@ -64,7 +68,7 @@ class TestRoom {
             nowMs: () => this.nowMs,
             selfSessionId: name,
             roomId: 'room',
-            readRoomStays: () => new Map(this.stays),
+            readRoomStays: () => new Map(this.knowsRoom ? this.stays : []),
             deliver: ({ text }, way) => player.given.push({ text, way, atMs: this.nowMs }),
             reportEnd: (end) => player.ends.push({ ...end, atMs: this.nowMs }),
             reportResend: () => undefined,
@@ -136,13 +140,14 @@ class TestRoom {
         recipients: readonly string[]
     ): RallarMessageHandle {
         const confirmed: string[] = [];
-        const observers: (() => void)[] = [];
+        const observers: ((state: object) => void)[] = [];
         const refused = this.refuses(sent.carrier, sent.from);
+        const expected = recipients.filter((to) => this.stays.has(to));
         const lifecycle = () => ({
-            state: refused ? 'rejected' : confirmed.length === recipients.length ? 'acknowledged' : 'transport-accepted',
+            state: refused ? 'rejected' : sent.carrier === 'ws' && confirmed.length === expected.length ? 'acknowledged' : 'transport-accepted',
             evidence: { confirmedRecipientPeerIds: [...confirmed] }
         });
-        for (const to of refused ? [] : recipients) {
+        for (const to of refused ? [] : sent.carrier === 'ws' ? expected : recipients) {
             const copy = { ...sent, to, atMs: this.nowMs };
             this.copies.push(copy);
             if (this.arrives(copy) && this.stays.has(to)) {
@@ -155,18 +160,19 @@ class TestRoom {
                         );
                         if (sent.carrier === 'ws') {
                             confirmed.push(to);
-                            observers.forEach((observer) => observer());
+                            observers.forEach((observer) => observer(lifecycle()));
                         }
                     }
                 });
             }
         }
+        // The server's answer to the send itself, a refusal or a receipt that waits for nobody, comes later as well.
+        this.timers.push({ atMs: this.nowMs + LINK_MS, run: () => observers.forEach((observer) => observer(lifecycle())) });
         return {
             lifecycle,
             wait: async () => ({ status: 'settled', lifecycle: lifecycle() }),
-            onEvent: (observer: () => void) => {
+            onEvent: (observer: (state: object) => void) => {
                 observers.push(observer);
-                observer();
                 return () => undefined;
             }
         } as unknown as RallarMessageHandle;
@@ -270,15 +276,53 @@ describe('a reliable room message of the two ends', () => {
         expect(room.toCopies('ws')).toEqual([]);
     });
 
-    it('is tried over the server until its deadline when the server refuses too', async () => {
+    it('ends expired when the server refuses it too, which gets it only once, as from today\'s fallback', async () => {
         const room = new TestRoom();
-        room.refuses = (carrier) => carrier === 'rtc' || room.nowMs < 5_000;
+        const offers: string[] = [];
+        room.refuses = (carrier) => offers.push(carrier) > 0;
         const { a, b } = openThree(room);
         a.channel.send(HELLO);
-        await room.runUntil(6_000);
+        await room.runUntil(31_000);
 
-        expect(toTexts(b)).toEqual(['hello ws']);
+        expect(offers).toEqual(['rtc', 'ws']);
+        expect(b.given).toEqual([]);
+        expect(a.ends).toMatchObject([{ state: 'expired', missing: ['b', 'c'], atMs: 30_000 }]);
+    });
+
+    it('is not told acknowledged for a player who left without it, though the server waits for nobody', async () => {
+        const room = new TestRoom();
+        room.arrives = ({ carrier, to }) => carrier === 'ws' || to !== 'c';
+        const { a, c } = openThree(room);
+        a.channel.send(HELLO);
+        await room.runUntil(5_000);
+        room.leave('c');
+        await room.runUntil(31_000);
+
+        expect(c.given).toEqual([]);
+        expect(a.ends).toMatchObject([{ state: 'expired', missing: ['c'] }]);
+    });
+
+    it('is sent again over RTC while the page knows nobody in the room', async () => {
+        const room = new TestRoom();
+        room.arrives = ({ to, atMs }) => to !== 'c' || atMs > 0;
+        const { a, c } = openThree(room);
+        a.channel.send(HELLO);
+        await room.runUntil(500);
+        room.knowsRoom = false;
+        await room.runUntil(2_000);
+
+        expect(toTexts(c)).toEqual(['hello resend']);
+    });
+
+    it('is confirmed over the server alone when the server brought it', async () => {
+        const room = new TestRoom();
+        room.refuses = (carrier, from) => carrier === 'rtc' && from === 'a';
+        const { a } = openThree(room);
+        a.channel.send(HELLO);
+        await room.runUntil(31_000);
+
         expect(a.ends).toMatchObject([{ state: 'acknowledged' }]);
+        expect(room.toCopies('rtc', 'edge.trial.confirmation.v1')).toEqual([]);
     });
 
     it('reaches a page that confirmed it and was loaded anew before the hand-over', async () => {
@@ -307,14 +351,22 @@ describe('a reliable room message of the two ends', () => {
         expect(a.ends).toMatchObject([{ state: 'expired', missing: ['c'], atMs: 30_000 }]);
     });
 
-    it('starts a stream of its own after the sender loads its page anew, which nobody takes for the old one', async () => {
+    it('starts a stream of its own after the sender loads its page anew', async () => {
         const room = new TestRoom();
+        // A confirmation of the first stream is still under way when the second one starts, at the same position.
+        room.toTravelMs = ({ typeId }) => typeId === 'edge.trial.confirmation.v1' ? 1_000 : LINK_MS;
         const { a, b } = openThree(room);
-        a.channel.send(HELLO);
-        await room.runUntil(1_000);
-        room.open('a').channel.send({ ...HELLO, payload: { text: 'anew' } });
-        await room.runUntil(2_000);
+        a.channel.send({ ...HELLO, audience: ['b'] });
+        await room.runUntil(500);
+        room.arrives = ({ from }) => from !== 'a';
+        const loadedAnew = room.open('a');
+        loadedAnew.channel.send({ ...HELLO, audience: ['b'], payload: { text: 'anew' } });
+        await room.runUntil(1_200);
+        expect(loadedAnew.ends).toEqual([]);
 
-        expect(toTexts(b)).toEqual(['hello first-copy', 'anew first-copy']);
+        room.arrives = () => true;
+        await room.runUntil(31_000);
+        expect(toTexts(b)).toEqual(['hello first-copy', 'anew resend']);
+        expect(loadedAnew.ends).toMatchObject([{ state: 'acknowledged' }]);
     });
 });

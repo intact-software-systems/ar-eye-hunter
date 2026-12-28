@@ -85,7 +85,7 @@ export namespace EdgeReliableRoomChannel {
 /**
  * Reliable room delivery owned by its two ends. Every frame between pages is an unreceipted RTC room send, so a relay only
  * forwards it. Where the policy allows it, the server gets a message for the recipients that RTC did not reach in time, and
- * confirms them itself with the `receiver` receipt. The ledgers are one task on the page's shared engine, with no timer and no queue row of their own.
+ * its own receipt says who has it. The ledgers are one task on the page's shared engine, with no timer and no queue row of their own.
  */
 export class EdgeReliableRoomChannel<TPayload extends object> {
     private readonly dependencies: EdgeReliableRoomChannel.Dependencies<TPayload>;
@@ -210,7 +210,7 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
         ends.forEach(this.dependencies.reportEnd);
         for (const message of resends) {
             // A page that left has no route, and its refusal would only ask for the next try.
-            const present = [...message.owed].filter((recipient) => stays.has(recipient));
+            const present = [...message.owed].filter((recipient) => stays.size === 0 || stays.has(recipient));
             if (present.length > 0) {
                 this.dependencies.reportResend(message);
                 this.sendCopy(message, present);
@@ -238,34 +238,31 @@ export class EdgeReliableRoomChannel<TPayload extends object> {
     }
 
     private sendCopy(message: EdgeOpenMessage<TPayload>, recipients: readonly string[]): void {
-        if (recipients.length > 0) {
-            void this.sendFrame(this.data.sendRtc(this.toDataFrame(message), {
-                ack: 'none',
-                reliability: 'best-effort',
-                ttlMs: this.readRemainingMs(message),
-                recipientPeerIds: recipients
-            })).then(async (handle) => {
-                await handle?.wait({ timeoutMs: this.readRemainingMs(message) });
-                this.acceptRefusal(message, handle);
-            });
-        }
-    }
-
-    /** The channel's own delivery, as today's fallback sends it: at least once, with a receipt from each recipient. */
-    private sendToServer(message: EdgeOpenMessage<TPayload>): void {
-        const recipients = [...message.owed];
-        void this.sendFrame(this.data.sendWs(this.toDataFrame(message), {
+        void this.sendFrame(this.data.sendRtc(this.toDataFrame(message), {
+            ack: 'none',
+            reliability: 'best-effort',
             ttlMs: this.readRemainingMs(message),
             recipientPeerIds: recipients
-        })).then((handle) => {
-            const accept = () => {
-                const { state, evidence } = handle!.lifecycle();
-                const confirmed = state === 'acknowledged' ? recipients : evidence.confirmedRecipientPeerIds;
-                this.sender.acceptServerReceipt(message.position, confirmed).forEach(this.dependencies.reportEnd);
-                this.acceptRefusal(message, handle);
-            };
-            handle?.onEvent(accept);
+        })).then(async (handle) => {
+            await handle?.wait({ timeoutMs: this.readRemainingMs(message) });
+            this.acceptRefusal(message, handle);
         });
+    }
+
+    /**
+     * With the channel's default `receiver` receipt. The server takes a list as it takes a room broadcast's: its receipt
+     * waits for nobody who is out of the room and then reads `acknowledged`, so only the recipients it names count.
+     */
+    private sendToServer(message: EdgeOpenMessage<TPayload>): void {
+        void this.sendFrame(this.data.sendWs(this.toDataFrame(message), {
+            ttlMs: this.readRemainingMs(message),
+            recipientPeerIds: [...message.owed]
+        })).then((handle) =>
+            handle?.onEvent(({ evidence }) => {
+                this.sender.acceptServerReceipt(message.position, evidence.confirmedRecipientPeerIds)
+                    .forEach(this.dependencies.reportEnd);
+            })
+        );
     }
 
     private toDataFrame(message: EdgeOpenMessage<TPayload>): EdgeDataFrame<TPayload> {

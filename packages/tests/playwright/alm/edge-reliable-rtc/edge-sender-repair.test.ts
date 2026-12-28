@@ -80,6 +80,15 @@ describe('the wait before a resend', () => {
         expect(roundTrips.readWaitMs(['b'])).toBe(1_000);
     });
 
+    it('starts anew for a player who left and came back', () => {
+        const sender = new EdgeSenderStream<string>(POLICY);
+        sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 0);
+        sender.acceptConfirmation('b', [[1, 1]], 200);
+        sender.openMessage({ ...SEND, audience: ['c'] }, new Map([['c', '1/1']]), 1_000);
+
+        expect(sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 2_000)?.waitMs).toBe(1_000);
+    });
+
     it('is never measured on a message that was sent twice', () => {
         const sender = new EdgeSenderStream<string>(POLICY);
         sender.openMessage({ ...SEND, audience: ['b'] }, STAYS, 0);
@@ -143,16 +152,14 @@ describe('a copy that its carrier refused', () => {
         expect(sender.readEarliestDueAtMs()).toBe(3_000);
     });
 
-    it('is offered to the server again until the deadline', () => {
+    it('is offered to the server once', () => {
         const sender = new EdgeSenderStream<string>(POLICY);
-        sender.openMessage({ ...SEND, ttlMs: 8_400 }, STAYS, 0);
+        sender.openMessage(SEND, STAYS, 0);
         sender.acceptRefusal(1, 1, 0);
-        sender.takeDueWork(STAYS, 0);
-        sender.acceptRefusal(1, 2, 8_000);
+        expect(sender.takeDueWork(STAYS, 0).handOvers).toHaveLength(1);
+        sender.acceptRefusal(1, 1, 100);
 
-        expect(sender.takeDueWork(STAYS, 8_250).handOvers).toHaveLength(1);
-        sender.acceptRefusal(1, 3, 8_300);
-        expect(sender.takeDueWork(STAYS, 8_400).ends).toEqual([{ position: 1, state: 'expired', missing: ['b', 'c'] }]);
+        expect(sender.readEarliestDueAtMs()).toBe(30_000);
     });
 });
 

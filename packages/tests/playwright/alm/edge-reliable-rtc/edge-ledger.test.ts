@@ -122,12 +122,32 @@ describe('the receiver ledger', () => {
         expect(receiver.takeDueConfirmations(2_250)).toEqual([{ senderId: 'a', stream: 's', ranges: [[1, 1]] }]);
     });
 
+    it('owes no confirmation for a copy from the server, whose own receipt tells the sender', () => {
+        const receiver = createReceiver();
+
+        expect(receiver.acceptServerCopy(toStamp(1), 0)).toBe('first');
+        expect(receiver.readEarliestDueAtMs()).toBeUndefined();
+        expect(receiver.acceptServerCopy(toStamp(1), 10)).toBe('duplicate');
+    });
+
     it('takes a position below the lowest open one as a repeat, also when frames arrive out of order', () => {
         const receiver = createReceiver();
         receiver.acceptFrame(toStamp(4, 4), undefined, 0);
 
         expect(receiver.acceptFrame(toStamp(2, 1), undefined, 10)).toBe('duplicate');
         expect(receiver.takeDueConfirmations(250)[0]?.ranges).toEqual([[4, 4]]);
+    });
+});
+
+describe('a stream that nobody has heard for its time', () => {
+    it('is forgotten, and a frame of it counts as new', () => {
+        const receiver = createReceiver();
+        receiver.acceptFrame(toStamp(1), undefined, 0);
+        receiver.takeDueConfirmations(250);
+        receiver.acceptFrame({ ...toStamp(1), senderId: 'z' }, undefined, 60_000);
+        receiver.takeDueConfirmations(60_250);
+
+        expect(receiver.readStatements().map(({ senderId }) => senderId)).toEqual(['z']);
     });
 });
 
