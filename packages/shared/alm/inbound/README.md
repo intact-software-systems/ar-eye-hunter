@@ -2064,8 +2064,7 @@ The outbound canonical storage cutover does not establish the roadmap's
 zero-IndexedDB volatile path for inbound work.
 
 Semantic evidence starts with
-[`al-inbound-pending-admission.test.ts`](../../../tests/shared/alm/al-inbound-pending-admission.test.ts),
-[`ws-rtc-signaling-admission-recovery.test.ts`](../../../tests/shared/webrtc/ws-rtc-signaling-admission-recovery.test.ts),
+[`al-inbound-pending-admission.test.ts`](../../../tests/shared/alm/al-inbound-pending-admission.test.ts)
 and [`ws-queue-box-server-ingress.test.ts`](../../../tests/shared/services/ws-queue-box-server-ingress.test.ts).
 These entry and persistence tests complement the real browser workflow; passing
 them does not by itself prove native RTC connection readiness.

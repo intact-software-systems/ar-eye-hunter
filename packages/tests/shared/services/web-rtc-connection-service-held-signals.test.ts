@@ -1,14 +1,17 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 
 import { newALEventRoute, newALUnicastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { WebRtcConnectionService } from '@shared/services/web-rtc-connection-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
+import { MAX_HELD_RTC_ICE_CANDIDATES } from '@shared/webrtc/flush-rtc-ice-candidate-queue.ts';
+import { HELD_INBOUND_RTC_SIGNAL_RECHECK_MS } from '@shared/webrtc/held-inbound-rtc-signals.ts';
 import type {
     QRtcSignalingMessage,
     QRtcSignalingTransport,
     QRtcSignalingTransportInput
 } from '@shared/webrtc/qrtc-signaling-contracts.ts';
+import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagnostics.ts';
 
 import { installNativeRtcRuntime, type NativeRtcRuntime } from '../native-rtc-connection-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
@@ -17,20 +20,17 @@ import { DeterministicRtcOfferIds } from '../webrtc/deterministic-rtc-offer-ids.
 interface HeldSignalFixture {
     readonly service: WebRtcConnectionService;
     readonly sent: readonly QRtcSignalingMessage[];
-    /** One entry per write to the transport: the envelopes it brought due. */
-    readonly broughtDue: readonly (readonly ALMessage[])[];
-    /** The peers the creation policy admits; every other peer is refused for its entry in `refusalReasons`. */
+    /** The peers the creation policy admits; every other peer is refused for now, or for good when it is in `deniedPeerIds`. */
     readonly admittedPeerIds: Set<string>;
     readonly deniedPeerIds: Set<string>;
-    readonly refusalReasons: Map<string, string>;
     /** The peers whose offers no room lets this page answer, also once it has a connection to them. */
     readonly unanswerablePeerIds: Set<string>;
-    deliver(envelope: ALMessage): Promise<void | 'retry'>;
+    /** What the admission answers for a new peer at a full cap. */
+    readonly fullCapDecision: { current: WebRtcConnectionService.InboundPeerCreationDecision; };
+    deliver(envelope: ALMessage): Promise<void>;
 }
 
 const SELF = 'a-self';
-const LAYOUT_REASON = 'stage-layout-mismatch';
-const OTHER_REASON = 'other-hold-reason';
 const SIGNAL_TTL_MS = 60_000;
 
 let nativeRuntime: NativeRtcRuntime;
@@ -44,104 +44,117 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-it('brings due the held signals the adopted layout now admits, once', async () => {
+it('applies the held signals of each peer the change admits, once and in the order they arrived', async () => {
     const fixture = await createHeldSignalFixture();
-    const offer = toSignalEnvelope('z-peer', 'offer-from-z');
-    expect(await fixture.deliver(offer)).toBe('retry');
-    fixture.admittedPeerIds.add('z-peer');
-
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
-
-    expect(fixture.broughtDue).toEqual([[offer]]);
-});
-
-it('leaves a signal held for another reason, or still refused, to its own retry', async () => {
-    const fixture = await createHeldSignalFixture();
-    fixture.refusalReasons.set('y-peer', OTHER_REASON);
+    await fixture.deliver(toSignalEnvelope('z-peer', 'offer-from-z'));
+    await fixture.deliver(toSignalEnvelope('z-peer', 'candidate-1', 'candidate-1'));
     await fixture.deliver(toSignalEnvelope('y-peer', 'offer-from-y'));
-    const offer = toSignalEnvelope('z-peer', 'offer-from-z');
-    await fixture.deliver(offer);
-    fixture.admittedPeerIds.add('y-peer');
-
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
-    expect(fixture.broughtDue).toEqual([]);
-
+    await fixture.deliver(toSignalEnvelope('z-peer', 'candidate-2', 'candidate-2'));
+    expect(nativeRuntime.createdConnections).toEqual([]);
     fixture.admittedPeerIds.add('z-peer');
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
-    expect(fixture.broughtDue).toEqual([[offer]]);
+
+    fixture.service.releaseHeldInboundSignals();
+    fixture.service.releaseHeldInboundSignals();
+
+    expect(fixture.service.knownPeerIds()).toEqual(['z-peer']);
+    const native = nativeRuntime.createdConnections[0]!;
+    await vi.waitFor(() => expect(native.receivedCandidates).toHaveLength(2));
+    expect(native.receivedDescriptions).toEqual([{ type: 'offer', sdp: 'offer-from-z-sdp' }]);
+    expect(native.receivedCandidates).toEqual([{ candidate: 'candidate-1' }, { candidate: 'candidate-2' }]);
 });
 
-it('forgets a held signal once it is delivered again, whether admitted, denied or reused', async () => {
+it('applies a signal held for a peer before a later one of that peer that arrives once the peer is admitted', async () => {
     const fixture = await createHeldSignalFixture();
-    const admitted = toSignalEnvelope('z-peer', 'offer-from-z');
-    const denied = toSignalEnvelope('y-peer', 'offer-from-y');
-    const reused = toSignalEnvelope('x-peer', 'offer-from-x');
-    for (const envelope of [admitted, denied, reused]) {
-        expect(await fixture.deliver(envelope)).toBe('retry');
-    }
-
+    await fixture.deliver(toSignalEnvelope('z-peer', 'offer-from-z'));
+    await fixture.deliver(toSignalEnvelope('z-peer', 'candidate-1', 'candidate-1'));
     fixture.admittedPeerIds.add('z-peer');
-    expect(await fixture.deliver(admitted)).toBeUndefined();
-    fixture.deniedPeerIds.add('y-peer');
-    expect(await fixture.deliver(denied)).toBeUndefined();
-    fixture.admittedPeerIds.add('x-peer');
-    expect(fixture.service.ensurePeerConnectionStarted('x-peer').right?.peer.peerId).toBe('x-peer');
-    fixture.admittedPeerIds.delete('x-peer');
-    expect(await fixture.deliver(reused)).toBeUndefined();
-    fixture.admittedPeerIds.add('y-peer');
-    fixture.deniedPeerIds.delete('y-peer');
 
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
+    await fixture.deliver(toSignalEnvelope('z-peer', 'candidate-2', 'candidate-2'));
 
-    expect(fixture.broughtDue).toEqual([]);
+    const native = nativeRuntime.createdConnections[0]!;
+    expect(native.receivedDescriptions).toEqual([{ type: 'offer', sdp: 'offer-from-z-sdp' }]);
+    expect(native.receivedCandidates).toEqual([{ candidate: 'candidate-1' }, { candidate: 'candidate-2' }]);
 });
 
-it('keeps a hold while the peer cap is full and brings it due once a slot frees', async () => {
+it('applies a held signal within about a second when nothing announces that its peer is admitted', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
     const fixture = await createHeldSignalFixture(1);
-    const offer = toSignalEnvelope('z-peer', 'offer-from-z');
-    await fixture.deliver(offer);
+    fixture.admittedPeerIds.add('x-peer').add('z-peer');
+    fixture.service.ensurePeerConnectionStarted('x-peer');
+    fixture.fullCapDecision.current = 'retry';
+    await fixture.deliver(toSignalEnvelope('z-peer', 'offer-from-z'));
+    expect(fixture.service.knownPeerIds()).toEqual(['x-peer']);
+
+    fixture.service.removePeerIfPresent('x-peer');
+    await vi.advanceTimersByTimeAsync(HELD_INBOUND_RTC_SIGNAL_RECHECK_MS);
+
+    expect(fixture.service.knownPeerIds()).toEqual(['z-peer']);
+    expect(nativeRuntime.createdConnections[1]!.receivedDescriptions).toEqual([{ type: 'offer', sdp: 'offer-from-z-sdp' }]);
+});
+
+it('keeps a hold while the peer cap is full and applies it once a slot frees', async () => {
+    const fixture = await createHeldSignalFixture(1);
+    await fixture.deliver(toSignalEnvelope('z-peer', 'offer-from-z'));
     fixture.admittedPeerIds.add('x-peer').add('z-peer');
     expect(fixture.service.ensurePeerConnectionStarted('x-peer').right?.peer.peerId).toBe('x-peer');
 
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
-    expect(fixture.broughtDue).toEqual([]);
+    fixture.service.releaseHeldInboundSignals();
+    expect(fixture.service.knownPeerIds()).toEqual(['x-peer']);
 
     fixture.service.removePeerIfPresent('x-peer');
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
-    expect(fixture.broughtDue).toEqual([[offer]]);
+    fixture.service.releaseHeldInboundSignals();
+    expect(fixture.service.knownPeerIds()).toEqual(['z-peer']);
 });
 
-it.each([LAYOUT_REASON, OTHER_REASON])(
-    'keeps no signal refused for now on the side that sends the offers, so its next connection makes its own offer (%s)',
-    async (reason) => {
-        const fixture = await createHeldSignalFixture();
-        fixture.refusalReasons.set('0-peer', reason);
-
-        expect(await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-offer'))).toBeUndefined();
-        expect(await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-candidate', 'candidate-1'))).toBeUndefined();
-        fixture.admittedPeerIds.add('0-peer');
-        await fixture.service.writeHeldInboundSignalsDueNow(reason);
-        expect(fixture.broughtDue).toEqual([]);
-
-        fixture.service.ensurePeerConnectionStarted('0-peer');
-        await nativeRuntime.createdConnections[0]!.onnegotiationneeded?.(new Event('negotiationneeded'));
-        expect(fixture.sent.map((signal) => signal.signalType)).toEqual(['Offer']);
+it('drops and reports a signal past what it holds for one peer', async () => {
+    const events: RtcSignalingDiagnostics.Event[] = [];
+    const fixture = await createHeldSignalFixture(undefined, (event) => events.push(event));
+    for (let index = 0; index < MAX_HELD_RTC_ICE_CANDIDATES; index += 1) {
+        await fixture.deliver(toSignalEnvelope('z-peer', `candidate-${index}`, `candidate-${index}`));
     }
-);
+    expect(events).not.toContainEqual(expect.objectContaining({ disposition: 'held-limit' }));
+
+    await fixture.deliver(toSignalEnvelope('z-peer', 'over', 'over'));
+
+    expect(events).toContainEqual(
+        expect.objectContaining({ kind: 'service-signal-route', disposition: 'held-limit', peerSessionId: 'z-peer' })
+    );
+});
+
+it('keeps no signal refused for now on the side that sends the offers, so its next connection makes its own offer', async () => {
+    const fixture = await createHeldSignalFixture();
+    await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-offer'));
+    await fixture.deliver(toSignalEnvelope('0-peer', 'outdated-candidate', 'candidate-1'));
+    fixture.admittedPeerIds.add('0-peer');
+    fixture.service.releaseHeldInboundSignals();
+    expect(nativeRuntime.createdConnections).toEqual([]);
+
+    fixture.service.ensurePeerConnectionStarted('0-peer');
+    await nativeRuntime.createdConnections[0]!.onnegotiationneeded?.(new Event('negotiationneeded'));
+    expect(fixture.sent.map((signal) => signal.signalType)).toEqual(['Offer']);
+});
 
 it.each([
-    { side: 'answers', peerId: 'z-peer', outcome: 'retry' },
-    { side: 'sends the offers', peerId: '0-peer', outcome: undefined }
+    { side: 'answers', peerId: 'z-peer', applied: [{ type: 'offer', sdp: 'offer-1-sdp' }] },
+    { side: 'sends the offers', peerId: '0-peer', applied: [] }
 ])(
     'holds an offer of a peer it already has, which no room lets it answer, only on the side that answers ($side)',
-    async ({ peerId, outcome }) => {
+    async ({ peerId, applied }) => {
         const fixture = await createHeldSignalFixture();
         fixture.admittedPeerIds.add(peerId);
         expect(fixture.service.ensurePeerConnectionStarted(peerId).right?.peer.peerId).toBe(peerId);
         fixture.unanswerablePeerIds.add(peerId);
+        await fixture.deliver(toSignalEnvelope(peerId, 'offer-1'));
+        expect(nativeRuntime.createdConnections[0]!.receivedDescriptions).toEqual([]);
 
-        expect(await fixture.deliver(toSignalEnvelope(peerId, 'offer-1'))).toBe(outcome);
+        fixture.unanswerablePeerIds.delete(peerId);
+        fixture.service.releaseHeldInboundSignals();
+
+        await runTurns();
+        expect(nativeRuntime.createdConnections[0]!.receivedDescriptions).toEqual(applied);
     }
 );
 
@@ -157,7 +170,7 @@ it.each([
         const fixture = await createHeldSignalFixture();
         fixture.admittedPeerIds.add(peerId);
 
-        expect(await fixture.deliver(toSignalEnvelope(peerId, 'candidate-1', 'candidate-1'))).toBeUndefined();
+        await fixture.deliver(toSignalEnvelope(peerId, 'candidate-1', 'candidate-1'));
 
         const native = nativeRuntime.createdConnections.at(-1)!;
         const applied: (string | undefined)[] = [];
@@ -170,7 +183,7 @@ it.each([
         expect(fixture.service.readPeer(peerId)?.connection.readDiagnostics().pendingIceCandidateQueueLength).toBe(1);
         expect(fixture.sent).toEqual([]);
 
-        expect(await fixture.deliver(toSignalEnvelope(peerId, 'offer-1'))).toBeUndefined();
+        await fixture.deliver(toSignalEnvelope(peerId, 'offer-1'));
 
         expect(applied).toEqual(['candidate-1']);
         expect(fixture.service.readPeer(peerId)?.connection.status.pc).toBe(native);
@@ -184,22 +197,30 @@ it('baseline: a candidate from a peer the creation policy denies is answered not
     fixture.deniedPeerIds.add('z-peer');
     const candidate = toSignalEnvelope('z-peer', 'candidate-1', 'candidate-1');
 
-    expect(await fixture.deliver(candidate)).toBeUndefined();
+    await fixture.deliver(candidate);
 
     expect(nativeRuntime.createdConnections).toEqual([]);
     fixture.deniedPeerIds.delete('z-peer');
     fixture.admittedPeerIds.add('z-peer');
-    await fixture.service.writeHeldInboundSignalsDueNow(LAYOUT_REASON);
-    expect(fixture.broughtDue).toEqual([]);
+    fixture.service.releaseHeldInboundSignals();
+    expect(nativeRuntime.createdConnections).toEqual([]);
     // The offer that follows creates the connection with no candidate waiting for it.
-    expect(await fixture.deliver(toSignalEnvelope('z-peer', 'offer-1'))).toBeUndefined();
+    await fixture.deliver(toSignalEnvelope('z-peer', 'offer-1'));
     expect(fixture.service.readPeer('z-peer')?.connection.readDiagnostics()).toMatchObject({
         inboundIceCandidateCount: 0,
         pendingIceCandidateQueueLength: 0
     });
 });
 
-async function createHeldSignalFixture(maxPeerConnections?: number): Promise<HeldSignalFixture> {
+/** Lets everything a call queued without a timer run. */
+async function runTurns(): Promise<void> {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+async function createHeldSignalFixture(
+    maxPeerConnections?: number,
+    record: RtcSignalingDiagnostics['record'] = () => {}
+): Promise<HeldSignalFixture> {
     let connected: QRtcSignalingTransportInput | undefined;
     const signaler: QRtcSignalingTransport = {
         connect: async (input) => {
@@ -210,11 +231,10 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
         }
     };
     const sent: QRtcSignalingMessage[] = [];
-    const broughtDue: (readonly ALMessage[])[] = [];
     const admittedPeerIds = new Set<string>();
     const deniedPeerIds = new Set<string>();
-    const refusalReasons = new Map<string, string>();
     const unanswerablePeerIds = new Set<string>();
+    const fullCapDecision: HeldSignalFixture['fullCapDecision'] = { current: 'deny' };
     const service = new WebRtcConnectionService(signaler, {
         sessionId: SELF,
         token: 'test-token',
@@ -229,10 +249,7 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
         timers: createDefaultTimers(),
         readServerExpiryEpochMs: () => Date.now(),
         firstConnectionGeneration: Date.now(),
-        writeRetainedSignalsDueNow: async (envelopes) => {
-            broughtDue.push(envelopes);
-            return envelopes;
-        },
+        signalingDiagnostics: { nowEpochMs: () => Date.now(), record },
         peerAdmission: {
             ...UNGATED_TEST_PEER_ADMISSION,
             decideInbound: ({ peerId }) => {
@@ -241,9 +258,10 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
                 }
                 return deniedPeerIds.has(peerId)
                     ? 'deny'
-                    : { decision: 'retry', reason: refusalReasons.get(peerId) ?? LAYOUT_REASON };
+                    : 'retry';
             },
-            decideOfferToKnownPeer: ({ peerId }) => unanswerablePeerIds.has(peerId) ? { decision: 'retry', reason: LAYOUT_REASON } : 'allow',
+            decideInboundAtCap: () => fullCapDecision.current,
+            decideOfferToKnownPeer: ({ peerId }) => unanswerablePeerIds.has(peerId) ? 'retry' : 'allow',
             decideOutbound: ({ peerId }) => admittedPeerIds.has(peerId)
         }
     });
@@ -251,11 +269,10 @@ async function createHeldSignalFixture(maxPeerConnections?: number): Promise<Hel
     return {
         service,
         sent,
-        broughtDue,
         admittedPeerIds,
         deniedPeerIds,
-        refusalReasons,
         unanswerablePeerIds,
+        fullCapDecision,
         deliver: async (envelope) => await connected!.callbacks.onMessage(SELF, 'test-token', envelope)
     };
 }

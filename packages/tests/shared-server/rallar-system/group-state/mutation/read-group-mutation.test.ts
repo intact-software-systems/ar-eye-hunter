@@ -490,11 +490,10 @@ describe('GroupStateService mutation exact reads', () => {
                 },
                 principalSubscriptions('bob')
             ]);
-        for (const remove of [service.removeGroupMember, service.banGroupMember]) {
-            await service.joinGroup(SCOPE, ref.groupId, { actorPrincipalId: 'carol' });
-            expect(await subscriptionSelectorsOf(() => remove(SCOPE, ref.groupId, 'carol', { actorPrincipalId: 'owner' })))
-                .toContainEqual(principalSubscriptions('carol'));
-            await service.unbanGroupMember(SCOPE, ref.groupId, 'carol', { actorPrincipalId: 'owner' }).catch(() => undefined);
+        for (const [principalId, remove] of [['carol', service.removeGroupMember], ['dave', service.banGroupMember]] as const) {
+            await service.joinGroup(SCOPE, ref.groupId, { actorPrincipalId: principalId });
+            expect(await subscriptionSelectorsOf(() => remove(SCOPE, ref.groupId, principalId, { actorPrincipalId: 'owner' })))
+                .toContainEqual(principalSubscriptions(principalId));
         }
     });
 

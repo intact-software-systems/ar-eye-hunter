@@ -35,7 +35,7 @@ import {
     type OpenPeerLane
 } from '../webrtc/wait-for-rtc-peer-lane.ts';
 import { RtcFailedOfferRelease } from './rtc-connection/rtc-failed-offer-release.ts';
-import { RtcPeerAdmission, type PeerCreationAdmission } from './rtc-connection/rtc-peer-admission.ts';
+import { RtcPeerAdmission, type InboundSignalAdmission } from './rtc-connection/rtc-peer-admission.ts';
 import { RtcServiceObservations, type PeerEntry } from './rtc-connection/rtc-service-observations.ts';
 import {
     RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
@@ -123,10 +123,11 @@ export namespace WebRtcConnectionService {
          * start above every generation this one gives, or the session's peers refuse its connections as older ones.
          */
         readonly firstConnectionGeneration: number;
-        /** Times the backed-off release of a setup whose offer failed (decision RTC2), on the clock of `nowEpochMs`. */
+        /**
+         * Elapsed time, which a change of the device's clock does not move. It times the backed-off release of a setup
+         * whose offer failed (decision RTC2) and how long a refused peer's signal is held.
+         */
         readonly timers: Timers;
-        /** Brings the transport's retained delivery of each held signal due now; answers the envelopes it brought due. */
-        readonly writeRetainedSignalsDueNow: (envelopes: readonly ALMessage[]) => Promise<readonly ALMessage[]>;
         readonly peerAdmission: PeerAdmission;
     }
 
@@ -305,12 +306,8 @@ export namespace WebRtcConnectionService {
             reason?: string;
         }>;
 
-    export type InboundPeerCreationDecision =
-        | PeerCreationDecision
-        | Readonly<{
-            decision: 'retry';
-            reason?: string;
-        }>;
+    /** It names no reason: a refused signal is held or dropped, and nobody waits for an answer. */
+    export type InboundPeerCreationDecision = boolean | 'allow' | 'deny' | 'retry';
 
     export interface PeerLifecycleCallback {
         onCreated(peer: WebRtcConnectionService.Peer): void;
@@ -402,10 +399,6 @@ export class WebRtcConnectionService {
         this.dependencies = dependencies;
         this.nextConnectionGeneration = dependencies.firstConnectionGeneration;
         this.peerEstablishmentWatchdog = new AsyncCommand<PeerId, WebRtcConnectionService.Peer>();
-        this.heldInboundSignals = new HeldInboundRtcSignals({
-            nowEpochMs: dependencies.nowEpochMs,
-            writeRetainedSignalsDueNow: dependencies.writeRetainedSignalsDueNow
-        });
         this.attemptBudget = new RtcPeerConnectionAttemptBudget({
             nowEpochMs: this.dependencies.nowEpochMs,
             readPolicy: () => this.peerConnectionAttemptBudgetPolicy(),
@@ -424,6 +417,12 @@ export class WebRtcConnectionService {
             attemptBudget: this.attemptBudget,
             sessionId: input.sessionId,
             dependencies
+        });
+        this.heldInboundSignals = new HeldInboundRtcSignals({
+            timers: dependencies.timers,
+            readServerExpiryEpochMs: dependencies.readServerExpiryEpochMs,
+            isAdmittedNow: (signal) => this.admission.isHeldSignalAdmittedNow(signal),
+            receive: ({ signal, envelope }) => this.receiveSignal(signal, envelope)
         });
     }
 
@@ -625,14 +624,15 @@ export class WebRtcConnectionService {
                             id: message.id
                         });
                     }
-                    this.heldInboundSignals.forget(message);
-                    return await this.receiveSignal(signal.right, message);
+                    // The peer's earlier signals go first when its admission has not released them yet.
+                    this.releaseHeldInboundSignals();
+                    await this.receiveSignal(signal.right, message);
                 }
             }
         };
     }
 
-    private async receiveSignal(message: QRtcSignalingMessage, envelope: ALMessage): Promise<void | 'retry'> {
+    private async receiveSignal(message: QRtcSignalingMessage, envelope: ALMessage): Promise<void> {
         const peerId = message.fromId;
         if (message.toId !== this.input.sessionId) {
             this.admission.observeSignalRoute('wrong-target', message, undefined);
@@ -646,7 +646,8 @@ export class WebRtcConnectionService {
         if (entry) {
             const admission = this.admission.shouldKnownPeerReceive(message);
             if (!admission.allowed) {
-                return this.holdRetriedSignal(message, envelope, admission);
+                this.holdRetriedSignal(message, envelope, admission);
+                return;
             }
             this.admission.observeSignalRoute('reuse-selected', message, undefined);
             try {
@@ -661,7 +662,8 @@ export class WebRtcConnectionService {
         }
         const admission = this.admission.shouldCreatePeerFromInboundSignal(peerId, message);
         if (!admission.allowed) {
-            return this.holdRetriedSignal(message, envelope, admission);
+            this.holdRetriedSignal(message, envelope, admission);
+            return;
         }
         const accepted = await this.acceptPeerIfAbsent(peerId, message);
         this.admission.observeSignalRoute(
@@ -673,9 +675,8 @@ export class WebRtcConnectionService {
             // The offering page waits a full window for an answer, so its offer is kept for the peer that starts when
             // the cooldown ends (D1321).
             if (accepted.left.kind === 'connect-exhausted' && this.admission.isAnsweringSide(peerId)) {
-                const reason = RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON;
-                this.heldInboundSignals.hold({ envelope, signal: message, reason });
-                return 'retry';
+                this.holdSignal(message, envelope);
+                return;
             }
             this.logPeerConnectionLeft(peerId, accepted.left);
         }
@@ -684,17 +685,27 @@ export class WebRtcConnectionService {
     private holdRetriedSignal(
         signal: QRtcSignalingMessage,
         envelope: ALMessage,
-        admission: PeerCreationAdmission
-    ): void | 'retry' {
-        if (admission.retryInboundSignal && admission.reason !== undefined) {
-            this.heldInboundSignals.hold({ envelope, signal, reason: admission.reason });
+        admission: InboundSignalAdmission
+    ): void {
+        if (admission.retryInboundSignal) {
+            this.holdSignal(signal, envelope);
         }
-        return admission.retryInboundSignal ? 'retry' : undefined;
     }
 
-    /** Brings the signals held for `reason` that a delivery would now admit due at once. */
-    async writeHeldInboundSignalsDueNow(reason: string): Promise<void> {
-        await this.heldInboundSignals.writeDueNow(reason, (signal) => this.admission.isHeldSignalAdmittedNow(signal));
+    private holdSignal(signal: QRtcSignalingMessage, envelope: ALMessage): void {
+        if (this.heldInboundSignals.hold({ envelope, signal }) === 'over-limit') {
+            this.admission.observeSignalRoute('held-limit', signal, undefined);
+        }
+    }
+
+    /** Hands on the held signals of every peer that is admitted now, oldest first. */
+    releaseHeldInboundSignals(): void {
+        this.heldInboundSignals.releaseAdmitted();
+    }
+
+    /** The connect ends: what is held is memory only, and neither it nor a signal refused later may start a peer. */
+    closeHeldInboundSignals(): void {
+        this.heldInboundSignals.close();
     }
 
     async acceptPeerIfAbsent(
@@ -736,6 +747,8 @@ export class WebRtcConnectionService {
         const started = this.startPeerIfAbsent(peerId, isInitiator);
         if (started.right?.outcome === 'setup-started') {
             started.right.peer.connection.announce();
+            // Another peer's signals wait: a pass that dials has counted its free places, and the new peer frees none.
+            this.heldInboundSignals.releaseAdmittedOf(peerId);
         }
         return started;
     }
@@ -1036,10 +1049,6 @@ export class WebRtcConnectionService {
         if (started) {
             this.observations.enqueue(started);
         }
-        void this.heldInboundSignals.writeDueNow(
-            RTC_CONNECT_ATTEMPT_BUDGET_EXHAUSTED_REASON,
-            (signal) => signal.fromId === peerId
-        );
 
         return peer;
     }

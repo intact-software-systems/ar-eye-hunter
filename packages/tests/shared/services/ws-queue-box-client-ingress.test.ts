@@ -83,7 +83,7 @@ describe('WS client typed ingress and transport effects', () => {
         await expect.poll(() => fixture.delivered).toEqual([message]);
     });
 
-    it.each(['owned', 'shared'] as const)('replays without new ingress when a matching consumer registers with an %s engine', async (ownership) => {
+    it.each(['owned', 'shared'] as const)('replays without new ingress when a consumer registers with an %s engine', async (ownership) => {
         const fixture = await createClientIngressFixture();
         fixture.service.removeAnyInboxMessageCallback('test-observer');
         const message = createIncomingMessage();
@@ -113,14 +113,9 @@ describe('WS client typed ingress and transport effects', () => {
             }
         });
         const delivered: string[] = [];
-        replay.onInboxMessageDo('unrelated.v1', {
-            onMessage: async () => {
-                delivered.push('wrong consumer');
-            }
-        });
         await engine.runOnce();
         expect(await fixture.admission.workQueue.getItem(keys[0])).toMatchObject({ status: 'NEW', dequeueAudit: { attempts: 0 } });
-        replay.onInboxMessageDo('message.v1', {
+        replay.onAllInboxMessagesDo({
             onMessage: async (incoming) => {
                 delivered.push(incoming.id.msgId);
             }
@@ -152,16 +147,16 @@ describe('WS client typed ingress and transport effects', () => {
         const fixture = await createClientIngressFixture();
         const expiresAtMs = nowMs + 1_000;
         const delivered: string[] = [];
-        fixture.service.onInboxMessageDo('message.v1', {
+        fixture.service.onAllInboxMessagesDo({
             onMessage: async () => {
-                delivered.push('specific');
+                delivered.push('all');
                 await Promise.resolve();
                 nowMs = expiresAtMs + offsetMs;
             }
         });
-        fixture.service.onAllInboxMessagesDo({
+        fixture.service.onAnyInboxMessageDo('later', {
             onMessage: async () => {
-                delivered.push('wildcard');
+                delivered.push('any');
             }
         });
         const message = { ...createIncomingMessage(), constraints: { expiresAtMs } };
@@ -169,7 +164,7 @@ describe('WS client typed ingress and transport effects', () => {
         await fixture.service.acceptIncomingMessage(message);
 
         await waitForSettledALInboundWork(fixture.admission.workQueue);
-        expect(delivered).toEqual(offsetMs < 0 ? ['specific', 'wildcard'] : ['specific']);
+        expect(delivered).toEqual(offsetMs < 0 ? ['all', 'any'] : ['all']);
         expect(fixture.delivered).toEqual(offsetMs < 0 ? [message] : []);
     });
 
@@ -215,7 +210,7 @@ describe('WS client typed ingress and transport effects', () => {
             const events = { held: createApplicationEvent('peer-1', 'self'), waiting: createApplicationEvent('peer-1', 'self') };
             const returned = Promise.withResolvers<void>();
             const handed: string[] = [];
-            fixture.service.onInboxMessageDo(APPLICATION_TYPE_ID, {
+            fixture.service.onAllInboxMessagesDo({
                 onMessage: async (message) => {
                     const name = message.id.msgId === events.held.id.msgId ? 'held' : 'waiting';
                     handed.push(name);
@@ -319,7 +314,7 @@ describe('WS client typed ingress and transport effects', () => {
         const fixture = await createClientIngressFixture();
         const entered = Promise.withResolvers<void>();
         const release = Promise.withResolvers<void>();
-        fixture.service.onInboxMessageDo('message.v1', {
+        fixture.service.onAllInboxMessagesDo({
             onMessage: async () => {
                 entered.resolve();
                 await release.promise;
@@ -350,15 +345,10 @@ describe('WS client typed ingress and transport effects', () => {
         const started = Promise.withResolvers<void>();
         const resume = Promise.withResolvers<void>();
         onTestFinished(() => resume.resolve());
-        fixture.service.onInboxMessageDo('message.v1', {
+        fixture.service.onAllInboxMessagesDo({
             onMessage: async () => {
                 started.resolve();
                 await resume.promise;
-            }
-        });
-        fixture.service.onAllInboxMessagesDo({
-            onMessage: async (message) => {
-                fixture.delivered.push(message);
             }
         });
         const receiving = fixture.service.acceptIncomingMessage(createIncomingMessage());
@@ -411,7 +401,7 @@ describe('WS client typed ingress and transport effects', () => {
         vi.spyOn(Date, 'now').mockImplementation(() => nowMs);
         const fixture = await createClientIngressFixture();
         let available = false;
-        fixture.service.onInboxMessageDo('message.v1', {
+        fixture.service.onAllInboxMessagesDo({
             onMessage: async () => {
                 if (!available) {
                     throw new Error('Application handler is temporarily unavailable');

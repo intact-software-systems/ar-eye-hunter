@@ -49,7 +49,7 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
     connect(input: QRtcSignalingTransportInput): Promise<void> {
         this.signalingDiagnostics = input.signalingDiagnostics;
         this.registerSocketLifecycle(input);
-        this.registerInboxReceiver(input);
+        this.registerReceiver(input);
         return this.qbox.socket.connect();
     }
 
@@ -85,20 +85,10 @@ export class WsRtcSignalingTransportUsingWsQBox implements QRtcSignalingTranspor
         );
     }
 
-    private registerInboxReceiver(input: QRtcSignalingTransportInput): void {
-        this.qbox.onInboxMessageDo(
-            this.typeId,
-            {
-                onMessage: async (message) => {
-                    try {
-                        return await input.callbacks.onMessage(input.sessionId, input.token, message);
-                    }
-                    catch (error) {
-                        console.error('Error in onMessage handler', toError(error));
-                    }
-                }
-            }
-        );
+    private registerReceiver(input: QRtcSignalingTransportInput): void {
+        this.qbox.onDirectMessageDo(this.typeId, {
+            onMessage: (message) => input.callbacks.onMessage(input.sessionId, input.token, message)
+        });
     }
 
     /**

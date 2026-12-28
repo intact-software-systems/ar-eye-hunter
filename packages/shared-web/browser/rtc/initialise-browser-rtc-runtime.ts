@@ -46,7 +46,7 @@ import * as groupStateSnapshotsRepository from '@shared/repository/group-state-s
 import * as overlaysRepository from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { createDefaultElapsedTimers, createDefaultTimers } from '@shared/resilience/timers.ts';
 import type { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import type { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 import {
@@ -253,9 +253,8 @@ export async function initialiseRtcConnectionService(
         nowEpochMs,
         readServerExpiryEpochMs: input.readServerExpiryEpochMs,
         firstConnectionGeneration,
-        timers: createDefaultTimers(),
+        timers: createDefaultElapsedTimers(),
         signalingDiagnostics: capture.diagnostics,
-        writeRetainedSignalsDueNow: (envelopes) => input.webSocketQueueBox.writeRetainedInboxMessagesDueNow(envelopes),
         peerAdmission: input.peerAdmission
     };
     try {

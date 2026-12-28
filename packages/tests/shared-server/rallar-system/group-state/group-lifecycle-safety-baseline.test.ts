@@ -166,6 +166,7 @@ function baseRead(lifecycleState: GroupLifecycleState): GroupMutationRead {
         authorityPresenceSessions: [],
         authorityPresenceSessionEntries: [],
         presenceSummary: null,
+        lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
         sessionReservations: null,
         checkpoint: null,

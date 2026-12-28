@@ -11,7 +11,7 @@ import {
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import { toRallarDiagnosticsPorts } from '@shared-web/browser/connection/rallar-diagnostics-ports.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_REPAIR_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
+import { AL_CONTROL_ACK_TYPE_ID, AL_CONTROL_NACK_TYPE_ID, AL_CONTROL_REPAIR_TYPE_ID } from '@shared/al-contracts/al-control-type-ids.ts';
 import { ALAdmissionCorruptionError } from '@shared/alm/al-admission-decoder.ts';
 import { createDefaultInMemoryALOutboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
@@ -22,6 +22,7 @@ import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbou
 import type { ALStorageEvent } from '@shared/alm/storage/al-storage-event.ts';
 import { createPassThroughIndexedDbOperationObserver } from '@shared/persistence/indexed-db-operation-observer.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
 import { createDefaultWsQueueBoxClientService, type WsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient } from '@shared/websocket/json-web-socket-client.ts';
@@ -34,9 +35,10 @@ import {
     INBOUND_TEST_SOURCE,
     runInboundWorkDueNow,
     toInboundTestAdmissionOutcomes,
+    yieldToStorage,
     type InboundTestRuntime
 } from '../../shared/alm/inbound-runtime-test-fixture.ts';
-import { waitForSettledALInboundWork } from '../../shared/wait-for-al-inbound-work.ts';
+import { readInboundTestWorkDueAtMs } from '../../shared/wait-for-al-inbound-work.ts';
 import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 
 const SCOPE = defaultStateScope();
@@ -161,7 +163,8 @@ describe('characterisation: a buffered slot from before #1195 (no delivery.until
         });
         vi.spyOn(console, 'log').mockImplementation(() => {});
         const page = await createWsPage(stores);
-        await expect.poll(() => page.delivered.map((msg) => msg.id.msgId)).toEqual(['m-1']);
+        await runInboundWorkDueNow(page);
+        expect(page.delivered.map((msg) => msg.id.msgId)).toEqual(['m-1']);
 
         // Both copies are receipted room copies with the fixture's 60 s, as a Relic round transition is. The first is sent
         // with the slot's own message, so it dies before the slot ends; the second 5 s before the slot ends, so it lives on.
@@ -174,7 +177,7 @@ describe('characterisation: a buffered slot from before #1195 (no delivery.until
             page.socket.receive(JSON.stringify(msg));
             await expect.poll(() => listenerErrors.length).toBe(msg === shortLived ? 1 : 2);
         }
-        await waitForSettledALInboundWork(stores.workQueue);
+        await runInboundWorkDueNow(page);
         expect(page.socket.sent).toEqual([]);
         expect(page.socket.readyState).toBe(TestWebSocket.OPEN);
         expect(listenerErrors).toEqual([expect.any(ALAdmissionCorruptionError), expect.any(ALAdmissionCorruptionError)]);
@@ -185,22 +188,106 @@ describe('characterisation: a buffered slot from before #1195 (no delivery.until
         expect((await page.service.acceptIncomingMessage(shortLived)).right).toEqual({ kind: 'not-admitted', reason: 'expired' });
         expect((await page.service.acceptIncomingMessage(longLived)).right).toEqual({ kind: 'admitted' });
         // The live copy waits behind 2, so it draws no ACK yet: the page asks its server for 2, whose 60 s have passed.
-        await waitForSettledALInboundWork(stores.workQueue);
+        await runInboundWorkDueNow(page);
         expect(readSentControls(page.socket)).toEqual([
             { typeId: AL_CONTROL_NACK_TYPE_ID, reason: 'gap', missingRanges: [{ from: 2, to: 2 }] },
             { typeId: AL_CONTROL_REPAIR_TYPE_ID, reason: 'missing-seq', missingRanges: [{ from: 2, to: 2 }] }
         ]);
         expect(page.delivered.map((msg) => msg.id.msgId)).toEqual(['m-1']);
     });
+
+    // The page gives up 1 in three writes to the track's record, and an arrival makes three attempts. Here each of the
+    // page's writes lands between the read and the write of one attempt, so the page keeps the copy and replays it.
+    it('keeps a WS copy whose every admission write loses to the page giving up 1, then delivers it once and acknowledges it', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(START_MS);
+        const sessionId = `pre-1195-slot-lost-${crypto.randomUUID()}`;
+        const diagnosticsPorts = toRallarDiagnosticsPorts({ storage: () => {} });
+        configureBrowserALRuntimeStores(sessionId, { scope: SCOPE, diagnosticsPorts });
+        const stores = resolveBrowserSessionALInboundRuntimeStores(sessionId);
+        const slotEndMs = await writeSlotBeforeTheFix(stores, toMessage(1));
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(console, 'log').mockImplementation(() => {});
+        const page = await createWsPage(stores);
+        await runInboundWorkDueNow(page);
+        vi.setSystemTime(slotEndMs - 5_000);
+        const next = toReceiptedRoomMessage(2);
+        // Also ends the page's start, which the arrival below would wait for while its first look waits for the arrival.
+        await expect(page.service.acceptIncomingMessage(next)).rejects.toBeInstanceOf(ALAdmissionCorruptionError);
+        vi.setSystemTime(slotEndMs + 1);
+        await evictExpiredBrowserALRuntimeEntries({ currentScope: SCOPE, storage: diagnosticsPorts.storage });
+        const arrivalWrites = collideArrivalWithGivingUp(stores.admissionStore);
+
+        const answer = await runWorkUntilAnswered(page, page.service.acceptIncomingMessage(next));
+
+        expect(answer.right).toEqual({ kind: 'pending-admission' });
+        expect(arrivalWrites).toEqual(['conflict', 'conflict', 'conflict']);
+        await runInboundWorkDueNow(page);
+        expect(await readInboundTestWorkDueAtMs(stores.workQueue)).toBeUndefined();
+        expect(page.delivered.map((msg) => msg.id.msgId)).toEqual(['m-1', 'm-2']);
+        expect(page.skips).toEqual([{ fromSeq: 1, throughSeq: 1, reason: 'held-message-expired' }]);
+        expect(page.socket.sent.map((serialized) => (JSON.parse(serialized) as ALMessage).payload.typeId)).toEqual([AL_CONTROL_ACK_TYPE_ID]);
+        expect((await page.service.acceptIncomingMessage(next)).right?.kind).toBe('duplicate');
+    });
 });
 
-interface WsPage {
+/**
+ * Pairs the first three writes of the page's look with the arrival's: the look's waits until the arrival has read, and
+ * the arrival's until the look's has committed. Answers what each of the arrival's three got.
+ */
+function collideArrivalWithGivingUp(store: ALInboundRuntimeStores['admissionStore']): readonly string[] {
+    const pairs = Array.from({ length: 3 }, () => ({ hasRead: Promise.withResolvers<void>(), hasMoved: Promise.withResolvers<void>() }));
+    const lookPairs = pairs.values();
+    const arrivalPairs = pairs.values();
+    const commitStep = store.commitConversationStep.bind(store);
+    const commitBundle = store.commitBundle.bind(store);
+    const arrivalWrites: string[] = [];
+    vi.spyOn(store, 'commitConversationStep').mockImplementation(async (step) => {
+        const pair = lookPairs.next().value;
+        await pair?.hasRead.promise;
+        const status = await commitStep(step);
+        pair?.hasMoved.resolve();
+        return status;
+    });
+    vi.spyOn(store, 'commitBundle').mockImplementation(async (bundle) => {
+        const pair = arrivalPairs.next().value;
+        if (pair === undefined) {
+            return await commitBundle(bundle);
+        }
+        pair.hasRead.resolve();
+        await pair.hasMoved.promise;
+        const status = await commitBundle(bundle);
+        arrivalWrites.push(status);
+        return status;
+    });
+    return arrivalWrites;
+}
+
+/** Runs the page's work beside an arrival that waits for it, a hundred passes at most. */
+async function runWorkUntilAnswered<TAnswer>(page: WsPage, arrival: Promise<TAnswer>): Promise<TAnswer> {
+    let isAnswered = false;
+    const answered = arrival.finally(() => {
+        isAnswered = true;
+    });
+    for (let pass = 0; pass < 100 && !isAnswered; pass += 1) {
+        await page.queueEngine.runOnce();
+        await yieldToStorage();
+    }
+    expect(isAnswered).toBe(true);
+    return await answered;
+}
+
+interface WsPage extends Pick<InboundTestRuntime, 'queueEngine' | 'stores' | 'carrier' | 'orderingObserver'> {
     readonly service: WsQueueBoxClientService;
     readonly socket: TestWebSocket;
     readonly delivered: ALMessage[];
+    readonly skips: Pick<ALInboundOrderingSkip, 'fromSeq' | 'throughSeq' | 'reason'>[];
 }
 
-/** The page's real WS client over the session's stores, its socket open, with one consumer of everything it delivers. */
+/**
+ * The page's real WS client over the session's stores, its socket open, with one consumer of everything it delivers. The
+ * case runs the page's engine: no idle pass comes by itself and meets an arrival by chance, though a commit starts its batch.
+ */
 async function createWsPage(stores: ALInboundRuntimeStores): Promise<WsPage> {
     vi.stubGlobal('WebSocket', TestWebSocket);
     const client = new JsonWebSocketClient('ws://configured-server', createPassThroughTransportFaultPort());
@@ -209,8 +296,11 @@ async function createWsPage(stores: ALInboundRuntimeStores): Promise<WsPage> {
     const socket = TestWebSocket.instances.at(-1)!;
     socket.open();
     await connected;
+    const skips: WsPage['skips'] = [];
+    const queueEngine = new InboxOutboxEngine();
     const service = createDefaultWsQueueBoxClientService({
-        onOrderingSkip: () => {},
+        queueEngine,
+        onOrderingSkip: ({ fromSeq, throughSeq, reason }) => void skips.push({ fromSeq, throughSeq, reason }),
         qosProvider: {},
         outbox: new InMemoryQueueBox(new Map()),
         socket: client,
@@ -226,7 +316,7 @@ async function createWsPage(stores: ALInboundRuntimeStores): Promise<WsPage> {
         vi.unstubAllGlobals();
         TestWebSocket.instances.length = 0;
     });
-    return { service, socket, delivered };
+    return { service, socket, delivered, skips, queueEngine, stores, carrier: 'ws', orderingObserver: 'addressed' };
 }
 
 interface SentControl {

@@ -32,7 +32,7 @@ describe('WebRtcGroupManager reconcile wakes', () => {
         const manager = new WebRtcGroupManager(
             rtcQBox.service,
             createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+            { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         manager.startReconcileWakes();
         const peerIds = ['peer-a', 'peer-b', 'peer-c', 'peer-d', 'peer-e'];
@@ -73,7 +73,7 @@ describe('WebRtcGroupManager reconcile wakes', () => {
         const manager = new WebRtcGroupManager(
             rtcQBox.service,
             createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+            { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         manager.startReconcileWakes();
         await acceptActiveLayoutGroup(
@@ -114,7 +114,7 @@ describe('WebRtcGroupManager reconcile wakes', () => {
         const manager = new WebRtcGroupManager(
             rtcQBox.service,
             createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+            { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         manager.startReconcileWakes();
         await acceptActiveLayoutGroup(
@@ -150,7 +150,7 @@ describe('WebRtcGroupManager reconcile wakes', () => {
         const manager = new WebRtcGroupManager(
             rtcQBox.service,
             createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+            { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         manager.startReconcileWakes();
         await acceptActiveLayoutGroup(
@@ -185,7 +185,7 @@ describe('WebRtcGroupManager reconcile wakes', () => {
         const manager = new WebRtcGroupManager(
             rtcQBox.service,
             createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+            { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         manager.startReconcileWakes();
         await acceptActiveLayoutGroup(
@@ -218,7 +218,7 @@ describe('WebRtcGroupManager reconcile wakes', () => {
         const manager = new WebRtcGroupManager(
             rtcQBox.service,
             createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+            { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         manager.startReconcileWakes();
         await acceptActiveLayoutGroup(
@@ -254,7 +254,7 @@ describe('WebRtcGroupManager reconcile wakes', () => {
         const manager = new WebRtcGroupManager(
             rtcQBox.service,
             createTestGroupPeerLedger(rtcQBox.service.input.sessionId, { groupCache, acceptedOverlayCache }, { overlayTransitionGraceMs: 0 }),
-            { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+            { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
         );
         manager.startReconcileWakes();
         const saturated = createGroupSnapshot({
@@ -401,7 +401,6 @@ describe('WebRtcGroupManager reconcile wakes', () => {
                     acceptedOverlayCache
                 }),
                 {
-                    onOverlayAdopted: async () => {},
                     onReconcilePassEnded: () => knownPeerCountsAtPassEnd.push(rtcQBox.knownPeerIds().length),
                     timers: createDefaultTimers()
                 }
@@ -684,7 +683,7 @@ function createCapFixture(maxPeerConnections: number) {
     const manager = new WebRtcGroupManager(
         rtcQBox.service,
         groupPeerLedger,
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     manager.startReconcileWakes();
     const peerIds = ['a', 'b', 'c', 'p', 'q'].flatMap(peerRange);
@@ -752,7 +751,7 @@ function createPlannedLayoutFixture() {
             acceptedOverlayCache,
             plannedOverlayCache
         }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     const group = createGroupSnapshot({
         groupId: 'group-1',
@@ -782,7 +781,7 @@ async function retireLayoutOverPeers(
             groupCache: new LatestRepository<string, GroupSnapshot>(),
             acceptedOverlayCache
         }),
-        { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
+        { onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     if (options.startReconcileWakes !== false) {
         manager.startReconcileWakes();

@@ -37,7 +37,7 @@ function toNoticeText(state: TownConnection.State): string {
         case 'steady':
             return '';
         case 'entering':
-            return 'Still connecting to your town…';
+            return 'Still connecting to Grumpy Town…';
         case 'reconnecting':
         case 'returning':
             return 'Connection lost. Reconnecting…';

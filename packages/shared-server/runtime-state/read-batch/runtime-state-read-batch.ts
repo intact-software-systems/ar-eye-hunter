@@ -43,6 +43,16 @@ export interface RuntimeStateReadBatchPrefixExpiringAfterSelector {
     readonly expiringAfterTimestamp: number;
 }
 
+/** Every key with the prefix whose row expires after the first instant and no later than the second. */
+export interface RuntimeStateReadBatchPrefixExpiringWithinSelector {
+    readonly selectorId: string;
+    readonly kind: 'prefix-expiring-within';
+    readonly namespace: string;
+    readonly keyPrefix: string;
+    readonly expiringAfterTimestamp: number;
+    readonly expiringByTimestamp: number;
+}
+
 /** Every key in the namespace that ends with the suffix, served by an index over the reversed key. */
 export interface RuntimeStateReadBatchSuffixSelector {
     readonly selectorId: string;
@@ -56,6 +66,7 @@ export type RuntimeStateReadBatchSelector =
     | RuntimeStateReadBatchPrefixSelector
     | RuntimeStateReadBatchPrefixContainingSelector
     | RuntimeStateReadBatchPrefixExpiringAfterSelector
+    | RuntimeStateReadBatchPrefixExpiringWithinSelector
     | RuntimeStateReadBatchPrefixSuffixSelector
     | RuntimeStateReadBatchSuffixSelector;
 

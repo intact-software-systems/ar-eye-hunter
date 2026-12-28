@@ -202,7 +202,7 @@ it('keeps trying the first entry, and says after 7 s that it is still connecting
     await vi.advanceTimersByTimeAsync(6_999);
     expect(page.read()).toBe('');
     await vi.advanceTimersByTimeAsync(1);
-    expect(page.read()).toBe('Still connecting to your town… [Reconnect]');
+    expect(page.read()).toBe('Still connecting to Grumpy Town… [Reconnect]');
     page.server.answer = async () => {};
     await vi.advanceTimersByTimeAsync(8_000);
     expect(page.read()).toBe('');

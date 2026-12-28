@@ -67,7 +67,7 @@ export interface ALInboundConsumerInvocation extends ALMessageTrace {
     readonly typeId: string;
     readonly carrier: 'ws';
     readonly selection: 'exact-type' | 'absent';
-    readonly outcome: 'returned' | 'retry' | 'threw' | 'not-invoked';
+    readonly outcome: 'returned' | 'threw' | 'not-invoked';
     readonly beganAtMs: number;
     readonly settledAtMs: number;
 }
