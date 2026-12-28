@@ -260,6 +260,8 @@ paths:
           $ref: '#/components/responses/ApiMutationFailure'
         '429':
           $ref: '#/components/responses/ApiMutationFailure'
+        '503':
+          $ref: '#/components/responses/ApiMutationFailure'
   /api/matchmaking/apps/{applicationId}/workspaces/{workspaceId}/gatherings/{groupId}/requests/{requestId}:
     post:
       tags: [Matchmaking]
@@ -2008,6 +2010,7 @@ paths:
                         expiresAtEpochMs: { type: integer, minimum: 0 }
         '400': { $ref: '#/components/responses/ApiMutationFailure' }
         '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/requests/{requestId}:
     post:
       tags: [Group State]

@@ -57,10 +57,15 @@ export async function createPGliteTracedRallarServer(
 /** Embedders install their own handlers after shared setup and before sealing the app inbox. */
 export async function preparePGliteTracedRallarServer(
     environmentSource: DecodeApiV1ConfigurationInput['environmentSource'],
-    toServerDatabase: (database: PGliteSql) => PGliteSql = (database) => database
+    toServerDatabase: (database: PGliteSql) => PGliteSql = (database) => database,
+    featureSecrets: Readonly<Record<string, string>> = {}
 ): Promise<PGliteTracedRallarServer> {
     const databaseLifecycle = await createApiV1TestPGliteDatabaseLifecycle();
-    const configuration = decodeTracedTestConfiguration({ environmentSource });
+    const { secretsSource } = validDecodeApiV1ConfigurationInput();
+    const configuration = decodeTracedTestConfiguration({
+        environmentSource,
+        secretsSource: { ...Object(secretsSource), ...featureSecrets }
+    });
     const database = toServerDatabase(databaseLifecycle.database);
     const server = await prepareTracedRallarServer(configuration, {
         ...databaseLifecycle,
