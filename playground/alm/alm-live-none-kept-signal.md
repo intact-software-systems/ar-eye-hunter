@@ -86,8 +86,11 @@ The price is in section 5: with more than ten far players most pairs wait for a 
 Each is an entry on [the limits page](../../docs/rallar-alm-limits.md#carriers), and none is worked on.
 
 - **Behind an `rtc` relay that drops the expired copy, the player sees nothing and reports nothing:** 60 of 100 lost pairs at 350 ms with a lifetime of 250 ms, and 16 of 29 with 1,000 ms.
+  - **The app still noticed.** In all 100 cases of a sender in a segment at 350 ms (section 4: `rtc` and fallback, with and without the acting app) the sender heard of at least one player, the first on the way that got the copies too late. Once the app had lengthened its lifetime, the next ones got copies and reported themselves: of the 28 pairs that then still kept nothing none was silent. What is missing at first are the names of those behind.
+  - **The next step, if the names are wanted, costs nothing on the wire:** the sender's page holds the room's whole relay layout (`nextHopsBySessionId`), so at a report it can work out who is reached only through the reporter. The true sentence is "nothing reaches these by way of that player", not "these keep nothing". Not built.
+  - **Nobody refuses at all in two cases,** counted as stretches of 3 s or more in which a player got no copy. A relay kept the values but the player behind it got none: 0 of 1,527 stretches in the sessions of the three forms, and at most 17 of 641 in the older sessions of the lifetime trial (pull request #1414), which had other lifetimes. No player got any copy, so the values were lost at or near the sender: 93 of the 1,527, 79 of them on a full uplink of 30 kB/s.
 - A sender on another API process is not told.
-- The server cannot tell whether a report is true. The share of each reporter keeps a few false ones from holding back true ones; about twenty sessions in one room still can.
+- The server cannot tell whether a report is true. The share of each reporter keeps a few false ones from holding back true ones; many sessions of one room together still can.
 - One member can make the server write up to 256 messages with one report.
 
 ## 8. The plainer alternative: the app sets a longer lifetime itself
