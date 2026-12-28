@@ -19,7 +19,8 @@ documentation retain ownership of Rallar itself.
 | Operators                       | How is this verified under load?               | Read an approved explanation of Black Box. Operational controls and credentials remain separate. |
 
 [Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522)
-owns the public application directory and app links. Platform owns
+owns the public application directory. Each app owns its approved
+description and entry points. Platform owns
 technical explanations, task navigation, indexing and isolated demos.
 Neither needs the other deployed to serve its first page.
 
@@ -78,7 +79,9 @@ and private links. Unknown documents return a real 404.
    Include task, capability, canonical page, required environment, supported
    version or revision and verification link. Start with the phase 1 task.
    Add an optional `llms.txt` pointer list from that selection only if useful.
-   Keep application metadata in Hub. Publish no agent tools, live room data,
+   Link to Hub for app discovery. Keep the examples index limited to
+   lessons. Even a **Public** game listing has a scoped audience and
+   cannot be indexed here. Publish no agent tools, live room data,
    internal skills or privileged endpoints through these files.
 3. Check the deployed asset routing for Markdown, JSON and missing pages
    against the [release workflow](../../.github/workflows/deploy.yml) and
@@ -105,8 +108,13 @@ guest support and limits first. Keep the static lesson available if any
 prerequisite is missing. Page loads and crawlers must create no sessions.
 
 Use [temporary room admission](../../packages/shared-web/browser/rooms/entry/temporary-room-creation.ts)
-and existing invitation handling. A laptop starts the demo. The phone
-scans a short-lived invitation, previews it and joins explicitly. Keep
+and existing invitation handling. A laptop starts the demo.
+Render a short-lived invitation locally using `uqr` as
+[Table does](../../apps/rallar-table/src/table-invitation.tsx). Provide a
+copy fallback. Use [guest redemption](../../packages/shared-web/browser/rooms/entry/redeem-guest-invitation.ts)
+after explicit acceptance of the preview. Verify temporary guests can send
+and receive the intended live channel before offering the demo. Never
+substitute an event transfer or an operator credential. Keep
 invitation secrets out of indexes, telemetry, referrers and public links.
 Use the existing guest lifecycle. For runtime boot use `rallar.setup(...)`
 once and reserve `rallar.start(...)` for the post-login path.
@@ -125,7 +133,9 @@ late completions. Keep rendering separate from session management.
 Use two browser contexts and a real phone. Verify one visible move, keyboard
 control, interrupted connectivity and recovery. Reject a third participant,
 an expired invitation and traffic from a different workspace with the same
-room ID. Close the room and verify cleanup. Disable demos during a session
+room ID. Fetch the public lesson and its agent index while the room is active.
+Neither response may contain a live invitation, participant or room reference.
+Close the room and verify cleanup. Disable demos during a second session
 and confirm new creation stops while the lesson remains readable.
 
 ## Phase 4 — Expand from demonstrated demand
@@ -146,8 +156,11 @@ that a failed demo leaves the rest of the site readable.
 
 ## Phase 5 — Connect examples to real applications
 
-Start with a verified Table use case. Link through approved Hub destinations
-when available. Add Cards, Party, Game Night or Arena only after the
+Start with a verified Table use case. Use the same approved landing
+destination as Hub, resolved from app and deployment inputs. Avoid a
+runtime dependency on Hub or a second directory. If publication is
+withdrawn, remove the link across generated formats and keep the lesson.
+Add Cards, Party, Game Night or Arena only after the
 demonstrated feature ships. Evaluate a public agent skill only if repeated
 tasks reveal gaps in the published guidance. Keep one maintained source of
 technical facts and verify any distribution terms first.
