@@ -81,6 +81,7 @@ import { AppTopics } from '@shared/api/api-config.ts';
 import { toStateScope } from '@shared/api/api-type-utils.ts';
 import { readSession } from '@shared/api/auth.ts';
 import { validateAuthoritativeGroupSnapshotList } from '@shared/api/authoritative-state-validation.ts';
+import { isRallarGroupDirectorForSession, readRallarGroupDirectorFromSnapshot } from '@shared/api/group-director.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
@@ -357,6 +358,10 @@ export async function initialiseMiddleware(
         serverPeerId: toClockPeerId(apiConfig),
         readSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.ws,
         dropSilentSocket: () => transports?.webSocketTransport.webSocketQueueBox.socket.dropSilentSocket(),
+        directsRoom: () =>
+            groupStateSnapshotsRepository.getAllGroupStateSnapshots().some((snapshot) =>
+                isRallarGroupDirectorForSession(readRallarGroupDirectorFromSnapshot(snapshot), session)
+            ),
         signal: options.signal,
         renewalDiagnostics: options.diagnosticsPorts.serverClockDiagnostics,
         serverBuildSink: options.serverBuildSink

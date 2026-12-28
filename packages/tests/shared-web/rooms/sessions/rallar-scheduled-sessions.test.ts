@@ -62,6 +62,7 @@ async function readClockConnection(signal: AbortSignal): Promise<string> {
         serverPeerId: 'server',
         readSocket: () => undefined,
         dropSilentSocket: () => {},
+        directsRoom: () => true,
         signal,
         renewalDiagnostics: () => {},
         serverBuildSink: () => {}

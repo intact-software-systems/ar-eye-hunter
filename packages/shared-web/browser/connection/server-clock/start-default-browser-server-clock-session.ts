@@ -14,6 +14,7 @@ export interface StartDefaultBrowserServerClockSessionInput {
     readonly serverPeerId: string;
     readonly readSocket: ReadSocketClockSampleInput['readSocket'];
     readonly dropSilentSocket: SocketClockWatch.Input['dropSilentSocket'];
+    readonly directsRoom: SocketClockWatch.Input['directsRoom'];
     readonly signal: AbortSignal | undefined;
     readonly renewalDiagnostics: BrowserServerClockSession.RenewalFailureSink;
     readonly serverBuildSink: BrowserServerClock.ServerBuildSink;
@@ -83,6 +84,7 @@ function createDefaultBrowserServerClockSession(
     const socketClockWatch = new SocketClockWatch({
         readSocket: input.readSocket,
         dropSilentSocket: input.dropSilentSocket,
+        directsRoom: input.directsRoom,
         nowMonotonicMs
     });
     return new BrowserServerClockSession({
@@ -90,8 +92,8 @@ function createDefaultBrowserServerClockSession(
         page: readBrowserPageLifecycle(),
         timers: createDefaultBackgroundTimers(),
         // Often enough to replace a slow answer soon and to notice a server time step. A held reading outlasts many
-        // failed renewals: drift widens it by 2 ms a second, against the 1 s limit. The watch ends the connection sooner
-        // when an open socket gives only failed ones.
+        // failed renewals: drift widens it by 2 ms a second, against the 1 s limit. The watch ends a room
+        // director's connection sooner when an open socket gives only failed ones.
         refreshIntervalMs: 15_000,
         retryBackoff: { baseMs: 500, maxMs: 2_000 },
         acquisitionAttempts: 4,

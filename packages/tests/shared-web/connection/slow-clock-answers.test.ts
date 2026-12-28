@@ -41,6 +41,7 @@ async function connect(): Promise<BrowserServerClockSession | Error> {
         baseUrl: 'https://test',
         readSocket: () => undefined,
         dropSilentSocket: () => {},
+        directsRoom: () => true,
         serverPeerId: 'server',
         signal: undefined,
         renewalDiagnostics: () => {},

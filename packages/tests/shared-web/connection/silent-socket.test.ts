@@ -31,6 +31,8 @@ interface ConnectedPage {
     readonly closedAtMs: readonly number[];
     readonly renewalFailures: readonly RecordedRenewalFailure[];
     readonly readHttpClockReads: () => number;
+    /** Whether the page is the appointed director of a room; every page here is until a test says otherwise. */
+    setDirectsRoom(directsRoom: boolean): void;
     setAnswerDelay(readAnswerDelayMs: ReadAnswerDelayMs): void;
 }
 
@@ -59,6 +61,7 @@ async function connectPage(): Promise<ConnectedPage> {
         }
     );
     let httpClockReads = 0;
+    let directsRoom = true;
     vi.stubGlobal('fetch', async () => {
         httpClockReads += 1;
         return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
@@ -83,6 +86,7 @@ async function connectPage(): Promise<ConnectedPage> {
         baseUrl: 'https://test',
         readSocket: () => client.ws,
         dropSilentSocket: () => client.dropSilentSocket(),
+        directsRoom: () => directsRoom,
         serverPeerId: 'server',
         signal: undefined,
         renewalDiagnostics: ({ remainingAgeMs }) => {
@@ -101,6 +105,9 @@ async function connectPage(): Promise<ConnectedPage> {
         closedAtMs,
         renewalFailures,
         readHttpClockReads: () => httpClockReads,
+        setDirectsRoom: (next) => {
+            directsRoom = next;
+        },
         setAnswerDelay: (next) => {
             readAnswerDelayMs = next;
         }
@@ -332,6 +339,63 @@ describe('an open socket that gives no good clock answer', () => {
 
         expect(page.closedAtMs).toHaveLength(1);
         expect(page.clock.signal.aborted).toBe(false);
+    });
+});
+
+describe('a page that directs no room', () => {
+    it.each([1_500, 2_500, 8_000])('stays connected while every clock answer takes %i ms, and its time stays true', async (delayMs) => {
+        const page = await connectPage();
+        page.setDirectsRoom(false);
+        await vi.advanceTimersByTimeAsync(15_040);
+        page.setAnswerDelay(() => delayMs);
+
+        for (let passedMs = 0; passedMs < 7 * 60_000; passedMs += 10_000) {
+            await vi.advanceTimersByTimeAsync(10_000);
+            const window = page.clock.readWindow().right;
+            expect(window?.earliestEpochMs).toBeLessThanOrEqual(Date.now());
+            expect(window?.latestEpochMs).toBeGreaterThanOrEqual(Date.now());
+        }
+
+        expect(page.clock.signal.aborted).toBe(false);
+        expect(page.closedAtMs).toEqual([]);
+        expect(TestWebSocket.instances).toHaveLength(1);
+    });
+
+    it('still ends its connection once its time is no longer known to within a second', async () => {
+        const page = await connectPage();
+        page.setDirectsRoom(false);
+        page.setAnswerDelay(() => 2_500);
+
+        await vi.advanceTimersByTimeAsync(10 * 60_000);
+
+        expect(page.clock.signal.aborted).toBe(true);
+        expect((page.clock.signal.reason as Error).message).not.toBe('No good clock answer over the open socket in time.');
+    });
+
+    it('still has a socket dropped that meets only silence', async () => {
+        const page = await connectPage();
+        page.setDirectsRoom(false);
+        await vi.advanceTimersByTimeAsync(14_999);
+        page.setAnswerDelay(NEVER);
+
+        await vi.advanceTimersByTimeAsync(11_501);
+
+        expect(page.closedAtMs).toHaveLength(1);
+        expect(page.clock.signal.aborted).toBe(false);
+    });
+
+    it('loses its connection at the next failure when it becomes a room\'s director while its answers are late', async () => {
+        const page = await connectPage();
+        page.setDirectsRoom(false);
+        await vi.advanceTimersByTimeAsync(15_040);
+        page.setAnswerDelay(() => 2_500);
+        await vi.advanceTimersByTimeAsync(2 * MAX_MS_SINCE_FIRST_FAILED_CLOCK_REQUEST);
+        expect(page.clock.signal.aborted).toBe(false);
+
+        page.setDirectsRoom(true);
+        await vi.advanceTimersByTimeAsync(4_000);
+
+        expect((page.clock.signal.reason as Error).message).toBe('No good clock answer over the open socket in time.');
     });
 });
 
