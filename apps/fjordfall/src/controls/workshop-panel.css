@@ -405,9 +405,16 @@
 @media (orientation: landscape) and (max-height: 440px) {
     /* The action row shares the bottom edge with the five navigation buttons. */
     .studio.workshop { --action-width: min(48.5vw, 300px, calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - max(244px, 13rem))); }
-    .workshop-panel .workshop-actions:has(.choose-destination) { width: var(--action-width); }
+    .workshop-panel .workshop-actions:has(.choose-destination) {
+        width: var(--action-width);
+        gap: 2px;
+    }
     .workshop-panel .workshop-actions:has(.choose-destination) > button {
         padding: 0;
+    }
+    .workshop-panel .workshop-actions:has(.choose-destination) > button.primary {
+        min-width: min-content;
+        overflow-wrap: normal;
     }
     .workshop-panel .workshop-actions > button.choose-destination { flex-grow: .8; min-width: 4.15em; }
     .workshop-actions button span br { display:none; }
