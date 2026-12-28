@@ -349,7 +349,8 @@ export class ALInboundStoreLane {
     private async writeRetainedDeliveryDueNow(effectId: string, workType: string, nowMs: number): Promise<boolean> {
         const { workQueue, admissionStore } = this.input.stores;
         const observed = await workQueue.getItem(toALInboundWorkKey(admissionStore.namespace, effectId));
-        return observed?.typeId === workType && isALInboundRetryDueAfter(observed, nowMs) &&
+        return observed?.typeId === workType && observed.status === EntityStatus.RETRY &&
+            resolveALWorkEntryDueAtMs(observed) > nowMs &&
             await workQueue.replaceIfObserved(observed, toALInboundRetryDueAt(observed, nowMs)) !== null;
     }
 
@@ -408,11 +409,15 @@ export class ALInboundStoreLane {
      */
     private async readNextReadyAtMs(port: ALWorkQueuePort, nowMs: number): Promise<number | undefined> {
         this.evictWhenDue();
-        return await this.readiness.readOpenedStore(
+        const readyAtMs = await this.readiness.readOpenedStore(
             () =>
                 this.conversationLook.readNextReadyAtMs(() => this.workSelector.readNextReadyAtMs(port, nowMs), nowMs),
             undefined
         );
+        if (!mayALInboundProbeAnswerStand(this.workSelector.hasWalkedRow(), this.input.durableWorkOwnership)) {
+            this.work.forgetReadiness();
+        }
+        return readyAtMs;
     }
 
     /** The memory pair has no eviction loop of its own: its round sweeps it, at most once per interval. */
@@ -758,8 +763,6 @@ export class ALInboundStoreLane {
             // The rotation answers readiness: work the eligibility rules defer must not report as due.
             readNextReadyAtMs: (port, nowMs) => this.readNextReadyAtMs(port, nowMs),
             readinessMemoryMs: resolveALInboundReadinessMemoryMs(input.lane, dependencies.orderingObserver),
-            mayAnswerStand: () =>
-                mayALInboundProbeAnswerStand(this.workSelector.hasProbedRow(), input.durableWorkOwnership),
             selectReady: (port, pageSize) => this.selectInboundWork(port, pageSize),
             claimSuccessor: {
                 claim: (port, position) => {
@@ -826,10 +829,6 @@ function createALInboundLaneControlAdmission(
         readGapNackRelayHops: dependencies.readGapNackRelayHops,
         isLayoutChildPeer: dependencies.isLayoutChildPeer
     });
-}
-
-function isALInboundRetryDueAfter(entry: ResourceEntry, nowMs: number): boolean {
-    return entry.status === EntityStatus.RETRY && resolveALWorkEntryDueAtMs(entry) > nowMs;
 }
 
 function toALInboundRetryDueAt(entry: ResourceEntry, nowMs: number): ResourceEntry {

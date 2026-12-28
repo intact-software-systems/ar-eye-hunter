@@ -87,14 +87,10 @@ export class ALWorkReadinessMemory {
             : undefined;
     }
 
-    /**
-     * Reads storage through `read` and remembers its answer, unless an invalidation landed meanwhile or `mayStand`,
-     * asked once it answered, refuses it.
-     */
+    /** Reads storage through `read` and remembers its answer, unless an invalidation landed meanwhile. */
     async readProbe(
         nowMs: number,
-        read: () => Promise<number | undefined>,
-        mayStand: () => boolean = () => true
+        read: () => Promise<number | undefined>
     ): Promise<ALWorkReadinessProbe> {
         const cause = this.answer === undefined ? this.invalidation ?? 'no-memory' : 'age-bound';
         this.invalidation = undefined;
@@ -102,7 +98,7 @@ export class ALWorkReadinessMemory {
         this.probeInFlight = true;
         try {
             const readyAtMs = await read();
-            if (generation === this.generation && mayStand()) {
+            if (generation === this.generation) {
                 this.answer = { readyAtMs, observedAtMs: nowMs };
             }
             return { cause, readyAtMs };

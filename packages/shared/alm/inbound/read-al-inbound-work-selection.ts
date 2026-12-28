@@ -144,7 +144,7 @@ export interface ALInboundWorkSelector {
      */
     readNextReadyAtMs(port: ALWorkQueuePort, nowMs: number): Promise<number | undefined>;
     /** Whether the last probe read any row, one it held back or that is not due among them. */
-    hasProbedRow(): boolean;
+    hasWalkedRow(): boolean;
     selectReady(port: ALWorkQueuePort, pageSize: number): Promise<ALWorkReadySelection>;
     /**
      * What this batch's own eligibility read observed for the row it claimed, so the delivery that
@@ -352,7 +352,7 @@ export function createALInboundWorkSelector(
     let claimedControlSends: readonly ALInboundClaimedControlSend[] = [];
     return {
         readNextReadyAtMs: (port, nowMs) => readALInboundNextReadyAtMs(page, port, nowMs),
-        hasProbedRow: () => page.hasWalkedRow(),
+        hasWalkedRow: () => page.hasWalkedRow(),
         selectReady: async (port, pageSize) => {
             const claimed = await readALInboundClaimedSelection({
                 page,

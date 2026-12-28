@@ -1056,8 +1056,8 @@ publication succeed. The event's `data` is the event itself:
 - `kind`: `admission-outcome`, `ordering-position`, `effect-drain`,
   `claim-settled`, `receipt-sign` or `rotation-alive`, plus explicitly enabled
   `acknowledgement-association` and `acknowledgement-handoff`. There is no
-  `readiness-probe` on this topic: the inbound rotation probes storage on every
-  engine pass by construction, and relaying one event per pass doubled the
+  `readiness-probe` on this topic: an inbound lane that holds a row probes
+  storage on every engine pass, and relaying one event per pass doubled the
   page's measured per-operation cost in the conformance lane (8.2 → 20.9 ms/op)
   and delayed RTC signaling until the cell failed, so the inbound owner does not
   relay probes and `rotation-alive` below is its liveness witness instead
@@ -1333,9 +1333,11 @@ publication succeed. The event's `data` is the event itself:
   rotation's own page reads, summed, each timed from before its read to its
   settlement, so the engine's time between reads is not in it and one crawling
   scan is not averaged away by the rest. An idle engine passes 2.4 to 3.6 s apart
-  at its jittered ceiling and every pass walks the rotation, so a live idle owner
-  states one on every idle pass, and silence well beyond 3.6 s means its rotation
-  stopped. It is the liveness witness the suppression above costs: without it a
+  at its jittered ceiling, and each of those passes walks the rotation (a
+  session's durable lane that holds no row skips only a pass within 1.2 s of its
+  last walk), so a live idle owner states one on every idle pass, and silence
+  well beyond 3.6 s means its rotation stopped. On such a lane `rotationCount`
+  therefore no longer counts engine passes. It is the liveness witness the suppression above costs: without it a
   rotation that keeps finding nothing and a rotation that stopped running both
   report nothing at all
 - `rotation-alive` also carries `deferredRotationCount`, how many of the

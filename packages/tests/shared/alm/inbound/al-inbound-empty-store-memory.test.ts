@@ -94,6 +94,43 @@ describe('a session\'s inbound lane whose durable store holds no row', () => {
         expect(countPages(await runPass(page))).toBe(2 * WALK_PAGES);
     });
 
+    it('remembers again once the row it held is delivered', async () => {
+        let hasConsumer = false;
+        const page = await createPage({ lanes: { ws: { canDispatchMessage: () => hasConsumer } } });
+        await admit(page, 'ws', copy(1));
+        await settle(page);
+        expect(countPages(await runPass(page)), 'the held row is read').toBe(WALK_PAGES);
+
+        hasConsumer = true;
+        await settle(page);
+
+        expect(deliveredSeqs(page.ws)).toEqual([1]);
+        expect(await runPass(page)).toEqual([]);
+    });
+
+    it('hears no more commits on the store once disposed', async () => {
+        const page = await createPage();
+        const { admissionStore } = page.ws.stores;
+        const subscribe = admissionStore.onConversationsChanged.bind(admissionStore);
+        let subscribed = 0;
+        vi.spyOn(admissionStore, 'onConversationsChanged').mockImplementation((listener) => {
+            const subscription = subscribe(listener);
+            subscribed += 1;
+            return {
+                unsubscribe: () => {
+                    subscribed -= 1;
+                    subscription.unsubscribe();
+                }
+            };
+        });
+        const reconnected = createInboundTestRuntime({ carrier: 'ws', stores: page.ws.stores, effectWorkerId: 'al-inbound:reconnected' });
+        expect(subscribed).toBeGreaterThan(0);
+
+        await reconnected.runtime.dispose();
+
+        expect(subscribed).toBe(0);
+    });
+
     it.each(WALKED_STATUSES)('delivers its own commit at once, though it lands before a running walk reads %s', async (status) => {
         const page = await createEmptyPage({ lanes: { ws: { dispatchOutcome: 'retry' } } });
         const resume = await holdWalkBefore(page, 'ws', status);

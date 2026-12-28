@@ -130,11 +130,10 @@ export interface ALWorkLoopDependencies<TSuccession = never> {
     /**
      * How long one probe's answer stands before storage is read again. An owner whose probe is a pure
      * readiness read passes `AL_WORK_READINESS_MEMORY_MS`; an owner whose rows others write without
-     * telling it passes `AL_WORK_PROBE_EVERY_ROUND`.
+     * telling it passes `AL_WORK_PROBE_EVERY_ROUND`. An owner that can let only some of its answers stand
+     * calls `ALWorkLoop.forgetReadiness()` during the probe of each other one.
      */
     readonly readinessMemoryMs: number;
-    /** Asked once a probe answered: whether that answer may stand at all. Absent, every answer may. */
-    readonly mayAnswerStand?: () => boolean;
     /** Reads eligible work; the port owns reservation. */
     readonly selectReady: (
         port: ALWorkQueuePort,
@@ -549,7 +548,8 @@ export class ALWorkLoop<TSuccession = never> {
 
     /**
      * Drops the remembered answer and keeps a running probe from storing its own, so the next engine round
-     * probes: another owner's commit may have written this owner's rows, or moved what its answer rests on.
+     * probes: another owner's commit may have written this owner's rows or moved what its answer rests on, or
+     * the owner calls it during a probe whose answer must not stand.
      */
     forgetReadiness(): void {
         this.readiness.forget('external-wake');
@@ -571,13 +571,13 @@ export class ALWorkLoop<TSuccession = never> {
      * or the memory ages out.
      */
     private async readReadyAtMs(nowMs: number): Promise<number | undefined> {
-        const { clock, diagnostics, mayAnswerStand, port, readNextReadyAtMs, workerId } = this.dependencies;
+        const { clock, diagnostics, port, readNextReadyAtMs, workerId } = this.dependencies;
         const standing = this.readiness.getStandingAnswer(nowMs);
         if (standing !== undefined) {
             return standing.readyAtMs;
         }
         const probedAtMs = clock.nowMs();
-        const probe = await this.readiness.readProbe(nowMs, () => readNextReadyAtMs(port, nowMs), mayAnswerStand);
+        const probe = await this.readiness.readProbe(nowMs, () => readNextReadyAtMs(port, nowMs));
         diagnostics?.({
             kind: 'readiness-probe',
             workerId,

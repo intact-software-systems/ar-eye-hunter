@@ -1975,9 +1975,13 @@ empty queue costs 5 page reads over a hundred passes within the memory's bound. 
 and keep a walk still running from storing its answer: the lane's own commits and batches; every commit
 on the inbound store object the page's two carriers share, since one carrier's commit can write the
 other's rows or move its next look; and another tab's announced commit, which every inbound lane of the
-page hears. The bound, `AL_INBOUND_EMPTY_LANE_MEMORY_MS` (1.2 s, half the shortest idle gap), matters
-only for a write nobody announced: every pass at the engine's idle ceiling still walks, and a page going
-idle walks again within the longest idle gap. The WS server's lane, whose rows other processes write,
+page hears. The bound, `AL_INBOUND_EMPTY_LANE_MEMORY_MS`, is 1.2 s, half the shortest idle gap, so a busy
+page still walks about once every 1.2 s a lane. It matters only for a write nobody announced: every pass
+at the engine's idle ceiling still walks, and a page going idle walks again within the longest idle gap,
+plus this bound where another task's timed pass started nothing. In a browser with the Locks API one
+writer announces nothing: a tab that is closing or disconnecting can store a frame after it gave up the
+lock. The new owner finds that row within the bound, where a lane walked on every pass would find it at
+its next pass. The WS server's lane, whose rows other processes write,
 and the volatile lane, which reads memory only, pass `AL_WORK_PROBE_EVERY_ROUND`; a lane whose work
 another tab may own beside it (`isALDurableWorkShared`, no Locks API) lets no answer stand
 ([`al-inbound-empty-store-memory.test.ts`](../../../tests/shared/alm/inbound/al-inbound-empty-store-memory.test.ts)).
