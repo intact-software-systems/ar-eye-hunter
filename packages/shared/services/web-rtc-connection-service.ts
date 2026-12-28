@@ -1235,9 +1235,7 @@ export class WebRtcConnectionService {
     }
 
     private isPeerEstablished(peer: WebRtcConnectionService.Peer): boolean {
-        return peer.connection.status.pc?.connectionState === 'connected' ||
-            peer.connection.isOpen() ||
-            this.hasOpenChannel(peer);
+        return peer.connection.status.pc?.connectionState === 'connected' || peer.connection.isOpen();
     }
 
     private createDataChannels(

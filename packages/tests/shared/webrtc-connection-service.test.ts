@@ -776,6 +776,10 @@ describe('WebRtcConnectionService peer and lane lifecycle', () => {
 
         it('reads the peer as down once its last channel closed', async () => {
             const { fixture, native } = await openMisreadLink();
+            for (const channel of native.channels) {
+                channel.readyState = 'closing';
+            }
+            expect(fixture.service.activePeerIds()).toEqual([]);
             for (const channel of [...native.channels]) {
                 await channel.close();
             }
