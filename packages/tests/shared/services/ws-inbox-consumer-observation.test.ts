@@ -46,7 +46,7 @@ function createConsumerFixture(input: ConsumerFixtureInput): ConsumerFixture {
         queueEngine: new InboxOutboxEngine(),
         inboundDiagnostics: (event) => {
             events.push(event);
-            if (input.sinkThrows && event.kind === 'consumer-invocation') {
+            if (input.sinkThrows) {
                 throw new Error('private sink failure');
             }
         }
@@ -86,7 +86,6 @@ it.each(['returned', 'threw'] as const)('names the callback of a direct message 
         msgId: 'signal',
         typeId: 'rtc-signaling',
         carrier: 'ws',
-        selection: 'exact-type',
         outcome,
         beganAtMs: 100,
         settledAtMs: 100,
@@ -96,16 +95,13 @@ it.each(['returned', 'threw'] as const)('names the callback of a direct message 
     expect(JSON.stringify(toConsumerInvocations(fixture.events))).not.toContain('private');
 });
 
-it.each(['asks for a retry', 'throws'] as const)('hands a message to no listener when the consumer of all messages %s', async (ending) => {
+it('hands a message to no listener when the consumer of all messages throws', async () => {
     const fixture = createConsumerFixture({ sinkThrows: false });
     const calls: string[] = [];
     fixture.service.onAllInboxMessagesDo({
         onMessage: async () => {
             calls.push('all');
-            if (ending === 'throws') {
-                throw new Error('callback error');
-            }
-            return 'retry';
+            throw new Error('callback error');
         }
     });
     fixture.service.onAnyInboxMessageDo('observer', {
@@ -115,12 +111,12 @@ it.each(['asks for a retry', 'throws'] as const)('hands a message to no listener
     });
     expect(await fixture.service.acceptIncomingMessage(signal)).toMatchObject({ left: undefined, right: { kind: 'admitted' } });
     await expect.poll(() => fixture.events).toContainEqual(
-        expect.objectContaining({ kind: 'dispatch-decision', disposition: ending === 'throws' ? 'port-threw' : 'port-retry' })
+        expect.objectContaining({ kind: 'dispatch-decision', disposition: 'port-threw' })
     );
     expect(calls).toEqual(['all']);
 });
 
-it.each(['all-in', 'on-any'] as const)('does not label %s-only delivery as exact-type consumer invocation', async (selection) => {
+it.each(['all-in', 'on-any'] as const)('records no direct callback for a stored message that a consumer took (%s)', async (selection) => {
     const fixture = createConsumerFixture({ sinkThrows: false });
     const calls: string[] = [];
     const callback = {
@@ -136,7 +132,7 @@ it.each(['all-in', 'on-any'] as const)('does not label %s-only delivery as exact
     }
     expect(await fixture.service.acceptIncomingMessage(signal)).toMatchObject({ left: undefined, right: { kind: 'admitted' } });
     await expect.poll(() => calls).toEqual([selection]);
-    expect(toConsumerInvocations(fixture.events)).toMatchObject([{ selection: 'absent', outcome: 'not-invoked' }]);
+    expect(toConsumerInvocations(fixture.events)).toEqual([]);
 });
 
 it('does not report the callback of a direct message returned until it settles', async () => {
@@ -157,7 +153,7 @@ it('does not report the callback of a direct message returned until it settles',
     expect(calls).toBe(1);
     expect(toConsumerInvocations(fixture.events)).toEqual([]);
     release.resolve();
-    await expect.poll(() => toConsumerInvocations(fixture.events)).toMatchObject([{ selection: 'exact-type', outcome: 'returned' }]);
+    await expect.poll(() => toConsumerInvocations(fixture.events)).toMatchObject([{ outcome: 'returned' }]);
 });
 
 it('calls no listener after the consumer of all messages when the client closed meanwhile', async () => {
@@ -278,13 +274,13 @@ it('observes an RTC receiver whose native callback throws, and keeps the error o
         left: undefined,
         right: { kind: 'admitted' }
     });
-    await expect.poll(() => toConsumerInvocations(fixture.events)).toMatchObject([{ selection: 'exact-type', outcome: 'threw' }]);
+    await expect.poll(() => toConsumerInvocations(fixture.events)).toMatchObject([{ outcome: 'threw' }]);
     expect(calls).toBe(1);
     expect(errorLog).toHaveBeenCalledWith('A direct message callback failed', original);
     expect(JSON.stringify(toConsumerInvocations(fixture.events))).not.toContain('private');
 });
 
-it('preserves the error of the consumer of all messages through admitted delivery when the consumer diagnostic sink fails', async () => {
+it('preserves the error of the consumer of all messages through admitted delivery when the diagnostic sink fails', async () => {
     const fixture = createConsumerFixture({ sinkThrows: true });
     const original = new Error('original callback failure');
     let observedError: Error | undefined;
@@ -313,5 +309,4 @@ it('preserves the error of the consumer of all messages through admitted deliver
     await expect.poll(() => errorCount).toBe(1);
     expect(calls).toBe(1);
     expect(observedError).toBe(original);
-    expect(toConsumerInvocations(fixture.events)).toMatchObject([{ selection: 'absent', outcome: 'not-invoked' }]);
 });

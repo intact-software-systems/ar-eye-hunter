@@ -20,7 +20,7 @@ export const MAX_HELD_INBOUND_RTC_SIGNALS = 256;
 export const HELD_INBOUND_RTC_SIGNAL_RECHECK_MS = 1_000;
 
 export namespace HeldInboundRtcSignals {
-    /** A signal the inbound creation policy answered `retry` for. */
+    /** A signal of a peer the page does not take yet. */
     export interface Signal {
         readonly envelope: ALMessage;
         readonly signal: QRtcSignalingMessage;

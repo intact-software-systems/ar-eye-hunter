@@ -9,6 +9,8 @@ import { canBindLoopback, listenPort } from './support/control-api-test-server.t
 const EPHEMERAL_PORT_FLOOR = 32_768;
 const PRIVILEGED_PORT_CEILING = 1_024;
 const SAMPLED_PORTS = 128;
+// A listener here leaves 127.0.0.1 free, so only a probe of every address finds it. Linux has all of 127.0.0.0/8.
+const OTHER_LOOPBACK_HOST = process.platform === 'linux' ? '127.0.0.2' : '127.0.0.1';
 
 test('free ports avoid the ephemeral range and ports already bound', async () => {
     if (!(await canBindLoopback())) {
@@ -23,6 +25,9 @@ test('free ports avoid the ephemeral range and ports already bound', async () =>
             expect(port).toBeLessThan(EPHEMERAL_PORT_FLOOR);
             held.push(listenPort('0.0.0.0', port));
         }
+        const nextPort = readFreePort() + 1;
+        held.push(listenPort(OTHER_LOOPBACK_HOST, nextPort));
+        expect(readFreePort()).not.toBe(nextPort);
     }
     finally {
         for (const listener of held) {

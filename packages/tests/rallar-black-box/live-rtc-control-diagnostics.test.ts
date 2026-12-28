@@ -116,9 +116,9 @@ describe('live RTC control client', () => {
     it('captures literal selected-consumer and pre-dispatch facts once without inventing a claim receipt', async () => {
         httpFixture.state.recorderJsonl = [
             '{"name":"bypass","agentId":"agent-a","atEpochMs":110,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"atEpochMs":109,"data":{"kind":"dispatch-decision","workerId":"worker","effectId":"effect","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","lane":"durable","attempts":1,"atEpochMs":10,"disposition":"local-disabled","reason":"private-consumer-sentinel"}}}}',
-            '{"name":"consumer","agentId":"agent-b","atEpochMs":120,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"atEpochMs":119,"data":{"kind":"consumer-invocation","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","selection":"exact-type","outcome":"returned","beganAtMs":0,"settledAtMs":5,"error":"private-consumer-sentinel","workerId":"not-an-owned-claim"}}}}',
-            '{"name":"wildcard","agentId":"agent-c","atEpochMs":130,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"consumer-invocation","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","selection":"absent","outcome":"not-invoked","beganAtMs":0,"settledAtMs":0}}}}',
-            '{"name":"wrong-type","agentId":"agent-b","atEpochMs":121,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"consumer-invocation","msgId":"signal","typeId":null,"selection":"exact-type","outcome":"returned"}}}}'
+            '{"name":"consumer","agentId":"agent-b","atEpochMs":120,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"atEpochMs":119,"data":{"kind":"consumer-invocation","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","outcome":"returned","beganAtMs":0,"settledAtMs":5,"error":"private-consumer-sentinel","workerId":"not-an-owned-claim"}}}}',
+            '{"name":"failed-consumer","agentId":"agent-c","atEpochMs":130,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"consumer-invocation","msgId":"signal","typeId":"rtc-signaling","carrier":"ws","outcome":"threw","beganAtMs":0,"settledAtMs":0}}}}',
+            '{"name":"wrong-type","agentId":"agent-b","atEpochMs":121,"value":{"topic":"rallar.browser.alm.inbound_diagnostics","payload":{"data":{"kind":"consumer-invocation","msgId":"signal","typeId":null,"outcome":"returned"}}}}'
         ].join('\n');
         const captured = await httpFixture.control.captureDiagnostics({
             testInfo: {
@@ -148,7 +148,6 @@ describe('live RTC control client', () => {
                     kind: 'consumer-invocation',
                     msgId: 'signal',
                     typeId: 'rtc-signaling',
-                    selection: 'exact-type',
                     outcome: 'returned',
                     beganAtMs: 0,
                     settledAtMs: 5,
@@ -159,7 +158,7 @@ describe('live RTC control client', () => {
                 }]
             }
         });
-        expect(captured.checkpoint.agents[2].details).toMatchObject({ lifecycleHistory: { events: [{ selection: 'absent', outcome: 'not-invoked' }] } });
+        expect(captured.checkpoint.agents[2].details).toMatchObject({ lifecycleHistory: { events: [{ outcome: 'threw' }] } });
         expect(JSON.stringify(captured)).not.toContain('private-consumer-sentinel');
         expect(JSON.stringify(captured)).not.toContain('not-an-owned-claim');
         expect(httpFixture.state.recorderReads).toBe(1);

@@ -664,7 +664,6 @@ describe('actual RTC consumer evidence', () => {
         msgId: 'signal',
         typeId: 'rtc-signaling',
         carrier: 'ws',
-        selection: 'exact-type',
         outcome: 'returned',
         beganAtMs: 0,
         settledAtMs: 5
@@ -706,7 +705,6 @@ describe('actual RTC consumer evidence', () => {
                 lane: null,
                 effectId: null,
                 attempts: null,
-                selection: 'exact-type',
                 outcome: 'returned',
                 beganAtMs: 0,
                 settledAtMs: 5,
@@ -715,19 +713,17 @@ describe('actual RTC consumer evidence', () => {
         ]);
     });
 
-    it.each(['returned', 'threw', 'not-invoked'])('retains literal %s with no arbitrary content', (outcome) => {
-        const selection = outcome === 'not-invoked' ? 'absent' : 'exact-type';
+    it.each(['returned', 'threw'])('retains literal %s with no arbitrary content', (outcome) => {
         const history = toNotificationHistory(
             toSignalingRow({
                 ...consumer,
-                selection,
                 outcome,
                 error: 'private-sentinel',
                 route: { credential: 'private-sentinel' },
                 signal: { sdp: 'private-sentinel' }
             })
         );
-        expect(history).toMatchObject({ events: [{ selection, outcome }] });
+        expect(history).toMatchObject({ events: [{ outcome }] });
         expect(JSON.stringify(history)).not.toContain('private-sentinel');
     });
 
@@ -737,13 +733,12 @@ describe('actual RTC consumer evidence', () => {
             msgId: 'm'.repeat(257),
             beganAtMs: false,
             settledAtMs: null,
-            selection: 'private-sentinel',
             outcome: 'private-sentinel',
             workerId: 'invented',
             attempts: 99
         });
         expect(toNotificationHistory(jsonl)).toMatchObject({
-            events: [{ msgId: null, workerId: null, attempts: null, selection: null, outcome: null, beganAtMs: null, settledAtMs: null }]
+            events: [{ msgId: null, workerId: null, attempts: null, outcome: null, beganAtMs: null, settledAtMs: null }]
         });
         expect(toNotificationHistory(toSignalingRow({ ...decision, workerId: null, effectId: false, attempts: 0, atEpochMs: -1 }))).toMatchObject({
             events: [{ workerId: null, effectId: null, attempts: 0, producerAtEpochMs: null }]
