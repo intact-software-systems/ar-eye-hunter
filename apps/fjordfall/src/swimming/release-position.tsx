@@ -95,7 +95,7 @@ export function ReleaseControls({ world, history, chooseArea, change }: Position
 
 interface SwimAreaProps {
     readonly world: FjordWorld;
-    readonly currentWorld: boolean;
+    readonly originalRoute?: string;
     readonly item: WorldObject;
     readonly history: readonly ReleasePosition[];
     readonly place: (history: readonly ReleasePosition[]) => void;
@@ -103,14 +103,17 @@ interface SwimAreaProps {
 
 const center = { x: 0, z: 0 };
 
-export function SwimArea({ world, currentWorld, item, history, place }: SwimAreaProps) {
+export function SwimArea({ world, originalRoute, item, history, place }: SwimAreaProps) {
     const last = history.at(-1);
     function preview(point: GroundPoint) {
         const fit = resolveSwimFit(world, item, point);
         if (!fit) {
-            return currentWorld
-                ? 'Release needs clear water with a bank to the south. For open water, use Cancel → Place preview → Powers → Swim.'
-                : 'No clear water nearby. Try deeper water with a clear bank to the south.';
+            const blocked =
+                'Copy needs a clear south bank. Back keeps edits. A successful preview measures from its new pin.';
+            return originalRoute
+                ? blocked + ' Cancel drops edits. For the original, ' + originalRoute +
+                    ' → Powers → Swim → View. Tap open water nearby.'
+                : blocked + ' Try deeper water near shore.';
         }
         const position = { ...fit.sites[0].water, site: 0, fit, pin: point, turns: last?.turns ?? item.turns };
         if (last?.x !== position.x || last.z !== position.z) {

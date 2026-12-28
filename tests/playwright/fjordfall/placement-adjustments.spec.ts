@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import { drawRecipe } from './drawings/draw-recipe.ts';
 import {
@@ -139,6 +139,17 @@ test('Undo after rotating a failed Water search keeps placement blocked until a 
     expect((await worldFile(page)).world.objects).toMatchObject([{ turns: 0 }]);
 });
 
+async function checkCompactPerch(cue: Locator, name: string) {
+    const page = cue.page();
+    const viewport = page.viewportSize()!;
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, name + '-' + width);
+        await expect.soft(cue).toBeInViewport({ ratio: .98, timeout: 1000 });
+    }
+    await page.setViewportSize(viewport);
+}
+
 test('choose a treetop home instead of launching a copy in clear air', async ({ page, context, hasTouch }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
@@ -154,12 +165,7 @@ test('choose a treetop home instead of launching a copy in clear air', async ({ 
     }
     const perch = page.getByText(/Back to Fly preview → Keep for later → Place preview → Free/);
     await picture(page, 'launch');
-    for (const [width, height] of [[320, 568], [568, 320]]) {
-        await page.setViewportSize({ width, height });
-        await picture(page, 'launch-' + width);
-        await expect.soft(perch).toBeInViewport({ ratio: .98, timeout: 1000 });
-    }
-    await page.setViewportSize({ width: 390, height: 844 });
+    await checkCompactPerch(perch, 'launch');
     await expect(page.getByText(/Fly a copy from clear air/)).toContainText('Your original stays in Archipelago');
     await expect.soft(perch).toBeInViewport({ ratio: .98, timeout: 1000 });
     await button(page, 'Choose on map').click();
@@ -283,5 +289,48 @@ for (const movement of ['Drive', 'Stay', 'Fly']) {
         else {
             await expect(button(page, 'Free')).toBeVisible();
         }
+    });
+}
+
+for (const start of ['Fly', 'Launch as…']) {
+    test('perching from paper via ' + start + ' returns through Make 3D', async ({ page }) => {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto('/');
+        await button(page, 'Choose world').click();
+        await drawInQuickWorld(page, 'Archipelago');
+        for (const action of ['Try the trout', 'More tools', 'Animate', start]) {
+            await button(page, action).click();
+        }
+        const fly = start === 'Fly';
+        if (fly) {
+            await page.getByLabel('Ride feel').selectOption('Graceful');
+            await button(page, 'Berry').click();
+            await button(page, 'Preview here').click();
+        }
+        else {
+            await button(page, 'Bird').click();
+            await button(page, 'Archipelago · 0 objects').click();
+        }
+        const cue = page.getByText(/Perch\?/);
+        const route = fly
+            ? 'Back to Fly preview → Keep for later → Make 3D → Place preview → Free'
+            : 'Cancel → Make 3D → Place preview → Powers → Fly → Free';
+        await expect.soft(cue).toContainText(route, { timeout: 1000 });
+        await checkCompactPerch(cue, 'paper');
+        await button(page, 'Choose on map').click();
+        await expect.soft(cue).toContainText(route, { timeout: 1000 });
+        await expect.soft(cue).toBeInViewport({ ratio: .98, timeout: 1000 });
+        await button(page, 'Back').click();
+        const close = fly ? ['Back', 'Keep for later'] : ['Cancel'];
+        const powers = fly ? [] : ['Powers', 'Fly'];
+        for (const action of [...close, 'Make 3D', 'Place preview', ...powers, 'Free', 'Place here']) {
+            await button(page, action).click();
+        }
+        await expect(button(page, 'Saved')).toBeVisible();
+        const { world } = await worldFile(page);
+        expect(world.objects).toMatchObject([{
+            abilities: { enabled: ['Fly'] },
+            ...(fly && { rideFeel: 'Graceful', travelDesign: { wings: { tint: 0xff3399 } } })
+        }]);
     });
 }

@@ -28,6 +28,7 @@ import './launch-studio.css';
 import { useLaunchPlacement, type PlacementInput } from './use-launch-placement.ts';
 
 export interface LaunchStudioProps {
+    readonly originalRoute?: string;
     readonly travelPreview?: 'here' | 'choose';
     readonly travel?: { readonly model: WorldObject; readonly kind: LaunchKind; };
     readonly source: WorldObject;
@@ -139,6 +140,7 @@ export function LaunchStudio(props: LaunchStudioProps) {
                     {...choice}
                     studio={studio}
                     travelPreview={props.travelPreview}
+                    originalRoute={props.originalRoute}
                     back={here ? back : cancelPlacement}
                     cancel={cancel}
                     findWater={() => select('Archipelago', 'water')}

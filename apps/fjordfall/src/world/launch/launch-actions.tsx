@@ -60,7 +60,7 @@ export function LaunchActions(props: ActionProps) {
                     {props.perch ? 'Fly a copy from clear air. ' + props.perch : launch.hint} Your original stays in
                     {' '}
                     {studio.snapshot().world.name}. {!companion && (props.perch
-                        ? 'Place in world opens Build.'
+                        ? 'Place in world → Build.'
                         : 'Place in world opens the copy in Build without playing.')}
                 </small>
                 {trial.item.disabledRules?.length

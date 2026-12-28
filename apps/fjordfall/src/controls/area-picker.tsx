@@ -54,8 +54,8 @@ export function AreaPicker({ world, start, hint, issue, preview, heading }: Area
             <div className="map-options">
                 <strong>{world.name}</strong>
                 {!!places.length && <LandmarkChoice places={places} selected={selected} choose={select} />}
-                <span>{hint}</span>
-                <small>Tap the map or use arrows to move 1 m. Hold Shift for 10 m.</small>
+                {(!error || error === issue) && <span>{hint}</span>}
+                <small>Tap the map or use arrows (1 m, Shift for 10 m).</small>
                 <output>{mapSurface(world, selected)} · {x}, {z}{heading && ' · ' + heading.degrees + '°'}</output>
                 {error && <small className="warning" role="alert">{error}</small>}
                 <div className="area-actions">

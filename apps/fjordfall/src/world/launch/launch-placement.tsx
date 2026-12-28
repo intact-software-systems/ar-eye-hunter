@@ -17,25 +17,26 @@ import { LaunchHeader, useLaunchReturn } from './launch-header.tsx';
 import type { LaunchChoice, LaunchStudioProps } from './launch-studio.tsx';
 import { PositionReadout } from './position-readout.tsx';
 
-interface PlacementProps extends LaunchChoice, Pick<LaunchStudioProps, 'back' | 'cancel' | 'studio' | 'travelPreview'> {
+interface PlacementProps
+    extends LaunchChoice, Pick<LaunchStudioProps, 'back' | 'cancel' | 'studio' | 'travelPreview' | 'originalRoute'> {
     readonly findWater: () => void;
 }
 const center = { x: 0, z: 0 };
 
-function perchHint({ studio, source, initial, travelPreview }: PlacementProps) {
+function perchHint({ studio, source, initial, travelPreview, originalRoute = 'Place preview' }: PlacementProps) {
     const { world, editing } = studio.snapshot();
     if (initial.kind !== 'Bird' || initial.destination !== world || !world.terrain || editing || studio.room) {
         return;
     }
     if (travelPreview) {
-        return 'Perch? Back to Fly preview → Keep for later → Place preview → Free.';
+        return 'Perch? Back to Fly preview → Keep for later → ' + originalRoute + ' → Free.';
     }
     const movement = currentMovements(source);
     if (movement.includes('Fly')) {
-        return 'Perch? Cancel → Place preview → Free.';
+        return 'Perch? Cancel → ' + originalRoute + ' → Free.';
     }
     if (movement.includes('Stay')) {
-        return 'Perch? Cancel → Place preview → Powers → Fly → Free.';
+        return 'Perch? Cancel → ' + originalRoute + ' → Powers → Fly → Free.';
     }
 }
 

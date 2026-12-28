@@ -68,6 +68,7 @@ export function TravelWorkshop(props: TravelWorkshopProps) {
         return (
             <WorkshopFeedback studio={studio} localAlert={false}>
                 <LaunchStudio
+                    originalRoute={props.originalRoute}
                     studio={studio}
                     source={original}
                     travel={{ model, kind: name === 'Fly' ? 'Bird' : 'Vehicle' }}
