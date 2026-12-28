@@ -7,10 +7,9 @@ through one action, `.github/actions/alm-conformance-lane/action.yml`:
 - the `smoke` scope on the in-memory API, as the required `alm-smoke` lane of
   `.github/workflows/release-gate.yml`;
 - the `full` scope on the PostgreSQL API, required over every carrier (D794, D1236), as the
-  `alm-full` lane of `.github/workflows/release-gate.yml`. That lane runs only when its caller passes
-  `alm_full_scope`: the Branch Release Gate does when its own `alm-changes` job finds a path changed
-  since the merge base that can change the lane (or that job fails), so `Branch Release Gate
-  result` waits for it; the main-push deploy never does. It checks out the pull request's head.
+  `alm-full` lane of `.github/workflows/release-gate.yml`. That lane runs only on a pull request
+  whose lane selection (`scripts/lane-selection/README.md`) names it, or fails, so `Branch Release Gate
+  result` waits for it; the main-push deploy never runs it. It checks out the pull request's head.
   The same legs run as an observation in `.github/workflows/alm-conformance-observation.yml`, which
   nothing waits for and no other workflow calls. The workflow starts itself on every `main` push
   except one that changes only `performance-observations/**`, and on dispatch on any branch, never on

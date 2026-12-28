@@ -401,12 +401,19 @@ parallel:
 | `postgres-integration` | migrations, Postgres integration, three native Bun tests on PostgreSQL (tournament fanout, query planning, suspended transaction), presence expiry last                                                                                                                                            |
 | `postgres-proofs`      | migrations, ten API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout, the short session ownership scenarios) with the first-time guest vacancy proof after room events, Postgres full-stack smoke |
 | `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                         |
-| `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over every carrier on the PostgreSQL API, two runners each, split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                       |
+| `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over every carrier on the PostgreSQL API, two runners each, split by family; only on a pull request whose lane selection names it, never on the deploy path                                                                     |
+
+A broad ready run starts only the lanes the pull request can change (TOOL9). `branch-release-gate.yml`'s
+`lane-selection` job looks up each path changed since the merge base with `main`, never with the pull
+request's own base branch, in the one table `scripts/lane-selection/lanes-by-changed-path.ts`, and passes the
+union to both gates. A path without a row runs every lane, `checks`, `unit-tooling` and `docs` always run,
+and a skipped lane that was not selected counts as success. A selection that fails runs every lane and fails
+`Branch Release Gate result`. When a test says that a lane reads a file whose row leaves the lane out, add the
+lane to that row (`scripts/lane-selection/README.md`).
 
 The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks` and `grumpy-town`)
-validate in `games-release-gate.yml`: required for broad ready-PR validation when game/shared
-changes select it, skipped in draft or when the diff is exclusively platform, and never run on the
-deploy path.
+validate in `games-release-gate.yml`: required for broad ready-PR validation when the selection names one of
+its lanes, skipped in draft or when the diff is exclusively platform, and never run on the deploy path.
 Its lanes run in parallel:
 
 | Lane             | Runs                                                                                                                                                                                                                             |
@@ -427,13 +434,9 @@ what `npm run test:ci` runs;
 fails if a lane drops a suite or a Vitest project.
 
 The ALM conformance lane's `full` scope is required over all three carriers (`ws`, `rtc`,
-`rtc-with-ws-fallback`) on a pull request that can change the lane. `branch-release-gate.yml`'s
-`alm-changes` job runs `scripts/alm-lane-selection.mjs` on the pull request's changed paths since the
-merge base and sets `alm_full_scope` for `release-gate.yml`: true unless every changed path is one
-that cannot change the lane. When it is true, the `alm-full` lane runs every carrier's full scope at
-the pull request's head, so `Branch Release Gate result` waits for it (a failed detection runs it; a
-pull request the lane does not select skips the lane, which counts as success). `deploy.yml` passes
-no `alm_full_scope`, so no deployment waits for it. On `main` the full scope is an observation:
+`rtc-with-ws-fallback`) on a pull request that can change the lane: when the selection names `alm-full`, the
+lane runs every carrier's full scope at the pull request's head, so `Branch Release Gate result` waits for
+it. The lane runs on pull requests only, so no deployment waits for it. On `main` the full scope is an observation:
 `alm-conformance-observation.yml` runs the same six legs on the PostgreSQL API at the event's own
 commit, and nothing waits for it. That workflow starts itself on every `main` push except one that
 changes only `performance-observations/**`, and on dispatch on any branch, never on a pull request.
