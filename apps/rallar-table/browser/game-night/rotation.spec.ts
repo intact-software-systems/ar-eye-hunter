@@ -10,6 +10,8 @@ import {
     copyInvitation,
     createGameNight,
     finishCheckers,
+    launchAlert,
+    readNextOffer,
     releaseTable,
     replayEventRequest,
     takeSeat
@@ -230,6 +232,7 @@ test('an expired claim cannot displace the next waiting player', async ({ browse
     await admit(late, link, 'Bea');
     await admit(next, link, 'Cam');
     await takeSeat(page);
+    const alert = readNextOffer(late);
     await late.getByRole('button', { name: 'Play next' }).click();
     await expect(late.getByRole('timer')).toBeVisible();
     await next.getByRole('button', { name: 'Play next' }).click();
@@ -247,9 +250,12 @@ test('an expired claim cannot displace the next waiting player', async ({ browse
     await expect(next.getByText('You · Ivory')).toBeVisible();
     expect(await replayEventRequest(late, claim)).toBe(400);
     await expect(late.getByText(/offer expired/i)).toBeVisible();
-    await late.getByRole('button', { name: 'Play next' }).click();
-    await expect(late.getByRole('button', { name: 'Leave queue' })).toBeVisible();
+    const returning = await launchAlert(late, await alert);
+    await expect(returning.getByRole('status').filter({ hasText: 'This table alert has expired.' })).toBeVisible();
+    await expect(returning.getByRole('button', { name: /Take seat|Resume seat/ })).toHaveCount(0);
+    await returning.getByRole('button', { name: 'Play next' }).click();
+    await expect(returning.getByRole('button', { name: 'Leave queue' })).toBeVisible();
     await play(page, ['c3', 'd4']);
     await expect(next.getByRole('button', { name: 'd4 red' })).toBeVisible();
-    await Promise.all([next.close(), late.close()]);
+    await Promise.all([next.close(), returning.close()]);
 });
