@@ -93,3 +93,33 @@ The expanded Build inspector offers **Powers**, **Abilities → Fly** and **What
 The [independent replay](replay.md) also found two different meanings of “here” in swimming. Check the intended rock against the proposed spot before saving. The other repeated point of confusion was a rounded body that still had a Blocky surface.
 
 The five-action Build row previously broke Edit creation across three lines. The first failing browser test now passes at tablet and both compact sizes. Independent product and code review found no blocker in that change or the registration guard. The integrated production build at afa2f1eec passed the row check, installation size and asset uniqueness, startup with a stalled worker, offline play after closing the installer and a return from a machine trial to the same companion with the original world intact. Two earlier mobile attempts to click within six seconds on a normal cold start timed out. These remain separate from worker registration.
+
+## Choosing a home before saving
+
+The portrait player saved at (−8.3, 25.7). The [split rock](../../../src/terrain/shell-bank.ts) is at (−2.5, 17.5). The 10.04 m result remains a miss. The [preview replay](../../../../../tests/playwright/fjordfall/find-spot.spec.ts) uses that exact location and reads the exported result. This lets us distinguish a better explanation from changes to the player's chosen home.
+
+| Route                              | First surprise                                                                                                                    | What to verify                                                                                                                                                                                   |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Place preview → Swim               | “Water spot found” offered no way to judge the distance. On tablet, Try nearby water moved the fish outside the view.             | Preview the closest named landmark and distance in the existing status line. Round outward to a tenth. Keep the same view and zoom when bringing an offscreen correction back.                   |
+| Bring to life → Swim → Choose area | The map had no named places. A pin at (8.5, 19.5) gave a suitable home at (13.5, 27.5), labelled only “Spot 1 of 6 · Open water”. | Identify the same landmarks as Play. Report 9.5 m from the pin before committing. Keep exact placement taps available even beside a marker. Show the alternative when there is no suitable bank. |
+| Play → Map                         | The disabled selected name appeared again beside the actual choice.                                                               | Check both maps for a single occurrence after selection. A restored search location does not imply a player chose a pin.                                                                         |
+
+Release fish needs a viewpoint on shore. The [site search](../../../src/terrain/lagoon-sites.ts) checks that clearance. Ordinary placement can place a swimmer in open water. Keep that distinction. The swimming launch buttons save copies, including Place in world. Choosing Cancel and placing from the original workshop avoids that commitment.
+
+## Three ways to fly from Build
+
+An experiment on one stationary trout separated the outcomes. [Ability settings](../../../src/abilities/ability-editor.tsx) enabled flight on the same resident without adding wings. Undo removed flight. [Powers](../../../src/abilities/power-picker.tsx) then applied Fly with feather wings to that same identity. Cancelling the [private copy preview](../../../src/abilities/what-if.tsx) kept one original. Keeping both adds a second resident.
+
+Preserve the direct setting, the complete movement choice and the experiment. Tell the player when wings are included and when they are working on a copy. Returning from the preview restores Abilities. The [browser checks](../../../../../tests/playwright/fjordfall/what-if.spec.ts) exercise the compact preview, the tablet choices, cancellation and committing an additional creation.
+
+At 320 × 568 with a 45-character world name, only 19% of Keep both was visible. Scrolling to it clipped Back to abilities. Tighter vertical spacing in the experiment now keeps both visible together. The name wraps. A second resident survived reload in the commit case. The cancellation case left one unchanged drawing.
+
+## A rounded body can still look blocky
+
+All four [first attempts](replay.md) used Smooth after rounding the body. The accepted shape changed the depth profile, but retained the original surface. At 390 px, Smooth moved from x = 223 to x = 306. At narrow sizes the profile choices overlapped each other and crowded Cancel preview.
+
+The [shape preview](../../../src/controls/outline-tools.tsx) now describes both the depth and retained surface. The profiles have their own row below the fixed actions. Keeping Smooth under the same tap avoids a correction. The [rounding check](../../../../../tests/playwright/fjordfall/quiet-shape.spec.ts) covers both finishes at 320, 390, 480 and 820 px, including Undo. The enlarged-text workshop check separately found clipping on the surrounding controls.
+
+## Review after the three comparisons
+
+At `f334a52d0` the map and copy checks passed. An interrupted swim no longer reports a distance from an imaginary pin. The map labels, preview and return fit 320 × 568 and 568 × 320. Steer now inherits the dark foreground of Keep here. The guided tests include a narrow channel where turning changes the fit. These checks establish what a player can reach. The independent challenge still has to establish what they choose. Product and code reviewers found no further issues in the three comparisons. The enlarged-text check remains separate.

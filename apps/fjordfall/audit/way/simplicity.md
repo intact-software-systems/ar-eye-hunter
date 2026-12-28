@@ -10,12 +10,12 @@ This is the starting review and the protocol for the full live audit. It uses re
 
 ## What remains open
 
-The [feature freeze](../../../../docs/decisions/fjordfall/fj175.md#fj175) stays in force. The next two comparisons follow the [decision on duplicate journeys](../../../../docs/decisions/fjordfall/fj178.md#fj179).
+The [feature freeze](../../../../docs/decisions/fjordfall/fj175.md#fj175) stays in force. The [walkthrough](simplicity/walkthrough.md#choosing-a-home-before-saving) records the placement, flight and shape comparisons. The [map decision](../../../../docs/decisions/fjordfall/fj180.md#fj180) preserves precise taps and explains a different release location.
 
-1. **Where will it live?** In Archipelago, choose the same landmark through Place preview and through Bring to life → Swim → Choose area. Check whether a player can identify the rock, see any distance between the requested and proposed spot, and predict the actual home before confirming. Reopen offline and measure the distance. Preserve a quick way to start swimming.
-2. **What will change if I choose Fly?** Start from one stationary resident in Build. Compare Powers, Abilities → Fly and What if it flew? Show the subject and whether the result is private or changes the resident before asking for a choice. Check cancellation, saved identity and the return screen. Keep distinct effects available.
+1. **Can I get my swimmer back?** Check the old home and movement settings after walking on the bank. Compare the route through Swim with undoing the last change. Preserve unrelated work.
+2. **Can I pick the right creation?** Start with two residents of the same name. Confirm that repainting and changing movement apply to the intended one after reopening.
 
-Also track the difference between rounding the body and smoothing the surface. Finish the independent challenges and reconcile the [Atlas](README.md#navigation-atlas) and [13 interaction budgets](budgets.md) against the revised screens. The earlier passing routes measure known paths. Discovery and recovery need their own results. Real phone, iPad and unaided human observations remain pending.
+Finish the independent challenges and reconcile the [Atlas](README.md#navigation-atlas) and [interaction budgets](budgets.md). Keep physical observations separate.
 
 ## What the evidence already tells us
 
