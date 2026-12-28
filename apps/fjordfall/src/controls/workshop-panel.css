@@ -357,6 +357,8 @@
 }
 .workshop-tools:has(.shape-actions) > label input[type=range] { margin: 0; width: 100%; }
 .workshop-tools > .surface-choice { gap: var(--tool-gap); }
+/* Keep Smooth under the same tap when Try round body leaves the row. */
+.workshop-tools > .surface-choice > button:first-of-type { flex: 0 0 25%; }
 .workshop-panel .workshop-tools > .surface-choice > button {
     padding: 1px;
     min-width: 0;

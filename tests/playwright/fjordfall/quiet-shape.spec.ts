@@ -55,6 +55,50 @@ test('shape a trout before opening precise measurements', async ({ page }) => {
     await expect(page.getByText(/blocks · .*footprint/)).toBeHidden();
 });
 
+test('rounding the body shows which surface will stay before accepting', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Shape']) {
+        await button(page, name).click();
+    }
+    const smooth = button(page, 'Smooth');
+    for (const surface of ['Blocky', 'Smooth']) {
+        if (surface === 'Smooth') {
+            await smooth.click();
+        }
+        const target = (await smooth.boundingBox())!;
+        await button(page, 'Try round body').click();
+        const preview = page.getByLabel('Shape preview', { exact: true });
+        const cue = preview.getByText('Body depth · Surface stays ' + surface);
+        for (const [width, height] of [[320, 568], [480, 320], [820, 1180], [390, 844]]) {
+            await page.setViewportSize({ width, height });
+            await page.screenshot({ path: test.info().outputPath(surface + '-' + width + '.jpg'), quality: 85 });
+            await expect.soft(cue).toBeInViewport({ ratio: 1, timeout: 400 });
+            await expect.soft(button(page, 'Use shape')).toBeInViewport({ ratio: 1, timeout: 400 });
+            const conflicts = await preview.getByRole('button').evaluateAll((buttons) => {
+                return buttons.filter((button, index) => {
+                    const box = button.getBoundingClientRect();
+                    return buttons.slice(index + 1).some((other) => {
+                        const next = other.getBoundingClientRect();
+                        return box.right > next.left && box.bottom > next.top &&
+                            box.left < next.right && box.top < next.bottom;
+                    });
+                }).map((button) => button.textContent);
+            });
+            expect.soft(conflicts, String(width)).toEqual([]);
+        }
+        await button(page, 'Use shape').click();
+        await expect(button(page, surface)).toHaveAttribute('aria-pressed', 'true');
+        const stillHitsSmooth = await smooth.evaluate((control, box) => {
+            const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+            return control.contains(hit);
+        }, target);
+        expect.soft(stillHitsSmooth, surface).toBe(true);
+        await button(page, 'Undo').click();
+        await expect(button(page, 'Try round body')).toBeVisible();
+    }
+});
+
 async function artwork(canvas: Locator, tool: string) {
     const bytes = await canvas.screenshot({
         path: test.info().outputPath(tool + '.png'),
