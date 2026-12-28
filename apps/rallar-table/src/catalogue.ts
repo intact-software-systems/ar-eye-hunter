@@ -1,6 +1,6 @@
 import { lazy } from 'react';
 
-import { checkers } from '../public-description.ts';
+import { publicDescription as checkers } from '../public-description.ts';
 import {
     backgammonGame,
     chessGame,

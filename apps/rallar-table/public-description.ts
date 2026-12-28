@@ -1,6 +1,6 @@
 import { checkersGame } from './src/games.ts';
 
-export const checkers = {
+export const publicDescription = {
     ...checkersGame,
     name: 'Checkers',
     image: '/checkers.webp',

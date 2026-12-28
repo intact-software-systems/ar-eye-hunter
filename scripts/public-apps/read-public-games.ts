@@ -1,8 +1,8 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { checkers } from '../../apps/rallar-table/public-description.ts';
-import { relicHunters } from '../../apps/relic-hunters-v1/public-description.ts';
+import { publicDescription as checkers } from '../../apps/rallar-table/public-description.ts';
+import { publicDescription as relicHunters } from '../../apps/relic-hunters-v1/public-description.ts';
 import { readPublicApps } from './read-public-apps.ts';
 
 export interface PublicGame {
