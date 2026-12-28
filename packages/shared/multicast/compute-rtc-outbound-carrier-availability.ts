@@ -9,6 +9,7 @@ import {
 } from '../al-contracts/al-policy.ts';
 import type { ALOutboundMessageRuntime } from '../alm/outbound/al-outbound-message-runtime.ts';
 import { isOverlayForGroupRef } from '../api/api-type-utils.ts';
+import { isGroupSessionDraining } from '../api/group-client-views.ts';
 import {
     isHeldUntilNamedLayoutArrives,
     isRoutedRoomLayoutOverlay
@@ -118,7 +119,8 @@ function resolveOriginDepartureDenial(
 
 /**
  * Whether this session's own room send waits for the layout its room names rather than leave over the held one: that
- * layout may add a member, whom only a send that is stored, or that a fallback carries, can still reach.
+ * layout may add a member, whom only a send that is stored, or that a fallback carries, can still reach. A session that
+ * drains is no part of that layout and never receives it, so its sends do not wait.
  */
 function isOwnSendHeldForNamedLayout(
     input: ComputeRtcOutboundCarrierAvailabilityInput,
@@ -128,6 +130,7 @@ function isOwnSendHeldForNamedLayout(
     const { message, carrierGap, selfPeerId } = input;
     return context !== undefined && isHeldUntilNamedLayoutArrives(context.overlay, context.room.group) &&
         message.id.senderId === selfPeerId && message.targets?.mode !== 'unicast' &&
+        !isGroupSessionDraining(context.room, selfPeerId) &&
         (carrierGap === 'hand-over' || !isVolatileInCarrierGap(input, admission));
 }
 

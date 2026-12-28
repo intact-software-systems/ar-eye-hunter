@@ -15,6 +15,7 @@ import {
     readCopies,
     SERVED_REPLACED_LAYOUT_OVERLAP_MS,
     toOriginSnapshotAfterLeave,
+    toOriginSnapshotWhileDraining,
     useFakeClock
 } from './rtc-origin-overlay-fixture.ts';
 import { createPublicationRoomSnapshot, PUBLICATION_TOPIC_ID, PUBLISH_ONLY, SUBSCRIBE_ONLY } from './rtc-publication-proof-fixtures.ts';
@@ -170,6 +171,17 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         await vi.advanceTimersByTimeAsync(500);
 
         expect(result.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 2 });
+        expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
+    });
+
+    it('goes out stored from a page that is leaving, which the layout planned without it never reaches', async () => {
+        const { page, replacing } = openPageBetweenLayouts();
+        page.acceptSnapshotBeforeLayout(toOriginSnapshotWhileDraining(replacing.snapshot, 'a'));
+        const update = createUpdate('leaving', { durability: 'local-outbox' });
+
+        await page.enqueue(update);
+        await vi.advanceTimersByTimeAsync(100);
+
         expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
     });
 
