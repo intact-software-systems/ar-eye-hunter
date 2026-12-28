@@ -105,26 +105,35 @@ can find the host app without discovering a single event. The signed-in
 **Public** audience above applies to live resources only. Never export a
 listing, invitation, player alias or display grant to static site content.
 
-### Delivery across the game plans
+### Implementation order across the six plans
 
-- **Game Night** owns the shared audience terminology, host journey and
-  cross-origin exercise. Phases 1–2 prove existing controls and admission
-  in Table. Phase 3 binds a game to a court occurrence. Phase 4 checks the
-  standalone Cards release. Phase 5 uses Table as the first host. Phase 6
-  exercises the independent host using the same destination flow.
-- **Cards** phases 1–3 deliver that standalone release. Cards phase 4 and
-  Game Night phase 5 are the two sides of one integration. Cards phase 5
-  supplies Arena phase 4 with safe Hearts listings. Neither integration
-  requires the other.
-- **Rallar Party** phases 1–3 prove standalone Trivia on phones and a
-  read-only screen. Phase 4 reuses the independent host after Game Night
-  phase 6. Phase 5 can supply Arena independently after standalone play.
-  Neither is a prerequisite for the Checkers and Hearts pilot.
-- **Arena** owns discovery and navigation. Its first phase can ship with
-  existing public game descriptions. Its phase 2 exercises private access
-  and safe previews through Rallar tournaments, including direct reads,
-  registration and results. Arena phases 3–4 consume approved listings.
-  Each source must prove both Private and Public before enabling discovery.
+Read each row as work that can overlap. Phase numbers belong to their own
+plans. Start a task when its prerequisites hold, even if unrelated work in
+an earlier wave is unfinished. Reassess the next two slices after each proof.
+
+| Wave | Game Night and Cards                                                          | Party                                  | Arena                                 | Hub and Platform                         |
+| ---- | ----------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------- | ---------------------------------------- |
+| 1    | Run Game Night 1 and 2 separately in Table. Prepare Hearts rules and hand UI. | Prepare Trivia rules and phone UI.     | Start 1 with Hub.                     | Start both phase 1 pilots independently. |
+| 2    | Run Game Night 3 alongside Cards 1–3. Cards proves Game Night 4.              | Run 1–2 on the existing room APIs.     | Run 2 with Relic Hunters.             | Hub 2 and Platform 2.                    |
+| 3    | Deliver Game Night 5 and Cards 4 together using Table as host.                | Prove 3 on six phones and a TV.        | Run 3 through the owning game.        | Hub 3 and Platform 3.                    |
+| 4    | Reuse the proven launch in Game Night 6. Supply Hearts listings in Cards 5.   | Supply Trivia listings in 5.           | Integrate each ready source in 4.     | Hub 4 and Platform 4.                    |
+| 5    | Evaluate Cards 6.                                                             | Integrate 4 with the independent host. | Prove 5 with one approved exhibition. | Platform 5 with shipped examples.        |
+| 6    | No additional dependency.                                                     | Evaluate 6.                            | Evaluate 6 and 7 independently.       | No additional dependency.                |
+
+**Critical path.** After phases 1–2, verify mixed courts in Table in
+phase 3 while Cards proves standalone Hearts for phase 4. Both proofs
+must pass before the phase 5 launch. Cards owns the destination and
+Game Night owns the host. Run one cross-origin exercise before adding the
+independent host in phase 6. Party phase 4 also needs standalone Trivia
+and an eligible six-seat court. Its publication can ship earlier.
+
+**Shared work.** Let each application supply approved metadata once for
+Hub and Arena. Coordinate deployment edits at the existing workflow.
+Route common UI and middleware gaps to their existing package owners.
+Keep one integration test per journey and distinct tests for each owner's
+failure cases. Run the mixed-visibility exercise below jointly with Arena
+phase 4 as each source becomes available. Check source permissions before
+publication even if the other SPA is unavailable.
 
 ### Mixed-visibility exercise
 
@@ -167,11 +176,6 @@ an alias opt-in follows a player into the next game.
    cleanup. Leave unrelated code alone. Run affected behavior tests, typechecks,
    builds and repository checks. Require a visible browser test for changed UI.
    A second implementation of an existing Rallar concept fails review.
-
-Phases 1 and 2 can ship separately in Table. Phase 3 proves mixed activities in one
-scope. Phase 4 can start after the first two. Phase 5 needs both 3 and 4. Phase 6
-adds a host only after the cross-app journey works. Reassess the next two
-slices as evidence changes.
 
 ## Phase 1 — Join and resume through shared UI
 
@@ -387,7 +391,8 @@ Tournament consolidation is outside this pilot.
 
 ### Acceptance
 
-Run the mixed-visibility exercise and repeat the six-person evening with
+Verify the mixed-visibility rules at the source and share the outsider
+check with Arena phase 4. Repeat the six-person evening with
 host transfer, a paired TV and a disconnected phone. Swap seats for a second
 round. Repeat with one
 game offline. Other courts stay usable, stale displays clear and returning guests
