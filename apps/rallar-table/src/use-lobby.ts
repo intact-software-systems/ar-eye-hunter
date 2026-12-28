@@ -4,10 +4,10 @@ import {
 import type { OpenTable } from './opponents/direct-invitation.ts';
 import { useLobbySession } from './use-lobby-session.ts';
 
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import {
-    accessFailure,
     authenticate,
     createTable,
     joinTable,
@@ -20,7 +20,7 @@ export function useLobby() {
     const [busy, setBusy] = useState(true);
     const [error, setError] = useState('');
     const [table, setTable] = useState<TableRoom>();
-    const { lifetime, pending, current } = useLobbySession(setUser, setBusy, setError);
+    const { lifetime, pending, current } = useLobbySession({ setUser, setBusy, setError, setTable });
     function run(action: (signal: AbortSignal) => Promise<void>, message: string) {
         const { signal } = lifetime;
         setError('');
@@ -76,4 +76,16 @@ export function useLobby() {
         }, 'Sign out failed.');
     }
     return { user, busy, error, table, enter, login, signOut, clearError: () => setError('') };
+}
+
+function accessFailure(error: Error, fallback: string) {
+    if (error instanceof ApiHttpError) {
+        if (error.policyError?.code === 'group-full') {
+            return 'This table is full.';
+        }
+        if (error.status === 404 || error.status === 410) {
+            return 'This table has closed or expired.';
+        }
+    }
+    return fallback;
 }

@@ -25,7 +25,8 @@ export function createTestSessionRouteHandover(
         timers: createDefaultBackgroundTimers(),
         nowMs,
         onDeliveryRefused: () => undefined,
-        onFailure: (error) => console.error(error)
+        onFailure: (error) => console.error(error),
+        onPublishedAgain: () => undefined
     });
     sessionRoutes.start();
     return { view, sessionRoutes };

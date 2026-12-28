@@ -527,6 +527,34 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         await waitUntilBack(runtime);
     });
 
+    it.each([
+        ['did not answer', new TypeError('Failed to fetch')],
+        ['could not use its database', new Error('Not connected.', { cause: new ApiHttpError('GET', '/time', 503, 'Down') })]
+    ])('finishes a first connect, without a press, that failed because the server %s', async (_, failure) => {
+        const start = backend.start.bind(backend);
+        backend.start = async () => {
+            throw failure;
+        };
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        expect(runtime.getState()).toMatchObject({ connectionState: 'rejoining', error: undefined });
+        backend.start = start;
+        await waitUntilBack(runtime);
+    });
+
+    it.each([401, 403, 404, 409])('says at once that the server refused its first connect with %d', async (status) => {
+        let connects = 0;
+        backend.start = async () => {
+            connects += 1;
+            throw new ApiHttpError('POST', '/ws/ticket', status, 'Refused');
+        };
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        expect(runtime.getState().connectionState).not.toBe('rejoining');
+        expect(runtime.getState().error).toBeDefined();
+        expect(connects).toBe(1);
+    });
+
     it('returns once when it is hidden again while it returns', async () => {
         const runtime = await startInExpedition();
         const admitted = backend.enterRoom;

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { Studio } from '../../world/studio.ts';
 import { listenForWorkspaceBack } from './dialog-back.ts';
@@ -12,8 +12,25 @@ interface BackNavigation {
 
 // Remember visits, never copies of the world. WorkspaceTabs owns the drafts and previews.
 export function useCreationBack(studio: Studio, home: () => void) {
-    const { mode, pending, world, editing } = studio.snapshot();
-    const path = useRef({ world: world.id, stages: [mode] });
+    const { mode, pending, world, editing, draft } = studio.snapshot();
+    const [path, visit] = useState({ world: world.id, stages: [mode] });
+    const { stages } = path;
+    if (!studio.room && (path.world !== world.id || stages.at(-1) !== mode)) {
+        if (path.world !== world.id || mode === 'Draw') {
+            visit({ world: world.id, stages: [mode] });
+        }
+        else if (stages.at(-2) === mode) {
+            visit({ world: world.id, stages: stages.slice(0, -1) });
+        }
+        else {
+            visit({ world: world.id, stages: [...stages, mode] });
+        }
+    }
+    // Committing consumes the draft. Going back must not create another one.
+    const previous = stages.at(-2);
+    const fallback = mode === 'Build' && draft ? 'Create' : 'Draw';
+    const destination = (!draft && previous === 'Create' ? stages.at(-3) : previous) ?? fallback;
+    const toDraft = mode === 'Build' && !editing && !pending && destination === 'Create';
     const active = mode !== 'Draw';
     function back() {
         const current = studio.snapshot();
@@ -40,33 +57,19 @@ export function useCreationBack(studio: Studio, home: () => void) {
             home();
             return;
         }
-        // A resumed placement has no earlier visit. Leave it behind before opening the fallback.
-        const stages = path.current.stages;
-        stages.pop();
-        // Committing consumes the draft. Going back must not create another one.
-        if (!current.draft && stages.at(-1) === 'Create') {
-            stages.pop();
+        studio.mode(destination);
+        // A resumed Build has no earlier visit. Returning to its draft consumes Build.
+        if (!previous && destination === 'Create' && studio.snapshot().mode === 'Create') {
+            visit({ world: world.id, stages: ['Create'] });
         }
-        const fallback = current.mode === 'Build' && current.draft ? 'Create' : 'Draw';
-        studio.mode(stages.at(-1) ?? fallback);
     }
     useEffect(() => {
         if (studio.room) {
             return;
         }
-        const stages = path.current.stages;
-        if (path.current.world !== world.id || mode === 'Draw') {
-            path.current = { world: world.id, stages: [mode] };
-        }
-        else if (stages.at(-2) === mode) {
-            stages.pop();
-        }
-        else if (stages.at(-1) !== mode) {
-            stages.push(mode);
-        }
         return listenForBack({ studio, active, back, home });
-    }, [studio, world.id, mode, active, pending, editing, home]);
-    return back;
+    }, [studio, world.id, mode, active, pending, editing, home, destination, previous]);
+    return { back, toDraft };
 }
 
 function dismissTools() {
@@ -92,23 +95,20 @@ function dismissTools() {
 }
 
 function listenForBack({ studio, active, back, home }: BackNavigation) {
-    const stop = listenForWorkspaceBack(studio, home, () => {
+    function editorStep() {
         if (!active) {
             return dismissTools();
         }
         back();
         return true;
-    });
+    }
+    const stop = listenForWorkspaceBack(studio, home, editorStep);
     function escape(event: KeyboardEvent) {
         if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {
             return;
         }
-        if (!active && !dismissTools()) {
-            return;
-        }
-        event.preventDefault();
-        if (active) {
-            back();
+        if (editorStep()) {
+            event.preventDefault();
         }
     }
     window.addEventListener('keydown', escape);

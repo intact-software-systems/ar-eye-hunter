@@ -13,12 +13,12 @@ test('refuses a command too large for the queue before it is stored', async () =
     try {
         const session = await issueTracedTestSession(server.rallar.runtime, 'alice');
 
-        const refused = await createGroup(server, session, 'x'.repeat(TOO_LARGE_CHARACTERS));
+        const refused = await createGroup(server, session, { text: 'x'.repeat(TOO_LARGE_CHARACTERS) });
 
         assert.equal(refused.status, 400);
         assert.equal((await refused.json()).code, 'app-inbox-command-too-large');
         assert.equal(await countGroupCommands(server), 0);
-        assert.equal((await createGroup(server, session, 'Friday room')).status, 201);
+        assert.equal((await createGroup(server, session, { text: 'x' })).status, 201);
         assert.equal(await countGroupCommands(server), 1);
     }
     finally {
@@ -44,7 +44,7 @@ test('refuses an authentication command too large for the queue before it is sto
     }
 }, 30_000);
 
-async function createGroup({ app }: PGliteTracedRallarServer, session: AuthSession, displayName: string): Promise<Response> {
+async function createGroup({ app }: PGliteTracedRallarServer, session: AuthSession, metadata: Record<string, string>): Promise<Response> {
     return await app.request(`/api/state/apps/size/workspaces/main/groups/requests/${crypto.randomUUID()}`, {
         method: 'POST',
         headers: {
@@ -54,7 +54,8 @@ async function createGroup({ app }: PGliteTracedRallarServer, session: AuthSessi
         },
         body: JSON.stringify({
             groupId: crypto.randomUUID(),
-            displayName,
+            displayName: 'Friday room',
+            metadata,
             kind: 'room',
             joinMode: 'open',
             createdByPrincipalId: session.clientId,

@@ -283,6 +283,27 @@ describe('an arena tab the platform disconnected', () => {
         await waitForState(() => arena.current?.connectionState === 'connected');
     });
 
+    it.each([
+        ['did not answer', new TypeError('Failed to fetch')],
+        ['could not use its database', new Error('Not connected.', { cause: new ApiHttpError('GET', '/time', 503, 'Down') })]
+    ])('connects, without a press, when its first connect failed because the server %s', async (_, failure) => {
+        const connects = mockRallar.start.getMockImplementation();
+        mockRallar.start.mockRejectedValue(failure);
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'rejoining');
+        expect(arena.current?.error).toBeUndefined();
+
+        mockRallar.start.mockImplementation(connects!);
+        await waitForState(() => arena.current?.connectionState === 'connected');
+    });
+
+    it.each([401, 403, 404, 409])('says at once that the server refused its first connect with %d', async (status) => {
+        mockRallar.start.mockRejectedValueOnce(new ApiHttpError('POST', '/ws/ticket', status, 'Refused'));
+        await arena.render();
+        await waitForState(() => arena.current?.connectionState === 'error');
+        expect(arena.current?.error).toContain('Refused');
+    });
+
     it('drops an attempt that ended too late, so the next one starts the match', async () => {
         await renderInArena();
         await hidePage();

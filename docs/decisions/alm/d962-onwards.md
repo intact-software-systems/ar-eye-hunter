@@ -5622,7 +5622,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1149
 
 - Date: 2026-12-22
-- Status: In force
+- Status: In force; amended by D1420
 - Other entries: amends D1137 (two of its stated consequences, the last addition below); D1132 (the
   lease the handover relies on when no release arrives); D1153 (the general rule for a NOTIFY that
   writes no row).
@@ -5685,7 +5685,8 @@ The question and its options, word for word as put to the maintainer:
 ### D1256
 
 - Date: 2026-12-24
-- Status: In force; amended by D1278
+- Status: In force; amended by D1278 and D1279. The relay and its lane, which the text below names, are deleted
+  (D1270): the check is now a step of the direct delivery, and D1279 says how a signal waits for the read.
 - Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
   D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
   holds for a signal as well); D1252 (no public result name is added).
@@ -5824,12 +5825,12 @@ The question and its options, word for word as put to the maintainer:
   - The check is in the relay and not in the topic's `authorize` hook: the router runs room authorization at ingress
     and again when it routes, and the ruling is one read for each signal.
 - Code and tests: `packages/shared-server/rallar-system/communication/is-rtc-signal-between-room-members.ts`,
-  `install-rtc-signaling-ws-topic.ts` and `decode-rtc-signaling-route.ts` beside it;
+  `rtc-signal-room-check.ts`, `rtc-signal-delivery.ts` and `validate-rtc-signaling-message.ts` beside it;
   `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`;
   `packages/shared/services/group-dial/web-rtc-group-peer-ledger.ts`;
   `packages/tests/shared-server/rallar-system/communication/rtc-signaling-room-membership.test.ts`,
-  `rtc-signaling-room-read-deadline.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
-  `decode-rtc-signaling-route.test.ts`; `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`;
+  `rtc-signaling-room-read.test.ts`, `rtc-signaling-repeated-offer.test.ts`,
+  `validate-rtc-signaling-message.test.ts`; `packages/tests/shared/webrtc/rtc-unanswered-offer.test.ts`;
   `packages/tests/shared/webrtc/ws-rtc-signaling-transport.test.ts`;
   `packages/tests/shared/webrtc-group-manager.test.ts`;
   `packages/tests/shared-web/rtc/dead-link/rtc-dead-link-reporter.test.ts`;
@@ -5841,7 +5842,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1254
 
 - Date: 2026-12-23
-- Status: In force; amended by D1256
+- Status: In force; amended by D1256 and D1420
 - Other entries: amends D1132 (its second answer: the accepted hold of about two minutes becomes no hold; its first
   answer, that fencing relies on the existing lease, stands and is what the drop below reads) and D1122 (for these
   messages a process no longer fails closed on every uncertainty, and the new connection is served before the old
@@ -5873,7 +5874,7 @@ The question and its options, word for word as put to the maintainer:
     D1132 relies on (`apps/api-v1/src/composition/create-api-v1-runtime.ts:332`), and always true where no other
     process exists (`apps/api-v1/src/composition/create-api-v1-session-route-handover.ts:31`).
   - No delivery asks the view. The relay writes to the socket here and then reads the session's row
-    (`packages/shared-server/rallar-system/communication/install-rtc-signaling-ws-topic.ts:176`). The server's own
+    (`install-rtc-signaling-ws-topic.ts`, deleted by D1270). The server's own
     unicast does the same (`packages/shared-server/rallar-system/websocket/router/publish-rallar-server-live-ws-notice.ts:116`,
     `:159`). A process that receives a publication writes to any open, authorised socket of the session
     (`apps/api-v1/src/services/filter-eligible-live-ws-session-ids.ts:55`).
@@ -5921,7 +5922,7 @@ The question and its options, word for word as put to the maintainer:
     wins over an awaited holder.
   - One decision, `SessionRouteHandover.decideDelivery` (`write`, `refuse`, `not-here`;
     `packages/shared-server/rallar-system/websocket/session-route/session-route-delivery.ts`), asked by the four
-    places that write a unicast: the RTC signal relay (`install-rtc-signaling-ws-topic.ts`), the server's own unicast
+    places that write a unicast: the RTC signal relay (`install-rtc-signaling-ws-topic.ts`, since D1270 `rtc-signal-delivery.ts`), the server's own unicast
     and the local copy of a client's unicast (`publishUnicastLiveWsNotice` in
     `publish-rallar-server-live-ws-notice.ts`), and the subscriber of a published unicast
     (`filter-eligible-live-ws-session-ids.ts`).
@@ -7626,10 +7627,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1121
 
 - Date: 2026-12-19
-- Status: In force; amended by D1251
+- Status: In force; amended by D1251 and, for the order in which RTC signals move, by the maintainer on 2026-12-25 (D1270)
 - Question: What is the live delivery contract?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
-- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence.
+- Decision: ALM offers immediate events and paced latest values. After any sender pacing, attempt delivery once end to end. Drop on pressure, return the local result without waiting for a queue, a worker or the network (over RTC after signing, as ruled below) and never infer receipt. Enforce topic permission, bounded capacity, duplicate suppression and expiry. WebSocket unicast and ICE candidates come first. Offers and answers require separate evidence. (Amended on 2026-12-25: all three kinds of RTC signal move at once, D1270.)
 - Reason, as the plan states it: The previous signaling worker could leave a short-lived signal waiting until expiry. Staging has independent value for replaceable streams.
 - Code and tests: `packages/shared/webrtc/ws-rtc-signaling-transport-using-ws-q-box.ts`, `examples/room-live-channel/README.md` (existing boundaries).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
@@ -7837,7 +7838,8 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1122
 
 - Date: 2026-12-19
-- Status: In force; amended by D1254
+- Status: In force; amended by D1254, and for RTC signals by D1256 (with D1278 and D1279): whether sender and recipient
+  are in the room is read from the database, not from the evidence in memory
 - Question: When may a replica deliver a live message?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Only with current, scoped, in-memory ownership and permission evidence. PostgreSQL remains authoritative. Propagate changes and reconcile separately. Fence the old owner by acknowledgement or proven safe expiry before activating its successor. Fail closed on uncertainty. This rule concerns the new live path. D860 still governs ordinary local-first replies.
@@ -7952,10 +7954,10 @@ option texts were the drafted options with their costs. The shortened wording sh
 ### D1123
 
 - Date: 2026-12-19
-- Status: In force; confirmed by D1259
+- Status: In force; confirmed by D1259; amended for signals by the maintainer on 2026-12-25 (D1271)
 - Question: How do Rallar Server replicas communicate?
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
-- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
+- Decision: Use a general Rallar Server transport. Live delivery defaults to direct native Bun WebSockets over mutually authenticated links. The later transport choice narrows the database-free requirement to that path. An explicit live override may select PostgreSQL NOTIFY for remote publication only. (Amended on 2026-12-25 for signals: RTC signals use the direct links only, D1271. Other live traffic is not decided by that.) No live fallback. Discover replicas through PostgreSQL and reuse existing leases where possible. Heartbeats never transfer ownership.
 - Reason, as the plan states it: Live delivery needs a direct path independent of database scheduling and a way to compare transports without changing application semantics.
 - Code and tests: `apps/api-v1/src/db/create-postgres-live-ws-notice-transport.ts`, `apps/api-v1/src/db/api-v1-database-lifecycle.ts` (existing boundaries).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
@@ -8045,7 +8047,7 @@ option texts were the drafted options with their costs. The shortened wording sh
 - Options: recorded below, selected option first unless the answer supplies a separate ruling.
 - Decision: Keep existing package boundaries. Use bounded counters and optional tracing. Require correctness and measured improvement before direct replacement, with no migration, temporary switch or retained superseded path. Prove progressively through 100 browsers. Absolute latency figures are objectives.
 - Reason, as the plan states it: The plan separates measured performance from correctness and keeps one implementation for each responsibility.
-- Code and tests: `packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-observed-queue.ts`, `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundaries).
+- Code and tests: `tests/playwright/rallar-black-box/full-stack-rtc-signaling-postgres.spec.ts` (existing boundary). The queue analysis this entry named went with the queue (D1270).
 - Source: Maintainer design discussion for the live delivery plan (`plans/active/live-delivery.md`), [#1194](https://github.com/intact-software-systems/ar-eye-hunter/issues/1194).
 
 > How much instrumentation should the lightweight live path include?
@@ -10075,6 +10077,13 @@ Record, the question as it was put and the answer, word for word:
 - Decision: option 1, chosen by the orchestrating session on the standing instruction, not ruled on a card.
   - The authority lasts 3,650 days, a leaf 730. A rollout issues a new leaf when less than 365 days
     are left, and a new authority when the present one would end before a new leaf.
+  - Both start one day before they are made (added 2026-12-28, by the session that repaired the release
+    gate). A process refuses a certificate that has not started by its own clock, and that clock can be
+    behind the one that made it: after a clock is set back, or on another host. The check itself is
+    unchanged. `openssl` starts a certificate at the present second unless told otherwise.
+  - New ones pass the check of the live ones before they are installed (added 2026-12-28), and an authority
+    counts only when it may issue certificates. A step of making them can fail unnoticed, and the deploy
+    script installs before its own configuration check.
   - The authority's key stays in `/etc/rallar/replica-link-ca`, for root only. The leaf is in
     `/etc/rallar-replica-link`, readable by the group `rallar`.
   - The processes of a host share the leaf. It names `127.0.0.1`, and each process listens at its
@@ -11426,7 +11435,8 @@ Record, the question as it was put and the answer, word for word:
 ### D1352
 
 - Date: 2026-12-25
-- Status: In force; amended by D1369
+- Status: In force; amended by D1369 and D1439 (a page keeps the layout it holds until the named one works, for its own
+  live updates and for other pages' alike, without the end after 7.5 s)
 - Other entries: supersedes D1230; amends D645 (the record of the replaced layout is no longer cleared when a newer layout
   than the named one arrives, or when a later snapshot names a newer one), D648 (an own volatile send may leave while no
   accepted layout is held; the same record) and D96 (a volatile `rtc` send in one kind of gap has a route). Found
@@ -11471,11 +11481,11 @@ Record, the question as it was put and the answer, word for word:
   - 1,500 random histories against the code before: no step with less than before, 3,642 with more.
 - Cost: 333 bytes in the browser (brotli). Memory of the four kept layouts, measured with four links a player: 22 KiB in a
   room of 15, 126 KiB in a room of 100.
-- Not built: the second half of D1230's fix, forwarding over every replaced layout still in its window. A page still
-  forwards over the accepted layout and the one replaced last, not over the open connections of the layout before. That
-  code stays on branch `claude/rtc-replaced-layout-overlap`.
+- Not built here, and built since by D1439: the second half of D1230's fix, forwarding over every replaced layout still in
+  its window. That code stays on branch `claude/rtc-replaced-layout-overlap`.
 - Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
-  might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbids.
+  might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbade.
+  D1439 has built it since: every session keeps its layout until the named one works.
 - What stays open: a relay without a layout and a new connection that opens late can still lose an update (the second is
   repaired for a relay by D1353 and for a page's own sends by D1359), so a fault
   run that allows no loss can still fail. The local fault runs are repeated once, before the question for the hosted
@@ -11486,7 +11496,7 @@ Record, the question as it was put and the answer, word for word:
   was not run with this one. That a member who left receives nothing is shown by the random histories, not on pages.
   With more than four layouts between two room states the oldest is dropped.
 - Code and tests: `overlays-repository.ts` and `compute-accepted-layout-transitions.ts` in `packages/shared/repository/`;
-  `compute-rtc-outbound-carrier-availability.ts` and `room-authority/resolve-rtc-replaced-layout-context.ts` in
+  `compute-rtc-outbound-carrier-availability.ts` and `room-authority/resolve-rtc-replaced-layout-context.ts` (deleted by D1439) in
   `packages/shared/multicast/`; `overlays-repository-layout-transitions.test.ts`, two of whose tests expected the old
   behaviour, `rtc-own-send-over-replaced-layout.test.ts` and `rtc-frame-between-layouts.test.ts`.
 - Database writes outside AppInbox: none.
@@ -14835,7 +14845,7 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1240
 
 - Date: 2026-12-23
-- Status: In force
+- Status: In force; amended by D1423
 - Other entries: D1239 (the repair that was dropped)
 - Question: "Should ALM 1.0 have a repair for how slowly a direct connection comes back after a page crashes
   and returns at once? Measured on main: 17 of 29 such returns took about 11 seconds, and in 5 of 33 returns
@@ -16008,7 +16018,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1369
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1439 (every replaced layout is served now, so the loss under "Not repaired" no longer
+  occurs that way)
 - Other entries: amends D645 and D1352 (which layout counts as the one replaced last).
 - Question: when the server states a room's layout again, the same number and neighbours under a newer room revision,
   does that end the use of the layout really replaced before it?
@@ -16050,7 +16061,7 @@ Card G, a dead tab's message, asked on its own after the six:
   itself with the room's size, sometimes later than the join, but in 15,600 plans of 400 random rooms the neighbours then
   stayed the same only in rooms of two, where one direct link is all there is. Rooms with reported dead links and rooms
   with their own size settings were not among them. While the room state names a stamp whose layout has not arrived, the
-  slot is empty as in D1352.
+  slot was empty as in D1352; since D1439 it keeps the layout held before.
 - Code and tests: `compute-accepted-layout-transitions.ts` and `overlays-repository.ts` in `packages/shared/repository/`;
   `overlays-repository-layout-transitions.test.ts` and `rtc-layout-late-link-delivery.test.ts`.
 - Database writes outside AppInbox: none.
@@ -16141,7 +16152,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1354
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1439 (a page now holds no layout only before its first one or once the room withdrew it;
+  otherwise it passes the frame on at once over the one it holds)
 - Other entries: D1326 (a frame waits for its room; it named this case as not covered), D1355 (the turns in which waiting
   frames are judged), D1353 (a relay's copy for a child whose link is still opening)
 - Question: A page holds no accepted layout for a moment, because its room names one that has not arrived or that the page
@@ -16235,7 +16247,11 @@ Card G, a dead tab's message, asked on its own after the six:
   - A frame whose first store write fails three times while the layout is missing is shown later from its stored row, and
     is not passed on if the layout is still missing then. Nobody is told: the page's diagnostics say only that the frame
     was stored for later (`pending-admission`). With a receipt from all recipients the author sends it again to those who
-    did not confirm it; without one it is lost. Found by reading.
+    did not confirm it; without one it is lost. Shown by running on 2026-12-28, one page in a test whose store answered
+    simulated conflicts, a frame without a receipt: with none or two lost writes it was passed on, with three it was not.
+    How often, counted the same day in 20 runs with 10 real pages on a busy machine: in 617 natural cases of a volatile
+    message it never happened, and once in 3,044 with those of the runs whose layouts were held 200 ms on purpose. Stored
+    messages were not judged, since they are slow or lost for another reason. Left as it is.
   - When a stored frame comes again after it was passed on, and no neighbour's link is open, the page takes it for never
     passed on. The store answers that it was, so nothing is sent twice; only the diagnostic is wrong.
 - Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
@@ -18013,7 +18029,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1401
 
 - Date: 2026-12-27
-- Status: In force. The maintainer's answer.
+- Status: In force; amended by D1439 (a page whose room state names a layout it has not received goes on over the layout it
+  holds). The maintainer's answer.
 - Question: "Should I have this bug repaired before the remaining runs?"
 - Options: "A: Repair it first (my recommendation). The page keeps the old plan until it can use the new one. A small
   change in one place. Tests, merge and rollout first; run 13 is repeated and then come 14 to 16, on the new version."
@@ -18039,13 +18056,13 @@ Card G, a dead tab's message, asked on its own after the six:
   from a neighbour that only the newer layout names. Its old neighbours still send to it, because they relay over the
   replaced layout for 7.5 s (D645).
 - Unchanged: once the room state names another layout, the older one is relayed over only in the overlap of D645, once
-  the page has the new one; a page whose room state names a layout it has not received passes nothing on
-  until it has it; a page accepts what it reads when its room state names that layout or none; a read that states no
+  the page has the new one (every replaced one since D1439); a page whose room state names a layout it has not received
+  passed nothing on until it had it, which D1439 has ended; a page accepts what it reads when its room state names that layout or none; a read that states no
   accepted layout removes the held one. The limit of D1228 stays.
 - Changed for a first join and a return: when the read is ahead of the room state, the layout waits as planned. Before
   this change too it carried no frame until the room state named it. In a room that is reconfiguring, its peers are now
   dialled only then.
-- Not repaired and not ruled: the room state can name a layout before the page has it. The page then waits for the push of
+- Not repaired here, and ruled since by D1439: the room state can name a layout before the page has it. The page then waited for the push of
   that layout, and a live frame that waits can be replaced by a newer one. In local runs of manifest 32 with 15 pages and
   server pushes 0.9 s late, 4 frames were lost by this alone in 529 returns, all in the runs before the repair; with
   pushes 0.25 s late, none in 367.
@@ -18461,8 +18478,7 @@ Card G, a dead tab's message, asked on its own after the six:
   lobby lost sight of it, while the test server stalled beside a style check. It was looked into with a server for each run
   that was stopped on purpose, one run at a time. The same 20 minutes went well in 13 of 13 further runs, 5 of them with one
   stall of 2 s at "Start round". Five stalls of 1.8 s in a row bring the failure back, on `main` (1 of 11) as here (4 of 11;
-  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby
-  and not of the way back: `plans/backlog.md`.
+  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby and not of the way back: D1411.
 - The same with a guest's page that nobody looks at, shown again 60 s after the network's return. Seconds from then: a page
   that reports itself hidden 0.1 to 1.4 (5 minutes, 3 runs) and 0.1 (18 minutes, 1 run). A browser whose processes are all
   stopped, as on a sleeping device, and which hears nothing when it wakes: 0.2 to 0.4 (5 minutes, 3 runs), 0.3 (20 minutes,

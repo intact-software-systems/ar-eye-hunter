@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import * as Shogi from 'tsshogi';
 
 import type { CarvedPiece } from '../board/carved-pieces.ts';
-import type { BoardProps } from '../table-match.ts';
+import type { BoardProps, Seat } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
 import { Hand } from './hand.tsx';
 import { ShogiSquare } from './shogi-square.tsx';
@@ -26,9 +26,12 @@ interface ShogiGridProps {
     setPromotion(target: string): void;
 }
 
+const pieceColours = [Shogi.Color.BLACK, Shogi.Color.WHITE] as const;
 const reverseOrder = Shogi.Square.all.toReversed();
 
-export function ShogiBoard({ position, seat, disabled, ended, onTurn }: BoardProps<Position, string>) {
+export function ShogiBoard(
+    { position, seat, orientation = seat, disabled, ended, onTurn, onActionPending }: BoardProps<Position, string>
+) {
     const game = useMemo(() => toGame(position), [position]);
     const moves = useMemo(() => disabled ? [] : legalMoves(position), [disabled, position]);
     const [selected, setSelected] = useState('');
@@ -38,24 +41,28 @@ export function ShogiBoard({ position, seat, disabled, ended, onTurn }: BoardPro
 
     function select(source: string) {
         setSelected(source === selected ? '' : source);
+        onActionPending?.(source !== selected);
     }
 
     function play(action: string) {
         setPromotion('');
         setSelected('');
+        onActionPending?.(false);
         onTurn(action);
     }
 
-    const own = seat === 0 ? Shogi.Color.BLACK : Shogi.Color.WHITE;
-    const rival = seat === 0 ? 1 : 0;
+    function renderHand(owner: Seat) {
+        const controls = seat === owner ? { moves: active, selected, select } : { moves: [], selected: '', select };
+        return <Hand hand={game.hand(pieceColours[owner])} seat={owner} {...controls} />;
+    }
 
     return (
         <div className="shogi">
-            <Hand hand={game.hand(Shogi.reverseColor(own))} seat={rival} moves={[]} selected="" select={select} />
+            {renderHand(orientation === 0 ? 1 : 0)}
             <div className="board-frame">
                 <ShogiGrid
                     game={game}
-                    own={own}
+                    own={pieceColours[orientation]}
                     checked={position.checked}
                     kanji={kanji}
                     active={active}
@@ -72,7 +79,7 @@ export function ShogiBoard({ position, seat, disabled, ended, onTurn }: BoardPro
                     </div>
                 )}
             </div>
-            <Hand hand={game.hand(own)} seat={seat} moves={active} selected={selected} select={select} />
+            {renderHand(orientation)}
             <div className="shogi-tools">
                 <button aria-pressed={kanji} onClick={() => setKanji(!kanji)}>Kanji</button>
                 <span aria-live="polite">{position.checked && !ended && colours[position.side] + ' in check'}</span>

@@ -9,7 +9,7 @@ async function addDrawing(page: Page, surface: 'Swim' | 'Land' | 'Air' | 'Water'
         await button(page, 'Powers').click();
         await button(page, 'Swim').click();
     }
-    await button(page, 'Bring into my world').click();
+    await button(page, 'Place preview').click();
     if (surface !== 'Swim') {
         await button(page, surface).click();
     }

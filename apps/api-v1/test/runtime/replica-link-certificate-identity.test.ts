@@ -3,7 +3,7 @@ import { X509Certificate } from 'node:crypto';
 
 import { createReplicaLinkCertificateIdentity } from '@shared-server/rallar-system/replica-link/create-replica-link-certificate-identity.ts';
 import { createReplicaLinkPeerVerifier } from '@shared-server/rallar-system/replica-link/create-replica-link-peer-verifier.ts';
-import { REPLICA_LINK_MAX_FRAME_BYTES } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import { REPLICA_LINK_MAX_FRAME_BYTES, REPLICA_LINK_PROTOCOL_VERSION } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import type { ReplicaLinkTlsMaterial } from '@shared-server/rallar-system/replica-link/replica-link-socket-port.ts';
 
 import { createTestCertificateAuthority } from './replica-link-test-certificates.ts';
@@ -18,7 +18,7 @@ const hostA = authority.issue(['10.0.0.1', 'a.internal']);
 const hostB = authority.issue(['10.0.0.2']);
 const DAY_MS = 86_400_000;
 const now = Date.now();
-const SUBJECT = { protocolVersion: 2, dialerStreamId: 'a', acceptorStreamId: 'b', nonce: 'bm9uY2U=' };
+const SUBJECT = { protocolVersion: REPLICA_LINK_PROTOCOL_VERSION, dialerStreamId: 'a', acceptorStreamId: 'b', nonce: 'bm9uY2U=' };
 
 /** The identity of a process reached at `host`, by the clock given. */
 const identityAt = (host: string, tls: ReplicaLinkTlsMaterial, wallClockEpochMs: () => number = Date.now) =>

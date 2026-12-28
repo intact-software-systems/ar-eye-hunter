@@ -72,8 +72,9 @@ import { toBrowserPublicationRequest } from './publication/to-browser-publicatio
 import { toBrowserReplySendInput } from './reply/to-browser-reply-send-input.ts';
 import {
     validateBrowserRtcPeerSend,
+    validateRtcSendNamesNoPeer,
     type BrowserRtcPeerSend
-} from './validate-browser-rtc-peer-send.ts';
+} from './send-validation/validate-browser-rtc-peer-send.ts';
 
 /** The room an RTC send names and the room's reference, both read from the page once, at the call. */
 interface RtcRoomAtCall {
@@ -227,6 +228,7 @@ export class BrowserRallarMessageSender {
         input: RallarRtcSendInput<T>,
         channel: BrowserTypedChannelPolicy | undefined
     ): Promise<RallarMessageHandle> {
+        throwIfMessageIssues(validateRtcSendNamesNoPeer(input));
         if (input.scope === 'world') {
             return await this.sendScoped({ send: input, carrier: 'rtc', channel, actions: toSendActions(input) });
         }

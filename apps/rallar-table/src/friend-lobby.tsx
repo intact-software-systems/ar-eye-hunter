@@ -8,9 +8,9 @@ import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-ent
 
 import { playerCounts } from './catalogue.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
-import { PlayerCount } from './game-setup.tsx';
 import { OpponentsPanel } from './opponents/opponents-panel.tsx';
 import { GroupTable, type EndedTable } from './party/group-table.tsx';
+import { PlayerCount } from './party/player-count.tsx';
 import { readInvitation } from './read-invitation.ts';
 import { TableInvitation } from './table-invitation.tsx';
 import { scope } from './table-participants.ts';
@@ -45,7 +45,7 @@ function ActiveLobby(props: LobbyProps & { readonly onEnd: (ended: EndedTable) =
     const link = editedLink ?? props.link;
     const invitation = link ? readInvitation(link) : undefined;
     const selected = table?.game ?? invitation?.game ?? props.game;
-    if (ready && table) {
+    if (table && (ready || table.resuming)) {
         return <GroupTable table={table} leave={props.leave} onEnd={props.onEnd} />;
     }
     return (

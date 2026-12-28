@@ -13,7 +13,10 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS } from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
+import {
+    DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS,
+    type WebRtcGroupPeerLedger
+} from '@shared/services/group-dial/web-rtc-group-peer-ledger.ts';
 import { WebRtcGroupManager } from '@shared/services/web-rtc-group-manager.ts';
 import {
     acceptActiveLayoutGroup,
@@ -315,6 +318,31 @@ describe('WebRtcGroupManager reconcile wakes', () => {
 
             expect(retirement.rtcQBox.knownPeerIds()).toEqual(['peer-a', 'peer-b']);
             expect(retirement.manager.readDiagnostics().retainedExpiredCount).toBe(0);
+        });
+
+        it('keeps a retained peer connected for longer when its route is still needed, and no other', async () => {
+            const { retainedPeers, rtcQBox } = await retireLayoutOverPeers();
+
+            retainedPeers.prolongRetainedPeers(['peer-a', 'peer-never-retained'], 20_000);
+            await vi.advanceTimersByTimeAsync(20_000 - 1);
+            const beforeEnd = rtcQBox.knownPeerIds();
+            await vi.advanceTimersByTimeAsync(2);
+
+            expect(beforeEnd).toEqual(['peer-a']);
+            expect(rtcQBox.knownPeerIds()).toEqual([]);
+        });
+
+        it('does not shorten the grace of a retained peer, nor give an ended one back', async () => {
+            const { manager, retainedPeers, rtcQBox } = await retireLayoutOverPeers();
+            retainedPeers.expireRevokedPeers(['peer-b']);
+
+            retainedPeers.prolongRetainedPeers(['peer-a', 'peer-b'], 1_000);
+            await manager.ensureAllGroupsConnected();
+            const afterPass = rtcQBox.knownPeerIds();
+            await vi.advanceTimersByTimeAsync(DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS - 1);
+
+            expect(afterPass).toEqual(['peer-a']);
+            expect(rtcQBox.knownPeerIds()).toEqual(['peer-a']);
         });
 
         it('cancels the retained-expiry wake when reconcile wakes stop', async () => {
@@ -767,6 +795,7 @@ function createPlannedLayoutFixture() {
 
 interface RetiredLayoutFixture {
     readonly manager: WebRtcGroupManager;
+    readonly retainedPeers: WebRtcGroupPeerLedger['retainedPeers'];
     readonly rtcQBox: RtcConnectionHarness;
     readonly acceptedOverlayCache: LatestRepository<string, OverlayInfo>;
 }
@@ -776,12 +805,13 @@ async function retireLayoutOverPeers(
 ): Promise<RetiredLayoutFixture> {
     const rtcQBox = createRtcConnectionHarness('self');
     const acceptedOverlayCache = new LatestRepository<string, OverlayInfo>();
+    const ledger = createTestGroupPeerLedger(rtcQBox.service.input.sessionId, {
+        groupCache: new LatestRepository<string, GroupSnapshot>(),
+        acceptedOverlayCache
+    });
     const manager = new WebRtcGroupManager(
         rtcQBox.service,
-        createTestGroupPeerLedger(rtcQBox.service.input.sessionId, {
-            groupCache: new LatestRepository<string, GroupSnapshot>(),
-            acceptedOverlayCache
-        }),
+        ledger,
         { onOverlayAdopted: async () => {}, onReconcilePassEnded: () => {}, timers: createDefaultTimers() }
     );
     if (options.startReconcileWakes !== false) {
@@ -805,7 +835,7 @@ async function retireLayoutOverPeers(
         group: { ...active.group, lifecycleState: 'dormant', snapshotVersion: 2, presenceVersion: 2 }
     });
 
-    return { manager, rtcQBox, acceptedOverlayCache };
+    return { manager, retainedPeers: ledger.retainedPeers, rtcQBox, acceptedOverlayCache };
 }
 
 async function retireSecondGroupOverPeer(

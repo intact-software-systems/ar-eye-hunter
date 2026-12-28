@@ -234,7 +234,10 @@ authorised socket generation. Its owner is
 
 When a session connects while another API process still holds an older socket of
 it, the new process asks that process to close the socket and learns when it has
-(`rallar-system/websocket/session-route/`, D1149). It writes no row.
+(`rallar-system/websocket/session-route/`, D1149). It writes no row. The
+question, a claim, goes over the replica links and as a NOTIFY, and either is
+enough. The answer, a release, goes back the way its claim came. A lost one of
+either kind is made good by repeating the claim (D1420).
 
 - **Who is asked:** after the connect's AppInbox commit and before the upgrade,
   one read (`readRtcTopologyStreamHoldingRows`) answers every live record of the
@@ -344,7 +347,7 @@ it, the new process asks that process to close the socket and learns when it has
 - **Who writes a live unicast** (D1254): the four places that write a live
   unicast to a session's socket ask the handover
   (`SessionRouteHandover.decideDelivery`, `session-route-delivery.ts`), which
-  reads the view and nothing else: the RTC signal relay, a process's own unicast
+  reads the view and nothing else: the RTC signal delivery, for a signal of its own client and one a replica link brought, a process's own unicast
   (`publishUnicastLiveWsNotice`), the local copy of a client's unicast, which
   asks again once its notice is published, and the subscriber that receives a
   published unicast (`filterEligibleLiveWsSessionIds`). Four other writers of a

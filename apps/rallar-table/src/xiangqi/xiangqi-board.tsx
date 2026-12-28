@@ -1,10 +1,19 @@
-import { SQUARES, type Piece, type PieceSymbol } from '@weshell/xiangqi.js';
+import {
+    SQUARES,
+    type Piece,
+    type PieceSymbol
+} from '@weshell/xiangqi.js';
 import { useMemo, useState } from 'react';
 
 import type { CarvedPiece } from '../board/carved-pieces.ts';
 import type { BoardProps } from '../table-match.ts';
 import { useBoardScene } from '../use-board-scene.ts';
-import { colours, legalMoves, toGame, type Position } from './xiangqi.ts';
+import {
+    colours,
+    legalMoves,
+    toGame,
+    type Position
+} from './xiangqi.ts';
 import './xiangqi.css';
 
 const reverse = SQUARES.toReversed();
@@ -18,12 +27,14 @@ const symbols: Record<PieceSymbol, readonly [string, string, string, string]> = 
     p: ['soldier', 'S', '兵', '卒']
 };
 
-export function XiangqiBoard({ position, seat, disabled, ended, onTurn }: BoardProps<Position, string>) {
+export function XiangqiBoard(
+    { position, seat, orientation = seat, disabled, ended, onTurn, onActionPending }: BoardProps<Position, string>
+) {
     const game = useMemo(() => toGame(position), [position]);
     const moves = useMemo(() => disabled ? [] : legalMoves(position), [position, disabled]);
     const [source, setSource] = useState('');
     const [traditional, setTraditional] = useState(false);
-    const order = seat === 0 ? SQUARES : reverse;
+    const order = orientation === 0 ? SQUARES : reverse;
     const pieces = order.map((point) => game.get(point));
     const { canvas, visible } = useBoardScene<readonly (CarvedPiece | undefined)[]>(
         pieces.map((piece) => piece ? { reversed: false, wood: 0xffda92 } : undefined),
@@ -33,10 +44,12 @@ export function XiangqiBoard({ position, seat, disabled, ended, onTurn }: BoardP
         const action = source + point;
         if (moves.includes(action)) {
             setSource('');
+            onActionPending?.(false);
             onTurn(action);
         }
         else {
             setSource(source === point ? '' : point);
+            onActionPending?.(source !== point);
         }
     }
     return (

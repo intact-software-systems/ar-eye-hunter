@@ -25,6 +25,7 @@ interface PSqlRuntimeStateReadBatchSelector {
     readonly keySuffix: string | null;
     readonly storedValueContains: RuntimeStateStoredValueFields | null;
     readonly expiringAfterTimestamp: number | null;
+    readonly expiringByTimestamp: number | null;
     readonly prefixEnd: string | null;
     readonly reversedSuffix: string | null;
     readonly reversedSuffixEnd: string | null;
@@ -36,6 +37,7 @@ const NO_SQL_SELECTOR_FIELDS = {
     keySuffix: null,
     storedValueContains: null,
     expiringAfterTimestamp: null,
+    expiringByTimestamp: null,
     prefixEnd: null,
     reversedSuffix: null,
     reversedSuffixEnd: null
@@ -115,6 +117,7 @@ async function selectRuntimeStateBatchRows(
              descriptor.value ->> 'keySuffix' as key_suffix,
              descriptor.value -> 'storedValueContains' as stored_value_contains,
              (descriptor.value ->> 'expiringAfterTimestamp')::numeric as expiring_after_timestamp,
+             (descriptor.value ->> 'expiringByTimestamp')::numeric as expiring_by_timestamp,
              descriptor.value ->> 'prefixEnd' as prefix_end,
              descriptor.value ->> 'reversedSuffix' as reversed_suffix,
              descriptor.value ->> 'reversedSuffixEnd' as reversed_suffix_end
@@ -134,6 +137,7 @@ function toSelectedRuntimeStateRows(): PSqlFragment<never> {
         toPrefixSelectedRows(),
         toPrefixContainingSelectedRows(),
         toPrefixExpiringAfterSelectedRows(),
+        toPrefixExpiringWithinSelectedRows(),
         toPrefixSuffixSelectedRows(),
         toSuffixSelectedRows()
     ].reduce((union, rows) =>
@@ -176,6 +180,20 @@ function toPrefixExpiringAfterSelectedRows(): PSqlFragment<never> {
         and ${entry}.store_namespace = selector.store_namespace
         and ${toKeyPrefixRange(entry)}
         and extract(epoch from ${entry}.expire_at_ts) * 1000 > selector.expiring_after_timestamp`;
+}
+
+/**
+ * The window's expiry index serves this read; a key range beside it would let the planner walk every row
+ * under the prefix instead, which a healthy room's renewals must not pay for.
+ */
+function toPrefixExpiringWithinSelectedRows(): PSqlFragment<never> {
+    const entry = PSqlFragment.identifier('within_entry');
+    return PSqlFragment.of`${toSelectedEntryColumns(entry)}
+      where selector.selector_kind = 'prefix-expiring-within'
+        and ${entry}.store_namespace = selector.store_namespace
+        and starts_with(${entry}.store_key, selector.key_prefix)
+        and ${entry}.expire_at_ts > to_timestamp(selector.expiring_after_timestamp / 1000)
+        and ${entry}.expire_at_ts <= to_timestamp(selector.expiring_by_timestamp / 1000)`;
 }
 
 function toPrefixSuffixSelectedRows(): PSqlFragment<never> {
@@ -224,6 +242,7 @@ function toSqlSelector(
 ): PSqlRuntimeStateReadBatchSelector {
     switch (selector.kind) {
         case 'key':
+        case 'prefix-expiring-within':
             return { ...NO_SQL_SELECTOR_FIELDS, ...selector };
         case 'prefix':
         case 'prefix-containing':

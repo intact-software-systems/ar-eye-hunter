@@ -5,8 +5,32 @@ import { scope } from '../table-participants.ts';
 
 declare const self: ServiceWorkerGlobalScope;
 
+// The production build supplies the release. Development has no immutable bundle.
+declare const tableRelease: {
+    readonly version: string;
+    readonly assets: Readonly<Record<string, string>>;
+};
+
+const prefix = 'rallar-table-library-';
+const release = typeof tableRelease === 'undefined' ? undefined : tableRelease;
+const cacheName = prefix + release?.version;
+
+self.addEventListener('install', (event) => {
+    if (release) {
+        event.waitUntil(
+            writeLibrary(release.assets).catch((error) => {
+                // Reject incomplete updates so the working library stays active. On first install,
+                // notifications and the retry page remain useful even if storage is denied.
+                if (self.registration.active) {
+                    throw error;
+                }
+            })
+        );
+    }
+});
+
 // Let updates wait for open games to finish before the new worker takes over.
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (event) => event.waitUntil(activateLibrary()));
 
 self.addEventListener('message', (event) => {
     if (event.data === 'table:match-calls' && event.source && 'id' in event.source) {
@@ -49,10 +73,71 @@ self.addEventListener('notificationclick', (event) => {
 
 self.addEventListener('fetch', (event) => {
     const { request } = event;
-    if (request.mode === 'navigate' && request.method === 'GET' && new URL(request.url).pathname === '/') {
-        event.respondWith(fetch(request).catch(offlinePage));
+    const url = new URL(request.url);
+    if (request.method !== 'GET' || url.origin !== self.location.origin) {
+        return;
+    }
+    if (request.mode === 'navigate' && url.pathname === '/') {
+        const network = fetch(request);
+        event.respondWith(network.catch(readOfflineLibrary));
+        if (release) {
+            event.waitUntil(network.then(repairLibrary, () => undefined));
+        }
+    }
+    else if (release && url.pathname !== '/' && !url.search && Object.hasOwn(release.assets, url.pathname)) {
+        event.respondWith(fetch(request).catch(async () => await readAsset(url.pathname) ?? Response.error()));
     }
 });
+
+async function repairLibrary(response: Response) {
+    if (release && response.ok && !await readAsset('/')) {
+        await writeLibrary(release.assets).catch(() => undefined);
+    }
+}
+
+async function writeLibrary(assets: Readonly<Record<string, string>>) {
+    const requests = Object.entries(assets).map(([path, integrity]) =>
+        new Request(path, {
+            credentials: 'omit',
+            redirect: 'error',
+            cache: 'reload',
+            integrity
+        })
+    );
+    const library = await self.caches.open(cacheName);
+    await library.addAll(requests);
+}
+
+async function activateLibrary() {
+    await self.clients.claim();
+    if (!release || !await readAsset('/')) {
+        return;
+    }
+    for (const name of await self.caches.keys()) {
+        if (name.startsWith(prefix) && name !== cacheName) {
+            await self.caches.delete(name);
+        }
+    }
+}
+
+async function readAsset(path: string) {
+    try {
+        return await self.caches.match(path, { cacheName });
+    }
+    catch {
+        return undefined;
+    }
+}
+
+async function readOfflineLibrary(): Promise<Response> {
+    if (release) {
+        const library = await readAsset('/');
+        if (library) {
+            return library;
+        }
+    }
+    return offlinePage();
+}
 
 async function openMatchCall(clientId: string, tag: string) {
     const tab = await self.clients.get(clientId);

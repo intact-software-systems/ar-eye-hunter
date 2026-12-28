@@ -267,7 +267,7 @@ unordered run of one shape never share a name. It holds:
   refuse past a limit: a refused offer is answered `rejected` with the code `capacity` and, within
   the connection's NACK budget of 10 a second, an `overloaded` NACK the stand-in reads, and nothing
   is stored for it. Each instance's service is wired as the
-  middleware wires the API's, with `isInstanceLocalRtcSignal` as its exempt signal and counts of its
+  middleware wires the API's, with `isRtcSignalingMessage` as its exempt signal and counts of its
   own at the default figures. The cell hands each frame to the service's `acceptIncomingMessage`,
   below the socket bridge, so only the sender gate judges it: the connection gate's counts, its
   peaks and its held connections are zero by construction;

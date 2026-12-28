@@ -9,10 +9,13 @@ import {
 } from '../al-contracts/al-policy.ts';
 import type { ALOutboundMessageRuntime } from '../alm/outbound/al-outbound-message-runtime.ts';
 import { isOverlayForGroupRef } from '../api/api-type-utils.ts';
-import { isRoutedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
+import { isGroupSessionDraining } from '../api/group-client-views.ts';
+import {
+    isHeldUntilNamedLayoutArrives,
+    isRoutedRoomLayoutOverlay
+} from '../repository/is-accepted-room-layout-overlay.ts';
 import type { OverlayMulticasterContext } from './overlay-multicast-contracts.ts';
 import type { RtcOutboundObservation } from './read-rtc-outbound-observation.ts';
-import { resolveRtcReplacedLayoutContext } from './room-authority/resolve-rtc-replaced-layout-context.ts';
 import {
     resolveRtcRoomOwnDepartureDenial,
     type RtcRoomAuthorityDenial
@@ -35,7 +38,7 @@ export interface ComputeRtcOutboundCarrierAvailabilityInput {
     readonly selfPeerId: string;
     /** The page's principal, whose own member row says whether it has left the room it sends to. */
     readonly selfPrincipalId: string;
-    /** What the leg does in a carrier gap; only one that holds goes out over the layout the session just replaced. */
+    /** What the leg does in a carrier gap, and while the layout its room names has not arrived. */
     readonly carrierGap: RtcCarrierGapAdmission;
     readonly qosProvider: ALQosInputProvider;
 }
@@ -84,7 +87,7 @@ export function computeRtcOutboundCarrierAvailability(
         ingressHopVerdict: 'judged',
         nowMs: observation.nowMs
     });
-    const context = toRoutedOverlayContext(observation, input.selfPeerId);
+    const context = toRoutedOverlayContext(observation);
     if (admission.kind === 'unauthorized' || admission.kind === 'not-room') {
         return admission.kind === 'unauthorized'
             ? admission
@@ -92,7 +95,10 @@ export function computeRtcOutboundCarrierAvailability(
     }
     const gap = resolveRtcCarrierGap(observation, context);
     if (gap !== undefined) {
-        return resolveOwnSendOverReplacedLayout(input) ?? { kind: 'unavailable', reason: gap, admission };
+        return { kind: 'unavailable', reason: gap, admission };
+    }
+    if (isOwnSendHeldForNamedLayout(input, admission, context)) {
+        return { kind: 'unavailable', reason: 'RTC room names an accepted layout that has not arrived', admission };
     }
     return admission.kind === 'pending' ? admission : { kind: 'available', admission, context };
 }
@@ -112,38 +118,23 @@ function resolveOriginDepartureDenial(
 }
 
 /**
- * This session's own volatile room fanout while the layout its room names has not arrived: it goes out over the layout
- * just replaced, to the members the room has now, once a neighbour there is open. Any other send meets the carrier gap.
+ * Whether this session's own room send waits for the layout its room names rather than leave over the held one: that
+ * layout may add a member, whom only a send that is stored, or that a fallback carries, can still reach. A session that
+ * drains is no part of that layout and never receives it, so its sends do not wait.
  */
-function resolveOwnSendOverReplacedLayout(
-    input: ComputeRtcOutboundCarrierAvailabilityInput
-): Extract<RtcOutboundCarrierAvailability, { kind: 'available'; }> | undefined {
-    const { message, observation, selfPeerId } = input;
-    if (
-        input.carrierGap === 'hand-over' || message.id.senderId !== selfPeerId || message.targets?.mode === 'unicast' ||
-        observation.room?.group.transportState !== 'flowing'
-    ) {
-        return undefined;
-    }
-    const context = resolveRtcReplacedLayoutContext(observation);
-    const admission = context && computeRtcRoomSnapshotAdmission({
-        message,
-        snapshot: context.room,
-        overlay: context.overlay,
-        layoutChanges: context.layoutChanges,
-        selfPeerId,
-        fromPeerId: undefined,
-        recipientPeerId: undefined,
-        ingressHopVerdict: 'judged',
-        nowMs: context.nowMs
-    });
-    return admission?.kind === 'authorized' && isVolatileInCarrierGap(input, admission) &&
-            admission.forwardingPeerIds.some((peerId) => observation.connectedPeerIds.includes(peerId))
-        ? { kind: 'available', admission, context }
-        : undefined;
+function isOwnSendHeldForNamedLayout(
+    input: ComputeRtcOutboundCarrierAvailabilityInput,
+    admission: RtcRoomSnapshotAdmission,
+    context: OverlayMulticasterContext | undefined
+): boolean {
+    const { message, carrierGap, selfPeerId } = input;
+    return context !== undefined && isHeldUntilNamedLayoutArrives(context.overlay, context.room.group) &&
+        message.id.senderId === selfPeerId && message.targets?.mode !== 'unicast' &&
+        !isGroupSessionDraining(context.room, selfPeerId) &&
+        (carrierGap === 'hand-over' || !isVolatileInCarrierGap(input, admission));
 }
 
-/** Whether nothing keeps the send for later; a kept one waits for the layout that arrives, which may add a member. */
+/** Whether nothing keeps the send for later. */
 function isVolatileInCarrierGap(
     { message, observation, selfPeerId, qosProvider }: ComputeRtcOutboundCarrierAvailabilityInput,
     admission: RtcRoomSnapshotAdmission
@@ -159,13 +150,12 @@ function isVolatileInCarrierGap(
     return resolveALOutboundStoreDurability(handling.effective.durability.algo) === 'volatile';
 }
 
-/** The room and the layout `selfPeerId` routes over (`isRoutedRoomLayoutOverlay`); undefined while it holds none. */
+/** The room and the layout the session routes over (`isRoutedRoomLayoutOverlay`); undefined while it holds none. */
 export function toRoutedOverlayContext(
-    observation: RtcOutboundObservation,
-    selfPeerId: string
+    observation: RtcOutboundObservation
 ): OverlayMulticasterContext | undefined {
     const { overlayId, room, overlay, layoutChanges, nowMs } = observation;
-    return overlayId && room && isRoutedRoomLayoutOverlay(overlay, room, selfPeerId)
+    return overlayId && room && isRoutedRoomLayoutOverlay(overlay, room.group)
         ? { overlayId, room, overlay, layoutChanges, nowMs }
         : undefined;
 }

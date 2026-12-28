@@ -1296,11 +1296,6 @@ export const reviewedDispositions = Object.freeze([
     // decoded WebSocket captures. Values go straight to the production
     // boundary or an assertion; they do not supply unvalidated domain state.
     Object.freeze({
-        path: 'packages/tests/shared-server/rallar-system/communication/decode-rtc-signaling-route.test.ts',
-        rule: 'boundary.unknown',
-        symbol: 'createSignal'
-    }),
-    Object.freeze({
         path: 'packages/tests/shared/al-message-resource-limits.test.ts',
         rule: 'boundary.unknown',
         symbol: undefined
