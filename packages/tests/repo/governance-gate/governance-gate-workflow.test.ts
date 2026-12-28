@@ -108,7 +108,7 @@ describe('governance gate workflow', () => {
                     uses: './.github/workflows/release-gate.yml',
                     with: {
                         candidate_ref: '${{ github.event.pull_request.head.sha }}',
-                        lanes: '${{ needs.lane-selection.result == \'success\' && needs.lane-selection.outputs.lanes || \'\' }}',
+                        lanes: '${{ needs.lane-selection.outputs.lanes }}',
                         changed_repo_style_base: '${{ contains(github.event.pull_request.labels.*.name, \'skip-changed-gates\')' +
                             ' && \'\' || github.event.pull_request.base.sha }}'
                     }

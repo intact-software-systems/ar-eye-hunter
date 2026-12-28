@@ -13,7 +13,7 @@ import { ALWAYS_RUN_LANES, GAME_LANES, GAME_ROOM_LANES, LANES } from '../../../.
 
 interface LaneJob {
     readonly if?: string;
-    readonly steps?: readonly Readonly<{ run?: string; }>[];
+    readonly steps?: readonly Readonly<{ if?: string; run?: string; }>[];
     readonly with?: Readonly<Record<string, string>>;
     readonly strategy?: Readonly<{ matrix: Readonly<{ lane?: string; }>; }>;
 }
@@ -51,13 +51,8 @@ describe('lanes that run for a selection', () => {
         }
     });
 
-    it.each(['failure', 'cancelled', 'skipped'])('runs every lane after a selection that ended as %s', (result) => {
-        expect(toRunLanes({ result, outputs: {} })).toEqual(LANES);
-        expect(toRunLanes({ result, outputs: toOutputs(ALWAYS_RUN_LANES) })).toEqual(LANES);
-    });
-
-    it('runs every lane after a selection that wrote nothing', () => {
-        expect(toRunLanes({ result: 'success', outputs: {} })).toEqual(LANES);
+    it.each(['failure', 'cancelled', 'skipped'])('runs no lane after a selection that ended as %s, because the result fails without it', (result) => {
+        expect(toRunLanes({ result, outputs: {} })).toEqual([]);
     });
 
     it('runs every platform lane but the full ALM scope before a deployment', () => {
@@ -75,8 +70,8 @@ describe('lanes that run for a selection', () => {
         { selection: 'success', runGames: 'true', games: 'success', concluded: 'success' },
         { selection: 'success', runGames: 'true', games: 'failure', concluded: 'failure' },
         { selection: 'success', runGames: 'true', games: 'skipped', concluded: 'failure' },
-        { selection: 'failure', runGames: '', games: 'success', concluded: 'failure' },
-        { selection: 'cancelled', runGames: '', games: 'success', concluded: 'failure' }
+        { selection: 'failure', runGames: '', games: 'skipped', concluded: 'failure' },
+        { selection: 'cancelled', runGames: '', games: 'skipped', concluded: 'failure' }
     ])('concludes the games as $concluded for $games games after a selection that ended as $selection', ({ selection, runGames, games, concluded }) => {
         const [step] = branchGate.jobs['games-release-result'].steps ?? [];
         const values = {
@@ -136,7 +131,12 @@ function toStaticLanes(): readonly string[] {
     return [
         ...Object.keys(releaseGate.jobs),
         ...Object.keys(gamesGate.jobs).filter((jobId) => jobId !== 'e2e-game-rooms'),
-        ...evaluate(gamesGate.jobs['e2e-game-rooms'].strategy?.matrix.lane ?? '', { inputs: { game_rooms: '' } }) as readonly string[]
+        // Each room has steps of its own, which name it.
+        ...new Set(
+            (gamesGate.jobs['e2e-game-rooms'].steps ?? []).flatMap((step) =>
+                [...step.if?.matchAll(/matrix\.lane == '([\w-]+)'/gu) ?? []].map(([, room]) => room)
+            )
+        )
     ];
 }
 
