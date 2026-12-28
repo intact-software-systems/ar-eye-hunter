@@ -53,7 +53,7 @@ export function createSqlServerAppInbox({ database, nowEpochMs }: SqlServerAppIn
     }, {
         serviceId: 'application-test',
         finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
-        options: { waitMaxElapsedMsecs: 2000, waitRetryIntervalMsecs: 1, waitMaxRetryIntervalMsecs: 5, waitJitterRatio: 0 }
+        options: { nowEpochMs, waitMaxElapsedMsecs: 2000, waitRetryIntervalMsecs: 1, waitMaxRetryIntervalMsecs: 5, waitJitterRatio: 0 }
     });
     return { inbox, reader, outbox };
 }

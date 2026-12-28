@@ -3,6 +3,7 @@ import { bootstrapMatchesAuthSession } from '../../auth-flow.ts';
 import { rallarBlackBoxRuntimeStore } from '../../runtime-store.ts';
 import { parseLegacyDiagnosticContext } from '../diagnostics/context/legacy-diagnostic-context.ts';
 import { LegacyDiagnosticContextProvider } from '../diagnostics/context/LegacyDiagnosticContextBar.tsx';
+import { RunnerControlAccessProvider } from '../runner/shared/runner-control-access.tsx';
 import { useRunnerShellSelectionSync, useRunnerShellState } from '../runner/shell/use-runner-shell-state.ts';
 import { LegacyAppShell } from './legacy-app-shell.tsx';
 import type { LegacyShellAuth, LegacyShellRuntime } from './legacy-shell-contracts.ts';
@@ -50,14 +51,20 @@ export default function LegacyExperience({
 
     return (
         <LegacyDiagnosticContextProvider parsed={diagnosticContext}>
-            <LegacyAppShell
-                runtime={runtime}
-                auth={auth}
-                navigation={navigation}
-                globalContext={globalContext}
-                runnerSelection={runnerSelection}
-                diagnosticContext={diagnosticContext}
-            />
+            <RunnerControlAccessProvider
+                apiBaseUrl={globalContext.globalValues.apiBaseUrl}
+                authSession={auth.authSession}
+                credentialPolicy={auth.controlCredentialPolicy}
+            >
+                <LegacyAppShell
+                    runtime={runtime}
+                    auth={auth}
+                    navigation={navigation}
+                    globalContext={globalContext}
+                    runnerSelection={runnerSelection}
+                    diagnosticContext={diagnosticContext}
+                />
+            </RunnerControlAccessProvider>
         </LegacyDiagnosticContextProvider>
     );
 }

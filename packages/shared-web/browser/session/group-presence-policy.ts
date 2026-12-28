@@ -5,6 +5,7 @@ import type { ApiMiddleware } from '../rallar-connection-facade.ts';
  * and is renewed only once its last renewal is 20 s old, or sooner when that renewal failed.
  */
 export interface RallarGroupPresencePolicy {
+    /** The server shortens a lease over 24 hours to that, so a room must be renewed within 24 hours. */
     readonly leaseMs: number;
     readonly renewalIntervalMs: number;
     /** Shared deadline for the entire renewal attempt; nested requests inherit its cancellation. */

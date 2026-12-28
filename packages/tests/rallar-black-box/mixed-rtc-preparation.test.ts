@@ -101,7 +101,11 @@ it.each([15, 25, 50])('scopes the %i per provider manifest and refuses implicit 
         expect(manifest.metadata.recommendedTerminalTimeoutSeconds).toBe(419);
         expect(manifest.group.groupId).toBe('large');
         expectCoordinatedControl(manifest.recipes[0].recipe.commands, 'large');
-        const result = spawnSync(process.execPath, [directory + 'dispatch.ts', 'trial', size, size], { env: { CLOUDFLARE_ACCOUNT_ID: 'test', PATH: root } });
+        const result = spawnSync(
+            process.execPath,
+            ['--import', join(import.meta.dirname, 'mixed-rtc-control-server-double.ts'), directory + 'dispatch.ts', 'trial', size, size],
+            { env: { CLOUDFLARE_ACCOUNT_ID: 'test', RALLAR_CONTROL_READ_TOKEN: 'operator', PATH: root } }
+        );
         expect(result.status).toBe(2);
     }
     finally {

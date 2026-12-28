@@ -1,5 +1,6 @@
 import { isSameGroupScope } from '@shared/api/api-type-utils.ts';
 import { requireEpoch, requireExactKeys, requireRecord, requireString } from '@shared/api/exact-object-decoding.ts';
+import { decodeEventMatchRequest, type EventMatchRequest } from '@shared/api/matchmaking/event-match.ts';
 import { decodeMatchmakingPolicy, type MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import {
     decodeMatchmakingMutationResult,
@@ -7,16 +8,23 @@ import {
     type MatchmakingMutationResult,
     type MatchmakingRequest
 } from '@shared/api/matchmaking/matchmaking-request.ts';
+import { assertValidRallarRouteId } from '@shared/api/rallar-validation.ts';
 import { decodeStateScope, type StateScope } from '@shared/api/state-types.ts';
 
-export interface MatchmakingCommand {
+export type MatchmakingCommand =
+    & MatchmakingEnvelope
+    & (
+        | { readonly groupId: string; readonly request: EventMatchRequest; }
+        | { readonly groupId?: never; readonly request: MatchmakingRequest; }
+    );
+
+interface MatchmakingEnvelope {
     readonly scope: StateScope;
     readonly principalId: string;
     readonly sessionId: string;
     readonly sessionIssuedAtEpochMs: number;
     readonly sessionExpiresAtEpochMs: number;
     readonly requestId: string;
-    readonly request: MatchmakingRequest;
     readonly capturedAtEpochMs: number | null;
     readonly policy: MatchmakingPolicy | null;
     readonly serviceId: string | null;
@@ -25,6 +33,7 @@ export interface MatchmakingCommand {
 export function decodeMatchmakingCommand(value: unknown): MatchmakingCommand {
     const command = requireRecord(value, 'Matchmaking command');
     requireExactKeys(command, [
+        ...('groupId' in command ? ['groupId'] : []),
         'scope',
         'principalId',
         'sessionId',
@@ -64,7 +73,9 @@ export function decodeMatchmakingCommand(value: unknown): MatchmakingCommand {
         sessionIssuedAtEpochMs: command.sessionIssuedAtEpochMs,
         sessionExpiresAtEpochMs: command.sessionExpiresAtEpochMs,
         requestId: command.requestId,
-        request: decodeMatchmakingRequest(command.request),
+        ...('groupId' in command
+            ? { groupId: assertValidRallarRouteId(command.groupId), request: decodeEventMatchRequest(command.request) }
+            : { request: decodeMatchmakingRequest(command.request) }),
         capturedAtEpochMs: command.capturedAtEpochMs,
         policy: command.policy === null ? null : decodeMatchmakingPolicy(command.policy),
         serviceId: command.serviceId

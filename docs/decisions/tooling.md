@@ -1,5 +1,7 @@
 # Repository tooling decisions
 
+This list is closed. A new decision has a file of its own in `docs/decisions/tooling/`, as [the record's README](README.md#the-rule) says.
+
 | Id              | Decision                                                                                         | Status   |
 | --------------- | ------------------------------------------------------------------------------------------------ | -------- |
 | [TOOL1](#tool1) | A Node version below the declared one stops Vitest before any test, by name                      | In force |

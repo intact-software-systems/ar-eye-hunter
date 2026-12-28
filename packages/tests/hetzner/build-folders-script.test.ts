@@ -393,6 +393,18 @@ fi`
 });
 
 describe('the headless workers of a host', () => {
+    it('keep the environment they have when the control server gives no run token', async (context) => {
+        const host = await createHostRunning(context, []);
+        await host.startWorkers();
+        const environment = await host.readWorkerEnvironment();
+        await host.refuseRunTokens();
+
+        await expect(host.startWorkers()).rejects.toThrow('issued no run token for controller-01');
+
+        expect(environment['workers.env']).toContain('RALLAR_BLACK_BOX_AGENT_1_CONTROL_TOKEN=');
+        expect(await host.readWorkerEnvironment()).toEqual(environment);
+    });
+
     // The api role is the scripts' default, so a call without a role on the control server's host is a likely slip.
     it('are refused under a role the host does not have, with the role to set', async (context) => {
         const host = await createControllerHost(context, 'control');

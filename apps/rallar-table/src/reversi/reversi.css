@@ -1,0 +1,64 @@
+[data-game="reversi"] .colour0 {
+    background: radial-gradient(ellipse at 34% 21%, #44474c, #101316 72%);
+    border-color: #111;
+}
+[data-game="reversi"] .colour1 {
+    background: radial-gradient(ellipse at 34% 21%, #fffff6, #e9dcc7 80%);
+}
+
+.reversi {
+    width: min(100%, max(265px, calc(90dvh - 116px)));
+    color: #fff0cf;
+    container-type: inline-size;
+}
+
+.reversi .board-frame {
+    width: 100%;
+    padding: 4.2%;
+    background: repeating-linear-gradient(3deg, #fac98214, #300e0528 2px, transparent 6px),
+        linear-gradient(120deg, #613119, #ae6838, #572c18, #8e4b29);
+    box-shadow: inset 0 2px 5px #ffd9a173, 0 5px #341506, 0 15px 30px #0017;
+}
+
+.reversi .board {
+    background: radial-gradient(ellipse at 26% 20%, #329163, #146044);
+    box-shadow: 0 0 0 2px #351b0a, inset 2px 3px 10px #0018;
+}
+
+.reversi .squares button {
+    box-shadow: inset 0 0 0 .9px #082f21a8;
+}
+
+.reversi .target:hover, .reversi .target:focus-visible {
+    background: #fcf7ed26;
+}
+
+.reversi .rank, .reversi .file {
+    position: absolute;
+    font: 600 2.35cqw system-ui;
+    color: #ffedc9;
+    text-shadow: 0 1px 1px #260e04;
+}
+
+.reversi .rank {
+    left: -29%;
+}
+
+.reversi .file {
+    top: 105%;
+}
+
+.reversi-score {
+    margin-top: 17px;
+    text-align: center;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.reversi canvas {
+    filter: drop-shadow(1px 3px 2px #00201287);
+}
+
+.reversi-score span {
+    margin-left: .3em;
+}

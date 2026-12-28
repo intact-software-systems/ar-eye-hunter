@@ -669,6 +669,8 @@ export interface GroupMutationIngressFacts {
 
 /** The ingress facts and what each attempt samples for itself. */
 export interface GroupMutationFacts extends GroupMutationIngressFacts {
+    /** Only a server-created cohort can assign a side during admission. */
+    readonly matchSide?: GroupMember['matchSide'];
     readonly attemptCount: number;
     /**
      * The lane's clock (`AppInboxOptions.nowEpochMs`) when this attempt began, never before the ingress instant.
