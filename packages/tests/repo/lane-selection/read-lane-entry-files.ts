@@ -2,6 +2,8 @@ import { load } from 'js-yaml';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import fjordfallMultiplayerConfig from '../../../../apps/fjordfall/multiplayer.config.ts';
+import fjordfallSmokeConfig from '../../../../apps/fjordfall/smoke.config.ts';
 import { ALWAYS_RUN_LANES, GAME_ROOM_LANES, LANES, type Lane } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import vitestConfig from '../../../../vitest.config.ts';
 import postgresVitestConfig from '../../shared-server/vitest.postgres-integration.config.mjs';
@@ -27,6 +29,7 @@ type SelectedLane = Exclude<Lane, (typeof ALWAYS_RUN_LANES)[number]>;
 const API = /^apps\/api-v1\/src\//u;
 const BLACK_BOX = /^apps\/(?:api-v1|rallar-black-box|rallar-black-box-control-server|rallar-black-box-headless)\/src\//u;
 const AR_EYE = /^apps\/ar-eye-hunter-(?:v1|server-v1)\/(?!test\/)/u;
+const FJORDFALL = /^apps\/fjordfall\//u;
 const TABLE = /^apps\/rallar-table\/(?!(?:browser|tests)\/)/u;
 const RELIC = /^apps\/relic-hunter(?:s-v1|-server-v1)\/(?!tests?\/)/u;
 
@@ -40,6 +43,9 @@ const UNNAMED_ENTRY_FILES: Readonly<Record<SelectedLane, readonly RegExp[]>> = {
     bun: [/^apps\/(?:ar-eye|relic)-hunter-server-v1\/src\/check-configuration\.ts$/u],
     'postgres-integration': [],
     'bun-games': [],
+    // Their tests come from their Playwright configurations, see `toFjordfallTests`.
+    'fjordfall-smoke': [FJORDFALL],
+    'fjordfall-multiplayer': [API, FJORDFALL],
     'e2e-rallar-table': [API, TABLE, /^apps\/rallar-table\/browser\/.*\.spec\.ts$/u],
     'e2e-app': [BLACK_BOX, /^tests\/playwright\/rallar-black-box\/(?!.*recipe-console-).*\.spec\.ts$/u],
     'alm-smoke': [BLACK_BOX],
@@ -66,7 +72,7 @@ export function readLaneEntryFiles(repoRoot: string, files: ReadonlySet<string>)
     return new Map(lanes.map((lane) => {
         const named = readLaneCommands(repoRoot, lane).flatMap((command) => toNamedFiles(command, files));
         const unnamed = [...files].filter((file) => UNNAMED_ENTRY_FILES[lane].some((pattern) => pattern.test(file)));
-        return [lane, new Set([...named, ...unnamed, ...toVitestFiles(lane, files)])];
+        return [lane, new Set([...named, ...unnamed, ...toVitestFiles(lane, files), ...toFjordfallTests(lane, files)])];
     }));
 }
 
@@ -133,6 +139,16 @@ function toVitestFiles(lane: Lane, files: ReadonlySet<string>): readonly string[
     }
     const project = vitestConfig.test?.projects?.find((candidate) => typeof candidate === 'object' && 'test' in candidate && candidate.test?.name === lane);
     return typeof project === 'object' && 'test' in project ? toCollectedFiles(project.test ?? {}, files) : [];
+}
+
+/** Its smoke lane runs a part of the folder; the other tests run nightly. */
+function toFjordfallTests(lane: Lane, files: ReadonlySet<string>): readonly string[] {
+    const configs: Partial<Record<Lane, typeof fjordfallSmokeConfig>> = {
+        'fjordfall-smoke': fjordfallSmokeConfig,
+        'fjordfall-multiplayer': fjordfallMultiplayerConfig
+    };
+    const globs = [configs[lane]?.testMatch ?? []].flat().map(String);
+    return [...files].filter((file) => file.startsWith('tests/playwright/fjordfall/') && globs.some((glob) => path.posix.matchesGlob(file, glob)));
 }
 
 function toCollectedFiles({ include = [], exclude = [] }: TestFileSelection, files: ReadonlySet<string>): readonly string[] {

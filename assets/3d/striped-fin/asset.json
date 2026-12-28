@@ -1,0 +1,12 @@
+{
+  "id": "striped-fin",
+  "sourceRevision": "1",
+  "rights": "Original forked fin, vertex stripes and motion created with Codex for reuse in Rallar games.",
+  "bounds": {
+    "min": [-0.52, 0, -0.079],
+    "max": [0.52, 1, 0.079]
+  },
+  "pivot": "base-centre",
+  "animation": { "kind": "rigid", "clips": ["Flick"], "attachments": [] },
+  "budget": { "bytes": 32768, "triangles": 300, "materials": 1, "animationSeconds": 1 }
+}

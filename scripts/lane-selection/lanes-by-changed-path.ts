@@ -11,8 +11,16 @@ export const GAME_ROOM_LANES = [
     'grumpy-town'
 ] as const;
 
+export const FJORDFALL_LANES = ['fjordfall-smoke', 'fjordfall-multiplayer'] as const;
+
 /** Every lane of `games-release-gate.yml`. */
-export const GAME_LANES = ['checks-games', 'bun-games', 'e2e-rallar-table', ...GAME_ROOM_LANES] as const;
+export const GAME_LANES = [
+    'checks-games',
+    'bun-games',
+    ...FJORDFALL_LANES,
+    'e2e-rallar-table',
+    ...GAME_ROOM_LANES
+] as const;
 
 /** Every lane of a ready pull request: the jobs of `release-gate.yml`, then the lanes of the games. */
 export const LANES = [
@@ -44,6 +52,8 @@ export interface LaneRow {
 }
 
 const AR_EYE_ROOMS = ['ar-eye', 'move-together', 'matchmaking', 'ar-eye-tournaments'] as const;
+/** The game lanes a change of the platform leaves out. Fjordfall's stay: its rooms are tested on the real API-v1 (TOOL5). */
+const LANES_OF_OTHER_GAMES = GAME_LANES.filter((lane) => !FJORDFALL_LANES.some((fjordfall) => fjordfall === lane));
 const RELIC_ROOMS = ['relic', 'relic-continuity', 'matchmaking', 'relic-tournaments'] as const;
 
 /** Documents, plans and hosted-fleet tooling. */
@@ -57,7 +67,7 @@ const DOCUMENT_ROWS: readonly LaneRow[] = [
         ],
         lanes: toLanesWithout('alm-full', ...GAME_LANES)
     },
-    { paths: [/\.md$/u, /^plans\//u, /^playground\//u], lanes: toLanesWithout('alm-full') }
+    { paths: [/\.md$/u, /^plans\//u, /^playground\//u], lanes: toLanesWithout('alm-full', ...FJORDFALL_LANES) }
 ];
 
 /**
@@ -90,7 +100,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
     },
     {
         paths: [
-            /^packages\/tests\/(?:dropworks|game-assets|grumpy-town|helpers|hetzner|playwright|shared-graph|shared-react)\//u,
+            /^packages\/tests\/(?:dropworks|fjordfall|game-assets|grumpy-town|helpers|hetzner|playwright|shared-graph|shared-react)\//u,
             /^packages\/tests\/(?:rallar-black-box|rallar-black-box-headless)\//u,
             /^packages\/tests\/(?:shared|shared-web)\/.*\.test\.tsx?$/u,
             /^packages\/shared-rtc-bench\/tests\//u,
@@ -117,6 +127,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
 
     // Browser tests
     { paths: [/^tests\/playwright\/dropworks\//u], lanes: ['dropworks'] },
+    { paths: [/^tests\/playwright\/fjordfall\//u], lanes: FJORDFALL_LANES },
     { paths: [/^tests\/playwright\/grumpy-town\//u], lanes: ['grumpy-town'] },
     { paths: [/^apps\/rallar-table\/browser\/.*\.spec\.ts$/u], lanes: ['e2e-rallar-table'] },
     { paths: [/^tests\/playwright\/ar-eye-hunter\/[^/]+\.mts$/u], lanes: ['postgres-proofs'] },
@@ -148,6 +159,7 @@ export const PROVED_ROWS: readonly LaneRow[] = [
 
     // Game apps
     { paths: [/^apps\/dropworks\//u], lanes: ['unit', 'dropworks'] },
+    { paths: [/^apps\/fjordfall\//u], lanes: ['unit', ...FJORDFALL_LANES] },
     { paths: [/^apps\/grumpy-town\//u], lanes: ['unit', 'grumpy-town'] },
     { paths: [/^apps\/ar-eye-hunter-v1\//u], lanes: ['unit', 'postgres-proofs', 'checks-games', ...AR_EYE_ROOMS] },
     {
@@ -169,22 +181,25 @@ export const PROVED_ROWS: readonly LaneRow[] = [
         ],
         lanes: toLanesWithout()
     },
+    { paths: [/^\.github\/workflows\/branch-release-gate\.yml$/u], lanes: toLanesWithout(...LANES_OF_OTHER_GAMES) },
     { paths: [/^scripts\//u, /^\.github\//u], lanes: toLanesWithout(...GAME_LANES) }
 ];
 
 /**
- * Product whose left-out lanes were decided and not proved: the games also run on API-v1 and are left out
+ * Paths whose left-out lanes were decided and not proved: the other games also run on API-v1 and are left out
  * for it, as before this table. The deployment's own run is no backstop either, because it runs no game lane.
  */
 const DECIDED_ROWS: readonly LaneRow[] = [
     {
         paths: [/^packages\/(?:ar-eye-hunter|relic-hunters)\//u, /^packages\/tests\/[^/]+\//u],
-        lanes: toLanesWithout('alm-full')
+        lanes: toLanesWithout('alm-full', ...FJORDFALL_LANES)
     },
     {
-        paths: [/^apps\/(?:api-v1|rallar-black-box|rallar-black-box-control-server|rallar-black-box-headless)\//u],
-        lanes: toLanesWithout(...GAME_LANES)
-    }
+        paths: [/^packages\/shared-(?:react|rtc-bench|test)\//u, /^(?:examples|performance-observations|\.agents)\//u],
+        lanes: toLanesWithout(...FJORDFALL_LANES)
+    },
+    { paths: [/^apps\/api-v1\//u], lanes: toLanesWithout(...LANES_OF_OTHER_GAMES) },
+    { paths: [/^apps\/rallar-black-box(?:-control-server|-headless)?\//u], lanes: toLanesWithout(...GAME_LANES) }
 ];
 
 /** Which lanes a changed path can change. The first row that matches decides, and a path no row matches runs every lane. */

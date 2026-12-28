@@ -1,12 +1,13 @@
 import type { ALMessage } from '../../al-contracts/al-contract.ts';
 import type { ALQosEffectivePolicy } from '../../al-contracts/al-policy.ts';
 import { resolveALMessageExpireAtMs } from '../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { toALMessageCreatedAtMs } from '../../al-contracts/expiry/to-al-message-created-at-ms.ts';
 
 const AL_OUTBOUND_MESSAGE_LIFETIME_MS = 30_000;
 
 /** The expiry an outbound message without its own gets: a fixed lifetime counted from the message's creation. */
 export function computeALOutboundDefaultExpiresAtMs(msg: ALMessage): number {
-    return (msg.audit?.createdTs ?? msg.id.ts) + AL_OUTBOUND_MESSAGE_LIFETIME_MS;
+    return toALMessageCreatedAtMs(msg) + AL_OUTBOUND_MESSAGE_LIFETIME_MS;
 }
 
 /** Captures selected expiry before transport copies are prepared; replay keeps the envelope bound. */

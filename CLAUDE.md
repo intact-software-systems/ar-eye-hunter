@@ -412,18 +412,20 @@ lane, `checks`, `unit-tooling` and `docs` always run, and a skipped lane that wa
 lane to that row (`scripts/lane-selection/README.md`). Where an earlier green run counts instead, no lane waits for the
 selection, and its failure does not matter.
 
-The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town`
-and `rallar-table`)
+The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town`,
+`rallar-table` and `fjordfall`)
 validate in `games-release-gate.yml`: required for broad ready-PR validation when the selection names one of
-its lanes, skipped in draft or when the diff is exclusively platform, and never run on the deploy path.
+its lanes, skipped in draft, and never run on the deploy path. A change of API-v1 selects Fjordfall's lanes and no other game's.
 Its lanes run in parallel:
 
-| Lane               | Runs                                                                                                                                                                                                                             |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks-games`     | game app builds and game Bun server checks                                                                                                                                                                                       |
-| `bun-games`        | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
-| `e2e-rallar-table` | the browser tests of Rallar Table, as three Playwright shards                                                                                                                                                                    |
-| `e2e-game-rooms`   | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
+| Lane                    | Runs                                                                                                                                                                                                                             |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks-games`          | game app builds and game Bun server checks                                                                                                                                                                                       |
+| `bun-games`             | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
+| `fjordfall-smoke`       | the Fjordfall smoke set on desktop, tablet and phone, as four Playwright shards                                                                                                                                                  |
+| `fjordfall-multiplayer` | Fjordfall type check and multiplayer browser tests                                                                                                                                                                               |
+| `e2e-rallar-table`      | the browser tests of Rallar Table, as three Playwright shards                                                                                                                                                                    |
+| `e2e-game-rooms`        | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.
@@ -448,6 +450,8 @@ runs the `three-agent` family over `rtc` again with the API at the server's defa
 of 15 s, where the lane's own scripts start it at 120 s; nothing waits for it, the lane ledger counts
 it nowhere, and its log is read for two things only: a layout change named under a relayed gap cell's
 hold, and a failed track step.
+A pull request runs Fjordfall's smoke set in `apps/fjordfall/smoke.config.ts`, and only when the selection names it.
+`fjordfall-browser-observation.yml` runs the full suite nightly on `main` and on dispatch, and nothing waits for it (TOOL5).
 The IDE navigation report (`npm run check:repo-style:navigation-details`, which always exits 0) runs the
 same way in `navigation-report-observation.yml`, started beside the gate by
 `branch-release-gate.yml` and by `deploy.yml` on a `main` push.

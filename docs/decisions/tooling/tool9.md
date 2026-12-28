@@ -4,7 +4,8 @@
 
 - Date: 2026-12-27
 - Status: In force
-- Other entries: amends D794, whose `alm-changes` job this replaces, and TOOL7, whose reuse it narrows
+- Other entries: amends D794, whose `alm-changes` job this replaces, TOOL7, whose reuse it narrows, and TOOL5, whose separate
+  selection it takes over
 - Question: "Shall the new session build both of these as well, after the docs lane?" It was put after the maintainer's first
   idea: "Another oportunity for faster build times. If a PR is only changing tests, it should be enough to run those tests?
   Analyse". What they had read about it: "It should be the whole lane those tests belong to, plus the general checks."
@@ -42,8 +43,14 @@
   and its evidence still names that lane, so taking the label off does not make the two run on the same head. And GitHub runs
   the workflows of the merge with `main` with the table of the pull request's head: when `main` renames a lane or a game room,
   a pull request that has not taken `main` in passes without it. The missing name refuses reuse once it has.
-- What it replaces: the step that detected game changes and `scripts/alm-lane-selection`. Their answers for product paths
-  stay: a change of the platform alone runs no game lane, and what cannot change the ALM lane does not run its full scope.
+- What it replaces: the step that detected game changes, `scripts/alm-lane-selection` and
+  `scripts/fjordfall-lane-selection`. Their answers for product paths stay: a change of the platform alone runs no lane
+  of the other games, and what cannot change the ALM lane does not run its full scope.
+- Fjordfall keeps the rule of TOOL5, as rows of the one table: its lanes run for a change of API-v1, for which every other game
+  is left out. On the 14,339 files of that day the table and the separate rule differ for 334. The 299 tests of API-v1 no longer
+  run Fjordfall, whose lanes read none of them. 33 files without a narrow row, such as the loose files in `packages/tests/`, do
+  run it. The other two were the rule itself.
+- A selection that fails no longer runs Fjordfall in place of an answer, as TOOL5 had it: no lane runs and the result fails.
 - What the gate no longer checks: for a change of tests or of one game, the lanes that open none of its files. The table is
   held by `packages/tests/repo/lane-selection/lane-reach.test.ts`, which follows every import and every path written as text
   from what each lane starts. It does not follow a path that a program puts together from variables, a file a page fetches by

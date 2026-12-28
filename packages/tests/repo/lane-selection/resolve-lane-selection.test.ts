@@ -4,7 +4,7 @@ import {
     it
 } from 'vitest';
 
-import { ALWAYS_RUN_LANES, GAME_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
+import { ALWAYS_RUN_LANES, FJORDFALL_LANES, GAME_LANES, LANES } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
 import { resolveLaneSelection } from '../../../../scripts/lane-selection/resolve-lane-selection.ts';
 
 const AR_EYE_ROOMS = ['ar-eye', 'move-together', 'matchmaking', 'ar-eye-tournaments'];
@@ -25,7 +25,6 @@ describe('lane selection by changed path', () => {
         ['a game app nobody named', 'apps/new-game/src/main.ts'],
         ['a new top-level folder', 'some/new/file.ts'],
         ['a shared package', 'packages/shared-web/browser/rallar.ts'],
-        ['the black-box runner, which is product', 'packages/shared-test/black-box-runner/runner.ts'],
         ['a loose file of the tests, which every lane may load', 'packages/tests/setup-vitest.ts'],
         ['the lockfile', 'package-lock.json'],
         ['the games gate itself', '.github/workflows/games-release-gate.yml'],
@@ -43,6 +42,7 @@ describe('lane selection by changed path', () => {
     it('runs what one game app can change', () => {
         expect(select('apps/grumpy-town/src/main.tsx')).toEqual(['unit', 'grumpy-town']);
         expect(select('apps/dropworks/src/main.tsx')).toEqual(['unit', 'dropworks']);
+        expect(select('apps/fjordfall/src/app/app.tsx')).toEqual(['unit', ...FJORDFALL_LANES]);
         // The guest vacancy proof builds and serves the AR Eye page.
         expect(select('apps/ar-eye-hunter-v1/src/app.tsx')).toEqual(['unit', 'postgres-proofs', 'checks-games', ...AR_EYE_ROOMS]);
         expect(select('apps/relic-hunter-server-v1/src/main.ts')).toEqual([
@@ -97,8 +97,16 @@ describe('lane selection by changed path', () => {
         expect(select('tests/playwright/dropworks/live-rtc-trial.ts')).toEqual(['dropworks', 'ar-eye']);
     });
 
+    it.each(['apps/api-v1/src/main.ts', '.github/workflows/branch-release-gate.yml'])('leaves every game but Fjordfall out for %s (TOOL5)', (changedPath) => {
+        const otherGames = GAME_LANES.filter((lane) => !FJORDFALL_LANES.some((fjordfall) => fjordfall === lane));
+        expect(select(changedPath)).toEqual(everyLaneExcept(...otherGames));
+    });
+
+    it('leaves only Fjordfall out for the black-box runner, which is product', () => {
+        expect(select('packages/shared-test/black-box-runner/runner.ts')).toEqual(everyLaneExcept(...FJORDFALL_LANES));
+    });
+
     it.each([
-        'apps/api-v1/src/main.ts',
         'apps/rallar-black-box/src/main.tsx',
         'scripts/governance-gate.mjs',
         '.github/workflows/release-gate.yml'
@@ -111,8 +119,8 @@ describe('lane selection by changed path', () => {
         'packages/ar-eye-hunter/simulation.ts',
         'packages/tests/a-new-package/rules.test.ts',
         'playground/alm/measurements.json'
-    ])('leaves only the full ALM scope out for %s', (changedPath) => {
-        expect(select(changedPath)).toEqual(everyLaneExcept('alm-full'));
+    ])('leaves the full ALM scope and Fjordfall out for %s', (changedPath) => {
+        expect(select(changedPath)).toEqual(everyLaneExcept('alm-full', ...FJORDFALL_LANES));
     });
 
     it.each([

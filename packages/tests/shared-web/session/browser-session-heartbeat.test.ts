@@ -78,6 +78,8 @@ describe('Browser session heartbeat', () => {
         configureApiClient({ apiBaseUrl: '' });
         configureTestCacheRepositories();
         vi.restoreAllMocks();
+        // The latest first renewal, so each deadline below is exact; the offset has tests of its own.
+        vi.spyOn(Math, 'random').mockReturnValue(0);
     });
 
     afterEach(() => {
@@ -108,6 +110,54 @@ describe('Browser session heartbeat', () => {
 
         expect(fetchCalls).toHaveLength(1);
         expect(fetchCalls[0]?.url).toContain('/sessions/session-1/heartbeat/requests/');
+    });
+
+    it.each([
+        { random: 0.25, earlierMs: 5_000 },
+        { random: 0.75, earlierMs: 15_000 }
+    ])('runs the first renewal $earlierMs ms before its deadline for a page that drew $random', async ({ random, earlierMs }) => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, 'random').mockReturnValue(random);
+        stubFetch(() => createJsonResponse(createOwnClientSnapshot('principal-1')));
+
+        const handle = await initHeartbeat(clientData, {
+            ...serverTime,
+            publicationKey: null,
+            authSession,
+            scope: { applicationId: 'ar-eye-hunter', workspaceId: 'default' }
+        });
+        await vi.advanceTimersByTimeAsync(FIRST_RENEWAL_MS - earlierMs - 1);
+        expect(fetchCalls).toHaveLength(0);
+
+        await vi.advanceTimersByTimeAsync(1);
+        handle.stop();
+
+        expect(fetchCalls).toHaveLength(1);
+    });
+
+    it('does not draw a first renewal so early that the fresh lease would skip it', async () => {
+        vi.useFakeTimers();
+        vi.spyOn(Math, 'random').mockReturnValue(0.999);
+        const own = createOwnClientSnapshot('principal-1', {
+            lastHeartbeatAtEpochMs: Date.now() - 1,
+            expiresAtEpochMs: Date.now() + 35_000
+        });
+        clientStateSnapshotsRepository.setClientStateSnapshotByPrincipalId('principal-1', own);
+        stubFetch(() => createJsonResponse(own));
+
+        const handle = await initHeartbeat(clientData, {
+            ...serverTime,
+            publicationKey: null,
+            authSession,
+            scope: { applicationId: 'ar-eye-hunter', workspaceId: 'default' }
+        });
+        await vi.advanceTimersByTimeAsync(SESSION_HEARTBEAT_INTERVAL_MS - 2);
+        expect(fetchCalls).toHaveLength(0);
+
+        await vi.advanceTimersByTimeAsync(10);
+        handle.stop();
+
+        expect(fetchCalls).toHaveLength(1);
     });
 
     it('runs the first renewal at the own session lease expiry minus the margin when the lease is shorter', async () => {

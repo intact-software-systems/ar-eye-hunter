@@ -691,6 +691,13 @@ side the new instance waits for the remote's offer. A remote that alternates
 higher offers with lower answers ends `connect-exhausted` with the budget's
 cooldown, so the replacements are bounded.
 
+Two pages do not both make a first offer. The page with the higher session id
+makes the data channels and offers. The other page, which gives way when offers
+collide, waits for that offer and answers it. Its own microphone or camera goes
+into the answer when the offer has a line for it, and otherwise into its own
+next offer. Only a page that made a data channel itself is exempt
+([D1422](decisions/alm/d1422.md)). Later offers can still collide.
+
 An Offer or Answer can be lost, and the browser asks for an offer only once.
 The offering connection therefore sends its open offer again after 2 s, then
 after 4, 8, 16 and each further 32 s, until it is answered, rolled back or its
@@ -702,6 +709,14 @@ only an open offer of its own collides with an offer. A copy is marked. The side
 that sends the offers drops a copy while it has no connection to that page,
 because the copy can belong to a connection from before a reload. At set-up the
 30 s establishment timeout stays behind this as the last resort.
+
+A peer whose native connection reports `connected` counts as down when its SCTP
+association is closed and none of its channels is open. A page that goes away
+ends its channels and its association at once, seconds before the connection
+says so. An association that reads closed below an open channel is a working
+link: Chromium keeps that value when the handshake failed once and then
+succeeded with the peer's next native connection
+([D1421](decisions/alm/d1421.md)).
 
 An offer below the mark stays refused rather than replacing the instance:
 replacing would tear down the instance negotiating with the newest remote

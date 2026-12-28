@@ -1,0 +1,435 @@
+.workshop-session { display: contents; }
+dialog.swim-workshop {
+    width: min(94vw, 760px);
+    max-height: 94dvh;
+    background: var(--ui-panel, #101f2e);
+    border: 1px solid #315269;
+    box-shadow: 0 20px 90px #0009;
+}
+@media (max-width: 520px), (max-height: 500px) {
+    dialog.swim-workshop[open]:has(.launch-adjust, .park-fish) {
+        inset: 0;
+        width: 100dvw;
+        max-width: 100dvw;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+            max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+        gap: 4px;
+    }
+}
+:is(.launch-position, .release-controls) button[aria-expanded=true] { color: var(--mint); border-color: currentColor; }
+.swim-workshop .row, .swim-workshop label {
+    justify-content: space-between;
+}
+.swim-window {
+    position: relative;
+    min-height: min(43dvh, 52vw);
+    overflow: hidden;
+    background: #135b74;
+    border-radius: 12px;
+}
+.swim-window button {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    background: var(--ui-panel, #0b1b2de3);
+}
+.swim-workshop input, .swim-workshop [aria-pressed] {
+    flex: 1;
+}
+.swim-workshop [aria-pressed=true] {
+    border-color: var(--mint);
+    color: var(--mint);
+}
+.swim-workshop fieldset {
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+}
+.swim-workshop fieldset .row {
+    flex-wrap: wrap;
+}
+.swim-workshop fieldset button {
+    flex: 1 0 98px;
+}
+.swim-workshop fieldset svg {
+    width: 90px;
+    height: 90px;
+    background: #0a3549;
+    border-radius: 8px;
+}
+.swim-workshop fieldset span {
+    flex: 1;
+}
+.swim-workshop fieldset .path-map {
+    flex: none;
+    padding: 0;
+    margin-inline: auto;
+}
+.swim-workshop fieldset .path-map[aria-expanded=true] svg {
+    width: min(60vw, 220px);
+    height: min(60vw, 220px);
+}
+.swim-workshop fieldset:has(.path-map[aria-expanded=true]) .row:first-of-type {
+    display: grid;
+    justify-items: center;
+}
+
+.release-controls output {
+    display: block;
+    color: var(--soft);
+    margin-bottom: 6px;
+    font-variant-numeric: tabular-nums;
+}
+.release-controls button { flex: 1; padding: 6px; }
+.release-controls .row { gap: 6px; }
+@media(max-width: 560px) {
+    .release-controls button { font-size: 13px; }
+    .swim-workshop:has(.release-controls) .swim-window { min-height: min(33dvh, 43vw); }
+}
+
+.release-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    position: sticky;
+    bottom: 0;
+    background: var(--ui-panel, #101f2e);
+    padding-block: 4px;
+}
+.swim-workshop:has(.release-controls) {
+    scroll-padding-bottom: 80px;
+}
+@media(max-width:560px) {
+    dialog.swim-workshop:has(.release-controls) { gap: 8px; padding: 12px; }
+    .swim-workshop fieldset button { flex-basis: 82px; font-size: 13px; padding: 4px; }
+    .release-actions button { font-size: 14px; padding: 6px; }
+}
+
+.hud .swim-workshop button.primary { background: var(--ui-primary, var(--mint)); }
+.release-controls > .row:first-child button { flex: none; }
+.release-controls > .row:first-child { margin-bottom: 6px; }
+@media (max-width: 420px), (max-height: 500px) {
+    .release-controls > .row:first-child:has(button:nth-of-type(3)) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) repeat(3, 60px);
+    }
+    .release-controls > .row:first-child:has(button:nth-of-type(3)) button { padding: 2px; }
+}
+.release-map { display: grid; gap: 8px; margin-bottom: 10px; }
+.release-map [role=status] { font-size: 14px; }
+.release-chart {
+    position: relative;
+    width: min(100%, 328px);
+    aspect-ratio: 41/31;
+    margin: auto;
+    border-radius: 8px;
+    overflow: hidden;
+}
+.release-chart canvas { cursor: crosshair; image-rendering: pixelated; }
+.release-chart:focus-within { outline: 3px solid var(--mint); }
+.release-chart span {
+    position: absolute;
+    width: 17px;
+    height: 17px;
+    background: #ff843e;
+    transform: translate(-50%,-50%);
+    border: 3px solid white;
+    box-shadow: 0 0 0 2px #0c2136;
+    border-radius: 50%;
+    pointer-events: none;
+}
+.loop-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+    filter:drop-shadow(0 1px 2px #0a243c);
+}
+
+.loop-notice { position:absolute; z-index:1; top:6px; left:6px; right:6px; padding:6px; background:var(--ui-panel, #101f2e); pointer-events:none; }
+.swimmer-parts { display:grid; gap:6px; }
+.swimmer-parts .row { justify-content:flex-start; gap:6px; }
+.swimmer-parts label { min-height:44px; padding:6px 8px; gap:6px; background:var(--ui-surface, #17374d); border-radius:10px; cursor:pointer; }
+.swimmer-parts input { flex:none; min-width:0; min-height:0; padding:0; margin:0; width:20px; height:20px; accent-color:var(--mint); }
+.swim-settings { display:grid; gap:12px; align-content:start; }
+.swim-settings input[type=checkbox] { flex:none; }
+@media (max-width: 560px) {
+    dialog.swim-workshop:has(.swimmer-parts) { gap: 8px; padding: 12px; }
+    .swim-workshop:has(.swimmer-parts) .swim-window { min-height: min(33dvh, 43vw); }
+    .swim-settings:has(.swimmer-parts) { gap: 8px; }
+}
+@media (min-width: 950px) {
+    dialog.swim-workshop[open]:has(.swim-settings) {
+        display: grid;
+        width: min(94vw, 1080px);
+        grid-template-columns: minmax(0, 1fr) 370px;
+    }
+    .swim-workshop:has(.swim-settings) > .workshop-session > :is(.row:first-child, [role=alert]) { grid-column: 1/-1; }
+}
+
+.preview-failure {
+    position: absolute;
+    inset: 0 0 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.preview-failure button { position: static; }
+
+.loop-handle { cursor: grab; touch-action:none; }
+.loop-handle:active { cursor:grabbing; }
+.loop-handle:focus-visible circle { stroke:#ffb33d; stroke-width:4px; }
+
+
+.loop-picker { position:absolute; bottom:10px; left:10px; appearance:none; height:44px; padding:0 12px; max-width:46%; background:var(--panel); font-size:14px; }
+
+@media (min-width:950px) {
+    dialog.swim-workshop[open]:has(.release-controls + fieldset):not(:has(.release-map)) {
+        display:grid;
+        width:min(94vw,1200px);
+        grid-template-columns:minmax(0, 1fr) 410px;
+        gap:10px;
+    }
+    .swim-workshop:has(.release-controls + fieldset) > .workshop-session > :is(.row:first-child,[role=alert]) {grid-column:1/-1;}
+    .swim-workshop:has(.release-controls + fieldset) .swim-window {grid-column:1; grid-row:span 6;}
+    .swim-workshop:has(.release-controls + fieldset) fieldset {gap:8px;}
+    .swim-workshop:has(.release-controls + fieldset) fieldset button {flex-basis:104px;}
+}
+
+.motion-picker {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0,1fr));
+    gap: 6px;
+}
+.motion-picker .ability-icon { height: 24px; width: 24px; }
+.motion-picker button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 2px;
+    min-height: 72px;
+}
+.motion-picker button[aria-pressed=true] {
+    background: var(--ui-selected, #143c40);
+    border-color: var(--mint);
+}
+.swim-workshop:has(.motion-picker) .swim-window { min-height: min(40dvh,55vw); }
+@media (max-height: 540px) {
+    .swim-workshop:has(.motion-picker) .swim-window { min-height: 30dvh; }
+    .motion-picker button { min-height: 44px; flex-direction: row; padding: 4px; }
+}
+
+.motion-controls {
+    display: grid;
+    gap: 10px;
+    align-content: center;
+}
+.motion-controls input { min-width: 0; }
+@media (min-width: 780px), (orientation: landscape) and (min-width: 560px) {
+    dialog.swim-workshop[open]:has(.motion-picker):has(.swim-window) {
+        display: grid;
+        width: min(94vw,1080px);
+        grid-template-columns: minmax(0,1fr) clamp(255px,36vw,350px);
+    }
+    .swim-workshop:has(.motion-picker) > .workshop-session > :is(.row:first-child,[role=alert]) { grid-column: 1/-1; }
+    .swim-workshop:has(.motion-picker) .swim-window { min-height: min(50dvh,42vw); }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+    dialog.swim-workshop[open]:has(.motion-picker):has(.swim-window) {
+        padding: 8px;
+        gap: 6px;
+        grid-template-columns: minmax(0,1fr) clamp(300px,42vw,340px);
+    }
+    .motion-controls {
+        grid-template-columns: repeat(2,minmax(0,1fr));
+        gap: 6px;
+        font-size: 13px;
+    }
+    .motion-controls > :not(button) { grid-column: 1/-1; }
+    .motion-controls:has(> button.primary) .life-options { grid-row: 6; }
+    .motion-controls > button { grid-row: 4; padding: 4px; }
+    .motion-controls > button:only-of-type { grid-column: 1/-1; }
+    .motion-picker { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px; }
+    .motion-controls .motion-picker button { flex-direction: column; gap: 1px; padding: 2px; font-size:12px; }
+    .motion-picker :is(svg,.ability-icon) { height: 19px; }
+    .motion-controls small { font-size: 12px; }
+}
+
+.swim-size {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    padding: 5px 9px;
+    border-radius: 8px;
+    background: var(--ui-panel, #0b1b2de3);
+    font-size: 14px;
+    pointer-events: none;
+}
+
+.fin-tray, .fin-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.fin-tray > :last-child, .fin-actions button { flex: 1; }
+.swim-workshop .fin-tray .fin-button { flex: none; }
+.fin-tray .fin-button svg, .workshop-tools > .fin-button svg { width: 32px; height: 27px; background: none; }
+.fin-editor { display: grid; gap: 8px; min-width: 0; align-content: start; overflow-y: auto; scroll-padding-bottom: 56px; }
+.fin-editor select { height: 44px; }
+.fin-editor .row > span { width: 50px; }
+.fin-editor .row button { padding: 4px; gap: 5px; }
+.part-colours { gap: 5px; }
+.part-colours button { flex:1; padding:4px; gap:4px; font-size:14px; }
+.part-colours i { display:block; width:16px; height:16px; border-radius:50%; }
+.fin-actions { position:sticky; bottom:0; padding-block:4px; background:var(--ui-panel,#101f2e); }
+dialog.swim-workshop[open]:has(.fin-editor) { padding:12px; gap:8px; scroll-padding-bottom:56px; }
+.swim-workshop:has(.fin-editor) .swim-window { min-height:min(24dvh,46vw); }
+@media (min-width: 760px), (orientation: landscape) and (min-width: 550px) {
+    dialog.swim-workshop[open]:has(.fin-editor) {
+        display: grid;
+        width: min(96vw,1080px);
+        grid-template-rows: auto minmax(0,1fr);
+        grid-template-columns: minmax(0,1fr) clamp(274px,40vw,380px);
+    }
+    .swim-workshop:has(.fin-editor) > .workshop-session > :is(.row:first-child,[role=alert]) { grid-column:1/-1; }
+    .swim-workshop:has(.fin-editor) .swim-window { max-height: 76dvh; }
+}
+@media (max-width: 560px) {
+    .fin-tray button, .fin-editor button { padding-inline:4px; font-size:14px; }
+    .swim-workshop:has(.fin-editor) > .workshop-session > .row strong { padding:0; }
+}
+
+@media(max-width: 560px) {
+    dialog.swim-workshop:has(.motion-picker, .recipe-editor) { gap: 8px; padding: 10px; }
+    .motion-picker button { min-height: 52px; padding: 4px 2px; }
+    .motion-controls { gap: 6px; }
+    .motion-controls .row button { font-size: 14px; padding-inline: 6px; }
+}
+.motion-controls .life-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (min-width: 760px) and (min-height: 500px) {
+    .motion-controls .life-options { grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .motion-controls .life-options button { padding-inline: 4px; }
+}
+
+.swim-window.awakening {
+    background: radial-gradient(ellipse at 50% 56%, #417f87, #163751 60%, #111e35);
+    isolation: isolate;
+}
+.awakening strong {
+    position: absolute;
+    top: 10px;
+    left: 12px;
+    max-width: calc(100% - 24px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-shadow: 0 2px 4px #061322;
+}
+.swim-window .replay-awakening { left: 10px; right: auto; }
+.awakening button, .swim-window .replay-awakening { font-size: 13px; }
+
+.motion-controls .customise {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+}
+.recipe-fields .travel-physics summary {
+    display: list-item;
+    cursor: pointer;
+    padding: 12px 8px;
+    min-height: 48px;
+}
+.recipe-fields .travel-physics[open] {
+    padding-bottom: 8px;
+}
+.recipe-fields .travel-physics input {
+    min-height: 44px;
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+    .motion-controls .quick-moves { padding-bottom: 4px; }
+    .quick-moves + .customise { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; gap: 4px; }
+    .quick-moves + .customise .life-options { display: contents; }
+    .quick-moves + .customise .life-options button:first-child { grid-column: 2/-1; grid-row: 1; }
+    .quick-moves + .customise .motion-picker { grid-column: 1/-1; }
+    .quick-moves + .customise [data-motion="Choose"] { grid-column: span 2; }
+    .motion-controls:has(> button.primary) .customise { display: contents; }
+    .motion-controls:has(> button.primary) .customise strong { display: none; }
+    .motion-controls:has(> button.primary) .customise > div { grid-column: 1/-1; }
+}
+
+.swim-workshop .workshop-session .row button.friend-start {
+    color: var(--mint);
+    border-color: currentColor;
+    flex: 1 1 128px;
+    padding: 2px;
+    line-height: 1.1;
+}
+
+.swim-workshop .workshop-session > .row:first-child {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: var(--ui-panel, #101f2e);
+}
+.motion-preview .rehearsal { flex-wrap: wrap; gap: 4px; }
+.swim-workshop .motion-preview .rehearsal button { flex: 1 1 auto; padding-inline: 6px; font-size: 14px; }
+
+.swim-workshop .choose-swim {
+    min-height: 0;
+    min-width: 0;
+    gap: 6px;
+    grid-template-rows: minmax(76px,1fr);
+}
+.swim-details {
+    display:grid;
+    align-content:start;
+    gap: 8px;
+    padding: 4px;
+    min-width: 0;
+    overflow:auto;
+    border-radius:10px;
+    background: #081621;
+    border:1px solid var(--line);
+}
+.swim-details:focus-visible { outline:2px solid var(--mint); }
+.swim-scroll-hint { text-align:center; line-height:1.15; }
+@media (min-width:950px) and (min-height:760px) {
+    .swim-scroll-hint { display:none; }
+}
+.swim-destination {
+    display:grid;
+    gap:4px;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    padding-bottom:2px;
+}
+.swim-destination button { padding:3px; min-width:0; display:grid; place-content:center; font-size:14px; }
+.swim-destination button small { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:12px; }
+.swim-settings.choose-swim > small { line-height:1.15; }
+
+dialog.swim-workshop[open]:has(.choose-swim) {
+    display:grid;
+    grid-template-rows:auto minmax(0,1fr);
+    height:min(96dvh,760px);
+    max-height:96dvh;
+    padding:8px;
+    gap:6px;
+}
+.swim-workshop:has(.choose-swim) .swim-window { min-height:0; }
+@media (max-width:949px) and (min-height:481px), (max-width:539px) {
+    dialog.swim-workshop[open]:has(.choose-swim) {
+        grid-template-rows:auto minmax(110px,1fr) minmax(232px,50dvh);
+        height:96dvh;
+    }
+}
+@media (max-width:949px) and (min-width:540px) and (max-height:480px) {
+    dialog.swim-workshop[open]:has(.choose-swim) {
+        grid-template-columns:minmax(0,1fr) minmax(256px,45%);
+    }
+    .swim-workshop:has(.choose-swim) > .workshop-session > :is(.row:first-child,[role=alert]) { grid-column:1/-1; }
+}
