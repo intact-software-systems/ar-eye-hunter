@@ -25,7 +25,17 @@ export function LudoBoard({ position, seat, disabled, ended, onTurn }: BoardProp
     const { canvas, visible } = useBoardScene(stacks, loadScene);
     const moves = disabled || ended ? [] : legalTurns(position);
     return (
-        <div className="ludo" role="group" aria-label="Ludo board">
+        <div
+            className="ludo"
+            role="group"
+            aria-label="Ludo board"
+            onClickCapture={(event) => {
+                // A six can leave the same control enabled for a fresh roll.
+                if (event.detail > 1) {
+                    event.stopPropagation();
+                }
+            }}
+        >
             <div className="board-frame">
                 <div className="board">
                     <LudoTrack count={count} />
