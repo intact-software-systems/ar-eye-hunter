@@ -1,7 +1,9 @@
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { MatchmakingMutationResult, MatchmakingRefusal } from '@shared/api/matchmaking/matchmaking-request.ts';
+
 import type { PSqlSql } from '../../postgres/p-sql-sql.ts';
 import { computeRuntimeStateGuardedBatchWrite } from '../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
+import { fenceRuntimeStateEntry } from '../../runtime-state/guarded-batch/fence-runtime-state-entry.ts';
 import type {
     RuntimeStateGuardedBatchEffect
 } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
@@ -23,15 +25,21 @@ import { GroupPolicyDeniedError } from '../group-state/policy/group-policy-resul
 import { computeMatchmakingPublication } from './compute-matchmaking-publication.ts';
 import { computeMatchmakingStorage } from './compute-matchmaking-storage.ts';
 import { computeMatchmaking } from './compute-matchmaking.ts';
-import type { MatchmakingCommand } from './matchmaking-command.ts';
-import { computeMatchmakingDeadlines } from './matchmaking-deadline.ts';
+import { computeMatchmakingDeadlines, matchmakingCommitDeadline } from './matchmaking-deadline.ts';
 import {
     areMatchmakingPartiesCurrent,
     computeMatchmakingPartyGuards,
-    computeMatchmakingPartyStart
+    computeMatchmakingPartyPresence,
+    computeMatchmakingPartyStart,
+    findActiveMatchmakingLogin,
+    type MatchmakingPartyPresence
 } from './matchmaking-party-authority.ts';
 import type { MatchmakingPartyStart } from './matchmaking-party-search.ts';
-import type { MatchmakingActor, MatchmakingIntent, MatchmakingTransition } from './matchmaking-pool.ts';
+import type {
+    MatchmakingActor,
+    MatchmakingIntent,
+    MatchmakingTransition
+} from './matchmaking-pool.ts';
 import type { MatchmakingRepository } from './matchmaking-repository.ts';
 import type { MatchmakingService } from './matchmaking-service.ts';
 
@@ -41,24 +49,29 @@ export interface MatchmakingMutation {
     readonly storage: RuntimeStateConditionalBatch | null;
     readonly outbox: readonly AppOutboxInsert[];
     readonly admissions: readonly GroupMutationComputedWrite[];
+    readonly validBeforeEpochMs: number | null;
     readonly result: MatchmakingMutationResult;
 }
 
-export interface MatchmakingExpiryRead {
+export interface MatchmakingSettlementRead {
     readonly pool: MatchmakingRepository.Read;
-    readonly policy: MatchmakingPolicy;
     readonly nowEpochMs: number;
     readonly serviceId: string;
     readonly traceId: string;
     readonly finishedRetentionMs: number;
 }
 
-export interface MatchmakingExpiry {
-    readonly storage: RuntimeStateConditionalBatch | null;
+export interface MatchmakingExpiryRead extends MatchmakingSettlementRead {
+    readonly policy: MatchmakingPolicy;
+}
+
+export interface MatchmakingSettlement {
+    readonly transition: MatchmakingTransition;
+    readonly storage: RuntimeStateConditionalBatch;
     readonly outbox: readonly AppOutboxInsert[];
 }
 
-export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): MatchmakingExpiry {
+export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): MatchmakingSettlement | null {
     const transition = computeMatchmaking({
         partySearches: read.pool.partySearches,
         pool: read.pool.pool,
@@ -66,9 +79,15 @@ export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): Matchmaki
         nowEpochMs: read.nowEpochMs,
         command: { action: 'expire' }
     });
-    if (transition.finished.length === 0) {
-        return { storage: null, outbox: [] };
-    }
+    return transition.finished.length ? computeMatchmakingSettlement(read, transition) : null;
+}
+
+/** Store the guarded pool and notify every affected principal in the enclosing AppInbox commit. */
+export function computeMatchmakingSettlement(
+    read: MatchmakingSettlementRead,
+    transition: MatchmakingTransition,
+    authority: readonly RuntimeStateGuardedBatchEffect[] = []
+): MatchmakingSettlement {
     const storage = computeMatchmakingStorage({
         read: read.pool,
         transition,
@@ -86,11 +105,12 @@ export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): Matchmaki
         }
     });
     return {
+        transition,
         storage: {
             ...storage,
             batch: computeRuntimeStateGuardedBatchWrite({
                 ...storage.batch,
-                effects: [...storage.batch.effects, ...publication.provenance]
+                effects: [...storage.batch.effects, ...authority, ...publication.provenance]
             })
         },
         outbox: publication.outbox
@@ -99,7 +119,7 @@ export function computeMatchmakingExpiry(read: MatchmakingExpiryRead): Matchmaki
 
 export function computeMatchmakingMutation(read: MatchmakingService.Read): MatchmakingMutation {
     const { command } = read;
-    if (!isCurrentActor(read, command)) {
+    if (command.groupId ? !read.eventAuthority : !isCurrentActor(read, command)) {
         return refused(read, 'unauthorized');
     }
     if (read.finished !== null) {
@@ -108,30 +128,40 @@ export function computeMatchmakingMutation(read: MatchmakingService.Read): Match
     if (command.capturedAtEpochMs === null || command.policy === null || command.serviceId === null) {
         throw new TypeError('Matchmaking execution requires winning ingress facts');
     }
-    const partyInput = { command, pool: read.pool, authority: read.partyAuthority, nowEpochMs: read.nowEpochMs };
     if (command.request.action === 'start' && read.pool.partyAccounts[command.principalId]!.account.partyId !== null) {
         return refused(read, 'party-required');
     }
-    if (!areMatchmakingPartiesCurrent(partyInput)) {
+    if (!areMatchmakingPartiesCurrent(read)) {
         return refused(read, 'party-changed');
     }
-    const partyStart = command.request.action === 'start-party' ? computeMatchmakingPartyStart(partyInput) : null;
+    const presence = computeMatchmakingPartyPresence(read);
+    const partyStart = command.request.action === 'start-party' ? computeMatchmakingPartyStart(read, presence) : null;
     if (partyStart?.left !== undefined) {
         return refused(read, partyStart.left);
+    }
+    const event = read.eventAuthority;
+    if (command.request.action === 'start-event' && !event?.gathering) {
+        return refused(
+            read,
+            event?.manager.available && command.request.rosterRevision === event.manager.revision
+                ? 'opponents-unavailable'
+                : 'party-changed'
+        );
     }
     const proposed = computeMatchmaking({
         partySearches: read.pool.partySearches,
         pool: read.pool.pool,
         policy: command.policy,
         nowEpochMs: read.nowEpochMs,
-        command: toMatchmakingIntent(command, command.capturedAtEpochMs, partyStart?.right ?? null)
-    });
-    const admissions = proposed.admission === null ? [] : computeAdmission(read, proposed);
+        command: toMatchmakingIntent(read, command.capturedAtEpochMs, partyStart?.right ?? null)
+    }, event?.stale);
+    const admissions = !presence || proposed.admission === null ? [] : computeAdmission(read, proposed);
     const transition = proposed.admission !== null && admissions.length === 0 ? failedAdmission(proposed) : proposed;
-    return computeAcceptedMatchmakingMutation({ read, transition, admissions, serviceId: command.serviceId });
+    return computeAcceptedMatchmakingMutation({ read, transition, admissions, presence, serviceId: command.serviceId });
 }
 
 interface AcceptedMatchmakingMutationInput {
+    readonly presence: MatchmakingPartyPresence | undefined;
     readonly read: MatchmakingService.Read;
     readonly transition: MatchmakingTransition;
     readonly admissions: readonly GroupMutationComputedWrite[];
@@ -139,27 +169,31 @@ interface AcceptedMatchmakingMutationInput {
 }
 
 function computeAcceptedMatchmakingMutation(input: AcceptedMatchmakingMutationInput): MatchmakingMutation {
-    const { read, transition, admissions, serviceId } = input;
+    const { read, transition, admissions, presence, serviceId } = input;
     const { command } = read;
-    const publication = computeMatchmakingPublication({
-        before: read.pool.pool,
-        previousRevision: read.pool.entry?.revision ?? 0,
-        transition,
-        publication: {
+    const settlement = computeMatchmakingSettlement(
+        {
+            pool: read.pool,
             serviceId,
             traceId: read.attempt.traceId,
-            createdAtEpochMs: read.nowEpochMs,
-            retentionMs: read.finishedRetentionMs
-        }
-    });
-    const storage = computeAuthorizedMatchmakingStorage(read, transition, publication.provenance);
+            nowEpochMs: read.nowEpochMs,
+            finishedRetentionMs: read.finishedRetentionMs
+        },
+        transition,
+        computeMatchmakingAuthority(read, presence)
+    );
     return {
         read,
         transition,
-        storage,
+        storage: settlement.storage,
         admissions,
+        validBeforeEpochMs: matchmakingCommitDeadline(
+            read.eventAuthority,
+            transition,
+            presence?.validBeforeEpochMs ?? null
+        ),
         outbox: [
-            ...publication.outbox,
+            ...settlement.outbox,
             ...computeMatchmakingDeadlines({
                 before: read.pool.pool,
                 after: transition.pool,
@@ -181,10 +215,11 @@ function computeAcceptedMatchmakingMutation(input: AcceptedMatchmakingMutationIn
 }
 
 function toMatchmakingIntent(
-    command: MatchmakingCommand,
+    read: MatchmakingService.Read,
     capturedAtEpochMs: number,
     party: MatchmakingPartyStart | null
 ): MatchmakingIntent {
+    const { command } = read;
     const actor = {
         principalId: command.principalId,
         sessionId: command.sessionId,
@@ -192,6 +227,13 @@ function toMatchmakingIntent(
         sessionExpiresAtEpochMs: command.sessionExpiresAtEpochMs,
         capturedAtEpochMs
     };
+    if (command.request.action === 'start-event') {
+        const gathering = read.eventAuthority?.gathering;
+        if (!gathering) {
+            throw new TypeError('An event search requires its admitted gathering');
+        }
+        return { ...actor, action: 'start-event', searchId: command.request.searchId, gathering };
+    }
     if (command.request.action === 'start-party') {
         if (party === null) {
             throw new TypeError('Party search intent requires its admitted roster');
@@ -201,38 +243,20 @@ function toMatchmakingIntent(
     return { ...command.request, ...actor };
 }
 
-function computeAuthorizedMatchmakingStorage(
+function computeMatchmakingAuthority(
     read: MatchmakingService.Read,
-    transition: MatchmakingTransition,
-    provenance: readonly RuntimeStateGuardedBatchEffect[]
-): RuntimeStateConditionalBatch {
-    const prepared = computeMatchmakingStorage({
-        read: read.pool,
-        transition,
-        finishedRetentionMs: read.finishedRetentionMs
-    });
-    const authority = read.sessions.map((session): RuntimeStateGuardedBatchEffect => ({
-        effectId: `auth:${session.value.sessionId}`,
-        operation: 'update',
-        namespace: AUTH_SESSIONS_BY_SESSION_NAMESPACE,
-        key: session.entry.key,
-        value: session.entry.value,
-        expireAtTimestamp: session.entry.expireAtTimestamp,
-        expectedRevision: session.entry.revision
-    }));
-    return {
-        creation: prepared.creation,
-        inserts: prepared.inserts,
-        batch: computeRuntimeStateGuardedBatchWrite({
-            ...prepared.batch,
-            effects: [
-                ...prepared.batch.effects,
-                ...authority,
-                ...computeMatchmakingPartyGuards(read.partyAuthority),
-                ...provenance
-            ]
-        })
-    };
+    presence: MatchmakingPartyPresence | undefined
+): readonly RuntimeStateGuardedBatchEffect[] {
+    const authority = read.sessions.map(({ entry }) =>
+        fenceRuntimeStateEntry(AUTH_SESSIONS_BY_SESSION_NAMESPACE, entry)
+    );
+    return [
+        ...authority,
+        ...presence?.guards ?? [],
+        ...read.eventAuthority?.manager.fences ?? [],
+        ...read.eventAuthority?.opponent?.fences ?? [],
+        ...computeMatchmakingPartyGuards(read.partyAuthority)
+    ];
 }
 
 export function validateMatchmakingMutation(
@@ -242,23 +266,28 @@ export function validateMatchmakingMutation(
     return validateComputedProjection(computeMatchmakingMutation(read), computed, 'Matchmaking mutation');
 }
 
-export async function writeMatchmakingMutation(transaction: PSqlSql, computed: MatchmakingMutation): Promise<void> {
+export async function writeMatchmakingSettlement(
+    transaction: PSqlSql,
+    computed: MatchmakingSettlement | MatchmakingMutation
+): Promise<void> {
     if (computed.storage === null) {
         return;
     }
     await writeRuntimeStateConditionalBatch(transaction, computed.storage);
     await writeAppOutboxInserts(transaction, computed.outbox);
+}
+
+export async function writeMatchmakingMutation(transaction: PSqlSql, computed: MatchmakingMutation): Promise<void> {
+    await writeMatchmakingSettlement(transaction, computed);
     for (const admission of computed.admissions) {
         await writeGroupMutation(transaction, admission);
     }
 }
 
 function isCurrentActor(read: MatchmakingService.Read, actor: MatchmakingActor): boolean {
-    const session = read.sessions.find((stored) => stored.value.sessionId === actor.sessionId)?.value;
-    return session !== undefined && session.clientId === actor.principalId &&
-        session.issuedAtEpochMs === actor.sessionIssuedAtEpochMs &&
-        session.expiresAtEpochMs === actor.sessionExpiresAtEpochMs &&
-        session.expiresAtEpochMs > read.nowEpochMs;
+    const session = findActiveMatchmakingLogin(read, actor.principalId, actor.sessionId);
+    return session !== undefined && session.issuedAtEpochMs === actor.sessionIssuedAtEpochMs &&
+        session.expiresAtEpochMs === actor.sessionExpiresAtEpochMs;
 }
 
 function computeAdmission(
@@ -315,6 +344,7 @@ function refused(read: MatchmakingService.Read, code: MatchmakingRefusal): Match
         transition: null,
         storage: null,
         admissions: [],
+        validBeforeEpochMs: null,
         outbox: [],
         result: {
             scope: command.scope,

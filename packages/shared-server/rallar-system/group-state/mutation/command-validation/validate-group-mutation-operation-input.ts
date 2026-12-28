@@ -12,6 +12,7 @@ import {
 } from '@shared/api/group-sessions/group-session-schedule.ts';
 import { formatRallarValidation, validateRallarWsUserTopicId } from '@shared/api/rallar-validation.ts';
 import type { JsonWireObject, JsonWireValue } from '../../../protocol/json-wire-identity.ts';
+import { validateCustomJoinCode } from '../../policy/group-join-code.ts';
 import type { GroupMutationCommand } from '../group-mutation-contracts.ts';
 import {
     isGroupInputRecord,
@@ -151,6 +152,9 @@ export function validateGroupMutationOperationInput(
     catch (error) {
         if (!(error instanceof TypeError)) throw error;
         issues.push(error);
+    }
+    if (operation === 'rotateGroupJoinCode') {
+        return [...issues, ...validateCustomJoinCode(input.joinCode)];
     }
     if (operation === 'connectGroup') {
         return [...issues, ...validateExpectedLayout(input.expectedLayout)];

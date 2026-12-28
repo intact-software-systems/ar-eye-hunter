@@ -111,6 +111,16 @@ describe('rallar-black-box UI persistence', () => {
         expect(restored?.values).toMatchObject({ groupId: 'old-draft-room', rtcReadinessText: '' });
     });
 
+    it('leaves drafts of the earlier format unread', () => {
+        const storage = new MemoryStorage();
+        const manual = { values: DEFAULT_MANUAL_WORKBENCH_VALUES, payloadPresetId: 'custom', payloadText: '{}' };
+        storage.setItem('rallar-black-box.ui.manual-draft.v1', JSON.stringify(manual));
+        storage.setItem('rallar-black-box.ui.rallar-server-draft.v1', JSON.stringify(RALLAR_SERVER_DRAFT));
+
+        expect(readStoredManualWorkbenchDraft(storage, SESSION_VALUES)).toBeUndefined();
+        expect(readStoredRallarServerWorkbenchDraft(storage)).toBeUndefined();
+    });
+
     it('discards the whole Manual draft when supplied readiness text is not a string', () => {
         const storage = new MemoryStorage();
         storage.setItem(

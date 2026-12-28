@@ -174,19 +174,20 @@ describe('convergent group and presence state', () => {
         'reads %s member and admission slots only from the authenticated command principal',
         async (operation) => {
             const runtime = new GroupBarrierRepository();
+            const nowEpochMs = Date.now();
             const groupId = 'trusted-heartbeat-slot-room';
             const sessionId = 'alice-trusted-slot-session';
             const generationId = 'alice-trusted-slot-generation';
-            const service = createService({ runtimeRepository: runtime, nowEpochMs: 2_000, attemptCount: 1, injectedRandomId: undefined, timing: undefined });
+            const service = createService({ runtimeRepository: runtime, nowEpochMs, attemptCount: 1, injectedRandomId: undefined, timing: undefined });
             await seedOpenGroup(runtime, groupId);
             await service.connectPresenceSession(SCOPE, groupId, sessionId, {
                 principalId: 'alice',
                 generationId,
                 publicationKey: null,
                 connectionGenerationId: `ws-${generationId}`,
-                connectedAtEpochMs: 1_000,
-                lastHeartbeatAtEpochMs: 1_000,
-                expiresAtEpochMs: 4_102_444_800_000,
+                connectedAtEpochMs: nowEpochMs - 1_000,
+                lastHeartbeatAtEpochMs: nowEpochMs - 1_000,
+                expiresAtEpochMs: nowEpochMs + 60_000,
                 actorPrincipalId: 'alice',
                 actorSessionId: sessionId,
                 requestId: 'seed-trusted-slot-session'
@@ -216,8 +217,8 @@ describe('convergent group and presence state', () => {
                 ? service.heartbeatPresenceSession(SCOPE, groupId, sessionId, {
                     generationId,
                     publicationKey: null,
-                    lastHeartbeatAtEpochMs: 2_000,
-                    expiresAtEpochMs: 4_102_444_801_000,
+                    lastHeartbeatAtEpochMs: nowEpochMs,
+                    expiresAtEpochMs: nowEpochMs + 61_000,
                     actorPrincipalId: 'alice',
                     actorSessionId: sessionId,
                     requestId: 'trusted-slot-heartbeat'
@@ -225,7 +226,7 @@ describe('convergent group and presence state', () => {
                 : service.disconnectPresenceSession(SCOPE, groupId, sessionId, {
                     generationId,
                     connectionGenerationId: `ws-${generationId}`,
-                    disconnectedAtEpochMs: 2_000,
+                    disconnectedAtEpochMs: nowEpochMs,
                     actorPrincipalId: 'alice',
                     actorSessionId: sessionId,
                     requestId: 'trusted-slot-disconnect'

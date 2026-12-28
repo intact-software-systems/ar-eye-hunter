@@ -2645,7 +2645,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 presence lease bounding: group and client sessions reject far-future connect/heartbeat timestamps while normal connects still succeed."
+      "description": "No-browser API-v1 presence lease bounding: group and client sessions reject far-future connect/heartbeat timestamps while normal connects still succeed, and a longer group lease is stored as 24 hours."
     },
     {
       "id": "api-v1-ws-ticket-replay",
@@ -2911,6 +2911,29 @@
       "description": "No-browser API-v1 join-admission limiting: one probe principal fires 70 rapid upsert-self join attempts at a single open group so the per-principal window (60/min) actually engages, then an over-limit request, resent until the drained per-principal bucket refuses it (the bucket refills continuously, so a single probe sent after the storm can be admitted), must answer 429 with Retry-After: 1, the real wait of a bucket that returns one join a second, while the founder still joins the same group successfully (per-principal isolation, no group-wide collateral)."
     },
     {
+      "id": "api-v1-state-quota",
+      "recipe": "tests/api-v1/api-v1-state-quota.json",
+      "category": "api-v1-black-box",
+      "mode": "run",
+      "tier": 1,
+      "profiles": [
+        "api-v1-black-box",
+        "api-v1-black-box-recipes"
+      ],
+      "expectedExitCode": 0,
+      "artifactName": "api-v1-state-quota",
+      "requires": {
+        "httpServices": [
+          {
+            "name": "Rallar API",
+            "env": "RALLAR_API_BASE_URL",
+            "default": "http://127.0.0.1:18080"
+          }
+        ]
+      },
+      "description": "No-browser API-v1 state quota: calls without a login are counted by the address they come from until that address is refused with 429, and two logins behind the same address are still served, each from its own quota."
+    },
+    {
       "id": "api-v1-group-ban-governance",
       "recipe": "tests/api-v1/api-v1-group-ban-governance.json",
       "category": "api-v1-black-box",
@@ -3099,7 +3122,7 @@
           }
         ]
       },
-      "description": "No-browser API-v1 code-protected admission: group-code-required and group-code-invalid are returned by no recipe in the corpus. A code group refuses a join carrying no code and a join carrying the wrong one, the current code admits, a rotation invalidates the old code while the new one admits, and an expired code refuses a new entrant while an active member can return after rotation or expiry. Rotation is refused for a non-member and again for an active regular member -- the server returns the same envelope for both, so only the second probe pins the owner/admin rule. Both sides normalise the code identically, so the typed form and the returned form are interchangeable."
+      "description": "No-browser API-v1 code-protected admission: group-code-required and group-code-invalid are returned by no recipe in the corpus. A code group refuses a join carrying no code and a join carrying the wrong one, the current code admits, a rotation invalidates the old code while the new one admits, a custom code with fewer than twelve characters is refused, and an expired code refuses a new entrant while an active member can return after rotation or expiry. Rotation is refused for a non-member and again for an active regular member -- the server returns the same envelope for both, so only the second probe pins the owner/admin rule. Both sides normalise the code identically, so the typed form and the returned form are interchangeable."
     },
     {
       "id": "api-v1-group-invite-admission",
