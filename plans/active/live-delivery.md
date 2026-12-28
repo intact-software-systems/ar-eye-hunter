@@ -1782,20 +1782,21 @@ outbox (step 2). Application events still take the inbox on both sides (step 4),
 
 #### Step 4, as it is built
 
-A message sent as fast, on the server. [D1425](../../docs/decisions/alm/d1425.md#d1425) is the ruling,
+A message sent as fast, on the server and in the sender's page. [D1425](../../docs/decisions/alm/d1425.md#d1425) is the ruling,
 [D1426](../../docs/decisions/alm/d1426.md#d1426) the form, the refusals and the bounds.
 
-| Task                                                                                                                        | Proved by                                                                                                                                                                                       |
-| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The level `reliability: 'fast'` and the topic's `allowsFast`, with one refusal rule for the page and the server.            | Unit tests of each refusal, of the topic declarations that throw, and of the API's configuration.                                                                                               |
-| The delivery of step 1 serves two kinds of message: its room memory, its bounds, its links and its counters are not copied. | The tests of the signals, unchanged but for names; for fast messages: whole room and one member, here and over links, nothing stored, order while a room is read, a removed member, each bound. |
-| The router refuses before it reads a room, and hands a fast message to the topic's listeners after the write.               | Unit tests with a listener that hangs and one that throws.                                                                                                                                      |
+| Task                                                                                                                                                       | Proved by                                                                                                                                                                                       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The level `reliability: 'fast'` and the topic's `allowsFast`, with one refusal rule for the page and the server.                                           | Unit tests of each refusal, of the topic declarations that throw, and of the API's configuration.                                                                                               |
+| The delivery of step 1 serves two kinds of message: its room memory, its bounds, its links and its counters are not copied.                                | The tests of the signals, unchanged but for names; for fast messages: whole room and one member, here and over links, nothing stored, order while a room is read, a removed member, each bound. |
+| The router refuses before it reads a room, and hands a fast message to the topic's listeners after the write.                                              | Unit tests with a listener that hangs and one that throws.                                                                                                                                      |
+| Rallar web sends the level: `reliability: 'fast'` on a send, written once to the open socket in the caller's turn, with the states of D1252 on its handle. | Unit tests of each strategy, a closed socket, a socket that is behind, each refusal, and that the outbox is never asked.                                                                        |
 
-Left of step 4: the browser's part, that is, how Rallar web sends the level and how the recipient's page takes it; and the other
-unicasts of row 4 in the table above. Those are stored by their first process and still reach the others by a PostgreSQL
-notice, with the stored copy for large ones.
+Left of step 4: the recipient's page, which still takes a fast message through its own inbox and is to take it by the direct
+hand-over of step 3; and the other unicasts of row 4 in the table above. Those are stored by their first process and still reach
+the others by a PostgreSQL notice, with the stored copy for large ones.
 
-A step back: a message sent as fast meets no inbox, no outbox and no database write on the server, in rooms of any size, and what
+A step back: a message sent as fast meets no outbox in the sender's page and no inbox, outbox or database write on the server, in rooms of any size, and what
 ties it to the database is one room read a second. Every other application message keeps the stored path, which is what gives it
 its receipts, its retries and its order.
 

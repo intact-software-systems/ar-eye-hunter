@@ -655,8 +655,10 @@ describe('Rallar typed message channel', () => {
         });
         const unsupported = (path: string) => expect.objectContaining({ path, code: 'unsupported' });
 
-        await expect(channel.send({ text: 'pose' }, { resourceId: 'entity-1', reliability: 'at-least-once' })).rejects
-            .toMatchObject({ name: 'RallarValidationError', issues: [unsupported('$.reliability')] });
+        for (const reliability of ['at-least-once', 'fast'] as const) {
+            await expect(channel.send({ text: 'pose' }, { resourceId: 'entity-1', reliability })).rejects
+                .toMatchObject({ name: 'RallarValidationError', issues: [unsupported('$.reliability')] });
+        }
         await expect(channel.sendWs({ text: 'pose' }, {
             resourceId: 'entity-1',
             ack: 'receiver',

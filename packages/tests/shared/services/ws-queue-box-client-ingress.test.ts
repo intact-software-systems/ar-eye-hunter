@@ -83,6 +83,18 @@ describe('WS client typed ingress and transport effects', () => {
         await expect.poll(() => fixture.delivered).toEqual([message]);
     });
 
+    it('hands a fast message to the listeners once, also when its frame comes twice', async () => {
+        const fixture = await createClientIngressFixture();
+        const message = createIncomingMessage();
+        const fast: ALMessage = { ...message, delivery: { reliability: 'fast', ack: 'none' }, qos: undefined };
+
+        expect((await fixture.service.acceptIncomingMessage(fast)).right?.kind).toBe('admitted');
+        expect((await fixture.service.acceptIncomingMessage(fast)).right?.kind).toBe('duplicate');
+
+        await expect.poll(() => fixture.delivered.map(({ id }) => id.msgId)).toEqual([fast.id.msgId]);
+        expect(fixture.socket.sent).toEqual([]);
+    });
+
     it.each(['owned', 'shared'] as const)('replays without new ingress when a matching consumer registers with an %s engine', async (ownership) => {
         const fixture = await createClientIngressFixture();
         fixture.service.removeAnyInboxMessageCallback('test-observer');

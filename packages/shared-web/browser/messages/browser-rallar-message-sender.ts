@@ -335,8 +335,8 @@ export class BrowserRallarMessageSender {
     }
 
     /**
-     * Only the WS server arbitrates a claim, so an exclusive send, room- or peer-addressed, and a world send go over
-     * WS under every strategy but `rtc`, whose own carrier refuses them as unsupported. A send addressed to the server
+     * Only the WS server arbitrates a claim or passes a fast message on, so an exclusive or fast send, room- or
+     * peer-addressed, and a world send go over WS under every strategy but `rtc`, which refuses them as unsupported. A send addressed to the server
      * goes over WS under `rtc-with-ws-fallback` too, and `rtc` refuses it. A granted channel's send, to the room, a
      * peer, a list or a principal, starts on RTC under `rtc` and `rtc-with-ws-fallback`, receipted or not, and the
      * carrier freezes and signs it; under `ws-then-rtc` it goes over WS.

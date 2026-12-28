@@ -37,7 +37,7 @@ describe('a topic that allows fast messages', () => {
         ['stores its messages', { ...FAST_TOPIC, fanout: 'outbox' }, /live-only/],
         ['hands them to no client', { ...FAST_TOPIC, fanout: 'none' }, /live-only/],
         ['is not scoped to a room', { ...FAST_TOPIC, scope: 'world' }, /room topic/],
-        ['is granted', { ...FAST_TOPIC, participation: 'granted' }, /members/],
+        ['is granted', { ...FAST_TOPIC, participation: 'granted', serverProducerIds: [] }, /members/],
         ['checks a message first', { ...FAST_TOPIC, validate: () => true }, /validate or authorize/],
         ['authorizes a message first', { ...FAST_TOPIC, authorize: () => true }, /validate or authorize/]
     ])('is refused at its definition when it %s', (_name, definition, reason) => {

@@ -384,7 +384,7 @@ export class WsQueueBoxClientService {
             serverPeerId: this.serverPeerId,
             socketOpen: this.isSocketOpen(),
             nowMs: this.dependencies.outboundRuntime.clock.nowMs(),
-            backpressured: readsBackpressure && this.decideBackpressure(msg),
+            backpressured: readsBackpressure && this.isBackpressured(msg),
             qosProvider: this.dependencies.qosProvider
         });
         return toALOutboundMintingPlan(plan, stage, this.sessionId);
@@ -647,8 +647,8 @@ export class WsQueueBoxClientService {
     }
 
     /**
-     * One message straight to an open socket: no admission, work row or retry. Only for latest-value
-     * telemetry a newer message replaces, so a dropped send costs nothing worth recovering.
+     * One message straight to an open socket: no admission, work row or retry. For latest-value telemetry a newer
+     * message replaces, and for a message its application sent as `fast`.
      */
     sendLive(message: ALMessage): 'sent' | 'socket-closed' {
         if (!this.isSocketOpen()) {
@@ -822,7 +822,7 @@ export class WsQueueBoxClientService {
         if (!this.socket.decideSubmissionReadiness(entry.resource, this.dependencies.submissionReadinessFaultPort)) {
             return { status: 'not-ready', submissionAttempted: false, retryAfterMs: AL_SUBMISSION_NOT_READY_RETRY_MS };
         }
-        if (this.decideBackpressure(lifecycle.canonicalMessage)) {
+        if (this.isBackpressured(lifecycle.canonicalMessage)) {
             return this.deferBackpressuredSend(lifecycle.canonicalMessage);
         }
         if (this.onOutboxMessageCallbacks.size === 0) {
@@ -841,7 +841,7 @@ export class WsQueueBoxClientService {
     }
 
     /** A scripted fault holds the socket backpressured, or it holds at or above its watermark (D184). */
-    private decideBackpressure(message: ALMessage): boolean {
+    isBackpressured(message: ALMessage): boolean {
         return this.socket.decideBackpressureFault(message) ||
             (this.socket.ws?.bufferedAmount ?? 0) >= AL_WS_BACKPRESSURE_HIGH_WATERMARK_BYTES;
     }

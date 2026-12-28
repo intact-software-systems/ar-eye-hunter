@@ -358,6 +358,49 @@ the server peer is refused on `rtc`; an RTC room audience over 256 sessions is r
 relays can read an RTC payload; a reply travels WS. The limits page lists what each costs under
 [Carriers](./rallar-alm-limits.md#carriers).
 
+## Sending fast
+
+A message is stored by default: the page and the server each keep it until it is delivered, which is what gives it its
+receipt, its retries and its order. A button press in a game needs none of that. For such a message a send can say
+`reliability: 'fast'`:
+
+```ts
+const jumps = rallar.messages.room<Jump>({
+    roomRef,
+    topicId: 'game.jump',
+    typeId: 'game.jump.v1',
+    purpose: 'command',
+    access: 'members'
+});
+await jumps.send({ height: 2 }, { reliability: 'fast', ttlMs: 1_000 });
+```
+
+The page writes it to its open WebSocket at once, and the server passes it straight on to the members of the room it
+is for. No outbox and no server's inbox keeps it, nobody tries it again, and it may be lost. In local runs with a room
+of 30 the server took 2 to 7 ms to pass one on, against 35 to 63 ms for a stored one
+([D1425](decisions/alm/d1425.md#d1425)).
+
+- **The server must allow the topic.** The operator lists it with `allowsFast: true` in `roomScopedWsTopics`, or a Rallar
+  Server application declares it so in `ws.defineTopic`. It must be a `members` topic of a room with the fanout `live-only`
+  ([Topic Policy](./rallar-api-reference.md#topic-policy)). On any other topic the handle ends `rejected`, `unsupported`,
+  before anything is sent.
+- **Use it for** what is worth nothing a second later and does no harm when it is missing: a button press, an emote, a
+  "is typing" sign. Give it a short `ttlMs`.
+- **Do not use it for** a message that must arrive, a score, a chat line, a claim, or anything the recipient cannot
+  do without. Do not use it for values that replace each other many times a second either, such as a position: that is a `live`
+  channel or `rallar.realtime`. A sender may send 20 messages a second of all kinds together, and what comes beyond
+  is refused by the server.
+- **It asks for nothing more.** A send that also asks for a receipt, `orderingKey` or `seq`, storage, a claim or a
+  replacement is refused, never sent with less than it asked for. It goes over WS under `ws`, `rtc-with-ws-fallback` and
+  `ws-then-rtc`, and is refused under `rtc`.
+- **The handle says that the page sent it,** not that it arrived: `transport-accepted`. With the socket closed it
+  is `failed` with `no-route`, and with a socket that is behind it is `rejected`, `congested`. Nothing tells the sender of a loss
+  after that.
+- **Who can send and get it** is up to 1 second old: somebody just removed from the room still can, and a member who just
+  joined can miss a message to the whole room.
+
+The recipient listens with `onWs` as for any message. All limits: [Carriers](./rallar-alm-limits.md#carriers).
+
 ## Ordering
 
 A room send is unordered unless its channel declares edge order or the send names `orderingKey` or

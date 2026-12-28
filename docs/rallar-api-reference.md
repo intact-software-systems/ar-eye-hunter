@@ -1370,7 +1370,8 @@ an arrival that predates its subscription is an open question of this release.
 (the default), `'reject'` or `'defer'`, and the priority defaults to 5 for an
 at-least-once send and 0 otherwise. A lane send defaults to at-least-once, and
 a typed channel send is at-least-once under `command` and `notification`;
-either is best-effort only when it names `reliability: 'best-effort'`. A `live`
+either is best-effort only when it names `reliability: 'best-effort'`, or `'fast'`,
+which goes past admission and storage altogether (below). A `live`
 channel send is always best-effort. The policy
 applies only while the carrier reads congestion when it plans the session's own
 data: `overloaded`, the session refusing its next send at its count or byte
@@ -1811,7 +1812,7 @@ than `volatile` `$.durability` `invalid-durability`. A live send is
 best-effort, asks no receipt, is volatile and lives 1 s
 (`AL_LIVE_CHANNEL_TTL_MS`), which `ttlMs` overrides. It names the `resourceId`
 of the stream it publishes, and a send without one is refused `$.resourceId`
-`missing-resource-id`. A live send that asks `reliability: 'at-least-once'` or
+`missing-resource-id`. A live send that asks `reliability: 'at-least-once'` or `'fast'`, or
 an at-least-once `qos.delivery`, an `ack` or `qos.ack` other than `none`, `seq`,
 `orderingKey`, `ownership: 'exclusive'`, a `qos.supersedence` or a durability
 other than `volatile` is refused `unsupported` at that path, thrown before a
@@ -2243,6 +2244,10 @@ handed to the other carrier:
   reason, so this is felt only on a server that sets its limit lower;
 - a live publication on a topic whose effective fanout is `outbox`:
   `unsupported`, on every carrier;
+- a send with `reliability: 'fast'` on a topic whose declaration does not say
+  `allowsFast`, one that names no room or addresses the server, one that asks for
+  a receipt, an order, a claim, storage, a retry, a repair or a replacement, and
+  one whose strategy is `rtc`: `unsupported`, and the reason names the setting;
 - a send on a topic the policy declares `granted` without `publish` in the
   page's cached room: `no-publish-grant`, on every carrier, whatever the channel
   or lane declared; one that names no room: `unsupported`;
@@ -2267,6 +2272,12 @@ handed to the other carrier:
   `rtc-with-ws-fallback` the send rides RTC, and a hand-over to WS ends it
   `rejected` at the origin; under `ws-then-rtc` the refused WS leg is handed to
   RTC, the one refusal here that is.
+
+A fast send that passes is written to the open WebSocket in the caller's turn, once. It enters no outbox, and
+its handle ends there: `transport-accepted`, `failed` with `no-route` on a closed socket, or `rejected` with
+`congested` when the socket holds more than its watermark. What the server refuses or drops after that does not
+change the state. See
+[Sending fast](./rallar-alm-guide.md#sending-fast).
 
 Two differences stay by design. A fanout says what the WS server does with its
 own copy, so a send on a topic whose fanout is `none` still reaches the room's
