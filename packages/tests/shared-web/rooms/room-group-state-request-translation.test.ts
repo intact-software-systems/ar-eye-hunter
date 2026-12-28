@@ -114,6 +114,17 @@ describe('room request translation', () => {
         });
     });
 
+    it.each(['日本の部屋', '🎲', '!!!'])('sends no slug for the name %s, which has no letter or digit a slug can hold', (displayName) => {
+        const request = toCreateGroupStateRequest({ groupId: 'room-3', room: { displayName }, ...actor });
+
+        expect(request).not.toHaveProperty('slug');
+        expect(request.displayName).toBe(displayName);
+    });
+
+    it('keeps the empty slug of a blank name, so the server still refuses the room', () => {
+        expect(toCreateGroupStateRequest({ groupId: 'room-3', room: { displayName: '   ' }, ...actor }).slug).toBe('');
+    });
+
     it('retains update falsy values, omits undefined, and keeps scope outside requests', () => {
         const request = toUpdateGroupStateRequest({
             request: {
