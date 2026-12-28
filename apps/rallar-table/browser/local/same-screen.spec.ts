@@ -34,6 +34,71 @@ test('Chess keeps the turn through promotion cancellation and passes it after a 
     await expect(page.getByRole('listitem').last()).toHaveText('bxa8=N');
 });
 
+test('Forward cannot reopen a confirmed resignation during the rematch', async ({ page }) => {
+    await chooseSameScreen(page, /Four in a Row/);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: 'Resign', exact: true }).click();
+    await page.getByRole('button', { name: 'Confirm resignation' }).click();
+    await page.getByRole('button', { name: 'Rematch' }).click();
+    await expect(page.getByRole('status')).toContainText('Player 2’s turn');
+
+    await page.goForward();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await page.getByRole('button', { name: /^Column 1 / }).click();
+    await expect(page.getByRole('status')).toContainText('Player 1’s turn');
+});
+
+test('Back and Forward restore the four-player Ludo roster and layout', async ({ page }) => {
+    await chooseSameScreen(page, /Ludo/);
+    await page.getByRole('button', { name: '4 players' }).click();
+    const names = ['Ari', 'Bea', 'Cal', 'Dee'];
+    for (const [index, name] of names.entries()) {
+        await page.getByLabel('Player ' + (index + 1)).fill(name);
+    }
+    await page.getByRole('button', { name: 'Pass and play' }).click();
+
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Choose opponent' })).toBeVisible();
+    await page.goForward();
+    await expect(page.getByRole('button', { name: '4 players', pressed: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pass and play', pressed: true })).toBeVisible();
+    await expect(page.getByRole('textbox')).toHaveCount(4);
+    for (const [index, name] of names.entries()) {
+        await expect(page.getByLabel('Player ' + (index + 1))).toHaveValue(name);
+    }
+});
+
+test('Ludo names the resigning player after seats rotate', async ({ page }) => {
+    await chooseSameScreen(page, /Ludo/);
+    await page.getByRole('button', { name: '3 players' }).click();
+    await page.getByLabel('Player 3').fill('Cal');
+    await page.getByRole('button', { name: /Start game/ }).click();
+    const resign = page.getByRole('button', { name: 'Resign', exact: true });
+    const confirm = page.getByRole('button', { name: 'Confirm resignation' });
+    await resign.click();
+    await confirm.click();
+    await page.getByRole('button', { name: 'Rematch' }).click();
+    await expect(page.getByRole('status')).toContainText('Cal’s turn');
+    await resign.click();
+    await confirm.click();
+    await expect(page.getByRole('status')).toContainText('Cal resigned. No winner.');
+});
+
+test('holding Enter passes only one Ludo turn', async ({ page }) => {
+    await chooseSameScreen(page, /Ludo/);
+    await page.getByRole('button', { name: '3 players' }).click();
+    await page.getByLabel('Player 3').fill('Cal');
+    await setDie(page, 2);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: 'Pass', exact: true }).focus();
+    await page.keyboard.down('Enter');
+    await expect(page.getByRole('status')).toContainText('Player 2’s turn');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Pass', exact: true }).press('Enter');
+    await expect(page.getByRole('status')).toContainText('Cal’s turn');
+});
 for (const count of [2, 3, 4]) {
     test('Ludo shares the board offline with ' + count + ' players', async ({ page }) => {
         await chooseSameScreen(page, /Ludo/);

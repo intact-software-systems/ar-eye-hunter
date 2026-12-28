@@ -138,16 +138,25 @@ test('Checkers keeps opposing seats on a landscape tablet, then both face the co
     const board = page.getByRole('group', { name: 'Checkers board' });
     expect((await upper.boundingBox())!.y).toBeLessThan((await board.boundingBox())!.y);
     expect((await lower.boundingBox())!.y).toBeGreaterThan((await board.boundingBox())!.y);
-    expect(await upper.evaluate((element) => getComputedStyle(element.parentElement!).transform)).toBe(
-        'matrix(-1, 0, 0, -1, 0, 0)'
-    );
+    expect(await upper.evaluate(readOrientation)).toEqual([-1, 0, 0, -1]);
     await board.getByRole('button', { name: /^a3 / }).press('Enter');
     await board.getByRole('button', { name: /^b4 / }).press('Enter');
     await expect(page.getByRole('status')).toContainText('Bea’s turn');
     await expect(board.getByRole('button').first()).toHaveAccessibleName(/^a8 /);
     await page.getByRole('button', { name: 'Couch' }).press('Enter');
-    expect(await upper.evaluate((element) => getComputedStyle(element.parentElement!).transform)).toBe('none');
+    expect(await upper.evaluate(readOrientation)).toEqual([1, 0, 0, 1]);
     await board.getByRole('button', { name: /^b6 / }).press('Enter');
     await board.getByRole('button', { name: /^a5 / }).press('Enter');
     await expect(page.getByRole('listitem').last()).toHaveText('b6–a5');
 });
+
+function readOrientation(label: Element) {
+    const matrix = new DOMMatrix();
+    for (let node: Element | null = label; node; node = node.parentElement) {
+        const transform = getComputedStyle(node).transform;
+        if (transform !== 'none') {
+            matrix.preMultiplySelf(new DOMMatrix(transform));
+        }
+    }
+    return [matrix.a, matrix.b, matrix.c, matrix.d];
+}

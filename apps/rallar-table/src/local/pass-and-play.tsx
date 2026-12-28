@@ -257,7 +257,16 @@ function LocalRound<P extends TurnState<number>, A, V extends TurnState<number>>
     }, [result, navigation]);
 
     return (
-        <main className="table local-table" data-game={rules.id} data-layout={setup.layout}>
+        <main
+            className="table local-table"
+            data-game={rules.id}
+            data-layout={setup.layout}
+            onKeyDown={(event) => {
+                if (event.key === 'Enter' && event.repeat) {
+                    event.preventDefault();
+                }
+            }}
+        >
             <LocalBoard
                 {...props}
                 turn={turn}
@@ -275,7 +284,7 @@ function LocalRound<P extends TurnState<number>, A, V extends TurnState<number>>
                 resignTurn={() =>
                     setTurn((current) =>
                         current === turn
-                            ? { ...turn, match: resign(match, position.side, setup.names.length) }
+                            ? { ...turn, match: resign(match, position.side, setup.names) }
                             : current
                     )}
             />

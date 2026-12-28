@@ -155,8 +155,11 @@ export class LocalNavigation {
             this.browser.history.go(depth.playing - position);
             return;
         }
-        this.departing = false;
-        if (position > this.forwardLimit && this.screen !== 'playing') {
+        if (this.departing || (this.screen === 'result' && position < depth.result)) {
+            this.forwardLimit = depth.setup;
+            this.departing = false;
+        }
+        if (position > this.forwardLimit) {
             // Forward can only restore entries backed by the current in-memory selection.
             this.browser.history.go(this.forwardLimit - position);
             return;
@@ -173,9 +176,8 @@ export class LocalNavigation {
         else {
             history.pushState(state, '');
         }
-        if (depth[entry.screen] <= depth.setup) {
-            this.forwardLimit = historyPosition(entry);
-        }
+        // Replacing a round leaves its previous prompts in browser history.
+        this.forwardLimit = historyPosition(entry);
         this.display(entry);
     }
 
