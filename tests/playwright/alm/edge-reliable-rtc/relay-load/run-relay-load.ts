@@ -160,8 +160,12 @@ function toRelayFrame({ way, atMs, text }: RawFrame): RelayFrame {
 }
 
 function toDataMessage(text: string): RelayFrame['data'] {
-    const { id: { msgId } } = JSON.parse(text) as { readonly id: { readonly msgId: string; }; };
-    return { messageId: msgId, sentAtMs: Number(/"sentAtMs":(\d+)/.exec(text)![1]) };
+    const { id: { msgId }, payload } = JSON.parse(text) as {
+        readonly id: { readonly msgId: string; };
+        readonly payload: { readonly resource: string; };
+    };
+    const { sentAtMs } = JSON.parse(payload.resource) as { readonly sentAtMs: number; };
+    return { messageId: msgId, sentAtMs };
 }
 
 function toTypeId(text: string): string {
