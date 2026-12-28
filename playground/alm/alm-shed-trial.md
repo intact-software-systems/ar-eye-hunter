@@ -871,7 +871,28 @@ So checking less gives about a tenth at best, and the page still falls behind at
 - **No confirmation was tried after its end,** in a browser too. The last try of those that never left came 3 ms or more before the end.
 - **The new ones come as fast as the amount held asked for:** 135 to 220 a second for 8 s in seed 5. My 54 was too low.
 - **Repeats fill the lane.** The returning page sends each message about three times, and each copy draws the whole round again: at the median 22 frames for 7 different contents in seed 5. A frame has 1,350 bytes; these were 77 and 38 % of what that page sent.
-- **What follows for the ways, calculated and not run:** leaving out a confirmation while the same one still waits (way 2) would save 28 and 14 % of those written. One frame for each answer (way 3) would send about 3 frames for a message in seed 5 and not 22; how large such a frame gets, with a signature for each recipient, is open.
+- **What follows for the ways, calculated and not run:** leaving out a confirmation while the same one still waits (way 2) would save 28 and 14 % of those written. One frame for each answer (way 3) would send at best about 3 frames for a message in seed 5 and not 22. The switch session reckons with less, 1,680 held frames down to about 610 and half of the bytes left, since not all confirmations leave together.
+- **So way 2 is not designed further:** alone it saves too little, and the repeats that come after the first one has left stay.
+
+### How large one frame for all confirmations of an answer gets, on paper
+
+Counted with the frame format of the bundling trial (`al-ack-bundle.ts` on `claude/alm-bundled-confirmations`): the message once, then for each confirmation its author, state, time and own signature. How many confirmations cross a link comes from the layouts of the server's planner counted above. Nothing was run.
+
+One confirmation alone has about 1,290 bytes; in a common frame each further one adds about 330, of which its signature is 86 and its key's name 43. So never less than about a quarter of today's bytes is left.
+
+| Players | Confirmations of one message on its busiest link, mean and most | Today, KB | One frame, KB | Bytes left on that link | Bytes left in the whole room |
+| ------- | --------------------------------------------------------------- | --------- | ------------- | ----------------------- | ---------------------------- |
+| 7       | 6, 7                                                            | 7.8, 9.1  | 2.8, 3.1      | 35 %                    | 54 %                         |
+| 15      | 14, 15                                                          | 18, 19    | 5.4, 5.8      | 30 %                    | 47 %                         |
+| 30      | 27, 41                                                          | 35, 53    | 9.7, 14       | 27 %                    | 45 %                         |
+| 100     | 97, 157                                                         | 126, 204  | 33, 52        | 26 %                    | 41 %                         |
+| 200     | 200, 283                                                        | 259, 367  | 67, 95 in two | 26 %                    | 39 %                         |
+
+- **Against our own limits:** a payload may have 64 KiB and a list 256 entries. About 210 confirmations fit in one frame. Up to 100 players one frame is enough; at 200 the busiest links need two, and the trial's code splits by itself.
+- **Against the data channel:** it takes a new frame while fewer than 64 KiB wait, and calls itself free again at 16 KiB. (The 64 KiB is the high mark, not the low one.) From about 47 confirmations one frame alone is over the low mark. The largest frame is about 67 KB; Chromium's limit for a message is 256 KiB, from general knowledge and not checked here.
+- **On a slow link of 160 kbit/s,** one full round for one message at the mean takes about 0.1 s at 7 players, 0.5 s at 30, 1.6 s at 100 and 3.3 s at 200; today 0.4, 1.7, 6.3 and 13 s. The wait for a confirmation is 2 s. So at 200 players one frame still comes too late there, and at 100 there is room for one message at a time.
+- **This is the best case.** It takes all confirmations of a message as leaving together. In the trial a work round hands over at most 16, so a frame carries at most 16: 13 frames and 79 KB for the mean at 200 players, not 67. And they do not all arrive at once: that trial calculated about half of the bytes left with marks 25 ms apart (52 % at 15 players, 46 % at 50).
+- **The signatures set the floor.** Fewer bytes than this need fewer signatures, which is another design.
 
 ### Ended rows that stay in memory: bounded, on `main` too
 
