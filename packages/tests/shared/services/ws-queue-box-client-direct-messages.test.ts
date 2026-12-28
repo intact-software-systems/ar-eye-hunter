@@ -169,7 +169,7 @@ describe('direct messages of the WS client', () => {
         settles.forEach((settle) => settle());
     });
 
-    it('drops a new message past the bytes that may be in flight', async () => {
+    it('drops a new message past the bytes that may be in flight, and takes one again once they are not', async () => {
         const fixture = await createDirectMessageFixture();
         const settled = Promise.withResolvers<void>();
         fixture.onHanded = () => settled.promise;
@@ -183,7 +183,11 @@ describe('direct messages of the WS client', () => {
         // Each envelope is the text and up to 1,000 bytes around it.
         expect(fixture.handed.length).toBeLessThanOrEqual(fitting);
         expect(fixture.handed.length).toBeGreaterThanOrEqual(Math.floor(AL_VOLATILE_SESSION_LIMITS.maxBytes / (text.length + 1_000)));
+
         settled.resolve();
+        await vi.waitFor(() => expect(readInvocationOutcomes(fixture, 'signal-0')).toEqual(['returned']));
+        fixture.socket.receive(JSON.stringify(createMessage('after', { text })));
+        expect(fixture.handed.at(-1)).toBe('after');
     });
 
     it('gives the consumers of every message a direct one too, whose slow or failing handling holds nothing back', async () => {
@@ -203,6 +207,26 @@ describe('direct messages of the WS client', () => {
         expect(fixture.handed).toEqual(['signal-1', 'signal-2']);
         await vi.waitFor(() => expect(errorLog).toHaveBeenCalledWith('A direct message callback failed', new Error('listener failed')));
         expect(seen).toEqual(['signal-1', 'signal-2']);
+    });
+
+    it('takes every message while a listener of all messages has settled none', async () => {
+        const fixture = await createDirectMessageFixture();
+        const seen: string[] = [];
+        fixture.service.onAnyInboxMessageDo('any', {
+            onMessage: (message) => {
+                seen.push(message.id.msgId);
+                return new Promise(() => {});
+            }
+        });
+        const msgIds = Array.from({ length: AL_VOLATILE_SESSION_LIMITS.maxAdmissions + 1 }, (_, index) => `signal-${index}`);
+
+        for (const msgId of msgIds) {
+            fixture.socket.receive(JSON.stringify(createMessage(msgId)));
+            await Promise.resolve();
+        }
+
+        await vi.waitFor(() => expect(seen).toEqual(msgIds));
+        expect(fixture.handed).toEqual(msgIds);
     });
 
     it('hands nothing on once the client is closed', async () => {

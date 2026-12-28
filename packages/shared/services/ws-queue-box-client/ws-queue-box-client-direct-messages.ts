@@ -23,7 +23,7 @@ export namespace WsQueueBoxClientDirectMessages {
         readonly planIncomingMessage: ALInboundPlanner;
         /** The tab's one record of the messages it handed on; a direct message is in no store that could tell a copy. */
         readonly appHandOvers: ALSessionAppHandOvers;
-        /** Gives the message to the consumers of every message, which see a direct one too. */
+        /** Gives the message to the consumers of every message, which see a direct one too. Nothing waits for them. */
         readonly notifyAnyConsumers: (message: ALMessage) => Promise<void>;
         /** The clock message deadlines are judged by. */
         readonly expiryClock: ALInboundMessageRuntime.Clock;
@@ -35,9 +35,8 @@ export namespace WsQueueBoxClientDirectMessages {
 
 /**
  * Hands each message of a direct topic to that topic's callback in the turn it arrived. Nothing is stored, queued or
- * handed on again, so what is not handed on here is gone. A callback that has not settled holds back no other message:
- * its message counts in flight until it settles, and past the bound of what a session keeps in memory a new one is
- * dropped.
+ * handed on again, so what is not handed on here is gone. No message waits for another's callback. A message counts in
+ * flight until its topic's callback settles, and past the bound of what a session keeps in memory a new one is dropped.
  */
 export class WsQueueBoxClientDirectMessages {
     private readonly dependencies: WsQueueBoxClientDirectMessages.Dependencies;
@@ -70,7 +69,9 @@ export class WsQueueBoxClientDirectMessages {
         });
         if (acceptance.kind === 'admitted') {
             this.dependencies.appHandOvers.noteHanded(message.id);
-            void this.handOn(message, callback);
+            void this.callTopicConsumer(message, callback);
+            void this.dependencies.notifyAnyConsumers(message)
+                .catch((caught) => logConsumerFailure(toError(caught)));
         }
         return acceptance;
     }
@@ -92,26 +93,17 @@ export class WsQueueBoxClientDirectMessages {
             this.bytesInFlight + bytes <= AL_VOLATILE_SESSION_LIMITS.maxBytes;
     }
 
-    /** Calls the callback before it first waits, and settles, never rejecting, once every consumer has. */
-    private async handOn(message: ALMessage, callback: OnDirectWebSocketClientMessageCallback): Promise<void> {
-        const bytes = toEnvelopeBytes(message);
-        this.messagesInFlight += 1;
-        this.bytesInFlight += bytes;
-        await Promise.allSettled([
-            this.callTopicConsumer(message, callback),
-            this.dependencies.notifyAnyConsumers(message).catch((caught) => logConsumerFailure(toError(caught)))
-        ]);
-        this.messagesInFlight -= 1;
-        this.bytesInFlight -= bytes;
-    }
-
+    /** Calls the callback before it first waits, and settles, never rejecting, once the callback has. */
     private async callTopicConsumer(
         message: ALMessage,
         callback: OnDirectWebSocketClientMessageCallback
     ): Promise<void> {
         const { diagnostics, workClock } = this.dependencies;
+        const bytes = toEnvelopeBytes(message);
         const beganAtMs = workClock.nowMs();
         let outcome: 'returned' | 'threw' = 'returned';
+        this.messagesInFlight += 1;
+        this.bytesInFlight += bytes;
         try {
             await callback.onMessage(message);
         }
@@ -119,6 +111,8 @@ export class WsQueueBoxClientDirectMessages {
             outcome = 'threw';
             logConsumerFailure(toError(caught));
         }
+        this.messagesInFlight -= 1;
+        this.bytesInFlight -= bytes;
         recordWsQueueBoxClientConsumerInvocation(diagnostics, {
             message,
             selection: 'exact-type',
