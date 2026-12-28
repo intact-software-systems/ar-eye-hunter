@@ -23,7 +23,7 @@ def read(f):
 if __name__=='__main__':
     for tag in sys.argv[1:]:
         for c in ('ws','rtc-with-ws-fallback','rtc'):
-            R={a:{f.split(tag)[-1]:read(f) for f in glob.glob(f'runs/online/{a}-{c}-{tag}[0-9].json')} for a in ('A','K2')}; ks=sorted(set(R['A'])&set(R['K2']))
+            R={a:{f[-6]:read(f) for f in glob.glob(f'runs/online/{a}-{c}-{tag}[0-9].json')} for a in ('A','K2')}; ks=sorted(set(R['A'])&set(R['K2']))
             if not ks: continue
             print(f'\n## {tag} {c} pairs {len(ks)}; cpu max',round(max(r['cpu'] for a in R.values() for r in a.values())),'missing peers',[r['peers'] for a in R.values() for r in a.values()],'closed',{a:[r['closed'] for r in R[a].values()] for a in R})
             for m in ('inroom','lost','command/weak','notification/weak','live/weak','command/healthy','live/healthy','late','untrue'):
