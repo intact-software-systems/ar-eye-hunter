@@ -262,9 +262,10 @@ lives would show only as links that do not come up again.
 | `RALLAR_REPLICA_LINK_CA_PATH`            | With `postgres` pub/sub, or with the other five | None    | PEM certificate of the private authority. A peer whose certificate it did not issue is refused. The file may hold several certificates, one after another; a certificate of any of them is accepted, so the old and the new authority can both be trusted while the hosts' certificates are replaced. Read once at start.                                                                                                                                                                                                                                                                                                                   |
 
 The files are read once: a renewed certificate takes effect at the next restart of the process. The process
-compares the dates of a dialing peer's certificate with its own clock, so the hosts' clocks must agree. A peer
-whose proof is refused is counted under `replicaLinks.proofRefusals` on the process that refused it, by cause
-(`expired` among them).
+compares the dates of a dialing peer's certificate with its own clock, so the hosts' clocks must agree. The
+certificates of `rallar-replica-link.sh` start a day before they are made, so a clock that is behind takes a new one
+too. A peer whose proof is refused is counted under `replicaLinks.proofRefusals` on the process that refused it, by
+cause (`expired` among them).
 
 The round trip between two hosts must be clearly under 200 ms. A connection has 1,000 ms to connect and
 finish its handshake, which takes about five round trips: in a local simulation links came up at 160 ms
@@ -309,6 +310,9 @@ printf '%s\n' 'subjectAltName=DNS:api-1.internal,IP:10.0.0.1' \
 openssl x509 -req -in link.csr -CA link-ca.crt -CAkey link-ca.key -CAcreateserial \
   -days 90 -extfile link.ext -out link.crt
 ```
+
+These two are valid from the second they are made, and a process whose clock is behind that refuses them until its
+clock is there. From OpenSSL 3.4 on, `-not_before <YYYYMMDDHHMMSSZ>` on both signing commands starts them earlier.
 
 The process logs these events as JSON lines:
 
@@ -918,6 +922,7 @@ bundled live recipes, preflight checks, and remote-browser providers.
 | `RALLAR_BLACK_BOX_RUN_ID`            | No                                                        | `remote-browser-run`                                                                                        | Run ID for the remote browser provider.                                                           |
 | `RALLAR_BLACK_BOX_AGENT_ID`          | Required by some remote-browser-control live recipes      | `visible-agent-local`                                                                                       | Agent ID for the remote browser provider.                                                         |
 | `RALLAR_BLACK_BOX_CONTROL_TOKEN`     | No                                                        | None                                                                                                        | Control token used by the remote browser provider.                                                |
+| `RALLAR_BB_REPLICA_LINK_MODE`        | No                                                        | `disabled`                                                                                                  | Link mode a recipe expects of its server; the runner sets it for the servers it starts.           |
 | `RALLAR_BB_REPLICA_LINK_PORT_OFFSET` | No                                                        | `100`                                                                                                       | How far above its API port a managed process listens for replica links.                           |
 | `RALLAR_BB_USERNAME`                 | No                                                        | None                                                                                                        | Generic fallback username for live preflight credential checks.                                   |
 | `RALLAR_BB_PASSWORD`                 | No                                                        | None                                                                                                        | Generic fallback password for live preflight credential checks.                                   |

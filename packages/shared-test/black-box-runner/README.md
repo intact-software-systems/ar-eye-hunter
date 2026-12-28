@@ -90,8 +90,11 @@ processes and release the run database.
   uploads its artifacts.
 
 Every managed API process with `RALLAR_DB_PUBSUB=postgres` gets the replica link settings it needs, with a private
-authority and one certificate made by `openssl` in the temporary directory, never in the artifacts. A link listens
-`RALLAR_BB_REPLICA_LINK_PORT_OFFSET` ports above its process (100 unless set).
+authority and one certificate in the temporary directory, never in the artifacts. The script of the hosted servers
+makes them, `scripts/hosted-rallar/controller/rallar-replica-link.sh`. A link listens
+`RALLAR_BB_REPLICA_LINK_PORT_OFFSET` ports above its process (100 unless set). The recipe `api-v1-admin-operations`
+expects the link mode of `RALLAR_BB_REPLICA_LINK_MODE`, which the runner sets for the servers it starts; for a server
+of your own with links, set it to `mutual-tls`.
 
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
   [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states what the

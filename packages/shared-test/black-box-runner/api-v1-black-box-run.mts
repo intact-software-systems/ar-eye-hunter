@@ -128,6 +128,8 @@ export function toApiV1BlackBoxEnvironment(
         env.RALLAR_BUILD_ID = env.RALLAR_BUILD_ID ?? MANAGED_API_BUILD.id;
         env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS = env.RALLAR_BUILD_COMMITTED_AT_EPOCH_MS ??
             MANAGED_API_BUILD.committedAtEpochMs;
+        // A process on PostgreSQL pub/sub does not start without its links; the others are given none.
+        env.RALLAR_BB_REPLICA_LINK_MODE = options.backend === 'postgres' ? 'mutual-tls' : 'disabled';
     }
 
     if (options.backend === 'postgres') {

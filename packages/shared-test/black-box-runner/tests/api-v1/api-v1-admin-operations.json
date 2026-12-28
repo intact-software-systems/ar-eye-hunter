@@ -32,6 +32,10 @@
       "env": "RALLAR_BB_ADMINOPS_PASSWORD",
       "default": "api-v1-adminops-password",
       "secret": true
+    },
+    "replicaLinkMode": {
+      "env": "RALLAR_BB_REPLICA_LINK_MODE",
+      "default": "disabled"
     }
   },
   "execution": {
@@ -401,13 +405,13 @@
           },
           "replicaLinks": {
             "processLocal": true,
-            "mode": "disabled",
-            "links": [],
+            "mode": "{replicaLinkMode}",
+            "links": "any",
             "refusals": {
               "busy": 0,
               "silent": 0,
               "hello-refused": 0,
-              "unknown-peer": 0,
+              "unknown-peer": "integer",
               "proof-refused": 0,
               "verifier-refused": 0,
               "out-of-turn": 0,
