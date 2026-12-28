@@ -5,12 +5,21 @@ import { readRallarGroupDirectorAppointment } from '@shared/api/group-director.t
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import { readRoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
-import { decideGroupSnapshotCausalRevision } from '@shared/repository/group-state-snapshot-revision.ts';
+import {
+    decideGroupSnapshotCausalRevision,
+    toGroupSnapshotWithLaterLeases
+} from '@shared/repository/group-state-snapshot-revision.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { describe, expect, it } from 'vitest';
 import { GroupBarrierRepository } from '../group-barrier-repository.ts';
 import type { GroupStateTestService } from '../group-state-test-runtime.ts';
-import { convergeSummaryForTest, createService, requireSnapshot, seedOpenGroup } from '../presence/group-presence-test-runtime.ts';
+import {
+    convergeSummaryForTest,
+    createMaintenance,
+    createService,
+    requireSnapshot,
+    seedOpenGroup
+} from '../presence/group-presence-test-runtime.ts';
 import { groupRef, SCOPE } from './group-mutation-test-runtime.ts';
 
 const ROOM = 'court';
@@ -18,6 +27,8 @@ const LEASE_MS = 400;
 const RECONNECT_WINDOW_MS = 100;
 /** The director's first lease ends here, counted from the room's base time. */
 const FIRST_LEASE_END = 2_400;
+/** The lease of carol, who never renews it. */
+const SILENT_GUEST_LEASE_END = 5_000;
 
 interface DirectedRoom {
     readonly database: GroupBarrierRepository;
@@ -48,7 +59,7 @@ async function createDirectedRoom(): Promise<DirectedRoom> {
     for (const principalId of ['bob', 'carol']) {
         await service.joinGroup(SCOPE, ROOM, { actorPrincipalId: principalId, requestId: `join-${principalId}` });
     }
-    for (const principalId of ['alice', 'bob', 'carol']) {
+    for (const principalId of ['alice', 'bob', 'carol'] as const) {
         const actor = actorOf(principalId);
         await service.connectPresenceSession(SCOPE, ROOM, actor.actorSessionId, {
             ...actor,
@@ -56,7 +67,7 @@ async function createDirectedRoom(): Promise<DirectedRoom> {
             generationId: `presence-${principalId}`,
             connectionGenerationId: `socket-${principalId}`,
             publicationKey: null,
-            expiresAtEpochMs: base + (principalId === 'bob' ? FIRST_LEASE_END : 60_000),
+            expiresAtEpochMs: base + { alice: 60_000, bob: FIRST_LEASE_END, carol: SILENT_GUEST_LEASE_END }[principalId],
             requestId: `connect-${principalId}`
         });
     }
@@ -91,8 +102,8 @@ async function configure(room: Pick<DirectedRoom, 'serviceAt'>): Promise<void> {
     });
 }
 
-async function converge(room: Pick<DirectedRoom, 'database' | 'base'>): Promise<void> {
-    const nowEpochMs = room.base + 2_020;
+async function converge(room: Pick<DirectedRoom, 'database' | 'base'>, offset = 2_020): Promise<void> {
+    const nowEpochMs = room.base + offset;
     await convergeSummaryForTest({
         work: new GroupPresenceSummaryWork({
             outboxQueueReader: new OutboxQueueReader(new InMemoryQueueBox()),
@@ -105,7 +116,7 @@ async function converge(room: Pick<DirectedRoom, 'database' | 'base'>): Promise<
         }),
         runtime: room.database,
         ref: groupRef(ROOM),
-        commandId: 'converge',
+        commandId: `converge-${offset}`,
         nowEpochMs
     });
 }
@@ -182,6 +193,55 @@ describe('a renewal that only moves the director lease', () => {
         expect(lost.outboxIds).toHaveLength(1);
         expect((await room.snapshot()).group.snapshotVersion).toBe(before.group.snapshotVersion + 2);
         expect((await readSuccession(room)).loss?.directorEpoch).toBe(1);
+    });
+
+    it('announces the shorter lease of a reconnected director, which the longer one never replaces', async () => {
+        const room = await createDirectedRoom();
+        await renew(room, 2_300);
+        const before = await room.snapshot();
+        const succession = await readSuccession(room);
+
+        await room.serviceAt(2_310).connectPresenceSession(SCOPE, ROOM, 'bob-session', {
+            ...actorOf('bob'),
+            principalId: 'bob',
+            generationId: 'presence-bob-again',
+            connectionGenerationId: 'socket-bob-again',
+            publicationKey: null,
+            expiresAtEpochMs: room.base + 2_310 + 100,
+            requestId: 'reconnect-bob'
+        });
+
+        const after = await room.snapshot();
+        expect(after.causalRevision.groupRevision).toBe(before.causalRevision.groupRevision + 1);
+        expect(await readSuccession(room)).toEqual({
+            ...succession,
+            directorLeaseExpiresAtEpochMs: room.base + 2_310 + 100
+        });
+        const event = (await createTestGroupStateRepository(room.database).listEvents(groupRef(ROOM))).at(-1);
+        expect(event).toMatchObject({ eventType: 'session-connected', payload: { directorPresenceChanged: true } });
+        expect(toGroupSnapshotWithLaterLeases(after, before).group).toEqual(after.group);
+    });
+
+    it('leaves the announcement of a silent guest to the expiry sweep, which makes it', async () => {
+        const room = await createDirectedRoom();
+        for (let offset = 2_300; offset <= SILENT_GUEST_LEASE_END; offset += 300) {
+            expect((await renew(room, offset)).outboxIds).toEqual([]);
+        }
+        const sweptAt = SILENT_GUEST_LEASE_END + 1;
+
+        const swept = await createMaintenance(room.database, room.base + sweptAt)
+            .expireExpiredPresenceSessions(room.base + sweptAt);
+
+        expect(swept).toHaveLength(1);
+        const events = await createTestGroupStateRepository(room.database).listEvents(groupRef(ROOM));
+        expect(events.at(-1)).toMatchObject({ eventType: 'session-disconnected' });
+        const receipt = await createTestGroupStateRepository(room.database)
+            .findIdempotentGroupMutationReceipt(groupRef(ROOM), events.at(-1)?.requestId ?? '');
+        expect(receipt?.receipt.outboxIds).toHaveLength(1);
+        await converge(room, sweptAt);
+        const present = (await room.snapshot()).activeSessions.map((session) => session.principalId);
+        expect(present.toSorted()).toEqual(['alice', 'bob']);
+        expect((await readSuccession(room)).loss).toBeNull();
     });
 
     it('publishes an appointment, a new policy and a disconnect', async () => {

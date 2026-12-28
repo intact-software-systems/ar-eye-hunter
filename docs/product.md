@@ -108,7 +108,7 @@ can direct the room. `rooms.readDirector` and `rooms.watchDirector` expose the c
 and succession state to a room client. The observer recovers over the existing room WebSocket. It
 reports an appointment, a policy change, a loss, a recovery and a takeover, not the renewals of the
 director's lease: a renewal that only moves the lease end is stored without a new room revision and
-without an event.
+without publishing an event.
 
 By default the director has 30 seconds to reconnect, followed by 30 seconds for the designated
 deputy to claim. The organizer can change either duration. Each claim checks server time, current

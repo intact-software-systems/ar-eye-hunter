@@ -1059,11 +1059,11 @@ command; `rooms.readDirector` and `rooms.watchDirector` return the appointment
 and succession record it acts on. `watchDirector` reports an appointment, a
 policy change, a loss, a recovery and a takeover. It does not report the
 director's lease renewals: a presence renewal that only moves the lease end is
-stored without a new room revision and without an event. The lease end in a
-watched view is therefore the one stored when the view was read; `readDirector`
+stored without a new room revision and without publishing an event. The lease end
+in a watched view is therefore the one stored when the view was read; `readDirector`
 reads the current one. A page's own room snapshot, and with it
 `rallar.director.status`, takes the later lease from the page's own presence
-renewals. All pages of one room should therefore use the same `groupPresence`
+renewals and room reads. All pages of one room should therefore use the same `groupPresence`
 policy: a page that renews less often than the director's lease lasts sees a
 live director as lost until its next renewal answers. The server judges every
 claim by the stored lease, so a page that is behind can ask too early but cannot

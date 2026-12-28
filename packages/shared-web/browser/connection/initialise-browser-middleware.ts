@@ -34,7 +34,7 @@ import * as rtcEngine from '@shared-web/browser/rtc/initialise-browser-rtc-runti
 import * as heartbeat from '@shared-web/browser/session/browser-session-heartbeat.ts';
 import { initialiseBrowserCacheRepositories } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
 import {
-    acceptAuthoritativeGroupSessionLeaseAdvance,
+    acceptAuthoritativeGroupLeaseAdvance,
     acceptAuthoritativeGroupStateSnapshot
 } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import { initGroupStateResyncOnReopen } from '@shared-web/browser/state-read/group-state-resync-on-reopen.ts';
@@ -868,7 +868,7 @@ async function refreshBrowserRtcGroupSnapshot(
     );
     assertRtcGroupSnapshotRefreshIsCurrent(input, signal);
     if (observed) {
-        acceptAuthoritativeGroupSessionLeaseAdvance({
+        acceptAuthoritativeGroupLeaseAdvance({
             expected: observed,
             acquired: snapshot,
             scope,

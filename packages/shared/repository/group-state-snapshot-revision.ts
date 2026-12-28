@@ -2,8 +2,7 @@ import { compareGroupCausalRevision, readGroupCausalRevision } from '@shared/api
 import type { GroupPresenceSession, GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import {
     isRoomDirectorLeaseRenewal,
-    toLeaseInsensitiveDirectorMetadata,
-    toMetadataWithLaterDirectorLease
+    toLeaseInsensitiveDirectorMetadata
 } from '@shared/api/room-directors/room-director-lease.ts';
 import { StateSnapshotRevisionConflictError, type StateSnapshotRevisionDecision } from './state-snapshot-revision.ts';
 import { jsonEquals } from './state-utils.ts';
@@ -96,11 +95,15 @@ export function isGroupSnapshotLeaseAdvance(current: GroupSnapshot, acquired: Gr
 /**
  * The held snapshot with every later session and director lease the answer carries; the held one itself when it carries
  * none. Leases advance without a causal revision, so an answer older than the held snapshot can still hold the newest
- * lease. A session or a director whose content differs, such as after a reconnect, a drain or a loss, keeps what is held.
+ * lease. A session whose content differs, such as after a reconnect or a drain, keeps what is held. So does the director
+ * at another group revision: one row holds the lease and that revision, and a write that shortens the lease raises it.
  */
 export function toGroupSnapshotWithLaterLeases(held: GroupSnapshot, answer: GroupSnapshot): GroupSnapshot {
     const answered = new Map(answer.activeSessions.map((session) => [session.sessionId, session]));
-    const metadata = toMetadataWithLaterDirectorLease(held.group.metadata, answer.group.metadata);
+    const metadata = held.group.snapshotVersion === answer.group.snapshotVersion &&
+            isRoomDirectorLeaseRenewal(held.group.metadata, answer.group.metadata)
+        ? answer.group.metadata
+        : held.group.metadata;
     let advanced = metadata !== held.group.metadata;
     const activeSessions = held.activeSessions.map((session) => {
         const next = answered.get(session.sessionId);

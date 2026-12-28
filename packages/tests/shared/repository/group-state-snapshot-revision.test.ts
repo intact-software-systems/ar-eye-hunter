@@ -138,6 +138,17 @@ describe('the director lease in snapshots at one causal revision', () => {
         expect(toGroupSnapshotWithLaterLeases(later, withRenewedLeases(earlier))).toEqual(withRenewedLeases(later));
     });
 
+    it('keeps the held lease against a later one of another group revision, and takes it at another presence revision', () => {
+        const shortened = {
+            ...earlier,
+            causalRevision: { groupRevision: 4, presenceRevision: 1 },
+            group: { ...earlier.group, snapshotVersion: 4 }
+        };
+        expect(toGroupSnapshotWithLaterLeases(shortened, later)).toBe(shortened);
+        const joined = withCausalRevision(earlier, { groupRevision: 3, presenceRevision: 2 });
+        expect(toGroupSnapshotWithLaterLeases(joined, later).group).toEqual(later.group);
+    });
+
     it.each(
         [
             ['policy revision', { revision: 2 }],

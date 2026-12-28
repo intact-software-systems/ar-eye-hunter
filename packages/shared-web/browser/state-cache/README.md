@@ -48,8 +48,12 @@ heartbeat targeting, and overlay adoption all hang off cache writes.
    state-read diagnostic counts a divergence observed, not an adoption: an
    expired or already replaced cache entry is reported but not replaced.
    Presence leases and the room director's lease end are renewed without a new
-   revision and without an event, so these answers are where a page learns the
-   later ones. The later lease wins; an older one never replaces it.
+   revision and without publishing an event, so these answers are where a page
+   learns the later ones, lease by lease
+   ([toGroupSnapshotWithLaterLeases](../../../shared/repository/group-state-snapshot-revision.ts#toGroupSnapshotWithLaterLeases)).
+   A session's later lease wins on one connection, the director's within one
+   group revision. A snapshot read that shows a later director lease gives its
+   later leases too.
 
 ## Boundaries
 

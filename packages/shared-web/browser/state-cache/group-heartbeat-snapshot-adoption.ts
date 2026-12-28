@@ -32,20 +32,14 @@ export function adoptGroupSnapshotsFromHeartbeat(
                 adoptDivergentGroupSnapshot(observed, returned);
                 continue;
             }
-            const renewed = isGroupHeartbeatSnapshotRenewal(observed, returned);
-            const restoredSession = !renewed &&
-                isGroupHeartbeatSessionReappearance(observed, returned);
-            if (renewed || restoredSession) {
-                const replacement = Object.is(observed, returned)
-                    ? { ...returned }
-                    : returned;
-                const replaced = groupStateSnapshotsRepository.replaceGroupStateSnapshotIfUnchanged(
+            const replaced = (isGroupHeartbeatSnapshotRenewal(observed, returned) ||
+                isGroupHeartbeatSessionReappearance(observed, returned)) &&
+                groupStateSnapshotsRepository.replaceGroupStateSnapshotIfUnchanged(
                     observed,
-                    replacement
+                    Object.is(observed, returned) ? { ...returned } : returned
                 );
-                if (!replaced) {
-                    adoptLaterLeases(returned);
-                }
+            if (!replaced) {
+                adoptLaterLeases(returned);
             }
             continue;
         }
@@ -59,6 +53,7 @@ export function adoptGroupSnapshotsFromHeartbeat(
 /**
  * Another member's delta can overtake this response, and it carries only the sessions that changed. Without the leases
  * of the response, a page whose heartbeats take longer than the other member's would see its own renewed lease expire.
+ * Responses can overtake each other too, so one at the held revision can hold one later lease and one older.
  */
 function adoptLaterLeases(returned: GroupSnapshot): void {
     const held = groupStateSnapshotsRepository.findGroupStateSnapshotByRef(returned.group);
@@ -98,7 +93,7 @@ export function isGroupHeartbeatSnapshotRenewal(
         return false;
     }
 
-    let leaseAdvanced = isRoomDirectorLeaseRenewal(observed.group.metadata, returned.group.metadata);
+    let leaseAdvanced = false;
     for (const returnedSession of returned.activeSessions) {
         const observedSession = observed.activeSessions.find(
             (session) => session.sessionId === returnedSession.sessionId

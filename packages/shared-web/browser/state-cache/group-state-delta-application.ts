@@ -6,8 +6,8 @@ import {
 } from '@shared/api/group-publication/group-publication-grants.ts';
 import { validateGroupStateDeltaEnvelope, type GroupStateDeltaEnvelope } from '@shared/api/group-state-delta.ts';
 import type { GroupMember, GroupPresenceSession, GroupSnapshot } from '@shared/api/group-types.ts';
-import { toMetadataWithLaterDirectorLease } from '@shared/api/room-directors/room-director-lease.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
+import { toGroupSnapshotWithLaterLeases } from '@shared/repository/group-state-snapshot-revision.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import { StateSnapshotRevisionConflictError } from '@shared/repository/state-snapshot-revision.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -78,8 +78,8 @@ export async function acceptGroupStateDeltaEnvelope(
  * slice and re-sorted into the server's canonical member order; active
  * sessions follow the envelope's identity-set order, taking each record from
  * the affected slice first and the cached snapshot otherwise. A session id
- * without a record in either source is a causal gap, not an error. The group is the envelope's, with the director lease
- * a heartbeat answer renewed since the server read it.
+ * without a record in either source is a causal gap, not an error. A lease that a heartbeat answer renewed since the
+ * server read the envelope's rows stays.
  */
 export function toGroupSnapshotFromDeltaEnvelope(
     cached: GroupSnapshot,
@@ -100,13 +100,7 @@ export function toGroupSnapshotFromDeltaEnvelope(
         publicationGrants: toDeltaPublicationGrants(cached.publicationGrants, envelope)
     };
     return isAuthoritativeGroupSnapshot(snapshot, envelope.group)
-        ? Either.ofRight({
-            ...snapshot,
-            group: {
-                ...snapshot.group,
-                metadata: toMetadataWithLaterDirectorLease(envelope.group.metadata, cached.group.metadata)
-            }
-        })
+        ? Either.ofRight(toGroupSnapshotWithLaterLeases(snapshot, cached))
         : Either.ofLeft('inconsistent-materialization');
 }
 

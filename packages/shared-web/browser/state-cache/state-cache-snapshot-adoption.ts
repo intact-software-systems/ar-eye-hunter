@@ -2,9 +2,13 @@ import * as clientCoMemberViewsRepository from '@shared-web/browser/state-cache/
 import { toClientCoMemberView, type ClientCoMemberView, type ClientSnapshot } from '@shared/api/client-types.ts';
 import { compareGroupCausalRevision } from '@shared/api/group-client-views.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import { isRoomDirectorLeaseRenewal } from '@shared/api/room-directors/room-director-lease.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import * as clientStateSnapshotsRepository from '@shared/repository/client-state-snapshots-repository.ts';
-import { isGroupSnapshotLeaseAdvance } from '@shared/repository/group-state-snapshot-revision.ts';
+import {
+    isGroupSnapshotLeaseAdvance,
+    toGroupSnapshotWithLaterLeases
+} from '@shared/repository/group-state-snapshot-revision.ts';
 import * as groupStateSnapshotsRepository from '@shared/repository/group-state-snapshots-repository.ts';
 import { StateSnapshotRevisionConflictError } from '@shared/repository/state-snapshot-revision.ts';
 
@@ -123,7 +127,7 @@ export async function acceptAuthoritativeGroupStateSnapshot(
     }
 }
 
-export interface AuthoritativeGroupSessionLeaseAcquisition {
+export interface AuthoritativeGroupLeaseAcquisition {
     readonly expected: GroupSnapshot;
     readonly acquired: GroupSnapshot;
     readonly scope: StateScope;
@@ -131,7 +135,7 @@ export interface AuthoritativeGroupSessionLeaseAcquisition {
 }
 
 /** Only the current authenticated acquisition owner may adopt different same-tuple lease facts. */
-export function acceptAuthoritativeGroupSessionLeaseAdvance(input: AuthoritativeGroupSessionLeaseAcquisition): boolean {
+export function acceptAuthoritativeGroupLeaseAdvance(input: AuthoritativeGroupLeaseAcquisition): boolean {
     if (
         !isGroupSnapshotInScope(input.acquired, input.scope) ||
         !isGroupSnapshotLeaseAdvance(input.expected, input.acquired)
@@ -159,9 +163,28 @@ function acceptGroupStateSnapshots(
     assertCanMutate?: () => void
 ): boolean {
     assertCanMutate?.();
-    return groupStateSnapshotsRepository.setGroupStateSnapshots(
-        snapshots.filter((snapshot) => isGroupSnapshotInScope(snapshot, scope))
-    );
+    const inScope = snapshots.filter((snapshot) => isGroupSnapshotInScope(snapshot, scope));
+    const isAnyUpdated = groupStateSnapshotsRepository.setGroupStateSnapshots(inScope);
+    for (const snapshot of inScope) {
+        adoptLaterDirectorLease(snapshot);
+    }
+    return isAnyUpdated;
+}
+
+/**
+ * A director's renewal raises no revision, so a read of a room the page already holds can still show the director live
+ * where the held snapshot does not. Such a read gives its later leases; without a later director lease it gives none, as
+ * only an acquisition owner may renew the sessions of a held room.
+ */
+function adoptLaterDirectorLease(read: GroupSnapshot): void {
+    const held = groupStateSnapshotsRepository.findGroupStateSnapshotByRef(read.group);
+    if (held === undefined) {
+        return;
+    }
+    const renewed = toGroupSnapshotWithLaterLeases(held, read);
+    if (isRoomDirectorLeaseRenewal(held.group.metadata, renewed.group.metadata)) {
+        groupStateSnapshotsRepository.replaceGroupStateSnapshotIfUnchanged(held, renewed);
+    }
 }
 
 function isGroupSnapshotInScope(
