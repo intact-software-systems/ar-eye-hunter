@@ -94,9 +94,11 @@ export function createSimulatedPageSockets(input: {
             void server.upgrade(this.url, {
                 send: (text) => {
                     this.connection.toPage.write(Buffer.byteLength(text) + FRAME_HEADER_BYTES, () => {
-                        if (this.readyState === OPEN && !realm.getIsClosed()) {
-                            this.tell(new MessageEvent('message', { data: text }));
-                        }
+                        realm.arrive(() => {
+                            if (this.readyState === OPEN && !realm.getIsClosed()) {
+                                this.tell(new MessageEvent('message', { data: text }));
+                            }
+                        });
                     });
                 },
                 close: (code, reason) => this.connection.toPage.write(CONTROL_BYTES, () => this.end(code, reason)),

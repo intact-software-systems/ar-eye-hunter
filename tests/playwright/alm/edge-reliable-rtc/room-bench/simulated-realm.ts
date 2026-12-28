@@ -43,6 +43,20 @@ export class SimulatedRealm {
         this.processor = processor;
     }
 
+    /** Something from outside has arrived: the page turns to it at once, or when its processor is free. */
+    arrive(run: () => void): void {
+        if (this.processor === undefined) {
+            run();
+        }
+        else {
+            this.processor.run(() => {
+                if (!this.isClosed) {
+                    run();
+                }
+            });
+        }
+    }
+
     schedule(delayMs: number, run: () => void): () => void {
         let isCancelled = false;
         const runUnlessEnded = () => {

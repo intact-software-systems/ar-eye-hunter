@@ -8,6 +8,7 @@ import {
     SimulatedPeerConnection,
     SimulatedPeerNetwork
 } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-peer-connection.ts';
+import { SimulatedProcessor } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-processor.ts';
 import { SimulatedRealm } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/room-bench/simulated-realm.ts';
 import { VirtualClock } from '../../../../../../tests/playwright/alm/edge-reliable-rtc/room-bench/virtual-clock.ts';
 
@@ -20,8 +21,9 @@ function openTwoPages() {
     const clock = new VirtualClock(0);
     const network = new SimulatedNetwork(clock);
     const peers = new SimulatedPeerNetwork(network, { descriptionMs: 1, handshakeMs: 5, remoteCloseMs: 3 });
-    const open = (name: string) => new SimulatedPeerConnection(new SimulatedRealm(name, clock, 1), peers, SimulatedDataChannel);
-    const [caller, answerer] = [open('a'), open('b')];
+    const answererRealm = new SimulatedRealm('b', clock, 1);
+    const open = (realm: SimulatedRealm) => new SimulatedPeerConnection(realm, peers, SimulatedDataChannel);
+    const [caller, answerer] = [open(new SimulatedRealm('a', clock, 1)), open(answererRealm)];
     const heard: { readonly what: string; readonly atMs: number; }[] = [];
     const hear = (what: string) => heard.push({ what, atMs: clock.nowMs() });
     answerer.addEventListener('connectionstatechange', () => hear(answerer.connectionState));
@@ -30,7 +32,7 @@ function openTwoPages() {
         channel.addEventListener('message', (message) => hear((message as MessageEvent<string>).data));
         channel.addEventListener('close', () => hear(`${channel.label} closed`));
     });
-    return { clock, network, caller, answerer, channel: caller.createDataChannel('lane'), heard };
+    return { clock, network, caller, answerer, answererRealm, channel: caller.createDataChannel('lane'), heard };
 }
 
 async function connectTwoPages() {
@@ -65,6 +67,23 @@ describe('two simulated peer connections', () => {
 
         expect([caller.connectionState, answerer.connectionState]).toEqual(['connected', 'connected']);
         expect(getHeard(heard)).toEqual(['one', 'two']);
+    });
+
+    it('leave a message that arrives at a busy page waiting for its turn, and count the work on it', async () => {
+        const { clock, answererRealm, channel, heard } = await connectTwoPages();
+        let machineMs = 0;
+        const processor = new SimulatedProcessor(clock, () => machineMs);
+        answererRealm.startProcessor(processor);
+        answererRealm.schedule(0, () => machineMs += 50);
+
+        channel.send('one');
+        channel.send('two');
+        await clock.runUntil(CONNECTED_AT_MS + 40);
+        expect(getHeard(heard)).toEqual([]);
+        await clock.runUntil(200);
+
+        expect(heard).toEqual([{ what: 'one', atMs: CONNECTED_AT_MS + 50 }, { what: 'two', atMs: CONNECTED_AT_MS + 50 }]);
+        expect(processor.tasks).toHaveLength(3);
     });
 
     it('open a channel that is created once they are connected, and bring what is sent on it at once', async () => {

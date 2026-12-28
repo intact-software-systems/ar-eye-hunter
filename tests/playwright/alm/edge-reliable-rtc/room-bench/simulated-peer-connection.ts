@@ -453,7 +453,7 @@ export class SimulatedPeerConnection extends SimulatedEventTarget {
             linkName: `${this.id}>${receiver.id}`,
             answerLinkName: `${receiver.id}>${this.id}`,
             canReceive: () => receiver.sctp?.state === 'connected',
-            deliver: (message) => receiver.acceptMessage(message, from, this),
+            deliver: (message) => receiver.realm.arrive(() => receiver.acceptMessage(message, from, this)),
             onQueueDrained: () => from.tellWhenDrained(),
             onPacketArrived: (side) => {
                 (side === 'sender' ? this : receiver).lastArrivalAtMs = clock.nowMs();
