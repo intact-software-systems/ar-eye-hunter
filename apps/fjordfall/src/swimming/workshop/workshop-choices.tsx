@@ -28,6 +28,7 @@ export function WorkshopChoices(
         return (
             <SwimArea
                 world={area}
+                currentWorld={area === studio.snapshot().world}
                 item={item}
                 history={step === 3 && trial ? trial.history : routes.placements(area)}
                 place={(positions) => {

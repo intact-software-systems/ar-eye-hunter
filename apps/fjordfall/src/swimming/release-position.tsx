@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import { AreaPicker } from '../controls/area-picker.tsx';
+import { distanceLabel } from '../play/exploration-map.ts';
 import type { SwimPoint } from '../play/swimming/swim.ts';
 import { lagoonSearchRadius } from '../terrain/lagoon-sites.ts';
 import { swimmingWater } from '../terrain/swimming-water.ts';
@@ -20,6 +21,8 @@ interface Heading extends GroundPoint {
 export interface ReleasePosition extends Heading {
     readonly fit: SwimFit;
     readonly site: number;
+    // A restored search starts near the saved fish without a player-selected pin.
+    readonly pin?: GroundPoint;
 }
 
 export function moveLoop(route: readonly SwimPoint[], from: Heading, to: Heading) {
@@ -41,6 +44,14 @@ interface PositionProps {
     readonly change: (history: readonly ReleasePosition[]) => void;
 }
 
+function spotLabel(current: ReleasePosition) {
+    const { pin } = current;
+    if (pin && (pin.x !== current.x || pin.z !== current.z)) {
+        return distanceLabel(current, pin) + ' from pin';
+    }
+    return current.site < 0 ? 'Custom spot' : 'Spot ' + (current.site + 1) + ' of ' + current.fit.sites.length;
+}
+
 export function ReleaseControls({ world, history, chooseArea, change }: PositionProps) {
     const [map, setMap] = useState(false);
     const [precise, showPosition] = useState(false);
@@ -60,8 +71,7 @@ export function ReleaseControls({ world, history, chooseArea, change }: Position
                     toggle={() => showPosition(!precise)}
                     label="Release position"
                 >
-                    {current.site < 0 ? 'Custom spot' : 'Spot ' + (current.site + 1) + ' of ' + sites.length} ·{' '}
-                    {open ? 'Open water' : 'Near shore'}
+                    {spotLabel(current)} · {open ? 'Open water' : 'Near shore'}
                 </PositionReadout>
                 {chooseArea && <button onClick={chooseArea}>Choose area</button>}
                 <button aria-expanded={map} onClick={() => setMap(!map)}>{map ? 'Close map' : 'Choose spot'}</button>
@@ -85,6 +95,7 @@ export function ReleaseControls({ world, history, chooseArea, change }: Position
 
 interface SwimAreaProps {
     readonly world: FjordWorld;
+    readonly currentWorld: boolean;
     readonly item: WorldObject;
     readonly history: readonly ReleasePosition[];
     readonly place: (history: readonly ReleasePosition[]) => void;
@@ -92,14 +103,16 @@ interface SwimAreaProps {
 
 const center = { x: 0, z: 0 };
 
-export function SwimArea({ world, item, history, place }: SwimAreaProps) {
+export function SwimArea({ world, currentWorld, item, history, place }: SwimAreaProps) {
     const last = history.at(-1);
     function preview(point: GroundPoint) {
         const fit = resolveSwimFit(world, item, point);
         if (!fit) {
-            return 'No clear water nearby. Try deeper water with a clear bank to the south.';
+            return currentWorld
+                ? 'Release needs clear water with a bank to the south. For open water, use Cancel → Place preview → Powers → Swim.'
+                : 'No clear water nearby. Try deeper water with a clear bank to the south.';
         }
-        const position = { ...fit.sites[0].water, site: 0, fit, turns: last?.turns ?? item.turns };
+        const position = { ...fit.sites[0].water, site: 0, fit, pin: point, turns: last?.turns ?? item.turns };
         if (last?.x !== position.x || last.z !== position.z) {
             place([...history.slice(-31), position]);
         }

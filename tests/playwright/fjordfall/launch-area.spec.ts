@@ -9,6 +9,7 @@ import { createWorld } from '../../../apps/fjordfall/src/world/fjord-world.ts';
 
 import {
     button,
+    drawInQuickWorld,
     picture,
     worldFile
 } from './studio-controls.ts';
@@ -421,4 +422,57 @@ test('take a swimmer directly into this lake, polish the fish and keep the spot 
     await context.setOffline(true);
     await page.reload();
     expect((await worldFile(page)).world.objects).toEqual(world.objects);
+});
+
+test('identify the rock and check how far clear water is from the pin before keeping a swimmer', async ({ page }) => {
+    await page.goto('/');
+    await button(page, 'Choose world').click();
+    await drawInQuickWorld(page, 'Archipelago');
+    for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'Swim', 'Place in water', 'Choose area']) {
+        await button(page, name).click();
+    }
+    const landmark = page.getByRole('combobox', { name: 'Landmark' });
+    await picture(page, 'area');
+    const viewport = page.viewportSize()!;
+    for (const [width, height] of [[320, 568], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'area-' + width);
+        for (const control of [landmark, button(page, 'Preview here')]) {
+            await expect.soft(control).toBeInViewport({ ratio: .98, timeout: 1000 });
+        }
+    }
+    await page.setViewportSize(viewport);
+    const map = page.getByLabel('World map', { exact: true });
+    for (let i = 0; i < 5; i++) {
+        await map.press('ArrowLeft');
+    }
+    await map.press('Shift+ArrowUp');
+    await map.press('ArrowDown');
+    await map.press('ArrowDown');
+    await expect(page.getByText('Water · 8.5, 19.5')).toBeVisible();
+    await button(page, 'Preview here').click();
+    const position = page.getByLabel('Release position');
+    await picture(page, 'preview');
+    await expect.soft(position).toContainText('9.5 m from pin', { timeout: 1000 });
+    await expect.soft(page.getByText(/All three save a copy/)).toBeVisible({ timeout: 1000 });
+    for (const [name, effect] of [['Keep here', 'Steer'], ['Release fish', 'Watch'], ['Place in world', 'Edit']]) {
+        const action = page.getByRole('dialog').getByRole('button', { name, exact: true });
+        await expect.soft(action).toHaveAccessibleDescription(effect, { timeout: 1000 });
+        await expect.soft(action.getByText(effect)).toBeInViewport({ ratio: .98, timeout: 1000 });
+        const ink = await action.evaluate((button) => getComputedStyle(button).color);
+        await expect.soft(action.getByText(effect)).toHaveCSS('color', ink, { timeout: 1000 });
+    }
+    await button(page, 'Choose area').click();
+    await landmark.selectOption({ label: 'Big rock by the shell' });
+    await expect(landmark.getByRole('option', { name: 'Big rock by the shell' })).toHaveCount(1, { timeout: 1000 });
+    await expect(page.getByText(/· -2\.5, 17\.5/)).toBeVisible();
+    await button(page, 'Preview here').click();
+    await picture(page, 'blocked');
+    await expect.soft(page.getByRole('alert')).toContainText('Place preview', { timeout: 1000 });
+    for (const action of ['Cancel', 'Place preview', 'Powers', 'Swim']) {
+        await button(page, action).click();
+    }
+    await button(page, 'Try nearby water').click();
+    await expect(button(page, 'Place here')).toBeEnabled();
+    await picture(page, 'recovery');
 });
