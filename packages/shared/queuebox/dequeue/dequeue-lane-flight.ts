@@ -3,6 +3,7 @@ import { ExclusionKeyedAdmission } from '../../resilience/exclusion-keyed-admiss
 import { toError } from '../../resilience/to-error.ts';
 import { isNotReadyException } from '../resource-inbox/not-ready-exception.ts';
 import type { DequeueController } from './dequeue-controller.ts';
+import type { FailedDequeueReleases } from './failed-dequeue-releases.ts';
 
 export namespace DequeueLaneFlight {
     export type EntryResult<K, V, T> = Either<DequeueController.Failure<K, V>, DequeueController.Success<K, V, T>>;
@@ -44,11 +45,8 @@ export namespace DequeueLaneFlight {
         readonly keyedChainsFirst: boolean;
         /** An entry computes after every earlier unsettled entry whose exclusion key overlaps its own. */
         readonly toExclusionKey: ((key: K, value: V) => string | undefined) | undefined;
-        /**
-         * Stamps the key of each entry whose release failed: that row may still be reserved, so its owner keeps the key
-         * among the held ones until it forgets the failure. Absent, a failed release is not remembered.
-         */
-        readonly releaseFailureClock: (() => number) | undefined;
+        /** Takes each entry whose release failed, to release it again. Absent, a failed release is not remembered. */
+        readonly failedReleases: FailedDequeueReleases<K, V> | undefined;
         /**
          * Told of each added entry with a promise that resolves once the entry is released or its release failed; the
          * failure is the flight's kept error, which its owner takes. Absent, nothing outside the flight waits for its
@@ -76,7 +74,6 @@ export class DequeueLaneFlight<K, V, T> {
     private readonly input: DequeueLaneFlight.Input<K, V>;
     private readonly admission: ExclusionKeyedAdmission;
     private readonly unreleased = new Map<Promise<DequeueLaneFlight.Settlement<K, V, T>>, K>();
-    private readonly releaseFailedAtMs = new Map<K, number>();
     private firstError: Error | undefined;
 
     constructor(input: DequeueLaneFlight.Input<K, V>) {
@@ -98,19 +95,6 @@ export class DequeueLaneFlight<K, V, T> {
 
     getUnreleasedKeys(): K[] {
         return [...this.unreleased.values()];
-    }
-
-    /** The keys of entries whose release failed and whose failure the owner has not forgotten yet. */
-    getReleaseFailedKeys(): K[] {
-        return [...this.releaseFailedAtMs.keys()];
-    }
-
-    forgetReleaseFailuresBefore(atMs: number): void {
-        for (const [key, failedAtMs] of this.releaseFailedAtMs) {
-            if (failedAtMs < atMs) {
-                this.releaseFailedAtMs.delete(key);
-            }
-        }
     }
 
     getFreePlaceCount(): number {
@@ -158,6 +142,7 @@ export class DequeueLaneFlight<K, V, T> {
         value: V,
         work: DequeueLaneFlight.Work<K, V, T>
     ): Promise<DequeueLaneFlight.Settlement<K, V, T>> {
+        this.input.failedReleases?.recordClaimed(key);
         const released = this.admission
             .admit(
                 this.input.toExclusionKey?.(key, value),
@@ -170,20 +155,35 @@ export class DequeueLaneFlight<K, V, T> {
                         purpose: 'compute'
                     })
             )
-            .then((computed) => releaseDequeueEntry(computed, work.release));
+            .then((computed) => this.releaseEntry(key, computed, work.release));
         const settlement: Promise<DequeueLaneFlight.Settlement<K, V, T>> = released
             .then((entry) => ({ key, released: entry }), (error) => {
                 this.firstError ??= toError(error);
-                const failedAtMs = this.input.releaseFailureClock?.();
-                if (failedAtMs !== undefined) {
-                    this.releaseFailedAtMs.set(key, failedAtMs);
-                }
                 return { key, released: undefined };
             })
             .finally(() => this.unreleased.delete(settlement));
         this.unreleased.set(settlement, key);
         this.input.retainSettlement?.(settlement.then(() => undefined));
         return settlement;
+    }
+
+    private async releaseEntry(
+        key: K,
+        computed: DequeueLaneFlight.EntryResult<K, V, T>,
+        release: DequeueLaneFlight.Release<K, V, T>
+    ): Promise<DequeueLaneFlight.EntryResult<K, V, T>> {
+        try {
+            return await releaseDequeueEntry(computed, release);
+        }
+        catch (error) {
+            // A later release is no verdict on the server at that time, so nobody is told of it.
+            const silentRelease = { ...release, onCompleted: undefined, onFailed: undefined };
+            this.input.failedReleases?.add(key, async () => {
+                const released = await releaseDequeueEntry(computed, silentRelease);
+                return released.fold(({ value }) => value, ({ value }) => value);
+            });
+            throw error;
+        }
     }
 }
 
