@@ -9,7 +9,7 @@ import { checkersTitle } from '../players.ts';
 async function chooseLocalGame(page: Page, title: RegExp) {
     await page.goto('/');
     await page.getByRole('button', { name: title }).click();
-    await page.getByRole('button', { name: 'Pass and play' }).click();
+    await page.getByRole('button', { name: 'Same Screen', exact: true }).click();
     await page.getByLabel('Player 1').fill('Ari');
     await page.getByLabel('Player 2').fill('Bea');
     await expect(page.getByText(/Ari starts/)).toBeVisible();
@@ -20,6 +20,7 @@ test('two people share a narrow phone offline, win and swap colours without a co
     const workers: string[] = [];
     page.on('worker', (worker) => workers.push(worker.url()));
     await chooseLocalGame(page, /Four in a Row/);
+    await page.getByRole('button', { name: 'Pass and play' }).click();
     await page.context().setOffline(true);
     await page.getByRole('button', { name: /Start game/ }).tap();
     const status = page.getByRole('status');
@@ -42,11 +43,11 @@ test('two people share a narrow phone offline, win and swap colours without a co
     await expect(page.getByRole('listitem')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
     expect(workers).toEqual([]);
-    page.once('dialog', (dialog) => dialog.dismiss());
     await page.getByRole('button', { name: 'Game library' }).tap();
+    await page.getByRole('button', { name: 'Stay' }).tap();
     await expect(status).toContainText('Bea’s turn');
-    page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: 'Game library' }).tap();
+    await page.getByRole('button', { name: 'Leave', exact: true }).tap();
     await expect(page.getByRole('button', { name: checkersTitle })).toBeVisible();
     await page.close();
 });
@@ -54,6 +55,7 @@ test('two people share a narrow phone offline, win and swap colours without a co
 test('on a landscape tablet a complete jump stays with the player until the last capture', async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 768 });
     await chooseLocalGame(page, checkersTitle);
+    await page.getByRole('button', { name: 'Pass and play' }).click();
     await page.getByLabel('Face the active player').check();
     await page.getByRole('button', { name: /Start game/ }).click();
     const board = page.getByRole('group', { name: 'Checkers board' });
@@ -66,6 +68,7 @@ test('on a landscape tablet a complete jump stays with the player until the last
     await expect(board.getByRole('button').first()).toHaveAccessibleName(/^h1 /);
     await board.getByRole('button', { name: /^b6 / }).click();
     await board.getByRole('button', { name: /^d4 / }).click();
+    await expect(page.getByRole('button', { name: 'Couch' })).toBeDisabled();
     await expect(ready).toHaveCount(0);
     await expect(page.getByRole('status')).toContainText('Bea’s turn');
     await board.getByRole('button', { name: /^b2 / }).click();
@@ -84,7 +87,7 @@ test('private hands stay off the shared screen', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Battleship/ }).click();
     await expect(page.getByRole('heading', { name: 'Battleship' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Pass and play' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Same Screen', exact: true })).toHaveCount(0);
 });
 
 test('names stay readable on a small screen through a drawn round', async ({ page }) => {
@@ -101,12 +104,26 @@ test('names stay readable on a small screen through a drawn round', async ({ pag
     const columns = page.getByRole('group', { name: 'Four in a Row board' }).getByRole('button');
     const ready = page.getByRole('button', { name: /Ready/ });
     for (const [index, column] of [...'342213236153665165335610651521020040404424'].entries()) {
-        if (index) {
-            await ready.press('Enter');
+        if (index === 1) {
+            await page.getByRole('button', { name: 'Couch' }).press('Enter');
         }
         await columns.nth(Number(column)).press('Enter');
     }
     await expect(page.getByRole('status')).toContainText('Draw');
     await expect(ready).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Rematch' })).toBeEnabled();
+});
+
+test('Tabletop lets the next player move immediately on a fixed board', async ({ page }) => {
+    await chooseLocalGame(page, /Four in a Row/);
+    await expect(page.getByRole('button', { name: 'Tabletop' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: /Start game/ }).click();
+    const first = page.getByRole('button', { name: /^Column 1 / });
+    const before = await first.boundingBox();
+    await first.click();
+    await expect(page.getByRole('status')).toContainText('Bea’s turn');
+    await expect(page.getByRole('button', { name: /Ready/ })).toHaveCount(0);
+    expect(await first.boundingBox()).toEqual(before);
+    await page.getByRole('button', { name: /^Column 2 / }).click();
+    await expect(page.getByRole('listitem')).toHaveCount(2);
 });

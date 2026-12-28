@@ -1,4 +1,7 @@
 import {
+    useContext,
+    useLayoutEffect,
+    useRef,
     useState,
     type ComponentType,
     type ReactNode
@@ -9,11 +12,11 @@ import {
     type ComputerMatchProps,
     type Difficulty
 } from './computer-match.tsx';
-import { checkersGame, fourInARowGame } from './games.ts';
 import { levelsFor } from './library/difficulty.ts';
 import type { SavedSetup } from './library/library-preferences.ts';
 import { useLibraryOwner } from './library/library-store.ts';
 import { ComputerSetup } from './library/use-record-game.ts';
+import { LocalPath } from './local/local-navigation.ts';
 import { PassAndPlay } from './local/pass-and-play.tsx';
 import type { BoardProps, TurnState } from './table-match.ts';
 
@@ -39,44 +42,43 @@ function publicView<P>(position: P) {
 export function GameSetup<P extends TurnState, A>(
     { game, leave, friend, previous, Help, ...match }: GameSetupProps<P, A>
 ) {
-    const [sharing, setSharing] = useState(false);
-    const { id } = match.rules;
-    const supportsSharing = id === checkersGame.id || id === fourInARowGame.id;
-    if (sharing) {
-        return (
-            <PassAndPlay
-                game={game}
-                rules={match.rules}
-                colours={match.colours}
-                Board={match.Board}
-                leave={leave}
-                back={() => setSharing(false)}
-            />
-        );
-    }
+    const navigation = useContext(LocalPath);
     return (
-        <GameOptions
-            share={supportsSharing ? () => setSharing(true) : undefined}
-            previous={previous}
-            game={game}
-            leave={leave}
-            friend={friend}
-            Help={Help}
-            id={match.rules.id}
-            counts={[2]}
-            colours={() => match.colours}
-            start={(_, seat, level) => (
-                <ComputerMatch<P, A, P>
-                    {...match}
-                    view={publicView}
-                    Board={(props) => <match.Board {...props} seat={props.seat === 0 ? 0 : 1} />}
-                    title={game.name}
-                    initialSeat={seat === 0 ? 0 : 1}
-                    level={level}
-                    leave={leave}
+        <>
+            {navigation && (
+                <PassAndPlay
+                    game={game}
+                    rules={match.rules}
+                    colours={match.colours}
+                    Board={match.Board}
+                    navigation={navigation}
                 />
             )}
-        />
+            {(!navigation || navigation.screen === 'opponent') && (
+                <GameOptions
+                    share={navigation?.setup}
+                    previous={previous}
+                    game={game}
+                    leave={leave}
+                    friend={friend}
+                    Help={Help}
+                    id={match.rules.id}
+                    counts={[2]}
+                    colours={() => match.colours}
+                    start={(_, seat, level) => (
+                        <ComputerMatch<P, A, P>
+                            {...match}
+                            view={publicView}
+                            Board={(props) => <match.Board {...props} seat={props.seat === 0 ? 0 : 1} />}
+                            title={game.name}
+                            initialSeat={seat === 0 ? 0 : 1}
+                            level={level}
+                            leave={leave}
+                        />
+                    )}
+                />
+            )}
+        </>
     );
 }
 
@@ -147,20 +149,56 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
     const [count, setCount] = useState(previous?.count ?? counts[0]);
     const [seat, setSeat] = useState(previous?.seat ?? 0);
     const [level, setLevel] = useState<Difficulty>(previous?.level ?? 'Medium');
+    const navigation = useContext(LocalPath);
+    const section = useRef<HTMLElement>(null);
+    useLayoutEffect(() => {
+        if (!navigation) {
+            return;
+        }
+        const details = section.current?.querySelector('details');
+        if (details && details.open !== (navigation.overlay === 'help')) {
+            details.open = navigation.overlay === 'help';
+            details.querySelector('summary')?.focus();
+        }
+    }, [navigation, navigation?.overlay]);
     return (
         <main className="page">
             <button className="link back" onClick={leave}>← Game library</button>
-            <section className="setup" data-game={id}>
+            <section
+                ref={section}
+                onClick={(event) => {
+                    if (navigation && event.target instanceof HTMLElement && event.target.closest('summary')) {
+                        event.preventDefault();
+                        if (navigation.overlay === 'help') {
+                            navigation.back();
+                        }
+                        else {
+                            navigation.show('help');
+                        }
+                    }
+                }}
+                className="setup"
+                data-game={id}
+            >
                 <img src={game.image} alt="" />
                 <div>
                     <h1>{game.name}</h1>
                     <p>{count} players　•{game.duration}</p>
                     <hr />
-                    <h2>Choose opponent</h2>
+                    <h2
+                        tabIndex={-1}
+                        ref={(node) => {
+                            if (navigation) {
+                                node?.focus({ preventScroll: true });
+                            }
+                        }}
+                    >
+                        Choose opponent
+                    </h2>
                     <OpponentChoice friend={friend} />
                     {share && (
                         <button className="local-choice" onClick={share}>
-                            Pass and play <span>Share this device</span>
+                            Same Screen <span aria-hidden="true">Share this device</span>
                         </button>
                     )}
                     <PlayerCount
@@ -171,31 +209,14 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
                             setSeat(0);
                         }}
                     />
-                    <h2>Difficulty</h2>
-                    <div className="levels">
-                        {levelsFor(id).map((value) => (
-                            <button
-                                key={value}
-                                aria-pressed={level === value}
-                                onClick={() => setLevel(value)}
-                            >
-                                {value}
-                            </button>
-                        ))}
-                    </div>
-                    <h2>Your pieces</h2>
-                    <div className="colours">
-                        {colours(count).map((name, index) => (
-                            <button
-                                key={name}
-                                aria-pressed={seat === index}
-                                onClick={() => setSeat(index)}
-                            >
-                                <i className={'piece colour' + index} />
-                                {name}
-                            </button>
-                        ))}
-                    </div>
+                    <ComputerChoices
+                        id={id}
+                        level={level}
+                        setLevel={setLevel}
+                        colours={colours(count)}
+                        seat={seat}
+                        setSeat={setSeat}
+                    />
                     <button className="primary" onClick={() => start(count, seat, level)}>Start game　→</button>
                     <Help />
                 </div>
@@ -237,5 +258,45 @@ function OpponentChoice({ friend }: { readonly friend: () => void; }) {
                 </svg>Friend
             </button>
         </div>
+    );
+}
+
+interface ComputerChoicesProps {
+    readonly id: string;
+    readonly level: Difficulty;
+    readonly colours: readonly string[];
+    readonly seat: number;
+    setSeat(seat: number): void;
+    setLevel(level: Difficulty): void;
+}
+function ComputerChoices({ id, level, setLevel, colours, seat, setSeat }: ComputerChoicesProps) {
+    return (
+        <>
+            <h2>Difficulty</h2>
+            <div className="levels">
+                {levelsFor(id).map((value) => (
+                    <button
+                        key={value}
+                        aria-pressed={level === value}
+                        onClick={() => setLevel(value)}
+                    >
+                        {value}
+                    </button>
+                ))}
+            </div>
+            <h2>Your pieces</h2>
+            <div className="colours">
+                {colours.map((name, index) => (
+                    <button
+                        key={name}
+                        aria-pressed={seat === index}
+                        onClick={() => setSeat(index)}
+                    >
+                        <i className={'piece colour' + index} />
+                        {name}
+                    </button>
+                ))}
+            </div>
+        </>
     );
 }

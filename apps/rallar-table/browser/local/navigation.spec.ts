@@ -1,0 +1,112 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+    await page.route('/previous', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Previous</h1>' }));
+    await page.goto('/previous');
+    await page.goto('/');
+    await page.getByRole('button', { name: /Four in a Row/ }).click();
+    await expect(page.getByRole('heading', { name: 'Choose opponent' })).toBeVisible();
+});
+
+async function setup(page: Page) {
+    await page.getByRole('button', { name: 'Same Screen' }).click();
+    await page.getByLabel('Player 1').fill('Ari');
+}
+
+test('Back restores library focus and allows native departure', async ({ page }) => {
+    await page.goBack();
+    await expect(page.getByRole('button', { name: /Four in a Row/ })).toBeFocused();
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Previous' })).toBeVisible();
+});
+
+test('setup Back retains the draft on Forward and visible re-entry', async ({ page }) => {
+    await setup(page);
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Choose opponent' })).toBeFocused();
+    await page.goForward();
+    await expect(page.getByLabel('Player 1')).toHaveValue('Ari');
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Same Screen' }).click();
+    await expect(page.getByLabel('Player 1')).toHaveValue('Ari');
+});
+
+test('Stay preserves the first move and Leave invalidates Forward', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: /^Column 1 / }).click();
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Stay' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Leave', exact: true }).click();
+    await expect(page.getByLabel('Player 1')).toHaveValue('Ari');
+    await page.goForward();
+    await expect(page.getByLabel('Player 1')).toHaveValue('Ari');
+    await page.goBack();
+    await expect(page.getByRole('heading', { name: 'Choose opponent' })).toBeVisible();
+});
+
+test('Back from victory goes directly to populated setup', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    for (const column of [1, 2, 1, 2, 1, 2, 1]) {
+        await page.getByRole('button', { name: new RegExp('^Column ' + column + ' ') }).click();
+    }
+    await expect(page.getByRole('status')).toContainText('Ari won');
+    await page.goBack();
+    await expect(page.getByLabel('Player 1')).toHaveValue('Ari');
+});
+
+test('Back closes help and resignation, then a second Back cancels departure', async ({ page }) => {
+    const help = page.getByText('How to play');
+    await help.click();
+    await expect(page.getByText(/Red starts/)).toBeVisible();
+    await page.goBack();
+    await expect(help).toBeFocused();
+    await expect(page.getByText(/Red starts/)).toBeHidden();
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    const resign = page.getByRole('button', { name: 'Resign', exact: true });
+    await resign.click();
+    await expect(page.getByRole('button', { name: 'Confirm resignation' })).toBeVisible();
+    await page.goBack();
+    await expect(resign).toBeFocused();
+    await page.goBack();
+    await page.goBack();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('status')).toContainText('Ari’s turn');
+    await resign.click();
+    await page.getByRole('button', { name: 'Confirm resignation' }).click();
+    await page.getByRole('button', { name: 'Rematch' }).click();
+    await expect(page.getByRole('status')).toContainText('Player 2’s turn');
+    await page.goBack();
+    await page.getByRole('button', { name: 'Leave', exact: true }).click();
+    await expect(page.getByLabel('Player 2')).toHaveValue('Ari');
+});
+
+test('opening Same Screen from help leaves one opponent entry and no duplicate stops', async ({page})=>{
+    await page.getByText('How to play').click();
+    await setup(page);
+    await page.goBack();
+    await expect(page.getByRole('heading',{name:'Choose opponent'})).toBeFocused();
+    await page.goBack();
+    await expect(page.getByRole('heading',{name:'Game library'})).toBeVisible();
+});
+
+test('reload discards an unfinished match and does not trap the library',async ({page})=>{
+    await setup(page);
+    await page.getByRole('button',{name:/Start game/}).click();
+    await page.getByRole('button',{name:/^Column 1 /}).click();
+    expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toContain('Ari');
+    const warning=page.waitForEvent('dialog');
+    const reload=page.reload();
+    const dialog=await warning;
+    expect(dialog.type()).toBe('beforeunload');
+    await dialog.accept();
+    await reload;
+    await expect(page.getByRole('heading',{name:'Game library'})).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('heading',{name:'Previous'})).toBeVisible();
+});

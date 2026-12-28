@@ -1,68 +1,115 @@
-import { useState, type ComponentType } from 'react';
+import {
+    useLayoutEffect,
+    useRef,
+    useState,
+    type ComponentType
+} from 'react';
 
 import type { SetupProps } from '../game-setup.tsx';
-import { TableSurface } from '../game-table.tsx';
+import { History, MatchActions } from '../game-table.tsx';
 import { checkersGame } from '../games.ts';
 import {
     createMatch,
     playTurn,
     resign,
     type BoardProps,
+    type Match,
+    type Seat,
     type TableRules,
     type TurnState
 } from '../table-match.ts';
+import { layouts, resolveHandover, type Layout } from './handover.ts';
+import type { LocalNavigation } from './local-navigation.ts';
 import './pass-and-play.css';
 
-interface SharedGameProps<P extends TurnState, A> extends Pick<SetupProps, 'game' | 'leave'> {
+interface PassAndPlayProps<P extends TurnState, A> extends Pick<SetupProps, 'game'> {
     readonly rules: TableRules<P, A>;
     readonly Board: ComponentType<BoardProps<P, A>>;
     readonly colours: readonly string[];
+    readonly navigation: LocalNavigation;
 }
 
-interface PassAndPlayProps<P extends TurnState, A> extends SharedGameProps<P, A> {
-    back(): void;
-}
-
-interface LocalSetup {
-    readonly names: readonly [string, string];
+interface LayoutOptions {
+    readonly layout: Layout;
     readonly rotate: boolean;
 }
 
-interface LocalRoundProps<P extends TurnState, A> extends SharedGameProps<P, A>, LocalSetup {
+interface LocalSetup extends LayoutOptions {
+    readonly names: readonly [string, string];
+}
+
+interface LocalPlayersProps {
+    readonly colours: readonly string[];
+    readonly canRotate: boolean;
+    readonly setup: LocalSetup;
+    change(setup: LocalSetup): void;
+    start(setup: LocalSetup): void;
+}
+
+interface LayoutChoiceProps extends LayoutOptions {
+    readonly locked: boolean;
+    readonly canRotate: boolean;
+    change(options: LayoutOptions): void;
+}
+
+interface LocalRoundProps<P extends TurnState, A> extends PassAndPlayProps<P, A> {
+    readonly setup: LocalSetup;
     readonly round: number;
+    change(options: LayoutOptions): void;
     rematch(): void;
 }
 
-export function PassAndPlay<P extends TurnState, A>({ back, ...shared }: PassAndPlayProps<P, A>) {
-    const [setup, setSetup] = useState<LocalSetup>();
-    const [round, setRound] = useState(1);
-    if (setup) {
+interface LocalTurn<P extends TurnState> {
+    readonly match: Match<P>;
+    readonly previous: Seat | undefined;
+}
+
+export function PassAndPlay<P extends TurnState, A>(props: PassAndPlayProps<P, A>) {
+    const { navigation, game, rules, colours } = props;
+    const [setup, setSetup] = useState<LocalSetup>({
+        names: ['Player 1', 'Player 2'],
+        layout: 'Tabletop',
+        rotate: false
+    });
+    const [round, setRound] = useState(0);
+    if (navigation.screen === 'playing' || navigation.screen === 'result') {
         return (
             <LocalRound
                 key={round}
-                {...shared}
-                {...setup}
+                {...props}
+                setup={setup}
                 round={round}
+                change={(options) => setSetup({ ...setup, ...options })}
                 rematch={() => {
-                    setSetup({ names: [setup.names[1], setup.names[0]], rotate: setup.rotate });
+                    setSetup({ ...setup, names: [setup.names[1], setup.names[0]] });
                     setRound(round + 1);
+                    navigation.rematch();
                 }}
             />
         );
     }
+    if (navigation.screen !== 'setup') {
+        return null;
+    }
     return (
         <main className="page">
-            <button className="link back" onClick={back}>← Choose opponent</button>
-            <section className="setup" data-game={shared.rules.id}>
-                <img src={shared.game.image} alt="" />
+            <LocalLinks navigation={navigation} />
+            <section className="setup" data-game={rules.id}>
+                <img src={game.image} alt="" />
                 <div>
-                    <h1>{shared.game.name}</h1>
-                    <h2>Pass and play</h2>
-                    <p>Share one screen. Leaving or reloading ends this game.</p>
+                    <h1>{game.name}</h1>
+                    <h2 tabIndex={-1} ref={focusHeading}>Same Screen</h2>
+                    <p>2 players · Leaving or reloading ends this game.</p>
                     <LocalPlayers
-                        colours={shared.colours}
-                        canRotate={shared.rules.id === checkersGame.id}
-                        start={setSetup}
+                        colours={colours}
+                        canRotate={rules.id === checkersGame.id}
+                        setup={setup}
+                        change={setSetup}
+                        start={(draft) => {
+                            setSetup(draft);
+                            setRound(round + 1);
+                            navigation.start();
+                        }}
                     />
                 </div>
             </section>
@@ -70,53 +117,53 @@ export function PassAndPlay<P extends TurnState, A>({ back, ...shared }: PassAnd
     );
 }
 
-interface LocalPlayersProps {
-    readonly colours: readonly string[];
-    readonly canRotate: boolean;
-    start(setup: LocalSetup): void;
+function focusHeading(heading: HTMLHeadingElement | null) {
+    heading?.focus();
 }
 
-function LocalPlayers({ colours, canRotate, start }: LocalPlayersProps) {
-    const [first, setFirst] = useState('Player 1');
-    const [second, setSecond] = useState('Player 2');
-    const [rotate, setRotate] = useState(false);
-    const names = [first.trim(), second.trim()] as const;
-    const same = names[0].toLowerCase() === names[1].toLowerCase();
-    const ready = names.every(Boolean) && !same;
+function LocalLinks({ navigation }: { readonly navigation: LocalNavigation; }) {
+    return (
+        <nav className="local-links">
+            <button className="link" onClick={navigation.back}>Back</button>
+            <button className="link" onClick={navigation.library}>Game library</button>
+        </nav>
+    );
+}
+
+function LocalPlayers({ colours, canRotate, setup, change, start }: LocalPlayersProps) {
+    const names = [setup.names[0].trim(), setup.names[1].trim()] as const;
+    const ready = names.every(Boolean) && names[0].toLowerCase() !== names[1].toLowerCase();
     return (
         <form
             className="local-players"
             onSubmit={(event) => {
                 event.preventDefault();
                 if (ready) {
-                    start({ names, rotate });
+                    start({ ...setup, names });
                 }
             }}
         >
-            <label>
-                Player 1 · {colours[0]}
-                <input
-                    autoComplete="off"
-                    maxLength={18}
-                    value={first}
-                    onChange={(event) => setFirst(event.target.value)}
-                />
-            </label>
-            <label>
-                Player 2 · {colours[1]}
-                <input
-                    autoComplete="off"
-                    maxLength={18}
-                    value={second}
-                    onChange={(event) => setSecond(event.target.value)}
-                />
-            </label>
-            {canRotate && (
-                <label>
-                    <input type="checkbox" checked={rotate} onChange={(event) => setRotate(event.target.checked)} />
-                    Face the active player
+            {setup.names.map((name, index) => (
+                <label key={index}>
+                    Player {index + 1} · {colours[index]}
+                    <input
+                        autoComplete="off"
+                        maxLength={18}
+                        value={name}
+                        onChange={(event) => {
+                            const names: [string, string] = [...setup.names];
+                            names[index] = event.target.value;
+                            change({ ...setup, names });
+                        }}
+                    />
                 </label>
-            )}
+            ))}
+            <LayoutChoice
+                {...setup}
+                locked={false}
+                canRotate={canRotate}
+                change={(options) => change({ ...setup, ...options })}
+            />
             <p aria-live="polite">
                 {ready ? names[0] + ' starts as ' + colours[0] + '.' : 'Choose two different names.'}
             </p>
@@ -125,50 +172,174 @@ function LocalPlayers({ colours, canRotate, start }: LocalPlayersProps) {
     );
 }
 
-function LocalRound<P extends TurnState, A>(
-    { game, rules, colours, Board, names, rotate, leave, round, rematch }: LocalRoundProps<P, A>
-) {
-    const [match, setMatch] = useState(() => createMatch(rules, String(round)));
-    const [readyRevision, setReadyRevision] = useState(0);
-    const { side } = match.position;
-    const { result, revision, id } = match;
-    const waiting = !result && readyRevision !== revision;
-    const status = result
-        ? result.winner === 'draw' ? 'Draw' : names[result.winner] + ' won'
-        : waiting
-        ? 'Pass to ' + names[side]
-        : names[side] + '’s turn';
+function LayoutChoice({ layout, rotate, canRotate, locked, change }: LayoutChoiceProps) {
     return (
-        <TableSurface
-            title={game.name}
-            gameId={rules.id}
-            players={names.map((name, seat) => name + ' · ' + colours[seat])}
-            match={match}
-            seat={side}
-            status={status}
-            pending={waiting}
-            board={
-                <Board
-                    position={match.position}
-                    ended={!!result}
-                    seat={rotate ? side : 0}
-                    disabled={waiting || !!result}
-                    onTurn={(action) =>
-                        setMatch((current) => playTurn(rules, current, { id, revision, seat: side, action }))}
-                />
-            }
-            controls={waiting && (
-                <button className="primary local-ready" onClick={() => setReadyRevision(revision)}>
-                    Ready · {names[side]}
-                </button>
+        <div>
+            <div className="local-layout" role="group" aria-label="Layout">
+                {layouts.map((value) => (
+                    <button
+                        type="button"
+                        key={value}
+                        aria-pressed={layout === value}
+                        disabled={locked}
+                        onClick={() => change({ layout: value, rotate })}
+                    >
+                        {value}
+                    </button>
+                ))}
+            </div>
+            {canRotate && layout === 'Pass and play' && (
+                <label className="local-rotation">
+                    <input
+                        type="checkbox"
+                        checked={rotate}
+                        disabled={locked}
+                        onChange={(event) => change({ layout, rotate: event.target.checked })}
+                    />
+                    Face the active player
+                </label>
             )}
-            onLeave={() => {
-                if (result || window.confirm('Leave this game? Your moves will be lost.')) {
-                    leave();
-                }
-            }}
-            onResign={() => setMatch(resign(match, side))}
-            onRematch={rematch}
-        />
+        </div>
+    );
+}
+
+function LocalRound<P extends TurnState, A>(props: LocalRoundProps<P, A>) {
+    const { rules, round, setup, navigation, game, change, rematch } = props;
+    const [turn, setTurn] = useState<LocalTurn<P>>(() => ({
+        match: createMatch(rules, String(round)),
+        previous: undefined
+    }));
+    const [pending, setPending] = useState(false);
+    const { match, previous } = turn;
+    const { result, position } = match;
+    const waiting =
+        resolveHandover({ layout: setup.layout, previous, next: position.side, privateTurn: false, result }) ===
+            'ready';
+    useLayoutEffect(() => {
+        if (result && navigation.screen === 'playing') {
+            navigation.finish();
+        }
+    }, [result, navigation]);
+
+    return (
+        <main className="table local-table" data-game={rules.id} data-layout={setup.layout}>
+            <LocalBoard
+                {...props}
+                turn={turn}
+                waiting={waiting}
+                setPending={setPending}
+                play={(action) =>
+                    setTurn((current) => current === turn && !waiting ? advanceTurn(rules, turn, action) : current)}
+            />
+            <aside>
+                <LocalLinks navigation={navigation} />
+                <div className="table-head">
+                    <h1>{game.name}</h1>
+                </div>
+                <TurnPrompt match={match} setup={setup} waiting={waiting} />
+                {waiting && (
+                    <button
+                        className="primary local-ready"
+                        autoFocus
+                        onClick={() =>
+                            setTurn((current) => current === turn ? { match, previous: position.side } : current)}
+                    >
+                        Ready · {setup.names[position.side]}
+                    </button>
+                )}
+                {!result && (
+                    <LayoutChoice
+                        {...setup}
+                        locked={pending}
+                        canRotate={rules.id === checkersGame.id}
+                        change={change}
+                    />
+                )}
+                <History match={match} />
+                <MatchActions
+                    match={match}
+                    pending={waiting}
+                    onRematch={rematch}
+                    onResign={() =>
+                        setTurn((current) =>
+                            current === turn ? { ...turn, match: resign(match, position.side) } : current
+                        )}
+                />
+            </aside>
+        </main>
+    );
+}
+
+function advanceTurn<P extends TurnState, A>(rules: TableRules<P, A>, turn: LocalTurn<P>, action: A): LocalTurn<P> {
+    const { id, revision, position } = turn.match;
+    const match = playTurn(rules, turn.match, { id, revision, seat: position.side, action });
+    return match === turn.match ? turn : { match, previous: position.side };
+}
+
+interface LocalBoardProps<P extends TurnState, A> extends LocalRoundProps<P, A> {
+    readonly turn: LocalTurn<P>;
+    readonly waiting: boolean;
+    setPending(pending: boolean): void;
+    play(action: A): void;
+}
+
+function LocalBoard<P extends TurnState, A>(
+    { Board, turn, waiting, setup, colours, play, setPending }: LocalBoardProps<P, A>
+) {
+    const { match, previous } = turn;
+    const { position, result } = match;
+    const facing = waiting && previous !== undefined ? previous : position.side;
+    const orientation = setup.layout === 'Pass and play' && setup.rotate ? facing : 0;
+    function label(seat: Seat) {
+        return (
+            <div className="local-seat" aria-current={!result && seat === position.side}>
+                <i className={'piece colour' + seat} />
+                <span>{setup.names[seat]} · {colours[seat]}</span>
+            </div>
+        );
+    }
+    return (
+        <section className="play">
+            {label(orientation === 0 ? 1 : 0)}
+            <Board
+                position={position}
+                seat={position.side}
+                orientation={orientation}
+                ended={!!result}
+                disabled={waiting || !!result}
+                onTurn={play}
+                onActionPending={setPending}
+            />
+            {label(orientation)}
+        </section>
+    );
+}
+
+interface TurnPromptProps {
+    readonly match: Match<TurnState>;
+    readonly setup: LocalSetup;
+    readonly waiting: boolean;
+}
+
+function TurnPrompt({ match, setup, waiting }: TurnPromptProps) {
+    const prompt = useRef<HTMLDivElement>(null);
+    const { result, position, history } = match;
+    const name = setup.names[position.side];
+    const status = result
+        ? result.winner === 'draw' ? 'Draw' : setup.names[result.winner] + ' won'
+        : waiting
+        ? 'Pass to ' + name
+        : name + '’s turn';
+    useLayoutEffect(() => {
+        if (!waiting) {
+            prompt.current?.focus({ preventScroll: true });
+        }
+    }, [result, waiting]);
+    return (
+        <div role="status" tabIndex={-1} ref={prompt}>
+            <strong>{status}</strong>
+            {result && <p>{result.reason}</p>}
+            {history.length > 0 && <p>Last move: {history.at(-1)}</p>}
+        </div>
     );
 }

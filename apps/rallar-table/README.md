@@ -314,10 +314,21 @@ their own deadlines. Releasing an unfinished table awards no points.
   [TV and standings](src/game-night/standings/scoreboard.tsx) read spectator views
   and public totals. Ending the lobby discards its in-memory tables and scores.
 
-## Tournament Night
+## Same Screen
 
-For two people at one device, select Four in a Row or Checkers, then **Pass and play**.
-You can finish and swap starting seats without an account. Leaving discards this local game.
+Open Four in a Row or Checkers and choose **Same Screen**. Keep the suggested
+names or enter two different names, then choose **Start game**. No account
+is needed. Once the board has loaded, play can continue offline.
+
+**Tabletop** keeps the board fixed for players on opposite sides. Choose
+**Couch** when both players face the display. In **Pass and play**, hand the
+device to the named player and wait for them to press **Ready**. In Checkers
+you can also turn the board toward that player after Ready.
+
+**Rematch** swaps seats. Choose **Stay** to cancel an exit. Leaving or
+reloading discards the round.
+
+## Tournament Night
 
 For a group, host a Game Night with either game and open **Tournament Night** in the lobby.
 Open registration and add people by name. Only give a name permission to appear in public

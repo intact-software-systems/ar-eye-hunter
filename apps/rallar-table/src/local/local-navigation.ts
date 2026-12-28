@@ -1,0 +1,168 @@
+import { createContext } from 'react';
+
+export const LocalPath = createContext<LocalNavigation | undefined>(undefined);
+
+const depth = { library: 0, opponent: 1, setup: 2, playing: 3, result: 3 } as const;
+type Screen = keyof typeof depth;
+type Overlay = 'help' | 'resign' | 'leave';
+
+export interface LocalEntry {
+    readonly screen: Screen;
+    readonly overlay?: Overlay;
+}
+
+function warnBeforeReload(event: BeforeUnloadEvent) {
+    event.preventDefault();
+    event.returnValue = true;
+}
+
+export class LocalNavigation {
+    private readonly browser: Window;
+    private readonly publish: (entry: LocalEntry) => void;
+    private entry: LocalEntry = { screen: 'library' };
+    private restore: 'prompt' | 'stay' | undefined;
+    private destination: 'library' | 'setup' = 'setup';
+    private departing = false;
+
+    constructor(browser: Window, publish: (entry: LocalEntry) => void) {
+        this.browser = browser;
+        this.publish = publish;
+    }
+
+    get screen() {
+        return this.entry.screen;
+    }
+
+    get overlay() {
+        return this.entry.overlay;
+    }
+
+    listen() {
+        this.entry = { screen: 'library' };
+        this.publish(this.entry);
+        const history = this.browser.history;
+        const previous = history.state?.tableLocal;
+        this.browser.addEventListener('popstate', this.traverse);
+        if (previous && Object.hasOwn(depth, previous.screen) && previous.screen !== 'library') {
+            // A reload lost the in-memory selection. Return to the original library entry.
+            history.go(-depth[previous.screen as Screen] - Number(!!previous.overlay));
+        }
+        else {
+            this.write(this.entry, true);
+        }
+        return () => {
+            this.browser.removeEventListener('popstate', this.traverse);
+            this.browser.removeEventListener('beforeunload', warnBeforeReload);
+        };
+    }
+
+    choose() {
+        this.write({ screen: 'opponent' });
+    }
+
+    setup = () => {
+        this.write({ screen: 'setup' });
+    };
+
+    start = () => {
+        this.write({ screen: 'playing' });
+    };
+
+    finish = () => {
+        if (this.screen === 'playing') {
+            this.write({ screen: 'result' }, true);
+        }
+    };
+
+    rematch = () => {
+        this.write({ screen: 'playing' }, true);
+    };
+
+    show(overlay: Overlay) {
+        this.write({ screen: this.screen, overlay });
+    }
+
+    back = () => {
+        if (this.restore || this.departing) {
+            return;
+        }
+        if (this.screen === 'playing' && !this.overlay) {
+            this.destination = 'setup';
+            this.show('leave');
+            return;
+        }
+        this.browser.history.back();
+    };
+
+    library = () => {
+        if (this.restore || this.departing) {
+            return;
+        }
+        if (this.screen === 'playing') {
+            this.destination = 'library';
+            this.show('leave');
+            return;
+        }
+        this.browser.history.go(-depth[this.screen] - Number(!!this.overlay));
+    };
+
+    leave = () => {
+        if (!this.departing && this.overlay === 'leave') {
+            this.departing = true;
+            this.browser.history.go(depth[this.destination] - 4);
+        }
+    };
+
+    private traverse = (event: PopStateEvent) => {
+        const target: LocalEntry = event.state?.tableLocal;
+        if (!target || !Object.hasOwn(depth, target.screen)) {
+            return;
+        }
+        const position = depth[target.screen] + Number(!!target.overlay);
+        if (this.restore && position === depth.playing) {
+            const prompt = this.restore === 'prompt';
+            this.restore = undefined;
+            if (prompt) {
+                this.show('leave');
+            }
+            return;
+        }
+        if (this.screen === 'playing' && !this.departing && position < depth.playing) {
+            // Keep the match mounted. Consume the return traversal before opening a dialog.
+            this.restore = this.restore || this.overlay ? 'stay' : 'prompt';
+            this.destination = 'setup';
+            this.browser.history.go(depth.playing - position);
+            return;
+        }
+        this.departing = false;
+        if (position >= depth.playing && this.screen !== 'playing') {
+            // Forward cannot resurrect a departed match or its confirmations.
+            this.browser.history.go(depth.setup - position);
+            return;
+        }
+        this.display(target);
+    };
+
+    private write(entry: LocalEntry, replace = false) {
+        const history = this.browser.history;
+        const state = { ...history.state, tableLocal: entry };
+        if (replace) {
+            history.replaceState(state, '');
+        }
+        else {
+            history.pushState(state, '');
+        }
+        this.display(entry);
+    }
+
+    private display(entry: LocalEntry) {
+        if (entry.screen === 'playing') {
+            this.browser.addEventListener('beforeunload', warnBeforeReload);
+        }
+        else {
+            this.browser.removeEventListener('beforeunload', warnBeforeReload);
+        }
+        this.entry = entry;
+        this.publish(entry);
+    }
+}

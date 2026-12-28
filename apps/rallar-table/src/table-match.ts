@@ -74,5 +74,6 @@ export interface BoardProps<P extends TurnState<number>, A, S extends number = S
     readonly orientation?: Seat;
     readonly disabled: boolean;
     readonly ended: boolean;
+    readonly onActionPending?: (pending: boolean) => void;
     readonly onTurn: (action: A) => void;
 }

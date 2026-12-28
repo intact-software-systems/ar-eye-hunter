@@ -1,4 +1,5 @@
 import {
+    useContext,
     useLayoutEffect,
     useRef,
     useState,
@@ -6,6 +7,7 @@ import {
 } from 'react';
 
 import { useRecordGame } from './library/use-record-game.ts';
+import { LocalPath } from './local/local-navigation.ts';
 import type { Match, TurnState } from './table-match.ts';
 
 export interface GameTableProps {
@@ -94,8 +96,32 @@ export function History({ match }: Pick<GameTableProps, 'match'>) {
     );
 }
 
-function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | 'onRematch' | 'onResign'>) {
-    const [confirm, setConfirm] = useState(false);
+export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | 'onRematch' | 'onResign'>) {
+    const navigation = useContext(LocalPath);
+    const local = navigation?.screen === 'playing';
+    const [asking, setAsking] = useState(false);
+    const confirm = local ? navigation.overlay === 'resign' : asking;
+    const opener = useRef<HTMLButtonElement>(null);
+    const wasAsking = useRef(false);
+    const accepted = useRef(false);
+    useLayoutEffect(() => {
+        if (wasAsking.current && !confirm) {
+            opener.current?.focus();
+            if (accepted.current) {
+                accepted.current = false;
+                props.onResign();
+            }
+        }
+        wasAsking.current = confirm;
+    }, [confirm, props.onResign]);
+    function dismiss() {
+        if (local) {
+            navigation.back();
+        }
+        else {
+            setAsking(false);
+        }
+    }
     const result = props.match.result;
     return (
         <div className="actions">
@@ -108,19 +134,27 @@ function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | 'onRemat
                 : confirm
                 ? (
                     <>
-                        <button onClick={() => setConfirm(false)}>Cancel</button>
+                        <button onClick={dismiss}>Cancel</button>
                         <button
                             disabled={props.pending}
                             onClick={() => {
-                                setConfirm(false);
-                                props.onResign();
+                                accepted.current = true;
+                                dismiss();
                             }}
                         >
                             Confirm resignation
                         </button>
                     </>
                 )
-                : <button disabled={props.pending} onClick={() => setConfirm(true)}>Resign</button>}
+                : (
+                    <button
+                        ref={opener}
+                        disabled={props.pending}
+                        onClick={() => local ? navigation.show('resign') : setAsking(true)}
+                    >
+                        Resign
+                    </button>
+                )}
         </div>
     );
 }

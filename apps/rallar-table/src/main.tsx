@@ -3,6 +3,7 @@ import {
     Suspense,
     useCallback,
     useLayoutEffect,
+    useRef,
     useState
 } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -12,10 +13,12 @@ import { TableAlertsOpened } from './game-night/alerts/table-alerts-opened.tsx';
 import { gameNightNavigation, type GameNightScreen } from './game-night/game-night-navigation.ts';
 import { useRoomVisits } from './game-night/game-night-visits.ts';
 import { tableRollout } from './game-night/table-rollout.ts';
+import { checkersGame, fourInARowGame } from './games.ts';
 import { InstallTable, TableInstallation } from './install/install-table.tsx';
 import { startTableWorker } from './install/start-table-worker.ts';
 import { GameLibrary } from './library/game-library.tsx';
 import type { SavedSetup } from './library/library-preferences.ts';
+import { LocalNavigation, LocalPath, type LocalEntry } from './local/local-navigation.ts';
 import './table.css';
 
 const Diagnostics = import.meta.env.VITE_TABLE_DIAGNOSTICS === 'true'
@@ -65,10 +68,11 @@ function invitationScreen(link: string): Selection {
 
 function RallarTable() {
     const visits = useRoomVisits(enabled, 'game-night');
-    const [current, setCurrent] = useState<Selection | undefined>(() =>
+    const [other, setOther] = useState<Selection | undefined>(() =>
         incoming ? invitationScreen(incoming) : gameNightNavigation.shortcut(query, nearbyEnabled, partiesEnabled)
     );
-    const open = useCallback(() => setCurrent({ mode: 'night', link: '' }), []);
+    const { current, setCurrent, navigation } = useLocalPath(other, setOther);
+    const open = useCallback(() => setOther({ mode: 'night', link: '' }), []);
     useLayoutEffect(() => {
         function openInvitation() {
             if (!enabled) {
@@ -85,7 +89,7 @@ function RallarTable() {
         return () => window.removeEventListener('hashchange', openInvitation);
     }, [current]);
     function leave() {
-        setCurrent(undefined);
+        setOther(undefined);
     }
     return (
         <>
@@ -99,10 +103,71 @@ function RallarTable() {
             </header>
             <TableAlertsOpened enabled={enabled} visits={visits} launch={launch} library={!current} open={open}>
                 <Suspense fallback={<p role="status">Loading table…</p>}>
-                    <Screen visits={visits} current={current} setCurrent={setCurrent} leave={leave} />
+                    <LocalPath.Provider value={navigation}>
+                        <Screen
+                            visits={visits}
+                            current={current}
+                            setCurrent={setCurrent}
+                            leave={navigation?.library ?? leave}
+                        />
+                        {navigation?.overlay === 'leave' && <LeaveDialog navigation={navigation} />}
+                    </LocalPath.Provider>
                 </Suspense>
             </TableAlertsOpened>
         </>
+    );
+}
+
+function useLocalPath(other: Selection | undefined, setOther: (selection: Selection) => void) {
+    const [entry, publish] = useState<LocalEntry>({ screen: 'library' });
+    const [navigation] = useState(() => new LocalNavigation(window, publish));
+    const [selection, select] = useState<Extract<Selection, { mode: 'setup'; }>>();
+    const scroll = useRef(0);
+    const active = !other;
+    useLayoutEffect(() => active ? navigation.listen() : undefined, [active, navigation]);
+    useLayoutEffect(() => {
+        if (active && entry.screen === 'library' && selection) {
+            document.getElementById(selection.game.id)?.focus({ preventScroll: true });
+            window.scrollTo(0, scroll.current);
+        }
+    }, [entry.screen, active, selection]);
+    function setCurrent(next: Selection) {
+        if (next.mode === 'setup' && (next.game.id === checkersGame.id || next.game.id === fourInARowGame.id)) {
+            scroll.current = window.scrollY;
+            select(next);
+            navigation.choose();
+        }
+        else {
+            if (navigation.screen !== 'library') {
+                navigation.library();
+            }
+            setOther(next);
+        }
+    }
+    const current = other ?? (entry.screen === 'library' ? undefined : selection);
+    return { current, setCurrent, navigation: active && current ? navigation : undefined };
+}
+
+function LeaveDialog({ navigation }: { readonly navigation: LocalNavigation; }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        const element = dialog.current;
+        element?.showModal();
+        return () => element?.close();
+    }, []);
+    return (
+        <dialog
+            ref={dialog}
+            aria-labelledby="leave-prompt"
+            onCancel={(event) => {
+                event.preventDefault();
+                navigation.back();
+            }}
+        >
+            <h2 id="leave-prompt">Leave this game? Your moves will be lost.</h2>
+            <button className="primary" onClick={navigation.back}>Stay</button>
+            <button onClick={navigation.leave}>Leave</button>
+        </dialog>
     );
 }
 

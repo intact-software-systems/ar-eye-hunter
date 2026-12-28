@@ -7,26 +7,32 @@ import { preview, type Piece, type Position } from './checkers.ts';
 
 const squares = Array.from({ length: 64 }, (_, i) => 'abcdefgh'[i % 8] + (8 - Math.floor(i / 8)));
 
-export function CheckersBoard({ position, seat, disabled, onTurn }: BoardProps<Position, readonly string[]>) {
+export function CheckersBoard(
+    { position, seat, orientation, disabled, onTurn, onActionPending }: BoardProps<Position, readonly string[]>
+) {
     const [selection, setSelection] = useState<readonly string[]>([]);
     const [flipped, setFlipped] = useState(false);
     const path = disabled ? [] : selection;
     const { board, next } = preview(position, path);
-    const order = flipped !== (seat === 1) ? squares.toReversed() : squares;
+    const order = flipped !== ((orientation ?? seat) === 1) ? squares.toReversed() : squares;
     const { visible, canvas } = useBoardScene(order.map((square) => board[square]), loadScene);
+    function updateSelection(path: readonly string[]) {
+        setSelection(path);
+        onActionPending?.(path.length > 0);
+    }
     function select(square: string) {
         if (!next.includes(square)) {
             if (path.length === 1) {
-                setSelection(preview(position, []).next.includes(square) && square !== path[0] ? [square] : []);
+                updateSelection(preview(position, []).next.includes(square) && square !== path[0] ? [square] : []);
             }
             return;
         }
         const steps = [...path, square];
         if (preview(position, steps).next.length) {
-            setSelection(steps);
+            updateSelection(steps);
             return;
         }
-        setSelection([]);
+        updateSelection([]);
         onTurn(steps);
     }
     return (
@@ -56,14 +62,16 @@ export function CheckersBoard({ position, seat, disabled, onTurn }: BoardProps<P
                     })}
                 </div>
             </div>
-            <button
-                className="flip"
-                onClick={() => setFlipped(!flipped)}
-                aria-label="Rotate board"
-                title="Rotate board"
-            >
-                ↻
-            </button>
+            {orientation === undefined && (
+                <button
+                    className="flip"
+                    onClick={() => setFlipped(!flipped)}
+                    aria-label="Rotate board"
+                    title="Rotate board"
+                >
+                    ↻
+                </button>
+            )}
         </div>
     );
 }
