@@ -175,7 +175,8 @@ async function leaveRoomThroughApi(page: Page): Promise<void> {
         { headers: { authorization, 'x-client-id': clientId }, data: { status: 'left', actorPrincipalId: clientId } }
     );
     expect(left.status(), await left.text()).toBe(200);
-    await page.close();
+    // The player is gone from the game; the fixture still ends its timing capture on this page.
+    await page.goto('about:blank');
 }
 
 async function expectRenderingAdvances(page: Page): Promise<void> {
