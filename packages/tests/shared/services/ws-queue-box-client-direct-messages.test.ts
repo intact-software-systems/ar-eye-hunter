@@ -201,7 +201,7 @@ describe('direct messages of the WS client', () => {
         fixture.socket.receive(JSON.stringify(createMessage('signal-2')));
 
         expect(fixture.handed).toEqual(['signal-1', 'signal-2']);
-        await vi.waitFor(() => expect(errorLog).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(errorLog).toHaveBeenCalledWith('A direct message callback failed', new Error('listener failed')));
         expect(seen).toEqual(['signal-1', 'signal-2']);
     });
 

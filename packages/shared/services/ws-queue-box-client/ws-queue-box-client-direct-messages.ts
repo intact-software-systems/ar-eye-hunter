@@ -99,7 +99,7 @@ export class WsQueueBoxClientDirectMessages {
         this.bytesInFlight += bytes;
         await Promise.allSettled([
             this.callTopicConsumer(message, callback),
-            this.dependencies.notifyAnyConsumers(message).catch(logConsumerFailure)
+            this.dependencies.notifyAnyConsumers(message).catch((caught) => logConsumerFailure(toError(caught)))
         ]);
         this.messagesInFlight -= 1;
         this.bytesInFlight -= bytes;
@@ -117,7 +117,7 @@ export class WsQueueBoxClientDirectMessages {
         }
         catch (caught) {
             outcome = 'threw';
-            logConsumerFailure(caught);
+            logConsumerFailure(toError(caught));
         }
         recordWsQueueBoxClientConsumerInvocation(diagnostics, {
             message,
@@ -145,6 +145,6 @@ function toEnvelopeBytes(message: ALMessage): number {
     return computeALMessageEnvelopeBytes(message).right ?? AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
 }
 
-function logConsumerFailure(caught: unknown): void {
-    console.error('A direct message callback failed', toError(caught));
+function logConsumerFailure(failure: Error): void {
+    console.error('A direct message callback failed', failure);
 }

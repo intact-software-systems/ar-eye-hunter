@@ -93,11 +93,11 @@ export class HeldInboundRtcSignals {
     private releaseIfAdmitted(held: HeldSignal): void {
         try {
             if (this.dependencies.isAdmittedNow(held.signal) && this.held.delete(held)) {
-                void this.dependencies.receive(held).catch(logReleaseFailure);
+                void this.dependencies.receive(held).catch((caught) => logReleaseFailure(toError(caught)));
             }
         }
         catch (caught) {
-            logReleaseFailure(caught);
+            logReleaseFailure(toError(caught));
         }
     }
 
@@ -149,6 +149,6 @@ export class HeldInboundRtcSignals {
     }
 }
 
-function logReleaseFailure(caught: unknown): void {
-    console.error('A held inbound RTC signal failed', toError(caught));
+function logReleaseFailure(failure: Error): void {
+    console.error('A held inbound RTC signal failed', failure);
 }

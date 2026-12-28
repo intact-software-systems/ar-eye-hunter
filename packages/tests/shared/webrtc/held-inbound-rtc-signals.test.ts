@@ -112,7 +112,7 @@ it('hands on the rest when the decision about one of them, or its receiver, fail
     await vi.advanceTimersByTimeAsync(0);
 
     expect(received).toEqual(['z-peer']);
-    expect(errorLog).toHaveBeenCalledTimes(2);
+    expect(errorLog).toHaveBeenCalledWith('A held inbound RTC signal failed', new Error('not received'));
     holds.dropAll();
 });
 
