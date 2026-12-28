@@ -20,11 +20,20 @@ export function useRunnerAgentLaunchState({
     const [agentRunId, setAgentRunId] = useState(
         control.runId ?? bootstrap.runId ?? 'manual-demo-run'
     );
-    // Absent until a person enters the Run ID field. From then on the field is theirs, and no server answer changes it.
-    const operatorRunIdRef = useRef<string | undefined>(undefined);
-    const setOperatorRunId = (value: string): void => {
-        operatorRunIdRef.current = value.trim();
+    // Absent while the Run ID field follows the control server. While a person is in the field, and after they typed
+    // a Run ID, the field is theirs and no server answer changes it.
+    const operatorRunIdRef = useRef<Readonly<{ runId: string; typed: boolean; }> | undefined>(undefined);
+    const claimAgentRunId = (): void => {
+        operatorRunIdRef.current ??= { runId: agentRunId.trim(), typed: false };
+    };
+    const typeAgentRunId = (value: string): void => {
+        operatorRunIdRef.current = { runId: value.trim(), typed: true };
         setAgentRunId(value);
+    };
+    const releaseUntypedAgentRunId = (): void => {
+        if (!operatorRunIdRef.current?.typed || operatorRunIdRef.current.runId === '') {
+            operatorRunIdRef.current = undefined;
+        }
     };
     const [agentPrefix, setAgentPrefix] = useState(
         bootstrap.runnerAgentPrefix ??
@@ -53,8 +62,10 @@ export function useRunnerAgentLaunchState({
     return {
         agentRunId,
         setAgentRunId,
-        operatorRunIdRef,
-        setOperatorRunId,
+        getOperatorRunId: () => operatorRunIdRef.current?.runId,
+        claimAgentRunId,
+        typeAgentRunId,
+        releaseUntypedAgentRunId,
         agentPrefix,
         setAgentPrefix,
         agentCount,

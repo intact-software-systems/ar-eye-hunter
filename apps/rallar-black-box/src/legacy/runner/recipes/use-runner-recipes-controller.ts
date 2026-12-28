@@ -107,8 +107,10 @@ export function useRunnerRecipesController({
     const {
         agentRunId,
         setAgentRunId,
-        operatorRunIdRef,
-        setOperatorRunId,
+        getOperatorRunId,
+        claimAgentRunId,
+        typeAgentRunId,
+        releaseUntypedAgentRunId,
         agentPrefix,
         setAgentPrefix,
         agentCount,
@@ -286,13 +288,15 @@ export function useRunnerRecipesController({
     };
 
     /** The run to use among those the control server knows. A run that a person chose is never replaced by another one. */
-    const resolveKnownRunId = (serverSnapshot: ControlServerSnapshot): string => {
+    const resolveKnownRunId = (serverSnapshot: ControlServerSnapshot, operatorRunId: string | undefined): string => {
         const knownRunIds = new Set(serverSnapshot.runs.map((run) => run.runId));
-        const candidates = operatorRunIdRef.current === undefined
+        const candidates = operatorRunId === undefined
             ? [controlRunId, agentRunId, control.runId, bootstrap.runId, serverSnapshot.runs[0]?.runId]
-            : [operatorRunIdRef.current];
+            : [operatorRunId];
         return candidates.find((candidate) => candidate && knownRunIds.has(candidate)) ?? '';
     };
+
+    const isAnotherRunChosen = (runId: string): boolean => (getOperatorRunId() ?? runId) !== runId;
 
     const refreshReadiness = async (): Promise<void> => {
         const request = readinessRequests.begin();
@@ -403,8 +407,8 @@ export function useRunnerRecipesController({
                     status: 'online',
                     detail: `${serverSnapshot.runs.length} run(s)`
                 });
-                const operatorRunId = operatorRunIdRef.current;
-                const knownPreferredRunId = resolveKnownRunId(serverSnapshot);
+                const operatorRunId = getOperatorRunId();
+                const knownPreferredRunId = resolveKnownRunId(serverSnapshot, operatorRunId);
                 setControlRunId(knownPreferredRunId || (operatorRunId ?? agentRunId));
                 if (knownPreferredRunId) {
                     if (operatorRunId === undefined) {
@@ -415,9 +419,7 @@ export function useRunnerRecipesController({
                         runId: knownPreferredRunId,
                         bounds: RUN_MANAGER_SNAPSHOT_BOUNDS
                     });
-                    const operatorChoseAnotherRun =
-                        (operatorRunIdRef.current ?? knownPreferredRunId) !== knownPreferredRunId;
-                    if (!request.isCurrent() || operatorChoseAnotherRun) {
+                    if (!request.isCurrent() || isAnotherRunChosen(knownPreferredRunId)) {
                         return;
                     }
                     const nextControlRun = controlRunOutcome.right;
@@ -546,6 +548,7 @@ export function useRunnerRecipesController({
             setLaunchError(distributedDisabledReason);
             return;
         }
+        const operatorRunId = getOperatorRunId();
         setBusyAction('distributed-run');
         setLaunchState('preparing');
         setLaunchError(undefined);
@@ -561,7 +564,7 @@ export function useRunnerRecipesController({
                 return;
             }
             setControlSnapshot(serverSnapshot);
-            const nextRunId = resolveKnownRunId(serverSnapshot);
+            const nextRunId = resolveKnownRunId(serverSnapshot, operatorRunId);
             if (!nextRunId) {
                 throw new Error('Control run missing.');
             }
@@ -575,8 +578,10 @@ export function useRunnerRecipesController({
                 reportDistributedLaunchFailure(controlRunOutcome.left);
                 return;
             }
-            setControlRunId(nextRunId);
-            setControlRun(latestControlRun);
+            if (!isAnotherRunChosen(nextRunId)) {
+                setControlRunId(nextRunId);
+                setControlRun(latestControlRun);
+            }
             const preflight = distributedRecipePreflight(
                 selectedRecipe.distributedItem.recipe
             );
@@ -714,7 +719,9 @@ export function useRunnerRecipesController({
         controlRun,
         agentIds,
         agentLaunchMessage,
-        setOperatorRunId,
+        claimAgentRunId,
+        typeAgentRunId,
+        releaseUntypedAgentRunId,
         setControlRunId,
         setControlRun,
         setAgentPrefix,

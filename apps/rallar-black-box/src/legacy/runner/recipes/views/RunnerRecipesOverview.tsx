@@ -43,7 +43,9 @@ type RunnerRecipesOverviewProps = Readonly<{
     controlRun?: ControlRunSnapshot;
     agentIds: readonly string[];
     agentLaunchMessage?: string;
-    setOperatorRunId(value: string): void;
+    claimAgentRunId(): void;
+    typeAgentRunId(value: string): void;
+    releaseUntypedAgentRunId(): void;
     setControlRunId: Dispatch<SetStateAction<string>>;
     setControlRun: Dispatch<SetStateAction<ControlRunSnapshot | undefined>>;
     setAgentPrefix: Dispatch<SetStateAction<string>>;
@@ -97,7 +99,9 @@ export function RunnerRecipesOverview({
     controlRun,
     agentIds,
     agentLaunchMessage,
-    setOperatorRunId,
+    claimAgentRunId,
+    typeAgentRunId,
+    releaseUntypedAgentRunId,
     setControlRunId,
     setControlRun,
     setAgentPrefix,
@@ -196,9 +200,10 @@ export function RunnerRecipesOverview({
                 agentIds={agentIds}
                 launchMessage={agentLaunchMessage}
                 showConnectedAgents={false}
-                onRunIdFocus={() => setOperatorRunId(agentRunId)}
+                onRunIdFocus={claimAgentRunId}
+                onRunIdBlur={releaseUntypedAgentRunId}
                 onRunIdChange={(value) => {
-                    setOperatorRunId(value);
+                    typeAgentRunId(value);
                     setControlRunId(value);
                     setControlRun(undefined);
                 }}

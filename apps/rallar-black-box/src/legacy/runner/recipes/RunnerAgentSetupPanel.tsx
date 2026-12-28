@@ -16,6 +16,7 @@ export function RunnerAgentSetupPanel({
     launchMessage,
     showConnectedAgents = true,
     onRunIdFocus,
+    onRunIdBlur,
     onRunIdChange,
     onAgentPrefixChange,
     onAgentCountChange,
@@ -36,6 +37,7 @@ export function RunnerAgentSetupPanel({
     launchMessage?: string;
     showConnectedAgents?: boolean;
     onRunIdFocus(): void;
+    onRunIdBlur(): void;
     onRunIdChange(value: string): void;
     onAgentPrefixChange(value: string): void;
     onAgentCountChange(value: number): void;
@@ -70,6 +72,7 @@ export function RunnerAgentSetupPanel({
                     <input
                         value={runId}
                         onFocus={onRunIdFocus}
+                        onBlur={onRunIdBlur}
                         onChange={(event) => onRunIdChange(event.target.value)}
                     />
                 </label>
