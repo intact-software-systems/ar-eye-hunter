@@ -88,19 +88,20 @@ function computeChangedFindings(repoRoot, comparisonSources) {
             .filter(Boolean)
             .some((file) => isNavigationProductSource(repoRoot, path.join(repoRoot, file)))
     );
+    const navigationFindings = navigationProductChanged
+        ? scanChangedNavigationFindings(repoRoot, comparisonSources)
+        : { base: [], target: [] };
     const comparedPaths = new Set(
         changes.flatMap((change) => [change.source, change.target])
             .concat([...structuralLineageByTargetPath].flat())
     );
     const baseFindings = [
         ...scanComparedSources(repoRoot, baseSources, comparedPaths),
-        ...(navigationProductChanged ? scanHighConfidenceNavigationFindings(repoRoot, baseSources) : [])
+        ...navigationFindings.base
     ];
     const targetFindings = [
         ...scanComparedSources(repoRoot, governedTargetSources, comparedPaths),
-        ...(navigationProductChanged
-            ? scanHighConfidenceNavigationFindings(repoRoot, governedTargetSources)
-            : [])
+        ...navigationFindings.target
     ];
     const logicalSourceByTargetPath = new Map([
         ...renameByTargetPath,
@@ -151,9 +152,38 @@ const isGovernedSourceFile = (file) => isProductionCodeFile(file) || isTestSourc
 // enters the base or the target set and cannot register as new or worsened.
 const toEnforcedFindings = (findings) => findings.filter((entry) => isTestEnforcedFinding(entry.file, entry.ruleId));
 
-function scanHighConfidenceNavigationFindings(repoRoot, sources) {
+/**
+ * The base is read only to recognize findings the target still has. A scan that starts from the files of those
+ * findings can miss one that another file leads to, but reports none that the full scan does not. So when it
+ * recognizes them all the full scan, which takes minutes, has nothing to add.
+ */
+function scanChangedNavigationFindings(repoRoot, comparisonSources) {
+    const { baseSources, governedTargetSources, renameByTargetPath, structuralLineageByTargetPath } = comparisonSources;
+    const target = scanHighConfidenceNavigationFindings(repoRoot, governedTargetSources);
+    if (target.length === 0) {
+        return { base: [], target };
+    }
+    const logicalSourceByTargetPath = new Map([...renameByTargetPath, ...structuralLineageByTargetPath]);
+    const scanRoots = target.map((finding) =>
+        path.join(repoRoot, findingLogicalPath(repoRoot, finding, logicalSourceByTargetPath))
+    );
+    const nearbyBase = scanHighConfidenceNavigationFindings(repoRoot, baseSources, scanRoots);
+    const unrecognized = subtractExistingFindings({
+        repoRoot,
+        baseFindings: nearbyBase,
+        targetFindings: target,
+        structuralLineageSourcePaths: new Set(structuralLineageByTargetPath.values()),
+        logicalSourceByTargetPath
+    });
+    const base = unrecognized.length === 0
+        ? nearbyBase
+        : scanHighConfidenceNavigationFindings(repoRoot, baseSources);
+    return { base, target };
+}
+
+function scanHighConfidenceNavigationFindings(repoRoot, sources, scanRoots) {
     const productionSources = sources.filter(({ file }) => isNavigationProductSource(repoRoot, file));
-    return scanNavigationProject({ repoRoot, sources: productionSources }).findings.filter(
+    return scanNavigationProject({ repoRoot, sources: productionSources, scanRoots }).findings.filter(
         (finding) => finding.classification === navigationClassifications.highConfidenceFinding
     );
 }
