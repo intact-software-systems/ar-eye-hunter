@@ -42,7 +42,7 @@ diff -ruN orig/bundle-incoming.ts cap/bundle-incoming.ts
 +}
 diff -ruN orig/replay.ts cap/replay.ts
 --- orig/replay.ts	2026-12-28 02:06:58.000000000 +0000
-+++ cap/replay.ts	2026-12-28 07:05:17.608320719 +0000
++++ cap/replay.ts	2026-12-28 09:07:49.560483346 +0000
 @@ -1,4 +1,5 @@
  import './temporal.ts';
 +import { bundleIncoming } from 'bundle-incoming';
@@ -58,17 +58,22 @@ diff -ruN orig/replay.ts cap/replay.ts
  import { createOriginOverlay, createOriginSnapshot } from '@tests/shared/multicast/rtc-origin-overlay-fixture.ts';
  import { signPublication } from '@tests/shared/multicast/rtc-publication-proof-fixtures.ts';
  import { createRtcRelayOverlayFixture } from '@tests/shared/multicast/rtc-relay-overlay-fixture.ts';
-@@ -28,6 +29,9 @@
+@@ -28,6 +29,14 @@
      onStart?: () => Promise<void>;
      onStop?: () => Promise<void>;
      answerRepeats?: boolean;
 +    bundleIn?: boolean;
 +    bundlePage?: number;
 +    rate?: number;
++    /** Shares of frames by their number of confirmations, as real relays get them; `thin` leaves only the first of each. */
++    mix?: [number, number][];
++    thin?: boolean;
++    /** One bundle of so many confirmations of one child for each message, alone: what it costs and calls. */
++    trace?: { publisher: number; child: string; size: number; count: number; everyMs: number; };
      skipSize?: boolean;
  }
  export async function replay(cfg: Cfg): Promise<string> {
-@@ -50,7 +54,7 @@
+@@ -50,7 +59,7 @@
          const budget = new ALVolatileSessionBudget(AL_VOLATILE_SESSION_LIMITS);
          const clocks = { nowMs: () => Date.now(), workNowMs: () => Date.now() };
          G.__probe.outVol = createBrowserALVolatileOutboundStores(page, budget, clocks).rtcOverlay;
@@ -77,15 +82,41 @@ diff -ruN orig/replay.ts cap/replay.ts
          extra = {
              inboundVolatileStores: createBrowserALVolatileInboundRuntimeStores(page, budget, {
                  ...clocks,
-@@ -93,6 +97,7 @@
+@@ -73,7 +82,7 @@
+     const channels = Object.fromEntries(
+         tree[page]!.map((id) => [id, v.dependencies.connection.nativePeer(id).channels[0]])
+     );
+-    const picked = Array.from({ length: K }, (_, i) => recorded[Math.floor(i * recorded.length / K)]!);
++    const picked = cfg.trace ? Array.from({ length: K }, () => recorded.find((r) => r.publisher === cfg.trace!.publisher)!) : Array.from({ length: K }, (_, i) => recorded[Math.floor(i * recorded.length / K)]!);
+     let start = performance.now(),
+         expected = 0,
+         sent = 0,
+@@ -93,7 +102,24 @@
          }
          void channels[from]!.receive(JSON.stringify(m)).catch((e: unknown) => console.log('INJECT', String(e)));
      };
 +    const sentLog = new Map<string, string[]>();
      const due = new Map<string, { due: number; left: number; }>();
++    const met = { frames: 0, confirmations: 0 };
++    let seed = 7;
++    const random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
++    const toMixedFrames = (list: any[], mix: [number, number][], thin: boolean) => {
++        const frames: any[] = [];
++        for (let at = 0; at < list.length;) {
++            let r = random();
++            const size = (mix.find(([, share]) => (r -= share) < 0) ?? mix.at(-1)!)[0];
++            const part = list.slice(at, at + size);
++            met.frames += 1;
++            met.confirmations += part.length;
++            frames.push(...bundleIncoming(thin ? part.slice(0, 1) : part, 16));
++            at += size;
++        }
++        return frames;
++    };
      let sentDuring = 0, ackFramesSent = 0, ackFramesDuring = 0;
      for (const [id, channel] of Object.entries(channels) as [string, any][]) {
-@@ -117,6 +122,7 @@
+         channel.send = (data: string) => {
+@@ -117,6 +143,7 @@
              const { ackedMsgId, confirmations } = JSON.parse(m.payload.resource);
              const count = confirmations?.length ?? 1;
              sent += count;
@@ -93,13 +124,13 @@ diff -ruN orig/replay.ts cap/replay.ts
              ackFramesSent += 1;
              const d = due.get(ackedMsgId);
              if (d) {
-@@ -131,12 +137,13 @@
+@@ -131,12 +158,13 @@
              }
          };
      }
 -    const total = K * 3 * S;
 +    const perS = K * (cfg.rate ?? 3);
-+    const total = Math.round(perS * S);
++    const total = cfg.trace?.count ?? Math.round(perS * S);
      const t0 = Date.now() + 200 + total * 1.5;
      const prepared: { id: string; copies: [string, any][]; acks: [string, any[]][]; acksSent: number; }[] = [];
      for (let n = 0; n < total; n += 1) {
@@ -109,16 +140,52 @@ diff -ruN orig/replay.ts cap/replay.ts
          const copies = r.got.filter(([, m]) => !m.payload.typeId.includes('ack'));
          const original = copies[0]![1].id.msgId;
          const id = `${original}-${n}`;
-@@ -169,7 +176,7 @@
+@@ -169,13 +197,43 @@
          prepared.push({
              id,
              copies: made.map(([from, m]) => [from, { ...m, proof }]),
 -            acks: [...byPeer],
-+            acks: [...byPeer].map(([from, list]) => [from, cfg.bundleIn ? bundleIncoming(list, cfg.bundlePage) : list]),
++            acks: [...byPeer].map(([from, list]) => [from, cfg.mix ? toMixedFrames(list, cfg.mix, cfg.thin === true) : cfg.bundleIn && !cfg.trace ? bundleIncoming(list, cfg.bundlePage) : list]),
              acksSent: r.sent.reduce((x, [, k]) => x + k.filter((q) => q === 'ack').length, 0)
          });
      }
-@@ -207,7 +214,7 @@
+     while (Date.now() < t0) {
+         await new Promise((r) => setTimeout(r, 5));
+     }
++    if (cfg.trace) {
++        const { child, size, everyMs } = cfg.trace;
++        const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
++        const one = async (p: typeof prepared[number]) => {
++            for (const [from, m] of p.copies) {
++                inject(from, m);
++            }
++            await pause(everyMs / 2);
++            // The other children's come first, before the start of what is counted only when \`before\` says so.
++            const own = p.acks.find(([from]) => from === child)![1].flat() as any[];
++            const list = own.slice(0, size);
++            for (const m of cfg.bundleIn ? bundleIncoming(list, 16) : list) {
++                inject(child, m);
++            }
++        };
++        const warm = Math.floor(total / 3);
++        for (let n = 0; n < total; n += 1) {
++            if (n === warm) {
++                await pause(300);
++                await cfg.onStart?.();
++                sent = 0;
++                ackFramesSent = 0;
++            }
++            void one(prepared[n]!);
++            await pause(everyMs);
++        }
++        await pause(200);
++        await cfg.onStop?.();
++        return `TRACE size ${size} counted ${total - warm} sent ${sent} frames ${ackFramesSent}`;
++    }
+     await cfg.onStart?.();
+     start = performance.now();
+     const play = (p: typeof prepared[number]) => {
+@@ -207,7 +265,7 @@
      let played = 0;
      while (played < total) {
          const t = (performance.now() - start) / 1000;
@@ -127,7 +194,7 @@ diff -ruN orig/replay.ts cap/replay.ts
          while (played < should) {
              play(prepared[played]!);
              played += 1;
-@@ -237,9 +244,9 @@
+@@ -237,9 +295,9 @@
          c[k] = (c[k] ?? 0) + 1;
          return c;
      }, {})).map((x) => x.join('=')).join(' ');
@@ -135,11 +202,11 @@ diff -ruN orig/replay.ts cap/replay.ts
 +    return `${room} ${page} K${K} ${S}s stores=${cfg.stores} sinks=${cfg.sinks ?? 'arrays'} rate=${cfg.rate ?? 3} spread=${
          cfg.spreadMs ?? 0
 -    }${cfg.skipSize ? ' SKIPSIZE' : ''}: took ${s.toFixed(1)}s ackDue ${Math.round(expected / S)}/s ackSentDuring ${
-+    }${cfg.skipSize ? ' SKIPSIZE' : ''} bundleIn=${cfg.bundleIn ? 1 : 0}: took ${s.toFixed(1)}s ackDue ${Math.round(expected / S)}/s ackSentDuring ${
++    }${cfg.skipSize ? ' SKIPSIZE' : ''} met=${met.confirmations}/${met.frames} thin=${cfg.thin ? 1 : 0} bundleIn=${cfg.bundleIn ? 1 : 0}: took ${s.toFixed(1)}s ackDue ${Math.round(expected / S)}/s ackSentDuring ${
          Math.round(sentDuring / s)
      }/s ackFramesOut ${Math.round(ackFramesDuring / s)}/s copiesIn ${Math.round(ci / s)}/s framesIn ${
          Math.round(fin / s)
-@@ -249,5 +256,5 @@
+@@ -249,5 +307,5 @@
          q(lags, .95)
      } ms | openEnd ${open} resent ${resent} | cpu ${(cpu * 100).toFixed(0)}% loop ${(elu * 100).toFixed(0)}% late95 ${
          q(loop, .95)
@@ -148,23 +215,56 @@ diff -ruN orig/replay.ts cap/replay.ts
  }
 diff -ruN orig/run.ts cap/run.ts
 --- orig/run.ts	2026-12-28 02:06:58.000000000 +0000
-+++ cap/run.ts	2026-12-28 07:05:17.610921281 +0000
++++ cap/run.ts	2026-12-28 09:07:49.561130069 +0000
 @@ -6,7 +6,7 @@
  const OUT = e.OUT;
  const { chromium } = createRequire(path.resolve(e.TREE) + '/node_modules/x.js')('playwright-core');
  const [room, page, K, sec] = e.REPLAY.split(':');
 -const js = fs.readFileSync(`${OUT}/web-${path.basename(e.TREE)}.js`);
-+const js = fs.readFileSync(`${OUT}/web-${path.basename(e.TREE)}${e.PROF ? '-plain' : ''}.js`);
++const js = fs.readFileSync(`${OUT}/web-${path.basename(e.TREE)}${e.PROF || e.COVER ? '-plain' : ''}.js`);
  const srv = http.createServer((q, r) => {
      if (q.url === '/w.js') {
          r.setHeader('content-type', 'text/javascript');
-@@ -58,6 +58,9 @@
+@@ -35,6 +35,10 @@
+ let m0: any, m1: any;
+ await p.exposeFunction('__start', async () => {
+     m0 = await task();
++    if (e.COVER) {
++        await cdp.send('Profiler.enable');
++        await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: false });
++    }
+     if (e.PROF) {
+         await cdp.send('Profiler.enable');
+         await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+@@ -43,6 +47,9 @@
+ });
+ await p.exposeFunction('__stop', async () => {
+     m1 = await task();
++    if (e.COVER) {
++        fs.writeFileSync(`${OUT}/${e.COVER}.cover.json`, JSON.stringify((await cdp.send('Profiler.takePreciseCoverage')).result.filter((x) => x.url.endsWith('/w.js'))));
++    }
+     if (e.PROF) {
+         fs.writeFileSync(`${OUT}/${e.PROF}.cpuprofile`, JSON.stringify((await cdp.send('Profiler.stop')).profile));
+     }
+@@ -58,6 +65,12 @@
          sinks: e.SINKS,
          spreadMs: +(e.SPREAD ?? 0),
          skipSize: !!e.SKIP,
 +        bundleIn: e.BUNDLE_IN === '1',
 +        rate: +(e.RATE ?? 3),
++        mix: e.MIX ? JSON.parse(fs.readFileSync(import.meta.dirname + '/../mix.json', 'utf8'))[e.MIX] : undefined,
++        thin: e.THIN === '1',
++        trace: e.TRACE ? JSON.parse(e.TRACE) : undefined,
 +        bundlePage: +(e.BUNDLE_PAGE ?? 16),
          layout: JSON.parse(fs.readFileSync(import.meta.dirname + '/layouts.json', 'utf8'))[room],
          rec: fs.readFileSync(`${OUT}/rec-${room.replace('/', '-')}-${page}.jsonl`, 'utf8')
      }
+@@ -65,7 +78,7 @@
+ const line = `CHROMIUM ${path.basename(e.TREE)} ${b.version()} ${e.TAG ?? ''} ${out} | main-thread task ${
+     (100 * (m1.TaskDuration - m0.TaskDuration) / (m1.Timestamp - m0.Timestamp)).toFixed(0)
+ }% console ${JSON.stringify([...errs])}`;
+-console.log(line);
++console.log(line + ` taskMs ${((m1.TaskDuration - m0.TaskDuration) * 1000).toFixed(1)}`);
+ fs.appendFileSync(OUT + '/results.txt', line + '\n');
+ await b.close();
+ srv.close();
