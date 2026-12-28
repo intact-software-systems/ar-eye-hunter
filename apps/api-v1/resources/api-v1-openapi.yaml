@@ -11987,10 +11987,13 @@ components:
           type: string
         slug:
           type: string
+          maxLength: 128
         displayName:
           type: string
+          maxLength: 256
         description:
           type: string
+          maxLength: 4096
         kind:
           type: string
           enum: [party, room, team, custom]
@@ -12251,10 +12254,13 @@ components:
               maximum: 8640000000000000
         slug:
           type: string
+          maxLength: 128
         displayName:
           type: string
+          maxLength: 256
         description:
           type: string
+          maxLength: 4096
         kind:
           type: string
           enum: [party, room, team, custom]
