@@ -178,6 +178,9 @@ The same page also retains the paused scene after an observed socket disconnect.
 Restoring access before grace expires returns control; a later return watches
 the continuing round. Transport backoff can delay that return beyond seat grace;
 one expired-return trace took about twenty-one seconds after access was restored.
+A page that lost its connection returns to its town by itself and keeps trying for 15 minutes. After 7 seconds a bar says
+that the connection is lost. It offers **Reconnect** as soon as the page itself is trying: at once for a page shown
+again, otherwise after about 2.5 minutes, when the platform stops opening the socket by itself (D1395).
 Input pressed during disconnection is discarded. During recovery and on the
 interruption screen, **Back to solo** opens local play immediately while online
 cleanup settles separately; it does not claim server-confirmed departure.

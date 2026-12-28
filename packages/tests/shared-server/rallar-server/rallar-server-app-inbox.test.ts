@@ -19,6 +19,8 @@ import { createResourceInboxTestStorage, type ResourceInboxTestStorage } from '.
 import { createAppInboxTestResilience } from '../rallar-system/app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
 
+import { drainAppInbox } from './drain-app-inbox.ts';
+
 interface StockCommand {
     readonly warehouse: string;
     readonly requestId: string;
@@ -44,7 +46,7 @@ describe('public application AppInbox', () => {
         const operation = registerStock(harness);
         harness.inbox.start();
 
-        await drain(harness.reader, operation.submit({ command: COMMAND, traceId: 'trace-public-app-inbox-request' }));
+        await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: 'trace-public-app-inbox-request' }));
 
         const [row] = await storage.sql<{ ri_resource: string; }[]>`select ri_resource from resource_inbox where ri_type_id = 'APP_INBOX'`;
         expect(JSON.parse(row.ri_resource).id.traceId).toBe('trace-public-app-inbox-request');
@@ -64,7 +66,7 @@ describe('public application AppInbox', () => {
         const owner = createHarness(storage.sql);
         const replay = registerStock(owner);
         owner.inbox.start();
-        expect(await drain(owner.reader, replay.readReplay(COMMAND))).toEqual(Either.ofRight({ remaining: 7, capturedAt: 101 }));
+        expect(await drainAppInbox(owner.reader, replay.readReplay(COMMAND))).toEqual(Either.ofRight({ remaining: 7, capturedAt: 101 }));
         expect(await replay.submit({ command: COMMAND, traceId: TRACE_ID })).toEqual(Either.ofRight({ remaining: 7, capturedAt: 101 }));
         expect(owner.facts).toEqual([]);
     });
@@ -74,8 +76,8 @@ describe('public application AppInbox', () => {
         const operation = registerStock(harness);
         harness.inbox.start();
 
-        const first = await drain(harness.reader, operation.submit({ command: COMMAND, traceId: 'trace-a' }));
-        const replay = await drain(harness.reader, operation.submit({ command: COMMAND, traceId: 'trace-b' }));
+        const first = await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: 'trace-a' }));
+        const replay = await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: 'trace-b' }));
 
         expect(first).toEqual(Either.ofRight({ remaining: 7, capturedAt: 101 }));
         expect(replay).toEqual(first);
@@ -179,7 +181,7 @@ describe('public application AppInbox', () => {
         expect(retry.right).toBeDefined();
         expect(wakes).toBe(2);
         expect(harness.facts).toEqual([101]);
-        expect(await drain(harness.reader, retry.right!.wait())).toEqual(Either.ofRight({ remaining: 7, capturedAt: 101 }));
+        expect(await drainAppInbox(harness.reader, retry.right!.wait())).toEqual(Either.ofRight({ remaining: 7, capturedAt: 101 }));
         const wakesOfFailedAdmissionRetryAndCommit = 3;
         expect(wakes).toBe(wakesOfFailedAdmissionRetryAndCommit);
         expect(harness.afterCommit).toEqual([7]);
@@ -214,7 +216,7 @@ describe('public application AppInbox', () => {
         });
         const operation = registerStock(harness);
         harness.inbox.start();
-        const first = await drain(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
+        const first = await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
         expect(first).toEqual(Either.ofRight({ remaining: 7, capturedAt: 101 }));
         const wakesOfAdmissionAndCommit = 2;
         expect(wakes).toBe(wakesOfAdmissionAndCommit);
@@ -234,7 +236,7 @@ describe('public application AppInbox', () => {
             const harness = createHarness(storage.sql);
             const operation = registerStock(harness);
             harness.inbox.start();
-            const result = await drain(harness.reader, operation.readReplay(COMMAND));
+            const result = await drainAppInbox(harness.reader, operation.readReplay(COMMAND));
             expect(result).toEqual(Either.ofRight({ remaining, capturedAt: 501 }));
             expect(await operation.submit({ command: COMMAND, traceId: TRACE_ID })).toEqual(result);
             expect(harness.facts).toEqual([]);
@@ -279,7 +281,7 @@ describe('public application AppInbox', () => {
         const harness = createHarness(storage.sql);
         const operation = registerStock(harness);
         harness.inbox.start();
-        await drain(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
+        await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
         expect((await operation.readReplay({ ...COMMAND, quantity: 4 }))?.left).toMatchObject({ code: 'app-inbox-idempotency-conflict', status: 409 });
         expect((await operation.submit({ command: { ...COMMAND, quantity: 4 }, traceId: TRACE_ID })).left).toMatchObject({
             code: 'app-inbox-idempotency-conflict',
@@ -296,7 +298,7 @@ describe('public application AppInbox', () => {
         const harness = createHarness(storage.sql);
         const operation = registerStock(harness);
         harness.inbox.start();
-        await drain(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
+        await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
         if (corruption === 'result') {
             await storage.sql`update resource_inbox_results set ris_resource = '"invalid-result"'`;
             expect((await operation.readReplay(COMMAND))?.left).toMatchObject({ code: 'app-inbox-result-corrupt' });
@@ -369,7 +371,7 @@ describe('public application AppInbox', () => {
         harness.failAfterCommit = true;
         const operation = registerStock(harness);
         harness.inbox.start();
-        const result = await drain(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
+        const result = await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
         expect(result).toEqual(Either.ofRight({ remaining: 7, capturedAt: 101 }));
         expect(await operation.submit({ command: COMMAND, traceId: TRACE_ID })).toEqual(result);
         expect(harness.readQuantities).toEqual([10]);
@@ -384,7 +386,7 @@ describe('public application AppInbox', () => {
         const harness = createHarness(storage.sql);
         const operation = registerStock(harness);
         harness.inbox.start();
-        const results = await drain(
+        const results = await drainAppInbox(
             harness.reader,
             Promise.all([operation.submit({ command: COMMAND, traceId: TRACE_ID }), operation.submit({ command: COMMAND, traceId: TRACE_ID })])
         );
@@ -434,7 +436,7 @@ describe('public application AppInbox', () => {
             const proposal = await Promise.resolve(++proposals);
             return await operation.submit({ command: { ...command, capturedAt: proposal }, traceId: TRACE_ID });
         }
-        const results = await drain(harness.reader, Promise.all([submitWithExternalProposal(COMMAND), submitWithExternalProposal(COMMAND)]));
+        const results = await drainAppInbox(harness.reader, Promise.all([submitWithExternalProposal(COMMAND), submitWithExternalProposal(COMMAND)]));
         expect(proposals).toBe(2);
         expect(harness.facts).toHaveLength(1);
         expect(results).toEqual([Either.ofRight(harness.facts[0]), Either.ofRight(harness.facts[0])]);
@@ -450,7 +452,7 @@ describe('public application AppInbox', () => {
         harness.conflictOnce = true;
         const operation = registerStock(harness);
         harness.inbox.start();
-        expect(await drain(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }))).toEqual(
+        expect(await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }))).toEqual(
             Either.ofRight({ remaining: 6, capturedAt: 101 })
         );
         expect(harness.readQuantities).toEqual([10, 9]);
@@ -468,7 +470,7 @@ describe('public application AppInbox', () => {
             })
         );
         await writeAppOutboxInsert(storage.sql, collision);
-        expect((await drain(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }))).left).toMatchObject({
+        expect((await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }))).left).toMatchObject({
             code: 'resource-inbox-invariant-corruption'
         });
         expect(await storage.sql`select quantity, revision from inventory`).toEqual([{ quantity: 10, revision: 0 }]);
@@ -485,7 +487,7 @@ describe('public application AppInbox', () => {
         await waitForEntry(storage.sql);
         await storage
             .sql`update resource_inbox set ri_attempts = 19, ri_status = 'RETRY', start_ts = (now() at time zone 'UTC') - interval '2 seconds', end_ts = (now() at time zone 'UTC') - interval '1 second', next_ts = (now() at time zone 'UTC') - interval '1 second' where ri_type_id = 'APP_INBOX'`;
-        expect((await drain(harness.reader, pending)).left).toMatchObject({ retry: { kind: 'exhausted', attempts: 20 } });
+        expect((await drainAppInbox(harness.reader, pending)).left).toMatchObject({ retry: { kind: 'exhausted', attempts: 20 } });
         expect(harness.readQuantities).toEqual([10]);
         expect(harness.facts).toEqual([101]);
         expect(harness.afterCommit).toEqual([]);
@@ -496,7 +498,7 @@ describe('public application AppInbox', () => {
         harness.failWrite = true;
         const operation = registerStock(harness);
         harness.inbox.start();
-        const result = await drain(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
+        const result = await drainAppInbox(harness.reader, operation.submit({ command: COMMAND, traceId: TRACE_ID }));
         expect(result.left).toMatchObject({ code: 'app-inbox-malformed-command' });
         expect(await storage.sql`select quantity, revision from inventory`).toEqual([{ quantity: 10, revision: 0 }]);
         expect(harness.afterCommit).toEqual([]);
@@ -637,19 +639,6 @@ function decodeStock(value: JsonWireValue): StockCommand {
         throw new TypeError('Malformed stock command');
     }
     return { warehouse: value.warehouse, requestId: value.requestId, quantity: value.quantity, capturedAt: value.capturedAt };
-}
-
-async function drain<Result>(reader: InboxQueueReader, pending: Promise<Result>): Promise<Result> {
-    let settled = false;
-    const observed = pending.finally(() => {
-        settled = true;
-    });
-    void observed.catch(() => {});
-    while (!settled) {
-        await reader.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createAppInboxTestResilience(0));
-        await new Promise((resolve) => setTimeout(resolve, 2));
-    }
-    return await observed;
 }
 
 function decodeStockResult(value: JsonWireValue, command: StockCommand): JsonWireValue {

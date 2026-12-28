@@ -33,7 +33,7 @@ export interface ControlHttpRouteDependencies {
     readonly agentSockets: ControlAgentSockets;
     readonly artifactRecorder: ControlArtifactRecorder;
     readonly completedRuns: Pick<ControlCompletedRunArchive, 'readRun'>;
-    readonly persistence: Pick<ControlSnapshotPersistence, 'persist'>;
+    readonly persistence: Pick<ControlSnapshotPersistence, 'persist' | 'persistNow' | 'saveRun'>;
     readonly retentionPlanTokens: RetentionPlanTokenAdapter;
     readonly commandDestinations: BrowserCommandDestinationPolicy;
     readonly retentionMaxRuns: number;

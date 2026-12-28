@@ -787,7 +787,7 @@ test('keeps stored credentials away from URL-selected control and API origins', 
             })
         );
     });
-    await context.route('https://untrusted-control.test/**', async (route) => {
+    await context.route('http://127.0.0.1:5999/**', async (route) => {
         const auth = route.request().headers().authorization ?? null;
         controlAuthorizations.push(auth);
         if (auth) {
@@ -796,7 +796,7 @@ test('keeps stored credentials away from URL-selected control and API origins', 
         }
         await fulfillRawJson(route, 401, { error: 'Operator token required.' });
     });
-    await context.route('https://untrusted-api.test/**', async (route) => {
+    await context.route('http://127.0.0.1:5998/**', async (route) => {
         brokerAuthorizations.push(route.request().headers().authorization ?? null);
         await fulfillRawJson(route, 200, {
             tokenType: 'Bearer',
@@ -809,8 +809,8 @@ test('keeps stored credentials away from URL-selected control and API origins', 
 
     await page.goto(
         `${RECIPE_CONSOLE_ROUTE}` +
-            '&controlUrl=https%3A%2F%2Funtrusted-control.test%2Fcontrol' +
-            '&apiBaseUrl=https%3A%2F%2Funtrusted-api.test'
+            '&controlUrl=http%3A%2F%2F127.0.0.1%3A5999%2Fcontrol' +
+            '&apiBaseUrl=http%3A%2F%2F127.0.0.1%3A5998'
     );
 
     await expect(commandStatus(page, 'warning', 'Authorization required'))

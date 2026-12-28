@@ -12,7 +12,6 @@ import {
     stageDistributedRun,
     startDistributedRun
 } from '../../../control-run-manager/control-distributed-run-endpoints.ts';
-import { createDefaultControlEndpointRequest } from '../../../control-run-manager/control-endpoint-request.ts';
 import { toControlFailureMessage } from '../../../control-run-manager/control-request-failure.ts';
 import {
     defaultDistributedRecipeTargetIds,
@@ -21,6 +20,7 @@ import {
 import { json } from '../../shared/json-presentation.ts';
 import { safeIdSegment } from '../../shared/safe-id-segment.ts';
 import { sameStringArray } from '../../shared/same-string-array.ts';
+import { useRunnerControlEndpointRequest } from '../shared/runner-control-access.tsx';
 import type { DistributedRecipeBuilderModel } from './use-distributed-recipe-builder.ts';
 import type { DistributedRecipesRemoteStateModel } from './use-distributed-recipes-remote-state.ts';
 import { useDistributedRecipesSelectionActions } from './use-distributed-recipes-selection-actions.ts';
@@ -55,7 +55,8 @@ export function useDistributedRecipesActions({
         setError,
         setLastAction
     } = remote;
-    const controlEndpoint = createDefaultControlEndpointRequest({ baseUrl, token });
+    const toControlEndpointRequest = useRunnerControlEndpointRequest();
+    const controlEndpoint = toControlEndpointRequest({ baseUrl, token });
     const {
         distributedRunId,
         setDistributedRunId,

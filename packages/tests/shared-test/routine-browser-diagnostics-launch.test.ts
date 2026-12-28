@@ -45,7 +45,8 @@ describe('fresh browser recording selection', () => {
         const agent = createDefaultRallarBlackBoxBrowserControlAgent({
             search: `?provider=browser-rallar&autoConnect=0${query}`,
             env: {},
-            hash: ''
+            hash: '',
+            hostname: 'localhost'
         });
         try {
             if (!runtime) {
@@ -90,7 +91,12 @@ describe('fresh browser recording selection', () => {
         { query: '&routineBrowserDiagnostics=off', env: {} },
         { query: '', env: { VITE_RALLAR_ROUTINE_BROWSER_DIAGNOSTICS: 'DISABLED' } }
     ])('refuses malformed shared launch $query before configuration or connection', async ({ query, env }) => {
-        const agent = createDefaultRallarBlackBoxBrowserControlAgent({ search: `?mode=control&provider=browser-rallar&autoConnect=1${query}`, env, hash: '' });
+        const agent = createDefaultRallarBlackBoxBrowserControlAgent({
+            search: `?mode=control&provider=browser-rallar&autoConnect=1${query}`,
+            env,
+            hash: '',
+            hostname: 'localhost'
+        });
         try {
             expect((await agent.start()).left).toMatch(/must be one of enabled, disabled/);
             expect(agent.getSnapshot()).toMatchObject({ control: { state: 'idle' }, state: { commandHistory: [] } });
@@ -128,7 +134,7 @@ describe('fresh browser recording selection', () => {
         window.history.replaceState(
             {},
             '',
-            '/?provider=browser-rallar&autoConnect=0&apiBaseUrl=https%3A%2F%2Ffixture.test&rallarUsername=fixture-user&rallarPassword=fixture-password&routineBrowserDiagnostics=off'
+            '/?provider=browser-rallar&autoConnect=0&apiBaseUrl=http%3A%2F%2F127.0.0.1%3A9&rallarUsername=fixture-user&rallarPassword=fixture-password&routineBrowserDiagnostics=off'
         );
         const { rallarBlackBoxRuntimeStore: store } = await import('../../../apps/rallar-black-box/src/runtime-store.ts');
         expect(store.getSnapshot().bootstrap).toMatchObject({
@@ -150,7 +156,7 @@ describe('fresh browser recording selection', () => {
         window.history.replaceState(
             {},
             '',
-            '/?provider=browser-rallar&autoConnect=0&apiBaseUrl=https%3A%2F%2Ffixture.test&rallarUsername=fixture-user&rallarPassword=fixture-password&routineBrowserDiagnostics=off'
+            '/?provider=browser-rallar&autoConnect=0&apiBaseUrl=http%3A%2F%2F127.0.0.1%3A9&rallarUsername=fixture-user&rallarPassword=fixture-password&routineBrowserDiagnostics=off'
         );
         const { rallarBlackBoxRuntimeStore: store } = await import('../../../apps/rallar-black-box/src/runtime-store.ts');
         await store.resetWorkbench();
@@ -167,7 +173,7 @@ describe('fresh browser recording selection', () => {
         window.history.replaceState(
             {},
             '',
-            '/?provider=browser-rallar&autoConnect=0&apiBaseUrl=https%3A%2F%2Ffixture.test&rallarUsername=fixture-user&rallarPassword=fixture-password&routineBrowserDiagnostics=disabled'
+            '/?provider=browser-rallar&autoConnect=0&apiBaseUrl=http%3A%2F%2F127.0.0.1%3A9&rallarUsername=fixture-user&rallarPassword=fixture-password&routineBrowserDiagnostics=disabled'
         );
         const { rallarBlackBoxRuntimeStore: store } = await import('../../../apps/rallar-black-box/src/runtime-store.ts');
         store.startBootstrapOnce();
