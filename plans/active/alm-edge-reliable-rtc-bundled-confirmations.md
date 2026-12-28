@@ -175,6 +175,8 @@ The coordinating session asked for this repeat, because B's round 21110 made 290
 - **In Node** the same marks, with rates of 10 to 60 messages a second from five senders at 20 pages, two seeds. The first pair of runs, at 30 pages, showed that the tool did not count the work a page does as a frame arrives. That was mended, those runs do not count, and the room is 20 pages because a run at 30 takes ten minutes and more. Confirmations sent for the first time and repeats are counted apart.
 - **Where the time goes** comes from sampled profiles of runs that give no rate: checking, storing, signatures, reading and writing frames, the rest.
 
+**Added after the first runs in Chromium, set before its own:** the replay's relay put 3 to 4 confirmations in a frame at 30 pages. The busiest relays on the bench reach 1.9 to 3.1 there, and at 15 pages in browsers 1.4 to 2.0. So the replay joins too much, because all confirmations of a child arrive in one instant. A second set has them arrive one after another, 25 ms apart, and for bundling in twos, 50 ms apart; tried out, that gives 2.1 to 2.3 in a frame. T against B, 4 to 8 publishers at 30 pages, 4 and 6 at 50, three runs each, the same marks.
+
 Two faults of the replay were mended first. It recorded arriving confirmations as single only, hence B2. And it never started the page's queue engine, which every real page does, so work that waits for a mark could stay lying at the end of a run.
 
 ## What it adds, and what it could delete
