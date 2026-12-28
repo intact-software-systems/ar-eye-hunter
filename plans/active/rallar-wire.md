@@ -57,7 +57,6 @@ five"; RW9 to RW13):
   per message is the per-deployment fallback. The medium-scale run confirms CPU and memory before
   `dedicated` becomes the default.
 - **Director liveness is silent.** The lease end stays in group metadata, and a renewal is not announced (RW25).
-  The server keeps the director's last lease end, unpublished, to date a loss.
 - **A recipient copy keeps `targets.groupRef`.** The route's `contextId` holds a bare `groupId`,
   which can exist in several applications and workspaces.
 - **The second workload is a new two-member room recipe** with no director and no game, on the
@@ -489,7 +488,7 @@ slice's evidence select it.
   lands after ALM 1.0 and the hosted row of the upgrade rehearsal (ruled 2026-12-23).
   - **Head start, asked for by the maintainer on 2026-12-27.** RW7 stands: nothing that changes a byte lands before ALM 1.0. Two
     preparations are worth doing now, each proved by comparing every producer's exact text and signing input before and
-    after: one reader for a message's creation time (10 uses in 7 files, draft PR 1469), then one builder and one decoder for `resource`
+    after: one reader for a message's creation time (10 uses in 7 files, merged as PR 1469), then one builder and one decoder for `resource`
     (about 20 hand-written producers and 28 parse sites). The types, proof classes, tests, recipes and documents wait,
     because they would go stale.
   - **300 B is not reachable with readable keys and `groupRef`** (Derived from recorded frames). A small note's envelope is 960 B
