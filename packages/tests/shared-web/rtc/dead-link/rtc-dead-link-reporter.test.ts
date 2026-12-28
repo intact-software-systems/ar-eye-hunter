@@ -170,7 +170,19 @@ describe('a lane that never opens', () => {
     });
 });
 
-describe('a page that holds no layout for a moment, because it heard of the next one before it arrived', () => {
+describe('a page that holds an earlier layout, because the one its room names has not arrived', () => {
+    it('does not report a neighbour that closed its lane, as that one has the newer layout already', async () => {
+        const page = await startWithOpenLane();
+
+        await page.nameNewerLayout();
+        await page.closeByNeighbour(NEIGHBOUR);
+        await page.advance(LANE_OPENING_LIMIT_MS + LANE_CLOSED_LIMIT_MS);
+
+        expect(page.reports()).toEqual([]);
+    });
+});
+
+describe('a page that holds no layout for a moment', () => {
     it('reports a lane that closed before, its time without a layout left out', async () => {
         const page = await startWithOpenLane();
         await page.closeLane(NEIGHBOUR);

@@ -20,6 +20,8 @@ interface HeldFrame {
     readonly fromPeerId: string;
     /** Whether a read of the room can bring what the frame lacks. */
     readonly awaitsRead: boolean;
+    /** Whether the app has the frame already, which waits only for the neighbours a coming layout adds. */
+    readonly isShown: boolean;
 }
 
 interface WaitingFrame extends HeldFrame {
@@ -29,6 +31,11 @@ interface WaitingFrame extends HeldFrame {
     readonly wasJudged: boolean;
     /** Ends the wait: true admits the frame again, false gives it up. */
     readonly settle: (isAdmittedAgain: boolean) => void;
+}
+
+interface WaitBound {
+    readonly share: number;
+    readonly counts: (frame: WaitingFrame) => boolean;
 }
 
 /** The room frames refused for want of room authority, each kept until that authority changes or the frame expires. */
@@ -47,8 +54,8 @@ export class RtcRoomFrameWaits {
     }
 
     /**
-     * The frame's wait; `undefined` when it states no expiry, repeats a copy that is kept or a bound is reached, and those
-     * already waiting stay.
+     * The frame's wait; `undefined` when it states no expiry, repeats a copy that is kept or a bound is reached. The
+     * oldest shown frames make room for it: the app has them, and the neighbours a layout adds need the newest most.
      */
     hold(held: HeldFrame): Promise<boolean> | undefined {
         if (this.#isRepeat(held, this.#takePlace(held.message))) {
@@ -56,7 +63,7 @@ export class RtcRoomFrameWaits {
         }
         const byteLength = computeALMessageEnvelopeBytes(held.message).right ??
             AL_MESSAGE_RESOURCE_LIMITS.envelopeBytes;
-        return this.#isWithinBounds(held, byteLength) ? this.#keep(held, byteLength, this.#waiting) : undefined;
+        return this.#makeRoom(held, byteLength) ? this.#keep(held, byteLength, this.#waiting) : undefined;
     }
 
     /**
@@ -163,14 +170,39 @@ export class RtcRoomFrameWaits {
         return settled;
     }
 
-    #isWithinBounds(arriving: HeldFrame, byteLength: number): boolean {
-        const fits = (share: number, counts: (frame: WaitingFrame) => boolean): boolean => {
-            const counted = this.select(counts);
-            return counted.length < MAX_PEER_FRAMES * share &&
-                counted.reduce((sum, frame) => sum + frame.byteLength, byteLength) <= MAX_PEER_BYTES * share;
-        };
-        return fits(1, (frame) => frame.fromPeerId === arriving.fromPeerId) &&
-            fits(2, (frame) => frame.overlayId === arriving.overlayId) &&
-            fits(4, () => true);
+    /** Whether the frame fits, once the oldest shown frames that count against a bound it is past have ended their wait. */
+    #makeRoom(arriving: HeldFrame, byteLength: number): boolean {
+        const bounds: readonly WaitBound[] = [
+            { share: 1, counts: (frame) => frame.fromPeerId === arriving.fromPeerId },
+            { share: 2, counts: (frame) => frame.overlayId === arriving.overlayId },
+            { share: 4, counts: () => true }
+        ];
+        const leaving = new Set<WaitingFrame>();
+        const fits = bounds.every((bound) => {
+            while (!this.#isWithinBound(bound, byteLength, leaving)) {
+                const oldestShown = this.select((frame) =>
+                    frame.isShown && !leaving.has(frame) && bound.counts(frame)
+                )[0];
+                if (oldestShown === undefined) {
+                    return false;
+                }
+                leaving.add(oldestShown);
+            }
+            return true;
+        });
+        if (fits) {
+            leaving.forEach((frame) => frame.settle(false));
+        }
+        return fits;
+    }
+
+    #isWithinBound(
+        { share, counts }: WaitBound,
+        byteLength: number,
+        leaving: ReadonlySet<WaitingFrame>
+    ): boolean {
+        const counted = this.select((frame) => counts(frame) && !leaving.has(frame));
+        return counted.length < MAX_PEER_FRAMES * share &&
+            counted.reduce((sum, frame) => sum + frame.byteLength, byteLength) <= MAX_PEER_BYTES * share;
     }
 }

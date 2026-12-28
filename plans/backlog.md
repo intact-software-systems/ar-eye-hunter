@@ -1989,10 +1989,6 @@ and it has no status list.
     had them, and ordered streams got slower when the layout was late too.
   - Three of six players are dropped at once: 10 of 343 deliveries took over 5 s, up to 9.0 s. The cause is not known, and
     the prototype does not help (13 of 378).
-- A page that reconnects takes its room layout away and accepts the same one again, because the server writes the new room
-  revision into it (D1354). Keeping the held layout while the room names the same version would close that gap. The version alone is not enough to go by: with no
-  earlier layout stored the server starts again at 1 (read in the code). With D1354
-  the runs lost no update to it.
 - Shorten the silence when a player who passes updates on closes the tab. In a room of 15 pages in a tree, one update a
   second each, 759 closings in 40 runs (2026-12-25, one machine with 4 cores, `main` with and without D1354):
   - 111 closings, about 1 in 7, came with silences over 2.5 s, where 1 s is normal: 3.0 s in the median, 5.2 s at the
@@ -2008,12 +2004,6 @@ and it has no status list.
     does not: no `pagehide` listener of `packages/shared-web/browser` leaves the room (read in the code). A page that
     closes cannot wait, so the time to win is in the new layout and the links it needs.
   - Not measured: a faster stream, and whether the updates of the gap could have gone another way.
-- D1369's leftover: a new number with the same neighbours (a new room name, a changed kind or degree setting) within 7.5
-  s of a real change still ends the use of the layout before, and a message can be lost or come late. In one forced
-  double change, 0.49 s apart, 14 pages missed a message because the open link of the layout before was not used; with
-  D1359 it waits for the new link instead. Comparing the neighbours alone would cover it with less code; then `takes
-  each of two published layouts in turn when both arrive before the snapshot that names the first` fails, cause not
-  examined, and D1369's test for a newer number with the same neighbours has to change.
 - Relic Hunters' room list can show "1 player" for a room its owner has just left. It was still so 14 s after the leave in
   13 of 20 leaves, and in 7 more it corrected itself after at most 35 s (Chromium, in-memory server, 2026-12-26). AR Eye
   Hunter reads the room list after a leave: 0 of 20. The page already reads the right answer when it leaves:

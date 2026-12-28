@@ -287,6 +287,22 @@ describe('Relic scene realtime motion networking', () => {
         expect(runtime.motion.diagnostics.lastSendStatus).toBe('sent');
     });
 
+    it('starts no second send of an unchanged position while the first still waits for a peer', async () => {
+        const waiting = Promise.withResolvers<Awaited<ReturnType<RallarRoomRealtimeJsonChannel<RelicMotionPayload>['send']>>>();
+        const sentSeqs: number[] = [];
+        rallarMock.roomSend.mockImplementation(async ({ seq }) => {
+            sentSeqs.push(seq);
+            return await waiting.promise;
+        });
+        const runtime = sceneRuntime();
+
+        const frames = [broadcastLocalPosition(runtime), broadcastLocalPosition(runtime)];
+        waiting.resolve({ status: 'sent', peerIds: [], desiredPeerIds: [], results: [], transport: 'rtc', laneId: RELIC_MOTION_LANE_ID });
+        await Promise.all(frames);
+
+        expect(sentSeqs).toEqual([1]);
+    });
+
     it('reports a thrown send failure and leaves the next motion frame eligible', async () => {
         const runtime = sceneRuntime();
         runtime.motion.diagnostics.readyPeerCount = 1;
