@@ -11476,7 +11476,8 @@ Record, the question as it was put and the answer, word for word:
   forwards over the accepted layout and the one replaced last, not over the open connections of the layout before. That
   code stays on branch `claude/rtc-replaced-layout-overlap`.
 - Not tried: letting every session keep its accepted layout until the named one arrives, as a draining one does. That
-  might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbids.
+  might also help relays, but it would forward other sessions' copies while no accepted layout is held, which D648 forbade.
+  D1439 has built it since: every session keeps its layout until the named one works.
 - What stays open: a relay without a layout and a new connection that opens late can still lose an update (the second is
   repaired for a relay by D1353 and for a page's own sends by D1359), so a fault
   run that allows no loss can still fail. The local fault runs are repeated once, before the question for the hosted
