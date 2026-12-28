@@ -125,7 +125,18 @@ export class LocalNavigation {
         }
     };
 
+    skipInvitation() {
+        // The fragment pushed a new entry. Skip it now and again if Forward revisits it.
+        const history = this.browser.history;
+        history.replaceState({ ...history.state, skippedTableInvitation: true }, '');
+        history.back();
+    }
+
     private traverse = (event: PopStateEvent) => {
+        if (event.state?.skippedTableInvitation) {
+            this.browser.history.back();
+            return;
+        }
         const target: LocalEntry = event.state?.tableLocal;
         if (!target || !Object.hasOwn(depth, target.screen)) {
             return;
@@ -158,6 +169,10 @@ export class LocalNavigation {
         if (this.departing || (this.screen === 'result' && position < depth.result)) {
             this.forwardLimit = depth.setup;
             this.departing = false;
+        }
+        if (this.overlay === 'resign' && target.overlay === 'resign') {
+            // Returning from an ignored invitation keeps the already-open prompt.
+            return;
         }
         if (position > this.forwardLimit) {
             // Forward can only restore entries backed by the current in-memory selection.

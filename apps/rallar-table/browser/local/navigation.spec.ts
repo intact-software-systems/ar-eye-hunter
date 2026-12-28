@@ -1,4 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import {
+    expect,
+    test,
+    type Page
+} from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
     await page.route('/previous', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Previous</h1>' }));
@@ -138,4 +142,57 @@ test('Forward cannot replace a Computer match with an earlier Same Screen draft'
     await expect(page.getByRole('listitem').first()).toBeVisible();
     await page.goForward();
     await expect(page.getByRole('listitem').first()).toBeVisible();
+});
+
+async function inviteDuringPlay(page: Page) {
+    await page.evaluate(() => {
+        location.hash = '#rallar-event?invite=example';
+    });
+    await expect(page).toHaveURL('/');
+}
+
+test('Stay preserves the match after an invitation during play', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: /^Column 1 / }).click();
+    await inviteDuringPlay(page);
+
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.getByRole('button', { name: 'Stay' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByRole('listitem')).toHaveCount(1);
+});
+
+test('Leave reaches the library directly after an invitation during play', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await inviteDuringPlay(page);
+
+    await page.getByRole('button', { name: 'Game library' }).click();
+    await page.getByRole('button', { name: 'Leave', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
+});
+
+test('an invitation during a resignation prompt keeps it dismissible with one Back', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    const resign = page.getByRole('button', { name: 'Resign', exact: true });
+    await resign.click();
+    await inviteDuringPlay(page);
+    await page.goForward();
+    await expect(page.getByRole('button', { name: 'Confirm resignation' })).toBeVisible();
+
+    await page.goBack();
+    await expect(resign).toBeFocused();
+    await expect(page.getByRole('dialog')).toBeHidden();
+});
+
+test('an invitation during a leave prompt preserves its library destination', async ({ page }) => {
+    await setup(page);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: 'Game library' }).click();
+    await inviteDuringPlay(page);
+
+    await page.getByRole('button', { name: 'Leave', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
 });

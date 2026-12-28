@@ -72,21 +72,25 @@ function RallarTable() {
     );
     const { current, setCurrent, navigation } = useLocalPath(other, setOther);
     const open = useCallback(() => setOther({ mode: 'night', link: '' }), []);
-    useLayoutEffect(() => {
-        function openInvitation() {
-            if (!enabled) {
-                // The alerts listener is inactive, but still scrub incoming fragments.
-                gameNightNavigation.takeAlert();
-            }
-            const invitation = gameNightNavigation.takeInvitation();
-            const next = invitation && invitationScreen(invitation);
-            if (next && (!current || (current.mode === 'gathering' && next.mode === 'pair'))) {
-                setCurrent(next);
-            }
+    function openInvitation() {
+        if (!enabled) {
+            // The alerts listener is inactive, but still scrub incoming fragments.
+            gameNightNavigation.takeAlert();
         }
+        const invitation = gameNightNavigation.takeInvitation();
+        if (invitation && navigation) {
+            navigation.skipInvitation();
+            return;
+        }
+        const next = invitation && invitationScreen(invitation);
+        if (next && (!current || (current.mode === 'gathering' && next.mode === 'pair'))) {
+            setCurrent(next);
+        }
+    }
+    useLayoutEffect(() => {
         window.addEventListener('hashchange', openInvitation);
         return () => window.removeEventListener('hashchange', openInvitation);
-    }, [current]);
+    }, [current, navigation]);
     function leave() {
         setOther(undefined);
     }
