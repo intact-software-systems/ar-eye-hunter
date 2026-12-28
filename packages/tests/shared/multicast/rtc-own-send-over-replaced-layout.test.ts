@@ -22,41 +22,39 @@ import { createPublicationRoomSnapshot, PUBLICATION_TOPIC_ID, PUBLISH_ONLY, SUBS
 import { createRtcRelayOverlayFixture, type RtcRelayOverlayFixture, type RtcRelayOverlayFixtureInput } from './rtc-relay-overlay-fixture.ts';
 
 /**
- * A group snapshot names a newer accepted layout before that layout arrives, so the page `a` holds none. Its own room
- * volatile send still goes out over the layout it just replaced, for the forwarding half of the overlap, to the sessions
- * of the newest room state. A durable one waits for the layout that arrives.
+ * A group snapshot names a newer accepted layout before that layout arrives. The page `a` keeps the layout it holds until
+ * then, with no fixed end (D1439): its own volatile room send goes out over it, to the sessions of the newest room state.
+ * A durable one waits for the layout that arrives, which may place a session the held one does not.
  */
 
 const OVERLAY_ID = toScopedOverlayId(ORIGIN_ROOM);
 const SESSION_IDS = ['a', 'b', 'c', 'd'];
-const FORWARDING_MS = SERVED_REPLACED_LAYOUT_OVERLAP_MS / 2;
-const NO_ROUTE = { kind: 'unroutable', reason: 'no-route', detail: expect.stringContaining('in a carrier gap') };
 
 /** `a` hangs `b` and `c`; `d` is behind `c`. */
-const REPLACED: SessionNextHops = { a: ['b', 'c'], b: ['a'], c: ['a', 'd'], d: ['c'] };
+const HELD: SessionNextHops = { a: ['b', 'c'], b: ['a'], c: ['a', 'd'], d: ['c'] };
 /** `a` keeps `b` and drops `c`. */
-const REPLACING: SessionNextHops = { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] };
+const NAMED: SessionNextHops = { a: ['b'], b: ['a', 'c'], c: ['b', 'd'], d: ['c'] };
 
-/** `c` has just joined: the replaced layout has no place for it, and the replacing one hangs it below `a`. */
+/** `c` has just joined: the held layout has no place for it, and the named one hangs it below `a`. */
 const JOINER_CASE: OpenPageInput = {
     sessionIds: ['a', 'b', 'c'],
-    replaced: { a: ['b'], b: ['a'] },
-    replacing: { a: ['b', 'c'], b: ['a'], c: ['a'] }
+    held: { a: ['b'], b: ['a'] },
+    named: { a: ['b', 'c'], b: ['a'], c: ['a'] }
 };
 
 interface PageBetweenLayouts {
     readonly page: RtcRelayOverlayFixture;
-    readonly replacing: AcceptedLayout;
+    readonly named: AcceptedLayout;
 }
 
 interface OpenPage extends PageBetweenLayouts {
-    /** Hands the page the snapshot that names the replacing layout, which has not arrived. */
-    readonly nameReplacing: () => void;
+    /** Hands the page the snapshot that names the new layout, which has not arrived. */
+    readonly nameLayout: () => void;
 }
 
 interface OpenPageInput {
-    readonly replaced?: SessionNextHops;
-    readonly replacing?: SessionNextHops;
+    readonly held?: SessionNextHops;
+    readonly named?: SessionNextHops;
     readonly sessionIds?: readonly string[];
     readonly openPeerIds?: readonly string[];
     /** The neighbours whose channel is still opening. */
@@ -65,11 +63,11 @@ interface OpenPageInput {
     readonly pageInput?: Pick<RtcRelayOverlayFixtureInput, 'grantedTopics' | 'publicationCrypto' | 'qosProvider'>;
 }
 
-/** The page `a` holding the replaced layout. */
+/** The page `a` holding the layout its room names. */
 function openPage(
     {
-        replaced = REPLACED,
-        replacing: tree = REPLACING,
+        held = HELD,
+        named: tree = NAMED,
         sessionIds = SESSION_IDS,
         openPeerIds = ['b', 'c'],
         openingPeerIds = [],
@@ -83,18 +81,18 @@ function openPage(
         snapshot,
         neighbourPeerIds: [...openPeerIds, ...openingPeerIds],
         openingPeerIds,
-        initialOverlay: createOriginOverlay(replaced.a ?? [], replaced),
+        initialOverlay: createOriginOverlay(held.a ?? [], held),
         overlayIds: [OVERLAY_ID]
     });
-    const replacing = toAcceptedLayout(snapshot, toPromotedLayout(tree), 'a');
-    return { page, replacing, nameReplacing: () => page.acceptSnapshotBeforeLayout(replacing.snapshot) };
+    const named = toAcceptedLayout(snapshot, toPromotedLayout(tree), 'a');
+    return { page, named, nameLayout: () => page.acceptSnapshotBeforeLayout(named.snapshot) };
 }
 
-/** The page `a` once a snapshot named the replacing layout, which has not arrived. */
+/** The page `a` once a snapshot named the new layout, which has not arrived. */
 function openPageBetweenLayouts(input: OpenPageInput = {}): PageBetweenLayouts {
-    const { page, replacing, nameReplacing } = openPage(input);
-    nameReplacing();
-    return { page, replacing };
+    const { page, named, nameLayout } = openPage(input);
+    nameLayout();
+    return { page, named };
 }
 
 interface UpdateOptions {
@@ -139,10 +137,10 @@ function withExpiredSession(room: GroupSnapshot, sessionId: string): GroupSnapsh
     };
 }
 
-describe('an own room send over rtc while the accepted slot is empty', () => {
+describe('an own room send over rtc while the layout the room names has not arrived', () => {
     useFakeClock();
 
-    it.each(['none', 'receiver'] as const)('a volatile send (ack %s) reaches every neighbour of the replaced layout once', async (ack) => {
+    it.each(['none', 'receiver'] as const)('a volatile send (ack %s) reaches every neighbour of the held layout once', async (ack) => {
         const { page } = openPageBetweenLayouts();
         const update = createUpdate('update', { ack });
 
@@ -152,7 +150,7 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
     });
 
-    it('states a neighbour of the replaced layout it does not reach', async () => {
+    it('states a neighbour of the held layout it does not reach', async () => {
         const { page } = openPageBetweenLayouts({ openPeerIds: ['b'] });
 
         const result = await page.enqueue(createUpdate('closed-neighbour'));
@@ -160,7 +158,7 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         expect(result.hopAcceptance).toEqual({ acceptedPeerIds: ['b'], refusedPeerIds: ['c'] });
     });
 
-    it.each(['none', 'hop', 'receiver'] as const)('keeps the copy (ack %s) for a neighbour of the replaced layout until its channel opens', async (ack) => {
+    it.each(['none', 'hop', 'receiver'] as const)('keeps the copy (ack %s) for a neighbour of the held layout until its channel opens', async (ack) => {
         const { page } = openPageBetweenLayouts({ openPeerIds: ['b'], openingPeerIds: ['c'] });
         const update = createUpdate('late-neighbour', { ack });
 
@@ -175,8 +173,8 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
     });
 
     it('goes out stored from a page that is leaving, which the layout planned without it never reaches', async () => {
-        const { page, replacing } = openPageBetweenLayouts();
-        page.acceptSnapshotBeforeLayout(toOriginSnapshotWhileDraining(replacing.snapshot, 'a'));
+        const { page, named } = openPageBetweenLayouts();
+        page.acceptSnapshotBeforeLayout(toOriginSnapshotWhileDraining(named.snapshot, 'a'));
         const update = createUpdate('leaving', { durability: 'local-outbox' });
 
         await page.enqueue(update);
@@ -185,11 +183,11 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
     });
 
-    it('goes out while a second snapshot names a still newer layout, over the layout replaced first', async () => {
-        const { page, replacing } = openPageBetweenLayouts();
+    it('goes out while a second snapshot names a still newer layout, over the held one', async () => {
+        const { page, named } = openPageBetweenLayouts();
         vi.setSystemTime(Date.now() + 400);
         page.acceptSnapshotBeforeLayout(
-            toAcceptedLayout(replacing.snapshot, { tree: REPLACING, version: 3 }, 'a').snapshot
+            toAcceptedLayout(named.snapshot, { tree: NAMED, version: 3 }, 'a').snapshot
         );
         const update = createUpdate('second-change');
 
@@ -198,21 +196,15 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
     });
 
-    it('goes out until the forwarding half ends, counted from the replacement, and then fails as without a record', async () => {
+    it('goes out over the held layout although the named one has not come for four overlaps', async () => {
         const { page } = openPageBetweenLayouts();
-        const replacedAtMs = Date.now();
-        const last = createUpdate('last');
-        const late = createUpdate('late');
+        vi.setSystemTime(Date.now() + 4 * SERVED_REPLACED_LAYOUT_OVERLAP_MS);
+        const update = createUpdate('late');
 
-        vi.setSystemTime(replacedAtMs + FORWARDING_MS - 1);
-        const inside = await page.enqueue(last);
-        expect(await readCopiesTo(page, last)).toEqual({ b: 1, c: 1 });
-        vi.setSystemTime(replacedAtMs + FORWARDING_MS);
-        const outside = await page.enqueue(late);
+        const result = await page.enqueue(update);
 
-        expect(inside.verdict.kind).toBe('admitted');
-        expect(outside.verdict).toMatchObject(NO_ROUTE);
-        expect(await readCopiesTo(page, late)).toEqual({ b: 0, c: 0 });
+        expect(result.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 2 });
+        expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 1 });
     });
 
     it.each([
@@ -220,8 +212,8 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         ['whose session left', (room: GroupSnapshot) => toOriginSnapshotAfterLeave(room, 'c')],
         ['whose session expired', (room: GroupSnapshot) => withExpiredSession(room, 'c')]
     ])('sends nothing to a neighbour %s, and still reaches the other', async (_case, change) => {
-        const { page, replacing } = openPageBetweenLayouts();
-        page.acceptSnapshot(change(replacing.snapshot));
+        const { page, named } = openPageBetweenLayouts();
+        page.acceptSnapshot(change(named.snapshot));
         const update = createUpdate('removed');
 
         const result = await page.enqueue(update);
@@ -231,19 +223,19 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
     });
 
     it('sends nothing to a neighbour removed between the admission and the attempt', async () => {
-        const { page, replacing } = openPageBetweenLayouts();
+        const { page, named } = openPageBetweenLayouts();
         const update = createUpdate('removed-meanwhile');
 
         const result = await page.enqueue(update);
-        page.acceptSnapshot(withExpiredSession(replacing.snapshot, 'c'));
+        page.acceptSnapshot(withExpiredSession(named.snapshot, 'c'));
 
         expect(result.verdict).toMatchObject({ kind: 'admitted', queuedAttempts: 2 });
         expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 0 });
     });
 
     it('sends nothing once the page itself left the room', async () => {
-        const { page, replacing } = openPageBetweenLayouts();
-        page.acceptSnapshot(toOriginSnapshotAfterLeave(replacing.snapshot, 'a'));
+        const { page, named } = openPageBetweenLayouts();
+        page.acceptSnapshot(toOriginSnapshotAfterLeave(named.snapshot, 'a'));
         const update = createUpdate('left');
 
         const result = await page.enqueue(update);
@@ -256,9 +248,9 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
         ['archived', (room) => ({ ...room, group: { ...room.group, status: 'archived', archived: room.group.updated, deleted: null } })],
         ['halted', (room) => ({ ...room, group: { ...room.group, transportState: 'halted' } })],
         ['without an accepted layout', (room) => ({ ...room, group: { ...room.group, acceptedLayoutIdentity: null } })]
-    ])('sends nothing in a room %s although the record is still there', async (_case, change) => {
-        const { page, replacing } = openPageBetweenLayouts();
-        page.acceptSnapshot(change(replacing.snapshot));
+    ])('sends nothing in a room %s although the page still has its layout', async (_case, change) => {
+        const { page, named } = openPageBetweenLayouts();
+        page.acceptSnapshot(change(named.snapshot));
         const update = createUpdate('closed');
 
         await page.enqueue(update);
@@ -267,11 +259,11 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
     });
 
     it('a volatile unreceipted send reaches the placed neighbour and misses a session that has just joined', async () => {
-        const { page, replacing } = openPageBetweenLayouts(JOINER_CASE);
+        const { page, named } = openPageBetweenLayouts(JOINER_CASE);
         const update = createUpdate('before-the-join-is-placed');
 
         const result = await page.enqueue(update);
-        page.acceptOverlay(replacing.overlay);
+        page.acceptOverlay(named.overlay);
         await vi.advanceTimersByTimeAsync(500);
 
         expect(result.verdict).toEqual({ kind: 'admitted', durable: false, queuedAttempts: 1 });
@@ -281,13 +273,13 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
     it.each(['none', 'receiver'] as const)(
         'a durable send (ack %s) waits, and goes out once over the layout that arrives, to a session that has just joined too',
         async (ack) => {
-            const { page, replacing } = openPageBetweenLayouts(JOINER_CASE);
+            const { page, named } = openPageBetweenLayouts(JOINER_CASE);
             const update = createUpdate('durable', { durability: 'local-outbox', ack });
 
             const result = await page.enqueue(update);
             await vi.advanceTimersByTimeAsync(500);
             const settledInGap = readAttemptOutcomes(page);
-            page.acceptOverlay(replacing.overlay);
+            page.acceptOverlay(named.overlay);
             await vi.advanceTimersByTimeAsync(500);
 
             expect(result.verdict).toEqual({ kind: 'admitted', durable: true, queuedAttempts: 0 });
@@ -297,12 +289,12 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
     );
 
     it('a durable send that waited for the layout reaches a session whose channel opens after the layout arrived', async () => {
-        const { page, replacing } = openPageBetweenLayouts({ ...JOINER_CASE, openPeerIds: ['b'], openingPeerIds: ['c'] });
+        const { page, named } = openPageBetweenLayouts({ ...JOINER_CASE, openPeerIds: ['b'], openingPeerIds: ['c'] });
         const update = createUpdate('durable-late-neighbour', { durability: 'local-outbox' });
 
         await page.enqueue(update);
         await vi.advanceTimersByTimeAsync(500);
-        page.acceptOverlay(replacing.overlay);
+        page.acceptOverlay(named.overlay);
         await vi.advanceTimersByTimeAsync(1_000);
         expect(await readCopiesTo(page, update)).toEqual({ b: 1, c: 0 });
         await page.openEdge('c');
@@ -312,14 +304,14 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
     });
 
     it('a durable send whose copies were prepared before the snapshot waits for the layout that arrives', async () => {
-        const { page, replacing, nameReplacing } = openPage(JOINER_CASE);
+        const { page, named, nameLayout } = openPage(JOINER_CASE);
         const update = createUpdate('durable-prepared', { durability: 'local-outbox' });
 
         const result = await page.enqueue(update);
-        nameReplacing();
+        nameLayout();
         await vi.advanceTimersByTimeAsync(500);
         const settledInGap = readAttemptOutcomes(page);
-        page.acceptOverlay(replacing.overlay);
+        page.acceptOverlay(named.overlay);
         await vi.advanceTimersByTimeAsync(500);
 
         expect(result.verdict).toEqual({ kind: 'admitted', durable: true, queuedAttempts: 1 });
@@ -328,7 +320,7 @@ describe('an own room send over rtc while the accepted slot is empty', () => {
     });
 });
 
-describe('a granted publication over rtc while the accepted slot is empty', () => {
+describe('a granted publication over rtc while the layout the room names has not arrived', () => {
     useFakeClock();
 
     it.each(
@@ -338,7 +330,7 @@ describe('a granted publication over rtc while the accepted slot is empty', () =
         ] as const
     )('prepared before the snapshot, follows the $durability its session gives it by default', async ({ durability, copies }) => {
         const crypto = await createAvailablePublicationCryptoFixture();
-        const { page, nameReplacing } = openPage({
+        const { page, nameLayout } = openPage({
             snapshot: createPublicationRoomSnapshot({
                 sessionIds: SESSION_IDS,
                 snapshotVersion: 4,
@@ -362,20 +354,20 @@ describe('a granted publication over rtc while the accepted slot is empty', () =
         });
 
         const result = await page.enqueue(publication);
-        nameReplacing();
+        nameLayout();
 
         expect(result.verdict).toMatchObject({ kind: 'admitted', queuedAttempts: 2 });
         expect(await readCopiesTo(page, publication)).toEqual(copies);
     });
 });
 
-describe('another session\'s copy while the accepted slot is empty', () => {
+describe('another session\'s copy while the layout the room names has not arrived', () => {
     useFakeClock();
 
-    it('is not forwarded over the replaced layout', async () => {
+    it('is delivered and passed on over the held layout', async () => {
         const snapshot = createOriginSnapshot(SESSION_IDS, 4);
         const copy = createUpdate('relayed');
-        const { page: author } = openPageBetweenLayouts({ replaced: CHAIN_PREVIOUS, openPeerIds: ['b'] });
+        const { page: author } = openPageBetweenLayouts({ held: CHAIN_PREVIOUS, openPeerIds: ['b'] });
         await author.enqueue(copy);
         const [received] = (await author.readSent('b')).filter((sent) => sent.id.msgId === copy.id.msgId);
         const relay = createRtcRelayOverlayFixture({
@@ -385,10 +377,10 @@ describe('another session\'s copy while the accepted slot is empty', () => {
             initialOverlay: createOriginOverlay(CHAIN_PREVIOUS.b ?? [], CHAIN_PREVIOUS),
             overlayIds: [OVERLAY_ID]
         });
-        relay.acceptSnapshotBeforeLayout(toAcceptedLayout(snapshot, toPromotedLayout(REPLACING), 'b').snapshot);
+        relay.acceptSnapshotBeforeLayout(toAcceptedLayout(snapshot, toPromotedLayout(NAMED), 'b').snapshot);
         await relay.receive(received!, 'a');
 
         expect(readCopies(relay.delivered, copy)).toBe(1);
-        expect(readCopies(await relay.readSent('c'), copy)).toBe(0);
+        expect(readCopies(await relay.readSent('c'), copy)).toBe(1);
     });
 });

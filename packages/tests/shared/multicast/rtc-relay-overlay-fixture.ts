@@ -159,15 +159,15 @@ export interface RtcRelayOverlayFixture {
     /** Replaces the layout this relay holds planned (the server's published plan), and records no transition. */
     acceptPlannedOverlay(overlay: OverlayInfo): void;
     /**
-     * Promotes `overlay` as the browser does when a group snapshot names it accepted: the planned layout is held, the
-     * mismatched accepted layout is removed and the planned one promoted (`reconcileAcceptedOverlayIdentity`).
+     * Promotes `overlay` as the browser does when a group snapshot names the layout it already has planned: that one
+     * takes the place of the accepted one at once (`reconcileAcceptedOverlayIdentity`).
      */
     acceptSnapshotPromotion(snapshot: GroupSnapshot, overlay: OverlayInfo): void;
     /**
-     * Accepts a group snapshot that names a new accepted layout as the browser's snapshot sync does: the mismatched
-     * accepted layout is removed, and the named one takes its place when this session received it. When the snapshot
-     * came first, the slot stays empty until `acceptOverlay` delivers the layout. A session draining in the snapshot,
-     * which that layout does not name, keeps the layout it holds.
+     * Accepts a group snapshot that names a new accepted layout as the browser's snapshot sync does: the named one takes
+     * the accepted slot when this session received it. When the snapshot came first, the session keeps the layout it
+     * holds until `acceptOverlay` delivers the named one. A snapshot that names no layout, a removed one or an older one
+     * empties the slot.
      */
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void;
     /** Forwards `message`, received from `fromPeerId`, as the receive pipeline's relay row does, and waits for the work it queued. */
@@ -374,11 +374,10 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
 
     acceptSnapshotBeforeLayout(snapshot: GroupSnapshot): void {
         this.acceptSnapshot(snapshot);
-        const { overlayIds, overlayRepositories, overlays, selfPeerId } = this.dependencies;
+        const { overlayIds, overlayRepositories, overlays } = this.dependencies;
         for (const overlayId of overlayIds) {
             reconcileGroupSnapshotAcceptedLayout({
                 snapshot,
-                localSessionId: selfPeerId,
                 overlayId,
                 repositories: overlayRepositories
             });
