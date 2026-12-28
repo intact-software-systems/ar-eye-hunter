@@ -973,11 +973,7 @@ function initBrowserRtcGroupManager(
         timers: createDefaultTimers(),
         signal: input.options.signal
     });
-<<<<<<< HEAD
-=======
     const routeNeeds = startBrowserRtcRouteNeeds(input, connection);
-    const heldOfferReleases = createBrowserRtcHeldOfferReleases(webRtcConnectionService);
->>>>>>> origin/main
     const webRtcGroupManager = new WebRtcGroupManager(
         webRtcConnectionService,
         groupPeerLedger,
