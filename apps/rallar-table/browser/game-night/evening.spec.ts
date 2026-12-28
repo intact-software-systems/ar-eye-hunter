@@ -7,17 +7,127 @@ import {
 } from '@playwright/test';
 
 import { play, readBoard } from '../players.ts';
+import { hostParty, joinGameNight, members, pairParties, resumeParty, visitParty } from './gathering/households.ts';
 import {
     admit,
     copyInvitation,
     createGameNight,
     expectVisitor,
+    finishCheckers,
+    hostGameNight,
+    openInvitation,
+    releaseTable,
     replayEventRequest,
     takeSeat
 } from './guest-lobby.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
+
+test('two parties gather independently, share an evening and return to their own houses', async ({ browser, page: alex }) => {
+    test.setTimeout(180000);
+    const [bea, cam, dan, eli, finn] = await Promise.all(
+        Array.from({ length: 5 }, () => browser.newPage({ viewport: { width: 390, height: 760 } }))
+    );
+    const a = { host: alex, party: 'Blue house', address: '192.0.2.11' };
+    const b = { host: dan, party: 'Red house', address: '192.0.2.12' };
+    try {
+        await Promise.all([a, b].map(({ host, party, address }) => hostParty(host, party, address)));
+        await Promise.all([
+            visitParty({ ...a, phone: bea, player: 'Bea' }),
+            visitParty({ ...b, phone: eli, player: 'Eli' })
+        ]);
+        await Promise.all([
+            visitParty({ ...a, phone: cam, player: 'Cam' }),
+            visitParty({ ...b, phone: finn, player: 'Finn' })
+        ]);
+        await expect(members(alex)).toHaveCount(3);
+        await expect(members(dan)).toHaveCount(3);
+        const blue = await members(alex).allTextContents();
+        const red = await members(dan).allTextContents();
+        await resumeParty(bea, a.party);
+        await hostGameNight(alex);
+        const link = await copyInvitation(alex);
+        await alex.getByRole('button', { name: 'Back to library' }).click();
+        await alex.getByRole('button', { name: 'Resume Game Night' }).click();
+        await pairParties(alex, dan);
+        const participants = alex.getByRole('list', { name: 'Participants' }).getByRole('listitem');
+        await finn.getByRole('button', { name: 'Stay in party' }).click();
+        await expect(participants).toHaveCount(1);
+        await Promise.all([
+            joinGameNight(bea, 'Bea'),
+            joinGameNight(cam, 'Cam'),
+            joinGameNight(dan, 'Dan'),
+            joinGameNight(eli, 'Eli')
+        ]);
+        await expect(participants).toHaveCount(5);
+        await expect(members(finn)).toHaveCount(3);
+        await joinGameNight(finn, 'Finn');
+        await expect(participants).toHaveCount(6);
+        const seventh = await browser.newPage();
+        try {
+            await openInvitation(seventh, link);
+            await expect(seventh.getByRole('alert')).toContainText(/full/i);
+            await expect(seventh.getByRole('button', { name: 'Join', exact: true })).toBeHidden();
+        }
+        finally {
+            await seventh.close();
+        }
+        await takeSeat(bea);
+        await expect(bea.getByText('Waiting for opponent')).toBeVisible();
+        await takeSeat(eli);
+        await play(bea, ['c3', 'd4']);
+        await expectMoves(eli, ['c3–d4']);
+        await eli.reload();
+        await expect(bea.getByText(/Waiting for reconnect/)).toBeVisible();
+        await eli.getByRole('button', { name: 'Resume seat' }).click();
+        await expectMoves(eli, ['c3–d4']);
+        await finishCheckers(bea, eli);
+        await releaseTable(alex);
+        await takeSeat(bea);
+        await expect(bea.getByText('Waiting for opponent')).toBeVisible();
+        await takeSeat(finn);
+        await play(bea, ['a3', 'b4']);
+        await expectMoves(finn, ['a3–b4']);
+        await releaseTable(alex);
+        await expect(participants).toHaveCount(6);
+        await Promise.all([
+            ...[alex, bea, cam].map((phone) => resumeParty(phone, a.party)),
+            ...[dan, eli, finn].map((phone) => resumeParty(phone, b.party))
+        ]);
+        await expect(members(alex)).toHaveText(blue);
+        await expect(members(dan)).toHaveText(red);
+    }
+    finally {
+        await Promise.all([bea, cam, dan, eli, finn].map((page) => page.close()));
+    }
+});
+
+test('a nearby visitor joins a private Game Night by name and resumes without a link', async ({ browser, page }) => {
+    test.skip(process.env.TABLE_NEARBY === 'false', 'Requires nearby discovery');
+    const visitor = await browser.newPage({ viewport: { width: 375, height: 730 } });
+    try {
+        await Promise.all(
+            [page, visitor].map((phone) => phone.setExtraHTTPHeaders({ 'x-forwarded-for': '192.0.2.71' }))
+        );
+        await createGameNight(page);
+        await page.getByLabel('Public label').fill('Green sofa');
+        await page.getByRole('button', { name: 'Show nearby' }).click();
+        await visitor.goto('/');
+        await visitor.getByRole('button', { name: 'Find nearby' }).click();
+        await visitor.getByRole('button', { name: /Green sofa/ }).click();
+        await visitor.getByLabel('Display name').fill('Bea');
+        await visitor.getByRole('button', { name: 'Request to join' }).click();
+        await page.getByRole('button', { name: /^Approve Bea/ }).click();
+        await expectVisitor(visitor);
+        await visitor.reload();
+        await expectVisitor(visitor);
+        await expect(page.getByRole('list', { name: 'Participants' }).getByRole('listitem')).toHaveCount(2);
+    }
+    finally {
+        await visitor.close();
+    }
+});
 
 test('the host can offer hosting to one namesake by their visible participant code', async ({ browser, page }) => {
     await createGameNight(page);

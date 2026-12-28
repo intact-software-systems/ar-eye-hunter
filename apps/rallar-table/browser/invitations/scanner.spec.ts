@@ -5,6 +5,8 @@ import {
 } from '@playwright/test';
 import { renderSVG } from 'uqr';
 
+import { hostParty } from '../game-night/gathering/households.ts';
+import { hostGameNight } from '../game-night/guest-lobby.ts';
 import {
     checkersTitle,
     createInvitation,
@@ -53,6 +55,10 @@ function simulateCamera(mode: 'ready' | 'deny' | 'delay') {
 async function installCamera(page: Page, mode: 'ready' | 'deny' | 'delay') {
     await page.addInitScript(simulateCamera, mode);
     await page.goto('/');
+    await openScanner(page);
+}
+
+async function openScanner(page: Page) {
     await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
     await expect(page.locator('body')).not.toHaveAttribute('data-camera', 'requested');
     await page.getByRole('button', { name: 'Scan QR code' }).click();
@@ -125,6 +131,42 @@ if (process.env.TABLE_GAME_NIGHT_API !== 'false') {
         await page.getByRole('button', { name: 'Join', exact: true }).click();
         await expect(participants.filter({ hasText: 'Bea' })).toBeVisible();
         await host.close();
+    });
+}
+
+if (process.env.TABLE_PARTIES !== 'false' && process.env.TABLE_GAME_NIGHT_API !== 'false') {
+    test('a host can paste a private pairing link and review the party before offering it', async ({ browser, page }) => {
+        const organizer = await browser.newPage();
+        try {
+            await Promise.all([
+                hostParty(organizer, 'Blue house', '192.0.2.21'),
+                hostParty(page, 'Red house', '192.0.2.22')
+            ]);
+            await hostGameNight(organizer);
+            await organizer.getByRole('button', { name: 'Invite another party' }).click();
+            const link = await organizer.getByLabel('Pairing link').inputValue();
+
+            await page.addInitScript(simulateCamera, 'deny' as const);
+            await page.getByRole('button', { name: 'Back to library' }).click();
+            await openScanner(page);
+            await page.getByRole('button', { name: 'Paste link' }).click();
+            const invitation = page.getByLabel('Invitation link');
+            const submit = page.getByRole('button', { name: 'Continue' });
+            for (const invalid of ['https://elsewhere.test/' + new URL(link).hash, link.slice(0, -1)]) {
+                await invitation.fill(invalid);
+                await submit.click();
+                await expect(page.getByRole('alert')).toContainText(/invalid/i);
+            }
+            await invitation.fill(link);
+            await submit.click();
+            await expect(page.getByRole('button', { name: 'Offer party' })).toBeVisible();
+            await expect(page.getByRole('heading', { name: 'Red house' })).toBeVisible();
+            await expect(organizer.getByRole('button', { name: 'Confirm invitation' })).toHaveCount(0);
+            expect(new URL(page.url()).hash === '').toBe(true);
+        }
+        finally {
+            await organizer.close();
+        }
     });
 }
 
