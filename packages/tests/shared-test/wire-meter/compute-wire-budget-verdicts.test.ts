@@ -4,7 +4,7 @@ import {
     computeWireBudgetVerdicts,
     type WireBudgetRun
 } from '@shared-test/wire-meter/compute-wire-budget-verdicts.ts';
-import type { WireFigures, WireStreamFigures } from '@shared-test/wire-meter/compute-wire-figures.ts';
+import type { WireDirectionFigures, WireFigures, WireMemberFigures } from '@shared-test/wire-meter/compute-wire-figures.ts';
 import type { WireBudget } from '@shared-test/wire-meter/wire-budgets.ts';
 
 const BUDGET: WireBudget = {
@@ -16,7 +16,7 @@ const BUDGET: WireBudget = {
     maximumBytesPerMessage: 100,
     plausibleMessagesPerSecond: { minimum: 8, maximum: 15 }
 };
-const MESSAGES_IN_TEN_SECONDS = 100;
+const NO_HTTP = { count: 0, receivedBytes: 0, sentBytes: 0 };
 
 interface GuestTraffic {
     readonly messageCount?: number;
@@ -24,28 +24,32 @@ interface GuestTraffic {
     readonly derivedBytes?: number;
 }
 
-function toStream(plain: number, deflated: number): WireStreamFigures {
-    return { plain, deflated, resetDeflated: deflated };
+/** Every number differs, so a figure read from the wrong stream, topic, direction or member shows. */
+function toReceived(traffic: GuestTraffic): WireDirectionFigures {
+    const { messageCount = 100, wireBytes, derivedBytes = wireBytes } = traffic;
+    return {
+        captured: { plain: 50_000, deflated: derivedBytes, resetDeflated: 31_000 },
+        platformUnnested: { plain: 42_000, deflated: 7_100, resetDeflated: 23_000 },
+        fullyUnnested: { plain: 37_000, deflated: 5_300, resetDeflated: 19_000 },
+        headerByteLength: 410,
+        connectionByteLength: wireBytes,
+        messages: [
+            { topicId: 'game.move', typeId: 'move', count: messageCount, byteLength: 29_000, deflatedByteLength: 6_000 },
+            { topicId: 'room.state', typeId: 'state', count: 1_700, byteLength: 21_000, deflatedByteLength: 3_000 }
+        ]
+    };
 }
 
-function toWindow(traffic: GuestTraffic): WireFigures {
-    const { messageCount = MESSAGES_IN_TEN_SECONDS, wireBytes, derivedBytes = wireBytes } = traffic;
-    const stream = toStream(50_000, derivedBytes);
-    const http = { count: 0, receivedBytes: 0, sentBytes: 0 };
-    const direction = {
-        captured: stream,
-        platformUnnested: stream,
-        fullyUnnested: stream,
-        headerByteLength: 0,
-        connectionByteLength: wireBytes
+function toMember(role: string, received: GuestTraffic, sent: GuestTraffic): WireMemberFigures {
+    return {
+        role,
+        directions: { received: toReceived(received), sent: toReceived(sent) },
+        http: NO_HTTP,
+        heartbeats: NO_HTTP
     };
-    const toMessages = (topicId: string, count: number) => ({
-        topicId,
-        typeId: 'any',
-        count,
-        byteLength: 0,
-        deflatedByteLength: 0
-    });
+}
+
+function toWindow(guestReceives: GuestTraffic): WireFigures {
     return {
         workload: 'game',
         compression: 'server-default',
@@ -54,67 +58,77 @@ function toWindow(traffic: GuestTraffic): WireFigures {
         serverBytesByTopicId: {},
         serverCompressesFromCharacters: 0,
         pacingTopicId: null,
-        members: [{
-            role: 'guest',
-            directions: {
-                received: {
-                    ...direction,
-                    messages: [toMessages('game.move', messageCount), toMessages('room.state', 1_000)]
-                },
-                sent: { ...direction, messages: [toMessages('game.move', 1_000)] }
-            },
-            http,
-            heartbeats: http
-        }]
+        members: [
+            toMember('host', { messageCount: 130, wireBytes: 77_000 }, { messageCount: 210, wireBytes: 88_000 }),
+            toMember('guest', guestReceives, { messageCount: 90, wireBytes: 66_000 })
+        ]
     };
 }
 
-function toRuns(...windows: readonly (WireFigures | undefined)[]): readonly WireBudgetRun[] {
-    return windows.map((window, index) => ({ run: index + 1, windows: window === undefined ? [] : [window] }));
+function toRun(window: WireFigures | undefined, failed = false): WireBudgetRun {
+    return { run: 1, failed, windows: window === undefined ? [] : [window] };
 }
 
-function computeOutcome(...windows: readonly (WireFigures | undefined)[]): string {
-    return computeWireBudgetVerdicts([BUDGET], toRuns(...windows))[0].outcome;
+function computeOutcome(...runs: readonly WireBudgetRun[]): string {
+    return computeWireBudgetVerdicts([BUDGET], runs)[0].outcome;
 }
 
-it('is within at the limit and exceeded just above it, with the figures of the run', () => {
-    const [verdict] = computeWireBudgetVerdicts(
-        [BUDGET],
-        toRuns(toWindow({ wireBytes: 10_000 }), toWindow({ wireBytes: 10_001 }))
-    );
+function computeGuestOutcome(guestReceives: GuestTraffic): string {
+    return computeOutcome(toRun(toWindow(guestReceives)));
+}
 
-    expect(verdict).toEqual({
-        budget: BUDGET,
-        outcome: 'exceeded',
-        runs: [
-            { run: 1, outcome: 'within', wireBytesPerMessage: 100, plainBytesPerMessage: 500, messagesPerSecond: 10 },
-            {
-                run: 2,
-                outcome: 'exceeded',
-                wireBytesPerMessage: 100.01,
-                plainBytesPerMessage: 500,
-                messagesPerSecond: 10
-            }
-        ]
-    });
+it('is within at the limit and exceeded just above it, with the figures of what the guest received', () => {
+    const [{ outcome, runs }] = computeWireBudgetVerdicts([BUDGET], [
+        toRun(toWindow({ wireBytes: 10_000, derivedBytes: 9_900 })),
+        { ...toRun(toWindow({ wireBytes: 10_001, derivedBytes: 9_900 })), run: 2 }
+    ]);
+
+    const figures = {
+        compression: 'server-default',
+        messagesPerSecond: 10,
+        wireBytesPerMessage: 100,
+        plainBytesPerMessage: 500,
+        wireBytesPerSecond: 1_000,
+        deflatedBytesPerMessage: 60,
+        otherDeflatedBytesPerSecond: 390
+    };
+    expect(outcome).toBe('exceeded');
+    expect(runs).toEqual([
+        { run: 1, outcome: 'within', refusal: undefined, figures },
+        {
+            run: 2,
+            outcome: 'exceeded',
+            refusal: undefined,
+            figures: { ...figures, wireBytesPerMessage: 100.01, wireBytesPerSecond: 1_000.1 }
+        }
+    ]);
 });
 
 it('is within only when every run is, and one run above the limit decides also beside a run without a figure', () => {
-    const within = toWindow({ wireBytes: 9_000 });
-    const above = toWindow({ wireBytes: 11_000 });
+    const within = toRun(toWindow({ wireBytes: 9_000 }));
+    const above = toRun(toWindow({ wireBytes: 11_000 }));
+    const empty = toRun(undefined);
 
     expect(computeOutcome(within, within, within)).toBe('within');
     expect(computeOutcome(within, within, above)).toBe('exceeded');
-    expect(computeOutcome(within, undefined, within)).toBe('not-measured');
-    expect(computeOutcome(undefined, above)).toBe('exceeded');
+    expect(computeOutcome(within, empty, within)).toBe('not-measured');
+    expect(computeOutcome(empty, above)).toBe('exceeded');
     expect(computeOutcome()).toBe('not-measured');
+});
+
+it('judges no run that failed, and still gives the figures of the window it wrote', () => {
+    const [{ outcome, runs }] = computeWireBudgetVerdicts([BUDGET], [toRun(toWindow({ wireBytes: 11_000 }), true)]);
+
+    expect(outcome).toBe('not-measured');
+    expect(runs[0].refusal).toContain('failed');
+    expect(runs[0].figures).toMatchObject({ wireBytesPerMessage: 110, deflatedBytesPerMessage: 60 });
 });
 
 it('has no figure for a run that wrote no window of the workload or none of the member', () => {
     const window = toWindow({ wireBytes: 9_000 });
 
-    expect(computeOutcome({ ...window, workload: 'lobby' })).toBe('not-measured');
-    expect(computeOutcome({ ...window, members: window.members.map((member) => ({ ...member, role: 'host' })) }))
+    expect(computeOutcome(toRun({ ...window, workload: 'lobby' }))).toBe('not-measured');
+    expect(computeOutcome(toRun({ ...window, members: window.members.filter(({ role }) => role === 'host') })))
         .toBe('not-measured');
 });
 
@@ -123,14 +137,25 @@ it.each([
     { messageCount: 79, outcome: 'not-measured' },
     { messageCount: 80, outcome: 'within' },
     { messageCount: 150, outcome: 'within' },
-    { messageCount: 151, outcome: 'not-measured' }
+    { messageCount: 151, outcome: 'not-measured' },
+    { messageCount: NaN, outcome: 'not-measured' }
 ])('gives $outcome for a cheap window of $messageCount messages in 10 s', ({ messageCount, outcome }) => {
-    expect(computeOutcome(toWindow({ messageCount, wireBytes: 5_000 }))).toBe(outcome);
+    expect(computeGuestOutcome({ messageCount, wireBytes: 7_000 })).toBe(outcome);
 });
 
 it('does not trust a connection count that misses bytes the frames had, and does not hide lost compression', () => {
-    expect(computeOutcome(toWindow({ wireBytes: 0, derivedBytes: 9_000 }))).toBe('not-measured');
-    expect(computeOutcome(toWindow({ wireBytes: 8_819, derivedBytes: 9_000 }))).toBe('not-measured');
-    expect(computeOutcome(toWindow({ wireBytes: 8_820, derivedBytes: 9_000 }))).toBe('within');
-    expect(computeOutcome(toWindow({ wireBytes: 50_000, derivedBytes: 9_000 }))).toBe('exceeded');
+    expect(computeGuestOutcome({ wireBytes: 0, derivedBytes: 9_000 })).toBe('not-measured');
+    expect(computeGuestOutcome({ wireBytes: 8_729, derivedBytes: 9_000 })).toBe('not-measured');
+    expect(computeGuestOutcome({ wireBytes: 8_730, derivedBytes: 9_000 })).toBe('within');
+    expect(computeGuestOutcome({ wireBytes: 50_000, derivedBytes: 9_000 })).toBe('exceeded');
+});
+
+it('is never within on a byte count that is not there', () => {
+    const absent = undefined as unknown as number;
+
+    expect(computeGuestOutcome({ wireBytes: NaN, derivedBytes: 9_000 })).toBe('not-measured');
+    expect(computeGuestOutcome({ wireBytes: absent, derivedBytes: 9_000 })).toBe('not-measured');
+    expect(computeGuestOutcome({ wireBytes: 9_000, derivedBytes: NaN })).toBe('not-measured');
+    expect(computeGuestOutcome({ wireBytes: 0, derivedBytes: 0 })).toBe('not-measured');
+    expect(computeOutcome(toRun({ ...toWindow({ wireBytes: 9_000 }), windowMs: NaN }))).toBe('not-measured');
 });

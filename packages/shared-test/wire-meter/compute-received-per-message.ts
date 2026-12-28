@@ -8,6 +8,8 @@ export interface ReceivedBytesPerMessage {
     readonly connection: number;
     /** Before compression, with the platform's levels as values. */
     readonly platformUnnested: number;
+    /** Compressed, the messages of the topic alone (Derived). */
+    readonly alone: number;
 }
 
 export interface ReceivedPerMessage {
@@ -31,7 +33,8 @@ export function computeReceivedPerMessage(
         bytesPerMessage: messageCount === 0 ? undefined : {
             captured: toBytesPerMessage(({ captured }) => captured.plain),
             connection: toBytesPerMessage(({ connectionByteLength }) => connectionByteLength),
-            platformUnnested: toBytesPerMessage(({ platformUnnested }) => platformUnnested.plain)
+            platformUnnested: toBytesPerMessage(({ platformUnnested }) => platformUnnested.plain),
+            alone: computeSum(messages.map(({ deflatedByteLength }) => deflatedByteLength)) / messageCount
         }
     };
 }
