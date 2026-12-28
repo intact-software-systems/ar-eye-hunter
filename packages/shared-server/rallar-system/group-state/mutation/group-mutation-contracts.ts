@@ -603,6 +603,8 @@ export interface GroupMutationRead {
      * no-planned-layout.
      */
     readonly lobbyState: GroupLobbyRead | null;
+    /** The competitors of the tournament match being played in the room, loaded only for a command it can forbid. */
+    readonly tournamentCompetitors: readonly string[] | null;
     readonly connectTriggerLatch: GroupConnectTriggerLatchRow | null;
     readonly plannedLayoutRow: GroupPlannedLayoutRow | null;
     /** The accepted slot, read only by the promotion-capable operations. */
