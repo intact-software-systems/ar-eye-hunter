@@ -69,6 +69,16 @@ describe('public application AppInbox', () => {
         expect(await storage.sql`select ri_row_id from resource_inbox`).toEqual([]);
     });
 
+    it('answers the replay of a command too large for the queue with the same refusal', async () => {
+        const { inbox } = createHarness(storage.sql);
+        const operation = registerNote(inbox, '');
+        inbox.start();
+
+        const refused = await operation.readReplay('x'.repeat(TOO_LARGE_CHARACTERS));
+
+        expect(refused?.left).toMatchObject({ code: 'app-inbox-command-too-large', status: 400 });
+    });
+
     it('stores a command that fills one queue message and refuses the next longer one', async () => {
         const { inbox } = createHarness(storage.sql);
         const operation = registerNote(inbox, '');
