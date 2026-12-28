@@ -9,7 +9,7 @@ import {
 
 import {
     LANES_BY_CHANGED_PATH,
-    TEST_AND_GAME_ROWS,
+    PROVED_ROWS,
     type Lane,
     type LaneRow
 } from '../../../../scripts/lane-selection/lanes-by-changed-path.ts';
@@ -65,7 +65,7 @@ describe('files that a lane reaches', () => {
 function toMissingLanes(from: References): readonly string[] {
     return [...laneEntryFiles].flatMap(([lane, entryFiles]) =>
         [...toReachedFiles(entryFiles, from)].flatMap(([file, through]) => {
-            const row = findTestOrGameRow(file);
+            const row = findProvedRow(file);
             return row === undefined || row.lanes.includes(lane) ? [] : [toMissingLane({ file, through, lane, row })];
         })
     );
@@ -77,7 +77,7 @@ function toReachedFiles(entryFiles: ReadonlySet<string>, from: References): Read
     // A map also visits what is added while it is walked, so every reference is followed once.
     for (const [file] of reached) {
         for (const reference of from.get(file) ?? []) {
-            const onlyNamed = FILES_THAT_ONLY_NAME_TESTS.includes(file) && findTestOrGameRow(reference) !== undefined;
+            const onlyNamed = FILES_THAT_ONLY_NAME_TESTS.includes(file) && findProvedRow(reference) !== undefined;
             if (!onlyNamed && !reached.has(reference)) {
                 reached.set(reference, file);
             }
@@ -86,9 +86,9 @@ function toReachedFiles(entryFiles: ReadonlySet<string>, from: References): Read
     return reached;
 }
 
-function findTestOrGameRow(file: string): LaneRow | undefined {
+function findProvedRow(file: string): LaneRow | undefined {
     const row = LANES_BY_CHANGED_PATH.find(({ paths }) => paths.some((pattern) => pattern.test(file)));
-    return row !== undefined && TEST_AND_GAME_ROWS.includes(row) ? row : undefined;
+    return row !== undefined && PROVED_ROWS.includes(row) ? row : undefined;
 }
 
 function toMissingLane({ file, through, lane, row }: Readonly<{ file: string; through: string; lane: Lane; row: LaneRow; }>): string {

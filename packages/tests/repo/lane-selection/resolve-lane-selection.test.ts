@@ -28,7 +28,10 @@ describe('lane selection by changed path', () => {
         ['the black-box runner, which is product', 'packages/shared-test/black-box-runner/runner.ts'],
         ['a loose file of the tests, which every lane may load', 'packages/tests/setup-vitest.ts'],
         ['the lockfile', 'package-lock.json'],
-        ['the games gate itself', '.github/workflows/games-release-gate.yml']
+        ['the games gate itself', '.github/workflows/games-release-gate.yml'],
+        ['the asset plugin that the pages of both games load', 'scripts/prepare-game-assets/create-game-asset-plugin.ts'],
+        ['the sampler that game lanes start', 'scripts/github-actions/sample-runner-processes.sh'],
+        ['the setup of every lane', '.github/actions/release-gate-setup/action.yml']
     ])('runs every lane for %s', (_label, changedPath) => {
         expect(select(changedPath)).toEqual(everyLaneExcept());
     });
@@ -44,6 +47,7 @@ describe('lane selection by changed path', () => {
         expect(select('apps/ar-eye-hunter-v1/src/app.tsx')).toEqual(['unit', 'postgres-proofs', 'checks-games', ...AR_EYE_ROOMS]);
         expect(select('apps/relic-hunter-server-v1/src/main.ts')).toEqual([
             'unit',
+            'bun',
             'postgres-integration',
             'checks-games',
             'bun-games',
@@ -52,6 +56,15 @@ describe('lane selection by changed path', () => {
             'matchmaking',
             'relic-tournaments'
         ]);
+    });
+
+    it.each([
+        ['the page', 'apps/rallar-table/src/table-room.ts', ['unit', 'checks-games', 'e2e-rallar-table']],
+        ['the server', 'apps/rallar-table/server/referee.ts', ['unit', 'checks-games', 'e2e-rallar-table']],
+        ['its Vitest tests', 'apps/rallar-table/tests/referee.test.ts', ['unit']],
+        ['its browser tests', 'apps/rallar-table/browser/chess.spec.ts', ['e2e-rallar-table']]
+    ])('runs what %s of Rallar Table can change', (_part, changedPath, lanes) => {
+        expect(select(changedPath)).toEqual(lanes);
     });
 
     it('adds up the lanes of every changed path, so an app with its own tests needs no rule of its own', () => {

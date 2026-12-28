@@ -22,16 +22,25 @@ interface TestFileSelection {
     readonly exclude?: readonly string[];
 }
 
+type SelectedLane = Exclude<Lane, (typeof ALWAYS_RUN_LANES)[number]>;
+
 const API = /^apps\/api-v1\/src\//u;
 const BLACK_BOX = /^apps\/(?:api-v1|rallar-black-box|rallar-black-box-control-server|rallar-black-box-headless)\/src\//u;
 const AR_EYE = /^apps\/ar-eye-hunter-(?:v1|server-v1)\/(?!test\/)/u;
+const TABLE = /^apps\/rallar-table\/(?!(?:browser|tests)\/)/u;
 const RELIC = /^apps\/relic-hunter(?:s-v1|-server-v1)\/(?!tests?\/)/u;
 
 /**
  * What a lane serves, builds or collects without naming it in its command: the apps behind a browser test, and the
- * tests a Playwright configuration finds in its folder.
+ * tests a Playwright configuration finds in its folder. Every lane has an entry, so a new one cannot be forgotten.
  */
-const UNNAMED_ENTRY_FILES: Readonly<Partial<Record<Lane, readonly RegExp[]>>> = {
+const UNNAMED_ENTRY_FILES: Readonly<Record<SelectedLane, readonly RegExp[]>> = {
+    unit: [],
+    // `check-configuration-entry.test.ts` runs the check of both game servers, whose folders it puts together.
+    bun: [/^apps\/(?:ar-eye|relic)-hunter-server-v1\/src\/check-configuration\.ts$/u],
+    'postgres-integration': [],
+    'bun-games': [],
+    'e2e-rallar-table': [API, TABLE, /^apps\/rallar-table\/browser\/.*\.spec\.ts$/u],
     'e2e-app': [BLACK_BOX, /^tests\/playwright\/rallar-black-box\/(?!.*recipe-console-).*\.spec\.ts$/u],
     'alm-smoke': [BLACK_BOX],
     'alm-full': [BLACK_BOX],
@@ -39,7 +48,7 @@ const UNNAMED_ENTRY_FILES: Readonly<Partial<Record<Lane, readonly RegExp[]>>> = 
     'black-box': [API, /^packages\/shared-test\/black-box-runner\//u],
     'e2e-live-recipes': [BLACK_BOX],
     'postgres-proofs': [BLACK_BOX, /^packages\/shared-test\/black-box-runner\//u, /^apps\/ar-eye-hunter-v1\//u],
-    'checks-games': [AR_EYE, RELIC],
+    'checks-games': [AR_EYE, RELIC, TABLE],
     dropworks: [API, /^apps\/dropworks\//u, /^tests\/playwright\/dropworks\/.*\.spec\.ts$/u],
     'grumpy-town': [API, /^apps\/grumpy-town\//u],
     'ar-eye': [AR_EYE],
@@ -53,10 +62,10 @@ const UNNAMED_ENTRY_FILES: Readonly<Partial<Record<Lane, readonly RegExp[]>>> = 
 
 /** The files each lane starts from. The lanes that always run are left out, because no changed path can miss them. */
 export function readLaneEntryFiles(repoRoot: string, files: ReadonlySet<string>): ReadonlyMap<Lane, ReadonlySet<string>> {
-    const lanes = LANES.filter((lane) => !ALWAYS_RUN_LANES.some((always) => always === lane));
+    const lanes = LANES.filter((lane): lane is SelectedLane => !ALWAYS_RUN_LANES.some((always) => always === lane));
     return new Map(lanes.map((lane) => {
         const named = readLaneCommands(repoRoot, lane).flatMap((command) => toNamedFiles(command, files));
-        const unnamed = [...files].filter((file) => UNNAMED_ENTRY_FILES[lane]?.some((pattern) => pattern.test(file)));
+        const unnamed = [...files].filter((file) => UNNAMED_ENTRY_FILES[lane].some((pattern) => pattern.test(file)));
         return [lane, new Set([...named, ...unnamed, ...toVitestFiles(lane, files)])];
     }));
 }
@@ -83,7 +92,7 @@ function readLaneCommands(repoRoot: string, lane: Lane): readonly LaneCommand[] 
 function readStepCommands(repoRoot: string, step: WorkflowStep): readonly LaneCommand[] {
     if (step.uses?.startsWith('./')) {
         const action = readYaml<Readonly<{ runs: Readonly<{ steps: readonly WorkflowStep[]; }>; }>>(repoRoot, `${step.uses}/action.yml`);
-        return action.runs.steps.flatMap((inner) => readStepCommands(repoRoot, inner));
+        return [{ directory: step.uses, command: './action.yml' }, ...action.runs.steps.flatMap((inner) => readStepCommands(repoRoot, inner))];
     }
     return step.run === undefined ? [] : [{ directory: step['working-directory'] ?? '.', command: step.run }];
 }

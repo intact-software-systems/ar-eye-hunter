@@ -61,10 +61,10 @@ const DOCUMENT_ROWS: readonly LaneRow[] = [
 ];
 
 /**
- * Tests and game apps. A row here is safe only while no lane beside the named ones reads its files, so
+ * Tests, game apps and tooling. A row here is safe only while no lane beside the named ones reads its files, so
  * `lane-reach.test.ts` follows every reference from every lane and fails when a row leaves one out.
  */
-export const TEST_AND_GAME_ROWS: readonly LaneRow[] = [
+export const PROVED_ROWS: readonly LaneRow[] = [
     // Test helpers that several kinds of lane load
     {
         paths: [
@@ -94,7 +94,7 @@ export const TEST_AND_GAME_ROWS: readonly LaneRow[] = [
             /^packages\/tests\/(?:rallar-black-box|rallar-black-box-headless)\//u,
             /^packages\/tests\/(?:shared|shared-web)\/.*\.test\.tsx?$/u,
             /^packages\/shared-rtc-bench\/tests\//u,
-            /^apps\/relic-hunters-v1\/tests\//u,
+            /^apps\/(?:rallar-table|relic-hunters-v1)\/tests\//u,
             /^tests\/playwright\/(?:alm|alm-upgrade-rehearsal|game-assets|wire-meter)\//u
         ],
         lanes: ['unit']
@@ -118,6 +118,7 @@ export const TEST_AND_GAME_ROWS: readonly LaneRow[] = [
     // Browser tests
     { paths: [/^tests\/playwright\/dropworks\//u], lanes: ['dropworks'] },
     { paths: [/^tests\/playwright\/grumpy-town\//u], lanes: ['grumpy-town'] },
+    { paths: [/^apps\/rallar-table\/browser\/.*\.spec\.ts$/u], lanes: ['e2e-rallar-table'] },
     { paths: [/^tests\/playwright\/ar-eye-hunter\/[^/]+\.mts$/u], lanes: ['postgres-proofs'] },
     { paths: [/^tests\/playwright\/ar-eye-hunter\//u], lanes: ['unit', ...AR_EYE_ROOMS] },
     { paths: [/^tests\/playwright\/relic-hunters\//u], lanes: RELIC_ROOMS },
@@ -151,30 +152,37 @@ export const TEST_AND_GAME_ROWS: readonly LaneRow[] = [
     { paths: [/^apps\/ar-eye-hunter-v1\//u], lanes: ['unit', 'postgres-proofs', 'checks-games', ...AR_EYE_ROOMS] },
     {
         paths: [/^apps\/ar-eye-hunter-server-v1\//u],
-        lanes: ['postgres-integration', 'checks-games', 'bun-games', ...AR_EYE_ROOMS]
+        lanes: ['bun', 'postgres-integration', 'checks-games', 'bun-games', ...AR_EYE_ROOMS]
     },
     { paths: [/^apps\/relic-hunters-v1\//u], lanes: ['unit', 'postgres-integration', 'checks-games', ...RELIC_ROOMS] },
     {
         paths: [/^apps\/relic-hunter-server-v1\//u],
-        lanes: ['unit', 'postgres-integration', 'checks-games', 'bun-games', ...RELIC_ROOMS]
-    }
+        lanes: ['unit', 'bun', 'postgres-integration', 'checks-games', 'bun-games', ...RELIC_ROOMS]
+    },
+    { paths: [/^apps\/rallar-table\//u], lanes: ['unit', 'checks-games', 'e2e-rallar-table'] },
+
+    // Tooling
+    {
+        paths: [
+            /^scripts\/(?:prepare-game-assets\/|github-actions\/sample-runner-processes\.sh$)/u,
+            /^\.github\/(?:actions\/release-gate-setup\/|workflows\/games-release-gate\.yml$)/u
+        ],
+        lanes: toLanesWithout()
+    },
+    { paths: [/^scripts\//u, /^\.github\//u], lanes: toLanesWithout(...GAME_LANES) }
 ];
 
 /**
- * Product and tooling whose left-out lanes were decided and not proved: the games also run on API-v1 and are left out
+ * Product whose left-out lanes were decided and not proved: the games also run on API-v1 and are left out
  * for it, as before this table. The deployment's own run is no backstop either, because it runs no game lane.
  */
-const PLATFORM_AND_GAME_PACKAGE_ROWS: readonly LaneRow[] = [
+const DECIDED_ROWS: readonly LaneRow[] = [
     {
         paths: [/^packages\/(?:ar-eye-hunter|relic-hunters)\//u, /^packages\/tests\/[^/]+\//u],
         lanes: toLanesWithout('alm-full')
     },
     {
-        paths: [
-            /^apps\/(?:api-v1|rallar-black-box|rallar-black-box-control-server|rallar-black-box-headless)\//u,
-            /^scripts\//u,
-            /^\.github\/(?!workflows\/games-release-gate\.yml$)/u
-        ],
+        paths: [/^apps\/(?:api-v1|rallar-black-box|rallar-black-box-control-server|rallar-black-box-headless)\//u],
         lanes: toLanesWithout(...GAME_LANES)
     }
 ];
@@ -182,8 +190,8 @@ const PLATFORM_AND_GAME_PACKAGE_ROWS: readonly LaneRow[] = [
 /** Which lanes a changed path can change. The first row that matches decides, and a path no row matches runs every lane. */
 export const LANES_BY_CHANGED_PATH: readonly LaneRow[] = [
     ...DOCUMENT_ROWS,
-    ...TEST_AND_GAME_ROWS,
-    ...PLATFORM_AND_GAME_PACKAGE_ROWS
+    ...PROVED_ROWS,
+    ...DECIDED_ROWS
 ];
 
 function toLanesWithout(...excluded: readonly Lane[]): readonly Lane[] {
