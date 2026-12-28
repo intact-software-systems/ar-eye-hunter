@@ -1,6 +1,5 @@
 import { Temporal } from '@js-temporal/polyfill';
 import type { ALMessage } from '../../../al-contracts/al-contract.ts';
-import type { ALControlAcceptance } from '../../../al-contracts/al-control.ts';
 import type { ALMessageRejection } from '../../../al-contracts/al-message-persistence-validation.ts';
 import type { ALStoreDurability } from '../../../al-contracts/al-policy.ts';
 import type { ALOrderingTrackSnapshot } from '../../../al-contracts/al-runtime.ts';
@@ -10,7 +9,6 @@ import { Either } from '../../../resilience/Either.ts';
 import { createDefaultBackgroundTimers } from '../../../resilience/timers.ts';
 import { toError } from '../../../resilience/to-error.ts';
 import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../ALStoreRetention.ts';
-import { isALControlIdentityConflict } from '../../delivery/al-control-identity-conflict.ts';
 import { ALStorageReadiness } from '../../storage/al-storage-readiness.ts';
 import type { ALStorageRecoveryReporter } from '../../storage/al-storage-recovery-reporter.ts';
 import {
@@ -65,11 +63,11 @@ import {
     ALInboundControlAdmission,
     resolveALInboundRetriedCopyNextHops,
     type ALInboundControlAdmissionResult,
-    type ALInboundControlReplayResult,
     type ALInboundPendingControl
 } from '../control/al-inbound-control-admission.ts';
 import { readALInboundControlReplayRejection } from '../control/read-al-inbound-control-replay-rejection.ts';
 import { sendALInboundIdentityConflictNack } from '../control/send-al-inbound-identity-conflict-nack.ts';
+import { toALControlHandOverAcceptance } from '../control/to-al-control-hand-over-acceptance.ts';
 import { toALInboundRuntimeAdmissionFromControlReplay } from '../control/to-al-inbound-runtime-admission-from-control.ts';
 import { ALInboundGapRenewal } from '../gap-renewal/al-inbound-gap-renewal.ts';
 import { computeALGapRenewalStretch } from '../gap-renewal/compute-al-inbound-gap-renewal.ts';
@@ -706,7 +704,7 @@ export class ALInboundStoreLane {
         if (this.disposed) {
             return replayed.outcome;
         }
-        const acceptance = toALReplayedControlAcceptance(replayed.admitted);
+        const acceptance = toALControlHandOverAcceptance(replayed.admitted);
         const handedOver = acceptance && await this.dependencies.onControlMessage?.(payload.msg, acceptance);
         await sendALInboundIdentityConflictNack(this.dependencies, payload.msg, handedOver);
         this.recordReplayedControl(
@@ -771,18 +769,6 @@ export class ALInboundStoreLane {
     private readNowMs(): number {
         return this.dependencies.clock.nowMs();
     }
-}
-
-/** What a replay's hand-over states; undefined when it owes none: the control waits on, or ended unadmitted. */
-function toALReplayedControlAcceptance(
-    admitted: ALInboundControlReplayResult['admitted']
-): ALControlAcceptance | undefined {
-    if (admitted.kind === 'committed') {
-        return admitted.acceptance;
-    }
-    return admitted.kind === 'rejected' && !isALControlIdentityConflict(admitted)
-        ? { handled: false, completedPendingAcks: [] }
-        : undefined;
 }
 
 /** The runtime's dependencies over this lane's own store pair and worker. */

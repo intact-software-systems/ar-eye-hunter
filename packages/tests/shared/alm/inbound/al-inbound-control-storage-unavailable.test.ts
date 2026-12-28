@@ -64,6 +64,27 @@ describe('inbound control whose outbound store cannot persist it', () => {
         expect(handedOver).toEqual(['control-ack', 'control-ack']);
     });
 
+    it('hands a parked control over when the relay row it answers is gone by its replay', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        const stores = createDefaultInMemoryALInboundRuntimeStores();
+        await seedPendingAcknowledgement(stores);
+        const readSurface = vi.spyOn(stores.admissionStore, 'readControlDecisionSurface');
+        vi.spyOn(stores.admissionStore, 'commitBundle').mockImplementationOnce(async () => {
+            readSurface.mockResolvedValue(undefined);
+            return 'conflict';
+        });
+        const handedOver: string[] = [];
+        const { runtime } = createRuntime(stores, async (msg) => {
+            handedOver.push(msg.id.msgId);
+        });
+
+        const pending = await runtime.admitIncomingMessage(createAcknowledgement(), SOURCE);
+
+        expect(pending.right).toEqual({ kind: 'pending-admission' });
+        await expect.poll(() => readAdmitControlStatuses(stores)).toEqual(['COMPLETED']);
+        expect(handedOver).toEqual(['control-ack']);
+    });
+
     // The carrier still reads an unhandled control; the diagnostic says it was storage, not a foreign control.
     it('answers an inline control not handled and names the storage failure in its admission outcome', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
