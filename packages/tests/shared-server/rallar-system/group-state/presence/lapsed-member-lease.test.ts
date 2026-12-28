@@ -1,11 +1,15 @@
 import type { GroupMutationReceipt } from '@shared-server/rallar-system/group-state/mutation/group-mutation-contracts.ts';
 import { groupStateGroupStorageKey } from '@shared-server/rallar-system/group-state/persistence/aggregate/group-aggregate-storage-keys.ts';
+import { SESSIONS_NAMESPACE } from '@shared-server/rallar-system/group-state/persistence/group-state-runtime-namespaces.ts';
+import { groupStatePresenceSessionStorageKey } from '@shared-server/rallar-system/group-state/persistence/presence/group-presence-storage-keys.ts';
 import { GroupPresenceSummaryWork } from '@shared-server/rallar-system/group-state/presence/group-presence-summary-worker.ts';
+import { toSessionPurgeAfterEpochMs } from '@shared-server/rallar-system/presence/session-expiry.ts';
 import { ROOM_EVENTS_NAMESPACE } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import { createTestGroupStateRepository } from '@shared-test/shared-server/create-test-state-repositories.ts';
+import { captureGroupPresencePolicy } from '@shared-web/browser/session/group-presence-policy.ts';
 import { ROOM_CLOCKS_METADATA_KEY } from '@shared/api/group-deadlines/room-clock.ts';
 import { GROUP_RETENTION_METADATA_KEY } from '@shared/api/group-retention.ts';
-import type { Group } from '@shared/api/group-types.ts';
+import type { Group, GroupPresenceSession } from '@shared/api/group-types.ts';
 import { createRoomEvent } from '@shared/api/room-events/room-event.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
@@ -17,14 +21,22 @@ import { convergeSummaryForTest, createMaintenance, createService, seedOpenGroup
 
 const ROOM = 'court';
 const LEASE_MS = 11_000;
-/** Carol's lease, which carol stops renewing, ends here after the room's base time; the others hold a longer one. */
+/** Carol's lease, which carol stops renewing, ends here after the room's base time; the others' leases end later. */
 const SILENT_LEASE_END = 5_000;
+/** When every member entered the room, after its base time. */
+const ENTERED = 20;
 const THREE_PLAYERS = ['alice', 'bob', 'carol'] as const;
+
+interface RenewalTiming {
+    readonly sentOffset: number;
+    readonly leaseMs: number;
+}
 
 interface PresentRoom {
     readonly database: GroupBarrierRepository;
     readonly base: number;
-    renew(principalId: string, attemptOffset: number, sentOffset?: number): Promise<GroupMutationReceipt>;
+    /** Sent when it is attempted, for a lease of 11 s, unless the timing says otherwise. */
+    renew(principalId: string, attemptOffset: number, timing?: Partial<RenewalTiming>): Promise<GroupMutationReceipt>;
     /** Runs the summary work with a worker whose clock reads the offset. */
     converge(offset: number, beforeWrite?: () => Promise<void>): Promise<void>;
     listed(): Promise<readonly string[]>;
@@ -38,7 +50,8 @@ afterEach(() => {
 
 async function createPresentRoom(
     players: readonly string[] = THREE_PLAYERS,
-    silent: readonly string[] = ['carol']
+    silent: readonly string[] = ['carol'],
+    otherLeaseEnd = 120_000
 ): Promise<PresentRoom> {
     const database = new GroupBarrierRepository();
     const base = Date.now();
@@ -57,14 +70,14 @@ async function createPresentRoom(
         await serviceAt(10).joinGroup(SCOPE, ROOM, { actorPrincipalId: principalId, requestId: `join-${principalId}` });
     }
     for (const principalId of players) {
-        await serviceAt(20).connectPresenceSession(SCOPE, ROOM, `${principalId}-session`, {
+        await serviceAt(ENTERED).connectPresenceSession(SCOPE, ROOM, `${principalId}-session`, {
             actorPrincipalId: principalId,
             actorSessionId: `${principalId}-session`,
             principalId,
             generationId: `presence-${principalId}`,
             connectionGenerationId: `socket-${principalId}`,
             publicationKey: null,
-            expiresAtEpochMs: base + (silent.includes(principalId) ? SILENT_LEASE_END : 60_000),
+            expiresAtEpochMs: base + (silent.includes(principalId) ? SILENT_LEASE_END : otherLeaseEnd),
             requestId: `connect-${principalId}`
         });
     }
@@ -94,13 +107,13 @@ async function createPresentRoom(
         });
     };
     await converge(30);
-    const renew: PresentRoom['renew'] = async (principalId, attemptOffset, sentOffset = attemptOffset) =>
+    const renew: PresentRoom['renew'] = async (principalId, attemptOffset, { sentOffset = attemptOffset, leaseMs = LEASE_MS } = {}) =>
         await serviceAt(attemptOffset).heartbeatPresenceSessionReceipt(SCOPE, ROOM, `${principalId}-session`, {
             generationId: `presence-${principalId}`,
             publicationKey: null,
             actorPrincipalId: principalId,
             lastHeartbeatAtEpochMs: base + sentOffset,
-            expiresAtEpochMs: base + sentOffset + LEASE_MS,
+            expiresAtEpochMs: base + sentOffset + leaseMs,
             requestId: `renew-${principalId}-${attemptOffset}`
         });
     return {
@@ -127,6 +140,33 @@ describe('a renewal in a room where another member stopped renewing', () => {
 
         expect((await room.renew('alice', SILENT_LEASE_END - 2)).outboxIds).toEqual([]);
         expect((await room.renew('bob', SILENT_LEASE_END - 1)).outboxIds).toEqual([]);
+    });
+
+    it('queues it at the very instant the lease ends', async () => {
+        const room = await createPresentRoom();
+
+        expect((await room.renew('alice', SILENT_LEASE_END)).outboxIds).toHaveLength(1);
+    });
+
+    it('still queues it 59 s after the lease ended', async () => {
+        const room = await createPresentRoom();
+
+        expect((await room.renew('alice', SILENT_LEASE_END + 59_000)).outboxIds).toHaveLength(1);
+    });
+
+    it('queues none for a member whose lease in a room of a longer name ended', async () => {
+        const room = await createPresentRoom();
+        await storeSession(room, 'court2', 'carol-session', (session) => ({ ...session, expiresAtEpochMs: room.base + SILENT_LEASE_END - 1 }));
+
+        expect((await room.renew('alice', SILENT_LEASE_END - 1)).outboxIds).toEqual([]);
+    });
+
+    it('succeeds beside an unreadable ended row of a session the summary does not list', async () => {
+        const room = await createPresentRoom();
+        await storeSession(room, ROOM, 'unlisted-session', () => ({}));
+
+        expect((await room.renew('alice', SILENT_LEASE_END - 1)).outboxIds).toEqual([]);
+        expect((await room.renew('alice', SILENT_LEASE_END + 1)).outboxIds).toHaveLength(1);
     });
 
     it('queues it once the lease ended, until the summary no longer lists the member', async () => {
@@ -176,6 +216,22 @@ describe('a renewal in a room where another member stopped renewing', () => {
         expect((await room.renew('alice', SILENT_LEASE_END + 2)).outboxIds).toEqual([]);
     });
 });
+
+/** Stores a row beside the room's own, made from carol's session, whose lease ended just before carol's. */
+async function storeSession(
+    room: PresentRoom,
+    groupId: string,
+    sessionId: string,
+    toValue: (carol: GroupPresenceSession) => object
+): Promise<void> {
+    const carol = await createTestGroupStateRepository(room.database).findPresenceSession({ ...groupRef(ROOM), sessionId: 'carol-session' });
+    await room.database.upsert({
+        namespace: SESSIONS_NAMESPACE,
+        key: groupStatePresenceSessionStorageKey({ ...groupRef(groupId), sessionId }),
+        value: JSON.stringify(toValue({ ...carol!, groupId, sessionId })),
+        expireAtTimestamp: toSessionPurgeAfterEpochMs(room.base + SILENT_LEASE_END - 1)
+    });
+}
 
 /** The room becomes the lobby of a running event. */
 async function storeEventRoom(room: PresentRoom): Promise<void> {
@@ -250,6 +306,39 @@ async function storeRoom(database: GroupBarrierRepository, change: Partial<Pick<
     expect(result.status).not.toBe('conflict');
 }
 
+describe('a room at rest', () => {
+    // Each request takes the whole timeout each way, the latest a renewal on time can arrive.
+    it.each([
+        { leaseMs: 2_000, renewalIntervalMs: 1_000, requestTimeoutMs: 300, retryMs: 50 },
+        { leaseMs: 1_000, renewalIntervalMs: 550, requestTimeoutMs: 100, retryMs: 50 },
+        { leaseMs: 11_000, renewalIntervalMs: 1_000, requestTimeoutMs: 2_000, retryMs: 250 }
+    ])('queues no work when all renew on time under a lease of $leaseMs ms renewed every $renewalIntervalMs ms', async (policy) => {
+        const { leaseMs, renewalIntervalMs, requestTimeoutMs } = captureGroupPresencePolicy(policy)!;
+        const room = await createPresentRoom(THREE_PLAYERS, [], ENTERED + leaseMs);
+        const queued: string[] = [];
+
+        for (let round = 1; round <= 10; round += 1) {
+            const sentOffset = ENTERED + round * (renewalIntervalMs + requestTimeoutMs);
+            for (const principalId of THREE_PLAYERS) {
+                queued.push(...(await room.renew(principalId, sentOffset + requestTimeoutMs, { sentOffset, leaseMs })).outboxIds);
+            }
+        }
+
+        expect(queued).toEqual([]);
+    });
+
+    it.each([
+        [2_000, 200],
+        [11_000, 1_000]
+    ])('queues it for a renewal under a lease of %i ms only in its last %i ms', async (leaseMs, lastMs) => {
+        const leaseEnd = ENTERED + leaseMs;
+        const room = await createPresentRoom(THREE_PLAYERS, [], leaseEnd);
+
+        expect((await room.renew('alice', leaseEnd - lastMs - 1)).outboxIds).toEqual([]);
+        expect((await room.renew('bob', leaseEnd - lastMs)).outboxIds).toHaveLength(1);
+    });
+});
+
 describe('API processes whose clocks differ', () => {
     it('keeps a member whose lease only the renewing process sees as ended', async () => {
         const room = await createPresentRoom();
@@ -268,7 +357,7 @@ describe('API processes whose clocks differ', () => {
         for (let second = 1; second <= 30; second += 1) {
             const offset = second * 1_000;
             await room.renew('carol', offset);
-            await room.renew('alice', offset + skew, offset);
+            await room.renew('alice', offset + skew, { sentOffset: offset });
             await room.renew('bob', offset);
             await room.converge(offset + skew);
             await room.converge(offset);

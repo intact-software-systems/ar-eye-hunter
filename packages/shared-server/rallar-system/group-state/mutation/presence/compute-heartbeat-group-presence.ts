@@ -23,8 +23,12 @@ import { validateGroupPresenceMutationAuthority } from './validate-group-presenc
  */
 const MAX_LAPSE_ANNOUNCERS = 8;
 
-/** A renewal attempted this close to the end of its lease may commit after a summary that already dropped the member. */
+/**
+ * A renewal attempted this close to the end of its lease may commit after a summary that already dropped the member.
+ * The share of the lease keeps the renewals of a short lease, which are on time with less than a second left, out.
+ */
 const LAST_INSTANT_RENEWAL_MSECS = 1_000;
+const LAST_INSTANT_LEASE_SHARE = 0.1;
 
 export function computeHeartbeatGroupPresence(
     command: Extract<GroupMutationCommand, { operation: 'heartbeatPresence'; }>,
@@ -106,11 +110,17 @@ export function isPureLeaseRenewalHeartbeat(
     const existing = read.targetPresence;
     return (
         existing !== null &&
-        existing.value.expiresAtEpochMs > facts.attemptAtEpochMs + LAST_INSTANT_RENEWAL_MSECS &&
+        !isLastInstantRenewal(existing.value, facts.attemptAtEpochMs) &&
         jsonEquals(existing.value.publicationKey, command.input.publicationKey) &&
         (read.presenceSummary?.value.activeSessionIds ?? []).includes(command.sessionId) &&
         !announcesLapsedMember(command.sessionId, read)
     );
+}
+
+function isLastInstantRenewal(stored: GroupPresenceSession, attemptAtEpochMs: number): boolean {
+    const leaseMs = stored.expiresAtEpochMs - stored.lastHeartbeatAtEpochMs;
+    const lastInstantMs = Math.min(LAST_INSTANT_RENEWAL_MSECS, leaseMs * LAST_INSTANT_LEASE_SHARE);
+    return stored.expiresAtEpochMs - attemptAtEpochMs <= lastInstantMs;
 }
 
 function announcesLapsedMember(sessionId: string, read: GroupMutationRead): boolean {

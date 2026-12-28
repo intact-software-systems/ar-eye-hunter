@@ -384,12 +384,13 @@ describe('runtime-state read batches', () => {
         }]);
     });
 
-    it('binds a value containment and an expiry floor as filters on the prefix range of the same statement', async () => {
+    it('binds a value containment and an expiry floor as filters on the prefix range of the same statement, and an expiry window without that range', async () => {
         const captured: CapturedQuery[] = [];
 
         await new PSqlRuntimeStateRepository(captureSql(captured, [])).readRuntimeStateBatch([
             LIVE_SESSIONS,
-            UNPURGED_PRESENCE
+            UNPURGED_PRESENCE,
+            ENDED_PRESENCE
         ]);
 
         expect(captured).toHaveLength(1);
@@ -408,6 +409,9 @@ describe('runtime-state read batches', () => {
             ...NO_SQL_SELECTOR_FIELDS,
             ...UNPURGED_PRESENCE,
             prefixEnd: `${ENTRY.key};`
+        }, {
+            ...NO_SQL_SELECTOR_FIELDS,
+            ...ENDED_PRESENCE
         }]);
     });
 

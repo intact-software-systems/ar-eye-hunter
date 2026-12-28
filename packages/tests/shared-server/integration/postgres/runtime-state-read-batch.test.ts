@@ -164,6 +164,12 @@ describe('Postgres runtime-state read batches', () => {
                        now() + interval '1 day'
                 from generate_series(1, 2000) as ordinal
             `;
+            // A deployed store holds many namespaces; in a store with one, an index without the namespace serves as well.
+            await sql`
+                insert into runtime_state_store (store_namespace, store_key, store_value, expire_at_ts)
+                select ${namespace} || ':other-' || other, 'key=' || ordinal, '{}', now() + ordinal * 7919 % 86400 * interval '1 second'
+                from generate_series(1, 10) as other, generate_series(1, 200) as ordinal
+            `;
             await sql`analyze runtime_state_store`;
             await new PSqlRuntimeStateRepository(captureStatements(captured)).readRuntimeStateBatch(
                 createFilteredSelectors(namespace)
@@ -184,7 +190,7 @@ describe('Postgres runtime-state read batches', () => {
             );
         }
         finally {
-            await sql`delete from runtime_state_store where store_namespace = ${namespace}`;
+            await sql`delete from runtime_state_store where starts_with(store_namespace, ${namespace})`;
             await sql.end();
         }
     });

@@ -242,11 +242,11 @@ function toSqlSelector(
 ): PSqlRuntimeStateReadBatchSelector {
     switch (selector.kind) {
         case 'key':
+        case 'prefix-expiring-within':
             return { ...NO_SQL_SELECTOR_FIELDS, ...selector };
         case 'prefix':
         case 'prefix-containing':
         case 'prefix-expiring-after':
-        case 'prefix-expiring-within':
             return { ...NO_SQL_SELECTOR_FIELDS, ...selector, prefixEnd: toExclusivePrefixEnd(selector.keyPrefix) };
         case 'prefix-suffix':
             return {

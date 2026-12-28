@@ -2,9 +2,11 @@ import type { GroupPresenceSession, GroupPresenceSummary, GroupRef } from '@shar
 
 import type { RuntimeStateReadBatchSelector } from '../../../../runtime-state/read-batch/runtime-state-read-batch.ts';
 import type { RuntimeStateEntryValue } from '../../../../runtime-state/runtime-state-json-store.ts';
-import { toSessionPurgeAfterEpochMs } from '../../../presence/session-expiry.ts';
+import {
+    DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS,
+    toSessionPurgeAfterEpochMs
+} from '../../../presence/session-expiry.ts';
 import type { JsonWireValue } from '../../../protocol/json-wire-identity.ts';
-import { DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS } from '../../presence/reconcile-expired-group-presence.ts';
 import { groupStateGroupStorageKey } from '../aggregate/group-aggregate-storage-keys.ts';
 import { SESSIONS_NAMESPACE } from '../group-state-runtime-namespaces.ts';
 import { decodeGroupStatePresenceSessionStorageKey } from './group-presence-storage-keys.ts';
@@ -36,17 +38,17 @@ type DecodePresenceSession = (
 
 /**
  * The ended sessions the summary still lists. One that disconnected is left out: its disconnect queued the summary
- * work itself.
+ * work itself. Rows the summary does not list are not decoded, so one that cannot be read fails no member's renewal.
  */
 export function toLapsedPresenceSessionIds(
     ended: readonly RuntimeStateEntryValue<JsonWireValue>[],
     summary: GroupPresenceSummary | undefined,
     decode: DecodePresenceSession
 ): readonly string[] {
+    const listed = summary?.activeSessionIds ?? [];
     return ended
-        .map((entry) => decode(decodeGroupStatePresenceSessionStorageKey(entry.entry.key).sessionId, entry).value)
-        .filter((session) =>
-            session.disconnectedAtEpochMs === null && summary?.activeSessionIds.includes(session.sessionId)
-        )
-        .map((session) => session.sessionId);
+        .map((entry) => ({ sessionId: decodeGroupStatePresenceSessionStorageKey(entry.entry.key).sessionId, entry }))
+        .filter(({ sessionId }) => listed.includes(sessionId))
+        .filter(({ sessionId, entry }) => decode(sessionId, entry).value.disconnectedAtEpochMs === null)
+        .map(({ sessionId }) => sessionId);
 }

@@ -90,8 +90,8 @@ async function withLapsedRoom(test: (room: LapsedRoom) => Promise<void>): Promis
         const [first, second] = [requirePostgresClient(clients, 0), requirePostgresClient(clients, 1)];
         const scope = { applicationId: 'lapsed-member-test', workspaceId: runId };
         const ref = { ...scope, groupId: ROOM };
-        const base = Date.now() - 1_000;
-        const silentLeaseEnd = base + 500;
+        const base = Date.now() - 11_500;
+        const silentLeaseEnd = base + 11_000;
         const repositoryOf = (sql: PSqlSql) => new GroupStateRepository(new PSqlRuntimeStateRepository(sql), new PSqlGroupStateEventRepository(sql));
         const serviceAt = (sql: PSqlSql, now: number) =>
             createTestGroupStateRuntime({
