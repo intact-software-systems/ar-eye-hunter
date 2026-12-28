@@ -1,5 +1,5 @@
 import type { ALControlIdentityConflict } from '../../delivery/al-control-identity-conflict.ts';
-import type { ALWorkOutcome } from '../../work/al-work-loop.ts';
+import type { ALWorkOutcome } from '../../work/al-work-queue-port.ts';
 import type { ALInboundMessageRuntime } from '../al-inbound-message-runtime.ts';
 import type { ALInboundControlReplayResult } from './al-inbound-control-admission.ts';
 
