@@ -19,14 +19,14 @@ requires four private views. Both choices are proposed pilot scope.
 
 ## Ownership and dependencies
 
-| Owner | Reuse or extract | Keep outside this boundary |
-| --- | --- | --- |
-| Rallar shared contracts | Scoped room references, events and match results. Add explicit activity and occurrence bindings. | Game rules and UI labels |
-| Rallar Web | Guest admission, invitation recovery, offer refresh, device transfer, launch and return | React, app routing and service worker ownership |
-| Rallar React | Optional accessible controls driven by browser state and actions | Global CSS, mandatory shell or credentials |
-| Rallar Server and API | Event authority, scoped admission, delegation, pairing and accepted result records | Legal moves, hands and board positions |
-| Table and Cards | Game setup, referee, private and public views, native results and standalone modes | Other applications' credentials and rosters |
-| Game Night | Activity selection, host controls, TV composition, evening scoring and navigation | Game state and independent identity stores |
+| Owner                   | Reuse or extract                                                                                 | Keep outside this boundary                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| Rallar shared contracts | Scoped room references, events and match results. Add explicit activity and occurrence bindings. | Game rules and UI labels                        |
+| Rallar Web              | Guest admission, invitation recovery, offer refresh, device transfer, launch and return          | React, app routing and service worker ownership |
+| Rallar React            | Optional accessible controls driven by browser state and actions                                 | Global CSS, mandatory shell or credentials      |
+| Rallar Server and API   | Event authority, scoped admission, delegation, pairing and accepted result records               | Legal moves, hands and board positions          |
+| Table and Cards         | Game setup, referee, private and public views, native results and standalone modes               | Other applications' credentials and rosters     |
+| Game Night              | Activity selection, host controls, TV composition, evening scoring and navigation                | Game state and independent identity stores      |
 
 Reuse [room events](../../packages/shared-server/rallar-system/room-events/),
 [the browser event owner](../../packages/shared-web/browser/rooms/events/rallar-room-event.ts)
