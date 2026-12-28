@@ -4,12 +4,13 @@ import { afterAll, expect, it, vi } from 'vitest';
 import { browserCredentialStore } from '@shared-web/browser/auth/browser-credential-store.ts';
 import { guestRoomProofKey } from '@shared-web/browser/rooms/entry/guest-room-requests.ts';
 import { saveEventGuestAccess } from '@shared-web/browser/rooms/events/guest-event-access.ts';
+import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { ROOM_GUEST_LIFETIME_MS } from '@shared/api/room-guests/invitation.ts';
 
 import { scope } from '../../src/table-participants.ts';
 
-let activeVisit: unknown = null;
-function replaceState(state: unknown) {
+let activeVisit: ApiJsonValue = null;
+function replaceState(state: ApiJsonValue) {
     activeVisit = state;
 }
 vi.stubGlobal('window', { history: { replaceState }, location: { pathname: '/', reload: vi.fn() } });
