@@ -52,7 +52,7 @@ export interface LaneRow {
 }
 
 const AR_EYE_ROOMS = ['ar-eye', 'move-together', 'matchmaking', 'ar-eye-tournaments'] as const;
-/** The game lanes a change of the platform leaves out. Fjordfall's stay: its rooms are tested on the real API-v1 (TOOL5). */
+/** The game lanes a change of API-v1 leaves out. Fjordfall's stay: its rooms are tested on the real API-v1 (TOOL5). */
 const LANES_OF_OTHER_GAMES = GAME_LANES.filter((lane) => !FJORDFALL_LANES.some((fjordfall) => fjordfall === lane));
 const RELIC_ROOMS = ['relic', 'relic-continuity', 'matchmaking', 'relic-tournaments'] as const;
 

@@ -415,7 +415,7 @@ selection, and its failure does not matter.
 The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town`,
 `rallar-table` and `fjordfall`)
 validate in `games-release-gate.yml`: required for broad ready-PR validation when the selection names one of
-its lanes, skipped in draft, and never run on the deploy path. A change of API-v1 selects Fjordfall's lanes and no other game's.
+its lanes, skipped in draft, and never run on the deploy path. A change of API-v1's source selects Fjordfall's lanes and no other game's.
 Its lanes run in parallel:
 
 | Lane                    | Runs                                                                                                                                                                                                                             |

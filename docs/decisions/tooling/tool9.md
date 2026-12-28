@@ -46,11 +46,12 @@
 - What it replaces: the step that detected game changes, `scripts/alm-lane-selection` and
   `scripts/fjordfall-lane-selection`. Their answers for product paths stay: a change of the platform alone runs no lane
   of the other games, and what cannot change the ALM lane does not run its full scope.
-- Fjordfall keeps the rule of TOOL5, as rows of the one table: its lanes run for a change of API-v1, for which every other game
+- Fjordfall keeps the rule of TOOL5, as rows of the one table: its lanes run for a change of API-v1's source, for which every other game
   is left out. On the 14,339 files of that day the table and the separate rule differ for 334. The 299 tests of API-v1 no longer
   run Fjordfall, whose lanes read none of them. 33 files without a narrow row, such as the loose files in `packages/tests/`, do
   run it. The other two were the rule itself.
 - A selection that fails no longer runs Fjordfall in place of an answer, as TOOL5 had it: no lane runs and the result fails.
+  The coordinating session agreed to this on 2026-12-28; it was not put to the maintainer.
 - What the gate no longer checks: for a change of tests or of one game, the lanes that open none of its files. The table is
   held by `packages/tests/repo/lane-selection/lane-reach.test.ts`, which follows every import and every path written as text
   from what each lane starts. It does not follow a path that a program puts together from variables, a file a page fetches by
