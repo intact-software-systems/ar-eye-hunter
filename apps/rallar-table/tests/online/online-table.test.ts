@@ -58,8 +58,9 @@ class TestRoom {
     stops = 0;
     syncs = 0;
 
-    table(sessionId: string): OnlineTable<Placement, number> {
+    table(sessionId: string, options: { series?: string; resuming?: boolean; } = {}): OnlineTable<Placement, number> {
         return new OnlineTable({
+            ...options,
             room: { roomRef, snapshot: () => this.snapshot },
             rules: placement,
             isPosition: isPlacement,
@@ -455,4 +456,16 @@ it('cannot silently replace the existing director with a new host runtime after 
     expect(room.view(host).match).toBeUndefined();
     reloaded.stop();
     expect(room.stops).toBe(2);
+});
+
+it('refuses to restart a switched game when the host reloads without its accepted board', async () => {
+    const room = beginTest();
+    const original = room.table(host, { series: 'second' });
+    await original.start();
+    original.stop();
+    const reloaded = room.table(host, { series: 'second', resuming: true });
+    await reloaded.start();
+    expect(room.view(host).ended).toBe(true);
+    expect(room.view(host).match).toBeUndefined();
+    reloaded.stop();
 });
