@@ -6,6 +6,40 @@ import {
 
 import { button, picture, worldFile } from './studio-controls.ts';
 
+test('Powers explains water and size before a still drawing swims or a car floats', async ({ page }) => {
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.goto('/#studio');
+    for (const name of ['Try the trout', 'Make 3D', 'Powers']) {
+        await button(page, name).click();
+    }
+    const picker = page.getByRole('group', { name: 'Movement', exact: true });
+    for (const [width, height] of [[320, 568], [844, 390], [568, 320]]) {
+        await page.setViewportSize({ width, height });
+        await picture(page, 'still-powers-' + width);
+        const more = page.getByRole('group', { name: 'More powers' }).getByRole('button');
+        await expect(more).toHaveCount(3);
+        for (const action of await more.all()) {
+            await expect(action).toBeInViewport({ ratio: .98, timeout: 2000 });
+            const bounds = await action.boundingBox();
+            expect(bounds?.width).toBeGreaterThanOrEqual(44);
+            expect(bounds?.height).toBeGreaterThanOrEqual(44);
+        }
+        await expect.soft(picker.getByText(/Drive.*land.*Swim.*Float.*water.*size/i)).toBeInViewport({
+            ratio: .98,
+            timeout: 2000
+        });
+    }
+    await button(page, 'Drive').click();
+    await button(page, 'Float').click();
+    const question = page.getByRole('group', { name: 'Change movement' });
+    await picture(page, 'float-switch');
+    await expect.soft(question.getByText(/Drive.*Float.*water.*size/i)).toBeInViewport({ ratio: .98, timeout: 2000 });
+    await expect(button(page, 'Switch to Float')).toBeInViewport({ ratio: .98 });
+    await button(page, 'Switch to Float').click();
+    await expect(button(page, 'Float')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(page, 'Drive')).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('Powers names a moving platform and explains what switching removes before I decide', async ({ page }) => {
     await page.goto('/#studio');
     for (const name of ['Try the trout', 'Make 3D', 'Bring to life', 'More recipes']) {
@@ -103,12 +137,19 @@ async function walkAshore(page: Page) {
         await button(page, name).click();
     }
     const [fish] = (await worldFile(page)).world.objects;
-    for (const name of ['Close', 'Powers', 'Walk', 'Switch to Walk', 'Choose land', 'Move here']) {
+    for (const name of ['Close', 'Powers', 'Walk']) {
+        await button(page, name).click();
+    }
+    const question = page.getByRole('group', { name: 'Change movement' });
+    await picture(page, 'walk-switch');
+    await expect(question).toContainText(/Walk.*land.*road.*size/i, { timeout: 2000 });
+    for (const name of ['Switch to Walk', 'Choose land', 'Move here']) {
         await button(page, name).click();
     }
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();
     const [walker] = (await worldFile(page)).world.objects;
     expect(walker.travelDesign?.gait?.kind).toBe('Walk');
+    expect(walker.scale).toBe(fish.scale);
     await button(page, 'Close').click();
     return { fish, walker };
 }
