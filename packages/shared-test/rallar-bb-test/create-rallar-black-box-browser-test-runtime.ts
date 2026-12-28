@@ -39,6 +39,12 @@ import { toRallarBrowserEventInput } from './browser/to-rallar-browser-event-inp
 import { measureBrowserClockOffset, type BrowserClockEnvironment } from './clock/measure-browser-clock-offset.ts';
 import { computeRallarBlackBoxDiagnosticSeverity } from './diagnostics.ts';
 import { decodeRtcCaptureSupport } from './distributed/rtc-capture-support.ts';
+import {
+    createCommandAddressCheck,
+    readPageOrigin,
+    type OwnAddressCheck
+} from './own-addresses/create-own-address-check.ts';
+import { toOwnAddressEnvironment, validateControlServerConfig } from './own-addresses/to-own-address-environment.ts';
 import type {
     RallarBlackBoxTestAlmUsage,
     RallarBlackBoxTestCleanupInput,
@@ -57,6 +63,8 @@ import { sleepWithAbort } from './runtime/sleep-with-abort.ts';
 export interface CreateRallarBlackBoxBrowserTestRuntimeInput extends BrowserClockEnvironment {
     readonly eventHistory: RallarBlackBoxEventHistoryPolicy;
     readonly routineBrowserDiagnostics: RallarBlackBoxRoutineBrowserDiagnostics;
+    /** Whether a command of the control server may use the address. */
+    readonly isOwnAddress: OwnAddressCheck;
     readonly idFactory: (prefix: string) => string;
 }
 
@@ -72,23 +80,32 @@ namespace BrowserCommandAdapter {
         readonly rallar: RallarBlackBoxTestRecord | undefined;
         readonly errors: readonly BrowserWebSocketCommands.CloseError[];
     }
+
+    /** What runs a command, bound to the ways out of the page the command may take. */
+    export interface CommandOwners {
+        readonly environment: CreateRallarBlackBoxBrowserTestRuntimeInput;
+        readonly sockets: BrowserWebSocketCommands;
+        readonly http: BrowserHttpRequests;
+        readonly rtc: BrowserRtcCommands;
+        readonly features: BrowserRallarFeatureCommands;
+    }
 }
 
 class BrowserCommandAdapter {
     private readonly environment: CreateRallarBlackBoxBrowserTestRuntimeInput;
-    private readonly sockets: BrowserWebSocketCommands;
-    private readonly http: BrowserHttpRequests;
-    private readonly rtc: BrowserRtcCommands;
-    private readonly features: BrowserRallarFeatureCommands;
+    private readonly pageOwners: BrowserCommandAdapter.CommandOwners;
+    private readonly controlServerOwners: BrowserCommandAdapter.CommandOwners;
     private omittedRoutineBrowserDiagnostics = 0;
     private forwardedBrowserDiagnostics = 0;
 
     constructor(environment: CreateRallarBlackBoxBrowserTestRuntimeInput) {
         this.environment = environment;
-        this.sockets = new BrowserWebSocketCommands(environment);
-        this.http = new BrowserHttpRequests(environment);
-        this.rtc = new BrowserRtcCommands(environment);
-        this.features = new BrowserRallarFeatureCommands(environment);
+        const openSockets = { webSockets: new Map(), disposers: new Map() };
+        this.pageOwners = createCommandOwners(environment, openSockets);
+        this.controlServerOwners = createCommandOwners(
+            toOwnAddressEnvironment(environment, environment.isOwnAddress),
+            openSockets
+        );
     }
 
     receiveRallarBrowserEvent(
@@ -131,26 +148,27 @@ class BrowserCommandAdapter {
         if (delayMs > 0) {
             await this.environment.sleep(delayMs, context.abortSignal?.());
         }
+        const owners = context.fromControlServer ? this.controlServerOwners : this.pageOwners;
         if (FEATURE_COMMAND_PREFIXES.some((prefix) => command.kind.startsWith(prefix))) {
-            return await this.features.dispatch(command, context);
+            return await owners.features.dispatch(command, context);
         }
         switch (command.kind) {
             case 'rtc.connect':
-                return await this.rtc.connectRtc(command, context);
+                return await owners.rtc.connectRtc(command, context);
             case 'rtc.send':
-                return await this.rtc.sendRtc(command, context);
+                return await owners.rtc.sendRtc(command, context);
             case 'rtc.stream':
-                return await new BrowserRtcStream({ environment: this.environment, command, context }).start();
+                return await new BrowserRtcStream({ environment: owners.environment, command, context }).start();
             case 'ws.open':
-                return await this.sockets.openWebSocket(command, context);
+                return await owners.sockets.openWebSocket(command, context);
             case 'ws.send':
-                return await this.sockets.sendWebSocket(command, context);
+                return await owners.sockets.sendWebSocket(command, context);
             case 'ws.close':
-                return this.sockets.closeWebSocket(command);
+                return owners.sockets.closeWebSocket(command);
             case 'http.request':
-                return await this.http.httpRequest(command, context);
+                return await owners.http.httpRequest(command, context);
             case 'clock.offset':
-                return await measureBrowserClockOffset(command, context, this.environment);
+                return await measureBrowserClockOffset(command, context, owners.environment);
             case 'messages.send':
             case 'messages.observe':
             case 'messages.cancel':
@@ -165,7 +183,7 @@ class BrowserCommandAdapter {
             case 'fault.inject':
             case 'storage.counters':
             case 'agent.reload':
-                return await dispatchAlmBrowserCommand(this.createAlmBrowserPort(), command, context);
+                return await dispatchAlmBrowserCommand(createAlmBrowserPort(owners.environment), command, context);
             default:
                 return await this.dispatchLifecycleCommand(command, context);
         }
@@ -204,7 +222,7 @@ class BrowserCommandAdapter {
                         }),
                         stats: await context.updateStats(command.commandId),
                         browserDiagnostics: this.getDiagnosticsReceipt(),
-                        webSockets: this.sockets.connectionNames()
+                        webSockets: this.pageOwners.sockets.connectionNames()
                     },
                     nextStatus: context.state().status
                 };
@@ -221,24 +239,6 @@ class BrowserCommandAdapter {
             default:
                 return undefined;
         }
-    }
-
-    private createAlmBrowserPort(): RallarBlackBoxAlmBrowserPort {
-        return {
-            requireRuntime: () => requireBrowserCommandRuntime(this.environment),
-            commandAbortScope: (command, context) =>
-                createBrowserCommandAbortScope(command, context, this.environment.now),
-            withAbort: (operation, signal) => withBrowserCommandAbort(operation, signal),
-            resolveCommandFields: (command, context) =>
-                replaceCommandPlaceholders(command, {
-                    config: context.config(),
-                    session: this.environment.readSession(),
-                    wsTicket: undefined
-                }),
-            resolveConnection: (command, context) => resolveAlmConnectionName(command, context.config()),
-            sleep: (ms) => this.environment.sleep(ms),
-            now: () => this.environment.now()
-        };
     }
 
     private async close(
@@ -258,7 +258,7 @@ class BrowserCommandAdapter {
     }
 
     private async closeOwnedResources(tolerant: boolean): Promise<BrowserCommandAdapter.ClosedResources> {
-        const { webSocketCount, errors } = this.sockets.closeAll();
+        const { webSocketCount, errors } = this.pageOwners.sockets.closeAll();
         const closeErrors = [...errors];
         let rallar: RallarBlackBoxTestRecord | undefined;
         try {
@@ -274,6 +274,38 @@ class BrowserCommandAdapter {
     }
 }
 
+function createCommandOwners(
+    environment: CreateRallarBlackBoxBrowserTestRuntimeInput,
+    openSockets: BrowserWebSocketCommands.OpenSockets
+): BrowserCommandAdapter.CommandOwners {
+    return {
+        environment,
+        sockets: new BrowserWebSocketCommands(environment, openSockets),
+        http: new BrowserHttpRequests(environment),
+        rtc: new BrowserRtcCommands(environment),
+        features: new BrowserRallarFeatureCommands(environment)
+    };
+}
+
+function createAlmBrowserPort(
+    environment: CreateRallarBlackBoxBrowserTestRuntimeInput
+): RallarBlackBoxAlmBrowserPort {
+    return {
+        requireRuntime: () => requireBrowserCommandRuntime(environment),
+        commandAbortScope: (command, context) => createBrowserCommandAbortScope(command, context, environment.now),
+        withAbort: (operation, signal) => withBrowserCommandAbort(operation, signal),
+        resolveCommandFields: (command, context) =>
+            replaceCommandPlaceholders(command, {
+                config: context.config(),
+                session: environment.readSession(),
+                wsTicket: undefined
+            }),
+        resolveConnection: (command, context) => resolveAlmConnectionName(command, context.config()),
+        sleep: (ms) => environment.sleep(ms),
+        now: () => environment.now()
+    };
+}
+
 export function createDefaultRallarBlackBoxBrowserTestRuntime(
     options: CreateRallarBlackBoxBrowserTestRuntimeOptions = {}
 ): RallarBlackBoxBrowserTestRuntime {
@@ -281,6 +313,7 @@ export function createDefaultRallarBlackBoxBrowserTestRuntime(
     return createRallarBlackBoxBrowserTestRuntime({
         eventHistory: options.eventHistory ?? { mode: 'full' },
         routineBrowserDiagnostics: options.routineBrowserDiagnostics ?? 'enabled',
+        isOwnAddress: options.isOwnAddress ?? createCommandAddressCheck(readPageOrigin()),
         rallarRuntime: options.rallarRuntime,
         fetch: options.fetch ?? globalThis.fetch?.bind(globalThis),
         webSocketFactory: options.webSocketFactory ?? createDefaultBrowserWebSocketFactory(),
@@ -309,6 +342,7 @@ export function createRallarBlackBoxBrowserTestRuntime(
         idFactory: dependencies.idFactory,
         commandRunner: (command, context) => adapter.dispatch(command, context),
         cleanup: (input, context) => adapter.cleanupOwnedResources(input, context),
+        validateControlServerConfig: (config) => validateControlServerConfig(config, dependencies.isOwnAddress),
         readAlmUsage: rallarRuntime === undefined
             ? undefined
             : async () => decodeAlmUsageResultValue(await rallarRuntime.readAlmUsage()),
