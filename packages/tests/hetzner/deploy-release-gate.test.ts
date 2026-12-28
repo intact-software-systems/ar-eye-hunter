@@ -25,7 +25,10 @@ interface CloudflareWebTarget {
 
 /** The part of an app's `cloudflare.config.ts` that names the Worker it deploys to. */
 interface CloudflareConfig {
-    readonly worker: { readonly name: string; };
+    readonly worker: {
+        readonly name: string;
+        readonly assets?: { readonly notFoundHandling: string; };
+    };
 }
 
 interface DeployWorkflowJob {
@@ -121,6 +124,19 @@ describe('Deploy workflow release gate', () => {
         }
 
         expect(targets.map(({ app, worker }) => ({ app, worker })).sort(byApp)).toEqual(configuredApps.sort(byApp));
+    });
+
+    it('deploys Fjordfall once with the hosted API and SPA navigation fallback', async () => {
+        const workflow = await readDeployWorkflow();
+        const targets = workflow.jobs['cloudflare-web'].strategy?.matrix.include ?? [];
+        expect(targets.filter((target) => target.app === 'fjordfall')).toEqual([{
+            app: 'fjordfall',
+            worker: 'fjordfall',
+            api_variable: 'VITE_RALLAR_API_BASE_URL',
+            api_base_url: 'https://api.rallar.intactss.com'
+        }]);
+        const config = await readCloudflareConfig('fjordfall');
+        expect(config?.worker.assets?.notFoundHandling).toBe('single-page-application');
     });
 
     // Each page states the commit it was built from, so a page can tell when a newer server build replaced its own.

@@ -196,6 +196,7 @@ function renderOrganizer({ resource, invitation, renderHost, advertise }: Pickup
 async function startPickupEvent(pickup: PickupEvent): Promise<void> {
     const { invitation, resource, clientId, alerts, recovery } = pickup;
     let inCourt = false;
+    let queueRetryPending = false;
     const clicked = followPickupAlert({
         lobby: invitation.lobby,
         event: resource,
@@ -208,6 +209,9 @@ async function startPickupEvent(pickup: PickupEvent): Promise<void> {
         if (recovery.moved) {
             return;
         }
+        const { busy, retryPending } = resource.getState();
+        // A refused view read or a changed session gives up the request, and a later retry is another action's.
+        queueRetryPending &&= busy || retryPending;
         renderOrganizer(pickup);
         renderPickupEvent({
             state: resource.getState(),
@@ -218,12 +222,22 @@ async function startPickupEvent(pickup: PickupEvent): Promise<void> {
             signedIn: rallar.session() !== undefined
         });
     };
-    bind(retry, () => resource.retry());
-    bind(queue, async () => {
-        await resource.act({ action: 'propose', partyId: crypto.randomUUID(), players: [clientId] });
+    const finishQueueing = async () => {
+        queueRetryPending = resource.getState().retryPending;
         inCourt = false;
         await clicked.dismiss();
         render();
+    };
+    bind(retry, async () => {
+        const queueing = queueRetryPending;
+        await resource.retry();
+        if (queueing) {
+            await finishQueueing();
+        }
+    });
+    bind(queue, async () => {
+        await resource.act({ action: 'propose', partyId: crypto.randomUUID(), players: [clientId] });
+        await finishQueueing();
     });
     bind(leave, () => resource.act({ action: 'leave-queue' }));
     bind(enter, async () => {

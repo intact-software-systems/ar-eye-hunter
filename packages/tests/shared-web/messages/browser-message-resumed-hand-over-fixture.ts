@@ -106,6 +106,7 @@ export function createResumedFixture(input: ResumedFixtureInput = {}): ResumedFi
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     return {

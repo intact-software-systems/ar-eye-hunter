@@ -217,6 +217,21 @@ describe('the director relay\'s outputs on an edge-ordered channel', () => {
         expect(room.client.gaps).toEqual([]);
     });
 
+    it('does not hand over an output of a director that was replaced while it was on its way', async () => {
+        const rooms = [createRoomSnapshot('room-1', DIRECTOR_SESSION_ID)];
+        const director = createRelayPage(DIRECTOR_SESSION_ID, rooms[0]);
+        const { page, runtime } = createDirectorRelayPage('client-session', rooms);
+        const { seen } = openRelay(runtime, rooms[0]);
+        const [inTime, late] = await sendOutputs(director, [{ n: 1, receipted: true }, { n: 2, receipted: true }]);
+        await page.deliver('ws', inTime);
+
+        rooms[0] = createRoomSnapshot('room-1', 'next-director-session');
+        await page.deliver('ws', late);
+        await settleTurns();
+
+        expect(seen).toEqual([1]);
+    });
+
     it('does not hand over an output that carries no order stamp', async () => {
         const room = createDirectorRoom();
         await room.director.page.messages.rtc.send<RallarDirectorRelayEnvelope<Output>>({

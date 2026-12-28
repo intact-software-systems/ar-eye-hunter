@@ -18,6 +18,7 @@ import {
 import { managedApiDiagnosticSecrets, waitForManagedApiReady } from '../managed-api/api-v1-managed-api-readiness.mts';
 import { withManagedPostgresRunDatabase } from '../managed-api/api-v1-managed-postgres-run-database.mts';
 import { startManagedApiServer, stopManagedApiServer } from '../managed-api/api-v1-managed-process-lifecycle.mts';
+import { configureManagedReplicaLinks } from '../managed-api/create-managed-replica-link-environment.mts';
 import { withManagedApiServerPlans, type ManagedApiServerPlan } from '../managed-api/with-managed-api-server-plans.mts';
 import { ApiV1RtcTopologyProofApi, type ProofSession } from '../topology-replay/api-v1-rtc-topology-proof-api.mts';
 import {
@@ -81,7 +82,12 @@ async function runLogoutClusterProof(): Promise<void> {
             stderr: 'inherit'
         });
         assert.deepEqual(await migration.exited, 0);
-        const plans = toManagedApiServerPlans(options, env, artifactDir).map((plan, index) => ({
+        const basePlans = configureManagedReplicaLinks(
+            toManagedApiServerPlans(options, env, artifactDir),
+            artifactDir,
+            environment
+        );
+        const plans = basePlans.map((plan, index) => ({
             ...plan,
             env: { ...plan.env, RALLAR_API_QUEUE_WORKERS: index === 0 ? 'enabled' : 'disabled' }
         }));

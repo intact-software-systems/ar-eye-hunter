@@ -62,6 +62,9 @@ not overlap them.
 Set `RALLAR_API_CONFIGURATION_PROFILE=prod-hardened` for admin-only registration, disabled static
 clients, and forced production hardening. Both profiles require a stable
 `RALLAR_AUTH_CREDENTIAL_SECRET` of at least 32 characters and keep secrets outside committed JSON.
+Set the six `RALLAR_REPLICA_LINK_*` variables, also for one process: both profiles use PostgreSQL
+pub/sub, and the server does not start without them
+([Replica Links](../../docs/environment-variables.md#replica-links)). The hosted deploy scripts set them.
 API-v1 reads the selected profile, allowlisted overrides, and environment-only secrets once,
 validates the complete object, freezes it, and injects its owned sections into runtime consumers.
 There is no environment-name alias or separate hardening reader.

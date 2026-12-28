@@ -1,10 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { leaveTable, startAccount, type TableRoom } from './table-room.ts';
-export function useLobbySession(
-    setUser: (user: string | undefined) => void,
-    setBusy: (busy: boolean) => void,
-    setError: (error: string) => void
-) {
+
+import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+
+import { gameNightNavigation } from './game-night/game-night-navigation.ts';
+import { leaveTable, resumeTable, startAccount, type TableRoom } from './table-room.ts';
+
+interface LobbySession {
+    setUser(user: string | undefined): void;
+    setBusy(busy: boolean): void;
+    setError(error: string): void;
+    setTable(table: TableRoom): void;
+}
+
+export function useLobbySession({ setUser, setBusy, setError, setTable }: LobbySession) {
     const [lifetime] = useState(() => new AbortController());
     const pending = useRef<Promise<void> | undefined>(undefined);
     const current = useRef<TableRoom | undefined>(undefined);
@@ -21,6 +29,29 @@ export function useLobbySession(
                 return;
             }
             setUser(username);
+            const visit = gameNightNavigation.friendTable;
+            if (visit) {
+                const table = await resumeTable(visit, signal).catch((error) => {
+                    if (
+                        !signal.aborted && error instanceof Error &&
+                        [403, 404, 410].some((status) => hasApiErrorStatus(error, status))
+                    ) {
+                        return undefined;
+                    }
+                    throw error;
+                });
+                if (signal.aborted) {
+                    return;
+                }
+                if (table) {
+                    current.current = table;
+                    setTable(table);
+                }
+                else {
+                    gameNightNavigation.rememberFriendTable(undefined);
+                    setError('Cannot resume this table. Please join again.');
+                }
+            }
             setBusy(false);
             await closed.promise;
             await pending.current;
@@ -41,6 +72,7 @@ export function useLobbySession(
             }
         });
         return () => {
+            gameNightNavigation.rememberFriendTable(undefined);
             lifetime.abort();
             closed.resolve();
         };

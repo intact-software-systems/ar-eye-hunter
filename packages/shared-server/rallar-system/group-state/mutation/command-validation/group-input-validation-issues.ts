@@ -1,5 +1,7 @@
 import { hasAtMostCharacters } from '@shared/api/group-directory/group-text-limits.ts';
 
+import { decodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
+
 export interface GroupInputFieldRule {
     readonly key: string;
     readonly kind: 'string' | 'boolean' | 'positive-integer' | 'nonnegative-integer' | 'object' | 'enum';
@@ -68,47 +70,10 @@ function resolveGroupInputFieldIssue(value: unknown, rule: GroupInputFieldRule, 
 
 export function validateGroupInputJson(value: unknown, label: string): readonly TypeError[] {
     try {
-        return validateJsonValue({ value, label, ancestors: new Set<object>() });
-    }
-    catch {
-        return [new TypeError(`${label} must be JSON-safe`)];
-    }
-}
-
-interface JsonValueValidationInput {
-    readonly value: unknown;
-    readonly label: string;
-    readonly ancestors: ReadonlySet<object>;
-}
-
-function validateJsonValue({ value, label, ancestors }: JsonValueValidationInput): readonly TypeError[] {
-    if (value === null || typeof value === 'string' || typeof value === 'boolean') {
+        decodeJsonWireValue(value, label);
         return [];
     }
-    if (typeof value === 'number') {
-        return Number.isFinite(value) && !Object.is(value, -0)
-            ? []
-            : [new TypeError(`${label} must contain only JSON-safe numbers`)];
+    catch (error) {
+        return [error instanceof TypeError ? error : new TypeError(`${label} must be JSON-safe`)];
     }
-    if (typeof value !== 'object') {
-        return [new TypeError(`${label} must be JSON-safe`)];
-    }
-    if (ancestors.has(value)) {
-        return [new TypeError(`${label} must not be cyclic`)];
-    }
-    const nextAncestors = new Set([...ancestors, value]);
-    if (Array.isArray(value)) {
-        return Array.from(value).flatMap((entry) =>
-            validateJsonValue({ value: entry, label, ancestors: nextAncestors })
-        );
-    }
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-        return [new TypeError(`${label} must use plain objects`)];
-    }
-    return Object.entries(value).flatMap(([key, entry]) =>
-        entry === undefined
-            ? [new TypeError(`${label}.${key} must be present`)]
-            : validateJsonValue({ value: entry, label, ancestors: nextAncestors })
-    );
 }

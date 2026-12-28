@@ -244,7 +244,7 @@ export function toCreateGroupStateRequest(
     const { room } = input;
     return {
         groupId: input.groupId,
-        slug: toRoomGroupStateSlug(room.displayName),
+        ...toRoomSlugField(room.displayName),
         displayName: room.displayName,
         kind: 'room',
         ...(room.description === undefined ? {} : { description: room.description }),
@@ -594,6 +594,12 @@ function toMutationAuditFields(
     request: RoomGroupStateMutationAuditFields
 ): RoomGroupStateMutationAuditFields {
     return request.reason === undefined ? {} : { reason: request.reason };
+}
+
+/** A name without a Latin letter or digit gives no slug. A blank name keeps the empty one, which the server refuses. */
+function toRoomSlugField(displayName: string): Pick<CreateStateGroupBody, 'slug'> {
+    const slug = toRoomGroupStateSlug(displayName);
+    return slug === '' && displayName.trim() !== '' ? {} : { slug };
 }
 
 function toRoomGroupStateSlug(displayName: string): string {

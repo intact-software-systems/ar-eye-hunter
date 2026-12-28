@@ -1,0 +1,41 @@
+Area	Layout	Example	Status	Journey	Events
+Adventures	wide	adventures.spec.ts	failed	Fish guides a swimmer into the practice lagoon	0
+Adventures	wide	games.spec.ts	failed	play an editable race, finish and restart	0
+Adventures	wide	mission-results.spec.ts	failed	read race results on short screens and return to the authored course	0
+Adventures	wide	open-adventure.spec.ts	failed	ride the lift to deliver a villager then keep a clean course	0
+Adventures	wide	porch-light.spec.ts	failed	a saved porch lantern warms the grass in front of the companion home at night	4
+Adventures	wide	shell-factory.spec.ts	failed	a full cart waits for me and the next shell takes its turn	0
+Adventures	wide	shell-race.spec.ts	failed	turn my island into a shell race and give a friend another turn	10
+Adventures	wide	test-game.spec.ts	failed	test a reordered course and resume the exact quest edit with history intact	0
+Arrival	wide	borrow-landmark.spec.ts	failed	borrow a boathouse in Blank world and keep a hand-drawn boot attached after reopening	2
+Arrival	wide	guide.spec.ts	failed	learn to build a Car and keep progress	0
+Arrival	wide	landmarks.spec.ts	failed	the Grasslands windmill turns on the skyline and stops in reduced motion	17
+Arrival	wide	map.spec.ts	failed	zoom into the crowded shell trail and guide both ways	0
+Arrival	wide	season-settings.spec.ts	failed	change season without replacing the landscape, then undo and import the skating choice	8
+Bringing to life	wide	movement-style.spec.ts	failed	read every flight direction without overlapping neighbouring controls	5
+Building	wide	logic-blocks.spec.ts	failed	build a conditional rule with logic blocks, switch views and reorder its actions	19
+Building	wide	machine-trial.spec.ts	failed	follow a self-starting belt without repeating its name	0
+Building	wide	rule-reuse.spec.ts	failed	reuse a rule, cancel it, then choose a fresh target and save a separate copy	0
+Building	wide	signal-draft.spec.ts	failed	keep a count draft safe while tracing a signal	0
+Building	wide	terrain.spec.ts	failed	save a terrain stroke and undo it	0
+Building	wide	walk-inside.spec.ts	failed	turn a fresh drawing into an editable walk-in room and undo	2
+Building	wide	world-effects.spec.ts	failed	the full Stop instruction stays above the sticky actions for Call companion	7
+Making	wide	face-finish.spec.ts	failed	two Mint faces keep separate finishes through undo, reload and placement	11
+Making	wide	quiet-paper.spec.ts	failed	the first stroke keeps Fill under the same fingertip when Wake up appears	4
+Making	wide	rotation.spec.ts	failed	rotation releases Gas until a fresh press	2
+Making	wide	template.spec.ts	failed	save a template, transfer the painted map and use it in a fresh world	5
+Making	wide	touch.spec.ts	failed	touch controls and materials stay usable after rotation	0
+Making	wide	workshop.spec.ts	failed	a private workshop survives workspace changes and reload before a single placement	5
+Personal work	wide	picture-story.spec.ts	failed	rehearse a picture story privately, fix the key order and keep only on request	0
+Playing	desktop	meadow.spec.ts	failed	grass sways at the Grasslands start and stays planted in reduced motion	27
+Playing	desktop	scene-visibility.spec.ts	skipped	Rescue keeps the subject clear on small screens	0
+Playing	tablet	meadow.spec.ts	failed	grass sways at the Grasslands start and stays planted in reduced motion	27
+Playing	wide	northern-sky.spec.ts	failed	enter a clear night and watch the northern sky above the terrain	0
+Playing	wide	sky-weather.spec.ts	failed	dense fog catches the lantern outside the glass	7
+Playing	wide	underwater.spec.ts	failed	reef sunlight moves with play and stays still in freeze and reduced motion	4
+Playing	wide	water-surface.spec.ts	failed	Archipelago water at day on High	4
+Playing	wide	weather-surfaces.spec.ts	failed	walking backwards leaves a trail on fresh snow on Low	7
+Playing	wide	weather.spec.ts	failed	Snow appears in frozen photos and moves only with play	5
+System states	desktop	phone-comparison.spec.ts	skipped	phone probe measures one Fjordfall entry and restores WebGL drawing	0
+System states	tablet	phone-comparison.spec.ts	skipped	phone probe measures one Fjordfall entry and restores WebGL drawing	0
+System states	wide	phone-comparison.spec.ts	skipped	phone probe measures one Fjordfall entry and restores WebGL drawing	0
