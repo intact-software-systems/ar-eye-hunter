@@ -1,7 +1,8 @@
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import {
     computeVersionProbedValidUntil,
-    VersionProbedReadThroughCache
+    VersionProbedReadThroughCache,
+    type VersionProbedStoreReads
 } from '@shared/cache/store-backed/version-probed-read-through-cache.ts';
 
 import type { RuntimeStateReadBatchVersionReader } from '../../../runtime-state/read-batch/runtime-state-read-batch.ts';
@@ -33,10 +34,47 @@ export interface GroupStateCurrentSnapshotReads {
 export class GroupStateCurrentSnapshotCache {
     /** Null keeps a group without a live row, under the version of the rows it leaves, until a write moves them. */
     private readonly cache: VersionProbedReadThroughCache<GroupRef, GroupSnapshot | null>;
+    private readonly dependencies: GroupStateCurrentSnapshotCacheDependencies;
 
     public constructor(dependencies: GroupStateCurrentSnapshotCacheDependencies) {
-        const { repository, versionReader, nowEpochMs } = dependencies;
+        this.dependencies = dependencies;
         this.cache = new VersionProbedReadThroughCache({
+            ...this.toStoreReads(dependencies.versionReader),
+            toCacheKey: groupStateGroupStorageKey,
+            nowEpochMs: dependencies.nowEpochMs,
+            maxEntries: dependencies.maxEntries
+        });
+    }
+
+    /** The groups kept, each absent group's null among them. */
+    public size(): number {
+        return this.cache.size();
+    }
+
+    /** `versionReader` reads the store for this call, in place of the reader the cache was given. */
+    public async readSnapshot(
+        ref: GroupRef,
+        versionReader = this.dependencies.versionReader
+    ): Promise<GroupSnapshot | undefined> {
+        const read = await this.cache.readMany([ref], this.toStoreReads(versionReader));
+        return read.values[0] ?? undefined;
+    }
+
+    /** The snapshots in ref order, every kept group probed by one statement. */
+    public async readSnapshots(refs: readonly GroupRef[]): Promise<GroupStateCurrentSnapshotReads> {
+        const read = await this.cache.readMany(refs);
+        return {
+            snapshots: read.values.map((snapshot) => snapshot ?? undefined),
+            probes: read.probes,
+            reads: read.reads
+        };
+    }
+
+    private toStoreReads(
+        versionReader: RuntimeStateReadBatchVersionReader
+    ): VersionProbedStoreReads<GroupRef, GroupSnapshot | null> {
+        const { repository, nowEpochMs } = this.dependencies;
+        return {
             readVersions: async (refs) => await readGroupStateSnapshotVersions(versionReader, refs, nowEpochMs()),
             readValue: async (ref) => {
                 const observedAtEpochMs = nowEpochMs();
@@ -52,30 +90,7 @@ export class GroupStateCurrentSnapshotCache {
                         observedAtEpochMs
                     )
                 };
-            },
-            toCacheKey: groupStateGroupStorageKey,
-            nowEpochMs,
-            maxEntries: dependencies.maxEntries
-        });
-    }
-
-    /** The groups kept, each absent group's null among them. */
-    public size(): number {
-        return this.cache.size();
-    }
-
-    public async readSnapshot(ref: GroupRef): Promise<GroupSnapshot | undefined> {
-        const [snapshot] = (await this.readSnapshots([ref])).snapshots;
-        return snapshot;
-    }
-
-    /** The snapshots in ref order, every kept group probed by one statement. */
-    public async readSnapshots(refs: readonly GroupRef[]): Promise<GroupStateCurrentSnapshotReads> {
-        const read = await this.cache.readMany(refs);
-        return {
-            snapshots: read.values.map((snapshot) => snapshot ?? undefined),
-            probes: read.probes,
-            reads: read.reads
+            }
         };
     }
 }

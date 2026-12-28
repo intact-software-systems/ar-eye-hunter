@@ -96,6 +96,118 @@ describe('QRtcPeerConnection', () => {
         });
     });
 
+    describe('a page that came back (D1423)', () => {
+        const EMPTY_CANDIDATE = '';
+
+        it('tells the offering page of its new connection, with its generation and nothing to apply', async () => {
+            const { peer, sentSignals } = createPeerFixture(true);
+            peer.announce();
+            await vi.waitFor(() => expect(sentSignals).toHaveLength(1));
+
+            expect(sentSignals[0]).toMatchObject({
+                signalType: 'IceCandidate',
+                connectionGeneration: 7,
+                payload: { description: null, candidate: { candidate: EMPTY_CANDIDATE } }
+            });
+        });
+
+        it.each([
+            { page: 'makes the first offer itself', isPolite: false, prepare: async () => {} },
+            {
+                page: 'created a data channel and so offers itself',
+                isPolite: true,
+                prepare: async (peer: QRtcPeerConnection) => void peer.createDataChannel('own-channel')
+            },
+            {
+                page: 'has an offer of the other page already',
+                isPolite: true,
+                prepare: (peer: QRtcPeerConnection) => peer.receiveSignal(createRemoteOffer('first-offer', 1, 'first-offer-sdp'))
+            }
+        ])('tells nothing when this page $page', async ({ isPolite, prepare }) => {
+            const { peer, sentSignals } = createPeerFixture(isPolite);
+            await prepare(peer);
+            peer.announce();
+            await Promise.resolve();
+
+            expect(sentSignals.filter(({ signalType }) => signalType === 'IceCandidate')).toEqual([]);
+        });
+
+        async function createLinkedOfferingPage(remoteGeneration: number) {
+            const closes: QRtcPeerConnection.CloseIssuer[] = [];
+            const fixture = createPeerFixture(false, {
+                onClosed: async (_peerId, issuer) => {
+                    closes.push(issuer);
+                }
+            });
+            await fixture.native.onnegotiationneeded?.call(fixture.native, new Event('negotiationneeded'));
+            await fixture.peer.receiveSignal(createRemoteAnswer('offer-1', remoteGeneration, 'answer-sdp'));
+            return { ...fixture, closes };
+        }
+
+        it('ends the link that the offering page holds to an earlier connection', async () => {
+            const { peer, closes } = await createLinkedOfferingPage(5);
+            await peer.receiveSignal(createRemoteCandidate(EMPTY_CANDIDATE, 6));
+
+            expect(closes).toEqual(['superseded-remote']);
+        });
+
+        it.each([
+            { when: 'late, of an older connection', generation: 4 },
+            { when: 'late, of the connection it linked', generation: 5 }
+        ])('keeps the link when the announcement is $when', async ({ generation }) => {
+            const { peer, native, closes } = await createLinkedOfferingPage(5);
+            const applications = recordCandidateApplications(native);
+            await peer.receiveSignal(createRemoteCandidate(EMPTY_CANDIDATE, generation));
+
+            expect(closes).toEqual([]);
+            expect(applications).toEqual([]);
+        });
+
+        it('hands the browser the empty candidate with which a browser ends its candidates', async () => {
+            const { peer, native, closes } = await createLinkedOfferingPage(5);
+            const applications = recordCandidateApplications(native);
+            await peer.receiveSignal({
+                signalType: 'IceCandidate',
+                connectionGeneration: 5,
+                payload: { description: null, candidate: { candidate: EMPTY_CANDIDATE, sdpMid: '0' } }
+            });
+
+            expect(closes).toEqual([]);
+            expect(applications).toEqual([{ candidate: EMPTY_CANDIDATE, remoteSdp: 'answer-sdp' }]);
+        });
+
+        it('closes nothing while its first offer is open, and gives the browser no announcement', async () => {
+            const closes: QRtcPeerConnection.CloseIssuer[] = [];
+            const { peer, native, sentSignals } = createPeerFixture(false, {
+                onClosed: async (_peerId, issuer) => {
+                    closes.push(issuer);
+                }
+            });
+            const applications = recordCandidateApplications(native);
+            await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));
+            await peer.receiveSignal(createRemoteCandidate(EMPTY_CANDIDATE, 6));
+            await peer.receiveSignal(createRemoteCandidate('real-candidate', 6));
+            await peer.receiveSignal(createRemoteAnswer('offer-1', 6, 'answer-sdp'));
+
+            expect(closes).toEqual([]);
+            expect(sentSignals.map(({ signalType }) => signalType)).toEqual(['Offer']);
+            expect(applications.map(({ candidate }) => candidate)).toEqual(['real-candidate']);
+        });
+
+        it('keeps the link when the page that gives way hears one, for the newer connection offers itself', async () => {
+            const closes: QRtcPeerConnection.CloseIssuer[] = [];
+            const { peer } = createPeerFixture(true, {
+                onClosed: async (_peerId, issuer) => {
+                    closes.push(issuer);
+                }
+            });
+            await peer.receiveSignal(createRemoteOffer('first-offer', 5, 'first-offer-sdp'));
+            await peer.receiveSignal(createRemoteCandidate(EMPTY_CANDIDATE, 6));
+
+            expect(closes).toEqual([]);
+        });
+    });
+
     it('does not apply a previous offer answer to a successive local offer', async () => {
         const { peer, native } = createPeerFixture(false);
         await native.onnegotiationneeded?.call(native, new Event('negotiationneeded'));

@@ -40,6 +40,7 @@ interface ArenaWorldActionsInput
     readonly nowDeviceEpochMs: () => number;
     readonly arenaMatchRef: RefObject<ArenaMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
+    readonly holdsOwnArenaRef: RefObject<boolean>;
     readonly directorStatusRef: RefObject<RallarDirectorStatus>;
     readonly isNetworkEnabled: () => boolean;
     readonly isCurrentNetworkGeneration: (generation: number) => boolean;
@@ -235,6 +236,7 @@ function publishCurrentArenaSnapshot(
         return false;
     }
     input.setArenaSnapshot(snapshot);
+    input.holdsOwnArenaRef.current = false;
     if (input.roomIdRef.current) {
         input.scheduleReliableArenaSnapshot(snapshot, generation);
         // A page would otherwise hear of the hit only with the next snapshot, up to a second later.

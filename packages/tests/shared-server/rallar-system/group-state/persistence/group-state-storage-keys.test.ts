@@ -349,6 +349,7 @@ function createMutationRead(): GroupMutationRead {
         authorityPresenceSessions: [],
         authorityPresenceSessionEntries: [],
         presenceSummary: null,
+        lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
         sessionReservations: null,
         checkpoint: null,

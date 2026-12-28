@@ -209,6 +209,7 @@ function mutationRead(storageRevision: number): GroupMutationRead {
         authorityPresenceSessions: [],
         authorityPresenceSessionEntries: [],
         presenceSummary: null,
+        lapsedPresenceSessionIds: [],
         targetPublicationGrant: null,
         sessionReservations: null,
         checkpoint: null,

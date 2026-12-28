@@ -211,8 +211,9 @@ See [the counter example](../../examples/server-app-inbox/README.md). Applicatio
 
 `RallarServerWsRouter` owns topic registration, exact ingress decoding,
 authorization, dispatch, proxy behavior, publication, and status. API-v1
-installs topology AppOutbox, chat, RTC signaling, RTC-RTT, dead-link reports, CRDT, and finally the
-router from `create-api-v1-system-installers.ts`.
+installs topology AppOutbox, chat, RTC-RTT, dead-link reports, CRDT, and finally the
+router from `create-api-v1-system-installers.ts`. RTC signals pass by the router: see
+[WebSocket registration and invocation](docs/runtime-navigation.md#websocket-registration-and-invocation).
 
 State-sync messages are decoded before ordinary user-topic routing. Client,
 group, fixed-topology, and CRDT-principal recipient resolution lives under

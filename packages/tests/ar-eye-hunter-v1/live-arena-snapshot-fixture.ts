@@ -2,6 +2,7 @@ import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 
 export interface LiveArenaSnapshotFixture {
     readonly arenaSnapshotRef: { readonly current: ArenaSnapshot | undefined; };
+    readonly holdsOwnArenaRef: { current: boolean; };
     readonly setArenaSnapshot: (snapshot: ArenaSnapshot | undefined) => void;
 }
 
@@ -10,6 +11,7 @@ export function createLiveArenaSnapshotFixture(initial: ArenaSnapshot | undefine
     const arenaSnapshotRef = { current: initial };
     return {
         arenaSnapshotRef,
+        holdsOwnArenaRef: { current: false },
         setArenaSnapshot: (snapshot) => {
             arenaSnapshotRef.current = snapshot;
         }

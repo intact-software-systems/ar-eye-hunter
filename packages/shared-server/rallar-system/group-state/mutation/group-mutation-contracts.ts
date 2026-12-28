@@ -564,6 +564,8 @@ export interface GroupMutationRead {
     readonly authorityPresenceSessions: readonly GroupPresenceSession[];
     readonly authorityPresenceSessionEntries: readonly RuntimeStateEntryValue<GroupPresenceSession>[];
     readonly presenceSummary: RuntimeStateEntryValue<GroupPresenceSummary> | null;
+    /** The sessions the stored summary still lists although their lease ended lately, loaded only for a heartbeat. */
+    readonly lapsedPresenceSessionIds: readonly string[];
     /** The target's publication-grant row, loaded only for the grant commands and departures the read scope names. */
     readonly targetPublicationGrant: RuntimeStateEntryValue<GroupPublicationGrant> | null;
     /** The live row for the command's (session, topic), loaded only for subscribe and unsubscribe. */

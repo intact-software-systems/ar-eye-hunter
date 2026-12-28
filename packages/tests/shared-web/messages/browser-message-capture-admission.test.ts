@@ -85,6 +85,7 @@ describe('required capture at final message admission', () => {
                 deliveries,
                 sessionDeliveries,
                 publicationStages: new BrowserPublicationStages(),
+                readRoomSessions: () => [],
                 readPublicationPermissions: () => undefined
             });
             const message = newALBroadcastMessage(
@@ -158,6 +159,7 @@ describe('required capture at final message admission', () => {
             deliveries,
             sessionDeliveries,
             publicationStages: new BrowserPublicationStages(),
+            readRoomSessions: () => [],
             readPublicationPermissions: () => undefined
         });
         const message = newALBroadcastMessage({
@@ -266,6 +268,7 @@ describe('required capture at final message admission', () => {
                 deliveries,
                 sessionDeliveries,
                 publicationStages: new BrowserPublicationStages(),
+                readRoomSessions: () => [],
                 readPublicationPermissions: () => undefined
             });
             const message = newALMulticastMessage(

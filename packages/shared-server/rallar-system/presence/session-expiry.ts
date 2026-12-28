@@ -4,6 +4,9 @@ import type { ClientSession } from '@shared/api/client-types.ts';
 
 export const STATE_SESSION_PURGE_GRACE_MSECS = 24 * 60 * 60 * 1000;
 
+/** How often the sweep looks for sessions whose lease ended. */
+export const DEFAULT_PRESENCE_EXPIRY_RECONCILIATION_INTERVAL_MSECS = 60_000;
+
 export type ClientSessionExpiryCandidate = Readonly<{
     applicationId: string;
     workspaceId: string;

@@ -6,15 +6,13 @@ import {
     useState
 } from 'react';
 
-import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
-import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
 
 import { catalogue } from '../catalogue.ts';
 import { FriendDiagnostics } from '../diagnostics/friend.ts';
+import { gameNightNavigation } from '../game-night/game-night-navigation.ts';
 import type { TurnState } from '../table-match.ts';
-import { reconnectTable, type TableRoom } from '../table-room.ts';
+import { reconnectTable, watchWaitingRoom, type TableRoom } from '../table-room.ts';
 import { credentials } from './credentials.ts';
 import type { GroupTableProps } from './group-table.tsx';
 import type { PartyUpdate } from './party-game.ts';
@@ -166,13 +164,25 @@ function useFriendSocket({ table, attempt, socket, end, disconnect, update }: Fr
             table,
             signal,
             reconnect: attempt > 0,
-            admitted: admitted.current,
+            admitted: admitted.current || !!table.resuming,
             end,
             disconnect,
             connect(ws) {
                 socket.current = ws;
             },
             update(view: GroupUpdate) {
+                if (!admitted.current && table.resuming && table.resuming.series !== view.series) {
+                    end();
+                    return;
+                }
+                const principalId = rallar.session()?.clientId;
+                if (principalId) {
+                    gameNightNavigation.rememberFriendTable({
+                        groupId: table.room.roomRef.groupId,
+                        principalId,
+                        series: view.series
+                    });
+                }
                 admitted.current = true;
                 receive(view);
             }
@@ -182,40 +192,6 @@ function useFriendSocket({ table, attempt, socket, end, disconnect, update }: Fr
             socket.current?.close();
         };
     }, [table, attempt]);
-}
-
-// The creator can archive the Rallar room before ever connecting to the referee.
-function watchWaitingRoom(room: TableRoom['room'], end: () => void, disconnect: () => void) {
-    const abort = new AbortController();
-    const { signal } = abort;
-    const stop = startRepeating({
-        timers: createDefaultTimers(),
-        firstRun: 'after-interval',
-        intervalMs: 4000,
-        async run() {
-            try {
-                await room.refresh({ signal });
-                if (!signal.aborted && room.snapshot()?.group.status !== 'active') {
-                    end();
-                }
-            }
-            catch (error) {
-                if (signal.aborted) {
-                    return;
-                }
-                if (error instanceof ApiHttpError && [403, 404, 410].includes(error.status)) {
-                    end();
-                }
-                else {
-                    disconnect();
-                }
-            }
-        }
-    });
-    return () => {
-        stop();
-        abort.abort();
-    };
 }
 
 interface TableConnection {

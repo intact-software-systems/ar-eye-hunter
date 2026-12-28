@@ -22,7 +22,8 @@ interface HealthInput {
 }
 
 interface Activity {
-    readonly signalDequeues: number;
+    /** The signals of this process's own clients that it took in the time. */
+    readonly signalsTaken: number;
     readonly queryPreSendMs: DurationSummary;
 }
 
@@ -105,9 +106,6 @@ function computeActivity(input: HealthInput, start: number, end: number): Activi
             ? [row.queryPreSendMs]
             : []
     );
-    const signalDequeues = input.timings.filter((row) =>
-        sample(row) && row.component === 'rtc-signaling-queue' &&
-        row.operation === 'dequeued'
-    ).length;
-    return { signalDequeues, queryPreSendMs: computeDurationSummary(waits) };
+    const signalsTaken = input.timings.filter((row) => sample(row) && row.component === 'rtc-signaling-relay').length;
+    return { signalsTaken, queryPreSendMs: computeDurationSummary(waits) };
 }

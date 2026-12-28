@@ -84,8 +84,8 @@ async function observePostgresPool(directory: string): Promise<void> {
     const reserve = readReservationMode(process.env);
     const treatment = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
     if (treatment !== undefined) {
-        const { replayRtcSchedulingDelay } = await import('./replay-rtc-scheduling-delay.ts');
-        await replayRtcSchedulingDelay(directory, treatment, reserve);
+        const { installFleetObservation } = await import('./install-fleet-observation.ts');
+        await installFleetObservation(directory, treatment, reserve);
     }
 }
 

@@ -161,7 +161,7 @@ export namespace QRtcPeerConnection {
     /** One outbound signal that never reached the transport, named by the hop that produced it. */
     export type CloseIssuer = Extract<
         RtcSignalingDiagnostics.TerminationIssuer,
-        'native-closed' | 'superseded-answer' | 'replacement-unanswered'
+        'native-closed' | 'superseded-answer' | 'superseded-remote' | 'replacement-unanswered'
     >;
 
     export interface SignalingFailure {
@@ -247,6 +247,13 @@ export namespace QRtcPeerConnection {
 
 /** How many fresh native connections one refused answer gets; in 15 of 15 measured refusals the first one took it. */
 const MAX_REFUSED_ANSWER_REPLACEMENTS = 3;
+
+/**
+ * An empty candidate that names no media section: the one signal that carries a connection's generation before there is a
+ * description, and that a build from before D1423 takes too. A browser names the section in the empty candidate it sends
+ * at the end of its candidates.
+ */
+const ANNOUNCEMENT: RTCIceCandidateInit = { candidate: '' };
 
 interface AnswerOfferInput {
     readonly capture: QRtcPeerConnection.NativeSignalCapture;
@@ -456,6 +463,17 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.startNativeConnection(new RTCPeerConnection(this.configuration));
     }
 
+    /**
+     * Tells the page that makes the first offer that this connection waits for it. If that page still holds a link to an
+     * earlier connection of this one, as after a crash, only this tells it so (D1423).
+     */
+    announce(): void {
+        const pc = this.status.pc;
+        if (pc && this.isFirstOfferOfOtherPage(pc)) {
+            void this.sendIceCandidate(pc, ANNOUNCEMENT);
+        }
+    }
+
     private startNativeConnection(pc: RTCPeerConnection): void {
         this.status.pc = pc;
         this.status.canTrickleIceCandidates = null;
@@ -468,7 +486,7 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             });
             return run;
         };
-        pc.onicecandidate = (event) => this.sendLocalIceCandidate(pc, event);
+        pc.onicecandidate = (event) => this.sendIceCandidate(pc, event.candidate);
         pc.ondatachannel = (event) => this.notifyDataChannel(pc, event);
         pc.ontrack = (event) => this.notifyTrack(pc, event);
         this.setupStateChangeCallbacks(pc, this.stateCallbacks);
@@ -573,15 +591,15 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         this.outstandingOfferId = undefined;
     }
 
-    private async sendLocalIceCandidate(pc: RTCPeerConnection, event: RTCPeerConnectionIceEvent): Promise<void> {
-        if (this.status.pc !== pc || !event.candidate) {
+    private async sendIceCandidate(pc: RTCPeerConnection, candidate: RTCIceCandidateInit | null): Promise<void> {
+        if (this.status.pc !== pc || !candidate) {
             return;
         }
         try {
             await this.sendSignal(pc, {
                 signalType: 'IceCandidate',
                 connectionGeneration: this.input.connectionGeneration,
-                payload: { description: null, candidate: event.candidate }
+                payload: { description: null, candidate }
             });
         }
         catch (caught) {
@@ -1225,6 +1243,10 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
         const pc = capture.pc;
         this.diagnostics.inboundIceCandidateCount++;
         const appliedRemoteGeneration = pc.remoteDescription ? this.highestAppliedRemoteGeneration : undefined;
+        if (isAnnouncement(signal.payload.candidate)) {
+            this.takeAnnouncement(signal, appliedRemoteGeneration);
+            return;
+        }
         // Held even while a colliding offer is ignored: the remote connection may yet answer this side's offer.
         if (appliedRemoteGeneration === undefined) {
             this.holdIceCandidate(capture, signal);
@@ -1256,6 +1278,20 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             if (this.status.pc === pc && !this.status.ignoreOffer) {
                 throw error;
             }
+        }
+    }
+
+    /**
+     * The other page's connection waits for this page's first offer (D1423). A link to an earlier connection of that page
+     * ends here, and its owner dials again, as after a superseded answer. Before there is a link, this page's offer
+     * normally reaches the waiting connection anyway.
+     */
+    private takeAnnouncement(signal: QRtcIceCandidateSignal, appliedRemoteGeneration: number | undefined): void {
+        if (
+            !this.input.isPolite && appliedRemoteGeneration !== undefined &&
+            signal.connectionGeneration > appliedRemoteGeneration
+        ) {
+            void this.stateCallbacks.onClosed?.(this.input.peerSessionId, 'superseded-remote');
         }
     }
 
@@ -1519,6 +1555,10 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
             applyRtcMediaPolicy(pc, policy);
         }
     }
+}
+
+function isAnnouncement(candidate: RTCIceCandidateInit): boolean {
+    return candidate.candidate === '' && (candidate.sdpMid ?? candidate.sdpMLineIndex ?? null) === null;
 }
 
 function createInitialDiagnostics(): QRtcPeerConnectionDiagnosticCounters {

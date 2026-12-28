@@ -49,7 +49,7 @@ describe('the port the full-stack API listens on', () => {
     });
 
     it.each(['memory', 'postgres'] as const)(
-        'moves only the listening port and the readiness probe when one is named (%s)',
+        'moves only the listening port, the replica link port beside it and the readiness probe when one is named (%s)',
         (mode) => {
             const advertised = createDefaultFullStackApiV1WebServer({ ...ADVERTISED, mode });
 
@@ -58,7 +58,7 @@ describe('the port the full-stack API listens on', () => {
             expect(relayed).toEqual({
                 ...advertised,
                 url: 'http://localhost:18081/api/config',
-                command: advertised.command.replace(' PORT=18080 ', ' PORT=18081 ')
+                command: advertised.command.replace(' tmp/full-stack-api 18080)', ' tmp/full-stack-api 18081)').replace(' PORT=18080 ', ' PORT=18081 ')
             });
             expect(relayed.command).toContain('RALLAR_API_BASE_URL=http://localhost:18080 ');
             expect(relayed.command).toContain('RALLAR_WS_BASE_URL=ws://localhost:18080 ');

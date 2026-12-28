@@ -273,6 +273,32 @@ describe('a Relic Hunters tab the platform disconnected', () => {
             }
         );
 
+        it.each(['room-1', 'room-2'])('never lands after its player has entered %s, chosen while the request runs', async (chosen) => {
+            const order: string[] = [];
+            const answer = Promise.withResolvers<void>();
+            const runtime = await leaveWhileAway();
+            const leaveRoom = backend.leaveRoom.bind(backend);
+            const enterRoom = backend.enterRoom.bind(backend);
+            backend.leaveRoom = async (roomId) => {
+                order.push(`leave ${roomId} asked`);
+                await answer.promise;
+                await leaveRoom(roomId);
+                order.push(`leave ${roomId} done`);
+            };
+            backend.enterRoom = async (...entry) => {
+                order.push(`enter ${chosen}`);
+                return await enterRoom(...entry);
+            };
+            await vi.waitFor(() => expect(order).toEqual(['leave room-1 asked']));
+
+            chooseRoom(chosen);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            expect(order).toEqual(['leave room-1 asked']);
+            answer.resolve();
+            await vi.waitFor(() => expect(runtime.getState()).toMatchObject({ connectionState: 'ready', roomId: chosen }));
+            expect(order.slice(0, 3)).toEqual(['leave room-1 asked', 'leave room-1 done', `enter ${chosen}`]);
+        });
+
         it.each([
             {
                 answer: 'took it before and reads no expedition to a player who is out',
@@ -499,6 +525,34 @@ describe('a Relic Hunters tab the platform disconnected', () => {
         backend.start = start;
         setVisibility('visible');
         await waitUntilBack(runtime);
+    });
+
+    it.each([
+        ['did not answer', new TypeError('Failed to fetch')],
+        ['could not use its database', new Error('Not connected.', { cause: new ApiHttpError('GET', '/time', 503, 'Down') })]
+    ])('finishes a first connect, without a press, that failed because the server %s', async (_, failure) => {
+        const start = backend.start.bind(backend);
+        backend.start = async () => {
+            throw failure;
+        };
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        expect(runtime.getState()).toMatchObject({ connectionState: 'rejoining', error: undefined });
+        backend.start = start;
+        await waitUntilBack(runtime);
+    });
+
+    it.each([401, 403, 404, 409])('says at once that the server refused its first connect with %d', async (status) => {
+        let connects = 0;
+        backend.start = async () => {
+            connects += 1;
+            throw new ApiHttpError('POST', '/ws/ticket', status, 'Refused');
+        };
+        const runtime = createRuntime(backend);
+        await runtime.start();
+        expect(runtime.getState().connectionState).not.toBe('rejoining');
+        expect(runtime.getState().error).toBeDefined();
+        expect(connects).toBe(1);
     });
 
     it('returns once when it is hidden again while it returns', async () => {

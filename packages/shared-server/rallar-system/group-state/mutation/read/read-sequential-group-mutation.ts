@@ -202,6 +202,7 @@ function assembleSequentialGroupMutationRead({
         authorityPresenceSessions: authorityPresenceSessionEntries.map(({ value }) => value),
         authorityPresenceSessionEntries,
         presenceSummary: presenceSummary ?? null,
+        lapsedPresenceSessionIds: [],
         targetPublicationGrant: related.targetPublicationGrant ?? null,
         sessionReservations: related.sessionReservations,
         checkpoint: related.checkpoint,

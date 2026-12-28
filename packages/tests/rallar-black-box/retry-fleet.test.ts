@@ -18,10 +18,7 @@ it('keeps the retry intervention exclusive to the controlled schedule', () => {
     for (
         const other of [
             { RALLAR_BLACK_BOX_RETRY_REPLAY: 'unknown' },
-            { RALLAR_BLACK_BOX_SCHEDULING_DELAY: 'sustained' },
-            { RALLAR_BLACK_BOX_ANSWER_DELAY: 'neither' },
-            { RALLAR_BLACK_BOX_GROUP_READ_REPLAY: '1' },
-            { RALLAR_BLACK_BOX_WRITE_PRESSURE: 'control' }
+            { RALLAR_BLACK_BOX_SCHEDULING_DELAY: undefined }
         ]
     ) {
         expect(() => readRetryReplayMode({ ...fleet, ...other })).toThrow();

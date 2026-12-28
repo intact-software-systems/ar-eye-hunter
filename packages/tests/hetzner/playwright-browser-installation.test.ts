@@ -599,7 +599,7 @@ describe('Hetzner browser contracts and effects', () => {
 
         for (const workflow of [distributedWorkflow, headlessWorkflow]) {
             expect(workflow).toMatch(
-                /\.\/08-rollout-controller\.sh[\s\S]*RALLAR_INSTALL_PLAYWRIGHT=0[\s\S]*export RALLAR_INSTALL_PLAYWRIGHT[\s\S]*RALLAR_WRITE_HEADLESS_ENV=1 \.\/09-start-headless-workers\.sh/
+                /run_rallar_public_rollout[\s\S]*RALLAR_INSTALL_PLAYWRIGHT=0[\s\S]*export RALLAR_INSTALL_PLAYWRIGHT[\s\S]*RALLAR_WRITE_HEADLESS_ENV=1 \.\/09-start-headless-workers\.sh/
             );
         }
     });
