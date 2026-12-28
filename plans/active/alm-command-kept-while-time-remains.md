@@ -135,13 +135,19 @@ the word was for a message truly missed, the 95th percentile of the age, and the
   its switches: real pages, each in a network of its own in the operating system. It can cap a path, lose packets and stall. **It cannot delay
   packets,** because this kernel has no `netem`; what delay there is comes from the capped path's own queue. Its loss is drawn at random and not
   seeded, so its pairs are blocks run one after the other and share no schedule but the stalls'.
-- The figures of D2 to D4 are set by a calibration of A alone, and written here before the first counted run: D2 has to show both weaknesses under A, and in D3
-  the weak channel has to be full. A room run goes on for 30 s after the network has returned, so that every command ends.
+- **The figures of D2 to D4, fixed on 2026-12-28 before the first counted run,** from calibrations of A, which are not counted. In each, every sender offers five `live` and one
+  `command` a second, each of 256 bytes of random letters. 10 s settled, 60 s bad, then 31 s, so that every command ends. The server is on PostgreSQL and
+  re-plans a layout at its default age of 15 s.
+  - D2: three senders. Every player's whole path carries 30 kB/s each way, holds 1 s of traffic, loses 5 % of the packets and passes nothing in the stalls of "poor". One run of A missed 103 of
+    720 `command` copies and told 87 of 180 senders a false `failed`. Without the cap it missed none, since lost packets are repaired quickly where nothing is delayed.
+  - D3: three senders, one of them the weak player, whose path carries 8 kB/s and loses nothing. One run of A missed 144 of 360 copies to or from the weak player and 38 of 360 between the healthy ones.
+  - D4: two senders, one of them the weak player, each with an ordered `command` a second beside the others.
+- **One run in a row for all places:** the places take turns, so that a slow change of the machine falls on all of them. For A and B the order within a pair changes from seed to seed.
 
 ## The runs
 
 - All ways are builds of one `main` commit, 664c41f6, in the quality they would ship in, with no switch between them.
-- One run at a time on the machine. All ways of one seed or block run in a row, and the order turns by one place from seed to seed.
+- One run at a time on the machine. All ways of one seed or block run in a row, and the order turns from seed to seed.
 - **Clear** is as section 7 of the plan has it: the mean of the five differences is further from zero than 2.78 times their standard
   deviation divided by the square root of 5. For another number of pairs the factor is that of its own 95 % interval. At the other places, where a limit looks broken, each seed is run once more in
   reversed order, its two differences are averaged, and that judgement is final.
