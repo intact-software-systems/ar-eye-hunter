@@ -441,6 +441,21 @@ slice's evidence select it.
     such rule; a short renewal there would need one.
   - It lowers the wire bytes only: before compression a member still receives 5.4 KiB/s, within the 6 KiB/s of RW23.
   - Accepted (RW20): what the size of these compressed answers can reveal, the join code's hash included.
+- **The idle room measured again, 2026-12-28** (`main` at 450e00d0b2, 1 s renewal, three 60 s windows a size, the rollout's own Caddy
+  configuration with TLS and HTTP/2 in the path, preflights counted; all Measured, medians of what one member receives):
+
+  | Members | Wire, a renewal | Wire, KiB/s | Before compression, a renewal | Before compression, KiB/s |
+  | ------- | --------------- | ----------- | ----------------------------- | ------------------------- |
+  | 2       | 2,059 B         | 1.91        | 7,073 B                       | 6.56                      |
+  | 4       | 2,654 B         | 2.45        | 10,356 B                      | 9.57                      |
+  | 8       | 3,829 B         | 3.48        | 16,736 B                      | 15.22                     |
+
+  - RW21 is met by a little. RW23 is not: 6.56 KiB/s against 6. The 5.4 KiB/s behind RW23 was too low; why is Unproven.
+  - HTTP is 97 to 99% of it: the renewal answer, and a preflight for each renewal because the request id is in its path.
+  - Bytes a renewal is the better guard. With 100 ms more round trip the room of two fell 16% in KiB/s and changed 1% a renewal
+    (one run), so a slower server would pass a limit per second. Between runs it varies by at most 0.6%.
+  - A check must also hold the number of renewals, the members listed, both compressions, TLS with HTTP/2, and count preflights,
+    which the wire meter misses today.
 - **An answer with the leases only, if the idle budget asks for it.** While the revision is unchanged only the lease times
   differ; the body would be 200 B instead of 5.3 KB, and a member would receive about 0.7 KiB/s (Derived), against 1.9 with
   compression. A full answer
