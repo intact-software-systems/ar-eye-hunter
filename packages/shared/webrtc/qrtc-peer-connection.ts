@@ -1288,8 +1288,8 @@ export class QRtcPeerConnection extends RtcNativePeerObservation {
      */
     private takeAnnouncement(signal: QRtcIceCandidateSignal, appliedRemoteGeneration: number | undefined): void {
         if (
-            !this.input.isPolite && appliedRemoteGeneration !== undefined
-            && signal.connectionGeneration > appliedRemoteGeneration
+            !this.input.isPolite && appliedRemoteGeneration !== undefined &&
+            signal.connectionGeneration > appliedRemoteGeneration
         ) {
             void this.stateCallbacks.onClosed?.(this.input.peerSessionId, 'superseded-remote');
         }
