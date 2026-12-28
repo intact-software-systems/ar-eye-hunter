@@ -7,7 +7,7 @@ dialog.swim-workshop {
     box-shadow: 0 20px 90px #0009;
 }
 @media (max-width: 520px), (max-height: 500px) {
-    dialog.swim-workshop[open]:has(.launch-adjust, .park-fish) {
+    dialog.swim-workshop[open]:has(.launch-adjust, .park-fish, .area-picker) {
         inset: 0;
         width: 100dvw;
         max-width: 100dvw;

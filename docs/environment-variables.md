@@ -824,7 +824,7 @@ variables in the shell or through the parent script/process.
 | `RALLAR_BLACK_BOX_COMMAND_RATE_LIMIT_MAX`       | No       | `120`                 | Max accepted commands per rate-limit window. Non-negative integer.                                                                                                                                                                                                                        |
 | `RALLAR_BLACK_BOX_COMMAND_RATE_LIMIT_WINDOW_MS` | No       | `60000`               | Command rate-limit window in milliseconds. Non-negative integer.                                                                                                                                                                                                                          |
 | `RALLAR_BLACK_BOX_STORAGE_DIR`                  | No       | None                  | Directory for persisted `control-snapshot.json` and per-run artifact JSONL under `runs/`. Each run's directory name is the run ID with characters outside `[a-z0-9-]` escaped as `_` plus four lowercase hex digits. If unset, control runs and artifact evidence are in-memory only.     |
-| `RALLAR_BLACK_BOX_RETENTION_MAX_RUNS`           | No       | `5`                   | Max retained runs for persistence/cleanup. The automatic sweep keeps the most recently updated ones, as many as a hosted controller deploys with, and removes only completed runs past them: a live run is never swept. `0` keeps every run.                                              |
+| `RALLAR_BLACK_BOX_RETENTION_MAX_RUNS`           | No       | `5`                   | Max retained runs for persistence/cleanup. The automatic sweep keeps the most recently updated ones, as many as a hosted controller deploys with, and removes only completed runs past them. One that never ended goes 7 days after its last sign of life (D1444). `0` keeps all.         |
 | `RALLAR_BLACK_BOX_SNAPSHOT_FLUSH_INTERVAL_MS`   | No       | `2000`                | Least milliseconds between two writes of `control-snapshot.json`; a change trails into the next write, and a distributed-run state change or a service stop writes at once. Integer of at least `1`; the server refuses a lower value at startup.                                         |
 | `RALLAR_BLACK_BOX_DEADLINE_SWEEP_INTERVAL_MS`   | No       | `1000`                | Milliseconds between deadline sweeps, which judge reload readiness deadlines, cleanup refusals, barrier timeouts and distributed rollups for every run with a connected agent. Heartbeats do not trigger this work. Integer of at least `1`; the server refuses a lower value at startup. |
 | `RALLAR_BLACK_BOX_SNAPSHOT_PERSIST_COMMANDS`    | No       | `500`                 | Max recent command snapshots persisted per run. Use `all`, `unbounded`, or `none` for no cap.                                                                                                                                                                                             |
@@ -845,7 +845,8 @@ variables that are negative or not integers silently fall back to their defaults
 `*_PERSIST_*` bound accepts `all`, `unbounded`, or `none` for no cap.
 
 `RALLAR_BLACK_BOX_RETENTION_MAX_RUNS` bounds the runs the control server holds with or without a storage
-directory; with one it also deletes the swept runs' artifact directories.
+directory; with one it also deletes the swept runs' artifact directories. A run that never ended is removed by its age
+instead: 7 days after its last sign of life, once no agent is connected.
 
 Wildcard CORS, unset admin/operator auth, optional run tokens, optional read
 tokens, in-memory storage, and unbounded retention are local-only defaults.

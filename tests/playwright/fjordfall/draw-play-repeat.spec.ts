@@ -52,7 +52,7 @@ async function draw(page: Page, name: 'fish' | 'bird' | 'house') {
 
 async function undoPlacement(page: Page) {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Place here');
+    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Place here');
     await expect(button(page, 'Draw another')).toBeVisible();
     await tap(page, 'Undo');
     await expect(button(page, 'Saved')).toBeVisible();
@@ -146,7 +146,7 @@ for (const compact of [false, true]) {
                 await page.setViewportSize({ width: 320, height: 568 });
             }
             await draw(page, 'house');
-            await tap(page, 'Bring into my world', 'Bank near swimmer', 'Rotate', 'Rotate');
+            await tap(page, 'Place preview', 'Bank near swimmer', 'Rotate', 'Rotate');
             await picture(page, 'bank');
             await tap(page, 'Place here');
             await expect(button(page, 'Draw another')).toBeVisible();
@@ -212,7 +212,7 @@ test('a preview is distinct from a saved home and retrying the same spot leaves 
     await page.goto('/');
     await tap(page, 'Start drawing');
     await draw(page, 'house');
-    await tap(page, 'Bring into my world');
+    await tap(page, 'Place preview');
     await expect(button(page, 'Preview')).toBeVisible();
     await expect(button(page, 'Saved')).toHaveCount(0);
     await expect(page.locator('.placement-world').getByText('Fjordfall')).toBeVisible();
@@ -233,7 +233,7 @@ test('a preview is distinct from a saved home and retrying the same spot leaves 
 
 test('a failed archive keeps the intended pose through an offline interruption', async ({ page, context }) => {
     await page.goto('/');
-    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Bring into my world', 'Rotate', 'Air');
+    await tap(page, 'Start drawing', 'Try the trout', 'Make 3D', 'Place preview', 'Rotate', 'Air');
     await expect(button(page, 'Preview')).toBeVisible();
     await placementPrecision(page);
     const x = page.getByRole('spinbutton', { name: 'X', exact: true });

@@ -196,6 +196,11 @@ export class SimulatedTown {
         return this.pageOf(player).match.getView();
     }
 
+    /** Whether the page has nothing left to say or to agree on, so that it may load itself again. */
+    isAtReloadSafePoint(player: string): boolean {
+        return this.pageOf(player).match.isAtReloadSafePoint();
+    }
+
     act(player: string, intent: TownMatchSession.Intent): Promise<void> {
         return this.pageOf(player).match.act(intent);
     }

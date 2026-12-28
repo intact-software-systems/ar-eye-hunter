@@ -37,6 +37,7 @@ export interface WorkshopProps {
 }
 
 export interface SessionProps extends WorkshopProps {
+    readonly fromPaper: boolean;
     readonly clearParked: () => void;
     readonly park: (saved: ParkedSwim) => void;
     readonly shape: () => void;
@@ -116,6 +117,7 @@ function WorkshopSession(props: SessionProps) {
     if (workshop.travel) {
         return (
             <TravelWorkshop
+                originalRoute={workshop.originalRoute}
                 studio={studio}
                 source={source}
                 name={workshop.travel}
@@ -128,6 +130,7 @@ function WorkshopSession(props: SessionProps) {
         return (
             <WorkshopFeedback studio={studio} localAlert={false}>
                 <LaunchStudio
+                    originalRoute={workshop.originalRoute}
                     studio={studio}
                     source={source}
                     travel={launching === 'Companion'

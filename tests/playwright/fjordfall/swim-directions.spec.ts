@@ -57,7 +57,7 @@ for (const hand of ['left', 'right'] as const) {
         await button(page, 'Swim nearby').tap();
         const clear = button(page, 'Clear waypoint');
         await expect(clear).toBeVisible();
-        for (const [width, height] of [[667, 375], [740, 360], [712, 350]]) {
+        for (const [width, height] of [[320, 568], [480, 320], [568, 320], [667, 375], [740, 360], [712, 350]]) {
             await page.setViewportSize({ width, height });
             await expect(clear).toBeInViewport({ ratio: 1 });
             await expectSeparate(clear, button(page, 'Follow fish'));
@@ -72,7 +72,7 @@ test('swim near a landmark and keep the new home explicitly', async ({ page }) =
     const swim = button(page, 'Swim nearby');
     await expect(swim).toBeInViewport({ ratio: 1, timeout: 2000 });
     await swim.click();
-    await expect(page.getByLabel('Waypoint directions')).toContainText('· Ahead ·', { timeout: 1800 });
+    await expect(page.getByLabel('Waypoint directions')).toContainText('· Nearby · Ahead · 7 m', { timeout: 1800 });
     await expect(page.getByText(/Away from home/)).toBeVisible();
     await button(page, 'Keep here').click();
     await expect(page.getByText(/lives here · Saved/)).toBeVisible();

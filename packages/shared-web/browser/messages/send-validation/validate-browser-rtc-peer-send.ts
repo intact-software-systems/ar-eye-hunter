@@ -39,6 +39,21 @@ export function validateBrowserRtcPeerSend<T>(
     ];
 }
 
+/**
+ * `sendRtc` and `messages.rtc.send` address a room, and their input types name no `peerId`. Options from a variable or a
+ * spread can still carry one past the compiler, and the message would go to the whole room (D1402).
+ */
+export function validateRtcSendNamesNoPeer<T>(send: RallarRtcSendInput<T>): readonly RallarValidationIssue[] {
+    return 'peerId' in send && send.peerId !== undefined
+        ? [{
+            path: '$.peerId',
+            code: 'unsupported',
+            message:
+                'An RTC send goes to its room, never to one session: use the send of a channel, messages.room(...).send(payload, { peerId, strategy: \'rtc\' }).'
+        }]
+        : [];
+}
+
 function validateRtcPeerCarriage<T>(
     send: BrowserRtcPeerSend<T>['send']
 ): readonly RallarValidationIssue[] {

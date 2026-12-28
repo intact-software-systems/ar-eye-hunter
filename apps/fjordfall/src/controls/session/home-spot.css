@@ -41,6 +41,19 @@
     overflow-wrap: anywhere;
 }
 
+/* Let the labels share one row even when the font makes Map wider than 44px. */
+@media (max-width: 380px) {
+    .play:has(.home-spot):has(.driving) .play-navigation:has(> .open-map + button) {
+        flex-wrap: nowrap;
+    }
+
+    .play:has(.home-spot):has(.driving) .play-navigation > .open-map + button {
+        padding-inline: 1px;
+        font-size: 12px;
+        line-height: 1.1;
+    }
+}
+
 @media (orientation: portrait), (min-height: 481px) {
     .play:has(.home-spot) .hud.swim-actions {
         top: auto;

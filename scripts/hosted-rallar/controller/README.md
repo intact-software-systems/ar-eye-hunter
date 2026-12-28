@@ -627,11 +627,15 @@ API-v1 configuration validation failed:
 
 The servers keep running, and a crash or a reboot starts the old build again.
 
-- The repair is a merged fix. Every later push to `main` that is selected rolls the
-  API out again, and the games retry with the next deployment, so the same refusal
-  comes back until the fix is merged.
+- The repair is a merged fix. The next push to `main` tries the API again, and the
+  games retry with the next deployment, so the same refusal comes back until the
+  fix is merged.
 - To go back further on the API, run **Deploy Hetzner Controller** with the older
-  commit as `ref`; the next selected push rolls it forward again. On the games, set
+  commit as `ref`. The next push to `main` rolls it forward again. To stay on the
+  older commit, first disable the workflow **Run Hetzner Supported Distributed
+  Manifests** in GitHub and cancel its waiting runs. The variable `API_SERVER_AUTOMATIC_UPDATE` alone does not hold
+  against a push that selects the manifests (see
+  [Going back on the API](#going-back-on-the-api)). On the games, set
   `GAMES_SERVER_AUTOMATIC_UPDATE` to `off` first (see
   [Games Server Rollout](#github-action-games-server-rollout)).
 
@@ -1580,6 +1584,70 @@ browser origins for the control server. The workflow always appends `spa_url`
 automatically so `https://blackbox.rallar.intactss.com` can call the control
 HTTP API after frequent headless browser rollouts.
 
+### The automatic update of the API
+
+A push to `main` that selects no manifest still brings the API to its commit when
+the code the API servers run changed (D1441). The job **Select distributed
+validation** asks `/api/time` which commit runs and compares it with its own. Then
+the preparation job runs, without a manifest after it. `API_SERVER_PATHS` in the workflow
+lists the code; a test holds it against the files the API loads. The result job
+fails unless the API then states the commit.
+
+- It compares with the running build, not with the push before. So the next push that
+  gets a run makes up for a rollout that never ran or left the old build running,
+  whatever it changes. A
+  push of `performance-observations/**` alone, or one whose message tells GitHub to
+  skip its workflows, gets no run.
+- It leaves a rollout to the run of a newer commit on `main`. Several merges that wait
+  together give one rollout, and none of these rollouts takes the API back.
+- When the API gives no answer, or states a commit that is not on `main`, the newest
+  commit on `main` is rolled out. That is safe because nothing on `main` is newer. It
+  happens again at every push until the API answers GitHub.
+- It does not wait for the Release Gate of `main`, as a push that selects the manifests
+  does not.
+- Each rollout stops all API servers. In nine rollouts of 28 December 2026 the first
+  one answered again 9 to 11 seconds after the stop, and all three after 11 to 13.
+- Each rollout also stops the headless workers, and sets the addresses, origins, room
+  and timing that **Deploy Hetzner Controller** was given by hand back to their defaults.
+- The black-box pages are built by the same rollout, but a change of the pages alone
+  asks for none. They follow with the next rollout.
+
+**When a run is red**, look at `/api/time` first:
+
+- It states another commit, or nothing: run all jobs of the newest run on `main`
+  again. "Re-run failed jobs" does not roll out without a manifest, because the API can
+  run a newer commit since the first attempt.
+- It states the commit of the red run: the rollout reached the API and a later step
+  failed. When only the question to the control server failed (stage
+  `manifest-acceptance`), the API is well. Otherwise one of its servers can be down, and
+  no push repairs that, because each finds the commit running. Repair the cause, then
+  roll out again with **Deploy Hetzner Controller**, or start this workflow by hand.
+
+Do not run an older run that selected the manifests again: it takes the API back to its
+commit. Start the workflow by hand instead; it tests the newest commit.
+
+A rollout goes on when its run is cancelled or loses its connection. Read
+`~/rallar-controller-rollout.log` on the VM, or `/api/time`, for how it ended.
+
+A rollout by **Deploy Hetzner Controller** waits in another queue. When it meets an
+automatic one, the server refuses the second with `Controller mutation already in
+progress.` Start that one again.
+
+#### Going back on the API
+
+After **Deploy Hetzner Controller** with an older commit, or with a branch, the next
+push updates the API to `main`. To stay there, first disable the workflow **Run Hetzner
+Supported Distributed Manifests**: in GitHub, open **Actions**, choose the workflow,
+and choose **Disable workflow** in its menu. Then cancel its runs that still wait, and
+let one that already prepares the controller end. Enable it again afterwards; the next
+push then makes up for what was missed.
+
+The repository variable `API_SERVER_AUTOMATIC_UPDATE` with the value `off` stops only
+the rollouts without a manifest. It is made as [the games' switch](#the-automatic-update)
+is. A push that selects the manifests, and a run started by hand, still roll the API out.
+While it is there, each run of the workflow warns that the update is off. Delete it to
+switch the update on again.
+
 ## GitHub Action: Distributed Recipe
 
 The workflow `.github/workflows/hetzner-distributed-recipe.yml` exposes a
@@ -1592,9 +1660,18 @@ last, is not in the public log. The full output of the last rollout is on the VM
 
 The workflow `.github/workflows/hetzner-supported-distributed-manifests.yml`
 runs on every push to `main` and can also be triggered manually. It queues every
-commit, prepares and verifies the exact commit once, then runs the manifest
-matrix serially without repeating rollout, npm installation, or Playwright
-installation. The preparation job writes
+commit and decides two things about it:
+
+1. Does it need the supported manifests? They run when a changed path carries
+   [distributed risk](../distributed-validation-risk/README.md), and always when the
+   workflow is started by hand. Then the workflow prepares and verifies the exact
+   commit once, and runs the manifest matrix serially without repeating rollout, npm
+   installation, or Playwright installation.
+2. If not, does the API need the commit? See
+   [The automatic update of the API](#the-automatic-update-of-the-api).
+
+The notice **What this run did** on the page of a green run says which of the three
+it was: manifests, a rollout alone, or nothing. The preparation job writes
 `/var/lib/rallar-black-box-control/deployment-readiness.json`; every run-only
 Hetzner phase rejects a stale commit, lockfile, Playwright version, browser,
 operating system, or service-health value. The supported green set is:
@@ -1754,7 +1831,12 @@ keeps the control service's memory near one large run: a 50-agent run's evidence
 is tens of megabytes, and every retained run is serialized again on each
 snapshot write. The distributed-recipe workflow exports each run's artifacts
 when the run ends, so the controller is not the archive; raise the value only
-when you need an older run's controller-side files.
+when you need an older run's controller-side files. Only completed runs leave for
+that number. A run that never ended goes 7 days after its last sign of life, once no
+agent is connected (D1444). A removed run cannot be brought back. The copy of the
+stored runs that each rollout of the control server makes still holds it, without its
+artifact files and only until the fifth later rollout. It is a file to read: a server
+started on it removes the run again.
 
 Once a distributed run with group assertions settles (terminal, with its rollup
 evaluated), the control server also compacts its start results in memory:

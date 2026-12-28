@@ -43,8 +43,8 @@ stop_after_run: true
 Use these repo manifests with `manifest_path`. Green manifests are ordered from
 cheapest confidence check to the low-risk RTC stability baseline. They are
 exactly the set `.github/workflows/hetzner-supported-distributed-manifests.yml`
-runs on every push to `main`: one `prepare` rollout, then each manifest
-serially with `operator_phase=run`.
+runs on a push to `main` that carries distributed risk, and by hand: one `prepare`
+rollout, then each manifest serially with `operator_phase=run`.
 
 | Order | Manifest                                                                             | Agents | Purpose                                                                                                |
 | ----- | ------------------------------------------------------------------------------------ | -----: | ------------------------------------------------------------------------------------------------------ |
