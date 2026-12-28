@@ -28,12 +28,6 @@ present in the target branch before starting each integration.
 | Game Night | Activity selection, offer presentation, launch, return, paired displays and evening points              | Cards phase 4 supplies the destination for Game Night phase 5. Phase 6 changes the host only.                                             |
 | Arena      | Browse games, present approved listings and link to game-owned spectator views                          | Arena phase 1 uses approved descriptions. Cards phase 5 supplies live listings and Watch. Arena TV requires separate exhibition approval. |
 
-Cards phases 1–3 own the standalone pilot. Game Night phase 4 verifies
-that release against Table. Afterward the two integrations can proceed
-independently. The host supplies an allocation for Cards phase 4. Arena
-phase 4 consumes the approved listing from Cards phase 5. Neither depends
-on the other SPA running. A game description needs neither integration.
-
 After standalone release, [Hub](https://github.com/intact-software-systems/ar-eye-hunter/pull/1522)
 can list Cards once. Hearts is an activity within Cards. Supply the app
 landing page and game entry from the same owner even when they share a URL.
@@ -52,6 +46,20 @@ is proposed. Remove unused private code and redundant tests in affected paths
 after checking consumers. Preserve independent behavior tests. Review each
 changed file in full, including support files changed during cleanup. Leave
 unrelated code alone. Raise incompatible contract changes separately.
+
+## Implementation order and parallel work
+
+- **Wave 1.** Prepare Hearts rules, deterministic deals and hand controls
+  while Game Night phases 1–2 verify entry and admission in Table.
+- **Wave 2.** Use those verified operations for phases 1–3 in sequence.
+  Run alongside Game Night phase 3. The standalone acceptance exercise
+  also verifies Game Night phase 4. Keep the Hearts implementation here.
+- **Waves 3–4.** Phase 4 needs the standalone proof and Game Night phase 3
+  allocation. Deliver it with Game Night phase 5 as one host and destination
+  exercise. Schedule phase 5 with Arena phase 4. Its publication work can
+  proceed in parallel with phase 4 once standalone privacy passes.
+- **Wave 5.** Evaluate phase 6 using evidence from Hearts. Reuse the
+  proven return path when testing a second title.
 
 ## Phase 1 — Prove a private deal and one trick
 
@@ -245,8 +253,8 @@ on desktop and phone. Exercise authenticated API boundaries, conflicts,
 replay and server restart when authority changes. Record accepted decisions
 in the [decision record](../../docs/decisions/README.md).
 
-Enable standalone play before integrated launches, then discovery. Disable
-the affected entry point on failure and preserve authorized recovery for active
+Enable standalone play first. Gate event launch and discovery separately.
+Disable the affected entry point on failure and preserve authorized recovery for active
 matches. On a private disclosure, stop delivery, revoke affected access and
 verify isolation before reopening. Test that Table, Game Night and Arena
 remain usable with Cards disabled. Remove this plan when the work is complete.
