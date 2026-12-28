@@ -269,6 +269,7 @@ test('group mutation response retains snapshot identity', () => {
     const snapshot = createGroupStateRouteSnapshot('room-1');
     const response = toGroupStateResponse({
         kind: 'mutation',
+        principalId: 'alice',
         written: toGroupStateWritten(snapshot)
     });
     assert.strictEqual(response.snapshot, snapshot);

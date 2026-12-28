@@ -1092,8 +1092,8 @@ not counted.
   way: writing it in place could lose the database address and the secrets on a full disk.
 - **First rollout.** The old units name the clone, so the clone is simply the running build's folder. The
   new build gets its own folder like any other. Nothing is moved or converted.
-- **Going back to a commit from before this slice.** The workflows run that commit's own scripts. They
-  know only the clone, which is still a clean checkout: they move it, install there and write units that
+- **Going back to a commit from before this slice.** The workflows run that commit's own rollout
+  scripts. They know only the clone, which is still a clean checkout: they move it, install there and write units that
   name it. The build they replace is in its own folder, so it is untouched until they stop it. They have
   the old weakness only for a rollout that follows while the clone is the running folder.
 - **Forward again.** The same as the first rollout. Going from a new commit to a new commit is a rollout

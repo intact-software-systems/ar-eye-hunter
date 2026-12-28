@@ -1498,6 +1498,472 @@ paths:
         '401': { $ref: '#/components/responses/ApiMutationFailure' }
         '403': { $ref: '#/components/responses/ApiMutationFailure' }
         '409': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/event-invitations/view:
+    post:
+      tags: [Group State]
+      summary: Read the current private invitation for your party
+      description: A guest supplies the source room bearer. A signed-in member supplies their account bearer. An unavailable invitation returns null.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [source]
+              properties:
+                source:
+                  oneOf:
+                    - { $ref: '#/components/schemas/GroupRef' }
+                    - { $ref: '#/components/schemas/PartyRef' }
+      responses:
+        '200':
+          description: Current invitation or null
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: 'null'
+                  - type: object
+                    additionalProperties: false
+                    required: [invitationId, status, side, leader, counterpart, matchingCode, lobby, title, available, placesNeeded, observedAtEpochMs, expiresAtEpochMs, admitted]
+                    properties:
+                      invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
+                      status: { enum: [pairing, offered, pending, accepted, declined, revoked] }
+                      side: { enum: [sender, recipient] }
+                      leader: { type: boolean }
+                      counterpart: { type: [string, 'null'] }
+                      matchingCode: { type: [string, 'null'] }
+                      lobby: { $ref: '#/components/schemas/GroupRef' }
+                      title: { type: string, minLength: 1 }
+                      available: { type: [integer, 'null'], minimum: 0 }
+                      placesNeeded: { type: integer, minimum: 0 }
+                      observedAtEpochMs: { type: integer, minimum: 0 }
+                      expiresAtEpochMs: { type: integer, minimum: 0 }
+                      admitted: { type: boolean }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/event-invitations/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Pair parties, invite a friend’s party, decide or claim one place
+      description: Only a leader decides for a party. Acceptance grants eligibility without reserving seats. Each player claims a place separately.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [source, request]
+                  properties:
+                    source: { $ref: '#/components/schemas/GroupRef' }
+                    request:
+                      oneOf:
+                        - type: object
+                          additionalProperties: false
+                          required: [action, lobby, pairingSecret, organizerToken]
+                          properties:
+                            action: { const: open }
+                            lobby: { $ref: '#/components/schemas/GroupRef' }
+                            pairingSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                            organizerToken: { type: string, writeOnly: true }
+                        - type: object
+                          additionalProperties: false
+                          required: [action, pairingSecret]
+                          properties:
+                            action: { const: offer }
+                            pairingSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                        - type: object
+                          additionalProperties: false
+                          required: [action, invitationId, matchingCode]
+                          properties:
+                            action: { const: confirm }
+                            invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
+                            matchingCode: { type: string, minLength: 1 }
+                        - type: object
+                          additionalProperties: false
+                          required: [action, invitationId, lobby, guestSecret, displayName]
+                          properties:
+                            action: { const: claim }
+                            invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
+                            lobby: { $ref: '#/components/schemas/GroupRef' }
+                            guestSecret: { type: string, pattern: '^[0-9a-f]{64}$', writeOnly: true }
+                            displayName: { type: string, minLength: 1, maxLength: 64 }
+                        - type: object
+                          additionalProperties: false
+                          required: [action, invitationId]
+                          properties:
+                            action: { enum: [accept, decline, revoke] }
+                            invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
+                - type: object
+                  additionalProperties: false
+                  required: [source, request]
+                  properties:
+                    source: { $ref: '#/components/schemas/PartyRef' }
+                    request:
+                      oneOf:
+                        - type: object
+                          additionalProperties: false
+                          required: [action, lobby, recipientId]
+                          properties:
+                            action: { const: invite }
+                            lobby: { $ref: '#/components/schemas/GroupRef' }
+                            recipientId: { type: string, minLength: 1 }
+                        - type: object
+                          additionalProperties: false
+                          required: [action, invitationId, lobby, guestSecret, displayName]
+                          properties:
+                            action: { const: claim }
+                            invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
+                            lobby: { $ref: '#/components/schemas/GroupRef' }
+                            guestSecret: { type: 'null' }
+                            displayName: { type: 'null' }
+                        - type: object
+                          additionalProperties: false
+                          required: [action, invitationId]
+                          properties:
+                            action: { enum: [accept, decline, revoke] }
+                            invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200':
+          description: Decision and invitation identity. Only an admitted guest claim returns destination credentials.
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [invitationId, status]
+                    properties:
+                      invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
+                      status: { enum: [pairing, offered, pending, accepted, declined, revoked, admitted, unavailable, full] }
+                  - type: object
+                    additionalProperties: false
+                    required: [invitationId, status, access]
+                    properties:
+                      invitationId: { type: string, pattern: '^[0-9a-f]{64}$' }
+                      status: { const: admitted }
+                      access: { $ref: '#/components/schemas/RoomGuestAccess' }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/nearby/resolve:
+    post:
+      tags: [Group State]
+      summary: Resolve a selected network advertisement without admission
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["handle"]
+              properties: { handle: {"type":"string","pattern":"^[0-9a-f]{64}$"} }
+      responses:
+        '200':
+          description: Private result scoped to the current request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: "object"
+                additionalProperties: false
+                required: ["roomRef", "kind"]
+                properties:
+                  roomRef: { oneOf: [{"$ref":"#/components/schemas/GroupRef"},{"type":"null"}] }
+                  kind: { enum: ["room","event",null] }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/applicants:
+    get:
+      tags: [Group State]
+      summary: Read pending applications as the present room host
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Private result scoped to the current request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: "array"
+                items:
+                  type: "object"
+                  additionalProperties: false
+                  required: ["application", "displayName"]
+                  properties:
+                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                    displayName: { type: "string", minLength: 1, maxLength: 64 }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/status:
+    post:
+      tags: [Group State]
+      summary: Recover your own application or approved seat with the original guest proof
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: "object"
+              additionalProperties: false
+              required: ["guestSecret", "application"]
+              properties:
+                guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
+                application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+      responses:
+        '200':
+          description: Private result scoped to the current request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: "object"
+                    additionalProperties: false
+                    required: ["status"]
+                    properties: { status: {"enum":["pending","unavailable","declined","cancelled"]} }
+                  - type: "object"
+                    additionalProperties: false
+                    required: ["status", "access"]
+                    properties:
+                      status: { const: "admitted" }
+                      access: { $ref: "#/components/schemas/RoomGuestAccess" }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/admissions/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Request a seat, withdraw or decide a pending guest admission
+      security:
+        - {}
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: "object"
+                  additionalProperties: false
+                  required: ["action", "guestSecret", "displayName", "handle"]
+                  properties:
+                    action: { const: "request" }
+                    guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
+                    displayName: { type: "string", minLength: 1, maxLength: 64 }
+                    handle: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                - type: "object"
+                  additionalProperties: false
+                  required: ["action", "application", "guestSecret"]
+                  properties:
+                    action: { const: "cancel" }
+                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                    guestSecret: { type: "string", pattern: "^[0-9a-f]{64}$", writeOnly: true }
+                - type: "object"
+                  additionalProperties: false
+                  required: ["action", "application"]
+                  properties:
+                    action: { enum: ["approve","decline"] }
+                    application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+      responses:
+        '200':
+          description: Private result scoped to the current request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: "object"
+                    additionalProperties: false
+                    required: ["status", "application"]
+                    properties:
+                      status: { const: "pending" }
+                      application: { type: "string", pattern: "^[0-9a-f]{64}$" }
+                  - type: "object"
+                    additionalProperties: false
+                    required: ["status"]
+                    properties:
+                      status: { enum: ["approved","cancelled","declined","full","unavailable"] }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/nearby:
+    get:
+      tags: [Group State]
+      summary: Find opt-in advertisements sharing a network exit
+      description: Anonymous, approximate discovery. Disabled or unverifiable networks return an empty list. A handle grants no access.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/XRequestId'
+      responses:
+        '200':
+          description: Current advertisements in this application and workspace
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [observedAtEpochMs, rooms]
+                properties:
+                  observedAtEpochMs: { type: integer, minimum: 0, description: Server time for estimating remaining lease lifetime. }
+                  rooms:
+                    type: array
+                    maxItems: 20
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [handle, label, available, expiresAtEpochMs]
+                      properties:
+                        handle: { type: string, pattern: '^[0-9a-f]{64}$' }
+                        label: { type: string, minLength: 1, maxLength: 32 }
+                        available: { type: boolean }
+                        expiresAtEpochMs: { type: integer, minimum: 0 }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+  /api/state/apps/{applicationId}/workspaces/{workspaceId}/groups/{groupId}/nearby/requests/{requestId}:
+    post:
+      tags: [Group State]
+      summary: Advertise, renew or withdraw a temporary room or guest event lobby
+      description: Requires the present manager's scoped guest credential. Advertisements expire after 60 seconds. Use a fresh request ID for each change and reuse it only for retries.
+      security:
+        - bearerAuth: []
+          clientIdHeader: []
+      parameters:
+        - $ref: '#/components/parameters/ApplicationId'
+        - $ref: '#/components/parameters/WorkspaceId'
+        - $ref: '#/components/parameters/GroupId'
+        - $ref: '#/components/parameters/ApiMutationRequestId'
+        - $ref: '#/components/parameters/XRequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, label]
+                  properties:
+                    action: { const: advertise }
+                    label: { type: string, minLength: 1, maxLength: 32 }
+                - type: object
+                  additionalProperties: false
+                  required: [action, handle]
+                  properties:
+                    action: { enum: [renew, stop] }
+                    handle: { type: string, pattern: '^[0-9a-f]{64}$' }
+      responses:
+        '200':
+          description: Lease or decision for this request
+          headers:
+            x-request-id: { $ref: '#/components/headers/XRequestId' }
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [status, handle, expiresAtEpochMs]
+                    properties:
+                      status: { const: active }
+                      handle: { type: string, pattern: '^[0-9a-f]{64}$' }
+                      expiresAtEpochMs: { type: integer, minimum: 0 }
+                  - type: object
+                    additionalProperties: false
+                    required: [status]
+                    properties:
+                      status: { enum: [stopped, limit, unavailable] }
+        '400': { $ref: '#/components/responses/ApiMutationFailure' }
+        '401': { $ref: '#/components/responses/ApiMutationFailure' }
+        '403': { $ref: '#/components/responses/ApiMutationFailure' }
+        '409': { $ref: '#/components/responses/ApiMutationFailure' }
+        '429': { $ref: '#/components/responses/RateLimitedApiMutationFailure' }
+        '503': { $ref: '#/components/responses/ApiMutationFailure' }
   /api/state/apps/{applicationId}/workspaces/{workspaceId}/temporary-rooms/requests/{requestId}:
     post:
       tags: [Group State]
@@ -3338,6 +3804,9 @@ paths:
         Self-service membership transitions only allow `active` and `left`.
         Role changes are ignored by the route layer, so an existing `owner` or
         `admin` role is preserved across leave/rejoin.
+        Setting `left` requires a membership of the group: a caller without one
+        is refused `403` `member-not-active`, and the group is unchanged.
+        A departed caller's answer holds its own row only (see `GroupSnapshot`).
         A room guest's bearer token is accepted here for one transition only:
         setting its own membership to `left` in its admitted room. Its guest
         credential ends with that departure, so a retry after the leave
@@ -3391,6 +3860,9 @@ paths:
         session in that application and workspace whose close is recorded)
         writes no presence, whatever its `connectedAtEpochMs`, and answers
         `200` with the group's current snapshot.
+        A caller without an active membership is refused `400`
+        `group-mutation-rejected`. When it repeats a connect that was accepted
+        before, it is refused `403` with the code its read of the group answers.
         An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found").
       security:
@@ -3432,7 +3904,8 @@ paths:
       tags: [Group State]
       summary: Heartbeat self group presence session
       description: >
-        An unknown group is refused `400` `group-mutation-rejected`
+        A caller who may not read the group is refused `403` with the code its read of the group
+        answers. An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found"), and a session with no presence row in the group
         `400` `group-mutation-rejected` ("Group presence session not found").
       security:
@@ -3478,7 +3951,8 @@ paths:
         are not neighbours of each other, so a full mesh member is no relay), and any
         other drain writes nothing and queues no re-plan. The first drain sets `drainingAtEpochMs` to the
         server's time; a repeat keeps that instant and writes nothing, and a drain of a session of another
-        generation, or one no longer active, writes nothing. An unknown
+        generation, or one no longer active, writes nothing. A caller who may not read the group is
+        refused `403` with the code its read of the group answers. An unknown
         group is refused `400` `group-mutation-rejected` ("Group not found"), and a session with no
         presence row in the group `400` `group-mutation-rejected` ("Group presence session not found").
       security:
@@ -3518,7 +3992,8 @@ paths:
       tags: [Group State]
       summary: Disconnect self group presence session
       description: >
-        An unknown group is refused `400` `group-mutation-rejected`
+        A caller who is not an active member may still disconnect; its answer holds its own row only (see
+        `GroupSnapshot`). An unknown group is refused `400` `group-mutation-rejected`
         ("Group not found"), and a session with no presence row in the group
         `400` `group-mutation-rejected` ("Group presence session not found").
       security:
@@ -10123,6 +10598,15 @@ components:
 
     GroupSnapshot:
       type: object
+      description: >
+        A group mutation answers an active member with the whole group. Any other caller gets the
+        aggregate facts with at most its own row in `members`. `activeSessions`, `publicationGrants` and
+        `group.formationElectorate` are empty, `group.guestInvitation` is absent, and `group.metadata`
+        holds `rallarDirectoryListing` at most. An audit stamp the caller did not write itself keeps
+        `atEpochMs` only: its actor is the service `rallar-server` and its `reason`, `traceId` and
+        `requestId` are null. `invitedByPrincipalId` is null. `group.ownerPrincipalId` stays, because
+        every group names its owner. A repeated accepted mutation returns its original answer; a repeated
+        presence request reads the group again.
       required:
         - causalRevision
         - group
@@ -11572,6 +12056,13 @@ components:
       properties:
         joinCode:
           type: string
+          minLength: 12
+          description: |
+            Omit it to let the server generate a code. A custom code needs at
+            least 12 letters A-Z or digits, in either case, and the room keeps
+            the first 12; spaces and other characters do not count. A shorter
+            one is refused `400`. A code set earlier admits until it expires or is
+            replaced.
         expiresAtEpochMs:
           type: integer
           format: int64
@@ -11655,6 +12146,10 @@ components:
         expiresAtEpochMs:
           type: integer
           format: int64
+          description: |
+            When the session stops being present without another heartbeat, at
+            most 24 hours after the server's own time; a later value is
+            shortened to that. Omitted, the lease is those 24 hours.
         reason:
           type: string
     HeartbeatGroupPresenceSessionRequest:
@@ -11673,6 +12168,11 @@ components:
         expiresAtEpochMs:
           type: integer
           format: int64
+          description: |
+            When the session stops being present without another heartbeat, at
+            most 24 hours after the server's own time; a later value is
+            shortened to that. Omitted, the stored value stays, within the
+            same limit.
         reason:
           type: string
     DrainGroupPresenceSessionRequest:

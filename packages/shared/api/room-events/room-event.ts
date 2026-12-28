@@ -28,12 +28,15 @@ export interface RoomEvent {
     readonly queue: readonly RoomEvent.Party[];
     readonly proposals: readonly RoomEvent.Proposal[];
     readonly alerts?: readonly EventAlertConsent[];
+    /** Private event authority. No source identity or credential is part of a player or organizer view. */
+    readonly guestClaims?: readonly RoomEvent.GuestClaim[];
     readonly guestTransfers?: readonly RoomEvent.GuestTransfer[];
     readonly transferred?: readonly string[];
     readonly removed: readonly string[];
 }
 
 export namespace RoomEvent {
+    export interface GuestClaim { readonly claim: string; readonly principalId: string; }
     export interface GuestTransfer { readonly principalId: string; readonly digest: string; readonly expiresAtEpochMs: number; readonly partyId: string; }
     export interface Party { readonly id: string; readonly players: readonly string[]; }
     export interface Proposal extends Party { readonly proposalRevision: number; readonly accepted: readonly string[]; }

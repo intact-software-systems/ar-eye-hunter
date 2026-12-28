@@ -171,7 +171,8 @@ export class LocalMixedRtcBrowsers {
         const endpoints = {
             apiBaseUrl: readFullStackApiBaseUrl(),
             origin: FULL_STACK_SPA_ORIGIN,
-            controlWsUrl: FULL_STACK_CONTROL_WS_URL
+            controlWsUrl: FULL_STACK_CONTROL_WS_URL,
+            controlHttpUrl: FULL_STACK_CONTROL_BASE_URL
         };
         const agents: MixedRtcAgent[] = [];
         const observers: EndurancePage[] = [];
@@ -192,7 +193,13 @@ export class LocalMixedRtcBrowsers {
                 }
                 const deadline = AbortSignal.timeout(CONTROL_AGENT_OPENING_TIMEOUT_MS);
                 const signal = endurance ? AbortSignal.any([endurance, deadline]) : deadline;
-                const join = joinMixedRtcPage(page, endpoints, { runId, agentId, provider, signal });
+                const join = joinMixedRtcPage(page, endpoints, {
+                    runId,
+                    agentId,
+                    provider,
+                    signal,
+                    operatorToken: undefined
+                });
                 agents.push(await withBrowserCommandAbort(join, endurance));
             }
         }

@@ -16,6 +16,23 @@ it('rejects inconsistent persisted room assignments and unrecognized command aut
     });
 });
 
+it('accepts private seat bindings only once per consenting guest in a guest event', () => {
+    const event = createRoomEvent({
+        lobby: { applicationId: 'a', workspaceId: 'w', groupId: 'lobby' },
+        organizerId: 'host',
+        nowEpochMs: 1,
+        command: { action: 'create', closesAt: 100, courts: [{ groupId: 'a', capacity: 2 }] }
+    });
+    const guest = { principalId: 'visitor', claim: 'a'.repeat(64) };
+    const stored = { ...event, guestHosted: true, guestClaims: [guest] };
+    expect(decodeRoomEvent(stored)).toEqual(stored);
+    expect(() => decodeRoomEvent({ ...event, guestClaims: [guest] })).toThrow();
+    expect(() => decodeRoomEvent({ ...stored, guestClaims: [] })).toThrow();
+    expect(() => decodeRoomEvent({ ...stored, guestClaims: [guest, { ...guest, principalId: 'other' }] })).toThrow();
+    expect(() => decodeRoomEvent({ ...stored, guestClaims: [{ ...guest, claim: 'invalid' }] })).toThrow();
+    expect(() => decodeRoomEvent({ ...stored, guestClaims: [{ ...guest, source: 'private' }] })).toThrow();
+});
+
 it('requires an explicit room binding before enabling organizer recovery', () => {
     const fields = { lobbyGroupId: 'lobby', organizerPlaying: false, emptyReturnWindowMs: 500 };
     const group = { kind: 'room', expiresAtEpochMs: 1000 };

@@ -15,7 +15,8 @@ const requiredPhaseCommands = {
     'check:retained-legacy': ['retained-legacy', 0],
     'check:transaction-writes': ['transaction-writes', 0],
     'check:direct-writes': ['direct-writes', 0],
-    'check:changed-format': ['changed-format', 0]
+    'check:changed-format': ['changed-format', 0],
+    'check:decision-records': ['decision-records', 0]
 } as const;
 
 afterEach(() => {
@@ -41,10 +42,13 @@ describe('governance gate command', () => {
             'PASS: governance gate direct-writes',
             'changed-format fixture success',
             'PASS: governance gate changed-format',
-            'PASS: governance gate (6 phases)'
+            'decision-records fixture success',
+            'PASS: governance gate decision-records',
+            'PASS: governance gate (7 phases)'
         ]);
         expect(readExecutedPhases(fixtureRoot).sort()).toEqual([
             'changed-format',
+            'decision-records',
             'direct-writes',
             'repo-structure',
             'repo-style',
@@ -94,7 +98,8 @@ describe('governance gate command', () => {
             ['retained-legacy', 'check:retained-legacy'],
             ['transaction-writes', 'check:transaction-writes'],
             ['direct-writes', 'check:direct-writes'],
-            ['changed-format', 'check:changed-format']
+            ['changed-format', 'check:changed-format'],
+            ['decision-records', 'check:decision-records']
         ] as const
     )('attributes a non-zero %s result to its canonical command', (phase, command) => {
         const commands = { ...requiredPhaseCommands, [command]: [phase, 7] as const };

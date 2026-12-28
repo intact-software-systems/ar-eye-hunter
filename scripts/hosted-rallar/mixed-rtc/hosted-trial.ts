@@ -26,11 +26,11 @@ export class HostedTrial {
     private cloudflare: CloudflareCollection | undefined;
     private stopReason: TrialStop = 'workflow';
 
-    constructor(id: string, fleet: MixedFleet, signal: AbortSignal) {
+    constructor(id: string, fleet: MixedFleet, operatorToken: string, signal: AbortSignal) {
         this.id = id;
         this.fleet = fleet;
         this.signal = signal;
-        this.sessions = new CloudflareSessions('mixed-' + id + '-1', fleet.roster);
+        this.sessions = new CloudflareSessions('mixed-' + id + '-1', fleet.roster, operatorToken);
     }
 
     async run(commit: string | undefined, evidenceDirectory: string | undefined) {
@@ -93,8 +93,10 @@ export class HostedTrial {
                 return;
             }
         }
-        this.stopReason = 'acquisition';
         const startup = AbortSignal.any([signal, AbortSignal.timeout(fleet.total >= 30 ? 225000 : 150000)]);
+        this.stopReason = 'run-token';
+        await this.sessions.issueRunTokens(startup);
+        this.stopReason = 'acquisition';
         if (!await this.sessions.start(startup)) {
             return;
         }
