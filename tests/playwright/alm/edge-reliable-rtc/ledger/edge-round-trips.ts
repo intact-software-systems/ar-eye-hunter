@@ -62,7 +62,8 @@ export class EdgeRoundTrips {
         }
     }
 
+    /** In whole milliseconds, the only times that the page's shared engine takes. */
     private toBoundedMs(waitMs: number): number {
-        return Math.min(this.policy.maxMs, Math.max(this.policy.minMs, waitMs));
+        return Math.min(this.policy.maxMs, Math.max(this.policy.minMs, Math.ceil(waitMs)));
     }
 }

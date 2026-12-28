@@ -42,6 +42,14 @@ describe('the wait before a resend', () => {
         expect(roundTrips.readWaitMs(['c'])).toBe(8_000);
     });
 
+    it('is a whole number of milliseconds, as the shared engine asks', () => {
+        const roundTrips = new EdgeRoundTrips(WAIT);
+        roundTrips.acceptRoundTrip('b', 401);
+        roundTrips.acceptRoundTrip('b', 300);
+
+        expect(roundTrips.readWaitMs(['b']) % 1).toBe(0);
+    });
+
     it('is that of the slowest recipient still missing', () => {
         const roundTrips = new EdgeRoundTrips(WAIT);
         roundTrips.acceptRoundTrip('b', 100);
