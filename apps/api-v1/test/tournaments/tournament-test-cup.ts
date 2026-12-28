@@ -43,6 +43,18 @@ export interface TournamentTestClock {
     readonly resource: string;
 }
 
+export interface TournamentTestJoin {
+    readonly roomRef: TournamentMatchBinding['roomRef'];
+    readonly participation: 'player' | 'spectator';
+}
+
+interface TournamentTestConnection {
+    readonly app: TracedRallarServer['app'];
+    readonly player: AuthSession;
+    readonly roomRef: TournamentMatchBinding['roomRef'];
+    readonly generationId: string;
+}
+
 const SCHEDULE_LEAD_MS = 1_000;
 
 export async function createTournamentTestCup(
@@ -128,23 +140,67 @@ export async function startTournamentTestMatch(cup: TournamentTestCup): Promise<
     }
     await new Promise((resolve) => setTimeout(resolve, Math.max(0, scheduledAtEpochMs - Date.now())));
     await applyTournamentTestRequest(cup, cup.players[0], { type: 'start', slot, attemptId });
-    const roomPath =
-        `/api/state/apps/${roomRef.applicationId}/workspaces/${roomRef.workspaceId}/groups/${roomRef.groupId}`;
     for (const player of competitors) {
-        const { clientId, sessionId } = player;
-        await writeTracedRequest(cup.server.app, player, {
-            path: `${roomPath}/sessions/${sessionId}/requests/connect-${sessionId}`,
-            method: 'PUT',
-            traceId: `connect-${sessionId}`,
-            body: {
-                principalId: clientId,
-                generationId: sessionId,
-                connectionGenerationId: sessionId,
-                publicationKey: null
-            }
-        });
+        await connectToTournamentTestRoom({ app: cup.server.app, player, roomRef, generationId: player.sessionId });
     }
     return binding;
+}
+
+/** What the Leave button sends: the presence ends, then the membership. Answers the status of the second. */
+export async function leaveTournamentTestRoom(
+    { app }: TracedRallarServer,
+    player: AuthSession,
+    roomRef: TournamentMatchBinding['roomRef']
+): Promise<number> {
+    const { clientId, sessionId } = player;
+    const roomPath = toTournamentTestRoomPath(roomRef);
+    await writeTracedRequest(app, player, {
+        path: `${roomPath}/sessions/${sessionId}/disconnect/requests/disconnect-${sessionId}`,
+        method: 'POST',
+        traceId: `disconnect-${sessionId}`,
+        body: {
+            principalId: clientId,
+            generationId: sessionId,
+            actorPrincipalId: clientId,
+            actorSessionId: sessionId,
+            reason: 'left-group'
+        }
+    });
+    const response = await app.request(`${roomPath}/members/${clientId}/requests/leave-${sessionId}`, {
+        method: 'PUT',
+        headers: toTournamentTestHeaders(player),
+        body: JSON.stringify({
+            status: 'left',
+            actorPrincipalId: clientId,
+            actorSessionId: sessionId,
+            reason: 'left-group'
+        })
+    });
+    return response.status;
+}
+
+/** Takes a player's own way back into a room they left: the join, then the presence. */
+export async function returnToTournamentTestRoom(
+    server: TracedRallarServer,
+    player: AuthSession,
+    roomRef: TournamentMatchBinding['roomRef']
+): Promise<void> {
+    await joinTournamentTestRoom(server, player, { roomRef, participation: 'player' });
+    await connectToTournamentTestRoom({ app: server.app, player, roomRef, generationId: crypto.randomUUID() });
+}
+
+export async function joinTournamentTestRoom(
+    { app }: TracedRallarServer,
+    player: AuthSession,
+    { roomRef, participation }: TournamentTestJoin
+): Promise<void> {
+    const requestId = `join-${crypto.randomUUID()}`;
+    await writeTracedRequest(app, player, {
+        path: `${toTournamentTestRoomPath(roomRef)}/join/requests/${requestId}`,
+        method: 'POST',
+        traceId: requestId,
+        body: { participation, actorPrincipalId: player.clientId, actorSessionId: player.sessionId }
+    });
 }
 
 /** The newest delivery on a clock's topic that names the given attempt, room or game. */
@@ -196,4 +252,22 @@ export function toTournamentTestHeaders(session: AuthSession): Record<string, st
 
 function toTournamentTestPath(ref: TournamentRef): string {
     return `/api/tournaments/apps/${ref.applicationId}/workspaces/${ref.workspaceId}/tournaments/${ref.tournamentId}`;
+}
+
+export function toTournamentTestRoomPath(
+    { applicationId, workspaceId, groupId }: TournamentMatchBinding['roomRef']
+): string {
+    return `/api/state/apps/${applicationId}/workspaces/${workspaceId}/groups/${groupId}`;
+}
+
+async function connectToTournamentTestRoom(
+    { app, player, roomRef, generationId }: TournamentTestConnection
+): Promise<void> {
+    const { clientId, sessionId } = player;
+    await writeTracedRequest(app, player, {
+        path: `${toTournamentTestRoomPath(roomRef)}/sessions/${sessionId}/requests/connect-${generationId}`,
+        method: 'PUT',
+        traceId: `connect-${generationId}`,
+        body: { principalId: clientId, generationId, connectionGenerationId: generationId, publicationKey: null }
+    });
 }
