@@ -68,7 +68,7 @@ function createMesh({ sessionIds, before, after, lateEdge }: LateConnection): La
 /** Counts, per sender and receiver, the needs already handed over. */
 const carriedNeedCounts = new Map<string, number>();
 
-async function carryRouteNeeds(mesh: LayoutMesh): Promise<number> {
+async function carryRouteNeeds(mesh: LayoutMesh, deafPeerIds: readonly string[]): Promise<number> {
     let carried = 0;
     for (let moved = true; moved;) {
         moved = false;
@@ -78,7 +78,7 @@ async function carryRouteNeeds(mesh: LayoutMesh): Promise<number> {
                 const needs = peer.getSentRouteNeeds(toPeerId);
                 const fresh = needs.slice(carriedNeedCounts.get(key) ?? 0);
                 carriedNeedCounts.set(key, needs.length);
-                for (const need of fresh) {
+                for (const need of deafPeerIds.includes(toPeerId) ? [] : fresh) {
                     await mesh.peers.get(toPeerId)?.receiveRouteNeed(need, fromPeerId);
                     carried += 1;
                     moved = true;
@@ -93,6 +93,8 @@ interface RunInput {
     readonly durationMs: number;
     /** From the start of the run; absent, the late connection stays closed. */
     readonly openEdge?: Readonly<{ edge: readonly [string, string]; atMs: number; }>;
+    /** Pages of a version that does not know the need. */
+    readonly deafPeerIds?: readonly string[];
 }
 
 interface RunResult {
@@ -121,9 +123,9 @@ async function runUpdates(mesh: LayoutMesh, input: RunInput): Promise<RunResult>
         copiesPerUpdate.push(copies.filter((copy) => copy.message.id.msgId === update.id.msgId).length);
         gap = mesh.peers.get('d')!.delivered.some((message) => message.id.msgId === update.id.msgId) ? 0 : gap + 1;
         longestGap = Math.max(longestGap, gap);
-        needCount += await carryRouteNeeds(mesh);
+        needCount += await carryRouteNeeds(mesh, input.deafPeerIds ?? []);
         await vi.advanceTimersByTimeAsync(STEP_MS);
-        needCount += await carryRouteNeeds(mesh);
+        needCount += await carryRouteNeeds(mesh, input.deafPeerIds ?? []);
     }
     return { longestGap, needCount, copiesPerUpdate };
 }
@@ -191,6 +193,22 @@ describe('a new layout with a connection that opens late', () => {
 
         expect(needCount).toBe(0);
         expect(copiesPerUpdate).toEqual([FAR_IDS.length - 1]);
+    });
+
+    it('loses no more than without any request where the page that served the route does not know the request', async () => {
+        const readLongestGap = async (deafPeerIds: readonly string[]) => {
+            carriedNeedCounts.clear();
+            const mesh = createMesh(NEAR);
+            acceptLayout(mesh, NEAR.after);
+            return (await runUpdates(mesh, { durationMs: 24_000, deafPeerIds, openEdge: { edge: NEAR.lateEdge, atMs: 16_000 } }))
+                .longestGap;
+        };
+
+        const withoutRequests = await readLongestGap(NEAR_IDS);
+
+        expect(withoutRequests).toBeGreaterThan(0);
+        expect(await readLongestGap(['b'])).toBe(withoutRequests);
+        expect(await readLongestGap([])).toBe(0);
     });
 
     it('asks nobody when the connection opens within 3 s', async () => {
@@ -317,6 +335,27 @@ describe('a page that is asked for the route before', () => {
         await g.receiveRouteNeed(need, fromPeerId);
 
         expect(FAR_IDS.filter((peerId) => peerId !== 'g').flatMap((peerId) => g.getSentRouteNeeds(peerId))).toEqual([]);
+    });
+
+    it('stops serving the route within 5 s of the last need, as after the asking page has gone', async () => {
+        const mesh = createMesh(FAR);
+        acceptLayout(mesh, FAR.after);
+        await vi.advanceTimersByTimeAsync(7_000);
+        await mesh.peers.get('g')!.receiveRouteNeed(NEED, 'f');
+        const isServedToF = async () => {
+            const update = createUpdate();
+            await enqueueAndDrain(mesh.origin.manager, update);
+            return (await exchangeUntilQuiet(mesh)).some((copy) =>
+                copy.fromPeerId === 'g' && copy.toPeerId === 'f' && copy.message.id.msgId === update.id.msgId
+            );
+        };
+
+        await vi.advanceTimersByTimeAsync(4_000);
+        const afterFourSeconds = await isServedToF();
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        expect({ afterFourSeconds, afterFiveSeconds: await isServedToF() })
+            .toEqual({ afterFourSeconds: true, afterFiveSeconds: false });
     });
 
     it('ignores a need once the route before has ended for good', async () => {
