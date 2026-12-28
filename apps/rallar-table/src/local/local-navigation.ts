@@ -61,7 +61,7 @@ export class LocalNavigation {
     }
 
     setup = () => {
-        this.write({ screen: 'setup' });
+        this.write({ screen: 'setup' }, this.overlay === 'help');
     };
 
     start = () => {
@@ -119,6 +119,13 @@ export class LocalNavigation {
             return;
         }
         const position = depth[target.screen] + Number(!!target.overlay);
+        if (this.screen === 'playing' && !this.departing && position === depth.setup && !this.restore) {
+            // Restore the round slot synchronously so a second Back dismisses only the prompt.
+            this.write({ screen: 'playing' });
+            this.destination = 'setup';
+            this.show('leave');
+            return;
+        }
         if (this.restore && position === depth.playing) {
             const prompt = this.restore === 'prompt';
             this.restore = undefined;

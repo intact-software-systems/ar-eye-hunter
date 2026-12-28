@@ -150,51 +150,22 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
     const [seat, setSeat] = useState(previous?.seat ?? 0);
     const [level, setLevel] = useState<Difficulty>(previous?.level ?? 'Medium');
     const navigation = useContext(LocalPath);
-    const section = useRef<HTMLElement>(null);
+    const heading = useRef<HTMLHeadingElement>(null);
     useLayoutEffect(() => {
-        if (!navigation) {
-            return;
+        if (navigation) {
+            heading.current?.focus({ preventScroll: true });
         }
-        const details = section.current?.querySelector('details');
-        if (details && details.open !== (navigation.overlay === 'help')) {
-            details.open = navigation.overlay === 'help';
-            details.querySelector('summary')?.focus();
-        }
-    }, [navigation, navigation?.overlay]);
+    }, [navigation]);
     return (
         <main className="page">
             <button className="link back" onClick={leave}>← Game library</button>
-            <section
-                ref={section}
-                onClick={(event) => {
-                    if (navigation && event.target instanceof HTMLElement && event.target.closest('summary')) {
-                        event.preventDefault();
-                        if (navigation.overlay === 'help') {
-                            navigation.back();
-                        }
-                        else {
-                            navigation.show('help');
-                        }
-                    }
-                }}
-                className="setup"
-                data-game={id}
-            >
+            <section className="setup" data-game={id}>
                 <img src={game.image} alt="" />
                 <div>
                     <h1>{game.name}</h1>
                     <p>{count} players　•{game.duration}</p>
                     <hr />
-                    <h2
-                        tabIndex={-1}
-                        ref={(node) => {
-                            if (navigation) {
-                                node?.focus({ preventScroll: true });
-                            }
-                        }}
-                    >
-                        Choose opponent
-                    </h2>
+                    <h2 ref={heading} tabIndex={-1}>Choose opponent</h2>
                     <OpponentChoice friend={friend} />
                     {share && (
                         <button className="local-choice" onClick={share}>
@@ -218,7 +189,7 @@ function GameChoices({ game, leave, friend, previous, id, counts, colours, Help,
                         setSeat={setSeat}
                     />
                     <button className="primary" onClick={() => start(count, seat, level)}>Start game　→</button>
-                    <Help />
+                    <SetupHelp Help={Help} />
                 </div>
             </section>
         </main>
@@ -298,5 +269,38 @@ function ComputerChoices({ id, level, setLevel, colours, seat, setSeat }: Comput
                 ))}
             </div>
         </>
+    );
+}
+
+function SetupHelp({ Help }: Pick<GameOptionsProps, 'Help'>) {
+    const navigation = useContext(LocalPath);
+    const section = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+        if (!navigation) {
+            return;
+        }
+        const details = section.current?.querySelector('details');
+        if (details && details.open !== (navigation.overlay === 'help')) {
+            details.open = navigation.overlay === 'help';
+            details.querySelector('summary')?.focus();
+        }
+    }, [navigation, navigation?.overlay]);
+    return (
+        <div
+            ref={section}
+            onClick={(event) => {
+                if (navigation && event.target instanceof HTMLElement && event.target.closest('summary')) {
+                    event.preventDefault();
+                    if (navigation.overlay === 'help') {
+                        navigation.back();
+                    }
+                    else {
+                        navigation.show('help');
+                    }
+                }
+            }}
+        >
+            <Help />
+        </div>
     );
 }

@@ -86,27 +86,27 @@ test('Back closes help and resignation, then a second Back cancels departure', a
     await expect(page.getByLabel('Player 2')).toHaveValue('Ari');
 });
 
-test('opening Same Screen from help leaves one opponent entry and no duplicate stops', async ({page})=>{
+test('opening Same Screen from help leaves one opponent entry and no duplicate stops', async ({ page }) => {
     await page.getByText('How to play').click();
     await setup(page);
     await page.goBack();
-    await expect(page.getByRole('heading',{name:'Choose opponent'})).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Choose opponent' })).toBeFocused();
     await page.goBack();
-    await expect(page.getByRole('heading',{name:'Game library'})).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
 });
 
-test('reload discards an unfinished match and does not trap the library',async ({page})=>{
+test('reload discards an unfinished match and does not trap the library', async ({ page }) => {
     await setup(page);
-    await page.getByRole('button',{name:/Start game/}).click();
-    await page.getByRole('button',{name:/^Column 1 /}).click();
-    expect(await page.evaluate(()=>JSON.stringify(history.state))).not.toContain('Ari');
-    const warning=page.waitForEvent('dialog');
-    const reload=page.reload();
-    const dialog=await warning;
+    await page.getByRole('button', { name: /Start game/ }).click();
+    await page.getByRole('button', { name: /^Column 1 / }).click();
+    expect(await page.evaluate(() => JSON.stringify(history.state))).not.toContain('Ari');
+    const warning = page.waitForEvent('dialog');
+    const reload = page.reload();
+    const dialog = await warning;
     expect(dialog.type()).toBe('beforeunload');
     await dialog.accept();
     await reload;
-    await expect(page.getByRole('heading',{name:'Game library'})).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Game library' })).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole('heading',{name:'Previous'})).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Previous' })).toBeVisible();
 });
