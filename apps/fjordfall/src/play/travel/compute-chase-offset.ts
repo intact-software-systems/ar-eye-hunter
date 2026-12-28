@@ -47,7 +47,9 @@ export function computeChaseOffset(path: ChasePath) {
         }
         if (
             objects.some((other) =>
-                other !== subject && !other.broken && !other.open && computeDistance(point, other.box) < lensRadius &&
+                // As with vertical clearance, a tangent lens may move away from a touching face.
+                other !== subject && !other.broken && !other.open &&
+                computeDistance(point, other.box) < lensRadius - 1e-8 &&
                 overlapsHeight(other, bottom, 2 * lensRadius)
             )
         ) {

@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 
 import { proposePower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
+import { GRID_SIZE } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { firstPersonRadius } from '../../../../apps/fjordfall/src/scene/camera/camera-fit.ts';
 import { createTerrain } from '../../../../apps/fjordfall/src/terrain/landscapes.ts';
@@ -63,4 +64,28 @@ it('keeps the Archipelago walker visible past the pine on Steer it and while mov
         }
         expect([...materials], 'tick ' + tick).toEqual(['Air']);
     }
+});
+
+it('keeps the chase view when a one-block-deep driver stops against a tall drawing', () => {
+    const world = createWorld('cove');
+    function panel(z: number, width: number, height: number) {
+        const grid = world.sketch.grid.map((_, i) => Number(i % GRID_SIZE < width && i < height * GRID_SIZE));
+        return createObject({ ...world, sketch: { ...world.sketch, depth: 1, grid } }, 'panel-' + z, { x: 0, z });
+    }
+    const post = panel(7, 1, 21);
+    const driver = proposePower(world, panel(8, 24, 12), 'Drive');
+    if (typeof driver === 'string') {
+        throw new Error(driver);
+    }
+    const play = new SoloPlay({ ...world, objects: [post, driver] });
+    const aspect = 390 / 844;
+    play.startAtCreation(driver.id, aspect);
+    const gas = { ...idleInput, aspect, move: 1 };
+    for (let tick = 0; tick < 54; tick++) {
+        play.advance(1 / 60, gas);
+    }
+    const frame = play.advance(1 / 60, { ...idleInput, aspect });
+    const stopped = frame.poses.find((pose) => pose.id === driver.id)!;
+    expect(stopped.z).toBeCloseTo(7.1);
+    expect(frame.camera.z - stopped.z).toBeGreaterThan(firstPersonRadius);
 });
