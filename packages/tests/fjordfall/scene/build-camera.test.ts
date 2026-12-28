@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { expect, it } from 'vitest';
 
+import { proposePower } from '../../../../apps/fjordfall/src/abilities/movement-power.ts';
+import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { computeVolume } from '../../../../apps/fjordfall/src/drawing/extrusion.ts';
 import { nearClip, verticalFovDegrees } from '../../../../apps/fjordfall/src/play/visibility.ts';
 import { BuildCamera } from '../../../../apps/fjordfall/src/scene/camera/build-camera.ts';
 import { createVoxelMesh } from '../../../../apps/fjordfall/src/scene/voxel-mesh.ts';
 import { motionPreview } from '../../../../apps/fjordfall/src/swimming/motion-picker.tsx';
 import { starterTerrain } from '../../../../apps/fjordfall/src/terrain/starter-terrain.ts';
-import { terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
+import { groundLevel, terrainCell } from '../../../../apps/fjordfall/src/terrain/voxel-world.ts';
 import { createObject, createWorld } from '../../../../apps/fjordfall/src/world/fjord-world.ts';
 
 const world = createWorld('bay');
@@ -462,4 +464,29 @@ it.each(['3D', 'Top'])('keeps an adjusted spot in sight after tapping the edge o
     const point = new THREE.Vector3(nearby.x, .6, nearby.z).project(build.camera);
     expect(Math.max(Math.abs(point.x), Math.abs(point.y), Math.abs(point.z))).toBeLessThan(1);
     expect(build.angles).toEqual(angle);
+});
+
+it('shows the illustrated side of a walking trout past the trees before and after Move here', () => {
+    const terrain = starterTerrain('Archipelago');
+    const original = createObject(world, 'trout', { x: 8.5, z: 5.5 });
+    const walker = proposePower({ ...world, terrain }, { ...original, sketch: createTrout() }, 'Walk');
+    if (typeof walker === 'string') {
+        throw Error(walker);
+    }
+    const lens = perspective(390 / 630);
+    const build = new BuildCamera(lens);
+    const home = { worldId: world.id, mode: 'Build' as const, item: walker, floor: groundLevel(terrain, walker), terrain };
+    function expectClearFlank() {
+        const sight = build.camera.getWorldDirection(new THREE.Vector3());
+        expect(Math.abs(sight.z)).toBeGreaterThan(Math.abs(sight.x));
+        for (let step = 1; step <= 100; step++) {
+            const cell = build.center.clone().lerp(build.camera.position, step / 100).floor();
+            expect(terrainCell(terrain, cell)).toBe('Air');
+        }
+    }
+    build.open({ ...home, purpose: 'placement' });
+    expectClearFlank();
+    lens.aspect = 390 / 692;
+    build.open(home);
+    expectClearFlank();
 });

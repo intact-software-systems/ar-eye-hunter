@@ -193,15 +193,21 @@ interface FocusPath {
     readonly terrain: Terrain | undefined;
 }
 
-export function* clearFocusYaws(path: FocusPath) {
+export function* clearFocusYaws(path: FocusPath, illustratedYaw?: number) {
     const { elevation, zoom, bounds, aspect, terrain } = path;
     if (!terrain) {
         yield path.yaw;
         return;
     }
     // Look around a nearby tree before falling back to a steeper view of the ground.
-    for (const turn of [0, -Math.PI / 3, Math.PI / 3, -2 * Math.PI / 3, 2 * Math.PI / 3, Math.PI]) {
-        const yaw = path.yaw + turn;
+    const yaws = [0, -Math.PI / 3, Math.PI / 3, -2 * Math.PI / 3, 2 * Math.PI / 3, Math.PI]
+        .map((turn) => path.yaw + turn);
+    if (illustratedYaw !== undefined) {
+        // Try angles closer to the illustrated face before showing a thin edge.
+        const edge = (yaw: number) => Number(Math.abs(Math.cos(yaw - illustratedYaw)) < Math.SQRT1_2);
+        yaws.sort((left, right) => edge(left) - edge(right));
+    }
+    for (const yaw of yaws) {
         const fit = fitPerspective(bounds, {
             yaw,
             elevation,

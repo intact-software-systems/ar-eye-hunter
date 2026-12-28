@@ -53,7 +53,8 @@ export function computeObjectFocus({ item, placement, cove, terrain, companions,
             view: 'Free' as const
         }
         : { ...angle, zoom: 1, view: '3D' as const };
-    const { value: yaw } = clearFocusYaws({ ...initial, bounds, aspect, terrain }).next();
+    const illustratedYaw = item.turns * quarter;
+    const { value: yaw } = clearFocusYaws({ ...initial, bounds, aspect, terrain }, illustratedYaw).next();
     return yaw === undefined ? { ...initial, elevation: initial.elevation + .55 } : { ...initial, yaw };
 }
 
