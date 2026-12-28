@@ -1,0 +1,56 @@
+name: Wire Budget Observation
+
+# Whether a moving Grumpy Town guest stays within the bytes accepted for it (RW26). It only reports: no pull request or
+# deployment waits for it. It has no continue-on-error, so a budget that is exceeded or was not measured turns it red.
+#
+# Once a day and not on each main push: a change under packages/shared*, apps/api-v1 or apps/grumpy-town can change the
+# figure, and 148 of the 235 merges in the two weeks before 2026-12-28 made one. A dispatch on a branch or tag narrows a
+# day's merges down.
+on:
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: wire-budget-observation-${{ github.ref }}
+  cancel-in-progress: false
+
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
+jobs:
+  wire-budget-observation:
+    name: Wire budget observation
+    runs-on: ubuntu-latest
+    # The three runs take four minutes on a 4-core machine; each test may take six, besides its servers.
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+          playwright: 'true'
+
+      - name: Check the wire budgets
+        run: npm run perf:wire:budgets
+
+      - name: Publish the verdict
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          report=tmp/perf/wire-meter/budget-report.md
+          if [ -f "$report" ]; then
+            cat "$report" >>"$GITHUB_STEP_SUMMARY"
+          else
+            echo '**NOT MEASURED**: the job ended before the check wrote a verdict.' >>"$GITHUB_STEP_SUMMARY"
+          fi

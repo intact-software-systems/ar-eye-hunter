@@ -52,7 +52,7 @@ export class WireMeter {
         await new Promise((resolve) => setTimeout(resolve, windowMs));
         const toMs = Date.now();
         const bytesAfter = await this.#serverEgress.readBytesByTopicId();
-        const compression = process.env.RALLAR_WS_COMPRESSION ?? 'dedicated';
+        const compression = process.env.RALLAR_WS_COMPRESSION ?? 'server-default';
         const run = Number(process.env.WIRE_METER_RUN ?? '1');
         const figures = await computeWireFigures({
             workload,

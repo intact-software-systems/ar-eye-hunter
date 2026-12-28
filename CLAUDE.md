@@ -459,6 +459,10 @@ same way in `navigation-report-observation.yml`, started beside the gate by
 starts on dispatch only, and nothing waits for it (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`,
 "The severe-environment run on GitHub").
 
+`wire-budget-observation.yml` checks the accepted wire budgets (`npm run perf:wire:budgets`) once a day on `main` and on
+dispatch. It turns red unless every budget is within, and nothing waits for it (`scripts/platform/perf/README.md`,
+"The wire budgets").
+
 The two changed-range checks — `check-changed-repo-style.mjs` and `check-test-structure-coupling.mjs
 --changed` — run only when `release-gate.yml` receives a non-empty `changed_repo_style_base`. The
 main-push deploy path already omits it. On a pull request, the `skip-changed-gates` label passes the
