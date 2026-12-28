@@ -25,6 +25,73 @@ Rematch keeps the layout and rotates players one seat, swapping sides for two.
 Proposed first release uses human seats throughout. Mixed bots, saved matches,
 clocks, rankings and tournament integration can ship independently.
 
+## Navigation and safe exits
+
+### What happens today
+
+In Chromium, open a different page in the same tab first, then open the
+library and choose Four in a Row. In separate runs, press browser Back at
+opponent selection, player setup, after the first move and after a win.
+All four returned to the preceding document. The unfinished game gave no
+warning. With no preceding entry there may be nowhere for Back to go.
+
+The library sets `current` in `src/main.tsx`. Choosing local play sets
+`sharing` in `src/game-setup.tsx`. Starting a match sets `setup` in
+`src/local/pass-and-play.tsx`. These React transitions create no browser
+history entries. Only the local Leave handler asks before abandoning play.
+The invitation hash listener and Game Night's history replacement serve
+different purposes. Neither handles Back through these screens.
+
+### Proposed destinations
+
+Use the same destination for browser Back, a system back gesture delivered
+to the browser and the visible Back control. Keep an explicit Game library
+shortcut for people who want to change games.
+
+| Current screen | Back destination and state |
+| --- | --- |
+| Library | Allow native navigation to the preceding site. Never trap the user at the root. |
+| Choose opponent | Restore the library's search, filters, scroll and focus on the selected game. |
+| Same Screen setup | Return to Choose opponent for this game. Preserve draft names, layout and count in memory for re-entry. |
+| Help, settings or resignation confirmation | Close the top overlay first, restore focus to its opener and leave the underlying screen unchanged. Back never confirms resignation. |
+| Playing or waiting for Ready | Ask “Leave this game? Your moves will be lost.” Default to Stay. Leave returns to Same Screen setup. An explicit Game library exit confirms the same loss and goes to the library. |
+| Result | Return to populated Same Screen setup without warning. Rematch starts a fresh round in place. Back never replays a result or undoes a move. |
+
+Stay must preserve the exact round, actor, revision, pending choice, dice and
+view. Cover private content before prompting and require Ready again on return.
+A second Back during confirmation dismisses it safely. Announce the restored
+screen heading or turn and keep keyboard focus visible. Always provide an
+on-screen way out for standalone installs and full-screen play.
+
+### Implementation and proof in slice 1
+
+- [ ] Add `browser/local/navigation.spec.ts` first. Reproduce the four cases
+  above with a known preceding page and Playwright's `page.goBack()`. Assert
+  headings, focus, restored inputs and board state after Stay. Compare with
+  visible controls. Test Forward, rapid Back twice, cancel, confirmed exit,
+  overlay dismissal, rematch and a final Back out of the library.
+- [ ] Give `src/main.tsx` ownership of the local navigation path. Seed the
+  ordinary library entry with replaceState. Push a tagged entry per screen
+  and dismissible overlay. Replace the round entry for result and rematch.
+  Never push for moves, Ready, layout changes or dice. Share this path across
+  both setup components. Keep names, credentials, hands and board state out
+  of URLs and history. Preserve unrelated history fields and invitation URLs.
+- [ ] Handle popstate before unmounting a live round. It fires after traversal,
+  so keep the round mounted, restore its history position on Stay and consume
+  that restoration event once. Serialize transitions while the prompt is open.
+  On confirmed departure invalidate the round. Forward to an expired round
+  must resolve to safe setup without starting play or duplicating Back stops.
+  On reload use a safe screen if memory is gone. Use beforeunload only during
+  unfinished play as a best-effort warning for reload or closing the tab.
+  Mobile browsers can skip it. Re-cover private views on pagehide and verify
+  a back-forward cache restore cannot reveal a hand.
+- [ ] Repeat on a phone with a swipe or Android Back, an installed app, a
+  landscape tablet and a keyboard-driven couch display. Extend the checks
+  to party setup in slice 2 and private games before enabling them. Audit
+  Computer, Friend, invitation, scanner, Game Night, display and station
+  entry and exit separately. Verify local history handling never consumes
+  their links, reopens a departed room or bypasses an existing leave guard.
+
 ## Implementation boundary
 
 Start in [Rallar Table](../../apps/rallar-table/). Paths below are relative to
