@@ -9,7 +9,7 @@ through one action, `.github/actions/alm-conformance-lane/action.yml`:
 - the `full` scope on the PostgreSQL API, required over every carrier (D794, D1236), as the
   `alm-full` lane of `.github/workflows/release-gate.yml`. That lane runs only on a pull request
   whose lane selection (`scripts/lane-selection/README.md`) names it, and then `Branch Release Gate
-  result` waits for it; when the selection fails, no lane runs and that result fails; the main-push deploy never runs it. It checks out the pull request's head.
+  result` waits for it; when the selection fails in a broad run, no lane runs and that result fails; the main-push deploy never runs it. It checks out the pull request's head.
   The same legs run as an observation in `.github/workflows/alm-conformance-observation.yml`, which
   nothing waits for and no other workflow calls. The workflow starts itself on every `main` push
   except one that changes only `performance-observations/**`, and on dispatch on any branch, never on

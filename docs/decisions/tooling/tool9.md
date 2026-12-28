@@ -33,6 +33,10 @@
   before this decision names no lanes and does not count.
 - When the selection of a broad run fails or is cancelled, no lane runs and `Branch Release Gate result` fails. A lane that was not selected
   is skipped, and that counts as success. A selected lane that is skipped or fails does not.
+- Two rare limits, traced and left as they are. A run with the label `skip-changed-gates` skips two steps of the lane `checks`
+  and its evidence still names that lane, so taking the label off does not make the two run on the same head. And GitHub runs
+  the workflows of the merge with `main` with the table of the pull request's head: when `main` renames a lane or a game room,
+  a pull request that has not taken `main` in passes without it. The missing name refuses reuse once it has.
 - What it replaces: the step that detected game changes and `scripts/alm-lane-selection`. Their answers for product paths
   stay: a change of the platform alone runs no game lane, and what cannot change the ALM lane does not run its full scope.
 - What the gate no longer checks: for a change of tests or of one game, the lanes that open none of its files. The table is

@@ -125,7 +125,7 @@ jobs:
             echo "reuse=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # Which lanes the changed paths can change (TOOL9). Without a selection no lane runs, and the result fails.
+  # Which lanes the changed paths can change (TOOL9). Without a selection no lane runs, and a broad run fails.
   lane-selection:
     name: Select lanes by changed path
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
