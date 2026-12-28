@@ -41,10 +41,13 @@
     overflow-wrap: anywhere;
 }
 
-/* Keep Map and Invite in the row above the home status on small phones. */
+/* Let the labels share one row even when the font makes Map wider than 44px. */
 @media (max-width: 380px) {
+    .play:has(.home-spot):has(.driving) .play-navigation:has(> .open-map + button) {
+        flex-wrap: nowrap;
+    }
+
     .play:has(.home-spot):has(.driving) .play-navigation > .open-map + button {
-        max-width: calc(100vw - 268px);
         padding-inline: 1px;
         font-size: 12px;
         line-height: 1.1;

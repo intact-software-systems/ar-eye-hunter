@@ -54,7 +54,7 @@ export function LaunchActions(props: ActionProps) {
     const launch = launchInstructions(trial);
     return (
         <>
-            <div className="launch-content">
+            <div className="launch-content" data-perch={!!props.perch}>
                 {children}
                 <small>
                     {props.perch ? 'Fly a copy from clear air. ' + props.perch : launch.hint} Your original stays in

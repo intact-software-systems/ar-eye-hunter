@@ -57,6 +57,7 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
 @media (max-width: 520px), (max-height: 500px) {
     .launch-content:has(.launch-adjust) { flex: 1; gap: 6px; }
     .launch-content:has(.launch-adjust) > .swim-window { flex-grow: 1; }
+    .launch-content[data-perch=true] > .swim-window { min-height: min(28dvh, 42vw); }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -77,6 +78,11 @@ dialog.swim-workshop:has(.launch-options) { overflow: hidden; gap: 8px; padding:
     .launch-content:has(.launch-adjust) > :not(.swim-window) { grid-column: 2; }
     .launch-content > .launch-adjust + small { line-height: 1.2; }
     .launch-adjust { gap: 4px; }
+    /* The route spans both columns, so the preview must scroll with it. */
+    .launch-content[data-perch=true] > .swim-window { grid-row: 1 / span 2; position: relative; }
+    .launch-content[data-perch=true] > .launch-adjust + small { grid-column: 1 / -1; font-size: 13px; }
+    .launch-content[data-perch=true] .launch-position button { line-height: 1.15; padding-block: 1px; }
+    .launch-content[data-perch=true] + .release-actions { padding-block: 0; }
 }
 
 .friend-world { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
