@@ -172,8 +172,9 @@ read in a bounded line in its memory
 ([D1256](../../docs/decisions/alm/d962-onwards.md#d1256),
 [D1273](../../docs/decisions/alm/d1273.md#d1273),
 [D1278](../../docs/decisions/alm/d1278.md#d1278),
-[D1279](../../docs/decisions/alm/d1279.md#d1279)). The exception does not extend to application
-events. Derive identity from the
+[D1279](../../docs/decisions/alm/d1279.md#d1279)). The exception also covers an
+application message sent with the "fast" level, on a topic whose server policy allows it
+([D1425](../../docs/decisions/alm/d1425.md#d1425)), and no other application event. Derive identity from the
 authenticated endpoint. Enforce rate and byte budgets at the sender and per session at server
 ingress. Bound recipient count, fan-out work, per-link outstanding bytes, outbound socket
 buffers, duplicate memory and outstanding callbacks. Reuse existing ALM budgets and refusal
@@ -188,7 +189,8 @@ cannot be known at the sender must enforce its own limit downstream.
 Immediate means no application-level inbox, outbox, scheduled worker, pending-send list or
 promise chain that serializes future events. RTC signals are the exception named above: the signals of
 one sender to one recipient take turns, so that the wait for the room read does not reorder them (D1273).
-It does not extend to application events. Network I/O still runs through the runtime and OS.
+It does not extend to application events: a "fast" message (D1425) shares the remembered room read, and how
+messages that wait for one read keep their order is settled with step 4. Network I/O still runs through the runtime and OS.
 Bound native buffers and reserve headroom for the largest allowed frame. Observe each adapter's
 actual acceptance semantics. A buffered write already accepted by the runtime must never be
 sent twice. Refuse subsequent writes under pressure and discard expired frames on receipt.
@@ -456,8 +458,9 @@ Still to be asked, each when its slice has the evidence:
    Answered in part on 2026-12-23, under delegation
    ([D1252](../../docs/decisions/alm/d962-onwards.md#d1252)): no new public result name; an
    immediate send returns the `RallarMessageHandle` every send returns, read through states that
-   exist. Still to be asked: how an application asks for an immediate send (a new channel purpose,
-   an option on `live`, or nothing public yet).
+   exist. How an application asks for an immediate send was answered on 2026-12-28: "App picks, server
+   allows (Recommended)", a delivery level for each message
+   ([D1425](../../docs/decisions/alm/d1425.md#d1425)). Its name and form come with step 4.
 2. Slice 3: the questions listed under "Slice 3: send between API processes", "Still open".
 
 ## Where this meets other work
@@ -823,9 +826,10 @@ To be decided before code. Each is named here, not decided:
   the correction. Answered on 2026-12-24: put again against the corrected sentence, the maintainer
   answered "Ruling stands (Recommended)"
   ([D1251](../../docs/decisions/alm/d962-onwards.md#d1251)). Step 4 builds on it as recorded.
-- **How an application asks for an immediate send** (see "Still to be asked"), before step 4.
-- **Whether an immediate room event may be authorized from the room list a process holds in
-  memory**, before step 4.
+- **How an application asks for an immediate send, and how it is authorized.** Closed on 2026-12-28 by
+  [D1425](../../docs/decisions/alm/d1425.md#d1425): a "fast" level that the app picks for each message and
+  the server's topic policy allows, with the room read remembered for a second. The room list a process holds
+  in memory is ruled out: it still named a member about 107 s after they had left.
 - **How "zero database operations on the path" stands beside D1256.** Closed on 2026-12-26 by
   [D1279](../../docs/decisions/alm/d1279.md#d1279), chosen by the building session: the read stays. The
   condition reads "one room read a second at most for each room while its signals are between members, and no other
