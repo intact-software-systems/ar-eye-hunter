@@ -97,3 +97,24 @@ Everything the weak and a healthy page sent and received, counted by type in the
 - **And yet it got through.** All 47 renewals that the weak page made while its connection stood were answered, in 2 to 8 s, on a path that was full. One more failed, in the second the page ended its own connection. The lease of 120 s leaves room for several failed tries.
 
 So in this condition the traffic that keeps a player in the room needs no protection. What ends the connection is the page's own rule about the clock.
+
+**A negative result:** protecting the floor's traffic is not what was missing in a room of 3. Arm P is not built unless larger rooms show otherwise. Those are not run yet; there the presence renewal's answer grows with the room.
+
+## What reads the page's clock, and what it does when the clock is not sure
+
+Read in the code on `main` 664c41f6f. Every reader gets the same thing: the earliest and the latest possible server time, or nothing.
+
+- **There is no "not sure" while the connection stands.** The clock keeps its best reading and widens the two bounds by 2 ms for each second. Both bounds stay true. Once they are more than 1 s apart it gives nothing, and in the same moment it ends the connection (`BrowserServerClockSession.readWindow`). After a reading of 40 ms that is about 8 minutes later.
+- **So the 50 s rule does not protect a claim about the time.** At 50 s the bounds are about 0.15 s apart, and a page that stays has the same readers with the same true bounds, only wider.
+
+| Reader                                                                                    | What it uses              | With wider bounds                                                                                                     |
+| ----------------------------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| A message's dates when sent (`browser-rallar-message-sender.ts`)                          | both bounds               | Its lifetime counts from the latest possible time, so other pages may hold it a little longer                         |
+| Whether an arrived message is too old (`initialise-browser-middleware.ts`, subscriptions) | latest                    | Drops a message too early, never too late. After 2 minutes about 0.3 s early: of 1 s for `live`, of 30 s for the rest |
+| Whether a player's presence or a host's appointment still holds (rooms, director status)  | latest                    | Sees them end a little early                                                                                          |
+| Countdown and deadlines of a room (`session-connection-operations.ts`)                    | both bounds               | States both, so the display is less exact and not wrong                                                               |
+| Reports of round trips, signalling                                                        | earliest or latest        | None that matters here                                                                                                |
+| The page's own work queue (`readWorkEpochMs`)                                             | latest, frozen at the end | None                                                                                                                  |
+
+- **What a page that stays really loses** is what it loses in the first 50 s today: `live` in and out arrives too late. That is the network's doing, and it was 0 to 13 % in time before the repair too.
+- **What the rule does protect** is the other players: a slow host is replaced because its connection ends. That is what the slow-host runs measure.

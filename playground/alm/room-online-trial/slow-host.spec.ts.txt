@@ -1,0 +1,60 @@
+import { appendFileSync } from 'node:fs';
+import type { Page, WebSocketRoute } from '@playwright/test';
+import { expect } from '@playwright/test';
+
+import { workshopTest } from './workshop-test.ts';
+
+/**
+ * D1199's slow host, for the room-online trial. Copy to `tests/playwright/dropworks/zz-slow-host.spec.ts`.
+ * From a good start every answer of the server takes SLOW_MS longer for the host alone, on its WebSocket and over HTTP;
+ * its direct links stay fast. Written down: when each page last said that it hosts, second by second.
+ */
+const SLOW_MS = Number(process.env.SLOW_MS ?? 1500);
+const WATCH_S = Number(process.env.WATCH_S ?? 200);
+
+workshopTest('slow host', async ({ player }) => {
+    workshopTest.setTimeout((WATCH_S + 120) * 1000);
+    const link = { delayMs: 0 };
+    const later = (run: () => void) => link.delayMs === 0 ? run() : void setTimeout(run, link.delayMs / 2);
+    const frames = { closedAt: 0, opened: 0 };
+    const slow = async (page: Page) => {
+        await page.routeWebSocket(/\/api\/ws\//, (socket: WebSocketRoute) => {
+            frames.opened += 1;
+            const server = socket.connectToServer();
+            socket.onMessage((data) => later(() => server.send(data)));
+            server.onMessage((data) => later(() => socket.send(data)));
+            socket.onClose((code, reason) => {
+                frames.closedAt ||= Date.now();
+                void server.close({ code: code === 1006 ? undefined : code, reason });
+            });
+        });
+        await page.route('**/api/**', async (route) => {
+            await new Promise((resolve) => setTimeout(resolve, link.delayMs));
+            await route.continue().catch(() => undefined);
+        });
+    };
+    const host = await player('/', async (page) => {
+        await slow(page);
+        await page.reload();
+    });
+    const guest = await player(await host.locator('#invite').inputValue());
+    await expect(host.locator('#room-status')).toContainText('2/4');
+    await expect(host.locator('#room-status')).toContainText('You host');
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    link.delayMs = SLOW_MS;
+    const from = Date.now();
+    const seconds: [number, string, string][] = [];
+    while (Date.now() - from < WATCH_S * 1000) {
+        const read = (page: Page) => page.locator('#room-status').innerText({ timeout: 2000 }).catch(() => '?');
+        const [ofHost, ofGuest] = await Promise.all([read(host), read(guest)]);
+        const last = seconds.at(-1);
+        if (last?.[1] !== ofHost || last[2] !== ofGuest) {
+            seconds.push([Math.round((Date.now() - from) / 100) / 10, ofHost, ofGuest]);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    const guestHostsAt = seconds.find(([, , ofGuest]) => ofGuest.includes('You host'))?.[0] ?? null;
+    appendFileSync(process.env.OUT!, `${JSON.stringify({
+        arm: process.env.ARM, slowMs: SLOW_MS, guestHostsAt, socketClosedAt: frames.closedAt === 0 ? null : (frames.closedAt - from) / 1000, seconds
+    })}\n`);
+});
