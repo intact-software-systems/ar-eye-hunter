@@ -4,10 +4,14 @@ It goes on from [several confirmations in one frame](alm-edge-reliable-rtc-bundl
 
 ## In short
 
-- **State: the evidence, step 1, is done; one step is being built.** The maintainer chose it over cutting the repeated checks ("Build one-step handling", 2026-12-28).
-- **The gain depends on the size of the room.** At best, one step for a whole bundle lets a relay page keep up with about 16 % more than bundling alone at 15 pages, 31 % at 30 and 41 % at 50. The mark to go on was 20 %.
-- **Why:** it saves only on confirmations that arrive together. At 15 pages in browsers two frames in three bring just one.
-- **A second place to save was found:** the page checks the form and size of the same message again and again, 17 times for one confirmation. That takes 17 % of its time, whether confirmations come alone or together. About 11 of the 17 % guard only against our own code.
+- **It works and passes its mark.** At 30 pages a relay page keeps up with **about 30 % more** confirmations a second than with bundling alone; the mark was 10 %. With the frame sizes of 15 pages in browsers it is 16 % more. At 50 pages an overloaded page sends about 67 % more.
+- **It is not worse where it must not be.** On the bench at 30 and 50 pages, also with a link closed for 60 s, and in 8 counted rounds of 15 pages in browsers nothing was missed, given twice or wrongly told `acknowledged`, and messages were not later, as far as 8 rounds can show.
+- **Traffic** is about that of bundling alone, with 4 to 12 % fewer confirmation frames on the bench.
+- **Nothing stood in the way:** the rules of D582, D596, D601 and D606 and the caps hold, each with a test. The stored form of old rows is unchanged. A page with an older build drops a stored row that holds a bundle.
+- **What it costs:** about 390 lines added and 230 taken away in 16 code files of `packages/shared`, and diagnostics that no longer name each confirmation of a frame.
+- **Not shown:** a dropout in which repeats pile up as in the recorded ones, browsers above 15 pages, rooms above 50, phones.
+
+**For the maintainer to decide**, nothing chosen here: keep it as a result, or make bundling with one step a candidate in the plan's search.
 
 ## Step 1: what one confirmation costs today, with bundling
 
@@ -157,3 +161,76 @@ The figures are in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmation
 - **All three ways have the hand-over to the server as it was before `f52696030` on main**, which now sends only what is missing. That is fair between them, and none of them is today's main.
 
 **Set 4 again, with less to do, before it ran:** the machine is slower on this day. By round 21413 only one of 14 rounds counted; in the others a run was more than 90 % busy. The rounds up to 21415 stay as they are and are reported. A new set takes 15 pages with a message every 4 s in place of 2.5 s, else the same: 8 rounds from 21500, up to 21519, the same void rule, measures and test. B and O run on `81b9fb7a` and `29653677`.
+
+## Results
+
+T is today (`bf930d7`), B bundling alone (`81b9fb7a`), O one step. The machine was slower in the afternoon than in the morning, so only figures of one set may be compared.
+
+### The limit of one relay page in Chromium
+
+Highest confirmations a second kept up with before the first failure, and what an overloaded page sends (median of the highest rate that all ways of the row ran, or of each way's last rate):
+
+| Set                                       | T limit   | B limit | O limit (`e546972a`) | B overloaded | O overloaded | More, overloaded |
+| ----------------------------------------- | --------- | ------: | -------------------: | -----------: | -----------: | ---------------: |
+| 30 pages, mean frame of 2.1 confirmations | 250       |     334 |                  500 |          399 |          514 |             29 % |
+| Frame sizes of 15 pages in browsers, 1.45 | not run   |     361 |                  417 |          376 |          430 |             14 % |
+| 50 pages, mean frame of 2.7               | below 251 |     390 |                  696 |          410 |          683 |             67 % |
+
+- **Read 30 pages as about 30 % more, not 50 %.** B failed at 361 in two of three runs and then kept up with 389 in all three. From 389 to 500 is 29 %, the same as when overloaded.
+- **The page is less busy at the same rate:** at 389 a second and 30 pages 99 % with B and 84 % with O; at 390 and 50 pages 98 and 68 %.
+- **Every run** sent all its confirmations in the end.
+- **More than step 1 calculated** at 50 pages (41 %). Step 1 took what one more confirmation costs at 30 pages, and assumed the smaller joined frames of that replay.
+- **IndexedDB, 30 pages, second round (O on `29653677`):** B keeps up with 28 a second and O with 42, in steps of 14. In the first round both missed the lowest rate by rounding, and the highest rates kept were 42 and 70.
+- **The last code moved nothing for the worse:** beside each other in the afternoon, `e546972a` kept up with 417 and `29653677` with 445.
+- **Fewer diagnostics do not flatter O:** at 306 a second the page is 87 to 95 % busy with B and 70 to 76 % with O, with the events kept or thrown away.
+
+### The bench: truth, traffic and the dropout
+
+26 runs, and three more of the dropout on `29653677`. In all of them no pair was missed, none given twice, no message wrongly told `acknowledged` or undelivered.
+
+| Cell                              | Confirmation frames for a message, T / B / O | RTC kB, T / B / O | Median ms to `acknowledged`, T / B / O |
+| --------------------------------- | -------------------------------------------- | ----------------- | -------------------------------------- |
+| 30 pages, 21300                   | 274 / 129 / 117                              | 550 / 404 / 390   | 42 / 99 / 103                          |
+| 50 pages, 21310                   | 624 / 255 / 227                              | 1,275 / 893 / 864 | 61 / 139 / 137                         |
+| 50 pages, one sender, 21320       | 637 / 247 / 232                              | 1,290 / 887 / 879 | 46 / 129 / 134                         |
+| 30 pages, link closed 60 s, 21330 | 275 / 123 / 118                              | 561 / 400 / 396   | 40 / 98 / 95                           |
+| 30 pages, link closed 60 s, 21331 | 278 / 128 / 117                              | 558 / 403 / 391   | 40 / 94 / 94                           |
+| 30 pages, link closed 60 s, 21332 | 264 / 126 / 114                              | 537 / 393 / 380   | 42 / 98 / 97                           |
+
+- **The dropout did not make repeats pile up:** 5 to 7 % of the confirmations were repeats, for all three ways and as without a dropout. The recorded dropouts of the Adaptive ALM research had 58 and 35 % at their busiest page. What one step does there is still open.
+- **Interrupted retries:** in the three dropout rounds on the last code no control was parked at all. In a check of the counter every 20th commit was made to fail; 297 controls were parked, 120 of them bundles, all 297 were retried and handed over to the end, and nothing was lost.
+
+### 15 pages in browsers
+
+8 counted rounds with a message every 4 s; 21505 and 21506 are void. O runs on `29653677`.
+
+| Measure                     |      B | B again |      O | p for "one step is worse" | Harm that 8 rounds find in 8 of 10 cases |
+| --------------------------- | -----: | ------: | -----: | ------------------------: | ---------------------------------------- |
+| Pairs later than 500 ms     |  5.2 % |   5.5 % |  6.5 % |                      0.15 | 3.1 points more                          |
+| Pairs later than 3 s        | 0.54 % |  0.49 % | 0.55 % |                      0.37 | 0.32 points more                         |
+| Median ms to `acknowledged` |    441 |     440 |    425 |                      0.70 | 21 % longer                              |
+
+- **Not worse beyond chance**, but this test is weaker than the earlier one.
+- **The first set, every 2.5 s, has one valid round** of 16 (`e546972a`), as the machine was slower. In the void ones B missed up to 553 pairs in a run and O none. They were too full to count, so this is only a hint that one step holds out longer.
+- **One wrong `acknowledged` in a void round**, 21505, with one step: no relay had reached three pages, and none said anything about them. The author repeated, then the message went by the server after about 9.4 s. One of the three had left 0.2 s before, just late enough to be counted, and the server acknowledged for those still present. The hand-over to the server is not part of this change.
+- **One more round on the last code**, 21450, beside `e546972a`: both 92 % busy, so void; nothing missed in either.
+
+## What it changes and deletes
+
+- **One way for all:** a frame of confirmations, or a single one, is one admission, one commit and one row for what goes up. The relay's own confirmation keeps its own row, as it is signed.
+- **It deletes** the taking apart of a frame on arrival, and with it one read of five values, one commit and one queue row for each further confirmation.
+- **13 of the 17 checks of a whole message** for each further confirmation fell away by themselves. The four left are at the sending side, which is still offered each confirmation alone.
+- **Each protection has a test that fails without it**, tried by taking 14 of them out: judging each against what the ones before it left, one refusal leaving the others, the cap, the wait, the refusal over the WebSocket, a malformed frame, the parked frame and the sending side's answers. Another shows that random frames leave the same state and pass on the same as the same confirmations alone, and one a write that breaks off at its end; both in memory and in IndexedDB.
+
+## An adjustment that today's way could take alone
+
+**A parked control is offered to the sending side again when its retry was cut off** (`29653677`, 19 lines added and 5 taken away in `al-inbound-store-lane.ts`). Before, the retry found the admission committed and ended there, so the relay's own copy of the message ended unconfirmed after about 8 s. The author was told right all the same, as what the control says goes up with the commit. It applies to a single confirmation too, where the README and a test had recorded it as a known gap. Tests: one with a frame of three in `rtc-relay-ack-bundle.test.ts`, one with a single confirmation in `al-inbound-control-storage-unavailable.test.ts`; both fail without it.
+
+## Reviews, and what failed or was not run
+
+- **Two sub-agents reviewed the code**, one of them only crash and conflict cases. They found no confirmation counted but not passed on, nor the reverse. Mended after them: a comparison that could block a page for up to 460 ms with 256 altered confirmations, one test that did not prove its title, missing tests, a diagnostic without its message, and the retry above.
+- **Known and left:** a refused confirmation in a frame of which others are taken is named in no diagnostic; the events for each confirmation at arrival are gone for frames; a signer that throws, which the real one does not, now loses the whole frame until it is repeated.
+- **Tests:** the tests of `alm`, `multicast`, `al-contracts` and `services` in `packages/tests/shared` fail in two files, as with bundling alone. One of them, `al-inbound-acknowledgement-evidence.test.ts`, fails by 2 to 6 tests from run to run with the 25 ms wait, in both ways; the page on bundling said three.
+- **Not run:** the conformance lane, Bun and PostgreSQL suites, any hosted run.
+
+The figures of every run are in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmations-runs/): `one-step-page-limit.csv`, `one-step-bench.csv` and `one-step-browsers-15-pages.csv`, each with its commit.

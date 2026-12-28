@@ -1,0 +1,30 @@
+run,way,commit,pairs,missed,twice,falselyAcknowledged,falselyFailed,acknowledged,expired,ackFramesPerMessage,rtcBytesPerMessage,signaturesPerMessage,checksPerMessage,medianAcknowledgedMs
+good-30p-45000ms-21300-today-fallback,today,bf930d7,1589,0,0,0,0,56,1,273.9,550130,90.4,95.7,42
+good-30p-45000ms-21330-today-fallback-closed,today,bf930d7,1613,0,0,0,0,56,2,275.4,560782,104.6,147.4,40
+good-30p-45000ms-21331-today-fallback-closed,today,bf930d7,1615,0,0,0,0,53,5,278.4,557550,103.2,162.3,40
+good-30p-45000ms-21332-today-fallback-closed,today,bf930d7,1638,0,0,0,0,59,0,264.4,536795,100.8,169.1,42
+good-50p-45000ms-21310-today-fallback,today,bf930d7,4734,0,0,0,0,97,2,624.3,1274773,166.2,170.4,61
+good-50p-4000ms-21320-today-fallback-one-sender,today,bf930d7,1053,0,0,0,0,19,3,637.2,1289888,164.8,171.1,46
+good-30p-45000ms-21300-today-fallback,bundling alone,81b9fb7a,1589,0,0,0,0,55,2,128.6,403680,91.6,96.6,99
+good-30p-45000ms-21301-today-fallback,bundling alone,81b9fb7a,1612,0,0,0,0,58,0,125.6,403339,92.4,98.0,97
+good-30p-45000ms-21302-today-fallback,bundling alone,81b9fb7a,1558,0,0,0,0,50,6,122.4,403616,91.8,97.3,99
+good-30p-45000ms-21330-today-fallback-closed,bundling alone,81b9fb7a,1613,0,0,0,0,55,3,122.5,400048,103.9,146.7,98
+good-30p-45000ms-21331-today-fallback-closed,bundling alone,81b9fb7a,1615,0,0,0,0,53,5,127.5,403340,103.9,163.0,94
+good-30p-45000ms-21332-today-fallback-closed,bundling alone,81b9fb7a,1638,0,0,0,0,59,0,125.7,392740,101.3,169.3,98
+good-50p-45000ms-21310-today-fallback,bundling alone,81b9fb7a,4734,0,0,0,0,97,2,255.3,893294,166.3,170.9,139
+good-50p-45000ms-21311-today-fallback,bundling alone,81b9fb7a,4733,0,0,0,0,97,2,251.6,876144,164.9,169.7,129
+good-50p-4000ms-21320-today-fallback-one-sender,bundling alone,81b9fb7a,1053,0,0,0,0,19,3,247.2,886973,166.3,172.5,129
+good-50p-4000ms-21321-today-fallback-one-sender,bundling alone,81b9fb7a,1050,0,0,0,0,21,1,239.2,840166,161.8,167.3,130
+good-30p-45000ms-21300-today-fallback,one step,e546972a,1589,0,0,0,0,56,1,117.1,389944,91.8,96.6,103
+good-30p-45000ms-21301-today-fallback,one step,e546972a,1612,0,0,0,0,58,0,117.8,394463,92.6,97.9,95
+good-30p-45000ms-21302-today-fallback,one step,e546972a,1558,0,0,0,0,50,6,115.2,394884,91.7,96.8,93
+good-30p-45000ms-21330-today-fallback-closed,one step,e546972a,1613,0,0,0,0,55,3,117.5,395945,104.2,147.2,95
+good-30p-45000ms-21331-today-fallback-closed,one step,e546972a,1615,0,0,0,0,54,4,116.6,390584,103.7,162.6,94
+good-30p-45000ms-21332-today-fallback-closed,one step,e546972a,1638,0,0,0,0,59,0,113.8,379576,101.0,169.3,97
+good-50p-45000ms-21310-today-fallback,one step,e546972a,4734,0,0,0,0,97,2,226.9,864384,166.3,170.8,137
+good-50p-45000ms-21311-today-fallback,one step,e546972a,4733,0,0,0,0,96,3,222.7,845097,163.9,168.6,135
+good-50p-4000ms-21320-today-fallback-one-sender,one step,e546972a,1053,0,0,0,0,19,3,231.6,878612,166.9,173.1,134
+good-50p-4000ms-21321-today-fallback-one-sender,one step,e546972a,1050,0,0,0,0,22,0,221.0,824292,162.7,168.2,130
+good-30p-45000ms-21330-today-fallback-closed,one step,29653677,1613,0,0,0,0,55,3,117.5,395945,104.2,147.2,95
+good-30p-45000ms-21331-today-fallback-closed,one step,29653677,1615,0,0,0,0,54,4,116.6,390584,103.7,162.6,94
+good-30p-45000ms-21332-today-fallback-closed,one step,29653677,1638,0,0,0,0,59,0,113.8,379576,101.0,169.3,97

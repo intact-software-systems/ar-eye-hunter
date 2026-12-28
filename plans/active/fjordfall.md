@@ -170,12 +170,12 @@ reopen on another device. Rules survive and temporary motion does not.
 
 ## Device and release checks for both slices
 
-| Task | Desktop | Tablet and phone |
-| --- | --- | --- |
-| Draw and sculpt | Mouse drag, wheel zoom, orbit handle | Finger or pen, two-finger pan and zoom, explicit orbit tool |
-| Pick targets | Click object or keyboard list | Tap scene or searchable bottom sheet, confirm highlighted target |
-| Walk and look | WASD, mouse look, Escape releases capture, drag fallback | Left thumb stick, right drag, visible Interact |
-| Drive | WASD, H horn, F lights, E enter or exit | Steering stick, accelerator, brake/reverse and labelled action buttons |
+| Task            | Desktop                                                  | Tablet and phone                                                       |
+| --------------- | -------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Draw and sculpt | Mouse drag, wheel zoom, orbit handle                     | Finger or pen, two-finger pan and zoom, explicit orbit tool            |
+| Pick targets    | Click object or keyboard list                            | Tap scene or searchable bottom sheet, confirm highlighted target       |
+| Walk and look   | WASD, mouse look, Escape releases capture, drag fallback | Left thumb stick, right drag, visible Interact                         |
+| Drive           | WASD, H horn, F lights, E enter or exit                  | Steering stick, accelerator, brake/reverse and labelled action buttons |
 
 Keep touch targets at least 44 CSS px. Avoid hover-only actions. On narrow screens
 collapse the inspector to a bottom sheet, respect safe areas and keep the active

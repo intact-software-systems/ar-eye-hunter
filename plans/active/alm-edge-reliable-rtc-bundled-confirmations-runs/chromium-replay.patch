@@ -42,15 +42,22 @@ diff -ruN orig/bundle-incoming.ts cap/bundle-incoming.ts
 +}
 diff -ruN orig/replay.ts cap/replay.ts
 --- orig/replay.ts	2026-12-28 02:06:58.000000000 +0000
-+++ cap/replay.ts	2026-12-28 09:07:49.560483346 +0000
++++ cap/replay.ts	2026-12-28 12:14:20.225793077 +0000
 @@ -1,4 +1,5 @@
  import './temporal.ts';
 +import { bundleIncoming } from 'bundle-incoming';
  import {
      createBrowserALVolatileInboundRuntimeStores,
      createBrowserALVolatileOutboundStores
-@@ -9,7 +10,7 @@
+@@ -7,9 +8,14 @@
+     AL_VOLATILE_SESSION_LIMITS,
+     ALVolatileSessionBudget
  } from '@shared/alm/volatile-budget/al-volatile-session-budget.ts';
++import {
++    createDefaultIndexedDbALInboundRuntimeStores,
++    createDefaultIndexedDbALOutboundRuntimeStores
++} from '@shared/alm/al-runtime-stores.ts';
++import { decodeALOutboundTransportMessage } from '@shared/alm/outbound/al-outbound-transport-message.ts';
  import { toALVolatileSessionQosProvider } from '@shared/alm/volatile-budget/to-al-volatile-session-qos-provider.ts';
  import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 -import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
@@ -58,7 +65,16 @@ diff -ruN orig/replay.ts cap/replay.ts
  import { createOriginOverlay, createOriginSnapshot } from '@tests/shared/multicast/rtc-origin-overlay-fixture.ts';
  import { signPublication } from '@tests/shared/multicast/rtc-publication-proof-fixtures.ts';
  import { createRtcRelayOverlayFixture } from '@tests/shared/multicast/rtc-relay-overlay-fixture.ts';
-@@ -28,6 +29,14 @@
+@@ -19,7 +25,7 @@
+     page: string;
+     K: number;
+     S: number;
+-    stores: 'fixture' | 'browser';
++    stores: 'fixture' | 'browser' | 'idb';
+     sinks?: 'none';
+     spreadMs?: number;
+     layout: Record<string, number[]>;
+@@ -28,6 +34,14 @@
      onStart?: () => Promise<void>;
      onStop?: () => Promise<void>;
      answerRepeats?: boolean;
@@ -73,7 +89,7 @@ diff -ruN orig/replay.ts cap/replay.ts
      skipSize?: boolean;
  }
  export async function replay(cfg: Cfg): Promise<string> {
-@@ -50,7 +59,7 @@
+@@ -50,7 +64,7 @@
          const budget = new ALVolatileSessionBudget(AL_VOLATILE_SESSION_LIMITS);
          const clocks = { nowMs: () => Date.now(), workNowMs: () => Date.now() };
          G.__probe.outVol = createBrowserALVolatileOutboundStores(page, budget, clocks).rtcOverlay;
@@ -82,7 +98,27 @@ diff -ruN orig/replay.ts cap/replay.ts
          extra = {
              inboundVolatileStores: createBrowserALVolatileInboundRuntimeStores(page, budget, {
                  ...clocks,
-@@ -73,7 +82,7 @@
+@@ -59,6 +73,19 @@
+             qosProvider: toALVolatileSessionQosProvider({}, budget, clocks.nowMs)
+         };
+     }
++    if (cfg.stores === 'idb') {
++        // Every row in IndexedDB, messages and controls alike.
++        const options = { nowMs: () => Date.now(), workNowMs: () => Date.now(), dbName: `replay-${Math.random()}` };
++        G.__probe.engine = createBrowserQueueBoxEngine(() => Date.now());
++        extra = {
++            inboundStores: createDefaultIndexedDbALInboundRuntimeStores({ ...options, namespace: 'in' }),
++            outboundStores: createDefaultIndexedDbALOutboundRuntimeStores({
++                ...options,
++                namespace: 'out',
++                decodePrepared: decodeALOutboundTransportMessage
++            })
++        };
++    }
+     const v: any = createRtcRelayOverlayFixture(
+         {
+             selfPeerId: page,
+@@ -73,7 +100,7 @@
      const channels = Object.fromEntries(
          tree[page]!.map((id) => [id, v.dependencies.connection.nativePeer(id).channels[0]])
      );
@@ -91,7 +127,7 @@ diff -ruN orig/replay.ts cap/replay.ts
      let start = performance.now(),
          expected = 0,
          sent = 0,
-@@ -93,7 +102,24 @@
+@@ -93,7 +120,53 @@
          }
          void channels[from]!.receive(JSON.stringify(m)).catch((e: unknown) => console.log('INJECT', String(e)));
      };
@@ -100,6 +136,35 @@ diff -ruN orig/replay.ts cap/replay.ts
 +    const met = { frames: 0, confirmations: 0 };
 +    let seed = 7;
 +    const random = () => (seed = seed * 48271 % 2147483647) / 2147483647;
++    /** `mix` tilted towards larger frames until those cut out of the recorded lists have its own mean. */
++    const toTiltedMix = (mix: [number, number][], lists: number[]) => {
++        const target = mix.reduce((sum, [size, share]) => sum + size * share, 0);
++        const tilt = (by: number) => {
++            const raw = mix.map(([size, share]) => [size, share * Math.exp(by * size)] as [number, number]);
++            const all = raw.reduce((sum, [, share]) => sum + share, 0);
++            return raw.map(([size, share]) => [size, share / all] as [number, number]);
++        };
++        const meanOf = (tilted: [number, number][]) => {
++            let [frames, confirmations] = [0, 0];
++            for (let n = 0; n < 40; n += 1) {
++                for (const length of lists) {
++                    for (let at = 0; at < length;) {
++                        let r = random();
++                        at += (tilted.find(([, share]) => (r -= share) < 0) ?? tilted.at(-1)!)[0];
++                        frames += 1;
++                    }
++                    confirmations += length;
++                }
++            }
++            return confirmations / frames;
++        };
++        let [low, high] = [-1, 5];
++        for (let n = 0; n < 30; n += 1) {
++            const by = (low + high) / 2;
++            [low, high] = meanOf(tilt(by)) < target ? [by, high] : [low, by];
++        }
++        return tilt(low);
++    };
 +    const toMixedFrames = (list: any[], mix: [number, number][], thin: boolean) => {
 +        const frames: any[] = [];
 +        for (let at = 0; at < list.length;) {
@@ -108,7 +173,7 @@ diff -ruN orig/replay.ts cap/replay.ts
 +            const part = list.slice(at, at + size);
 +            met.frames += 1;
 +            met.confirmations += part.length;
-+            frames.push(...bundleIncoming(thin ? part.slice(0, 1) : part, 16));
++            frames.push(bundleIncoming(thin ? part.slice(0, 1) : part, 16));
 +            at += size;
 +        }
 +        return frames;
@@ -116,7 +181,7 @@ diff -ruN orig/replay.ts cap/replay.ts
      let sentDuring = 0, ackFramesSent = 0, ackFramesDuring = 0;
      for (const [id, channel] of Object.entries(channels) as [string, any][]) {
          channel.send = (data: string) => {
-@@ -117,6 +143,7 @@
+@@ -117,6 +190,7 @@
              const { ackedMsgId, confirmations } = JSON.parse(m.payload.resource);
              const count = confirmations?.length ?? 1;
              sent += count;
@@ -124,12 +189,20 @@ diff -ruN orig/replay.ts cap/replay.ts
              ackFramesSent += 1;
              const d = due.get(ackedMsgId);
              if (d) {
-@@ -131,12 +158,13 @@
+@@ -131,12 +205,21 @@
              }
          };
      }
 -    const total = K * 3 * S;
 +    const perS = K * (cfg.rate ?? 3);
++    const mix = cfg.mix && toTiltedMix(
++        cfg.mix,
++        picked.flatMap((r) => {
++            const counts = new Map<string, number>();
++            r.got.filter(([, m]) => m.payload.typeId.includes('ack')).forEach(([from]) => counts.set(from, (counts.get(from) ?? 0) + 1));
++            return [...counts.values()];
++        })
++    );
 +    const total = cfg.trace?.count ?? Math.round(perS * S);
      const t0 = Date.now() + 200 + total * 1.5;
      const prepared: { id: string; copies: [string, any][]; acks: [string, any[]][]; acksSent: number; }[] = [];
@@ -140,12 +213,12 @@ diff -ruN orig/replay.ts cap/replay.ts
          const copies = r.got.filter(([, m]) => !m.payload.typeId.includes('ack'));
          const original = copies[0]![1].id.msgId;
          const id = `${original}-${n}`;
-@@ -169,13 +197,43 @@
+@@ -169,13 +252,43 @@
          prepared.push({
              id,
              copies: made.map(([from, m]) => [from, { ...m, proof }]),
 -            acks: [...byPeer],
-+            acks: [...byPeer].map(([from, list]) => [from, cfg.mix ? toMixedFrames(list, cfg.mix, cfg.thin === true) : cfg.bundleIn && !cfg.trace ? bundleIncoming(list, cfg.bundlePage) : list]),
++            acks: [...byPeer].map(([from, list]) => [from, cfg.mix ? toMixedFrames(list, mix!, cfg.thin === true) : cfg.bundleIn && !cfg.trace ? bundleIncoming(list, cfg.bundlePage) : list]),
              acksSent: r.sent.reduce((x, [, k]) => x + k.filter((q) => q === 'ack').length, 0)
          });
      }
@@ -185,7 +258,21 @@ diff -ruN orig/replay.ts cap/replay.ts
      await cfg.onStart?.();
      start = performance.now();
      const play = (p: typeof prepared[number]) => {
-@@ -207,7 +265,7 @@
+@@ -185,9 +298,10 @@
+             waiting.set(
+                 `${from}|${p.id}`,
+                 () =>
+-                    list.forEach((m, i) =>
+-                        cfg.spreadMs && i ? setTimeout(() => inject(from, m), i * cfg.spreadMs!) : inject(from, m)
+-                    )
++                    list.forEach((each, i) => {
++                        const now = () => (Array.isArray(each) ? each : [each]).forEach((m) => inject(from, m));
++                        return cfg.spreadMs && i ? setTimeout(now, i * cfg.spreadMs!) : now();
++                    })
+             );
+         }
+         for (const [from, m] of p.copies) {
+@@ -207,7 +321,7 @@
      let played = 0;
      while (played < total) {
          const t = (performance.now() - start) / 1000;
@@ -194,7 +281,7 @@ diff -ruN orig/replay.ts cap/replay.ts
          while (played < should) {
              play(prepared[played]!);
              played += 1;
-@@ -237,9 +295,9 @@
+@@ -237,9 +351,9 @@
          c[k] = (c[k] ?? 0) + 1;
          return c;
      }, {})).map((x) => x.join('=')).join(' ');
@@ -202,11 +289,11 @@ diff -ruN orig/replay.ts cap/replay.ts
 +    return `${room} ${page} K${K} ${S}s stores=${cfg.stores} sinks=${cfg.sinks ?? 'arrays'} rate=${cfg.rate ?? 3} spread=${
          cfg.spreadMs ?? 0
 -    }${cfg.skipSize ? ' SKIPSIZE' : ''}: took ${s.toFixed(1)}s ackDue ${Math.round(expected / S)}/s ackSentDuring ${
-+    }${cfg.skipSize ? ' SKIPSIZE' : ''} met=${met.confirmations}/${met.frames} thin=${cfg.thin ? 1 : 0} bundleIn=${cfg.bundleIn ? 1 : 0}: took ${s.toFixed(1)}s ackDue ${Math.round(expected / S)}/s ackSentDuring ${
++    }${cfg.skipSize ? ' SKIPSIZE' : ''} met=${met.confirmations}/${met.frames} thin=${cfg.thin ? 1 : 0} bundleIn=${cfg.bundleIn ? 1 : 0} RAW ${expected} ${sentDuring} ${took.toFixed(0)}: took ${s.toFixed(1)}s ackDue ${Math.round(expected / S)}/s ackSentDuring ${
          Math.round(sentDuring / s)
      }/s ackFramesOut ${Math.round(ackFramesDuring / s)}/s copiesIn ${Math.round(ci / s)}/s framesIn ${
          Math.round(fin / s)
-@@ -249,5 +307,5 @@
+@@ -249,5 +363,5 @@
          q(lags, .95)
      } ms | openEnd ${open} resent ${resent} | cpu ${(cpu * 100).toFixed(0)}% loop ${(elu * 100).toFixed(0)}% late95 ${
          q(loop, .95)

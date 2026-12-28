@@ -284,7 +284,7 @@ Four sub-agents reviewed the bench, the code, the figures (counted again from th
 
 ## What failed, and what was not run
 
-- **Five existing tests fail with the trial and were left so:** two in `rtc-control-boundary-observation.test.ts` (a bundle writes no `rtc-ack-submission` record for each confirmation) and three in `al-inbound-acknowledgement-evidence.test.ts` (they expect a confirmation without the wait; all pass with a mark of 1 ms).
+- **Five existing tests fail with the trial and were left so:** two in `rtc-control-boundary-observation.test.ts` (a bundle writes no `rtc-ack-submission` record for each confirmation) and three in `al-inbound-acknowledgement-evidence.test.ts` (they expect a confirmation without the wait; all pass with a mark of 1 ms; which and how many fail changes from run to run, 2 to 6 were seen).
 - **The changed-files style check gives five warnings:** two because the decoder file `al-control-value-codec.ts` passes its limits, three on `unknown` in test files.
 - **Passed:** the type checks of `packages/shared` and of the tests (errors only in installed packages' own type files), the public API snapshots, the browser bundle boundaries, the direct-write check and the trial's own tests.
 - **Not run:** the conformance lane, Bun and PostgreSQL suites, any hosted run, 200 pages, browsers above 15 pages, browsers with a poor network or a closed link, IndexedDB with bundles, a clock that jumps back, a full channel.
