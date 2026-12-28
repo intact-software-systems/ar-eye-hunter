@@ -8,6 +8,7 @@ import {
 import {
     isLayoutTransitionInsideWindow,
     isLayoutTransitionReplacedBy,
+    isReplacedLayoutServed,
     type OverlayLayoutTransition
 } from '../../repository/overlay-layout-transition.ts';
 import { toOverlayLayoutIdentity } from '../../repository/to-overlay-layout-identity.ts';
@@ -31,8 +32,8 @@ export interface ResolveRtcRoomRoutingEdgesInput {
 export interface RtcRoomRoutingEdges {
     readonly acceptedNeighborPeerIds: readonly string[];
     /**
-     * The most recent replaced layout's edges a sender or relay may still forward over: only for the first half of the
-     * overlap, rounded down to a whole millisecond; else `null`.
+     * The most recent replaced layout's edges a sender or relay may still forward over: for the first half of the
+     * overlap, rounded down to a whole millisecond, and longer while a page needs that route; else `null`.
      */
     readonly previous: ALOverlayLayout | null;
     /**
@@ -80,7 +81,7 @@ function resolvePlannedLayoutNeighbors(
 /**
  * A receiver admits the authorized neighbours of every replaced layout in the chain that ends at the accepted layout
  * whose own overlap is open; a sender or relay forwards over the most recent one only, for the first half of its
- * overlap.
+ * overlap. A page that needs the route prolongs both, admission for the second half longer.
  */
 function resolveReplacedLayoutEdges(
     input: ResolveRtcRoomRoutingEdgesInput,
@@ -92,14 +93,25 @@ function resolveReplacedLayoutEdges(
         return NO_REPLACED_LAYOUT_EDGES;
     }
     const overlapMs = input.layoutChanges.replacedLayoutOverlapMs;
-    const forwards = isLayoutTransitionInsideWindow(newest, input.nowMs, computeReplacedLayoutForwardingMs(overlapMs));
+    const forwards = isReplacedLayoutServed(newest, input.nowMs, computeReplacedLayoutForwardingMs(overlapMs));
     const admittedPeerIds = chain
-        .filter((transition) => isLayoutTransitionInsideWindow(transition, input.nowMs, overlapMs))
+        .filter((transition) => isReplacedLayoutAdmitted(transition, input.nowMs, overlapMs))
         .flatMap((transition) => toAuthorizedNeighborPeerIds(transition.replaced, authorizedPeerIdSet));
     return {
         previous: forwards ? toALOverlayLayout(newest.replaced, authorizedPeerIdSet) : null,
         admittedPeerIds
     };
+}
+
+/** Whether a session still takes copies over the replaced layout: for the overlap, and that second half after its last need. */
+export function isReplacedLayoutAdmitted(
+    transition: OverlayLayoutTransition,
+    nowMs: number,
+    overlapMs: number
+): boolean {
+    const forwardingMs = computeReplacedLayoutForwardingMs(overlapMs);
+    return isLayoutTransitionInsideWindow(transition, nowMs, overlapMs) ||
+        isReplacedLayoutServed(transition, nowMs - (overlapMs - forwardingMs), forwardingMs);
 }
 
 /**

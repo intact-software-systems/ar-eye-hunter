@@ -317,6 +317,31 @@ describe('WebRtcGroupManager reconcile wakes', () => {
             expect(retirement.manager.readDiagnostics().retainedExpiredCount).toBe(0);
         });
 
+        it('keeps a retained peer connected for longer when its route is still needed, and no other', async () => {
+            const { manager, rtcQBox } = await retireLayoutOverPeers();
+
+            manager.ledger.retainedPeers.prolongRetainedPeers(['peer-a', 'peer-never-retained'], 20_000);
+            await vi.advanceTimersByTimeAsync(20_000 - 1);
+            const beforeEnd = rtcQBox.knownPeerIds();
+            await vi.advanceTimersByTimeAsync(2);
+
+            expect(beforeEnd).toEqual(['peer-a']);
+            expect(rtcQBox.knownPeerIds()).toEqual([]);
+        });
+
+        it('does not shorten the grace of a retained peer, nor give an ended one back', async () => {
+            const { manager, rtcQBox } = await retireLayoutOverPeers();
+            manager.ledger.retainedPeers.expireRevokedPeers(['peer-b']);
+
+            manager.ledger.retainedPeers.prolongRetainedPeers(['peer-a', 'peer-b'], 1_000);
+            await manager.reconcileAllGroups();
+            const afterPass = rtcQBox.knownPeerIds();
+            await vi.advanceTimersByTimeAsync(DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS - 1);
+
+            expect(afterPass).toEqual(['peer-a']);
+            expect(rtcQBox.knownPeerIds()).toEqual(['peer-a']);
+        });
+
         it('cancels the retained-expiry wake when reconcile wakes stop', async () => {
             const retirement = await retireLayoutOverPeers();
             retirement.manager.stopReconcileWakes();

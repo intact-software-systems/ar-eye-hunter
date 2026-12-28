@@ -18,6 +18,7 @@ import {
     createDefaultALOutboundRuntimeResources
 } from '@shared/alm/outbound/create-default-al-outbound-runtime-resources.ts';
 import { LatestRepository } from '@shared/cache/LatestRepository.ts';
+import { toRtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
 import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
@@ -77,6 +78,14 @@ describe('RTC receiver admission of data-channel messages', () => {
 
         expect(endpoint.wire.sent.map((data) => JSON.parse(data))).toEqual([{ type: 'ping', pingType: 'pong', ts: 1 }]);
         expect(warnings).not.toHaveBeenCalled();
+        expect(endpoint.admissionEvents).toEqual([]);
+    });
+
+    it('leaves a page\'s need of the earlier route to its own reader', async () => {
+        const endpoint = createReceivingEndpoint();
+
+        await endpoint.wire.receive(toRtcRouteNeed({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' }, 5_000));
+
         expect(endpoint.admissionEvents).toEqual([]);
     });
 

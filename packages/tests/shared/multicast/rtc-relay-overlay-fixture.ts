@@ -51,6 +51,8 @@ import { RtcPublicationProofVerifier } from '@shared/multicast/publication/rtc-p
 import type { RtcTopicSubscriptionReader } from '@shared/multicast/publication/rtc-topic-subscription-reader.ts';
 import { readRtcGroupSnapshotByRef, readRtcOutboundObservation } from '@shared/multicast/read-rtc-outbound-observation.ts';
 import { computeRtcRoomSnapshotAdmission, type RtcRoomSnapshotAdmission } from '@shared/multicast/room-authority/rtc-room-snapshot-admission.ts';
+import { isRtcRouteNeed, type RtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
+import { RtcRouteNeeds } from '@shared/multicast/route-need/rtc-route-needs.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import {
@@ -59,10 +61,12 @@ import {
     readablePlannedOverlayCache,
     reconcileAcceptedOverlayIdentity,
     setCurrentAcceptedServerOverlayById,
-    setCurrentPlannedServerOverlayById
+    setCurrentPlannedServerOverlayById,
+    setReplacedLayoutNeeded
 } from '@shared/repository/overlays-repository.ts';
 import { toCircuitBreaker } from '@shared/resilience/circuit-breaker.ts';
 import { toRateLimiter } from '@shared/resilience/rate-limiter.ts';
+import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { reconcileGroupSnapshotAcceptedLayout } from '@shared/services/group-snapshot-rtc-sync.ts';
 import { toPublicationVerificationCrypto, type PublicationCrypto } from '@shared/signature/publication-crypto.ts';
 import {
@@ -132,6 +136,11 @@ export interface RtcRelayOverlayFixture {
     readSent(peerId: string): Promise<readonly ALMessage[]>;
     /** What `readSent` answers, as it is now: for a test in which a row stays claimed over an open channel. */
     getSent(peerId: string): readonly ALMessage[];
+    /** Compares the session's layout with its open channels, as the browser does after each pass of its group manager. */
+    observeRouteNeeds(): void;
+    /** What the session asked `peerId` for, in send order. */
+    getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[];
+    receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void>;
     /** The ACKs and NACKs this session sent `peerId`, in send order. */
     readSentControls(peerId: string): Promise<readonly ALPeerControlMessage[]>;
     /** The messages this session delivered to its own inbox, in arrival order. */
@@ -229,6 +238,7 @@ namespace RtcRelayOverlaySession {
 class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     private readonly dependencies: RtcRelayOverlaySession.Dependencies;
     private readonly ready: Promise<void[]>;
+    private readonly routeNeeds: RtcRouteNeeds;
     readonly delivered: ALMessage[] = [];
     readonly heard: string[];
     readonly diagnostics: readonly ALInboundRuntimeDiagnosticsEvent[];
@@ -251,6 +261,7 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
                 this.heard.push(String(message.ordering?.seq));
             }
         });
+        this.routeNeeds = startRouteNeeds(dependencies);
         this.ready = Promise.all(dependencies.neighbourPeerIds.map((peerId) => {
             connection.service.ensurePeerConnectionStarted(peerId, true);
             const peer = connection.service.readPeer(peerId);
@@ -284,7 +295,23 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
     }
 
     getSent(peerId: string): readonly ALMessage[] {
-        return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map((frame) => decodePersistedALMessage(String(frame)));
+        return this.getSentFrames(peerId).filter((frame) => !isRtcRouteNeed(JSON.parse(frame))).map(decodePersistedALMessage);
+    }
+
+    observeRouteNeeds(): void {
+        this.routeNeeds.observeRooms();
+    }
+
+    getSentRouteNeeds(peerId: string): readonly RtcRouteNeed[] {
+        return this.getSentFrames(peerId).map((frame) => JSON.parse(frame)).filter(isRtcRouteNeed);
+    }
+
+    async receiveRouteNeed(need: RtcRouteNeed, fromPeerId: string): Promise<void> {
+        await this.dependencies.connection.nativePeer(fromPeerId).channels[0].receive(JSON.stringify(need));
+    }
+
+    private getSentFrames(peerId: string): readonly string[] {
+        return this.dependencies.connection.nativePeer(peerId).channels[0].sent.map(String);
     }
 
     /** Whether the row is a copy to a neighbour whose channel is closed: the relay holds it until the channel opens. */
@@ -438,6 +465,32 @@ class RtcRelayOverlaySession implements RtcRelayOverlayFixture {
             nowMs: observation.nowMs
         });
     }
+}
+
+function startRouteNeeds(dependencies: RtcRelayOverlaySession.Dependencies): RtcRouteNeeds {
+    const { connection, groups, overlayIds, overlays, overlayRepositories, replacedLayoutOverlapMs, selfPeerId } = dependencies;
+    const layoutTransitions = readableLayoutTransitionsCache(overlayRepositories);
+    const routeNeeds = new RtcRouteNeeds({
+        selfPeerId,
+        readRooms: () => [groups.read('room')!],
+        connections: connection.service,
+        prolongConnections: () => {},
+        acceptedOverlays: overlays,
+        layoutTransitions,
+        setReplacedLayoutNeeded: ({ neededForMs }) => {
+            // The fixture keeps the room's one layout under each of its ids.
+            for (const overlayId of overlayIds) {
+                const transition = layoutTransitions.read(overlayId)![0];
+                setReplacedLayoutNeeded({ overlayId, transition, neededForMs, manager: overlayRepositories });
+            }
+        },
+        replacedLayoutOverlapMs,
+        nowEpochMs: Date.now,
+        timers: createDefaultTimers()
+    });
+    routeNeeds.start();
+    onTestFinished(() => routeNeeds.stop());
+    return routeNeeds;
 }
 
 export function createRtcRelayOverlayFixture(input: RtcRelayOverlayFixtureInput): RtcRelayOverlayFixture {

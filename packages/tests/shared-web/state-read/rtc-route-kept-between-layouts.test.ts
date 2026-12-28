@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newALMulticastMessage, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 import type { RallarOverlayTopologySnapshot } from '@shared/api/overlay-topology.ts';
+import { toRtcRouteNeed } from '@shared/multicast/route-need/rtc-route-need.ts';
 
 import { ORIGIN_ROOM, readCopies } from '../../shared/multicast/rtc-origin-overlay-fixture.ts';
 import type { ConnectedRtcPage, RoomServerState } from '../connection/connected-rtc-page-fixture.ts';
@@ -96,6 +97,10 @@ function createPositionFrame(seq: number): ALMessage {
         }
     });
 }
+
+const NEED = toRtcRouteNeed(ORIGIN_ROOM, 5_000);
+/** A page asks once the newer layout has not worked for 4 s. */
+const ASKED_AFTER_MS = 4_000;
 
 const toSeqs = (messages: readonly ALMessage[]): readonly (number | undefined)[] => messages.filter(isFrame).map((message) => message.ordering?.seq);
 
@@ -211,5 +216,30 @@ describe('the route a page holds while the layout its room names has not arrived
         await settle();
 
         expect(readAcceptedLayoutRevision()).toEqual(HELD);
+    });
+
+    it('has its neighbours keep that route when the layout stays away, and stops asking once it arrived', async () => {
+        const page = await openPageBetweenLayouts({ held: CHAIN, named: CHAIN, openPeerIds: ['b', 'd'] });
+
+        await vi.advanceTimersByTimeAsync(ASKED_AFTER_MS - 1_000);
+        const early = [page.readSentRouteNeeds('b'), page.readSentRouteNeeds('d')];
+        await vi.advanceTimersByTimeAsync(3_000);
+        const asked = [page.readSentRouteNeeds('b'), page.readSentRouteNeeds('d')].map((needs) => needs.length > 0);
+        await receiveNamedLayout(page, CHAIN);
+        const askedInAll = page.readSentRouteNeeds('b').length;
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        expect(early).toEqual([[], []]);
+        expect(asked).toEqual([true, true]);
+        expect(page.readSentRouteNeeds('b')).toHaveLength(askedInAll);
+    });
+
+    it('is asked for by a neighbour, and the page passes that on to the others of the route', async () => {
+        const page = await openPageBetweenLayouts({ held: CHAIN, named: CHAIN, openPeerIds: ['b', 'd'] });
+
+        await page.receiveRouteNeed(NEED, 'd');
+
+        expect(page.readSentRouteNeeds('b')).toEqual([{ ...NEED, neededForMs: 4_900 }]);
+        expect(page.readSentRouteNeeds('d')).toEqual([]);
     });
 });

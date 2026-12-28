@@ -226,6 +226,32 @@ export function findPlannedOverlayById(
     return findRoleOverlayById(plannedOverlayRepositoryToken, overlayId, manager);
 }
 
+/** The time the layout transitions are dated by. */
+export function readLayoutTransitionClockEpochMs(): number {
+    return readOverlayRepositoryNow(undefined);
+}
+
+export interface SetReplacedLayoutNeededInput {
+    readonly overlayId: string;
+    /** The transition as the caller read it; one recorded since is another route, and stays as it is. */
+    readonly transition: OverlayLayoutTransition;
+    readonly neededForMs: number;
+    readonly manager?: RepositoryManager;
+}
+
+/** Prolongs the route of the layout replaced last: a page of the room needs it. */
+export function setReplacedLayoutNeeded(
+    { overlayId, transition, neededForMs, manager }: SetReplacedLayoutNeededInput
+): void {
+    const [newest, ...older] = readRecordedLayoutTransitions(overlayId, manager);
+    if (newest === undefined || newest !== transition) {
+        return;
+    }
+    const neededUntilEpochMs = readOverlayRepositoryNow(manager) + neededForMs;
+    requireObservableLatestRepository(layoutTransitionsRepositoryToken, manager)
+        .set(overlayId, [{ ...newest, neededUntilEpochMs }, ...older]);
+}
+
 export function findAcceptedOverlayById(
     overlayId: string,
     manager?: RepositoryManager

@@ -11,6 +11,8 @@ export interface OverlayLayoutTransition {
     readonly replaced: OverlayInfo;
     readonly replacedBy: GroupLayoutIdentity;
     readonly replacedAtEpochMs: number;
+    /** Until when a page of the room asked for this route, as the one after it does not work there yet; absent, none did. */
+    readonly neededUntilEpochMs?: number;
 }
 
 export function isLayoutTransitionReplacedBy(
@@ -29,4 +31,17 @@ export function isLayoutTransitionInsideWindow(
 ): boolean {
     const elapsedMs = nowMs - transition.replacedAtEpochMs;
     return elapsedMs >= 0 && elapsedMs < windowMs;
+}
+
+/**
+ * Whether a session still forwards over the replaced layout: for `forwardingMs` from its replacement, and longer while a
+ * page of the room needs it (D1439).
+ */
+export function isReplacedLayoutServed(
+    transition: OverlayLayoutTransition,
+    nowMs: number,
+    forwardingMs: number
+): boolean {
+    return isLayoutTransitionInsideWindow(transition, nowMs, forwardingMs) ||
+        nowMs < (transition.neededUntilEpochMs ?? 0);
 }
