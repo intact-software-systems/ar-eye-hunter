@@ -73,6 +73,7 @@ test('on a landscape tablet a complete jump stays with the player until the last
     await expect(page.getByRole('status')).toContainText('Bea’s turn');
     await board.getByRole('button', { name: /^b2 / }).click();
     await expect(page.getByRole('listitem').last()).toHaveText('b6–d4–b2');
+    await expect(board.getByRole('button').first()).toHaveAccessibleName(/^h1 /);
     await ready.click();
     await expect(board.getByRole('button').first()).toHaveAccessibleName(/^a8 /);
     await page.getByRole('button', { name: 'Resign', exact: true }).click();
@@ -126,4 +127,27 @@ test('Tabletop lets the next player move immediately on a fixed board', async ({
     expect(await first.boundingBox()).toEqual(before);
     await page.getByRole('button', { name: /^Column 2 / }).click();
     await expect(page.getByRole('listitem')).toHaveCount(2);
+});
+
+test('Checkers keeps opposing seats on a landscape tablet, then both face the couch', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await chooseLocalGame(page, checkersTitle);
+    await page.getByRole('button', { name: /Start game/ }).click();
+    const upper = page.getByText('Bea · Ivory');
+    const lower = page.getByText('Ari · Red');
+    const board = page.getByRole('group', { name: 'Checkers board' });
+    expect((await upper.boundingBox())!.y).toBeLessThan((await board.boundingBox())!.y);
+    expect((await lower.boundingBox())!.y).toBeGreaterThan((await board.boundingBox())!.y);
+    expect(await upper.evaluate((element) => getComputedStyle(element.parentElement!).transform)).toBe(
+        'matrix(-1, 0, 0, -1, 0, 0)'
+    );
+    await board.getByRole('button', { name: /^a3 / }).press('Enter');
+    await board.getByRole('button', { name: /^b4 / }).press('Enter');
+    await expect(page.getByRole('status')).toContainText('Bea’s turn');
+    await expect(board.getByRole('button').first()).toHaveAccessibleName(/^a8 /);
+    await page.getByRole('button', { name: 'Couch' }).press('Enter');
+    expect(await upper.evaluate((element) => getComputedStyle(element.parentElement!).transform)).toBe('none');
+    await board.getByRole('button', { name: /^b6 / }).press('Enter');
+    await board.getByRole('button', { name: /^a5 / }).press('Enter');
+    await expect(page.getByRole('listitem').last()).toHaveText('b6–a5');
 });

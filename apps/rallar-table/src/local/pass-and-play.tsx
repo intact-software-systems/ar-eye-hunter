@@ -92,6 +92,28 @@ export function PassAndPlay<P extends TurnState, A>(props: PassAndPlayProps<P, A
         return null;
     }
     return (
+        <SetupScreen
+            game={game}
+            rules={rules}
+            navigation={navigation}
+            colours={colours}
+            setup={setup}
+            change={setSetup}
+            start={(draft) => {
+                setSetup(draft);
+                setRound(round + 1);
+                navigation.start();
+            }}
+        />
+    );
+}
+
+function SetupScreen<P extends TurnState, A>(
+    { game, rules, navigation, ...players }:
+        & Omit<PassAndPlayProps<P, A>, 'Board'>
+        & Omit<LocalPlayersProps, 'canRotate'>
+) {
+    return (
         <main className="page">
             <LocalLinks navigation={navigation} />
             <section className="setup" data-game={rules.id}>
@@ -100,17 +122,7 @@ export function PassAndPlay<P extends TurnState, A>(props: PassAndPlayProps<P, A
                     <h1>{game.name}</h1>
                     <h2 tabIndex={-1} ref={focusHeading}>Same Screen</h2>
                     <p>2 players · Leaving or reloading ends this game.</p>
-                    <LocalPlayers
-                        colours={colours}
-                        canRotate={rules.id === checkersGame.id}
-                        setup={setup}
-                        change={setSetup}
-                        start={(draft) => {
-                            setSetup(draft);
-                            setRound(round + 1);
-                            navigation.start();
-                        }}
-                    />
+                    <LocalPlayers {...players} canRotate={rules.id === checkersGame.id} />
                 </div>
             </section>
         </main>
@@ -204,7 +216,7 @@ function LayoutChoice({ layout, rotate, canRotate, locked, change }: LayoutChoic
 }
 
 function LocalRound<P extends TurnState, A>(props: LocalRoundProps<P, A>) {
-    const { rules, round, setup, navigation, game, change, rematch } = props;
+    const { rules, round, setup, navigation } = props;
     const [turn, setTurn] = useState<LocalTurn<P>>(() => ({
         match: createMatch(rules, String(round)),
         previous: undefined
@@ -231,42 +243,65 @@ function LocalRound<P extends TurnState, A>(props: LocalRoundProps<P, A>) {
                 play={(action) =>
                     setTurn((current) => current === turn && !waiting ? advanceTurn(rules, turn, action) : current)}
             />
-            <aside>
-                <LocalLinks navigation={navigation} />
-                <div className="table-head">
-                    <h1>{game.name}</h1>
-                </div>
-                <TurnPrompt match={match} setup={setup} waiting={waiting} />
-                {waiting && (
-                    <button
-                        className="primary local-ready"
-                        autoFocus
-                        onClick={() =>
-                            setTurn((current) => current === turn ? { match, previous: position.side } : current)}
-                    >
-                        Ready · {setup.names[position.side]}
-                    </button>
-                )}
-                {!result && (
-                    <LayoutChoice
-                        {...setup}
-                        locked={pending}
-                        canRotate={rules.id === checkersGame.id}
-                        change={change}
-                    />
-                )}
-                <History match={match} />
-                <MatchActions
-                    match={match}
-                    pending={waiting}
-                    onRematch={rematch}
-                    onResign={() =>
-                        setTurn((current) =>
-                            current === turn ? { ...turn, match: resign(match, position.side) } : current
-                        )}
-                />
-            </aside>
+            <LocalControls
+                {...props}
+                match={match}
+                waiting={waiting}
+                pending={pending}
+                ready={() => setTurn((current) => current === turn ? { match, previous: position.side } : current)}
+                resignTurn={() =>
+                    setTurn((current) => current === turn ? { ...turn, match: resign(match, position.side) } : current)}
+            />
         </main>
+    );
+}
+
+interface LocalControlsProps<P extends TurnState, A> extends LocalRoundProps<P, A> {
+    readonly match: Match<P>;
+    readonly waiting: boolean;
+    readonly pending: boolean;
+    ready(): void;
+    resignTurn(): void;
+}
+
+function LocalControls<P extends TurnState, A>(
+    { game, navigation, match, setup, waiting, ready, resignTurn, pending, rules, change, rematch }: LocalControlsProps<
+        P,
+        A
+    >
+) {
+    return (
+        <aside>
+            <LocalLinks navigation={navigation} />
+            <div className="table-head">
+                <h1>{game.name}</h1>
+            </div>
+            <TurnPrompt match={match} setup={setup} waiting={waiting} />
+            {waiting && (
+                <button
+                    className="primary local-ready"
+                    autoFocus
+                    onClick={ready}
+                >
+                    Ready · {setup.names[match.position.side]}
+                </button>
+            )}
+            {!match.result && (
+                <LayoutChoice
+                    {...setup}
+                    locked={pending}
+                    canRotate={rules.id === checkersGame.id}
+                    change={change}
+                />
+            )}
+            <History match={match} />
+            <MatchActions
+                match={match}
+                pending={waiting}
+                onRematch={rematch}
+                onResign={resignTurn}
+            />
+        </aside>
     );
 }
 
