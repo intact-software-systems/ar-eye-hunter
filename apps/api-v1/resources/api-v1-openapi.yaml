@@ -4090,8 +4090,9 @@ paths:
       description: >
         A caller who is not an active member may still disconnect; its answer holds its own row only (see
         `GroupSnapshot`). An unknown group is refused `400` `group-mutation-rejected`
-        ("Group not found"), and a session with no presence row in the group
-        `400` `group-mutation-rejected` ("Group presence session not found").
+        ("Group not found"). A session with no presence row in the group, such as one whose lease has ended,
+        changes nothing for an active member and for one who has left, and is refused
+        `400` `group-mutation-rejected` ("Group presence session not found") for any other.
       security:
         - bearerAuth: []
           clientIdHeader: []
