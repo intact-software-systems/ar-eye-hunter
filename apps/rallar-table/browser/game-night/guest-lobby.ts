@@ -1,4 +1,4 @@
-import { expect, type Page, type Request } from '@playwright/test';
+import { expect, type Locator, type Page, type Request } from '@playwright/test';
 
 import type { NightGame, nightGames } from '../../src/game-night/round.ts';
 import { play } from '../players.ts';
@@ -90,7 +90,7 @@ export async function takeSeat(page: Page) {
     await page.getByRole('button', { name: 'Take seat' }).click();
 }
 
-export async function releaseTable(host: Page) {
+export async function releaseTable(host: Page | Locator) {
     await host.getByRole('button', { name: 'Release table' }).click();
     await host.getByRole('button', { name: 'Confirm release' }).click();
 }

@@ -14,26 +14,13 @@ import {
     releaseTable,
     takeSeat
 } from './guest-lobby.ts';
+import { issue, redeem } from './transfer-steps.ts';
 
 test.use({ trace: 'off', video: 'off', screenshot: 'off' });
 test.skip(process.env.TABLE_GAME_NIGHT_API === 'false', 'Requires guest creation');
 
 const moved = 'Your place moved to another device.';
 const transferPath = '**/event/guest/requests/*';
-
-async function issue(source: Page) {
-    await source.getByRole('button', { name: 'Get transfer code' }).click();
-    const code = await source.getByLabel('Transfer code', { exact: true }).inputValue();
-    expect(code.length).toBe(12);
-    return code;
-}
-
-async function redeem(target: Page, code: string) {
-    const field = target.getByLabel('Transfer code', { exact: true });
-    await expect(field).toBeEditable();
-    await field.fill(code);
-    await target.getByRole('button', { name: 'Transfer my place' }).click();
-}
 
 async function readOffer(page: Page) {
     const response = await page.waitForResponse(async (response) =>

@@ -18055,6 +18055,25 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/group-topology-read-through.test.ts`.
 - Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
 
+### D1405
+
+- Date: 2026-12-26
+- Status: In force
+- Question: When is an AppInbox command that is too large for one queue message refused?
+- Options: Before its row is stored, or when a worker reads the row.
+- Decision: Before it is stored. Every writer of an AppInbox row passes the message through
+  `toStorableAppInboxMessage`, which holds it to the limits the reader decodes it under, by the reader's own
+  function. A command above them is refused with 400 and the code `app-inbox-command-too-large`, no row of it stays,
+  and its request id is free again. This also holds for a command that grows too large only when the server's facts
+  are added to it.
+- Reason: The reader takes no message above these limits, so no command that can run is refused. Measured at the edge: a
+  command one byte below the limit was stored and ran.
+- Code and tests: `packages/shared-server/rallar-system/app-inbox/app-inbox-queue-entry.ts`,
+  `packages/tests/shared-server/rallar-server/rallar-server-app-inbox.test.ts`,
+  `apps/api-v1/test/app-inbox-command-size.test.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-lifecycle-policy.json`
+- Source: the pull request "A command too large for the queue is refused before it is stored"
+
 ### D1416
 
 - Date: 2026-12-27

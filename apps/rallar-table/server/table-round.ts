@@ -1,9 +1,8 @@
-import { WebSocket } from 'ws';
-
 import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 import { KeyedSerialRuns } from '../../../packages/shared/resilience/keyed-serial-runs.ts';
 import type { Timers } from '../../../packages/shared/resilience/timers.ts';
 import { scheduleAtDeadline } from '../../../packages/shared/resilience/timing/schedule-at-deadline.ts';
+import { socketOpen, type TableSocket } from './table-socket.ts';
 
 import {
     turnSeconds,
@@ -27,7 +26,7 @@ import { verifyRound, type RoundAccess } from './verify-round.ts';
 export namespace TableRound {
     export interface Peer {
         readonly access: RoundAccess;
-        readonly socket: WebSocket;
+        readonly socket: TableSocket;
         readonly ticket: ApiJsonValue;
     }
     export interface Command {
@@ -211,7 +210,7 @@ export class TableRound {
         const peers = Array.from(this.peers);
         const verified = await Promise.all(peers.map((peer) => verifyRound(this.config.target, peer.ticket)));
         return peers.filter((peer, index) => {
-            if (!this.peers.has(peer) || peer.socket.readyState !== WebSocket.OPEN) {
+            if (!this.peers.has(peer) || peer.socket.readyState !== socketOpen) {
                 return false;
             }
             const access = verified[index];
