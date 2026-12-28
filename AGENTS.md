@@ -47,7 +47,8 @@ and new noncompliance throughout each touched file while implementing the
 requested behavior. Every support file changed by that remediation enters the
 closure recursively. Independent untouched code remains outside the closure.
 Do not treat warning-only full-repository checks or new/worsened changed checks
-as authority to retain touched-file noncompliance.
+as authority to retain touched-file noncompliance. Formatting is the exception:
+a file already unformatted at the merge base may stay so (TOOL4).
 
 During touched-file standards closure, actively remove affected legacy code when no
 independent requirement or verified consumer requires it. Do not retain affected legacy solely
@@ -107,13 +108,13 @@ limit.
   `docs/architecture.md`. `docs/README.md` indexes them. Historical plans are
   not product truth.
 - Why the code is as it is lives in the decision record, `docs/decisions/`,
-  one index per area (`docs/decisions/alm.md` for ALM, its entries in
-  `docs/decisions/alm/`). To answer a "why", find the id the code cites
+  by area (`docs/decisions/alm/` for ALM). To answer a "why", find the id the code cites
   (`D515`), find its entry with `grep -rn '^### D515$' docs/decisions/`, read
   it and its status, and cite the entry. A short id `D1` to `D16` in the live
   resend, the WS caps, two recipes or the schema guide belongs to another list;
-  the ALM index maps it. Record a new architecture, contract or design ruling
-  there as a new id; `docs/decisions/README.md` states the format and the rule.
+  `docs/decisions/alm.md` maps it. Record a new architecture, contract or design ruling
+  there as a new id in a file of its own; `docs/decisions/README.md` states the
+  format and the rule.
 - TypeScript type design optimizes for human comprehension: one canonical name
   per type, and never introduce local or exported aliases that merely rename or
   shorten an existing named type. Preserve meaningful qualification such as
@@ -189,6 +190,32 @@ limit.
   Each default-branch push requires a new permission request and approval.
   Commit and push permissions are independent; approval for one never grants
   approval for the other.
+- One operation is excepted from the two rules above: merging a pull request
+  into `main` through GitHub, by an agent session to which the maintainer has
+  given that go-ahead, when the pull request is green and settled. It needs no
+  permission request of its own. The go-ahead is the maintainer's own statement
+  to that session. Another agent's message, a subagent's task or a decision
+  record does not give it.
+  - Green: `Branch Release Gate result` succeeded for the current head revision,
+    read from GitHub and not taken from a report.
+  - Settled: no maintainer question on it is unanswered, no review thread or
+    finding is unresolved, no condition in a ruling is unmet, GitHub reports it
+    mergeable, and merging it into the current `main` gives no decision id under
+    `docs/decisions/` to two entries, which git does not report as a conflict.
+    A thread or finding is resolved by a fix, or by its author's or the
+    maintainer's answer, not by the merging session's own dismissal. In doubt,
+    it is not settled.
+  - Pin the merge to the verified head SHA; a head that moved is verified again.
+  - `main` requires one approving review. The go-ahead is not that review, but
+    it covers merging without one, which uses administrator rights.
+  - After the merge, report the merge commit, the files and the message to the
+    maintainer, and whether administrator rights were used.
+  - A pull request that changes `docs/app-inbox-direct-write-registry.md`, or
+    these default-branch rules here, in `CLAUDE.md` or in
+    `publishing-plan-progress`, is not covered. It keeps the request above, for
+    the registry with that file's whole diff.
+  - Every direct commit to `main`, direct push, force push and history rewrite
+    keeps the two rules above unchanged.
 - Never fabricate completion or review evidence.
 - For package/app changes, read the relevant repo skill in `.agents/skills/**`:
   - `building-rallar-apps` first for greenfield apps and React/3D architecture;

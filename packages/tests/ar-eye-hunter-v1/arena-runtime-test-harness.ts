@@ -9,9 +9,10 @@ import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime
 import type {
     RallarAuthState,
     RallarDirectorStatus,
-    RallarFacade
+    RallarFacade,
+    RallarTypedMessageChannel
 } from '@shared-web/browser/rallar.ts';
-import type { RallarLeaveRoomOptions } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
+import type { RallarLeaveRoomOptions, RallarRoomState } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import type { RallarGameEnvelope, RallarGameMatchStatus, RallarGamePeerReadiness } from '@shared-web/game/mod.ts';
 
 import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
@@ -32,7 +33,7 @@ import {
 } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 import { TRUE_DEVICE_CLOCK } from './page-clock-fixture.ts';
 
-export { mockAi, mockMatch, mockRallar };
+export { mockAi, mockMatch, mockRallar, poseChannel };
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean; }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -45,6 +46,8 @@ export const session: AuthSession = {
 };
 
 export const arenaRoomRef: GroupRef = { applicationId: 'ar-eye-hunter', workspaceId: 'players', groupId: 'arena-1' };
+
+type ArenaRoomStateFixture = Partial<Pick<RallarRoomState, 'currentRoomId' | 'currentRoom' | 'shownRoom'>>;
 
 let authListeners = new AsyncNotifications<RallarAuthState>();
 let socketListeners = new AsyncNotifications<RallarWsLifecycleEvent>();
@@ -96,6 +99,38 @@ const mockMatch = vi.hoisted(() => ({
     sendPresence: vi.fn(),
     requestSync: vi.fn<ArenaRallarGameMatchHandle['requestSync']>(() => Promise.resolve({ status: 'sent' }))
 }));
+type ArenaPoseChannel = RallarTypedMessageChannel<GameRealtimeMessage>;
+type ArenaPoseListener = Parameters<ArenaPoseChannel['onRtc']>[0];
+
+interface SentArenaPose {
+    readonly roomRef: GroupRef | undefined;
+    readonly intent: GameRealtimeMessage;
+    readonly options: Parameters<ArenaPoseChannel['sendRtc']>[1];
+}
+
+/** The room channel of relayed positions, over RTC alone: it records what the page sends and refuses the WebSocket. */
+const poseChannel = vi.hoisted(() => ({
+    sent: [] as SentArenaPose[],
+    listeners: new Set<ArenaPoseListener>(),
+    open(roomRef: GroupRef | undefined) {
+        const refuse = () => {
+            throw new Error('A relayed position must not be able to use the WebSocket.');
+        };
+        return {
+            send: refuse,
+            sendWs: refuse,
+            onWs: refuse,
+            subscribe: refuse,
+            sendRtc: async (intent: GameRealtimeMessage, options: SentArenaPose['options']) => {
+                poseChannel.sent.push({ roomRef, intent, options });
+            },
+            onRtc: (listener: ArenaPoseListener) => {
+                poseChannel.listeners.add(listener);
+                return () => poseChannel.listeners.delete(listener);
+            }
+        };
+    }
+}));
 const mockRallar = vi.hoisted(() => ({
     session: vi.fn(),
     auth: {
@@ -109,14 +144,19 @@ const mockRallar = vi.hoisted(() => ({
     compareDeadline: vi.fn<RallarFacade['compareDeadline']>(),
     deadlineAfter: vi.fn<RallarFacade['deadlineAfter']>(),
     people: { onChange: () => () => undefined },
-    messages: { ws: { onMessage: () => () => undefined } },
+    messages: {
+        ws: { onMessage: () => () => undefined },
+        room: (definition: { roomRef?: GroupRef; }) => poseChannel.open(definition.roomRef)
+    },
     rooms: {
         state: vi.fn(),
+        selected: vi.fn<RallarFacade['rooms']['selected']>(),
         onChange: vi.fn(),
         onPresenceRestore: () => () => undefined,
         refresh: vi.fn(),
         leave: vi.fn((_options: RallarLeaveRoomOptions) => Promise.resolve()),
         directory: vi.fn(),
+        enter: vi.fn(),
         quickJoin: vi.fn<RallarFacade['rooms']['quickJoin']>(),
         create: vi.fn(),
         createAndSwitch: vi.fn(),
@@ -144,6 +184,7 @@ const mockRallar = vi.hoisted(() => ({
     },
     ws: {
         onLifecycle: vi.fn<RallarFacade['ws']['onLifecycle']>(),
+        onStatus: () => () => undefined,
         status: vi.fn()
     },
     subscriptions: vi.fn()
@@ -153,7 +194,13 @@ vi.mock('@shared-web/browser/rallar.ts', async () => {
     const { createRallarDataFacade } = await import('@shared-web/browser/rallar-data.ts');
     const { RepositoryManager } = await import('@shared/cache/RepositoryManager.ts');
     const data = createRallarDataFacade({ manager: new RepositoryManager(), resolveScopeKey: (scope) => scope });
-    return { rallar: { ...mockRallar, data } };
+    const rooms: typeof mockRallar.rooms = {
+        ...mockRallar.rooms,
+        state: vi.fn(() => withShownRoom(mockRallar.rooms.state())),
+        onChange: vi.fn((listener) => mockRallar.rooms.onChange((state: ArenaRoomStateFixture) => listener(withShownRoom(state)))),
+        refresh: vi.fn(async () => withShownRoom(await mockRallar.rooms.refresh()))
+    };
+    return { rallar: { ...mockRallar, rooms, data } };
 });
 
 vi.mock('@shared-web/browser/connection/connection-http-api.ts', () => ({
@@ -297,6 +344,9 @@ export async function emitAuthState(state: RallarAuthState): Promise<void> {
 
 /** What the page's socket reports to the app, as `rallar.ws.onLifecycle` passes it on. */
 export async function emitSocketLifecycle(event: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'>): Promise<void> {
+    if (event.kind === 'disconnected') {
+        mockRallar.ws.status.mockReturnValue({ ...mockRallar.ws.status(), isOpen: false });
+    }
     await act(async () => {
         await socketListeners.publishSequential({ ...event, status: mockRallar.ws.status(), atEpochMs: Date.now() });
     });
@@ -410,6 +460,7 @@ function resetArenaRoomsFixture(): void {
         currentRoomId: undefined
     });
     mockRallar.rooms.directory.mockResolvedValue({ entries: [], nextCursor: null });
+    mockRallar.rooms.enter.mockReset();
     mockRallar.rooms.quickJoin.mockReset().mockResolvedValue({ status: 'unavailable' });
     mockRallar.rooms.create.mockReset();
     mockRallar.rooms.createAndSwitch.mockReset();
@@ -424,6 +475,8 @@ function resetArenaRoomsFixture(): void {
 
 function resetArenaRealtimeFixture(): void {
     mockRallar.realtime.onJson.mockReturnValue(vi.fn());
+    poseChannel.sent.length = 0;
+    poseChannel.listeners.clear();
     mockRallar.realtime.room.mockReturnValue({
         send: vi.fn(() =>
             Promise.resolve({
@@ -491,7 +544,7 @@ function resetArenaMatchFixture(): void {
     mockMatch.publishLive.mockClear();
     mockMatch.publishSnapshot.mockClear();
     mockMatch.sendIntent.mockClear();
-    mockMatch.sendInput.mockClear();
+    mockMatch.sendInput.mockReset().mockResolvedValue({ status: 'sent' });
     mockMatch.sendPresence.mockClear();
     mockMatch.requestSync.mockClear();
 }
@@ -559,6 +612,15 @@ function emptyArenaMatchStatus(): RallarGameMatchStatus {
         started: true,
         stopped: false,
         updatedAtEpochMs: 1
+    };
+}
+
+/** As the platform has it: the shown room is the current one while there is one, of which a test may state the id alone. */
+function withShownRoom(state: ArenaRoomStateFixture): ArenaRoomStateFixture {
+    const { currentRoomId, currentRoom = arenaMembershipSnapshot(), shownRoom } = state;
+    return {
+        ...state,
+        shownRoom: currentRoomId === undefined ? shownRoom : { ...currentRoom, group: { ...currentRoom.group, groupId: currentRoomId } }
     };
 }
 

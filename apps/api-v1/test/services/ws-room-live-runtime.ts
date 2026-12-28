@@ -24,6 +24,7 @@ import {
 import { createOpenTestWebSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/test-support/open-test-websocket.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { createApiV1RoomWsAuthorizer } from '../../src/services/ws-topic-room-authorizer.ts';
+import { waitUntil } from '../wait-for.ts';
 import { createRoomStateTestRuntime, type RoomStateTestRuntime } from './ws-room-test-runtime.ts';
 
 export interface RoomLiveSend {
@@ -94,10 +95,15 @@ export function createLiveRoomRuntime(nowEpochMs: number): LiveRoomTestRuntime {
 
 /** Admission returns before the inbound worker delivers, so the router publishes on a later batch. */
 export async function waitForRoomSends(isSettled: () => boolean): Promise<void> {
-    for (let attempt = 0; attempt < 100 && !isSettled(); attempt += 1) {
+    await waitUntil('the room sends', isSettled);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** Gives a send that must not happen the turns in which it would have. */
+export async function letRoomSendsRun(): Promise<void> {
+    for (let turn = 0; turn <= 100; turn += 1) {
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 export function receiverAck(message: ALMessage, recipient: string): ALMessage {

@@ -8,12 +8,11 @@ export interface TownFrameRecipientsInput {
     readonly directorId: string | undefined;
 }
 
-/** Everyone else in the round, except that only the director uses a player's controls. */
+/** Everyone else in the round, except that only the director uses a player's controls or a state shown to it. */
 export function toTownFrameRecipients(input: TownFrameRecipientsInput): readonly string[] {
     const { frame, members, senderId, directorId } = input;
+    const forDirector = frame.action.kind === 'controls' || frame.action.kind === 'show';
     return members
         .map((member) => member.sessionId)
-        .filter((sessionId) =>
-            sessionId !== senderId && (frame.action.kind !== 'controls' || sessionId === directorId)
-        );
+        .filter((sessionId) => sessionId !== senderId && (!forDirector || sessionId === directorId));
 }

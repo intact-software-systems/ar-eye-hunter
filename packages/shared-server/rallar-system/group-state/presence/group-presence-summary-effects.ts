@@ -369,8 +369,10 @@ function toTopologyReplanTiming(input: ToTopologyReplanTimingInput): TopologyRep
             serverMaxWaitMs: options.recomputeMaxWaitMs
         }),
         // Only a live planned layout ages; a removal tombstone carries the
-        // group's last update, not a layout write.
-        replanNotBeforeEpochMs: plannedLayout?.state === 'active'
+        // group's last update, not a layout write. A layout from further ahead
+        // than the age itself is of a wrong clock, and nobody waits for that.
+        replanNotBeforeEpochMs: plannedLayout?.state === 'active' &&
+                plannedLayout.updatedAtEpochMs - read.nowEpochMs <= options.minimumLayoutAgeMs
             ? plannedLayout.updatedAtEpochMs + options.minimumLayoutAgeMs
             : null,
         expectedMembersArrived,

@@ -100,6 +100,20 @@ const GROUP_RECEIPT_RESULT_COMMAND_TYPES: ReadonlySet<string> = new Set([
     AppInboxType.GROUP_TOPIC_UNSUBSCRIBE
 ]);
 
+interface RtcReportResultRule {
+    readonly isExact: (result: ApiJsonObject, commandIds: readonly string[]) => boolean;
+    readonly failure: string;
+}
+
+/** What a page reports about its own RTC links, with no receipt and no answer. */
+const RTC_REPORT_RESULTS: ReadonlyMap<string, RtcReportResultRule> = new Map([
+    [AppInboxType.RTC_RTT_SUBMIT, { isExact: validateRtcRttResult, failure: 'malformed-rtc-rtt-result' }],
+    [AppInboxType.RTC_DEAD_LINK_REPORT, {
+        isExact: validateRtcDeadLinkReportResult,
+        failure: 'malformed-rtc-dead-link-report-result'
+    }]
+]);
+
 export type ReceiptEffectIdentityKind = 'logical-msg-id' | 'physical-resource-id';
 
 export function validatePersistedAppInboxResult(
@@ -279,10 +293,11 @@ export function validatePersistedAppInboxResult(
             return invalid(result, 'malformed-admin-prune-result');
         }
     }
-    if (input.commandType === 'RTC_RTT_SUBMIT') {
-        return validateRtcRttResult(result, input.commandIds)
+    const rtcReport = RTC_REPORT_RESULTS.get(input.commandType);
+    if (rtcReport) {
+        return rtcReport.isExact(result, input.commandIds)
             ? { valid: true, result }
-            : invalid(result, 'malformed-rtc-rtt-result');
+            : invalid(result, rtcReport.failure);
     }
     return invalid(result, 'unsupported-command-result');
 }
@@ -359,6 +374,14 @@ function validateRtcRttResult(result: ApiJsonObject, commandIds: readonly string
         result.affectedGroups.every((group) => record(group) !== undefined) &&
         typeof result.updated === 'boolean'
     );
+}
+
+function validateRtcDeadLinkReportResult(result: ApiJsonObject, commandIds: readonly string[]): boolean {
+    const outcomeIsExact = result.status === 'accepted'
+        ? exactKeys(result, ['status', 'requestId', 'endsAtEpochMs']) && Number.isSafeInteger(result.endsAtEpochMs)
+        : exactKeys(result, ['status', 'requestId', 'reason']) && result.status === 'refused' &&
+            nonEmptyString(result.reason) !== undefined;
+    return outcomeIsExact && readMatchingId(result.requestId, commandIds) !== undefined;
 }
 
 function validateReceiptResult(input: ValidateReceiptResultInput): ResultEvidence {

@@ -64,9 +64,9 @@ describe('Postgres topology frozen work', () => {
                 await runTopologyWork({ harness: harness, groupSnapshot: dialing, name: 'first', atEpochMs: atEpochMs });
                 const planned = await harness.snapshots.findSnapshot(groupRef);
                 expect(planned?.state).toBe('active');
-                const storedFingerprint = await harness.executionRepository
+                const storedInputFingerprint = await harness.executionRepository
                     .readTopologyInputFingerprint(groupRef);
-                expect(storedFingerprint).not.toBeNull();
+                expect(storedInputFingerprint).not.toBeNull();
 
                 // Cycle 2: a later membership revision while still dialing —
                 // the replacement freezes, the entry completes, and neither
@@ -80,7 +80,7 @@ describe('Postgres topology frozen work', () => {
                 expect(afterFreeze).toEqual(planned);
                 await expect(
                     harness.executionRepository.readTopologyInputFingerprint(groupRef)
-                ).resolves.toBe(storedFingerprint);
+                ).resolves.toEqual(storedInputFingerprint);
                 expect(harness.topologyService.readMetrics().topologyPlanFrozenCount).toBe(1);
             }
             finally {
@@ -112,6 +112,7 @@ function createFrozenWorkHarness(sql: PSqlSql, now: () => number): FrozenWorkHar
     const topologyManagement = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: async (ref) => await groupStateRepository.readSnapshot(ref),
         readCurrentGroupSnapshot: async (ref) => await groupStateRepository.readSnapshot(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService,
         topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)

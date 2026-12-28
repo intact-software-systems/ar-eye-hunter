@@ -487,6 +487,7 @@ function createTopologyOwners(
     return createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef,
         readCurrentGroupSnapshot: async (ref, knownGroup) => knownGroup ?? await findGroupSnapshotByRef(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService
     });

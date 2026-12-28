@@ -69,6 +69,9 @@ function computeImmediatelyAdmittedJoin(
 ): GroupMutationComputedWrite | null {
     try {
         const computed = computeGroupMutation({ command: candidate.command, read: candidate.read, facts: read.facts });
+        if (computed.outcome === 'rejected' && computed.rejectionCode === 'group-policy-denied') {
+            return null;
+        }
         if (computed.outcome === 'no-op' && candidate.read.targetMember?.status === 'pending') {
             return null;
         }

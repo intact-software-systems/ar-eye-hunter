@@ -3,9 +3,11 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 
+import type { PublicationWorkloadComparedRun } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/agreement/compute-publication-workload-run-agreement.ts';
 import type { PublicationWorkloadEvidence } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/decode-publication-workload-agent-runs.ts';
 import type { ControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
 import { decodeControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/decode-control-distributed-run-snapshot.ts';
+import { decodeNonBlankText, decodeRecord } from '@shared-test/rallar-bb-test/runtime/decode-runtime-result-values.ts';
 import type { ApiJsonValue } from '@shared/api/api-json-value.ts';
 import { Either } from '@shared/resilience/Either.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -19,6 +21,11 @@ export interface PublicationWorkloadUnreadableEvidence {
     readonly distributedRun: ControlDistributedRunSnapshot | undefined;
     readonly issues: readonly string[];
 }
+
+export type PublicationWorkloadApiBuilds = Pick<PublicationWorkloadComparedRun, 'apiBuilds' | 'isEveryApiBuildStated'>;
+
+const REPLICA_FAULT_FILE = 'api-replica-fault.json';
+const API_HOST_FIGURES_FILE = 'api-host-figures.json';
 
 /**
  * A run's exported artifacts as the family's judge reads them. The left names each of the three files that is absent or
@@ -41,6 +48,41 @@ export async function readPublicationWorkloadEvidence(
         resultRows: resultRows.right,
         eventRows: eventRows.right
     });
+}
+
+/** The record the run's operator leaves beside its artifacts; the left says why it cannot be read. */
+export async function readPublicationWorkloadReplicaFaultRecord(
+    artifactDir: string
+): Promise<Either<string, ApiJsonValue>> {
+    try {
+        return Either.ofRight(JSON.parse(await readFile(path.join(artifactDir, REPLICA_FAULT_FILE), 'utf8')));
+    }
+    catch (error) {
+        return Either.ofLeft(`${REPLICA_FAULT_FILE} cannot be read: ${toError(error).message}`);
+    }
+}
+
+export async function readPublicationWorkloadApiBuilds(artifactDir: string): Promise<PublicationWorkloadApiBuilds> {
+    try {
+        const figures: ApiJsonValue = JSON.parse(
+            await readFile(path.join(artifactDir, API_HOST_FIGURES_FILE), 'utf8')
+        );
+        return decodeApiBuilds(decodeRecord(figures).replicaBuilds);
+    }
+    catch {
+        return { apiBuilds: [], isEveryApiBuildStated: false };
+    }
+}
+
+/** The recorder writes `notRecorded` in place of one replica's build, or of all. */
+function decodeApiBuilds(replicaBuilds: unknown): PublicationWorkloadApiBuilds {
+    const { notRecorded, ...byUnit } = decodeRecord(replicaBuilds);
+    const stated = Object.values(byUnit).map(decodeNonBlankText);
+    const builds = stated.filter((build) => build !== undefined);
+    return {
+        apiBuilds: [...new Set(builds)],
+        isEveryApiBuildStated: notRecorded === undefined && stated.length > 0 && builds.length === stated.length
+    };
 }
 
 async function readDistributedRun(filePath: string): Promise<Either<string, ControlDistributedRunSnapshot>> {

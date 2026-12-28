@@ -248,6 +248,7 @@ async function createPGliteTopologyWorkSetup(sql: PGliteSql, commandId: string):
     const topologyManagement = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: () => groupSnapshot,
         readCurrentGroupSnapshot: async () => groupSnapshot,
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => nowEpochMs }),
         topologySnapshotRepository
@@ -633,6 +634,7 @@ export async function createPGliteRemovalPlanningScenario(
     const service = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: (ref) => groups.readSnapshot(ref),
         readCurrentGroupSnapshot: async (ref) => await groups.readSnapshot(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         configRepository: new GroupTopologyConfigRepository(runtime),
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => nowEpochMs }),

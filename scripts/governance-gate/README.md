@@ -30,14 +30,16 @@ output.
 ## Control-flow families
 
 - [governance-gate-phases.mjs#governanceGatePhases](./governance-gate-phases.mjs#governanceGatePhases)
-  owns five read-only package-command boundaries: changed repository structure, repository code
-  style, retained production legacy, transaction writes, and direct writes. Retained legacy and
-  direct writes expose successful output: retained legacy because its heuristic candidates are an
-  advisory review surface, direct writes because its census of the direct-write registry and the
+  owns seven read-only package-command boundaries: changed repository structure, repository code
+  style, retained production legacy, transaction writes, direct writes, changed-file formatting, and the
+  decision record. Retained legacy, direct writes, changed-file formatting and the decision record expose successful output: retained legacy
+  because its heuristic candidates are an advisory review surface, direct writes because its census of the direct-write registry and the
   entries that differ from the base branch are what a reviewer compares the pull request's
-  statement of writes outside AppInbox with. Missing or empty commands fail before any
-  phase starts. Test suites, plan or PR evidence lifecycles, governance mutations, network access,
-  Git mutation, and mutable output paths are rejected as gate phases.
+  statement of writes outside AppInbox with, changed-file formatting because it lists the changed
+  files that were already unformatted and so do not fail. Missing or empty commands fail before any
+  phase starts. Test suites, plan or PR evidence lifecycles, governance mutations, Git mutation, mutable
+  output paths, and package commands that call the network themselves (`gh`, `curl`, `wget`, or a URL) are
+  rejected as gate phases. That guard reads the package command only, not what its script goes on to run.
 - [run-governance-gate.mjs#runGovernanceGate](./run-governance-gate.mjs#runGovernanceGate) runs
   those independent read-only phases concurrently so the local path stays bounded by the slowest
   focused suite instead of their sum. It preserves at most 32,000 characters of each phase's successful
@@ -49,6 +51,16 @@ output.
 
 `npm run check:governance-gate` is the local command. Mirrored semantic and workflow contract tests
 live under `packages/tests/repo/governance-gate/` and run with `npm run test:governance-gate`.
-`.github/workflows/governance-gate.yml` installs dependencies and invokes only the local command.
-The branch workflow requires that reusable job before its existing broad Release Gate, which
+`.github/workflows/governance-gate.yml` installs dependencies and a pinned `shfmt`, and invokes only the
+local command. The changed-file formatting phase,
+[check-changed-format.mjs#runChangedFormatCheck](../check-changed-format.mjs#runChangedFormatCheck), runs dprint
+on the changed files, and on the merge base's versions of the unformatted ones with the merge base's own
+`dprint.json`. dprint downloads the plugins those two files pin when its cache lacks them, so this phase can reach
+the network. dprint failing to run fails the phase. `npm run check:changed-format -- --fix` formats exactly the
+files that fail; the gate never runs it.
+The decision-record phase,
+[check-decision-records.ts#runDecisionRecordCheck](../decision-records/check-decision-records.ts#runDecisionRecordCheck),
+joins the branch with `origin/main` in memory and fails on an id with two entries there, on a new entry outside a
+titled file of its own, on an entry that is gone or has lost its text, and on a changed line of a closed index. `npm run check:decision-records -- --move` moves such entries; the gate never runs it.
+The branch workflow runs that reusable job beside its broad Release Gate and requires both in its result. The Release Gate
 remains the sole owner of broad build and test validation.

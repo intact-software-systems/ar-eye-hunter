@@ -33,7 +33,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
             'http://localhost:5175',
             'http://localhost:5176'
         ],
-        preflightMaxAgeSeconds: 600
+        preflightMaxAgeSeconds: 600,
+        webSocketCompression: 'dedicated'
     },
     publicApi: {
         apiBaseUrl: 'http://localhost:8080',
@@ -48,7 +49,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         applicationPool: {
             maxConnections: 5,
             idleTimeoutSeconds: 20,
-            statementTimeoutMs: 20_000
+            statementTimeoutMs: 20_000,
+            idleInTransactionTimeoutMs: 10_000
         },
         listenerPool: {
             maxConnections: 1,
@@ -93,7 +95,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         rateLimits: {
             windowMs: 60_000,
             request: 300,
-            eventList: 60
+            eventList: 60,
+            refusedLogin: 6_000
         },
         circuitBreaker: {
             failureThreshold: 10,
@@ -111,6 +114,7 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         guestTransferWindowMsByApplication: {},
         guestBookingByApplication: {},
         guestEventPoliciesByApplication: {},
+        eventInvitationScopes: [],
         temporaryRoomPoliciesByApplication: {},
         defaultMaxMembers: 256,
         currentSnapshotCacheMaxEntries: 512,
@@ -211,7 +215,8 @@ const CONFIGURATION_DEFAULTS_SOURCE = {
         timingLogs: true,
         heapSampleIntervalMs: 30_000,
         startupSummary: true
-    }
+    },
+    replicaLink: {}
 };
 
 export function validConfigurationDefaultsSource(): MutableApiV1ConfigurationSourceObject {

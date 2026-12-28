@@ -152,3 +152,25 @@ describe('the arena goes from the screen', () => {
         expect(arena.current?.arenaSnapshot).toBeUndefined();
     });
 });
+
+describe('the end of a session, told beside the sign-in form', () => {
+    const arena = new ArenaRuntimeTestHarness();
+    beforeEach(() => arena.reset());
+    afterEach(() => arena.dispose());
+
+    it.each(
+        [
+            ['a registered player whose session expired', session, 'expired', 'Your session has ended. Sign in to continue.'],
+            ['a registered player whose session was refused', session, 'unauthorized', 'Your session has ended. Sign in to continue.'],
+            ['a registered player who signed out', session, 'logout', undefined],
+            ['a guest, who has a notice for it', GUEST, 'expired', undefined]
+        ] as const
+    )('to %s', async (_player, player, reason, error) => {
+        await openArena(arena, player, 'active');
+        await endSession(reason);
+        expect(arena.current?.connectionState).toBe('signed-out');
+        expect(arena.current?.error).toBe(error);
+        await emitAuthState({ authenticated: true, reason: 'login', session: { ...session, sessionId: 'next-session' } });
+        expect(arena.current?.error).toBeUndefined();
+    });
+});

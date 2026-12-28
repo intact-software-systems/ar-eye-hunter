@@ -4,6 +4,7 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 
 import { requirePracticeElement } from '../practice-controls.ts';
 import { townPageReload } from '../town-page-reload.ts';
+import { TownConnectionNotice } from './connection/town-connection-notice.ts';
 import { OnlineMatch } from './online-match.ts';
 import { renderFriends, renderMatchmaking } from './online-panels.ts';
 import { OnlineSession } from './online-session.ts';
@@ -17,6 +18,7 @@ export class OnlineLobby {
     private readonly unsubscribe: () => void;
     private signedIn = false;
     private readonly match: OnlineMatch;
+    private readonly connectionNotice: TownConnectionNotice;
 
     constructor(root: HTMLElement, onSolo: () => void) {
         this.root = root;
@@ -34,6 +36,7 @@ export class OnlineLobby {
             },
             onSolo
         });
+        this.connectionNotice = new TownConnectionNotice(root, () => this.session.reconnect());
         this.unsubscribe = this.session.onChange(() => this.render());
         void this.session.start();
     }
@@ -47,14 +50,17 @@ export class OnlineLobby {
 
     private render(): void {
         const state = this.session.getState();
+        this.connectionNotice.show(state.connection);
         const signedIn = state.connected && Boolean(state.username);
         requirePracticeElement(this.root, '#connection').textContent = signedIn
             ? `Connected as ${state.username}`
             : state.busy
             ? 'Connecting to Rallar…'
             : 'Solo needs no account. Sign in here to play together.';
-        requirePracticeElement(this.root, '#online-error').textContent = state.error || state.entry.failure?.message ||
-            '';
+        // The panels are hidden while signed out; their resources say when the session ended by itself.
+        const sessionEnd = signedIn ? null : state.matchmaking.error;
+        requirePracticeElement(this.root, '#online-error').textContent = state.error || sessionEnd ||
+            state.entry.failure?.message || '';
         const account = requirePracticeElement(this.root, '#account');
         if (signedIn !== this.signedIn || !account.childElementCount) {
             this.signedIn = signedIn;

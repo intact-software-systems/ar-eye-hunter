@@ -8,6 +8,10 @@ import {
     type JsonWireValue
 } from '@shared-server/rallar-system/protocol/json-wire-identity.ts';
 import { validateRtcRttMeasurement } from '@shared-server/rallar-system/rtc-rtt/persistence/rtc-rtt-persistence-validation.ts';
+import {
+    decodeRtcDeadLinkReportCommand,
+    toRtcDeadLinkReportQueueIdentity
+} from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-command.ts';
 
 export interface ExactStandaloneCommandIdsInput {
     readonly type: AppInboxType;
@@ -39,6 +43,9 @@ export function readExactStandaloneCommandIds(
     }
     if (type === AppInboxType.RTC_RTT_SUBMIT) {
         return [readRtcRttRequestId(data)];
+    }
+    if (type === AppInboxType.RTC_DEAD_LINK_REPORT) {
+        return [toRtcDeadLinkReportQueueIdentity(decodeRtcDeadLinkReportCommand(data)).resourceId];
     }
     if (type === AppInboxType.TOPOLOGY_RECONFIGURE) {
         return [readTopologyReconfigureCommand(authority).requestId];

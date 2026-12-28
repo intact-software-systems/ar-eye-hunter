@@ -56,6 +56,7 @@ export function createRecordedRtcMessageEvent(input: RecordedRtcMessageEventInpu
         messages: {
             room: unused,
             readUsage: unused,
+            readLinkEstimateDiagnostics: unused,
             onOrderingTrackBreak: unused,
             rtc: { send: unused, onMessage: unused },
             ws: { send: unused, onMessage: unused }

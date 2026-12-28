@@ -72,10 +72,7 @@ export function evaluateRtcRttMeasurement(input: {
 
     const sharedActiveGroups = input.candidateGroups.filter(
         (group) =>
-            group.group.status === 'active' &&
-            (group.group.expiresAtEpochMs === null ||
-                group.group.expiresAtEpochMs > input.requestedAtEpochMs) &&
-            groupIncludesLivePairAt({
+            isLivePairInActiveGroupAt({
                 group,
                 sessionIdFrom: rtt.sessionIdFrom,
                 sessionIdTo: rtt.sessionIdTo,
@@ -132,14 +129,18 @@ function groupIncludesPair(
     return memberIds.has(sessionIdFrom) && memberIds.has(sessionIdTo);
 }
 
-interface GroupIncludesLivePairAtInput {
+export interface IsLivePairInActiveGroupAtInput {
     readonly group: GroupSnapshot;
     readonly sessionIdFrom: string;
     readonly sessionIdTo: string;
     readonly requestedAtEpochMs: number;
 }
 
-function groupIncludesLivePairAt(input: GroupIncludesLivePairAtInput): boolean {
+export function isLivePairInActiveGroupAt(input: IsLivePairInActiveGroupAtInput): boolean {
+    const { status, expiresAtEpochMs } = input.group.group;
+    if (status !== 'active' || (expiresAtEpochMs !== null && expiresAtEpochMs <= input.requestedAtEpochMs)) {
+        return false;
+    }
     const liveSessionIds = new Set(
         input.group.activeSessions
             .filter(

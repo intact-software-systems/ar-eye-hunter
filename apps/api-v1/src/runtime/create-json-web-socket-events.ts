@@ -1,8 +1,18 @@
 import type { PlatformBuild } from '@shared/api/api-config.ts';
-import { ConnectionContext, type JsonWebSocketServer } from '@shared/websocket/json-web-socket-server.ts';
-import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
+import { computeUtf8ByteLength } from '@shared/encoding/compute-utf8-byte-length.ts';
+import {
+    ConnectionContext,
+    DROPPED_FRAME,
+    type JsonWebSocketServer
+} from '@shared/websocket/json-web-socket-server.ts';
+import { replyToSocketClockRequest, SOCKET_CLOCK_REPLY_PREFIX } from '@shared/websocket/socket-clock.ts';
 import type { WSContext, WSEvents } from 'hono/ws';
+import { OversizedSocketMessages } from './oversized-socket-messages.ts';
 import type { RoomGuestSocket } from './room-guest-socket.ts';
+import { toCompressingServerSocket } from './to-compressing-server-socket.ts';
+
+/** RFC 6455's "message too big", the code Bun itself closes with past 1 MiB. */
+const OVERSIZED_MESSAGES_CLOSE = { code: 1009, reason: 'Too many oversized messages' };
 
 export interface JsonWebSocketConnectionIdentity {
     readonly id: string;
@@ -28,9 +38,12 @@ export function createJsonWebSocketEvents(
     }
 ): WSEvents<ConnectionContext.Socket> {
     const guest = clock.guestSocket;
+    const oversizedMessages = new OversizedSocketMessages();
     let connection: ConnectionContext | undefined;
-    const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext =>
-        new ConnectionContext({ ...identity, socket: guest?.wrap(toServerSocket(ws)) ?? toServerSocket(ws) });
+    const toConnection = (ws: WSContext<ConnectionContext.Socket>): ConnectionContext => {
+        const socket = toCompressingServerSocket(toServerSocket(ws));
+        return new ConnectionContext({ ...identity, socket: guest?.wrap(socket) ?? socket });
+    };
     return {
         onOpen: (_event, ws) => {
             connection = toConnection(ws);
@@ -46,14 +59,19 @@ export function createJsonWebSocketEvents(
                 ? replyToSocketClockRequest(event.data, clock, clock.nowEpochMs)
                 : undefined;
             if (reply !== undefined) {
-                toServerSocket(ws).send(reply);
+                if (toServerSocket(ws).send(reply) !== DROPPED_FRAME) {
+                    socketServer.reportFrameSent({
+                        topicId: SOCKET_CLOCK_REPLY_PREFIX.trimEnd(),
+                        byteLength: computeUtf8ByteLength(reply)
+                    });
+                }
                 return;
             }
-            if (guest && (typeof event.data !== 'string' || !await guest.allowsInbound(event.data))) {
-                return;
-            }
-            if (socketServer.connections.get(connection.id) === connection) {
-                await socketServer.dispatchConnectionMessage(connection, event.data);
+            const receivedAtEpochMs = clock.nowEpochMs();
+            const rejection = await socketServer.dispatchConnectionMessage(connection, event.data);
+            if (oversizedMessages.recordAt(rejection, receivedAtEpochMs)) {
+                console.warn(`WebSocket ${connection.id} closed: too many oversized messages`);
+                connection.socket.close(OVERSIZED_MESSAGES_CLOSE.code, OVERSIZED_MESSAGES_CLOSE.reason);
             }
         },
         onClose: (event, ws) => {

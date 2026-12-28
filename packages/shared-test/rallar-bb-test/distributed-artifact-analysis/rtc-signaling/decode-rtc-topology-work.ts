@@ -11,7 +11,7 @@ import {
 import { isOneOf } from '../artifact-json-value-guards.ts';
 import { isApiTimingIdentity } from './decode-rtc-timing.ts';
 
-const WORK_KINDS = ['group-revision', 'rtt-refresh', 'reshape-due'] as const;
+const WORK_KINDS = ['group-revision', 'rtt-refresh', 'reshape-due', 'dead-link-report'] as const;
 const DECISIONS = [
     'accepted',
     'skipped-fingerprint',

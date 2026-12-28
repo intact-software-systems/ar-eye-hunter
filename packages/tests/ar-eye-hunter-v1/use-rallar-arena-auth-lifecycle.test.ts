@@ -31,6 +31,7 @@ import type {
 
 import { createInitialVitalsState } from '@ar-eye-hunter/arena-player-state.ts';
 import { createArenaRallarGameMatch } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
+import { createRefusedSignIn } from '../shared-web/auth/create-refused-sign-in.ts';
 
 describe('useRallarArena auth lifecycle', () => {
     const arena = new ArenaRuntimeTestHarness();
@@ -161,6 +162,30 @@ describe('useRallarArena auth lifecycle', () => {
         });
         expect(arena.current?.openRooms.map((room) => room.groupRef.groupId)).toEqual(['replacement-room']);
         expect(arena.current?.openRoomsStatus).toBe('ready');
+    });
+
+    it.each(
+        [
+            { mode: 'login', status: 401, told: 'Wrong username or password.' },
+            { mode: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+        ] as const
+    )('tells a refused $mode in words the player can use, and as no fault of the connection', async ({ mode, status, told }) => {
+        mockRallar.session.mockReturnValue(undefined);
+        mockRallar.start.mockResolvedValueOnce({ session: undefined, connected: false });
+        await arena.render();
+        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null });
+        const answer = Promise.withResolvers<never>();
+        mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockReturnValueOnce(answer.promise);
+        let signIn: Promise<void> | undefined;
+        await act(async () => {
+            signIn = arena.current?.[mode]('hunter', 'wrong');
+        });
+        expect(arena.current?.connectionState).toBe('connecting');
+        await act(async () => {
+            answer.reject(refusal);
+            await signIn;
+        });
+        expect(arena.current).toMatchObject({ error: told, connectionState: 'signed-out' });
     });
 
     it('blocks stale canvas callbacks while manual logout revoke is pending', async () => {

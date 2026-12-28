@@ -76,16 +76,15 @@ it.each([29600, 30400])('keeps the answering peer available when a replacement o
     expect(receiver.service.knownPeerIds()).toEqual(['a']);
 });
 
-it('grants only one further window and leaves the attempt budget intact', async () => {
+it('gives each new remote connection one window and leaves the attempt budget intact', async () => {
     const { sender, receiver, answering } = await pair();
     const retry = await offer(sender);
     const budget = receiver.service.peerConnectionAttemptDiagnostics('a');
     expect(budget).toBeDefined();
     await receiver.receive(retry);
-    await vi.advanceTimersByTimeAsync(29000);
-    expect(answering.connectionState).not.toBe('closed');
+    await vi.advanceTimersByTimeAsync(29990);
     await receiver.receive({ ...retry, offerId: 'third', connectionGeneration: retry.connectionGeneration + 1 });
-    await vi.advanceTimersByTimeAsync(999);
+    await vi.advanceTimersByTimeAsync(29999);
     expect(receiver.service.peerConnectionAttemptDiagnostics('a')).toEqual(budget);
     expect(answering.connectionState).not.toBe('closed');
     await vi.advanceTimersByTimeAsync(1);

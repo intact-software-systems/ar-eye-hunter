@@ -87,7 +87,7 @@ describe('the names the ALM lane ledger reads from GitHub', () => {
         { jobName: 'ALM conformance observation (rtc-with-ws-fallback)', carrier: 'rtc-with-ws-fallback' },
         { jobName: 'ALM conformance observation (rtc-with-ws-fallback, four-role)', carrier: 'rtc-with-ws-fallback' },
         { jobName: 'Detect ALM lane changes', carrier: undefined },
-        { jobName: 'ALM conformance full scope (rtc, two-agent,addressed,same-context)', carrier: undefined },
+        { jobName: 'ALM conformance full scope (rtc, two-agent)', carrier: undefined },
         { jobName: 'ALM conformance observation (${{ matrix.carrier }})', carrier: undefined }
     ])('reads $jobName as the job of $carrier', ({ jobName, carrier }) => {
         expect(ALM_LANE_JOB_NAME_PATTERN.exec(jobName)?.[1]).toBe(carrier);

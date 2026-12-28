@@ -117,27 +117,33 @@ function expectPublicationWorkloadRoleMap(manifest: RallarBlackBoxDistributedRun
     const parameters = toPublicationWorkloadParameters(manifest);
     const plan = computePublicationWorkloadPlan(parameters);
     const roles = manifest.targetPolicy.mode === 'role-map' ? manifest.targetPolicy.roles : {};
-    const agentIdsOf = (role: string): readonly string[] => roles[`publication-workload-room-1-${role}`] ?? [];
+    const rooms = parameters.groups.map((_group, index) => {
+        const agentIdsOf = (role: string): readonly string[] => roles[`publication-workload-room-${index + 1}-${role}`] ?? [];
+        return {
+            publisher: agentIdsOf('publisher'),
+            subscriber: agentIdsOf('subscriber'),
+            'unsubscribed-holder': agentIdsOf('unsubscribed-holder'),
+            'non-holder': agentIdsOf('non-holder')
+        };
+    });
 
     expect(manifest.recipes.map((selection) => selection.role)).toEqual(manifest.recipes.map((selection) => selection.recipeId));
     expect(Object.keys(roles)).toEqual(manifest.recipes.map((selection) => selection.recipeId));
     expect(Object.values(roles).flat()).toEqual(Array.from(new Set(Object.values(roles).flat())));
-    expect({
-        publisher: agentIdsOf('publisher').length,
-        subscriber: agentIdsOf('subscriber').length,
-        'unsubscribed-holder': agentIdsOf('unsubscribed-holder').length,
-        'non-holder': agentIdsOf('non-holder').length
-    }).toEqual({
-        publisher: parameters.publisherCount,
-        subscriber: plan.stableSubscriberCount,
-        'unsubscribed-holder': plan.unsubscribedHolderCount,
-        'non-holder': plan.nonHolderCount
-    });
+    expect(rooms.map((room) => Object.values(room).map((agentIds) => agentIds.length))).toEqual(
+        rooms.map(() => [
+            parameters.publisherCount,
+            plan.stableSubscriberCount,
+            plan.unsubscribedHolderCount,
+            plan.nonHolderCount
+        ])
+    );
     expect(Object.values(roles).flat()).toHaveLength(plan.agentCount);
-    const owner = agentIdsOf('publisher')[0];
-    const grantees = parameters.topic.kind === 'room'
-        ? []
-        : Object.values(roles).flat().filter((agentId) => agentId !== owner && !agentIdsOf('non-holder').includes(agentId));
+    const grantees = parameters.topic.kind === 'room' ? [] : rooms.flatMap((room) => [
+        ...room.publisher.slice(1),
+        ...room.subscriber,
+        ...room['unsubscribed-holder']
+    ]);
     expect(toHetznerRunManifestPrincipalAgentIds(manifest)).toEqual([...grantees].sort());
 }
 
@@ -247,7 +253,10 @@ describe('Hetzner distributed manifest catalog', () => {
             'apps/rallar-black-box/manifests/hetzner/28-publication-workload-rtc-with-ws-fallback-15-agent-5m-2hz.json',
             'apps/rallar-black-box/manifests/hetzner/29-publication-workload-rtc-loss-15-agent-5m-2hz.json',
             'apps/rallar-black-box/manifests/hetzner/30-publication-workload-ws-loss-15-agent-5m-2hz.json',
-            'apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json'
+            'apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json',
+            'apps/rallar-black-box/manifests/hetzner/32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json',
+            'apps/rallar-black-box/manifests/hetzner/33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json',
+            'apps/rallar-black-box/manifests/hetzner/34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json'
         ]);
         expect(diagnosticPaths.filter((filePath) => !filePath.includes('/matrix/'))).toEqual([
             'apps/rallar-black-box/manifests/hetzner/diagnostic/alm-conformance-6-agent-30s.json',

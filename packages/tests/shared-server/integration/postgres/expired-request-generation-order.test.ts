@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { PSqlSql } from '@shared-server/postgres/p-sql-sql.ts';
 import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import { DEFAULT_APP_INBOX_WAIT_MAX_ELAPSED_MSECS } from '@shared-server/rallar-system/app-inbox/app-inbox-options.ts';
 import { hashAuthSecret } from '@shared-server/rallar-system/auth/credentials/hash-auth-secret.ts';
 import type { AppAuthInboxService } from '@shared-server/rallar-system/auth/inbox/app-auth-inbox-service.ts';
 import type { IssuedAuthSession } from '@shared-server/rallar-system/auth/persistence/auth-session-types.ts';
@@ -143,6 +144,7 @@ async function createExpiredRequestRuntime(): Promise<ExpiredRequestRuntime> {
         newLaneHeldRows: undefined,
         flightEntryListener: undefined,
         holderLeases: LIVE_WS_CONNECTION_HOLDER_LEASES,
+        completionWaitMs: DEFAULT_APP_INBOX_WAIT_MAX_ELAPSED_MSECS,
         trace: { barrierWaitCount: 0, attempts: [] }
     });
     return { storage, services, auth: createSqlAuthInboxTestService({ sql: storage.sql, ...services }) };

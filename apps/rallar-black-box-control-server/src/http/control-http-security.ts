@@ -1,6 +1,6 @@
 import { verifyRallarBlackBoxOperatorToken } from '@shared-server/http/black-box-operator-token.ts';
 
-import type { BlackBoxControlServerConfiguration } from '../control-server-configuration.ts';
+import type { BlackBoxControlServerConfiguration } from '../configuration/control-server-configuration.ts';
 import type { RallarBlackBoxControlService } from '../control-service.ts';
 import type { ControlHttpRejection } from './control-http-responses.ts';
 

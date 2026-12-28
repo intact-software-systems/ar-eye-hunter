@@ -158,12 +158,20 @@ function createRetentionRouteDependencies(
                     Either.ofRight(toControlRun(runId, 0))
                 )
         },
-        persistence: { persist: () => persistCalls.push('persist') },
+        persistence: {
+            persist: () => persistCalls.push('throttled persist'),
+            persistNow: async () => {
+                persistCalls.push('persist');
+                return true;
+            },
+            saveRun: () => Promise.resolve(true)
+        },
         retentionPlanTokens: createDefaultRetentionPlanTokenAdapter(new Uint8Array(32)),
         commandDestinations: { httpAllowedHosts: [], httpAllowedOrigins: [], wsAllowedHosts: [], wsAllowedOrigins: [] },
         retentionMaxRuns: 1,
         runTokenTtlMs: 60_000,
-        now: () => 3_000
+        now: () => 3_000,
+        build: null
     };
 }
 

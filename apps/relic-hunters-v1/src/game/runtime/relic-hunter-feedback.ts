@@ -1,4 +1,13 @@
-import { toRelicRoundTrackKey, type RelicHunterEvent, type RelicPublicSnapshot } from '@relic-hunters/mod.ts';
+import {
+    RELIC_PROTOCOL_VERSION,
+    toRelicRoundTrackKey,
+    type RelicHunterEvent,
+    type RelicPublicSnapshot
+} from '@relic-hunters/mod.ts';
+import type { AuthSession } from '@shared/api/api-config.ts';
+
+import type { RelicFailedCommandPhase } from '../to-relic-command-phase.ts';
+import type { RelicCommandDraft } from './relic-command-draft.ts';
 
 interface RelicHunterFeedback {
     readonly lastHunterEvent: RelicHunterEvent | undefined;
@@ -34,6 +43,35 @@ export function acceptRelicHunterFeedback(
         lastHunterEvent: event,
         error: event.kind === 'command-refused' ? event.text : priorRefusalDisplayed ? undefined : state.error
     };
+}
+
+interface RelicFailedCommand {
+    readonly attempt: { readonly roomId: string; readonly session: AuthSession; };
+    readonly command: RelicCommandDraft;
+    readonly failed: RelicFailedCommandPhase;
+}
+
+/**
+ * What a command that ended in an error leaves on the page. A rule refusal in a REST answer is taken as the event the
+ * server sends for it, which a guest's page never receives. A reset has no such event.
+ */
+export function toFailedRelicCommandFeedback(
+    state: RelicHunterFeedbackState & { readonly playerId: string | undefined; },
+    { attempt: { roomId, session }, command, failed }: RelicFailedCommand
+): Partial<RelicHunterFeedback> | undefined {
+    if (failed.result !== 'refused' || failed.error === undefined || command.kind === 'reset-expedition') {
+        return { error: failed.error ?? state.error };
+    }
+    return acceptRelicHunterFeedback(state, {
+        protocolVersion: RELIC_PROTOCOL_VERSION,
+        gameId: roomId,
+        principalId: session.clientId,
+        playerId: state.playerId ?? session.sessionId,
+        kind: 'command-refused',
+        completedGameId: 'completedGameId' in command ? command.completedGameId : null,
+        command: command.kind,
+        text: failed.error
+    });
 }
 
 /** Clear obsolete refusal text when authoritative progress leaves the refused game phase. */

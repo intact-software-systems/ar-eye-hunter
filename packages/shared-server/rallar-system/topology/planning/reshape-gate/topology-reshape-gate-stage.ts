@@ -7,6 +7,8 @@ import {
 } from '@shared/api/topology-plan/topology-reshape-gate.ts';
 import { computeBackoffGateOpensAt, type BackoffGateBounds } from '@shared/resilience/backoff-gate.ts';
 
+import type { StoredTopologyReshapeGate } from '../../persistence/stored-topology-reshape-gate.ts';
+import type { GroupTopologyPlanningAuthority } from '../group-topology-planning-authority.ts';
 import { consultsReplanningPolicy, type TopologyWorkOrigin } from '../resolve-topology-plan-action.ts';
 import {
     computeTopologyReshapeGate,
@@ -28,6 +30,18 @@ export interface TopologyReshapeGateStage {
     readonly state: TopologyReshapeGateState | null;
     readonly bounds: BackoffGateBounds;
     readonly nowEpochMs: number;
+}
+
+export function toTopologyReshapeGateStage(
+    authority: GroupTopologyPlanningAuthority,
+    reshapeGate: StoredTopologyReshapeGate | null
+): TopologyReshapeGateStage {
+    return {
+        lifecycleState: authority.group.group.lifecycleState,
+        state: reshapeGate?.state ?? null,
+        bounds: authority.reshapeBounds,
+        nowEpochMs: authority.nowEpochMs
+    };
 }
 
 export function resolveStagedTopologyReshapePermission(

@@ -38,6 +38,9 @@ interface VerdictCommand {
 }
 
 const VERDICT_FILES = ['publication-workload-verdict.md', 'publication-workload-verdict.json'];
+// Exit 1 is also a session back too late or a replica that did not come back, and exit 2 also a run that is void.
+const FAILED = '::error title=Publication workload failed::The run does not meet every condition of a pass; ';
+const NOT_JUDGED = '::error title=Publication workload neither passed nor failed::The run has to be judged again or run again; ';
 const ANALYSIS_DIRECTORY = '.artifacts/hetzner-distributed/run-1/analysis';
 
 async function createStepDirectory(): Promise<string> {
@@ -103,10 +106,10 @@ describe('the publication workload verdict step of the distributed recipe runner
         expect(later.every((step) => step.if?.startsWith('always()'))).toBe(true);
     });
 
-    it.for([0, 1, 2])('exits 2 and announces no lost frame when the command exits %s and wrote no summary', async (exitCode, context) => {
+    it.for([0, 1, 2])('exits 2 and announces no failure when the command exits %s and wrote no summary', async (exitCode, context) => {
         const outcome = await runJudgeStep(context, { exitCode, writes: [], stale: [] });
         expect(outcome.code).toBe(2);
-        expect(outcome.stdout).toContain('::error title=Publication workload evidence unusable::');
+        expect(outcome.stdout).toContain(`${NOT_JUDGED}no verdict was written, see this step's log.`);
         expect(outcome.stdout).not.toContain('Publication workload failed');
         expect(outcome.stdout).not.toContain('publication-workload-verdict.json');
         expect(outcome.summary).toBe('');
@@ -141,8 +144,8 @@ describe('the publication workload verdict step of the distributed recipe runner
 
     it.for([
         { exitCode: 0, annotation: undefined },
-        { exitCode: 1, annotation: '::error title=Publication workload failed::' },
-        { exitCode: 2, annotation: '::error title=Publication workload evidence unusable::' }
+        { exitCode: 1, annotation: `${FAILED}see publication-workload-verdict.json.` },
+        { exitCode: 2, annotation: `${NOT_JUDGED}see publication-workload-verdict.json.` }
     ])('exits $exitCode with the verdict command and publishes its summary', async ({ exitCode, annotation }, context) => {
         const outcome = await runJudgeStep(context, { exitCode, writes: VERDICT_FILES, stale: [] });
         expect(outcome.code).toBe(exitCode);

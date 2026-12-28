@@ -56,6 +56,8 @@ const RETRY_ATTEMPT_WITH_ONE_SECOND_DUE = 6;
  * Without the adoption the held row stays waiting for 800 ms or more.
  */
 const ONE_ENGINE_ROUND_MS = 150;
+/** Ends before the held row's own 1 s retry. */
+const ATTEMPT_COOLDOWN_MS = 500;
 
 afterEach(() => {
     TestWebSocket.instances.length = 0;
@@ -98,6 +100,68 @@ it('leaves an offer held while the adopted layout still refuses its peer on its 
     expect(readRemoteOfferTypes(runtime)).toEqual([]);
 });
 
+it('holds an offer to a peer it already has while no room allows an answer, and answers once a layout does', async () => {
+    const runtime = await createHeldOfferRuntime('volatile-memory');
+    const overlayKey = toScopedOverlayId(runtime.group.group);
+    runtime.acceptedOverlays.set(overlayKey, acceptedOverlay(runtime.group));
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.socket.receive(toOfferEnvelope('first-offer'));
+    await advanceTime(ONE_ENGINE_ROUND_MS);
+    expect(readRemoteOfferSdps(runtime)).toEqual(['first-offer-sdp']);
+
+    runtime.acceptedOverlays.set(overlayKey, { ...acceptedOverlay(runtime.group), nextHopSessionIds: [] });
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.socket.receive(toOfferEnvelope('second-offer', 2));
+    await advanceUntilRetried(runtime, 'second-offer', RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+    expect(readRemoteOfferSdps(runtime)).toEqual(['first-offer-sdp']);
+
+    runtime.acceptedOverlays.set(overlayKey, acceptedOverlay(runtime.group));
+    await runtime.manager.notifyOverlayTopologyChanged();
+    await advanceTime(ONE_ENGINE_ROUND_MS);
+
+    expect(readRemoteOfferSdps(runtime)).toContain('second-offer-sdp');
+    expect(readRetriedCount(runtime, 'second-offer')).toBe(RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+});
+
+it('leaves a held offer of a peer it already has on its own retry schedule while the adopted layout still allows no answer', async () => {
+    const runtime = await createHeldOfferRuntime('volatile-memory');
+    const overlayKey = toScopedOverlayId(runtime.group.group);
+    runtime.acceptedOverlays.set(overlayKey, acceptedOverlay(runtime.group));
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.socket.receive(toOfferEnvelope('first-offer'));
+    await advanceTime(ONE_ENGINE_ROUND_MS);
+    const refusing = { ...acceptedOverlay(runtime.group), nextHopSessionIds: [] };
+    runtime.acceptedOverlays.set(overlayKey, refusing);
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.socket.receive(toOfferEnvelope('second-offer', 2));
+    await advanceUntilRetried(runtime, 'second-offer', RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+
+    runtime.acceptedOverlays.set(overlayKey, { ...refusing });
+    await runtime.manager.notifyOverlayTopologyChanged();
+    await advanceTime(ONE_ENGINE_ROUND_MS);
+
+    expect(readRetriedCount(runtime, 'second-offer')).toBe(RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+    expect(readRemoteOfferSdps(runtime)).toEqual(['first-offer-sdp']);
+});
+
+it('answers an offer that met the attempt cooldown as soon as the cooldown ends', async () => {
+    const runtime = await createHeldOfferRuntime('volatile-memory');
+    runtime.manager.startReconcileWakes();
+    onTestFinished(() => runtime.manager.stopReconcileWakes());
+    runtime.acceptedOverlays.set(toScopedOverlayId(runtime.group.group), acceptedOverlay(runtime.group));
+    await runtime.manager.notifyOverlayTopologyChanged();
+    runtime.nativeRuntime.createdConnections[0]!.close();
+    await advanceTime(1);
+
+    runtime.socket.receive(toOfferEnvelope('held-offer'));
+    await advanceUntilRetried(runtime, 'held-offer', RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+    expect(runtime.nativeRuntime.createdConnections).toHaveLength(1);
+    await advanceTime(ATTEMPT_COOLDOWN_MS + ONE_ENGINE_ROUND_MS);
+
+    expect(runtime.nativeRuntime.createdConnections[1]!.localDescription?.type).toBe('answer');
+    expect(readRetriedCount(runtime, 'held-offer')).toBe(RETRY_ATTEMPT_WITH_ONE_SECOND_DUE);
+});
+
 async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRuntime> {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     const nativeRuntime = installNativeRtcRuntime();
@@ -132,13 +196,22 @@ async function createHeldOfferRuntime(pair: HeldOfferPair): Promise<HeldOfferRun
         acceptedOverlayCache: acceptedOverlays
     });
     const connectionService = new WebRtcConnectionService(
-        new WsRtcSignalingTransportUsingWsQBox(queueBoxClient, SIGNALING_TYPE, Date.now),
+        new WsRtcSignalingTransportUsingWsQBox(queueBoxClient, SIGNALING_TYPE, {
+            creationEpochMs: Date.now,
+            resolveSignalRoom: () => ({ applicationId: 'app', workspaceId: 'workspace', groupId: 'room' })
+        }),
         {
             sessionId: SELF,
             token: 'test-token',
             dataChannelName: 'room',
             rtcSignalingTopicId: SIGNALING_TYPE,
-            iceCandidates: { iceServers: [], expiresAtEpochMs: Date.now() + 600_000 }
+            iceCandidates: { iceServers: [], expiresAtEpochMs: Date.now() + 600_000 },
+            peerConnectionAttemptBudget: {
+                enabled: true,
+                maxAttempts: 1,
+                maxTotalDurationMs: 180_000,
+                cooldownMs: ATTEMPT_COOLDOWN_MS
+            }
         },
         {
             faultPort: createPassThroughTransportFaultPort(),
@@ -210,6 +283,12 @@ function readRemoteOfferTypes(runtime: HeldOfferRuntime): readonly (string | und
         .map((connection) => connection.remoteDescription?.type);
 }
 
+function readRemoteOfferSdps(runtime: HeldOfferRuntime): readonly (string | undefined)[] {
+    return runtime.nativeRuntime.createdConnections
+        .filter((connection) => connection.remoteDescription !== null)
+        .map((connection) => connection.remoteDescription?.sdp);
+}
+
 function createActiveGroup(): GroupSnapshot {
     const snapshot = createGroupSnapshotFixture({
         applicationId: 'app-1',
@@ -242,7 +321,7 @@ function acceptedOverlay(group: GroupSnapshot): OverlayInfo {
     };
 }
 
-function toOfferEnvelope(msgId: string): string {
+function toOfferEnvelope(msgId: string, connectionGeneration: number = 1): string {
     const message = newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId: SENDER,
@@ -257,9 +336,9 @@ function toOfferEnvelope(msgId: string): string {
             sessionId: SENDER,
             token: 'test-token',
             signalType: 'Offer',
-            offerId: 'offer-1',
-            connectionGeneration: 1,
-            payload: { description: { type: 'offer', sdp: 'held-offer-sdp' }, candidate: null }
+            offerId: msgId,
+            connectionGeneration,
+            payload: { description: { type: 'offer', sdp: `${msgId}-sdp` }, candidate: null }
         }
     });
     return JSON.stringify({ ...message, id: { ...message.id, msgId } });

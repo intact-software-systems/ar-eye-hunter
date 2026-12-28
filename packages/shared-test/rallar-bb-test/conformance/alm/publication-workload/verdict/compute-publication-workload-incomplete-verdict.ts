@@ -1,11 +1,12 @@
 import type { ControlDistributedRunSnapshot } from '../../../../control-snapshots.ts';
 
 import type { PublicationWorkloadDeliverySoFar } from './compute-publication-workload-delivery-so-far.ts';
+import type { PublicationWorkloadReplicaFaultReport } from './fault/compute-publication-workload-replica-fault-report.ts';
 import type { PublicationWorkloadRecordings } from './recordings/compute-publication-workload-recordings.ts';
 
 type RunState = ControlDistributedRunSnapshot['state'];
 
-/** A distributed run that ended without a pass, whose evidence cannot show what it delivered. */
+/** A run that ended without a pass or whose stopped replica did not come back, and whose evidence cannot show what it delivered. */
 export interface PublicationWorkloadIncompleteVerdict extends PublicationWorkloadDeliverySoFar {
     readonly outcome: 'failed';
     readonly evidence: 'incomplete';
@@ -15,6 +16,8 @@ export interface PublicationWorkloadIncompleteVerdict extends PublicationWorkloa
     readonly evidenceIssues: readonly string[];
     /** Reported, never judged; `null` where an artifact cannot be read. */
     readonly recordings: PublicationWorkloadRecordings | null;
+    /** Absent for a run no replica was stopped in. */
+    readonly replicaFault?: PublicationWorkloadReplicaFaultReport;
 }
 
 interface PublicationWorkloadIncompleteVerdictInput {
@@ -44,7 +47,7 @@ export function validatePublicationWorkloadRunEnded(runState: RunState): readonl
 }
 
 export function toPublicationWorkloadRunStateFailures(runState: RunState): readonly string[] {
-    return runState === 'passed' ? [] : [`the distributed run ended ${runState}, not passed`];
+    return hasPublicationWorkloadRunFailed(runState) ? [`the distributed run ended ${runState}, not passed`] : [];
 }
 
 export function toPublicationWorkloadIncompleteVerdict(

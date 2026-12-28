@@ -3,10 +3,14 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 
 import type { ALDeliveryState } from '@shared-web/browser/rallar.ts';
 import type { RallarGameAuthorityClientStatus } from '@shared/rallar-game/mod.ts';
-import type { RelicHuntersRuntime, RelicHuntersRuntimePhase } from './relic-hunters-runtime.ts';
+import type { RelicHuntersRuntime } from './relic-hunters-runtime.ts';
 import type { RelicSnapshotRejectionReason, RelicSnapshotSource } from './relic-snapshot-ordering.ts';
+import type { RelicHuntersRuntimePhase } from './runtime/is-relic-disconnected.ts';
 
 export const RELIC_SNAPSHOT_TRANSPORT = 'rallar-ws+rtc';
+
+/** The command in flight while the player leaves the expedition or the room. */
+export const LEAVE_IN_FLIGHT = 'leave-expedition';
 
 export type RelicCommandTransport = 'ws' | 'rest';
 

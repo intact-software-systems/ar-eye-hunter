@@ -2,14 +2,19 @@ import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { defaultStateScope } from '@shared-web/browser/api/state-http-path.ts';
 import type { BrowserOwnWsConnectionGeneration } from '@shared-web/browser/connection/browser-own-ws-connection-generation.ts';
 import type { RallarSessionHeartbeat } from '@shared-web/browser/rallar-connection-facade.ts';
+import { isRoomReadDenied } from '@shared-web/browser/rooms/read-room-membership-revocation.ts';
 import {
     refreshStateHeartbeat,
     type RefreshStateHeartbeatResult,
+    type RoomHeartbeatFailure,
     type StateHeartbeatWorkflowValue
 } from '@shared-web/browser/session/refresh-state-heartbeat.ts';
 import { adoptGroupSnapshotsFromHeartbeat } from '@shared-web/browser/state-cache/group-heartbeat-snapshot-adoption.ts';
 import { BROWSER_STATE_CACHE_TTL_MS } from '@shared-web/browser/state-cache/initialise-browser-cache-repositories.ts';
-import { reconcileCompleteStateSnapshotCollections } from '@shared-web/browser/state-read/reconciliation.ts';
+import {
+    reconcileCompleteStateSnapshotCollections,
+    removeMissingRoomSnapshot
+} from '@shared-web/browser/state-read/reconciliation.ts';
 import { findStateGroup, listStateGroups } from '@shared-web/browser/state-read/state-snapshot-http-api.ts';
 import type { AuthSession, ClientInfo } from '@shared/api/api-config.ts';
 import { validateAuthoritativeGroupSnapshotList } from '@shared/api/authoritative-state-validation.ts';
@@ -91,7 +96,7 @@ class BrowserStateHeartbeatRuntime {
     readonly #options: InitHeartbeatOptions;
     readonly #scope: StateScope;
     #groupRecoveryAtEpochMs = 0;
-    /** A room still needs the retry although the round renewed the client session, which alone would skip it. */
+    /** A room still needs the retry although the client session, renewed by now, does not need a round. */
     #roomRetryDue = false;
     readonly #timers: Timers;
     #stopped = false;
@@ -159,29 +164,29 @@ class BrowserStateHeartbeatRuntime {
         if (!this.isCurrent()) {
             return;
         }
-        const renewal = resolveHeartbeatRenewal({
+        const clientRenewal = resolveHeartbeatRenewal({
             nowEpochMs: this.#options.expiryEpochMs(),
             intervalMs: SESSION_HEARTBEAT_INTERVAL_MS,
             marginMs: SESSION_HEARTBEAT_RENEWAL_MARGIN_MS,
             lease: this.readOwnSessionLease()
         });
+        const policy = this.handle.groupPresence;
         if (
-            !this.handle.groupPresence && renewal === 'skip' && !this.#roomRetryDue &&
+            !policy && clientRenewal === 'skip' && !this.#roomRetryDue &&
             this.#timers.nowMs() < this.#groupRecoveryAtEpochMs
         ) {
             return;
         }
         try {
-            const policy = this.handle.groupPresence;
             if (policy) {
-                await new Command((signal) => this.refreshHeartbeat(signal), {
+                await new Command((signal) => this.refreshHeartbeat(clientRenewal, signal), {
                     signal: this.#options.policies?.command?.signal,
                     timeoutMs: policy.requestTimeoutMs,
                     errorOnNull: false
                 }).run();
             }
             else {
-                await this.refreshHeartbeat(this.#options.policies?.command?.signal);
+                await this.refreshHeartbeat(clientRenewal, this.#options.policies?.command?.signal);
             }
         }
         catch (error) {
@@ -201,7 +206,7 @@ class BrowserStateHeartbeatRuntime {
         }
     }
 
-    private async refreshHeartbeat(signal?: AbortSignal): Promise<void> {
+    private async refreshHeartbeat(clientRenewal: HeartbeatRenewalDecision, signal?: AbortSignal): Promise<void> {
         const wsConnectionGeneration = await new Command(
             (signal) => this.#options.ownWsConnectionGeneration?.read(signal),
             {
@@ -229,6 +234,7 @@ class BrowserStateHeartbeatRuntime {
                 : [];
         const refreshed = await refreshStateHeartbeat(this.#clientData, joinedGroups, {
             heartbeatAtEpochMs,
+            isClientRenewalDue: clientRenewal === 'renew',
             generationId: this.handle.generationId,
             wsConnectionGenerationId: wsConnectionGeneration?.right,
             clientSnapshot: clientStateSnapshotsRepository.findClientStateSnapshotByPrincipalId(
@@ -266,12 +272,20 @@ class BrowserStateHeartbeatRuntime {
                 this.readGroupCacheDeadline()
             );
         }
-        for (const { groupId, error } of refreshed.refusals) {
-            console.warn(`State heartbeat refused for group ${groupId}:`, error);
-        }
+        await this.settleRoomRefusals(refreshed.refusals);
         this.#roomRetryDue = refreshed.retryableFailure !== undefined;
         if (refreshed.retryableFailure) {
             throw refreshed.retryableFailure;
+        }
+    }
+
+    /** A room the server no longer shows this member is forgotten now; any other is left to the next room list. */
+    private async settleRoomRefusals(refusals: readonly RoomHeartbeatFailure[]): Promise<void> {
+        for (const { observed, error } of refusals) {
+            console.warn(`State heartbeat refused for group ${observed.group.groupId}:`, error);
+            if (isRoomReadDenied(error)) {
+                await removeMissingRoomSnapshot(observed.group, observed);
+            }
         }
     }
 
@@ -376,8 +390,9 @@ function computeFirstHeartbeatRenewalDelayMs(input: FirstHeartbeatRenewalInput):
 }
 
 /**
- * A lease a client-session connect stamped inside the interval needs no renewal, unless the next interval would come
- * too late. The stamp is on the server's clock: one ahead of the browser's proves nothing about the interval.
+ * A client-session lease that a connect or a renewal stamped inside the interval needs no renewal, unless the next
+ * interval would come too late. The stamp is on the server's clock: one ahead of the browser's proves nothing about the
+ * interval.
  */
 function resolveHeartbeatRenewal(input: HeartbeatRenewalInput): HeartbeatRenewalDecision {
     if (
@@ -400,10 +415,12 @@ async function writeHeartbeatResult(
     joinedGroups: readonly GroupSnapshot[],
     refreshed: RefreshStateHeartbeatResult
 ): Promise<void> {
-    clientStateSnapshotsRepository.setClientStateSnapshotByPrincipalId(
-        refreshed.client.principal.principalId,
-        refreshed.client
-    );
+    if (refreshed.client) {
+        clientStateSnapshotsRepository.setClientStateSnapshotByPrincipalId(
+            refreshed.client.principal.principalId,
+            refreshed.client
+        );
+    }
 
     adoptGroupSnapshotsFromHeartbeat(joinedGroups, refreshed.groups);
 

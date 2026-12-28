@@ -16,12 +16,12 @@ import { QUIET_PAGE_RELOAD } from './page-reload/page-reload-fixtures.ts';
 
 const SERVER_START_EPOCH_MS = 1_800_000_000_000;
 const { policy: POLICY } = BROWSER_SERVER_CLOCK_DEFAULTS;
-/** The slowest answer a page takes a reading from. */
-const SLOWEST_ROUND_TRIP_MS = POLICY.maxRoundTripMs - 2 * POLICY.maxMonotonicErrorMs;
+/** About the slowest answer a page takes a reading from: the errors and the rounding widen it by a few ms more. */
+const SLOWEST_ROUND_TRIP_MS = POLICY.maxUncertaintyMs - 10;
 const QUICK_ROUND_TRIP_MS = SLOWEST_ROUND_TRIP_MS / 10;
 const SLOW_ROUND_TRIP_MS = SLOWEST_ROUND_TRIP_MS * 0.8;
 const SLEEP_MS = 60_000;
-const OUTAGE_MS = 2 * POLICY.maxAgeMs;
+const OUTAGE_MS = 60_000;
 /** How far a page's clock can run from the server's between two readings that far apart. */
 const OUTAGE_DRIFT_MS = OUTAGE_MS * POLICY.maxRelativeDriftPpm / 1_000_000;
 
@@ -162,7 +162,12 @@ function createPage(input: { readonly deviceAheadMs: number; }) {
     const clock = createRallarGameMatchClock({
         server: createServerClock(() =>
             page.observation &&
-            computeRemoteClockWindow({ observation: page.observation, policy: POLICY, nowMonotonicMs: page.monotonicMs }).right
+            computeRemoteClockWindow({
+                observation: page.observation,
+                policy: POLICY,
+                nowMonotonicMs: page.monotonicMs,
+                unmeasuredElapsedMs: 0
+            }).right
         ),
         nowMonotonicMs: () => page.monotonicMs,
         nowDeviceEpochMs: () => page.serverEpochMs + page.deviceAheadMs

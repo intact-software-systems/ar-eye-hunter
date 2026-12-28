@@ -1,5 +1,6 @@
 import { requireEpoch } from '@shared/api/exact-object-decoding.ts';
 import { NEVER_EXPIRE_AT_TIMESTAMP } from '@shared/persistence/PersistenceProvider.ts';
+
 import { computeRuntimeStateGuardedBatchWrite } from '../../runtime-state/guarded-batch/compute-runtime-state-guarded-batch-write.ts';
 import type { RuntimeStateGuardedBatchEffect } from '../../runtime-state/guarded-batch/runtime-state-guarded-batch.ts';
 import type { RuntimeStateInsert } from '../../runtime-state/postgres/insert-runtime-state.ts';
@@ -113,23 +114,26 @@ function computeSearchEffects(
     retentionMs: number
 ): RuntimeStateGuardedBatchEffect[] {
     const { pool } = transition;
-    const previousIds = new Set(activeMatchmakingSearches(read.pool).map((search) => search.searchId));
+    const previousByPrincipal = new Map(
+        activeMatchmakingSearches(read.pool).map((search) => [search.principalId, search.searchId])
+    );
     const active = activeMatchmakingSearches(pool);
     const activePrincipals = new Set(active.map((search) => search.principalId));
     const lookups = new Map<string, RuntimeStateGuardedBatchEffect>();
     for (const search of active) {
-        if (!previousIds.has(search.searchId)) {
+        if (previousByPrincipal.get(search.principalId) !== search.searchId) {
             lookups.set(search.principalId, accountLookup(read, search, NEVER_EXPIRE_AT_TIMESTAMP));
         }
     }
     const effects: RuntimeStateGuardedBatchEffect[] = [];
     for (const search of transition.finished) {
+        const key = matchmakingFinishedKey(pool.scope, search.principalId, search.searchId);
         const expireAtTimestamp = search.completedAtEpochMs + retentionMs;
         effects.push({
-            effectId: `finished:${search.searchId}`,
+            effectId: `finished:${key}`,
             operation: 'insert',
             namespace: MATCHMAKING_FINISHED_NAMESPACE,
-            key: matchmakingFinishedKey(pool.scope, search.principalId, search.searchId),
+            key,
             value: JSON.stringify({ scope: pool.scope, search }),
             expireAtTimestamp
         });

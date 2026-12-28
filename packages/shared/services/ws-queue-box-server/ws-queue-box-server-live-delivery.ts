@@ -185,9 +185,7 @@ export class WsQueueBoxServerLiveDelivery {
         this.#deliveryReporting.recordDiagnostics({
             kind: 'live-send',
             topicId: message.route.topicId,
-            recipientCount: eligible.length,
-            sentCount: sendAttempt.sentCount,
-            payloadBytes: [...encodedByConnectionId.values()][0]?.text.length ?? 0
+            recipientCount: eligible.length
         });
         return { ...toLiveSendResult(message, eligible, sendAttempt), belowPositionPeerIds };
     }

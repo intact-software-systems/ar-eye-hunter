@@ -22,6 +22,7 @@ import { RtcRttRefinementService } from '@shared-server/rallar-system/rtc-rtt/to
 import type { GroupTopologyConfigMutationService } from '@shared-server/rallar-system/topology/config/group-topology-config-mutation-service.ts';
 import type { GroupTopologyConfigQueryService } from '@shared-server/rallar-system/topology/config/group-topology-config-query-service.ts';
 import { GroupTopologyConfigRepository } from '@shared-server/rallar-system/topology/config/persistence/group-topology-config-repository.ts';
+import { readRtcDeadLinkReportsOfRoom } from '@shared-server/rallar-system/topology/dead-link-report/rtc-dead-link-report-repository.ts';
 import type { TopologyAppInboxMutationOwners } from '@shared-server/rallar-system/topology/inbox/topology-app-inbox-handler.ts';
 import {
     createGroupTopologyMutationOwners,
@@ -214,6 +215,7 @@ function createTopologyRuntimeOwners(composition: TopologyComposition): GroupTop
             await stores.rttRepository.listMeasurementsForSessionIds(
                 group.activeSessions.map((session) => session.sessionId)
             ),
+        readDeadLinkReports: async (ref) => await readRtcDeadLinkReportsOfRoom(input.runtimeStateRepository, ref),
         configRepository: stores.topologyConfigRepository,
         topologyService: composition.rtcTopologyService,
         topologySnapshotRepository: stores.topologySnapshotRepository,

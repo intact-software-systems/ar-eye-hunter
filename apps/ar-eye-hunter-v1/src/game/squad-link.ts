@@ -74,16 +74,24 @@ const UNAVAILABLE_ARENA_LINKS: Readonly<
     'rejoin-failed': DISCONNECTED_ARENA_LINK
 };
 
+export function toRejoiningArenaLink(playerCount: number): ArenaLinkState {
+    return {
+        tone: 'rejoining',
+        label: 'Rejoining arena...',
+        detail: 'Connecting this tab again.',
+        playerCount,
+        actionNeeded: false
+    };
+}
+
 export function deriveArenaLinkState(input: ArenaLinkStateInput): ArenaLinkState {
     const playerCount = Math.max(0, Math.floor(input.playerCount));
+    const rejoiningLink = {
+        ...toRejoiningArenaLink(playerCount),
+        ...(input.roomSelected ? {} : { label: 'Reconnecting...' })
+    };
     if (input.connectionState === 'rejoining') {
-        return {
-            tone: 'rejoining',
-            label: 'Rejoining arena...',
-            detail: 'Connecting this tab again.',
-            playerCount,
-            actionNeeded: false
-        };
+        return rejoiningLink;
     }
 
     if (input.connectionState !== 'connecting' && input.connectionState !== 'connected') {
@@ -95,13 +103,7 @@ export function deriveArenaLinkState(input: ArenaLinkStateInput): ArenaLinkState
         input.wsTicketBackoffStatus === 'local-rate-limited' ||
         input.wsTicketBackoffStatus === 'circuit-open'
     ) {
-        return {
-            tone: 'rejoining',
-            label: 'Rejoining arena...',
-            detail: 'Connection is cooling down before retry.',
-            playerCount,
-            actionNeeded: false
-        };
+        return { ...rejoiningLink, detail: 'Connection is cooling down before retry.' };
     }
 
     if (input.connectionState === 'connecting' || !input.roomSelected || !input.networkEnabled) {

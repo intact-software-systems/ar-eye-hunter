@@ -20,6 +20,7 @@ import {
     type BlackBoxBrowserRtcDependency,
     type BlackBoxBrowserWsDependency
 } from '@shared-test/black-box-runner/browser/rallar-browser-runtime/browser-rallar-runtime-composition.ts';
+import type { BlackBoxProductSocketAction } from '@shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { BROWSER_DELIVERY_RETENTION } from '@shared-web/browser/composition/browser-delivery-composition.ts';
 import {
     toRallarDiagnosticsPorts,
@@ -126,7 +127,7 @@ export interface BrowserRuntimeFacadeRecords {
     readonly directorAppointments: Array<Parameters<BlackBoxBrowserDirectorDependency['appoint']>>;
     readonly cancelledMessageIds: string[];
     /** Each product-socket action in the order the page took it. */
-    readonly productSocketActions: Array<'close' | 'reopen'>;
+    readonly productSocketActions: BlackBoxProductSocketAction[];
 }
 
 export const facadeRecords: BrowserRuntimeFacadeRecords = {
@@ -203,6 +204,7 @@ export const facadeBehavior = {
     disconnect: vi.fn<BlackBoxBrowserRallarRuntimeDependency['disconnect']>(),
     isConnected: vi.fn<BlackBoxBrowserRallarRuntimeDependency['isConnected']>(),
     readUsage: vi.fn<BlackBoxBrowserMessagesDependency['readUsage']>(),
+    readLinkEstimateDiagnostics: vi.fn<BlackBoxBrowserMessagesDependency['readLinkEstimateDiagnostics']>(),
     onOrderingTrackBreak: vi.fn<BlackBoxBrowserMessagesDependency['onOrderingTrackBreak']>(),
     roomStateRefresh: vi.fn<BlackBoxBrowserRallarRuntimeDependency['refreshRoomState']>(),
     hasRoomSnapshot: vi.fn<BlackBoxBrowserRallarRuntimeDependency['hasRoomSnapshot']>(),
@@ -368,6 +370,7 @@ const messages: BlackBoxBrowserMessagesDependency = {
         }
     },
     readUsage: () => facadeBehavior.readUsage(),
+    readLinkEstimateDiagnostics: () => facadeBehavior.readLinkEstimateDiagnostics(),
     onOrderingTrackBreak: (listener) => facadeBehavior.onOrderingTrackBreak(listener)
 };
 
@@ -456,6 +459,13 @@ const productSocket: BlackBoxBrowserProductSocketDependency = {
     reopen: async () => {
         facadeRecords.productSocketActions.push('reopen');
     },
+    withholdReceived: (withholdReceived) => {
+        facadeRecords.productSocketActions.push({ withholdReceived });
+    },
+    receiveAll: () => {
+        facadeRecords.productSocketActions.push('receive-all');
+    },
+    isWithheld: () => false,
     readConnectionGenerationId: async () => await facadeBehavior.readConnectionGenerationId()
 };
 
@@ -564,6 +574,9 @@ export function resetBrowserRuntimeFacadeTestDouble(): void {
     facadeBehavior.disconnect.mockResolvedValue(undefined);
     facadeBehavior.isConnected.mockReturnValue(true);
     facadeBehavior.readUsage.mockReturnValue(IDLE_SESSION_REPORT);
+    facadeBehavior.readLinkEstimateDiagnostics.mockImplementation(() => {
+        throw new Error('The test states no link estimates.');
+    });
     facadeBehavior.onOrderingTrackBreak.mockImplementation(() => () => {});
     facadeBehavior.typedSubscribeAnswer.mockReturnValue('active');
     facadeBehavior.readConnectionGenerationId.mockResolvedValue('generation-1');

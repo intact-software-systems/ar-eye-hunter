@@ -44,10 +44,11 @@ import type { BlackBoxRallarOrderedTrackRate } from './black-box-rallar-ordered-
 import type { BlackBoxRallarPublicationLimits } from './black-box-rallar-publication-limits.ts';
 import type { BlackBoxRallarVolatileLimits } from './black-box-rallar-volatile-limits.ts';
 import { configureBlackBoxRallarConnection } from './configure-black-box-rallar-connection.ts';
+import { startBlackBoxRallarRejoin } from './start-black-box-rallar-rejoin.ts';
 
 type LifecycleSubscriptions = Pick<
     BlackBoxRallarConnectionState.Value,
-    'unsubscribeWsLifecycle' | 'unsubscribeRtcLifecycle' | 'unsubscribeFormationDiagnostics'
+    'unsubscribeWsLifecycle' | 'unsubscribeRtcLifecycle' | 'unsubscribeFormationDiagnostics' | 'rejoin'
 >;
 
 interface ConnectionAttempt {
@@ -317,6 +318,12 @@ export class BlackBoxRallarConnectOperation {
             ...phaseData,
             ...this.#input.health.getStatusDiagnostics(config)
         });
+        // Only a page that is connected and in its room can be suspended from them; a connect that fails after this
+        // releases it with the attempt's other subscriptions.
+        if (config.rallar.rejoin === 'after-suspension') {
+            const rejoin = startBlackBoxRallarRejoin({ rallar: this.#input.rallar, diagnostics, config });
+            attempt.lifecycleSubscriptions = { ...attempt.lifecycleSubscriptions, rejoin };
+        }
         return {
             config,
             session,
@@ -410,6 +417,7 @@ export class BlackBoxRallarConnectOperation {
 
     #recordConnectionFailure(attempt: ConnectionAttempt, error: Error): void {
         const { config, phase } = attempt;
+        attempt.lifecycleSubscriptions?.rejoin?.stop();
         attempt.lifecycleSubscriptions?.unsubscribeFormationDiagnostics?.();
         attempt.lifecycleSubscriptions?.unsubscribeRtcLifecycle?.();
         attempt.lifecycleSubscriptions?.unsubscribeWsLifecycle?.();

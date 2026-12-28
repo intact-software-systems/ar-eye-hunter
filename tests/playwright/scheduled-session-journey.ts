@@ -3,6 +3,7 @@ import { assertIdleViewReads } from './assert-idle-view-reads.ts';
 import { localStartInput } from './local-start-input.ts';
 import {
     clickArenaCanvas,
+    joinRelicHuntersWithKeeper,
     openArenaOperations,
     prepareRoomPlayers,
     signInRoomPlayer,
@@ -30,10 +31,7 @@ export async function scheduledSessionRecoveryJourney(host: Page, guest: Page, g
     await expect(guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true })).toBeEnabled();
     await guestPanel.getByRole('button', { name: 'Reserve a seat', exact: true }).click();
     await expect(guestPanel.getByRole('button', { name: 'Cancel reservation', exact: true })).toBeEnabled();
-    await hostPanel.getByText('Change schedule', { exact: true }).click();
-    const next = await localStartInput(host, 25 * 60_000);
-    await hostPanel.getByLabel('New session start', { exact: true }).fill(next.input);
-    await hostPanel.getByRole('button', { name: 'Reschedule session', exact: true }).click();
+    await rescheduleThroughControls(host, 25 * 60_000);
     await expect(guestPanel.getByRole('button', { name: 'Confirm new time', exact: true })).toBeEnabled({
         timeout: 30_000
     });
@@ -55,7 +53,6 @@ export async function scheduledSessionRecoveryJourney(host: Page, guest: Page, g
 
 /** A share-link visitor receives updates before acquiring any reservation or room membership. */
 async function observeUnreservedPreviewChange(host: Page, guest: Page, game: 'arena' | 'relic'): Promise<void> {
-    const hostPanel = host.getByRole('region', { name: 'Scheduled sessions', exact: true });
     const guestPanel = guest.getByRole('region', { name: 'Scheduled sessions', exact: true });
     const previewName = await guestPanel.getByRole('article', { name: 'Session details' }).getByRole('heading')
         .innerText();
@@ -64,24 +61,29 @@ async function observeUnreservedPreviewChange(host: Page, guest: Page, game: 'ar
     await expect(savedPreview).toHaveCount(0);
     await expect(guestPanel).toContainText('Reserve a seat before entering.');
     await assertIdleViewReads(guest, 'sessions');
-    const oldStart = await guestPanel.getByText(/^Starts /).innerText();
-    await hostPanel.getByText('Change schedule', { exact: true }).click();
-    const next = await localStartInput(host, 22 * 60_000);
-    await hostPanel.getByLabel('New session start', { exact: true }).fill(next.input);
-    await hostPanel.getByRole('button', { name: 'Reschedule session', exact: true }).click();
-    await expect(guestPanel.getByText(/^Starts /)).not.toHaveText(oldStart);
-    await expect(guestPanel.getByText(/^Starts /)).toHaveText(await hostPanel.getByText(/^Starts /).innerText());
+    const changedStart = await rescheduleThroughControls(host, 22 * 60_000);
+    await expect(guestPanel.getByText(/^Starts /)).toHaveText(changedStart);
     await expect(savedPreview).toHaveCount(0);
     await assertIdleViewReads(guest, 'sessions');
     const previewLink = guest.url();
     await guest.goto('about:blank');
-    await hostPanel.getByText('Change schedule', { exact: true }).click();
-    const whileAway = await localStartInput(host, 23 * 60_000);
-    await hostPanel.getByLabel('New session start', { exact: true }).fill(whileAway.input);
-    await hostPanel.getByRole('button', { name: 'Reschedule session', exact: true }).click();
+    const startChangedWhileAway = await rescheduleThroughControls(host, 23 * 60_000);
     await followSessionLink(guest, previewLink, game);
-    await expect(guestPanel.getByText(/^Starts /)).toHaveText(await hostPanel.getByText(/^Starts /).innerText());
+    await expect(guestPanel.getByText(/^Starts /)).toHaveText(startChangedWhileAway);
     await expect(savedPreview).toHaveCount(0);
+}
+
+/** Returns the start the host's page shows once it has left the old one; the guest's page can be the first to change. */
+async function rescheduleThroughControls(host: Page, delayMs: number): Promise<string> {
+    const hostPanel = host.getByRole('region', { name: 'Scheduled sessions', exact: true });
+    const shownStart = hostPanel.getByText(/^Starts /);
+    const oldStart = await shownStart.innerText();
+    await hostPanel.getByText('Change schedule', { exact: true }).click();
+    const next = await localStartInput(host, delayMs);
+    await hostPanel.getByLabel('New session start', { exact: true }).fill(next.input);
+    await hostPanel.getByRole('button', { name: 'Reschedule session', exact: true }).click();
+    await expect(shownStart).not.toHaveText(oldStart);
+    return await shownStart.innerText();
 }
 
 interface ScheduledPlayOptions {
@@ -269,7 +271,8 @@ export async function guestSessionBookingJourney(
     { page, guest, browser, game }: GuestSessionBookingJourneyInput
 ): Promise<void> {
     await signInRoomPlayer(page, 'alice', game);
-    const session = await scheduleThroughControls(page, 300_000, { guestBooking: true });
+    // The relic guest plays on from its claim, so its session starts within the test's time.
+    const session = await scheduleThroughControls(page, game === 'relic' ? 90_000 : 300_000, { guestBooking: true });
     await guest.goto(session.link);
     if (game === 'arena') {
         await openArenaOperations(guest);
@@ -352,17 +355,39 @@ export async function guestSessionBookingJourney(
     expect(accountOnlyReads).toEqual([]);
     expect(requests).toHaveLength(2);
     expect(requests[1]).toBe(requests[0]);
-    await endGuestSeat(page, session.groupId, game);
+    await enterHostLobby(page, session.groupId, game);
+    if (game === 'relic') {
+        await playExpeditionAsGuestKeeper(guest, page, session.startsAtEpochMs);
+    }
+    await endGuestSeat(page);
     await expectSeatEndNotice(guest, game);
 }
 
-async function endGuestSeat(host: Page, groupId: string, game: 'arena' | 'relic'): Promise<void> {
+/** The guest joins first, so it leads: it starts, plans, moves the party on to the next round and then leaves. */
+async function playExpeditionAsGuestKeeper(guest: Page, host: Page, startsAtEpochMs: number): Promise<void> {
+    await joinRelicHuntersWithKeeper(guest, host);
+    await expect(host.locator('.lobby-party-row').filter({ hasText: 'Guest 1' })).toHaveCount(1);
+    await expect.poll(() => Date.now(), { timeout: 120_000, intervals: [500] }).toBeGreaterThanOrEqual(
+        startsAtEpochMs
+    );
+    await startAndVerifyRoomPlay(guest, host, 'relic');
+    await expect(guest.locator('#hud-ai')).toHaveCount(0);
+    await expect(guest.getByRole('button', { name: 'Reset', exact: true })).toHaveCount(0);
+    const leave = guest.getByRole('button', { name: 'Leave expedition', exact: true });
+    await leave.click();
+    await expect(leave).toHaveCount(0);
+}
+
+async function enterHostLobby(host: Page, groupId: string, game: 'arena' | 'relic'): Promise<void> {
     if (game === 'arena') {
         await openArenaOperations(host);
     }
     await host.getByRole('region', { name: 'Scheduled sessions', exact: true })
         .getByRole('button', { name: 'Enter lobby', exact: true }).click();
     await expect(host.getByText(`Entered ${groupId}.`, { exact: true })).toBeVisible({ timeout: 30_000 });
+}
+
+async function endGuestSeat(host: Page): Promise<void> {
     const moderation = host.getByRole('region', { name: 'Room moderation', exact: true });
     await moderation.getByRole('button', { name: /^Remove / }).click();
     await moderation.getByRole('button', { name: 'Confirm remove', exact: true }).click();

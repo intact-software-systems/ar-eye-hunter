@@ -1,16 +1,20 @@
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 
-/** Starts a `disconnected` event's reason when the page was hidden, frozen or offline for too long. */
+/** Starts a `disconnected` event's reason when its server clock ended: hidden, frozen, or too long without a good answer. */
 export const SERVER_CLOCK_ENDED_REASON_PREFIX = 'server-clock-ended: ';
 
+/** A `disconnected` event's reason when the page gave up reconnecting its socket. */
+export const RECONNECT_EXHAUSTED_REASON = 'reconnect-exhausted';
+
 /**
- * Why a connection ended: the session's own disconnect, its server clock's lifetime, with the reason that ended it, or
- * the server giving its socket to a later connect of the same session.
+ * Why a connection ended: the session's own disconnect, its server clock's lifetime, with the reason that ended it, the
+ * server giving its socket to a later connect of the same session, or its client giving up reconnecting the socket.
  */
 export type RallarConnectionEnd =
     | Readonly<{ kind: 'disconnect'; }>
     | Readonly<{ kind: 'server-clock-ended'; reason: string; }>
-    | Readonly<{ kind: 'connection-replaced'; }>;
+    | Readonly<{ kind: 'connection-replaced'; }>
+    | Readonly<{ kind: 'reconnect-exhausted'; }>;
 
 /** One ordered participant in the browser session connect/disconnect lifecycle. */
 export interface RallarLifecycleParticipant {

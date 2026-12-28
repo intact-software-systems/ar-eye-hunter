@@ -19,6 +19,7 @@ import {
     readPGliteDatabaseEpochMs,
     withUtcPGliteSql
 } from '../../db/pglite-auth-test-harness.ts';
+import { waitUntil } from '../../wait-for.ts';
 import {
     assertUtcPGliteSession,
     RealEngineAdminPruneFixture
@@ -166,7 +167,7 @@ async function assertDeferredAdminCommit(fixture: DeferredAdminCommitFixture, as
     let primaryFailure: Error | undefined;
     try {
         await waitForPGliteQueueRow(fixture.sql, 'APP_INBOX', 'NEW');
-        await waitForWakeCount(() => fixture.state.wakeCount, 1);
+        await waitUntil('one queue wake', () => fixture.state.wakeCount >= 1);
         fixture.state.wakeCount = 0;
         fixture.inboxDequeue = fixture.inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
         fixture.inboxDequeue.then(() => {
@@ -253,7 +254,7 @@ test('dry-run initial admin work does not wake after its transaction commits', a
             request: { categories: ['runtime-state'], dryRun: true }
         });
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-        await waitForWakeCount(() => wakeCount, 1);
+        await waitUntil('one queue wake', () => wakeCount >= 1);
         wakeCount = 0;
         await inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
         await pending;
@@ -324,7 +325,7 @@ test('rolled-back initial admin page work does not wake the queue', async () => 
             request: { categories: ['runtime-state'], dryRun: false }
         });
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-        await waitForWakeCount(() => wakeCount, 1);
+        await waitUntil('one queue wake', () => wakeCount >= 1);
         wakeCount = 0;
         await inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
         await pending;
@@ -397,7 +398,7 @@ test('rejected initial admin outbox write does not wake or persist page work', a
             request: { categories: ['runtime-state'], dryRun: false }
         });
         await waitForPGliteQueueRow(sql, 'APP_INBOX', 'NEW');
-        await waitForWakeCount(() => wakeCount, 1);
+        await waitUntil('one queue wake', () => wakeCount >= 1);
         wakeCount = 0;
         await inbox.dequeueInbox(InboxQueueReader.INBOX_DEQUEUE_TYPES, createApiV1TestQueueResilience());
         await pending;
@@ -445,14 +446,4 @@ async function runRealEngineHandoffTest(sql: PGliteSql): Promise<void> {
     finally {
         await fixture.stop();
     }
-}
-
-async function waitForWakeCount(readCount: () => number, expected: number): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-        if (readCount() >= expected) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    throw new Error(`Timed out waiting for ${expected} queue wake(s)`);
 }

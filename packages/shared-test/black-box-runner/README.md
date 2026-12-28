@@ -73,15 +73,25 @@ processes and release the run database.
   The PostgreSQL Release Gate runs this proof and uploads its artifacts. Use
   `-- --artifact-dir=/absolute/path --run-id=label` for an explicit artifact location.
 
+- `npm run test:api-v1:black-box:postgres:replica-link` runs
+  [replica links](./cluster-proofs/replica-link/replica-link-cluster-scenario.mts): the three processes hold links
+  over mutual TLS, with certificates the proof issues itself. Each process lists the other two up within 2 s of the
+  newest one's registration, on the first start, on ten restarts of C and on a start after a kill; a killed C is
+  listed down at once and leaves the lists when its lease expires, so one run takes about three minutes. It writes
+  its measured times to `replica-link-cluster-result.json`. It runs in no lane. `RALLAR_BB_REPLICA_LINKS=1` gives
+  the other cluster proofs the same links.
+
 - `npm run test:api-v1:black-box:postgres:session-ownership` runs
-  [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states
-  what the live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender
-  relays batches of RTC signals to a session. Its `lost-notices` scenario also states that a session's older
-  socket, open on a process nobody told, takes no client-state frame once the session has its newer connection
-  (D1154), and that what a sender connected to that process sends until the close arrives at most once, on the old
-  socket (D1254). One run takes about nine minutes: the three process faults (`pause-past-expiry`, `restart`,
-  `partition`) each wait out the 126 s after which a process's lease is provably lost. The PostgreSQL Release
-  Gate runs the nine others and uploads their artifacts, about two and a half minutes:
+  [single session ownership](./cluster-proofs/session-ownership/session-ownership-cluster-scenario.mts), which states what the
+  live-delivery plan's route view must provide (`plans/active/live-delivery.md`, slice 1) while a sender relays
+  batches of RTC signals to a session; both are live in one room, which each signal names (D1256). Its
+  `lost-notices` scenario also states that a session's older socket, open on a process nobody told, takes no
+  client-state frame once the session has its newer connection (D1154): none of the session's own renames, and no
+  co-member view of a rename a member of its room makes. It also states that what a sender connected to that process
+  sends until the close arrives at most once, on the old socket (D1254). One run takes about nine minutes: the three
+  process faults (`pause-past-expiry`, `restart`, `partition`) each wait out the 126 s after which a process's lease
+  is provably lost. The PostgreSQL Release Gate runs the nine others and uploads their artifacts, about two and a
+  half minutes:
 
   ```sh
   npm run test:api-v1:black-box:postgres:session-ownership:short
@@ -138,21 +148,24 @@ processes and release the run database.
   - recovery without a notice (`session-recovery-scenarios.mts`): B, behind the same relay, holds the session's socket
     and the session moves to C. The relay knows the connection B listens on by its `LISTEN` and refuses it, or holds
     it back, while B's queries and lease renewals go on. Lost-notices: B hears nothing, closes the socket within 20 s
-    all the same, and C stops awaiting B within 10 s of that close. Meanwhile the session renames its principal six
-    times through B, and the socket B holds must take no client-state frame (D1154). B hears no notice, so only the
+    all the same, and C stops awaiting B within 10 s of that close. Meanwhile a co-member renames its principal once
+    and the session its own three times, all through B, and the socket B holds must take no client-state frame
+    (D1154). B hears no notice, so only the
     rows B takes from the queue itself could reach that socket. Any of the three processes takes a row, and with all
     running B took between none and all of them, so A and C are paused (SIGSTOP) for the renames, about a second,
-    and B takes all 12 rows. The scenario reads the count from B's log (`outbox-direct-send` lines B published
+    and B takes all 13 rows. A pause that caught A or C inside a database transaction is made again, at most 20 times:
+    its row locks would hold B up. The scenario reads the count from B's log (`outbox-direct-send` lines B published
     itself) and is a setup failure when it is zero, or when a rename did not reach C's socket before B closed the
     other. A rename B does not answer within 5 s is a setup failure too, and the cluster is given back with A and C
-    running again. How long B took to send the rows, and whether the 3 s it has ran out, are readings. It was red
+    running again. How long B took to send the rows, and whether the 6 s it has ran out, are readings. It was red
     with the refusal switched off: the socket took 12 frames of the 12 rows B sent.
     Unclaimed-stale-socket: C is killed before B hears of it. Planned-restart: B answers nothing and is stopped with
-    SIGTERM; C stops awaiting it within 10 s, long before its lease lapses. Late-notices: the session returns to B
-    before the claim of C reaches it, which must then close nothing. How long C awaits B is read from its claims on
-    the notice channel, which it repeats while it does: no delivery consults the session route yet. The first three
-    were red before the claimant read holder records and each process compared its sockets with the database: the
-    socket was still open after 20 s, and claims went on.
+    SIGTERM; the session is served on C at once. B stores the disconnect of its socket to run 20 s later, so C stops
+    awaiting B within 30 s of the close, long before B's lease lapses. Late-notices: the session returns to B before
+    the claim of C reaches it, which must then close nothing. How long C awaits B is read from its claims on the
+    notice channel, which it repeats while it does: a live unicast is written to C meanwhile too. Lost-notices and
+    unclaimed-stale-socket were red before the claimant read holder records and each process compared its sockets
+    with the database: the socket was still open after 20 s, and claims went on.
 
   Every scenario is carried out, a setup failure is recorded apart from a property violation, and
   `session-ownership-cluster-proof.json` records the scenarios expected and, per scenario, its wall time, each

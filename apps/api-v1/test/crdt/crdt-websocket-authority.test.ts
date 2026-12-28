@@ -59,6 +59,7 @@ import {
     withPGliteSql
 } from '../db/pglite-auth-test-harness.ts';
 import { PGliteTestSocket } from '../db/pglite-test-socket.ts';
+import { waitUntil } from '../wait-for.ts';
 
 const NOW = Date.now();
 const CLIENT_ID = 'client-42';
@@ -321,13 +322,7 @@ async function drain(
         InboxQueueReader.INBOX_DEQUEUE_TYPES,
         createApiV1TestQueueResilience()
     );
-    for (let attempt = 0; attempt < 50; attempt += 1) {
-        if ((await readResults(sql)).length >= expectedResults) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    throw new Error('Timed out waiting for CRDT AppInbox results');
+    await waitUntil('CRDT AppInbox results', async () => (await readResults(sql)).length >= expectedResults);
 }
 
 async function readResults(sql: PGliteSql): Promise<CrdtMutationResult[]> {

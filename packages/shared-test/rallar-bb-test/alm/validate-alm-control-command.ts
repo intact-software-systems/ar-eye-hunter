@@ -343,12 +343,24 @@ function validateProductSocketFaultFields(command: RallarBlackBoxTestRecord): re
                 ? []
                 : [toControlCommandIssue(`${path}.${field} is not allowed on the product-socket carrier.`)]
         ),
-        ...validateEnumField({
-            record: command,
-            key: 'action',
-            path,
-            allowed: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.productSocketFaultAction
-        })
+        ...(isJsonRecordValue(command.action)
+            ? validateWithholdReceivedAction(command.action)
+            : validateEnumField({
+                record: command,
+                key: 'action',
+                path,
+                allowed: RALLAR_BLACK_BOX_COMMAND_FIELD_VALUES.productSocketFaultAction
+            }))
+    ];
+}
+
+function validateWithholdReceivedAction(action: RallarBlackBoxTestRecord): readonly ControlCommandIssue[] {
+    const path = 'fault.inject.action';
+    return [
+        ...validateAllowedFields(action, RALLAR_BLACK_BOX_COMMAND_OBJECT_FIELDS.productSocketWithholdAction, path),
+        ...(typeof action.withholdReceived === 'string' && action.withholdReceived.trim() !== ''
+            ? []
+            : [toControlCommandIssue(`${path}.withholdReceived must be a non-empty string.`)])
     ];
 }
 

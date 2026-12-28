@@ -60,10 +60,11 @@ transport receipt, accepted source, and ignored-result reasons.
 
 ## Command Path
 
-The browser sends gameplay commands to the server itself on the Rallar WS `command` channel (`room.relic.command`, a
+An account's page sends gameplay commands to the server itself on the Rallar WS `command` channel (`room.relic.command`, a
 unicast to the WS server's peer id from `/api/config`, D57 as applied). The server's own ACK is the command's receipt:
 the server admitted it. The server applies it under the sender's session username and publishes the new snapshot
-through the outbox with receipts.
+through the outbox with receipts. Joining and leaving go over REST, and so does every command of a guest: the server
+takes no game message from a guest's socket (D1305).
 
 The command channel is `local-checkpoint` with `onStorageUnavailable: 'refuse'`: the command is admitted and sent from
 memory, with no storage work on the send, and the session's checkpoint saves it within one interval (1 s by default); a
@@ -76,13 +77,19 @@ re-acknowledges a resumed command without applying it again; transport delivery 
 deadline. Changed command content under an existing request identity is refused. The reload-mid-command browser scenario exercises this boundary separately from ordinary
 room restoration; its current result belongs in the PR validation evidence.
 
+A command sent over REST is not resumed after a reload, except a Join: the page stores its request ID first and sends it
+again under that ID. Any other REST command either reached the server, which completes it without the page, or is lost
+with the page. The reloaded page reads the expedition, whose `submittedPlayerIds` tells whether the plan is in, and the
+hunter can plan again while the round is open.
+
 ```text
-command -> WS unicast -> AppInbox admission / server ACK -> fresh read / compute / validate -> group + save CAS / durable result / outbox commit -> WS snapshot
+account command -> WS unicast -> AppInbox admission / server ACK -> fresh read / compute / validate -> group + save CAS / durable result / outbox commit -> WS snapshot
+join, leave, guest command -> request-scoped REST -> AppInbox -> the same mutation -> REST snapshot + WS snapshot
 reset -> request-scoped REST -> AppInbox -> group + new save CAS / result / outbox commit -> fresh authorized REST snapshot
 ```
 
-REST (`POST /api/relic/games/:gameId/commands/requests/:requestId`) is used only before the browser knows the WS
-server's peer id, never after a WS attempt. The UI shows the command's receipt state and the applied snapshot's
+REST (`POST /api/relic/games/:gameId/commands/requests/:requestId`) carries Join, leaving and a guest's commands. An
+account's other commands use it only before the browser knows the WS server's peer id, never after a WS attempt. The UI shows the command's receipt state and the applied snapshot's
 arrival. Reset uses `POST /api/relic/games/:gameId/reset/requests/:requestId`. Each browser operation
 captures one request ID and retains it through retries. A snapshot GET gives its initialization attempt a fresh
 identity, then reads current authorized state; an older denied read cannot poison later admission.
@@ -105,6 +112,12 @@ the refusal of a plan on a page still planning an ended round: it outlives the s
 a later action receipt also clears the displayed refusal while preserving unrelated transport failures.
 Late refusal events cannot restore a stale gameplay error over the finale. The committed provenance captures
 the private recipient audience; a session joining later does not receive historical feedback.
+
+A guest's socket does not receive these events. The snapshot in the REST answer confirms a guest's plan, and a rule's
+refusal comes in that answer (`409`, `rule-refused`). The page takes that refusal as the same `command-refused`
+feedback, for an account's REST command too, so it expires in the same way. The text of a refusal with another code, or
+of a failed request, does not expire with the game's progress.
+
 A storage or session failure on the WS path is still only logged: the server
 sends no reply to a command. Rallar's reply channel (`handle.awaitReply`,
 `message.reply`) exists, and the planning companion below is its one Relic user.
@@ -112,6 +125,7 @@ sends no reply to a command. Rallar's reply channel (`handle.awaitReply`,
 ```text
 submit-action (plannedGameId, round) -> applyCommand -> outbox snapshot (room) -> outbox hunter event (the hunter's principal in the room)
 refused command -> outbox hunter event with the rule's text (the hunter's principal in the room)
+refused REST command -> 409 with the rule's text -> the same feedback, made by the page
 ```
 
 A plan carries the game (`plannedGameId`) and the `round` of the snapshot it was made on, taken together at the press or

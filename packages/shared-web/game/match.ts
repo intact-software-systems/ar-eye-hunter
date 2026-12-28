@@ -1,4 +1,5 @@
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
+import { toCanonicalGroupRef } from '@shared/api/group-types.ts';
 import { RALLAR_GAME_SNAPSHOT_REQUEST_TYPE_ID } from '@shared/rallar-game/snapshot-request.ts';
 import { isRallarGamePlayer, readRallarGameTargetParticipation } from './match/rallar-game-participation.ts';
 import type { RallarGameSendResult } from './transport/rallar-game-send-result.ts';
@@ -63,7 +64,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLiv
     private readonly diagnostics: RallarGameDiagnosticsRuntime;
 
     constructor(config: RallarGameMatchConfig<TInput, TIntent, TSnapshot, TEvent, TPresence, TLive>) {
-        this.config = config;
+        this.config = config.roomRef ? { ...config, roomRef: toCanonicalGroupRef(config.roomRef) } : config;
         this.laneIds = resolveRallarGameLaneIds(config.laneIds);
         this.typeIds = resolveRallarGameTypeIds(config.topicId, config.typeIds);
         this.appointment = this.createAppointmentRuntime();
@@ -249,7 +250,7 @@ class RallarGameMatchRuntime<TInput, TIntent, TSnapshot, TEvent, TPresence, TLiv
             waitForReadyLanes: (options) => this.egress.waitForReadyLanes(options),
             sendPresence: (presence, options) => this.write(() => this.presenceEgress.send(presence, options)),
             sendInput: (input) => this.write(() => this.egress.sendInput(input)),
-            sendIntent: (intent, claim) => this.write(() => this.directorRelay.sendIntent(intent, claim)),
+            sendIntent: (intent, lifetime) => this.write(() => this.directorRelay.sendIntent(intent, lifetime)),
             publishSnapshot: (snapshot, options) => this.write(() => this.egress.publishSnapshot(snapshot, options)),
             publishEvent: (event, options) => this.write(() => this.directorRelay.publishEvent(event, options)),
             publishLive: (value) => this.write(() => this.liveChannel.publish(value)),

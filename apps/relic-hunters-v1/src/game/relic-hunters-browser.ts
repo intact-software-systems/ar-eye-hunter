@@ -6,6 +6,7 @@ import {
 } from '@relic-hunters/mod.ts';
 import { relicPlayerId } from '@relic-hunters/src/relic-tournament-participation.ts';
 import { subscribeViewRecovery } from '@shared-web/browser/api/subscribe-view-recovery.ts';
+import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { BrowserActivity } from '@shared-web/browser/browser-activity.ts';
 import { startRejoinAfterSuspension } from '@shared-web/browser/connection/server-clock/rejoin-after-suspension.ts';
 import {
@@ -14,6 +15,7 @@ import {
     type RallarUnsubscribe
 } from '@shared-web/browser/rallar.ts';
 import { RallarRoomDirectory } from '@shared-web/browser/rooms/directory/rallar-room-directory.ts';
+import { isRoomLeftByLastOwner } from '@shared-web/browser/rooms/entry/is-room-left-by-last-owner.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
 import { RallarRoomMove } from '@shared-web/browser/rooms/move/rallar-room-move.ts';
 import { RallarRecentRooms } from '@shared-web/browser/rooms/recent-rooms/rallar-recent-rooms.ts';
@@ -28,6 +30,7 @@ import type {
 } from '@shared/api/group-types.ts';
 import { createRallarAiRoomNameSeed } from '@shared/rallar-ai/rallar-ai-room-names.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 
 import {
     fetchRelicSnapshot,
@@ -65,11 +68,13 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
         timers: createDefaultTimers(),
         serverClock: rallar,
         restoreSession: () => rallar.auth.restore(),
-        login: (username, password) => rallar.auth.login({ username, password }),
+        login: (username, password) => rallar.auth.login({ username, password }).catch(rejectSignIn),
         register: (username, password, displayName) =>
-            rallar.auth.registerAndLogin({ username, password, displayName: displayName || username }),
+            rallar.auth.registerAndLogin({ username, password, displayName: displayName || username })
+                .catch(rejectSignIn),
         logout: () => rallar.auth.logout(),
         activity: new BrowserActivity(),
+        isSocketOpen: () => rallar.ws.status().isOpen,
         onSocketLifecycle: (listener) => rallar.ws.onLifecycle(listener, { emitCurrent: false }),
         startRejoining: (input) => startRejoinAfterSuspension({ ...input, ws: rallar.ws }),
         roomScope: RELIC_ROOM_SCOPE,
@@ -103,9 +108,7 @@ export function browserRelicRuntimeDeps(): RelicHuntersRuntime.Dependencies {
                 roomId
             );
         },
-        leaveRoom: async (roomId) => {
-            await rallar.rooms.leave({ roomRef: { ...RELIC_ROOM_SCOPE, groupId: roomId } });
-        },
+        leaveRoom: leaveRelicRoom,
         initializeGame: (roomId) => initializeRelicGame(roomId),
         fetchSnapshot: (roomId) => fetchRelicSnapshot(roomId),
         sendWsCommand: (roomId, command) => sendRelicWsCommand(rallar, roomId, command),
@@ -208,6 +211,19 @@ function createDefaultRelicRoomChangeDependencies(
     };
 }
 
+/** Every leave of the room. Its error is a sentence for the player, who is then still in it. */
+async function leaveRelicRoom(roomId: string): Promise<void> {
+    try {
+        await rallar.rooms.leave({ roomRef: { ...RELIC_ROOM_SCOPE, groupId: roomId } });
+    }
+    catch (error) {
+        if (isRoomLeftByLastOwner(rallar.rooms, roomId, toError(error))) {
+            return;
+        }
+        throw new Error('The server did not confirm that you left the room. Try again.', { cause: error });
+    }
+}
+
 function createRelicRoomCapabilities(
     roomChange: RelicRoomChangeDependencies
 ): Pick<RelicHuntersRuntime.Dependencies, 'roomEntry' | 'recentRooms' | 'roomMove' | 'directory'> {
@@ -237,4 +253,8 @@ function createRelicRoomCapabilities(
             maxAttempts: 1
         })
     };
+}
+
+function rejectSignIn(error: Error): never {
+    throw toSignInFailure(error);
 }

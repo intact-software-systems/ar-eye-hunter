@@ -52,6 +52,8 @@ interface HoldScenario {
     /** Passed once the group expires, for the inactive case; the summary runs at BASE_EPOCH_MS + 1 000. */
     readonly expiresAtEpochMs?: number;
     readonly plannedLayout: 'active' | 'absent' | 'corrupt';
+    /** The layout's time; absent, that of the summary. */
+    readonly plannedAtEpochMs?: number;
     /** A capacity the seeded roster fills, with the owner's session connected too; absent leaves the group unbounded. */
     readonly fullAtMaxMembers?: number;
     /**
@@ -211,6 +213,31 @@ describe('group presence summary replan hold', () => {
         expect(computed.topologyReplan.work.entryWrite.entry.status).toBe(status);
     });
 
+    it.each(
+        [
+            { change: 'join', ahead: 'an hour', plannedAtEpochMs: BASE_EPOCH_MS + 3_601_000, dueAtEpochMs: undefined },
+            { change: 'leave', ahead: 'an hour', plannedAtEpochMs: BASE_EPOCH_MS + 3_601_000, dueAtEpochMs: undefined },
+            { change: 'join', ahead: 'two seconds', plannedAtEpochMs: BASE_EPOCH_MS + 3_000, dueAtEpochMs: undefined },
+            { change: 'join', ahead: 'a second', plannedAtEpochMs: BASE_EPOCH_MS + 2_000, dueAtEpochMs: BASE_EPOCH_MS + 3_000 }
+        ] as const
+    )('plans a $change at the layout\'s minimum age at most when the layout has a time $ahead ahead', async ({ change, plannedAtEpochMs, dueAtEpochMs }) => {
+        const seeded = await seedScenario({
+            groupId: `layout-ahead-${change}-${plannedAtEpochMs - BASE_EPOCH_MS}`,
+            policy: resolveGroupLifecyclePolicyPreset('optimistic'),
+            lifecycleState: 'active',
+            plannedLayout: 'active',
+            plannedAtEpochMs,
+            ...(change === 'leave' ? { afterConnect: 'drain-then-disconnect' } : {})
+        });
+
+        const computed = await readComputedSummary(seeded);
+
+        if (computed.topologyReplan.decision !== 'enqueue') {
+            throw new Error('Expected the change to enqueue its replan');
+        }
+        expect(computed.topologyReplan.work.entryWrite.entry.dequeueAudit.nextTs?.epochMilliseconds).toBe(dueAtEpochMs);
+    });
+
     it('carries the drain to the members in the delta and makes the replan due at once', async () => {
         const seeded = await seedScenario({
             groupId: 'drain-started',
@@ -336,7 +363,7 @@ async function seedScenario(input: HoldScenario): Promise<SeededScenario> {
         expiresAtEpochMs: input.expiresAtEpochMs ?? stored.value.expiresAtEpochMs,
         maxMembers: input.fullAtMaxMembers ?? stored.value.maxMembers
     });
-    await seedPlannedLayout(runtime, ref, input.plannedLayout);
+    await seedPlannedLayout(runtime, ref, input);
     if (input.afterConnect === 'drain-summarized-then-join') {
         await convergeSummaryForTest({
             work: createSummaryWork(runtime, new InMemoryQueueBox()),
@@ -406,10 +433,10 @@ async function seedScenarioGroup(runtime: GroupBarrierRepository, input: HoldSce
 async function seedPlannedLayout(
     runtime: GroupBarrierRepository,
     ref: GroupRef,
-    plannedLayout: HoldScenario['plannedLayout']
+    { plannedLayout, plannedAtEpochMs }: HoldScenario
 ): Promise<void> {
     if (plannedLayout === 'active') {
-        await new RtcTopologySnapshotRepository(runtime).commitSnapshot({ candidate: plannedSnapshot(ref) });
+        await new RtcTopologySnapshotRepository(runtime).commitSnapshot({ candidate: plannedSnapshot(ref, plannedAtEpochMs) });
     }
     if (plannedLayout === 'corrupt') {
         await runtime.upsert(
@@ -450,7 +477,7 @@ function createSummaryWork(
     });
 }
 
-function plannedSnapshot(ref: GroupRef): RallarOverlayTopologySnapshot {
+function plannedSnapshot(ref: GroupRef, updatedAtEpochMs = BASE_EPOCH_MS): RallarOverlayTopologySnapshot {
     return {
         sourceGroupStateCausalRevision: {
             groupRevision: PLANNED_IDENTITY.groupRevision,
@@ -467,7 +494,7 @@ function plannedSnapshot(ref: GroupRef): RallarOverlayTopologySnapshot {
         version: PLANNED_IDENTITY.version,
         createdByClientId: 'replan-hold-test',
         createdAtEpochMs: BASE_EPOCH_MS,
-        updatedAtEpochMs: BASE_EPOCH_MS
+        updatedAtEpochMs
     };
 }
 

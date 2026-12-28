@@ -113,7 +113,7 @@ const observationLane = observation.jobs['alm-conformance-observation'];
 const gateLane = releaseGate.jobs['alm-full'];
 const gateLegs = gateLane.strategy?.matrix.include ?? [];
 /** The two family lists every carrier's full scope is split by, one runner each. */
-const FAMILY_SPLIT = ['two-agent,addressed,same-context', 'three-agent,same-principal,four-role'];
+const FAMILY_SPLIT = ['two-agent', 'addressed,three-agent,same-context,same-principal,four-role'];
 
 describe('ALM conformance lane workflows', () => {
     it('runs the smoke scope as a required Release Gate lane within 20 minutes', () => {
@@ -306,7 +306,7 @@ describe('ALM conformance lane action', () => {
 
     it('starts the lane\'s API with the longest RTT re-plan age the server accepts, unless the caller states one', () => {
         const scripts = readPackageScripts();
-        // `docs/environment-variables.md`: the server accepts a re-plan age of 0 to 120000 ms.
+        // The server accepts a re-plan age of 0 to 120000 ms.
         const replanAge = 'RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS=' +
             '${RALLAR_RTC_TOPOLOGY_RTT_REPLAN_MINIMUM_LAYOUT_AGE_MS:-120000}';
 

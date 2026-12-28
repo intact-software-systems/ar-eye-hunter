@@ -116,6 +116,7 @@ async function createReconfigureMutation(sql: PSqlSql): Promise<GroupTopologyRec
     const runtimeOwners = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: (ref) => groups.readSnapshot(ref),
         readCurrentGroupSnapshot: async (ref) => await groups.readSnapshot(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         configRepository,
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => Date.now() }),

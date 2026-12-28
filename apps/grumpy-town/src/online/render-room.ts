@@ -2,7 +2,7 @@ import { renderGuestSharing } from './render-guest-sharing.ts';
 import type { OnlineSession } from './online-session.ts';
 
 export function renderRoom(root: HTMLElement, state: OnlineSession.State): void {
-    const room = state.rooms.currentRoomRef;
+    const room = state.rooms.shownRoom?.group;
     if (!room) {
         if (root.dataset.room !== '') {
             root.dataset.room = '';
@@ -26,7 +26,7 @@ export function renderRoom(root: HTMLElement, state: OnlineSession.State): void 
         else sharing.replaceChildren();
     }
     const roster = root.querySelector('#roster');
-    if (roster) {
+    if (roster && state.rooms.currentRoom) {
         roster.replaceChildren(...state.rooms.members.filter(member => member.status === 'active').map(member => {
             const guest = state.rooms.currentRoom?.members.find(row => row.principalId === member.principalId)?.guestLease;
             const displayName = guest?.displayName ??

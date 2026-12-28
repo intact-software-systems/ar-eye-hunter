@@ -5,7 +5,7 @@ import type {
     ArenaPickupAnchor,
     Vec3Tuple
 } from './arena-contracts.ts';
-import { clamp } from './arena-math.ts';
+import { clamp, toUnitFraction } from './arena-math.ts';
 
 export const DEFAULT_ARENA_HALF_SIZE = 60;
 export const DEFAULT_ARENA_SIZE = DEFAULT_ARENA_HALF_SIZE * 2;
@@ -194,16 +194,17 @@ export function pickSpawnPoint(
     return layout.spawnPoints[index] ?? FALLBACK_ARENA_LAYOUT.spawnPoints[0];
 }
 
+/** The same arena and drop number give the same place on every page and server. */
 export function pickPickupAnchor(
     layout: ArenaLayoutSpec,
+    seed: number,
     sequence: number
 ): ArenaPickupAnchor {
     const anchors = layout.pickupAnchors.length > 0
         ? layout.pickupAnchors
         : FALLBACK_ARENA_LAYOUT.pickupAnchors;
     const total = anchors.reduce((sum, anchor) => sum + (anchor.weight ?? 1), 0);
-    let cursor = (Math.abs(hashString(`${layout.id}:${layout.revision}:${sequence}`)) % 10_000) /
-        10_000 * total;
+    let cursor = toUnitFraction(hashString(`${layout.id}:${layout.revision}:${seed}:${sequence}`)) * total;
     for (const anchor of anchors) {
         cursor -= anchor.weight ?? 1;
         if (cursor <= 0) {

@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-import { createFullStackApiV1WebServer } from './playwright-full-stack-api-server.ts';
+import { createFullStackApiV1WebServer, portFromBaseUrl } from './playwright-full-stack-api-server.ts';
 import { createFullStackControlWebServer } from './playwright-full-stack-control-server.ts';
 
 const apiBaseUrl = 'http://127.0.0.1:8080';
@@ -19,6 +19,7 @@ export default defineConfig({
         createFullStackApiV1WebServer({
             mode: 'postgres',
             apiBaseUrl,
+            apiListenPort: portFromBaseUrl(apiBaseUrl),
             spaBaseUrl: headlessBaseUrl,
             reuseExistingServer: false,
             requireFreshPostgres: true,

@@ -202,9 +202,10 @@ function validateOutboxReceiptLinks(
         errors
     }
 ) {
+    const effectsByCommand = Map.groupBy(resourceOutbox, (effect) => effect?.commandId);
     for (const command of acceptedCommands) {
         const receipt = receiptsByCommand.get(command.commandId);
-        const effects = resourceOutbox.filter((effect) => effect?.commandId === command.commandId);
+        const effects = effectsByCommand.get(command.commandId) ?? [];
         if (!matchesStateWriteOutboxContract(command, receipt, effects)) {
             errors.push(
                 `${path}.durableEvidence resource outbox does not match the mutation contract`
@@ -212,9 +213,8 @@ function validateOutboxReceiptLinks(
         }
     }
     for (const receipt of receipts) {
-        const exactEffects = resourceOutbox.filter((effect) => effect?.commandId === receipt?.commandId).map((effect) =>
-            effect.effectId
-        ).toSorted();
+        const exactEffects = (effectsByCommand.get(receipt?.commandId) ?? []).map((effect) => effect.effectId)
+            .toSorted();
         if (!sameStringArray((receipt?.outboxIds ?? []).toSorted(), exactEffects)) {
             errors.push(
                 `${path}.durableEvidence receipt outbox IDs must match exact ResourceInbox effects`
@@ -226,7 +226,7 @@ function validateOutboxReceiptLinks(
         if (embedded === undefined) {
             continue;
         }
-        const authoritative = receipts.find((receipt) => receipt?.commandId === entry?.commandId);
+        const authoritative = receiptsByCommand.get(entry?.commandId);
         if (
             !authoritative ||
             !authoritative.receiptIds.includes(embedded.commandId) ||

@@ -45,6 +45,7 @@ model rtc_topology_delivery_stream {
   head_sequence          BigInt   @default(0)
   retained_from_sequence BigInt   @default(1)
   lease_expires_at       DateTime @db.Timestamptz(3)
+  link_address           String?
   created_at             DateTime @default(now()) @db.Timestamptz(3)
   updated_at             DateTime @default(now()) @db.Timestamptz(3)
   published_entries      rtc_topology_delivery_log[]

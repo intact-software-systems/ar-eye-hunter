@@ -41,7 +41,8 @@ const DECLARED: AlmLaneParameters = {
     seed: null,
     rooms: 'family',
     only: [],
-    skip: []
+    skip: [],
+    networkRelays: 'unrelayed'
 };
 const NO_VALUES = {
     scope: undefined,
@@ -51,7 +52,10 @@ const NO_VALUES = {
     seed: undefined,
     rooms: undefined,
     only: undefined,
-    skip: undefined
+    skip: undefined,
+    relayedApiPort: undefined,
+    networkImpairment: undefined,
+    apiBaseUrl: 'http://localhost:18080'
 };
 const TOPOLOGY_RESHAPING_KEYS = [
     'receipted-relay-path',
@@ -194,7 +198,8 @@ describe('the ALM lane parameters', () => {
             seed: 42,
             rooms: 'cell',
             only: ['delivery-baseline', 'claim-first-wins'],
-            skip: ['volatile-default']
+            skip: ['volatile-default'],
+            networkRelays: 'unrelayed'
         });
     });
 

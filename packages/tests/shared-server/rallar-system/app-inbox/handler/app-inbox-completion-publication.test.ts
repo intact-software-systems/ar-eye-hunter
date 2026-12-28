@@ -7,13 +7,14 @@ import {
 } from 'vitest';
 
 import { toAppInboxEntryCompletionAwaitability } from '@shared-server/rallar-system/app-inbox/app-inbox-command-identity.ts';
-import { AppInboxReservationConflictError, AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
+import { AppInboxType } from '@shared-server/rallar-system/app-inbox/app-inbox-contracts.ts';
 import { createAppInboxRetryFinalizer } from '@shared-server/rallar-system/app-inbox/app-inbox-retry-finalization.ts';
 import { createAppInboxClientRuntime } from '@shared-server/rallar-system/app-inbox/client/create-app-inbox-client-runtime.ts';
 import { computeAppInboxCompletion } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-completion-computation.ts';
 import { createAppInboxHandlerRuntime } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-handler-runtime.ts';
 import { AppInboxTransactionWriter } from '@shared-server/rallar-system/app-inbox/handler/app-inbox-transaction-writer.ts';
 import { Reservator } from '@shared/queuebox/dequeue/dequeue-controller.ts';
+import { ResourceInboxLostReservationError } from '@shared/queuebox/queue-box-types.ts';
 import { computeResourceInboxAttempt } from '@shared/queuebox/resource-inbox/resource-inbox-attempt-telemetry.ts';
 import { ResourceInboxCompletionNotifications } from '@shared/queuebox/resource-inbox/resource-inbox-completion-notifications.ts';
 import { EntityStatus, toKeyAsString } from '@shared/queuebox/ResourceEntry.ts';
@@ -41,7 +42,7 @@ describe('Committed AppInbox completion publication', () => {
         const finalizer = createAppInboxRetryFinalizer({ finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS, database: harness.database.sql });
         // A result replacement at this owned SQL port fails independently of reservation ownership.
         await expect(finalizer(lane === 'exhaustion' ? toExhaustion(harness.entry) : toRecovery(harness.entry, 21))).rejects.toBeInstanceOf(
-            AppInboxReservationConflictError
+            ResourceInboxLostReservationError
         );
         expect(harness.database.state.results.size).toBe(0);
         expect(harness.database.state.inbox.get(toKeyAsString(harness.entry.key))?.status).toBe('RESERVED');
@@ -284,6 +285,7 @@ describe('Committed AppInbox completion publication', () => {
     it.each([
         { type: AppInboxType.GROUP_CREATE, awaitable: true },
         { type: AppInboxType.RTC_RTT_SUBMIT, awaitable: false },
+        { type: AppInboxType.RTC_DEAD_LINK_REPORT, awaitable: false },
         { type: AppInboxType.GROUP_TOPOLOGY_PUBLICATION, awaitable: false }
     ])('relays a committed $type completion only when a caller can await it', async ({ type, awaitable }) => {
         const harness = createAtomicHarness({ entryResource: toTypedEntryResource(type) });

@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 
 import { isRtcTopologyDeliveryStatementTimeout } from '@shared-server/rallar-system/topology/replay/delivery/rtc-topology-delivery-validation.ts';
 
-import defaults from '../../resources/configuration/defaults-config.json' with { type: 'json' };
-import { createDefaultApiV1DatabaseLifecycle, type ApiV1DatabaseLifecycle } from '../../src/db/api-v1-database-lifecycle.ts';
+import { createDefaultApplicationPool } from './create-default-application-pool.ts';
 
 /** API requests must not pay compilation cost on any pooled connection, even when a plan estimate is high. */
 test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
-    'every API PostgreSQL application connection enforces a 20-second statement limit with JIT off',
+    'every API PostgreSQL application connection enforces a 20-second statement limit and a 10-second idle transaction limit with JIT off',
     async () => {
-        const lifecycle = await createApplicationPool(3);
+        const lifecycle = await createDefaultApplicationPool(3);
         const ready = Promise.withResolvers<void>();
         const acquisitionDeadline = setTimeout(() => {
             ready.reject(new Error('The application pool did not acquire three connections within five seconds'));
@@ -25,8 +24,9 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
                         ready.resolve();
                     }
                     await ready.promise;
-                    const [connection] = await transaction<{ pid: number; jit: string; timeout: string; }[]>`
-                        select pg_backend_pid() as pid, current_setting('jit') as jit, current_setting('statement_timeout') as timeout
+                    const [connection] = await transaction<{ pid: number; jit: string; timeout: string; idle: string; }[]>`
+                        select pg_backend_pid() as pid, current_setting('jit') as jit, current_setting('statement_timeout') as timeout,
+                            current_setting('idle_in_transaction_session_timeout') as idle
                     `;
                     await transaction`set local jit_above_cost = 0`;
                     const explanation = await transaction<{ 'QUERY PLAN': string; }[]>`
@@ -40,6 +40,7 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
             for (const connection of connections) {
                 assert.equal(connection.jit, 'off');
                 assert.equal(connection.timeout, '20s');
+                assert.equal(connection.idle, '10s');
                 assert.match(connection.plan, /Execution Time:/u);
                 assert.doesNotMatch(connection.plan, /^JIT:/mu);
             }
@@ -57,7 +58,7 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
 test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
     'a timed-out write rolls back its transaction and leaves the same pooled connection usable',
     async () => {
-        const lifecycle = await createApplicationPool(1);
+        const lifecycle = await createDefaultApplicationPool(1);
         const sql = lifecycle.database;
         try {
             const [before] = await sql<{ pid: number; }[]>`select pg_backend_pid() as pid`;
@@ -83,22 +84,3 @@ test.skipIf(process.env['RALLAR_POSTGRES_INTEGRATION'] !== '1')(
     },
     35_000
 );
-
-async function createApplicationPool(maxConnections: number): Promise<ApiV1DatabaseLifecycle> {
-    const url = process.env['DATABASE_URL'];
-    if (!url) {
-        throw new Error('DATABASE_URL is required for PostgreSQL integration tests');
-    }
-    return await createDefaultApiV1DatabaseLifecycle({
-        database: {
-            mode: 'postgres',
-            url,
-            schemaInitialization: 'disabled',
-            pubSub: 'postgres',
-            applicationPool: { ...defaults.database.applicationPool, maxConnections },
-            listenerPool: defaults.database.listenerPool
-        },
-        pgliteEvidence: { mode: 'disabled', pollIntervalMs: 25 },
-        statementCensus: undefined
-    });
-}

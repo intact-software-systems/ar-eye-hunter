@@ -17,6 +17,7 @@ import type { TownMatchFrame } from '../../../apps/grumpy-town/src/match/match-p
 import { SOCKET_CLOCK_REPLY_PREFIX } from '../../../packages/shared/websocket/socket-clock.ts';
 import {
     decodeMatchWire,
+    INTERRUPTION_SHOWN_WITHIN_MS,
     registerPlayer,
     startTownMatch
 } from './match-browser.ts';
@@ -257,7 +258,7 @@ for (const outcome of ['active', 'observer', 'solo', 'interrupted-solo'] as cons
             if (outcome === 'solo' || outcome === 'interrupted-solo') {
                 if (outcome === 'interrupted-solo') {
                     await expect(carol.getByRole('heading', { name: 'Round interrupted', exact: true }))
-                        .toBeVisible({ timeout: 15000 });
+                        .toBeVisible({ timeout: INTERRUPTION_SHOWN_WITHIN_MS });
                     await expect(carol.locator('#round-winners')).toContainText('Confirmed points');
                 }
                 await carol.screenshot({ path: test.info().outputPath('offline-exit-phone.png') });
@@ -433,7 +434,7 @@ for (const missed of ['the opening of a new round', 'that nobody else saw the ro
                 expect(await bothPlaying).toBe(true);
                 blackhole = true;
                 await expect(bob.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                    timeout: 25000
+                    timeout: INTERRUPTION_SHOWN_WITHIN_MS
                 });
                 await bob.getByRole('button', { name: 'New round', exact: true }).click();
                 await expect(bob.locator('#online-game')).toHaveAttribute('data-phase', 'lobby');
@@ -490,7 +491,7 @@ test('a lost prepared graphics context revokes readiness and leaves a usable exi
 });
 
 test('a silent backup pauses confirmed play and resumes without replaying controls', async ({ browser }) => {
-    test.setTimeout(90000);
+    test.setTimeout(120000);
     const first = await browser.newContext();
     const second = await browser.newContext();
     let dropMatchMessages = false;
@@ -543,10 +544,10 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
             timeout: PAUSE_SHOWN_WITHIN_MS
         });
         await expect(alice.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-            timeout: 15000
+            timeout: INTERRUPTION_SHOWN_WITHIN_MS
         });
         await expect(bob.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-            timeout: 15000
+            timeout: INTERRUPTION_SHOWN_WITHIN_MS
         });
         await expect(alice.locator('#round-winners')).toContainText('Confirmed points');
         dropMatchMessages = false;
@@ -562,8 +563,7 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
         dropMatchMessages = true;
         for (const player of [alice, bob]) {
             await expect(player.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                // The longest silence the match allows, then a room refresh its loop may be waiting for.
-                timeout: TOWN_MATCH_MAX_COMMIT_SILENCE_MS + TOWN_ROOM_REFRESH_TIMEOUT_MS
+                timeout: INTERRUPTION_SHOWN_WITHIN_MS
             });
         }
     }
@@ -574,7 +574,7 @@ test('a silent backup pauses confirmed play and resumes without replaying contro
 
 for (const fault of ['silent network loss', 'a lost last confirmation', 'browser suspension'] as const) {
     test(`a host returning from ${fault} preserves a shared interrupted outcome`, async ({ browser }) => {
-        test.setTimeout(70000);
+        test.setTimeout(90000);
         const contexts = await Promise.all([browser.newContext(), browser.newContext()]);
         const pages = await Promise.all(contexts.map((context) => context.newPage()));
         const [alice, bob] = pages;
@@ -619,7 +619,7 @@ for (const fault of ['silent network loss', 'a lost last confirmation', 'browser
             const confirmedScore = await bob.locator('#round-score').textContent();
             const confirmedTick = Number(await bob.locator('#online-game').getAttribute('data-tick'));
             await expect(bob.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                timeout: 15000
+                timeout: INTERRUPTION_SHOWN_WITHIN_MS
             });
             await expect(bob.locator('#round-score')).toHaveText(confirmedScore!);
             await expect(bob.locator('#online-game')).toHaveAttribute('data-tick', String(confirmedTick));
@@ -636,7 +636,7 @@ for (const fault of ['silent network loss', 'a lost last confirmation', 'browser
             }
             for (const page of pages) {
                 await expect(page.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                    timeout: 15000
+                    timeout: INTERRUPTION_SHOWN_WITHIN_MS
                 });
                 await expect(page.locator('#online-game')).toHaveAttribute('data-match-id', matchId!);
                 await expect(page.locator('#online-game')).toHaveAttribute('data-phase', 'interrupted', {
@@ -820,7 +820,7 @@ test('two surviving players continue the same round after the appointed host clo
 
 for (const lostPlayer of ['host', 'backup'] as const) {
     test(`losing the only ${lostPlayer} interrupts after the recovery window and preserves confirmed state`, async ({ browser }) => {
-        test.setTimeout(60000);
+        test.setTimeout(90000);
         const first = await browser.newContext();
         const second = await browser.newContext();
         const alice = await first.newPage();
@@ -835,9 +835,9 @@ for (const lostPlayer of ['host', 'backup'] as const) {
             const clock = await survivor.locator('#round-clock').textContent();
             const score = await survivor.locator('#round-score').textContent();
             await expect(survivor.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                timeout: 15000
+                timeout: INTERRUPTION_SHOWN_WITHIN_MS
             });
-            expect(Date.now() - disconnectedAt).toBeGreaterThan(13_000);
+            expect(Date.now() - disconnectedAt).toBeGreaterThan(28_500);
             await expect(survivor.locator('#round-clock')).toHaveText(clock!);
             await expect(survivor.locator('#round-score')).toHaveText(score!);
             await survivor.getByRole('button', { name: 'Back to solo', exact: true }).click();
@@ -851,7 +851,7 @@ for (const lostPlayer of ['host', 'backup'] as const) {
 
 for (const roomRead of ['stalled', 'missing'] as const) {
     test(`a ${roomRead} authoritative room read cannot prevent the local recovery deadline`, async ({ browser }) => {
-        test.setTimeout(60000);
+        test.setTimeout(90000);
         const first = await browser.newContext();
         const second = await browser.newContext();
         let dropMatchMessages = false;
@@ -887,7 +887,7 @@ for (const roomRead of ['stalled', 'missing'] as const) {
             });
             await expect.poll(() => stalledReads).toBeGreaterThan(0);
             await expect(alice.getByRole('heading', { name: 'Round interrupted', exact: true })).toBeVisible({
-                timeout: 15000
+                timeout: INTERRUPTION_SHOWN_WITHIN_MS
             });
             await expect(alice.locator('#round-winners')).toContainText('Confirmed points');
             await alice.getByRole('button', { name: 'Back to solo', exact: true }).click();

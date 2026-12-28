@@ -166,6 +166,15 @@ export function createBrowserRoomsComposition(
         resolveDefaultRoomRef: input.state.resolveDefaultRoomRef,
         runAuthAwareOperation: input.session.runAuthAwareOperation,
         runRoomLeave: input.session.runRoomLeave,
+        withdrawPresence: (room) => {
+            const { roomStateStore } = input.state;
+            const { currentRoom, shownRoom } = roomStateStore.state();
+            const withdrawn = roomStateStore.withdrawPresence(room);
+            publishRoomLoss(input.state, !currentRoom && shownRoom !== undefined && !roomStateStore.state().shownRoom);
+            return withdrawn;
+        },
+        departKeptRoom: (room, clearCurrent) =>
+            publishRoomLoss(input.state, input.state.roomStateStore.departKeptRoom(room, clearCurrent)),
         acceptSnapshots: async (snapshotInput) => await input.state.stateStore.acceptSnapshots(snapshotInput)
     });
     return { rooms };

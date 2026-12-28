@@ -73,8 +73,32 @@ it('preserves queue age, expiry and destination socket evidence without ICE or S
 
 it('discards malformed or partial query timings', () => {
     const sample = { ...relay.details, socketSendMs: 0, queryCount: 1, queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
-    for (const invalid of [{ queryCount: 0 }, { queryCount: 1.5 }, { queryPreSendMs: -1 }, { queryResponseMs: 'private' }, { queryCompletionMs: undefined }]) {
+    for (
+        const invalid of [
+            { queryCount: 0 },
+            { queryCount: 1.5 },
+            { queryPreSendMs: -1 },
+            { queryResponseMs: 'private' },
+            { queryCompletionMs: undefined },
+            { roomReadQueryCount: 0, roomReadMs: 1 },
+            { roomReadQueryCount: 1 },
+            { roomReadMs: 1 },
+            { roomReadQueryCount: 1, roomReadMs: -1 }
+        ]
+    ) {
         expect(toSafeApiTimingRecord(JSON.stringify({ ...relay, details: { ...sample, ...invalid } }))).toBeUndefined();
+    }
+    // Nothing is read for a signal that expired first.
+    const read = { recipientCount: 0, sentCount: 0, roomReadQueryCount: 1, roomReadMs: 1 };
+    const expired = { ...relay, operation: 'expired-before-dispatch', details: { ...relay.details, ...read } };
+    expect(toSafeApiTimingRecord(JSON.stringify(expired))).toBeUndefined();
+});
+
+it('keeps the queries of a relay\'s room read apart from its other queries', () => {
+    const other = { queryCount: 1, queryPreSendMs: 1, queryResponseMs: 2, queryCompletionMs: 0 };
+    for (const queries of [{}, other]) {
+        const details = { ...relay.details, ...queries, roomReadQueryCount: 2, roomReadMs: 3 };
+        expect(toSafeApiTimingRecord(JSON.stringify({ ...relay, details }))?.details).toEqual(details);
     }
 });
 
@@ -123,6 +147,15 @@ it('retains only committed recompute evidence for the scoped room and trace', ()
             accepted,
             { workKind: 'group-revision', decision: 'skipped-fingerprint', groupRevision: 1, presenceRevision: 0 },
             { workKind: 'reshape-due', decision: 'accepted', outcome: 'write', overlayVersion: 2, groupRevision: 3, presenceRevision: 1, planChange: 'attach' },
+            {
+                workKind: 'dead-link-report',
+                decision: 'accepted',
+                outcome: 'write',
+                overlayVersion: 2,
+                groupRevision: 3,
+                presenceRevision: 1,
+                planChange: 'repair'
+            },
             {
                 workKind: 'rtt-refresh',
                 decision: 'held-young-layout',

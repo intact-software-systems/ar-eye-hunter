@@ -5,7 +5,7 @@ import {
     it
 } from 'vitest';
 
-import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaSnapshot, EyeAttackCue, PlayerArenaState } from '@ar-eye-hunter/arena-contracts.ts';
 import {
     createInitialArenaState,
     spawnWeaponPickup,
@@ -156,3 +156,78 @@ describe('scene authority and prediction', () => {
         expect(scene.canPublish()).toBe(false);
     });
 });
+
+describe('the enemies\' hits a director\'s page tells with its next publication', () => {
+    beforeEach(() => {
+        serverEpochMs = 1_000;
+    });
+
+    it('tells of a hit with one publication only', () => {
+        const scene = createSceneWithUntoldHit();
+        expect(publishAndReadHits(scene, true)).toEqual(['cue']);
+        expect(publishAndReadHits(scene, true)).toEqual([]);
+    });
+
+    it('keeps a hit whose publication was refused for the next one', () => {
+        const scene = createSceneWithUntoldHit();
+        expect(publishAndReadHits(scene, false)).toEqual(['cue']);
+        expect(publishAndReadHits(scene, true)).toEqual(['cue']);
+    });
+
+    it('does not tell of a hit in the arena it held before it took another', () => {
+        const scene = createSceneWithUntoldHit();
+        scene.reconcile(observation(toArenaSnapshot(initial, 'arena', 3_000), director));
+        scene.advance(3_016);
+        expect(publishAndReadHits(scene, true)).toEqual([]);
+    });
+
+    it('does not tell the next room of a hit in the last one when it has no arena yet', () => {
+        const scene = createSceneWithUntoldHit();
+        scene.reconcile(observation(undefined, { ...director, roomId: 'next', epoch: 2 }));
+        scene.advance(3_016);
+        expect(publishAndReadHits(scene, true)).toEqual([]);
+    });
+});
+
+/** A director's page whose last step decided an enemy's hit on a guest. */
+function createSceneWithUntoldHit(): ArenaSceneState {
+    const guest: PlayerArenaState = {
+        sessionId: 'guest',
+        username: 'bob',
+        color: '#fff',
+        score: 0,
+        position: [0, 1.72, 0],
+        rotation: [0, 0, 0],
+        vitals: { health: 100, maxHealth: 100, kills: 0, deaths: 0 },
+        loadout: { weaponKind: 'pulse-rifle', tier: 1 },
+        seq: 1,
+        updatedAtEpochMs: 2_000
+    };
+    const cue: EyeAttackCue = {
+        id: 'cue',
+        targetId: 'eye',
+        targetSessionId: guest.sessionId,
+        origin: [0, 1.72, -2],
+        aimPoint: guest.position,
+        damage: 4,
+        range: 50,
+        coneRadians: 0.1,
+        startsAtEpochMs: 1_500,
+        firesAtEpochMs: 2_000,
+        expiresAtEpochMs: 2_420,
+        revision: initial.revision
+    };
+    const scene = new ArenaSceneState(initial, serverClock);
+    scene.reconcile(observation(toArenaSnapshot({ ...initial, players: [guest], attacks: [cue] }, 'arena', 2_000), director));
+    scene.advance(2_016);
+    return scene;
+}
+
+function publishAndReadHits(scene: ArenaSceneState, taken: boolean): readonly string[] {
+    let told: readonly string[] = [];
+    scene.publishSnapshot(toArenaSnapshot(scene.getSimulation(), 'arena', 3_016), (_snapshot, _expected, eyeHits = []) => {
+        told = eyeHits.map((accepted) => accepted.cue.id);
+        return taken;
+    });
+    return told;
+}

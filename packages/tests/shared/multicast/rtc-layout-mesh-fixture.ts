@@ -4,6 +4,7 @@ import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
 import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { OverlayInfo } from '@shared/api/api-config.ts';
+import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
 
 import { createOriginOverlay, createRtcOriginOverlayFixture, type RtcOriginOverlayFixture } from './rtc-origin-overlay-fixture.ts';
@@ -19,6 +20,8 @@ export type SessionNextHops = Readonly<Record<string, readonly string[]>>;
 export interface RoomLayout {
     readonly tree: SessionNextHops;
     readonly version: number;
+    /** The room revision the layout is stamped with; absent, the one the fixture's layout was planned from. */
+    readonly groupRevision?: number;
 }
 
 /** The snapshot naming a layout accepted, and that layout as one session holds it. */
@@ -35,8 +38,12 @@ export interface LayoutMeshInput {
     readonly sessionIds: readonly string[];
     /** The neighbours whose edge is open at `sessionId`. */
     openEdgePeerIds(sessionId: string): readonly string[];
+    /** The neighbours of a relay session whose edge is still opening, until `openMeshEdge`; absent, none. */
+    openingEdgePeerIds?(sessionId: string): readonly string[];
     /** Every copy one exchange may carry before the test fails: a loop that does not stop exceeds it. */
     readonly copyBudget: number;
+    /** The clock of the origin's send quota; absent, the test's. */
+    readonly originQuotaNow?: () => number;
     /** The durable inbound pair of each relay session it names; absent, every relay keeps an in-memory pair. */
     readonly inboundStoresBySessionId?: Readonly<Record<string, ALInboundRuntimeStores>>;
 }
@@ -78,15 +85,20 @@ export function toPromotedLayout(tree: SessionNextHops): RoomLayout {
 
 /** A re-plan keeps the causal revision the fixture's layout was planned from: only the layout version moves. */
 export function toAcceptedLayout(snapshot: GroupSnapshot, layout: RoomLayout, sessionId: string): AcceptedLayout {
+    const revision = { groupRevision: layout.groupRevision ?? 1, presenceRevision: 1 };
     return {
         snapshot: {
             ...snapshot,
             group: {
                 ...snapshot.group,
-                acceptedLayoutIdentity: { groupRevision: 1, presenceRevision: 1, version: layout.version, state: 'active' }
+                acceptedLayoutIdentity: { ...revision, version: layout.version, state: 'active' }
             }
         },
-        overlay: { ...createOriginOverlay(layout.tree[sessionId] ?? [], layout.tree), overlayVersion: layout.version }
+        overlay: {
+            ...createOriginOverlay(layout.tree[sessionId] ?? [], layout.tree),
+            sourceGroupStateCausalRevision: revision,
+            overlayVersion: layout.version
+        }
     };
 }
 
@@ -97,18 +109,41 @@ export function toOpenEdgePeerIds(sessionId: string, trees: readonly SessionNext
 
 export function createLayoutMesh(input: LayoutMeshInput): LayoutMesh {
     const { snapshot, initialTree } = input;
-    const origin = createRtcOriginOverlayFixture({ snapshot, nextHopPeerIds: initialTree.a ?? [], nextHopsBySessionId: initialTree });
+    const origin = createRtcOriginOverlayFixture({
+        snapshot,
+        nextHopPeerIds: initialTree.a ?? [],
+        nextHopsBySessionId: initialTree,
+        quotaNow: input.originQuotaNow
+    });
     origin.ready.peerIds = input.openEdgePeerIds('a');
     const edges = new Map<string, readonly string[]>([['a', origin.ready.peerIds]]);
     const peers = new Map<string, RtcRelayOverlayFixture>();
     for (const sessionId of input.sessionIds.filter((peerId) => peerId !== 'a')) {
-        const neighbourPeerIds = input.openEdgePeerIds(sessionId);
+        const openingPeerIds = input.openingEdgePeerIds?.(sessionId) ?? [];
+        const neighbourPeerIds = [...new Set([...input.openEdgePeerIds(sessionId), ...openingPeerIds])];
         const initialOverlay = createOriginOverlay(initialTree[sessionId] ?? [], initialTree);
         const inboundStores = input.inboundStoresBySessionId?.[sessionId];
-        peers.set(sessionId, createRtcRelayOverlayFixture({ selfPeerId: sessionId, snapshot, neighbourPeerIds, initialOverlay, inboundStores }));
+        peers.set(
+            sessionId,
+            createRtcRelayOverlayFixture({
+                selfPeerId: sessionId,
+                snapshot,
+                neighbourPeerIds,
+                openingPeerIds,
+                initialOverlay,
+                inboundStores,
+                overlayIds: ['room', toScopedOverlayId(snapshot.group)]
+            })
+        );
         edges.set(sessionId, neighbourPeerIds);
     }
     return { snapshot, origin, peers, edges, carriedCounts: new Map(), copyBudget: input.copyBudget };
+}
+
+/** Opens the edge between two relay sessions at both ends. */
+export async function openMeshEdge(mesh: LayoutMesh, leftPeerId: string, rightPeerId: string): Promise<void> {
+    await mesh.peers.get(leftPeerId)!.openEdge(rightPeerId);
+    await mesh.peers.get(rightPeerId)!.openEdge(leftPeerId);
 }
 
 /** `sessionId` takes the snapshot naming `layout` accepted, then `layout` itself. */

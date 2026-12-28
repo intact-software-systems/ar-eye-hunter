@@ -263,6 +263,7 @@ function createTopologyOutboxQueueReader(harness: TopologyRetentionHarness): Out
     const topologyOwners = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: () => topologyGroupSnapshot(harness.groupRef),
         readCurrentGroupSnapshot: async (ref) => await groupStateRepository.readSnapshot(ref),
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000 })
     });

@@ -35,6 +35,7 @@ import { createTestGroup } from '../../../../packages/tests/create-test-group.ts
 import { createOpenTestWebSocket } from '../../../../packages/tests/shared-server/rallar-system/websocket/test-support/open-test-websocket.ts';
 import { attachTestWebSocket } from '../../../../packages/tests/shared/websocket/attach-test-web-socket.ts';
 import { createApiV1RoomWsAuthorizer } from '../../src/services/ws-topic-room-authorizer.ts';
+import { waitUntil } from '../wait-for.ts';
 
 interface RoomDeliveryState {
     current: GroupSnapshot | undefined;
@@ -635,7 +636,7 @@ test('a principal broadcast to the sender\'s own principal reaches that principa
             const accepted = await harness.service.acceptIncomingMessage(message, 'alice');
             assert.deepEqual(accepted.right, { kind: 'admitted' }, fanout);
             await waitForRoomFrames(() => readChatIds(frames['alice-2']!).length >= 1);
-            await waitForRoomFrames(() => false);
+            await letRoomFramesArrive();
 
             assert.deepEqual(readChatIds(frames['alice-2']!), [message.id.msgId], fanout);
             for (const outside of ['alice', 'bob', 'carol']) {
@@ -671,7 +672,7 @@ test('a principal broadcast whose principal has no live session in the room reac
             });
 
             const accepted = await harness.service.acceptIncomingMessage(message, 'bob');
-            await waitForRoomFrames(() => false);
+            await letRoomFramesArrive();
 
             assert.deepEqual(accepted.right, { kind: 'admitted' }, fanout);
             for (const sessionId of ['alice', 'bob', 'carol']) {
@@ -824,7 +825,7 @@ test('a world broadcast reaches each live connection of the authenticated scope 
             assert.deepEqual(accepted.right, { kind: 'admitted' }, fanout);
             await waitForRoomFrames(() => readTopicIds(frames['bob']!, 'app.news').length >= 1);
             // Settles every path that could still deliver, so a second copy or a stray one would have arrived.
-            await waitForRoomFrames(() => false);
+            await letRoomFramesArrive();
 
             assert.deepEqual(readTopicIds(frames['bob']!, 'app.news'), [message.id.msgId], fanout);
             assert.deepEqual(readTopicIds(frames['foreign']!, 'app.news'), [], fanout);
@@ -860,7 +861,7 @@ test('an all broadcast from a client is refused unauthorized and reaches no one'
         });
 
         const accepted = await harness.service.acceptIncomingMessage(message, 'alice');
-        await waitForRoomFrames(() => false);
+        await letRoomFramesArrive();
 
         assert.equal(accepted.left?.code, 'unauthorized');
         assert.deepEqual(senderFrames.map((frame) => decodeALNackPayload(JSON.parse(decodePersistedALMessage(frame).payload.resource)).reason), [
@@ -956,7 +957,7 @@ for (
             const message = leaderMessage(sender, targets);
 
             const accepted = await harness.service.acceptIncomingMessage(message, sender);
-            await waitForRoomFrames(() => false);
+            await letRoomFramesArrive();
 
             assert.equal(accepted.left?.code, 'unauthorized');
             assert.deepEqual(
@@ -1158,10 +1159,15 @@ function addRecordingConnection(server: JsonWebSocketServer, sessionId: string):
 
 /** Admission returns before the inbound worker delivers, and the outbox worker sends on a later batch still. */
 async function waitForRoomFrames(isSettled: () => boolean): Promise<void> {
-    for (let attempt = 0; attempt < 200 && !isSettled(); attempt += 1) {
+    await waitUntil('the room frames', isSettled);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+}
+
+/** Gives a frame that must not arrive the turns in which it would have. */
+async function letRoomFramesArrive(): Promise<void> {
+    for (let turn = 0; turn <= 200; turn += 1) {
         await new Promise((resolve) => setTimeout(resolve, 1));
     }
-    await new Promise((resolve) => setTimeout(resolve, 1));
 }
 
 function roomMessage(floors: Readonly<{ minSnapshotVersion?: number; rosterVersion?: number; }> = {}): ALMessage {

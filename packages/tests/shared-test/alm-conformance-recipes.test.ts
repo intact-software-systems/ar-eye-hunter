@@ -368,6 +368,7 @@ const SCENARIO_KEYS_BY_CARRIER = {
         'server-command',
         'server-originated',
         'server-ordered-entry',
+        'server-ordered-gap-repair',
         'capacity',
         'capacity-age',
         'capacity-tracks',
@@ -491,7 +492,7 @@ function toInterleavedRoles(key: string): readonly string[] {
     if (key === 'paced-isolation-lists' || key === 'repair-exhausted') {
         return ['sender', 'receiver', 'recipient-b'];
     }
-    return key === 'server-ordered-entry' ? ['sender', 'receiver', 'sibling'] : ['sender', 'receiver'];
+    return key.startsWith('server-ordered-') ? ['sender', 'receiver', 'sibling'] : ['sender', 'receiver'];
 }
 
 function toAllRoleRecipes(scenarios: readonly AlmConformanceScenario[]): readonly RallarBlackBoxTestRecipe[] {
@@ -664,7 +665,7 @@ describe('alm-conformance recipe family', () => {
                 const threeRoles = threeAgentIds.includes(scenario.scenarioId);
                 const twoPages = ['durable-takeover', 'flush-on-hide', 'subscription-successor'].includes(scenario.scenarioId);
                 const fourRoles = FOUR_ROLE_KEYS.some((scenarioId) => scenarioId === scenario.scenarioId);
-                const twoSessions = fourRoles || scenario.scenarioId === 'server-ordered-entry' ||
+                const twoSessions = fourRoles || scenario.scenarioId.startsWith('server-ordered-') ||
                     scenario.scenarioId === GRANTED_RTC_PRINCIPAL_KEY ||
                     AUDIENCE_KEYS.some((scenarioId) => scenarioId === scenario.scenarioId);
                 expect(scenario.roles, scenario.scenarioKey).toEqual(

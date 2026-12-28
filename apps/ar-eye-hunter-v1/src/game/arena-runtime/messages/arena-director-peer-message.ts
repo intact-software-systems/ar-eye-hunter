@@ -2,7 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from 'react';
 
 import type { AuthSession } from '@shared/api/api-config.ts';
 
-import type { ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
+import type { ArenaSnapshot, ShotAccepted } from '@ar-eye-hunter/arena-contracts.ts';
 import { hydrateArenaSnapshot, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
 import type {
     ArenaDirectorPoseFrame,
@@ -40,50 +40,27 @@ export function acceptArenaDirectorPeerMessage(
         acceptArenaDirectorPoseFrame(input, message, isCurrent);
         return true;
     }
-    return acceptArenaDirectorShot(input, message, isCurrent);
+    return false;
 }
 
-export function acceptArenaDirectorShot(
+/** Shows other players' shots; a player's own shot is drawn as it is fired. */
+export function acceptArenaRemoteShots(
     input: ArenaShotProjectionInput,
-    message: GameRealtimeMessage,
+    shots: readonly ShotAccepted[],
     isCurrent: () => boolean
-): boolean {
-    const nowEpochMs = input.nowMs();
+): void {
+    const receivedAtEpochMs = input.nowMs();
     const currentSessionId = input.sessionRef.current?.sessionId;
-    if (message.kind === 'director-shot-event') {
-        const shot = message.shot;
-        if (shot.sessionId !== currentSessionId) {
-            input.setRemoteShots((previous) =>
-                !isCurrent() ? previous : [
-                    ...previous.slice(-24),
-                    {
-                        id: `${shot.sessionId}:${shot.seq}`,
-                        shot,
-                        receivedAtEpochMs: nowEpochMs
-                    }
-                ]
-            );
-        }
-        return true;
+    const received = shots
+        .filter(({ shot }) => shot.sessionId !== currentSessionId)
+        .map((accepted) => ({
+            id: `${accepted.shot.sessionId}:${accepted.shot.seq}:${accepted.revision}`,
+            accepted,
+            receivedAtEpochMs
+        }));
+    if (received.length > 0) {
+        input.setRemoteShots((previous) => isCurrent() ? [...previous.slice(-32), ...received] : previous);
     }
-    if (message.kind === 'director-shot-accepted') {
-        const accepted = message.accepted;
-        if (accepted.shot.sessionId !== currentSessionId) {
-            input.setRemoteShots((previous) =>
-                !isCurrent() ? previous : [
-                    ...previous.slice(-32),
-                    {
-                        id: `${accepted.shot.sessionId}:${accepted.shot.seq}:${accepted.revision}`,
-                        shot: accepted.shot,
-                        accepted,
-                        receivedAtEpochMs: nowEpochMs
-                    }
-                ]
-            );
-        }
-        return true;
-    }
-    return false;
 }
 
 function acceptArenaDirectorPoseFrame(

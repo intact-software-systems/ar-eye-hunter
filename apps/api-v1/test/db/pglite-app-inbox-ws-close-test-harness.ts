@@ -42,6 +42,7 @@ import { TEST_DISCONNECTED_SESSION_RETENTION_MS } from '../../../../packages/tes
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE } from '../api-v1-test-ws-outbound-admission-namespace.ts';
+import { waitFor } from '../wait-for.ts';
 import { waitForPGliteFirstRetryEligibility } from './pglite-app-inbox-test-runtime.ts';
 import { FUTURE_MS } from './pglite-auth-test-harness.ts';
 
@@ -165,7 +166,7 @@ async function waitForNewPGliteQueueEntry(
     sql: PGliteSql,
     queued: ReadonlySet<string>
 ): Promise<ResourceEntry> {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
+    return await waitFor('the queued authorised connect', async () => {
         const rows = await sql<{ topic: string; resource: string; context: string; }[]>`
           select ri_topic_id as topic, ri_resource_id as resource, fk_ext_bank_id as context from resource_inbox
           where ri_type_id = 'APP_INBOX'
@@ -173,15 +174,10 @@ async function waitForNewPGliteQueueEntry(
         const row = rows.find((candidate) =>
             !queued.has(`${candidate.topic}|${candidate.resource}|${candidate.context}`)
         );
-        const entry = row === undefined
+        return row === undefined
             ? undefined
             : await reader.inbox.getItem({ topicId: row.topic, resourceId: row.resource, contextId: row.context });
-        if (entry !== undefined) {
-            return entry;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error('The authorised connect was not queued');
+    });
 }
 
 export async function assertPGliteQueuedTypes(

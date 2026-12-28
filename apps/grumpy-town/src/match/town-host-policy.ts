@@ -2,8 +2,8 @@ import type { RallarGroupDirectorAppointment } from '@shared/api/group-director.
 import type { RoomDirectorSuccession } from '@shared/api/room-directors/room-director-succession-record.ts';
 
 /**
- * Grumpy Town configures this before a town's first host appointment. A half-second reconnect window keeps three
- * seconds of the silent host-loss budget for observing the appointment and resuming play. A town has no deputy, so
+ * Grumpy Town configures this before a town's first host appointment. A half-second reconnect window lets the other
+ * players appoint a new host soon after a silent one's room lease ends. A town has no deputy, so
  * its deputy window never runs; it stays at the server's 30 s default, the value a room without a configured window
  * stores.
  */

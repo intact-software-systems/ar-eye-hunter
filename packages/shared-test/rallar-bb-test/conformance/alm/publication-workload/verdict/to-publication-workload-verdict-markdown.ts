@@ -16,6 +16,7 @@ import type {
     PublicationWorkloadJudgedVerdict,
     PublicationWorkloadVerdict
 } from './compute-publication-workload-verdict.ts';
+import { toPublicationWorkloadReplicaFaultLines } from './fault/to-publication-workload-replica-fault-lines.ts';
 import { toPublicationWorkloadRecordingLines } from './recordings/to-publication-workload-recording-lines.ts';
 
 /** The record names every missing frame; a summary that listed thousands would not be read. */
@@ -44,6 +45,7 @@ function toIncompleteLines(verdict: PublicationWorkloadIncompleteVerdict): reado
         '',
         ...verdict.failures.map((failure) => `- ${failure}`),
         '',
+        ...toFaultLines(verdict),
         ...toListLines('What the evidence lacks:', verdict.evidenceIssues),
         ...toListLines('Not compared:', verdict.notCompared),
         ...toListLines(
@@ -55,6 +57,12 @@ function toIncompleteLines(verdict: PublicationWorkloadIncompleteVerdict): reado
         ...toMissingLines(verdict.missingSoFar),
         ...(verdict.recordings === null ? [] : ['', ...toPublicationWorkloadRecordingLines(verdict.recordings)])
     ];
+}
+
+function toFaultLines(
+    { replicaFault }: PublicationWorkloadJudgedVerdict | PublicationWorkloadIncompleteVerdict
+): readonly string[] {
+    return replicaFault === undefined ? [] : toPublicationWorkloadReplicaFaultLines(replicaFault);
 }
 
 function toListLines(title: string, items: readonly string[]): readonly string[] {
@@ -116,6 +124,7 @@ function toJudgedLines(verdict: PublicationWorkloadJudgedVerdict): readonly stri
         `${published.droppedSends ?? 0} sends dropped by the fault, ` +
         `${lost} lost and ${overtaken} overtaken over ${deliveries.length} publisher and subscriber pairs.`,
         '',
+        ...toFaultLines(verdict),
         ...verdict.rooms.flatMap(toRoomLines),
         ...toClockLines(verdict.clocks),
         ...toAgeLines(verdict.ages),
@@ -143,7 +152,7 @@ function toRoomLines(room: PublicationWorkloadRoomVerdict): readonly string[] {
     const overtaken = toListedFrames(
         room,
         (delivery) => delivery.overtaken,
-        ({ refusedByAgentId }) => refusedByAgentId
+        ({ skippedByAgentId }) => skippedByAgentId
     );
     if (room.deliveries.every(({ lostFrames, overtakenFrames }) => lostFrames + overtakenFrames === 0)) {
         return [];
@@ -189,22 +198,22 @@ function toOvertakenLines(room: PublicationWorkloadRoomVerdict, overtaken: reado
             `- ${delivery.subscriberAgentId}: ${delivery.overtakenFrames} of ${delivery.publisherAgentId}`
         ),
         '',
-        '| Frame | Publisher | Subscriber | Sent at | Layout before | Layout after | Refused by |',
+        '| Frame | Publisher | Subscriber | Sent at | Layout before | Layout after | Skipped by |',
         '| ----- | --------- | ---------- | ------- | ------------- | ------------ | ---------- |',
-        ...toFrameLines(overtaken.map(({ row, refusedBy }) => `${row} ${refusedBy} |`)),
+        ...toFrameLines(overtaken.map(({ row, skippedBy }) => `${row} ${skippedBy} |`)),
         ''
     ];
 }
 
 interface ListedFrame {
     readonly row: string;
-    readonly refusedBy: string;
+    readonly skippedBy: string;
 }
 
 function toListedFrames<TFrame extends PublicationWorkloadMissingFrame>(
     room: PublicationWorkloadRoomVerdict,
     toFrames: (delivery: PublicationWorkloadRoomVerdict['deliveries'][number]) => readonly TFrame[],
-    toRefusedBy: (frame: TFrame) => string
+    toSkippedBy: (frame: TFrame) => string
 ): readonly ListedFrame[] {
     return room.deliveries
         .flatMap((delivery) => toFrames(delivery).map((frame) => ({ delivery, frame })))
@@ -213,7 +222,7 @@ function toListedFrames<TFrame extends PublicationWorkloadMissingFrame>(
             row: `| ${frame.seq} | ${delivery.publisherAgentId} | ${delivery.subscriberAgentId} | ` +
                 `${toTime(frame.sentAtEpochMs)} | ${toNearText(frame.layoutChangeBefore)} | ` +
                 `${toNearText(frame.layoutChangeAfter)} |`,
-            refusedBy: toRefusedBy(frame)
+            skippedBy: toSkippedBy(frame)
         }));
 }
 

@@ -51,7 +51,7 @@ const outcome = await startMixedRtcFleet(assignment, {
         ? () => launchCloudflare({ accountId, apiToken, signal, request: fetch })
         : undefined,
     join: async (session, provider, agentId) =>
-        joinMixedRtcAgent(await session.connect(), provider, { runId, agentId, signal }),
+        joinMixedRtcAgent(await session.connect(), provider, { runId, agentId, signal, operatorToken: readToken }),
     run: (agents) =>
         controller ? runHostedRecipe({ ...config, ...controller }, agents) : runGithubWorker(config, agents)
 }, signal);

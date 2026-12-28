@@ -338,14 +338,24 @@ asked (D290), so it plans from the current durable snapshot, which is at or past
 that revision; a later revision folded into that plan leaves its own queued
 row nothing new to publish. `reshape-due` work, the wake-up of a held reshape,
 carries the `groupRef` and the gate period it was queued under, and plans from
-the current durable snapshot as `group-revision` work does. `rtt-refresh` work
+the current durable snapshot as `group-revision` work does. `dead-link-report`
+work, one row for the start of an accepted dead-link report and one delayed row
+for its end, carries the `groupRef` and plans as `group-revision` work does too.
+A plan whose layout is a tree follows the reports. One whose layout is a mesh follows
+them only when its players could no longer all reach each other, and adds the missing
+links alone; what remains is a stated limit (`docs/rallar-alm-limits.md`). Every two
+players of a star are linked, so no layout can add a way there. The report counts for
+the next tree.
+`rtt-refresh` work
 embeds the snapshot it measured and adopts a dominating current snapshot. A dominated current snapshot never
 replaces the embedded one, and an incomparable tuple fails. Graph planning occurs outside the runtime-state transaction. `readTopologyMutation`, `computeTopologyMutation`,
 `validateTopologyMutation`, and `writeTopologyMutation` implement the current
 commit path. The write transaction CAS-guards the snapshot first, then inserts
 the compact work claim and immutable publication, then writes the reshape gate
 record conditionally on the revision the work read, then inserts the rows the
-commit wakes, a held reshape's `reshape-due` row among them. A conflict persists nothing
+commit wakes, a held reshape's `reshape-due` row among them, and writes the row
+of the layout's planning inputs conditionally on the revision the work read,
+unless that row already says the same. A conflict persists nothing
 and returns to its ResourceInbox/QueueBox attempt boundary. AppInbox owns
 incoming HTTP/WS mutation retries. Downstream `APP_OUTBOX` work such as
 the RTC topology work handler repeats the full read/compute/validate/write sequence on
@@ -561,10 +571,11 @@ shutdown instead of silently reusing the identity.
 
 Reconnect hydration batches connections for 25 milliseconds and scans durable
 topology in pages of 100. For every candidate session/group pair it reloads the
-durable group twice around the current topology read, requires active
-membership, the exact session generation and principal, live presence, and an
-unexpired group, then performs an identity-fenced send to that socket
-generation. Failed reads retry with bounded delays while the same generation
+durable group twice around the current topology read. It requires active
+membership, the session listed for the same principal with a live lease, and an
+unexpired group. The listed generation can be the one before a reconnect until
+the presence summary follows (D1337). The send is fenced to exactly the socket
+generation that reconnected. Failed reads retry with bounded delays while the same generation
 remains open. This is current-state convergence, not historical per-session
 acknowledgement.
 
@@ -585,8 +596,10 @@ metadata. They reject malformed authoritative bodies, missing or invalid
 metadata headers, and header/body revision disagreement. A room session refresh
 uses one exact group point read without a floor, then performs a best-effort
 exact topology read-through for an active local session and adopts the current
-server overlay. Top-level room and people refreshes continue to use complete
-durable collections.
+server overlay. An accepted layout from the read that is ahead of the one the
+browser's group snapshot names, or incomparable with it, waits as planned until
+a group snapshot names it, and the accepted slot stays as it was. Top-level room
+and people refreshes continue to use complete durable collections.
 
 Group presence and client presence converge independently. A new RTC peer needs
 both a lifecycle-selected authoritative server layout and live presence in that
@@ -607,10 +620,15 @@ no startup phase. Before a room names a peer the admission answers an inbound
 offer with `retry` (`deny` at a full cap with no early peer and no edge retained
 from a replaced layout to close) and an
 outbound dial with `deny`, both under the reason `stage-layout-mismatch`, and a
-layout adoption releases the held offers it now admits. Automatic reconciliation, direct lane requests, and incoming offers
+layout adoption releases the held offers it now admits. Only the side that
+answers holds them: the side that sends the offers drops a refused signal and
+makes its own offer when it connects (D1334). Automatic reconciliation, direct lane requests, and incoming offers
 use the same cached group permission. Signaling
 is decoded before retry-budget consumption or native allocation. Reusable live
-peers can process subsequent signaling even when new-peer admission is denied.
+peers can process subsequent signaling even when new-peer admission is denied;
+an offer waits, under the same reason, while no room of the connection's
+application and workspace allows dialing its peer, because the answer names that
+room.
 Replacement first tears down the unusable owner, then applies current admission
 and attempt accounting. Creation observers run after native allocation and before
 data/media lane startup; deletion observers run after owned teardown. Reentrant
@@ -631,7 +649,10 @@ runtime therefore starts at the earliest the server's time can be when the page
 connects, not at the device's clock, which can go back between two connects
 ([D1298](decisions/alm/d962-onwards.md#d1298)). The two sides' generations are
 never compared with each other: a receiver compares only generations that
-runtimes of the same remote session assigned.
+runtimes of the same remote session assigned. A signal's unicast target also
+names, as `groupRef`, the first room in the connection's application and
+workspace that allows dialing the peer. A peer that no such room allows dialing
+is neither dialed nor sent a signal ([D1256](decisions/alm/d962-onwards.md#d1256)).
 
 A connection keeps one mark, the highest remote generation whose Offer or
 Answer it has applied, for the lifetime of the instance, and refuses every
@@ -640,7 +661,8 @@ handling: no remote description and no answer. Each refusal is a
 `native-signal-decision` row with disposition `offer-superseded` or
 `answer-superseded` carrying the refused signal's `connectionGeneration` and
 the `appliedRemoteGeneration`. An equal generation is the same remote
-connection renegotiating and is applied as before; a higher one is applied and
+connection renegotiating and is applied, unless it is a copy of an offer that
+was already answered; a higher one is applied and
 raises the mark, so a remote connection that answered this side's offer
 outranks an older one whose offer arrives later. An offer of a higher
 generation is answered on a fresh native connection when the current one has
@@ -668,6 +690,26 @@ while it is still dial-allowed and within its attempt budget; on the waiting
 side the new instance waits for the remote's offer. A remote that alternates
 higher offers with lower answers ends `connect-exhausted` with the budget's
 cooldown, so the replacements are bounded.
+
+An Offer or Answer can be lost, and the browser asks for an offer only once.
+The offering connection therefore sends its open offer again after 2 s, then
+after 4, 8, 16 and each further 32 s, until it is answered, rolled back or its
+connection ends ([RTC3](decisions/rtc.md#rtc3)). A copy has the same offer id
+and a new message id, so the receiver's duplicate check lets it through. A
+connection that already answered that offer sends the answer again and applies
+nothing. One whose browser refused the answer takes the copy, polite or not:
+only an open offer of its own collides with an offer. A copy is marked. The side
+that sends the offers drops a copy while it has no connection to that page,
+because the copy can belong to a connection from before a reload. At set-up the
+30 s establishment timeout stays behind this as the last resort.
+
+A peer whose native connection reports `connected` counts as down when its SCTP
+association is closed and none of its channels is open. A page that goes away
+ends its channels and its association at once, seconds before the connection
+says so. An association that reads closed below an open channel is a working
+link: Chromium keeps that value when the handshake failed once and then
+succeeded with the peer's next native connection
+([D1421](decisions/alm/d1421.md)).
 
 An offer below the mark stays refused rather than replacing the instance:
 replacing would tear down the instance negotiating with the newest remote

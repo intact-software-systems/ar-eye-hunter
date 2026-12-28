@@ -7,10 +7,7 @@ import type { RtcSignalingDiagnostics } from '@shared/webrtc/rtc-signaling-diagn
 import { createNativeRtcConnectionFixture, installNativeRtcRuntime } from '../native-rtc-connection-fixture.ts';
 import { UNGATED_TEST_PEER_ADMISSION } from '../ungated-test-peer-admission.ts';
 
-it.each([
-    { transitMs: 100, removed: false },
-    { transitMs: 8_619, removed: true }
-])('checks the original answering peer at answer application after $transitMs ms in transit', async ({ transitMs, removed }) => {
+it.each([100, 8_619])('keeps the answering peer until its answer is applied after %i ms in transit', async (transitMs) => {
     vi.useFakeTimers();
     const runtime = installNativeRtcRuntime();
     const events: RtcSignalingDiagnostics.Event[] = [];
@@ -41,7 +38,8 @@ it.each([
     await vi.advanceTimersByTimeAsync(transitMs);
     await offerer.receive(answer);
     expect(receiving.remoteDescription?.type).toBe('answer');
-    expect(original.connectionState === 'closed').toBe(removed);
+    expect(original.connectionState).not.toBe('closed');
+    expect(answerer.nativePeer('a-self')).toBe(original);
 
     const created = events.find((event) => event.kind === 'native-signal-decision' && event.disposition === 'local-answer-description-returned');
     if (created?.kind !== 'native-signal-decision') {
@@ -52,22 +50,6 @@ it.each([
         localSessionId: 'z-peer',
         nativeIdentity: { peerConnectionId: { status: 'observed' } }
     });
-    if (removed) {
-        expect(events).toContainEqual(expect.objectContaining({
-            kind: 'service-peer-observation',
-            localSessionId: 'z-peer',
-            service: expect.objectContaining({
-                stage: 'establishment-timeout',
-                removalDisposition: 'original-removed',
-                watchStartedAtEpochMs: start,
-                watchTimedOutAtEpochMs: start + 30_000,
-                native: expect.objectContaining({ identity: created.nativeIdentity })
-            })
-        }));
-    }
-    else {
-        expect(answerer.nativePeer('a-self')).toBe(original);
-    }
     expect(events).toContainEqual(expect.objectContaining({
         kind: 'native-signal-decision',
         disposition: 'remote-description-returned',

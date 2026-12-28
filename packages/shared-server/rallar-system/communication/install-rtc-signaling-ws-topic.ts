@@ -1,8 +1,10 @@
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { AppTopics } from '@shared/api/api-config.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import { AtMostOnceRuns } from '@shared/cache/at-most-once-runs.ts';
 import type { ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 import type { WebSocketServerMessageContext } from '@shared/services/queue-message-callbacks.ts';
 import type { WsServerLiveSendResult } from '@shared/services/ws-queue-box-server/ws-queue-box-server-contracts.ts';
@@ -20,8 +22,12 @@ import type { RallarServerWsRouterOptions } from '../websocket/router/rallar-ser
 import type { DecideSessionRouteDelivery } from '../websocket/session-route/session-route-delivery.ts';
 import { decodeRtcSignalingRoute } from './decode-rtc-signaling-route.ts';
 import { isInstanceLocalRtcSignal } from './is-instance-local-rtc-signal.ts';
+import { RtcSignalRoomCheck } from './rtc-signal-room-check.ts';
 
-/** Invokes one dispatch in an isolated query scope. The same scope remains active until its timing row is recorded. */
+/**
+ * Invokes an action in an isolated query scope: a dispatch, whose scope remains active until its timing row is
+ * recorded, and within it the dispatch's room read. A query counts in the innermost scope it was issued in.
+ */
 export interface RtcSignalingQueryTiming {
     run<T>(action: () => Promise<T>): Promise<T>;
     getDetails(): RtcSignalingQueryDetails | undefined;
@@ -38,7 +44,15 @@ export interface InstallRtcSignalingWsTopicInput {
     readonly publication: RtcSignalingPublication | undefined;
     /** Asked once for each hand-over, with the recipient's socket here, before anything is written or published. */
     readonly decideDelivery: DecideSessionRouteDelivery;
+    /**
+     * The current snapshot of the room a signal names, read before the route is asked (D1256): at most once for each
+     * hand-over, and not while a read of the last second shows both members (D1278); undefined when the store holds no
+     * such room. A read must end at some time: until a read past its deadline ends, no other is made for its room.
+     */
+    readonly readRoom: (room: GroupRef) => Promise<GroupSnapshot | undefined>;
     readonly nowEpochMs: () => number;
+    /** Ends the wait for a room read, and dates it on a clock that must not be set back (`RtcSignalRoomCheck`). */
+    readonly timers: Timers;
     /**
      * Receives one `rtc-signaling-relay` row per hand-over of a signal, named for where that hand-over left it and
      * timed from its dispatch: a copy handed again has a row for each hand-over. The `ws-receipt` row of the same
@@ -53,12 +67,14 @@ interface RelayRtcSignalingMessageInput extends InstallRtcSignalingWsTopicInput 
     readonly entry: ResourceEntry;
     readonly context: WebSocketServerMessageContext;
     readonly recipientSessionId: string;
+    readonly room: GroupRef;
     /**
      * The sockets here a signal was written to, by signal and connection generation. The lane hands a copy again when
      * its dispatch fails after that write, in an observer the lane calls after the relay, and that copy is not written
      * twice.
      */
     readonly writtenSockets: AtMostOnceRuns<string>;
+    readonly roomCheck: RtcSignalRoomCheck;
 }
 
 interface PublishRtcSignalingNoticeInput {
@@ -75,6 +91,8 @@ interface RtcSignalingRelayAttempt {
     sent: Pick<WsServerLiveSendResult, 'sentCount' | 'recipientCount'>;
     operation: RtcSignalingRelayOperation;
     publicationStartedAtMs: number | undefined;
+    /** The queries the room read issued; undefined when none was observed. */
+    roomRead: RtcSignalingQueryDetails | undefined;
 }
 
 type RtcSignalingRelayOperation = typeof RTC_SIGNALING_STAGES.relay[number];
@@ -84,6 +102,7 @@ const RTC_SIGNALING_WRITTEN_SOCKET_KEYS = 4_096;
 
 export function installRtcSignalingWsTopic(input: InstallRtcSignalingWsTopicInput): void {
     const writtenSockets = new AtMostOnceRuns<string>({ maxKeys: RTC_SIGNALING_WRITTEN_SOCKET_KEYS });
+    const roomCheck = new RtcSignalRoomCheck({ nowEpochMs: input.nowEpochMs, timers: input.timers });
     input.service.onInboxMessageDo(AppTopics.rtcSignaling, {
         onMessage: (
             message: ALMessage,
@@ -104,7 +123,9 @@ export function installRtcSignalingWsTopic(input: InstallRtcSignalingWsTopicInpu
                     entry,
                     context,
                     recipientSessionId: route.right.toId,
-                    writtenSockets
+                    room: route.right.room,
+                    writtenSockets,
+                    roomCheck
                 };
                 return input.timing && input.queryTiming
                     ? input.queryTiming.run(() => relayRtcSignalingMessage(relay))
@@ -126,7 +147,8 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
         dispatchedAtMs: relay.nowEpochMs(),
         sent: { recipientCount: 0, sentCount: 0 },
         operation: 'undelivered',
-        publicationStartedAtMs: undefined
+        publicationStartedAtMs: undefined,
+        roomRead: undefined
     };
     let status: RallarTimingStatus = 'ok';
     let publicationError: Error | undefined;
@@ -147,8 +169,25 @@ async function relayRtcSignalingMessage(relay: RelayRtcSignalingMessageInput): P
     }
 }
 
+/** Reads the room in a query scope of its own, while the dispatch has one. */
+async function readRoomTimed(attempt: RtcSignalingRelayAttempt): Promise<GroupSnapshot | undefined> {
+    const { relay } = attempt;
+    if (relay.timing === undefined || relay.queryTiming === undefined) {
+        return await relay.readRoom(relay.room);
+    }
+    return await relay.queryTiming.run(async () => {
+        const snapshot = await relay.readRoom(relay.room);
+        attempt.roomRead = readRelayQueryDetails(relay.queryTiming);
+        return snapshot;
+    });
+}
+
 /**
- * The session route decides before anything is written (D1254), and no read is made. A recipient whose connection is
+ * A signal names its room, and it is relayed only between current members of that room (D1256): this process, the
+ * sender's, checks that before the route is asked, by a room read or by one of the last second (D1278). A signal that
+ * fails is neither written nor published. One whose room does not answer in time is not relayed either, and the lane
+ * hands it again until it expires.
+ * The session route then decides before anything is written (D1254) and reads nothing. A recipient whose connection is
  * here is sent the signal at once and nothing is published. One with no connection here, or whose socket here did not
  * take the signal, has it published for the other instances, whose subscribers skip this publisher's own notices and
  * ask their own route. A signal for a connection held here is neither written nor published while this process's lease
@@ -161,7 +200,15 @@ async function relayRtcSignalingAttempt(attempt: RtcSignalingRelayAttempt, scope
         attempt.operation = 'expired-before-dispatch';
         return;
     }
-    const socket = relay.context.server.connections.get(relay.recipientSessionId);
+    const { room, recipientSessionId } = relay;
+    const isBetweenMembers = await relay.roomCheck.isBetweenMembers(
+        { room, senderSessionId: relay.message.id.senderId, recipientSessionId },
+        () => readRoomTimed(attempt)
+    );
+    if (!isBetweenMembers) {
+        return;
+    }
+    const socket = relay.context.server.connections.get(recipientSessionId);
     const delivery = relay.decideDelivery(socket);
     if (delivery === 'refuse') {
         return;
@@ -258,7 +305,7 @@ function recordRtcSignalingRelayTiming(
     status: RallarTimingStatus,
     publicationError: Error | undefined
 ): void {
-    const { relay, sent, operation, dispatchedAtMs, publicationStartedAtMs } = attempt;
+    const { relay, sent, operation, dispatchedAtMs, publicationStartedAtMs, roomRead } = attempt;
     const end = relay.nowEpochMs();
     const socketEnd = publicationStartedAtMs ?? end;
     recordRallarTiming({
@@ -270,6 +317,12 @@ function recordRtcSignalingRelayTiming(
             traceId: relay.message.id.traceId,
             details: {
                 ...readRelayQueryDetails(relay.queryTiming),
+                ...(roomRead === undefined
+                    ? {}
+                    : {
+                        roomReadQueryCount: roomRead.queryCount,
+                        roomReadMs: roomRead.queryPreSendMs + roomRead.queryResponseMs + roomRead.queryCompletionMs
+                    }),
                 msgId: relay.message.id.msgId,
                 senderId: relay.message.id.senderId,
                 recipientCount: sent.recipientCount,

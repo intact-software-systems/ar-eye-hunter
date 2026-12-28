@@ -102,6 +102,7 @@ CREATE TABLE IF NOT EXISTS rtc_topology_delivery_stream
     head_sequence          bigint                   NOT NULL DEFAULT 0,
     retained_from_sequence bigint                   NOT NULL DEFAULT 1,
     lease_expires_at       timestamp(3) with time zone NOT NULL,
+    link_address           text,
     created_at             timestamp(3) with time zone NOT NULL DEFAULT now(),
     updated_at             timestamp(3) with time zone NOT NULL DEFAULT now(),
     CONSTRAINT rtc_topology_delivery_stream_pk PRIMARY KEY (stream_id),

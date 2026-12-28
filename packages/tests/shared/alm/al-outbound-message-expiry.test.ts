@@ -264,6 +264,7 @@ describe('outbound message expiry', () => {
                 preparedMessages: []
             }),
             planRepairMessage: undefined,
+            planWaitingMessage: undefined,
             hopPeerIds: undefined,
             relayPeerId: undefined,
             diagnostics: undefined,

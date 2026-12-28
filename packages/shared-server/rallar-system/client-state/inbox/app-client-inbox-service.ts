@@ -189,13 +189,15 @@ export class AppClientInboxService {
         );
     }
 
+    /** With a due time, the disconnect runs no sooner. */
     public async enqueueAuthorisedWsClientDisconnect(
-        input: ToAuthorisedWsClientDisconnectEnqueueInput
+        input: ToAuthorisedWsClientDisconnectEnqueueInput,
+        dueAtEpochMs?: number
     ) {
-        return await this.queueEntryWriter.enqueue({
-            ...toAuthorisedWsClientDisconnectEnqueue(input),
-            traceId: newALTraceId()
-        });
+        const enqueue = { ...toAuthorisedWsClientDisconnectEnqueue(input), traceId: newALTraceId() };
+        return dueAtEpochMs === undefined
+            ? await this.queueEntryWriter.enqueue(enqueue)
+            : await this.queueEntryWriter.enqueueDueAt(enqueue, dueAtEpochMs);
     }
 
     /** Ends a connect whose outcome its route never saw, whether it committed, still may, or never can. */

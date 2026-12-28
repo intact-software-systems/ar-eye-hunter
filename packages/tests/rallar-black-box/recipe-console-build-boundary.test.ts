@@ -12,6 +12,9 @@ const appRoot = join(repoRoot, 'apps/rallar-black-box');
 const assertionScript = join(appRoot, 'scripts/assert-experience-chunks.ts');
 const temporaryDirectories: string[] = [];
 
+/** The case runs one real production build, about 2.5 s of a free runner's time and more on a busy one. */
+const PRODUCTION_BUILD_TEST_TIMEOUT_MS = 30_000;
+
 function run(command: string, args: string[], cwd: string): Promise<void> {
     return new Promise((resolveRun, reject) => {
         const child = spawn(command, args, {
@@ -237,5 +240,5 @@ describe('Recipe Console build boundary', () => {
         );
         expect(() => assertExperienceChunkGraph(corruptedTuneGraph))
             .toThrow(/Tune static closure History sentinels are missing/);
-    });
+    }, PRODUCTION_BUILD_TEST_TIMEOUT_MS);
 });

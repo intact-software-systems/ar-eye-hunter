@@ -3,6 +3,9 @@ import type { BrowserServerClock } from '@shared-web/browser/connection/server-c
 import { Either } from '@shared/resilience/Either.ts';
 import type { RemoteClockWindow } from '@shared/resilience/remote-clock.ts';
 
+/** Answers in a row that a page drawing 2 to 3 frames a second got: most over 500 ms, some over the limit. */
+export const BUSY_PAGE_ANSWERS_MS = [1_214, 1_220, 3_264, 707, 539, 556, 850, 610, 732, 4_846, 580, 8_102, 690, 523];
+
 /** An already-acquired clock port for tests whose middleware acquisition is replaced at its owned boundary. */
 class BrowserServerClockFixture implements BrowserServerClockSession.Port {
     readonly #lifetime = new AbortController();

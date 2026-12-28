@@ -228,7 +228,7 @@ it('limits host attendance to the current room and makes it read-only during clo
             selected: null,
             sessions: [other, expired],
             reconnectingRoom: selected.roomRef,
-            error: 'Remote clock request exceeds the allowed round-trip time.'
+            error: 'Your connection is too slow to play. Try again.'
         };
         await act(async () => notify.listener?.(reconnecting));
         const totals = container.querySelectorAll('[aria-label="Live attendance"]');

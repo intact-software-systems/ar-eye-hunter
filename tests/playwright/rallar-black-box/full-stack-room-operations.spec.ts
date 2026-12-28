@@ -9,6 +9,7 @@ import {
 } from './full-stack-helpers.ts';
 
 const config = readFullStackConfig();
+const SESSION_ENDED_FAILURE = 'Room operation or inspection failed: Your session has ended. Sign in to continue.';
 
 test.describe('operator room inspection through visible controls', () => {
     test.skip(!config.enabled, config.skipReason);
@@ -62,7 +63,7 @@ test.describe('operator room inspection through visible controls', () => {
             });
             expect(revoked.status()).toBe(200);
             await page.getByRole('button', { name: 'Refresh room evidence', exact: true }).click();
-            await expect(page.getByRole('alert')).toContainText('401');
+            await expect(page.getByRole('alert')).toHaveText(SESSION_ENDED_FAILURE);
             await expect(page.getByText('No rooms on this page.', { exact: true })).toHaveCount(0);
             await expect(page.getByRole('button', { name: /^Inspect / })).toHaveCount(0);
         }
@@ -199,7 +200,7 @@ test.describe('operator room inspection through visible controls', () => {
         });
         expect(revoked.status()).toBe(200);
         await page.getByRole('button', { name: 'Recompute room topology', exact: true }).click();
-        await expect(page.getByRole('alert')).toContainText('401');
+        await expect(page.getByRole('alert')).toHaveText(SESSION_ENDED_FAILURE);
         await expect(page.getByRole('region', { name: 'Room explanation', exact: true })).toHaveCount(0);
         await expect(page.getByRole('button', { name: /^Inspect / })).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Retry same request', exact: true })).toHaveCount(0);

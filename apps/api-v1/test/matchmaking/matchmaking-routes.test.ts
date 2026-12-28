@@ -55,7 +55,7 @@ test('matchmaking reads and commands bind scope and account to the authenticated
         policy: null,
         serviceId: null
     }]);
-    const partyRequest = { action: 'start-party', searchId: 'party-search', partyId: 'friends', rosterRevision: 3 };
+    const partyRequest = { action: 'start-party', searchId: 'party-search', partyId: 'friends', rosterRevision: 3, opponents: true };
     const partyResponse = await app.request(`${path}/requests/start-party-request-1`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -77,6 +77,8 @@ test('matchmaking requires authentication and rejects caller-supplied authority,
             { action: 'start-party', searchId: 'party', partyId: 'friends', rosterRevision: 1, members: ['alice', 'bob'] },
             { action: 'start-party', searchId: 'party', partyId: 'friends' },
             { action: 'start-party', searchId: 'party', partyId: 'friends', rosterRevision: -1 },
+            { action: 'start-party', searchId: 'party', partyId: 'friends', rosterRevision: 1, opponents: false },
+            { action: 'start', searchId: 'search-alice', opponents: true },
             { action: 'start', searchId: 'search-alice', principalId: 'admin' },
             { action: 'start', searchId: 'search-alice', players: 1 },
             {

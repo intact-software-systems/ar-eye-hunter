@@ -12,6 +12,8 @@ export interface WebSocketClientCallbacks {
     onOpen?: (ev: Event) => void;
     onError?: (ev: Event) => void;
     onClose?: (ev: CloseEvent) => void;
+    /** The client's owner gave up reconnecting; nothing tries again. */
+    onReconnectExhausted?: () => void;
     /** A connect got no URL, and so no ticket either, and opened no socket. */
     onUrlFailed?: (error: Error) => void;
 }
@@ -31,10 +33,14 @@ export type WebSocketUrlProvider = (
     options: WebSocketConnectOptions
 ) => string | Promise<string>;
 
+const SILENT_SOCKET_REASON = 'silent-socket';
+
 export class JsonWebSocketClient {
     public url: string;
     public ws?: WebSocket = undefined;
     private connectPromise?: Promise<void> = undefined;
+    /** Of the current socket. */
+    private socketListening: AbortController | undefined;
     private readonly urlProvider: WebSocketUrlProvider;
     private resolvedRequestId: string | undefined;
     private closeGeneration = 0;
@@ -182,22 +188,51 @@ export class JsonWebSocketClient {
     }
 
     private addSocketEventListeners(socket: WebSocket): void {
-        socket.addEventListener('open', (event: Event) => this.notifyLifecycle((callback) => callback.onOpen?.(event)));
-        socket.addEventListener('message', (event: MessageEvent) => this.dispatchMessage(socket, event));
+        this.socketListening = new AbortController();
+        const options = { signal: this.socketListening.signal };
+        socket.addEventListener(
+            'open',
+            (event: Event) => this.notifyLifecycle((callback) => callback.onOpen?.(event)),
+            options
+        );
+        socket.addEventListener('message', (event: MessageEvent) => this.dispatchMessage(socket, event), options);
         socket.addEventListener(
             'error',
-            (event: Event) => this.notifyLifecycle((callback) => callback.onError?.(event))
+            (event: Event) => this.notifyLifecycle((callback) => callback.onError?.(event)),
+            options
         );
         socket.addEventListener('close', (event: CloseEvent) => {
             // A delayed close from the previous socket must not invalidate its live replacement.
             if (this.ws && this.ws !== socket) {
                 return;
             }
-            this.notifyLifecycle((callback) => callback.onClose?.(event));
-            if (this.ws === socket) {
-                this.ws = undefined;
-            }
-        });
+            this.reportClose(socket, event);
+        }, options);
+    }
+
+    private reportClose(socket: WebSocket, event: CloseEvent): void {
+        this.notifyLifecycle((callback) => callback.onClose?.(event));
+        if (this.ws === socket) {
+            this.ws = undefined;
+        }
+    }
+
+    /**
+     * Ends an open socket whose network path is dead and reports its close at once: the browser reports one only after
+     * a closing handshake, which a dead path cannot finish. Nothing the socket still delivers is heard.
+     */
+    dropSilentSocket(): void {
+        const socket = this.ws;
+        if (socket?.readyState !== WebSocket.OPEN) {
+            return;
+        }
+        this.socketListening?.abort();
+        socket.close(1000, SILENT_SOCKET_REASON);
+        this.reportClose(socket, new CloseEvent('close', { code: 1006, reason: SILENT_SOCKET_REASON }));
+    }
+
+    notifyReconnectExhausted(): void {
+        this.notifyLifecycle((callback) => callback.onReconnectExhausted?.());
     }
 
     private notifyLifecycle(deliver: (callback: WebSocketClientCallbacks) => void): void {

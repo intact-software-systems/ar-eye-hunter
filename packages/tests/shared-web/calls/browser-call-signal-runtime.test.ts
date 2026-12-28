@@ -17,6 +17,7 @@ import type {
 import type { RallarTargetSelector } from '@shared-web/browser/rallar-realtime-facade.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
 
+import { createTestGroup } from '../../create-test-group.ts';
 import { createMessageDelivery } from '../messages/test-message-delivery.ts';
 
 interface CallSignalTestInput {
@@ -134,6 +135,20 @@ describe('BrowserCallSignalRuntime', () => {
                 media: { audio: false, video: true, screen: false }
             }
         }]);
+    });
+
+    it('signals the identity alone of a room the application names by its whole record', async () => {
+        const sent: RallarWsSendInput<unknown>[] = [];
+        const runtime = createDefaultCallSignalRuntime({
+            onSend: (value) => {
+                sent.push(value);
+            }
+        }, unsupportedCallOperation);
+        const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
+
+        await runtime.invite({ peerId: 'peer-caller', roomRef: createTestGroup(roomRef) });
+
+        expect(sent.map(({ payload }) => payload)).toEqual([expect.objectContaining({ roomRef })]);
     });
 
     it('preserves valid optional signal data and false media flags', async () => {

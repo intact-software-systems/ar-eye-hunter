@@ -34,7 +34,9 @@ conversations, mergeability, and merged state are authoritative.
 
 Run `npm run pr:delivery -- status` before broad final validation. If it reports
 `REPAIR_CONFLICT`, repair the conflicting source first and restart from status. Do not spend time on
-governance or broad validation before resolving the real conflict.
+governance or broad validation before resolving the real conflict. Resolve it with a merge of `main`,
+not a rebase, and change nothing else in that merge: when a person resolved only documents, the
+earlier green run still counts (TOOL7).
 
 When GitHub reports `BEHIND` but still reports the PR mergeable, continue the current state. Do not
 update the branch, merge `main`, or rebase merely to follow base movement. Re-review compatibility
@@ -100,6 +102,9 @@ Never push `main`, `master`, or the remote default branch without separate just-
 State the exact remote, destination ref and refspec, resolved full old and new commit IDs, and
 whether the push is forced. Recheck immediately after approval and push only that range. Commit and
 push approvals are independent. These gates do not apply to a non-default destination ref.
+
+The one exception is the merge of a green, settled pull request through GitHub by a session the
+maintainer has given that go-ahead. `AGENTS.md` defines green, settled and the other conditions.
 
 A default-branch commit that changes `docs/app-inbox-direct-write-registry.md`, and a default-branch
 push whose commit range changes it, also quote that file's whole diff in the permission request,

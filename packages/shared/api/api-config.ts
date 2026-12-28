@@ -1,5 +1,10 @@
 import type { GroupRef, GroupStateCausalRevision } from '@shared/api/group-types.ts';
-import { isApiJsonObject, type ApiJsonObject, type ApiJsonValue } from './api-json-value.ts';
+
+import {
+    isApiJsonObject,
+    type ApiJsonObject,
+    type ApiJsonValue
+} from './api-json-value.ts';
 import type { RallarValidationIssue } from './rallar-validation.ts';
 import type { RallarServerWsTopicPolicy } from './ws-topic-policy/rallar-server-ws-topic-policy.ts';
 
@@ -39,7 +44,7 @@ export interface PlatformBuildIssue extends RallarValidationIssue {
 }
 
 /**
- * The first rule both readers of a build apply, the API process and each page's build: it states both its commit id
+ * The first rule every reader of a build applies, a server process or a page's build: it states both its commit id
  * and its commit time, or neither. An issue names the field that is missing.
  */
 export function validatePlatformBuildCompleteness(
@@ -52,7 +57,7 @@ export function validatePlatformBuildCompleteness(
     }];
 }
 
-/** The rule a build stated by the API process and baked into a page both meet. */
+/** The rule a build stated by a server process and one baked into a page both meet. */
 export function validatePlatformBuild(build: PlatformBuild): readonly PlatformBuildIssue[] {
     const { id, committedAtEpochMs } = build;
     // What `git rev-parse HEAD` prints: a SHA-1 or a SHA-256 object name. A page compares ids for equality.
@@ -161,12 +166,11 @@ export const AppTopics = {
     viewResync: 'view.resync',
     groupDirectorySnapshot: 'group-directory.snapshot',
     overlayTopology: 'overlay.topology',
-    rtt: 'rtt'
+    rtt: 'rtt',
+    rtcDeadLink: 'rtc-dead-link'
 } as const;
 
 export type AppTopics = (typeof AppTopics)[keyof typeof AppTopics];
-
-// TODO: Conflict free replicated data types, how to model?
 
 export type PeerId = string;
 
@@ -176,8 +180,15 @@ export interface ClientInfo {
     readonly isOnline: boolean;
 }
 
+// The ICE response also crosses runtimes without the window-only RTCIceServer type.
+interface IceServer {
+    urls: string | string[];
+    username?: string;
+    credential?: string;
+}
+
 export interface IceConfig {
-    readonly iceServers: readonly RTCIceServer[];
+    readonly iceServers: readonly IceServer[];
     readonly expiresAtEpochMs: number;
 }
 

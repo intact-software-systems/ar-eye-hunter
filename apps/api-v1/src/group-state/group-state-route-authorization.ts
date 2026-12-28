@@ -1,6 +1,6 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
-import { readRoomGuestSession } from '@shared-server/http/room-guest-request.ts';
+import { requireGuestOrAccountSession } from '@shared-server/http/room-guest-request.ts';
 import { resolveGroupDirectorUpdate } from '@shared-server/rallar-system/group-state/mutation/aggregate/group-director-update.ts';
 import { canUpdateGroupSnapshot } from '@shared-server/rallar-system/group-state/policy/group-governance-policy.ts';
 import { GroupPolicyDeniedError } from '@shared-server/rallar-system/group-state/policy/group-policy-result.ts';
@@ -10,12 +10,14 @@ import {
 } from '@shared-server/rallar-system/group-state/policy/group-snapshot-visibility-policy.ts';
 import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import type { UpdateGroupRequest, UpsertGroupMemberRequest } from '@shared/api/state-types.ts';
+import type { Context } from 'hono';
 
-import type {
-    GroupStateRouteAuthSession,
-    GroupStateRouteDependencies,
-    GroupStateRouteRequest,
-    GroupStateRouteService
+import {
+    toGroupStateRouteScope,
+    type GroupStateRouteAuthSession,
+    type GroupStateRouteDependencies,
+    type GroupStateRouteRequest,
+    type GroupStateRouteService
 } from './group-state-route-contracts.ts';
 
 interface RequireRoomParticipantSessionInput {
@@ -28,17 +30,49 @@ interface RequireRoomParticipantSessionInput {
 export async function requireRoomParticipantSession(
     { request, roomRef, dependencies, guestScope }: RequireRoomParticipantSessionInput
 ): Promise<GroupStateRouteAuthSession> {
-    const guest = await readRoomGuestSession({
+    return await requireGuestOrAccountSession({
         request,
         readSnapshot: async (room) => {
             const result = await dependencies.readGroupSnapshot(room, { strictMode: true });
-            return result.status === 'found' ? await availableGuestSnapshot(result.snapshot, dependencies.nowEpochMs(), dependencies.isTemporaryGroupAvailable) : undefined;
+            return result.status === 'found'
+                ? await availableGuestSnapshot(
+                    result.snapshot,
+                    dependencies.nowEpochMs(),
+                    dependencies.isTemporaryGroupAvailable
+                )
+                : undefined;
         },
         nowEpochMs: dependencies.nowEpochMs,
         temporaryRoomOnly: guestScope === 'temporary-room',
         roomRef
+    }, () => dependencies.requireApiAuthSession(request));
+}
+
+/** The session of an account, or of a guest of the room the route names. */
+export async function requireRoomRouteSession(
+    context: Context,
+    dependencies: GroupStateRouteDependencies,
+    guestScope?: 'temporary-room'
+): Promise<GroupStateRouteAuthSession> {
+    return await requireRoomParticipantSession({
+        request: context.req,
+        roomRef: { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') },
+        dependencies,
+        guestScope
     });
-    return guest ?? await dependencies.requireApiAuthSession(request);
+}
+
+export function requireJoinAdmissionQuota(
+    dependencies: GroupStateRouteDependencies,
+    groupRef: GroupRef,
+    principalId: string
+): void {
+    dependencies.groupAdmissionQuota.require({ family: 'join-admission', groupRef, principalId });
+}
+
+/** A player asks for a lobby seat, or gives it up, before the room shows itself to them. */
+export function isLobbySeatRequest({ roomLobby }: UpdateGroupRequest): boolean {
+    return roomLobby?.operation === 'release' || roomLobby?.operation === 'wait';
 }
 
 export interface GroupStateRouteAuthorization {
@@ -106,11 +140,7 @@ export function createGroupStateRouteAuthorization(
         },
         async assertCanUpdateGroup(principalId, ref, request) {
             // The AppInbox checks seat eligibility and director authority against the revision it writes.
-            const lobbyOperation = request.roomLobby?.operation;
-            if (
-                lobbyOperation !== 'release' && lobbyOperation !== 'wait' &&
-                resolveGroupDirectorUpdate(request) === null
-            ) {
+            if (!isLobbySeatRequest(request) && resolveGroupDirectorUpdate(request) === null) {
                 await assertCanUpdateGroup(principalId, ref, dependencies);
             }
         },
@@ -151,7 +181,7 @@ async function assertCanReadGroupState(
     assertCanReadGroupSnapshot(authSession.clientId, snapshot);
 }
 
-function assertCanReadGroupSnapshot(principalId: string, snapshot: GroupSnapshot): void {
+export function assertCanReadGroupSnapshot(principalId: string, snapshot: GroupSnapshot): void {
     const result = canReadGroupSnapshot({
         snapshot,
         actor: { principalId }

@@ -473,6 +473,7 @@ test('every committed profile gives the application pool five connections and th
         const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment(profile)));
         assert.equal(configuration.database.applicationPool.maxConnections, 5, profile);
         assert.equal(configuration.database.applicationPool.statementTimeoutMs, 20_000, profile);
+        assert.equal(configuration.database.applicationPool.idleInTransactionTimeoutMs, 10_000, profile);
         assert.equal(configuration.database.listenerPool.maxConnections, 1, profile);
     }
 });
@@ -626,4 +627,62 @@ function assertRecursivelyFrozen(value: object): void {
             assertRecursivelyFrozen(child);
         }
     }
+}
+
+const REPLICA_LINK_ENVIRONMENT = {
+    RALLAR_REPLICA_LINK_LISTEN_HOSTNAME: '10.0.0.2',
+    RALLAR_REPLICA_LINK_LISTEN_PORT: '8443',
+    RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS: 'wss://10.0.0.2:8443',
+    RALLAR_REPLICA_LINK_CERTIFICATE_PATH: '/etc/rallar/link.crt',
+    RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH: '/etc/rallar/link.key',
+    RALLAR_REPLICA_LINK_CA_PATH: '/etc/rallar/link-ca.crt'
+};
+
+test('configuration reader leaves the replica links off when none of their settings is given', async () => {
+    const configuration = await readApiV1Configuration(readerInput(validConfigurationEnvironment()));
+
+    assert.deepEqual(configuration.replicaLink, { mode: 'disabled' });
+});
+
+test('configuration reader turns the replica links on when all six of their settings are given', async () => {
+    const configuration = await readApiV1Configuration(
+        readerInput({ ...validConfigurationEnvironment(), ...REPLICA_LINK_ENVIRONMENT })
+    );
+
+    assert.deepEqual(configuration.replicaLink, {
+        mode: 'mutual-tls',
+        listenHostname: '10.0.0.2',
+        listenPort: 8443,
+        advertisedAddress: 'wss://10.0.0.2:8443',
+        certificatePath: '/etc/rallar/link.crt',
+        privateKeyPath: '/etc/rallar/link.key',
+        certificateAuthorityPath: '/etc/rallar/link-ca.crt'
+    });
+});
+
+for (const missing of Object.keys(REPLICA_LINK_ENVIRONMENT)) {
+    test(`configuration reader refuses replica link settings without ${missing}`, async () => {
+        const error = await captureConfigurationError(
+            readerInput({ ...validConfigurationEnvironment(), ...REPLICA_LINK_ENVIRONMENT, [missing]: undefined })
+        );
+
+        assert.equal(error.issues.some((issue) => issue.environmentName === missing), true);
+    });
+}
+
+for (
+    const [name, value] of [
+        ['RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS', 'ws://10.0.0.2:8443'],
+        ['RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS', 'not an address'],
+        ['RALLAR_REPLICA_LINK_LISTEN_PORT', '0'],
+        ['RALLAR_REPLICA_LINK_LISTEN_PORT', '70000']
+    ] as const
+) {
+    test(`configuration reader refuses ${name}=${value}: a link is dialed over wss on a real port`, async () => {
+        const error = await captureConfigurationError(
+            readerInput({ ...validConfigurationEnvironment(), ...REPLICA_LINK_ENVIRONMENT, [name]: value })
+        );
+
+        assert.equal(error.issues.some((issue) => issue.environmentName === name), true);
+    });
 }

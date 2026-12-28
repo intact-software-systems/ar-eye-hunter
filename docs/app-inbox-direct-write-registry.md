@@ -2505,61 +2505,61 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "id": "packages/shared-server/queuebox/postgres/create-p-sql-resource-inbox-repository.ts#createPSqlResourceInboxRepository.transaction",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.enqueue",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.releaseEntries",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.reserveEntries",
       "class": "queue-machinery",
       "count": 2,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.reserveObservedEntries",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.reserveOverdueRetryEntries",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.reserveRetryExhaustionFinalizations",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.reserveTimeoutEntries",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.writeIfAbsent",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-resource-inbox-entry-repository.ts#PSqlResourceInboxEntryRepository.writeMaterializedIfAbsentOrReplaceExpired",
       "class": "queue-machinery",
       "count": 1,
-      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "A specialized ResourceInbox or QueueBox transaction owner listed in transaction-boundaries.mjs; it serves AppInbox and the ALM backend queues. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/rallar-system/admin-operations/prune/admin-prune-page-worker.ts#AdminPrunePageWorker.writeReservedEntry",
@@ -2869,7 +2869,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
     {
       "id": "apps/api-v1/src/composition/create-api-v1-mutation-runtime.ts#createApiV1MutationResources",
       "class": "composition-root",
-      "count": 5,
+      "count": 6,
       "basis": "Constructs on the root handle AppInbox's queue repository (createPSqlResourceInboxRepository, wrapped by the PSqlQueueBox AppInbox uses), the results and runtime-state repositories, and the client and group state-event repositories that the domain repositories are given."
     },
     {
@@ -3136,7 +3136,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "writeIfAbsent"
       ],
-      "basis": "PSqlQueueBox forwards enqueueIfAbsent to its own writeIfAbsent. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "PSqlQueueBox forwards enqueueIfAbsent to its own writeIfAbsent. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/p-sql-queue-box.ts#PSqlQueueBox.replaceIfObserved",
@@ -3145,7 +3145,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "replaceIfObserved"
       ],
-      "basis": "PSqlQueueBox forwards replaceIfObserved to its entry repository. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "PSqlQueueBox forwards replaceIfObserved to its entry repository. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared-server/queuebox/postgres/resource-inbox-maintenance.ts#evictResourceInbox",
@@ -3507,7 +3507,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "releaseEntries"
       ],
-      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts#releaseResourceInboxSuccesses",
@@ -3516,7 +3516,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "releaseEntries"
       ],
-      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts#reserveResourceInboxAttempts",
@@ -3525,7 +3525,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "reserveEntries"
       ],
-      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts#reserveResourceInboxFairness",
@@ -3534,7 +3534,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "reserveOverdueRetryEntries"
       ],
-      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts#reserveResourceInboxFinalizations",
@@ -3543,7 +3543,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "reserveRetryExhaustionFinalizations"
       ],
-      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts#reserveResourceInboxTimeouts",
@@ -3552,7 +3552,7 @@ owner that now holds it. A `basis` says what was read in the code, in one senten
       "methods": [
         "reserveTimeoutEntries"
       ],
-      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores under review."
+      "basis": "The generic ResourceInbox dequeuer claims or releases queue rows for the worker that drives it, AppInbox's workers among them. Called by the ALM backend's queue on an incoming path, the write belongs to the three stores on the transport admission path."
     },
     {
       "id": "packages/shared/services/queue-message-reader.ts#QueueMessageReader.writeIfAbsent",

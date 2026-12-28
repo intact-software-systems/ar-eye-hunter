@@ -78,7 +78,10 @@ function snapshotFaultCommand(
     command: Extract<RallarBlackBoxTestCommand, { kind: 'fault.inject'; }>
 ): RallarBlackBoxTestCommand {
     if (command.carrier === 'product-socket') {
-        return Object.freeze({ ...command });
+        return Object.freeze({
+            ...command,
+            action: typeof command.action === 'object' ? Object.freeze({ ...command.action }) : command.action
+        });
     }
     const fault = { ...command };
     fault.match = Object.freeze({ ...command.match });

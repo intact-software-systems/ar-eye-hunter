@@ -111,6 +111,9 @@ export function useArenaStateAcceptance(input: ArenaStateAcceptanceInput): Arena
     ]);
 }
 
+/** Two of the largest ticks can come before one frame: sixteen players, two hits each. */
+const KEPT_PLAYER_HITS = 64;
+
 function acceptArenaPlayerHit(
     input: ArenaStateAcceptanceInput,
     accepted: PlayerHitAccepted,
@@ -126,7 +129,7 @@ function acceptArenaPlayerHit(
                     item.revision !== accepted.revision ||
                     item.target.sessionId !== accepted.target.sessionId ||
                     item.intent.shot.seq !== accepted.intent.shot.seq
-                ).slice(-24),
+                ).slice(1 - KEPT_PLAYER_HITS),
                 accepted
             ]
             : previous

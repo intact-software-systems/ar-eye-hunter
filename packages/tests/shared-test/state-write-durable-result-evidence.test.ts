@@ -114,7 +114,8 @@ describe('durable AppInbox result evidence', () => {
         ['auth agent ticket', 'AUTH_AGENT_SESSION_TICKET_CONSUME', { garbage: true }],
         ['admin prune', 'ADMIN_PRUNE_EXPIRED', { garbage: true }],
         ['CRDT append', 'CRDT_UPDATE_APPEND', { garbage: true }],
-        ['RTC RTT', 'RTC_RTT_SUBMIT', { garbage: true }]
+        ['RTC RTT', 'RTC_RTT_SUBMIT', { garbage: true }],
+        ['RTC dead-link report', 'RTC_DEAD_LINK_REPORT', { garbage: true }]
     ])('fails closed for a completed %s result', (_name, commandType, result) => {
         const candidate = {
             ...command,

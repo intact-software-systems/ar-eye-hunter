@@ -7,6 +7,7 @@ import {
 } from 'vitest';
 
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
+import { dequeueResourceInbox } from '@shared/queuebox/resource-inbox/dequeue-resource-inbox.ts';
 import {
     ResourceInboxHandlerFinalizedRejection,
     ResourceInboxHandlerRetryableConflict
@@ -14,7 +15,6 @@ import {
 import { ResourceInboxResilience } from '@shared/queuebox/resource-inbox/resource-inbox-resilience.ts';
 import { EntityStatus, toResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
 import { CircuitBreakerPolicy } from '@shared/resilience/circuit-breaker.ts';
-import { QueueBoxUtilities } from '@shared/services/queue-box-utilities.ts';
 
 describe('QueueBox operational failure circuit', () => {
     it('opens after genuine handler failures and leaves later work pending', async () => {
@@ -28,7 +28,7 @@ describe('QueueBox operational failure circuit', () => {
         const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
         const warningLog = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            await QueueBoxUtilities.defaultDequeue({
+            await dequeueResourceInbox({
                 qbox: queue,
                 typesToDequeue: new Set(['operational-failure']),
                 newLaneClaimOrder: 'queue',
@@ -43,7 +43,7 @@ describe('QueueBox operational failure circuit', () => {
             expect((await queue.getItem(second.key))?.status).toBe(EntityStatus.RETRY);
             const later = toResourceEntry('later-work', { value: 3 });
             await queue.enqueue(later);
-            await QueueBoxUtilities.defaultDequeue({
+            await dequeueResourceInbox({
                 qbox: queue,
                 typesToDequeue: new Set(['later-work']),
                 newLaneClaimOrder: 'queue',
@@ -71,7 +71,7 @@ describe('QueueBox operational failure circuit', () => {
         const cause = new Error('Group already exists');
         const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
-            await QueueBoxUtilities.defaultDequeue({
+            await dequeueResourceInbox({
                 qbox: queue,
                 typesToDequeue: new Set(['command-rejection', 'storage-failure']),
                 newLaneClaimOrder: 'queue',
@@ -116,7 +116,7 @@ describe('QueueBox operational failure circuit', () => {
         await queue.enqueue(conflicted);
         const infoLog = vi.spyOn(console, 'info').mockImplementation(() => {});
         try {
-            await QueueBoxUtilities.defaultDequeue({
+            await dequeueResourceInbox({
                 qbox: queue,
                 typesToDequeue: new Set(['write-conflict']),
                 newLaneClaimOrder: 'queue',

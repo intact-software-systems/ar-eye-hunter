@@ -2,6 +2,7 @@ import type { RoomCheckpointOperations } from '@shared-web/browser/director/room
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import type { RallarWsLifecycleEvent } from '@shared-web/browser/rallar-realtime-facade.ts';
+import { isLostConnectionEnd } from '@shared-web/browser/session/is-lost-connection-end.ts';
 import {
     PLAYER_HOSTED_ROOM_DIRECTOR_POLICY,
     RoomDirectorSuccessionRuntime
@@ -13,6 +14,7 @@ import type { RemoteClockDeadlineComparison } from '@shared/resilience/remote-cl
 import { SingleFlight } from '@shared/resilience/single-flight.ts';
 import type { Timers } from '@shared/resilience/timers.ts';
 import { startRepeating } from '@shared/resilience/timing/start-repeating.ts';
+import { TimeSeededCounter } from '@shared/resilience/timing/time-seeded-counter.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
 import type { WorldMotion } from '../challenges/challenge-world.ts';
@@ -25,7 +27,6 @@ import type { DrawingInk, DrawingStroke } from '../drawing/ink.ts';
 import { WorkshopGuest } from './guest/workshop-guest.ts';
 import { WorkshopHost } from './host/workshop-host.ts';
 import { readWorkshopRestore } from './read-workshop-restore.ts';
-import { TimeSeededCounter } from './time-seeded-counter.ts';
 import type { WorkshopDrafts } from './workshop-drafts.ts';
 import { WorkshopDrawing } from './workshop-drawing.ts';
 import { WorkshopEdits } from './workshop-edits.ts';
@@ -149,11 +150,10 @@ const WORKSHOP_EDIT_MESSAGES: Readonly<Record<WorkshopEdits.Rejection, string>> 
 };
 
 const HEARTBEAT_MS = 1500;
-const CLOCK_ENDED_REASON = 'server-clock-ended:';
 
 /**
  * A seat's life in one workshop room: it follows the director appointment, restores the drawing after every
- * reconnect, keeps a heartbeat, re-enters the room once the server clock ends the connection, and routes what it
+ * reconnect, keeps a heartbeat, re-enters the room once the connection is lost, and routes what it
  * receives to the seat's host or guest role. It is the one place that tells the player about a rejection.
  */
 export class WorkshopConnection {
@@ -237,7 +237,7 @@ export class WorkshopConnection {
             transport.listen((reception) => this.receiver.receive(this.role, reception)),
             rallar.rooms.onChange(() => this.rosterChanged()),
             rallar.ws.onLifecycle((event) => {
-                if (event.kind === 'disconnected' && event.reason?.startsWith(CLOCK_ENDED_REASON)) {
+                if (isLostConnectionEnd(event)) {
                     this.needsRoomConnection = true;
                 }
             }, { emitCurrent: false }),
@@ -412,7 +412,7 @@ export class WorkshopConnection {
         }
     }
 
-    /** The server clock retires the whole connection; the seat re-enters with the same guest access. */
+    /** The whole connection is gone; the seat re-enters with the same guest access. */
     private async restoreSeat(): Promise<void> {
         const { rallar, session } = this.dependencies;
         const signal = this.signal;

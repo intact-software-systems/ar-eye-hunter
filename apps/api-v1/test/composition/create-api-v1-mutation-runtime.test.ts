@@ -14,6 +14,7 @@ import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { OutboxQueueReader } from '@shared/services/outbox-queue-reader.ts';
 import { decodeWsQueueBoxServerPreparedMessage } from '@shared/services/ws-queue-box-server/decode-ws-queue-box-server-prepared-message.ts';
 import { createDefaultWsQueueBoxServerService } from '@shared/services/ws-queue-box-server/ws-queue-box-server-service.ts';
+import { ConnectionContext } from '@shared/websocket/json-web-socket-server.ts';
 
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/test-app-inbox-finished-retention.ts';
 import {
@@ -46,6 +47,31 @@ test('mutation runtime keeps one database identity and performs no construction 
     assert.equal(mutation.queueBox.resourceInbox, mutation.resourceInboxRepository);
     assert.equal(databaseProbe.queryCount(), 0);
     assert.equal(databaseProbe.transactionCount(), 0);
+});
+
+test('mutation runtime reads a current room through the database whose statements end, and through no other', async () => {
+    const database = createDatabaseProbe();
+    const endingReads = createDatabaseProbe();
+    const mutation = createProbedMutationRuntime(database.database, endingReads.database);
+
+    await assert.rejects(mutation.groupStateService.readCurrentSnapshot(AUDIENCE_REF), /query not expected/u);
+
+    assert.deepEqual({ ending: endingReads.queryCount(), other: database.queryCount() }, { ending: 1, other: 0 });
+});
+
+test('the mutation runtime counts every frame its WebSocket server sends in the egress bytes', () => {
+    const { webSocketServer, groupFormationMetrics } = createProbedMutationRuntime(createDatabaseProbe().database);
+    webSocketServer.registerConnection(
+        new ConnectionContext({ id: 'session-1', socket: { readyState: 1, send: () => -1, close: () => undefined } }),
+        1
+    );
+    const encoded = webSocketServer.encode({ route: { topicId: 'al-control' } });
+
+    webSocketServer.sendEncoded('session-1', encoded);
+
+    assert.deepEqual(groupFormationMetrics.readMetrics().wsEgressBytesByTopicId, {
+        'al-control': encoded.sentFrame.byteLength
+    });
 });
 
 /** One status batch per tick covers every waiter of the process only while they all read through one entries repository. */
@@ -105,9 +131,10 @@ test('the client inbox service reads audience groups through the runtime\'s memb
     }
 });
 
-function createProbedMutationRuntime(database: PSqlSql): ApiV1MutationRuntime {
+function createProbedMutationRuntime(database: PSqlSql, endingReadDatabase = database): ApiV1MutationRuntime {
     return createApiV1MutationRuntime({
         database,
+        endingReadDatabase,
         serviceId: 'api-test',
         wsOutboundAdmissionNamespace: API_V1_TEST_WS_OUTBOUND_ADMISSION_NAMESPACE,
         authCredentialSecret: 'a'.repeat(32),

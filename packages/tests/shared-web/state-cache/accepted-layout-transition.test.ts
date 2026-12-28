@@ -11,8 +11,11 @@ import { toOverlayInfoForSession, type RallarOverlayTopologySnapshot } from '@sh
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { computeRtcOutboundCarrierAvailability } from '@shared/multicast/compute-rtc-outbound-carrier-availability.ts';
 import { findGroupStateSnapshotByRef, setGroupStateSnapshot } from '@shared/repository/group-state-snapshots-repository.ts';
-import { findAcceptedOverlayById } from '@shared/repository/overlays-repository.ts';
+import type { BootstrapOverlayPolicy } from '@shared/repository/overlay-bootstrap.ts';
+import type { OverlayLayoutTransition } from '@shared/repository/overlay-layout-transition.ts';
+import { findAcceptedOverlayById, readableLayoutTransitionsCache } from '@shared/repository/overlays-repository.ts';
 import {
+    acceptGroupSnapshotRemoval,
     acceptGroupSnapshotUpdate,
     reconcileGroupSnapshotAcceptedLayout,
     type GroupSnapshotRtcSyncPort
@@ -26,6 +29,12 @@ import { createGroupSnapshotFixture } from '../authoritative-group-fixtures.ts';
 const roomRef = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room' };
 const overlayId = toScopedOverlayId(roomRef);
 const sessionIds = ['receiver', 'sender'];
+const POLICY: BootstrapOverlayPolicy = { localSessionId: 'sender', bootstrapDegree: 5 };
+
+interface AvailabilityInput {
+    readonly room?: GroupSnapshot | undefined;
+    readonly transitions?: readonly OverlayLayoutTransition[];
+}
 
 /** The native connection effect is outside this cache/authority test; all cache adoption and send policy are real. */
 const rtc: GroupSnapshotRtcSyncPort = {
@@ -110,6 +119,33 @@ describe('a draining session whose room moves past the layout it holds', () => {
         expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(8);
         expect(availability().kind).toBe('available');
     });
+
+    it('keeps the layout it holds when the room names one it received as removed', async () => {
+        const deferredTopologies = new DeferredOverlayTopologies();
+        const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+        await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
+        await publish(held, deferredTopologies);
+        const removed: RallarOverlayTopologySnapshot = { ...topology({ groupRevision: 36, presenceRevision: 25 }, 8, []), state: 'removed' };
+        await publish(removed, deferredTopologies);
+
+        await acceptSnapshot(toDrainingGroupSnapshot(snapshot({ groupRevision: 36, presenceRevision: 26 }, removed), 'sender', 1_000));
+
+        expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(7);
+    });
+
+    it('promotes the layout that the room names accepted after a newer one overtook it', async () => {
+        const deferredTopologies = new DeferredOverlayTopologies();
+        const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+        await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
+        await publish(held, deferredTopologies);
+        const named = topology({ groupRevision: 36, presenceRevision: 25 }, 8);
+        await publish(named, deferredTopologies);
+        await publish(topology({ groupRevision: 36, presenceRevision: 25 }, 9), deferredTopologies);
+
+        await acceptSnapshot(toDrainingGroupSnapshot(snapshot({ groupRevision: 36, presenceRevision: 26 }, named), 'sender', 1_000));
+
+        expect(findAcceptedOverlayById(overlayId)?.overlayVersion).toBe(8);
+    });
 });
 
 // Each simulated session of the relay mesh fixture holds its own repositories, so the reconcile takes them as an input.
@@ -138,10 +174,66 @@ describe('a session reconciling the layout held in its own repositories', () => 
     });
 });
 
+describe('an own send over the replaced layout once the room is over for the sender', () => {
+    async function openGap(): Promise<GroupSnapshot> {
+        const held = topology({ groupRevision: 35, presenceRevision: 25 }, 7);
+        await acceptSnapshot(snapshot({ groupRevision: 36, presenceRevision: 25 }, held));
+        await publish(held, new DeferredOverlayTopologies());
+        const between = snapshot({ groupRevision: 37, presenceRevision: 26 }, topology({ groupRevision: 36, presenceRevision: 25 }, 8));
+        await acceptSnapshot(between);
+        return between;
+    }
+
+    const readTransitions = () => readableLayoutTransitionsCache().read(overlayId) ?? [];
+
+    it('goes out while the room still names the layout awaited', async () => {
+        await openGap();
+
+        expect(availability({ transitions: readTransitions() })).toMatchObject({ kind: 'available', context: { overlay: { overlayVersion: 7 } } });
+    });
+
+    // The room asked about is the one before the change, so only the cleared record can refuse the send.
+    it.each<readonly [string, (between: GroupSnapshot) => GroupSnapshot]>([
+        ['its session is no longer in the room', (between) => ({
+            ...between,
+            activeSessions: between.activeSessions.filter((session) => session.sessionId !== 'sender')
+        })],
+        ['the room is archived', ({ group, ...room }) => ({
+            ...room,
+            group: { ...group, status: 'archived', archived: group.updated, deleted: null }
+        })],
+        ['the room is deleted', ({ group, ...room }) => ({
+            ...room,
+            group: { ...group, status: 'deleted', archived: null, deleted: group.updated }
+        })],
+        ['the room names no accepted layout', ({ group, ...room }) => ({ ...room, group: { ...group, acceptedLayoutIdentity: null } })],
+        ['the room names a removed layout', ({ group, ...room }) => ({
+            ...room,
+            group: { ...group, acceptedLayoutIdentity: { ...group.acceptedLayoutIdentity!, state: 'removed' } }
+        })]
+    ])('meets the carrier gap after %s', async (_case, change) => {
+        const between = await openGap();
+
+        await acceptGroupSnapshotUpdate(change(between), rtc, POLICY);
+
+        expect(readTransitions()).toEqual([]);
+        expect(availability({ room: between, transitions: readTransitions() }).kind).toBe('unavailable');
+    });
+
+    it('meets the carrier gap after the room left the cache', async () => {
+        const between = await openGap();
+
+        await acceptGroupSnapshotRemoval(between, rtc);
+
+        expect(readTransitions()).toEqual([]);
+        expect(availability({ room: between, transitions: readTransitions() }).kind).toBe('unavailable');
+    });
+});
+
 async function acceptSnapshot(value: GroupSnapshot): Promise<void> {
     validateAuthoritativeGroupSnapshot(value, roomRef);
     setGroupStateSnapshot(value);
-    await acceptGroupSnapshotUpdate(value, rtc, { localSessionId: 'sender', bootstrapDegree: 5 });
+    await acceptGroupSnapshotUpdate(value, rtc, POLICY);
 }
 
 function publish(value: RallarOverlayTopologySnapshot, deferredTopologies: DeferredOverlayTopologies) {
@@ -155,7 +247,8 @@ function publish(value: RallarOverlayTopologySnapshot, deferredTopologies: Defer
     });
 }
 
-function availability() {
+/** The sender's availability; `room` and the recorded replacements are the cached ones unless a test hands them. */
+function availability({ room = findGroupStateSnapshotByRef(roomRef), transitions = [] }: AvailabilityInput = {}) {
     return computeRtcOutboundCarrierAvailability({
         message: newALMulticastMessage({
             createdAtEpochMs: Date.now(),
@@ -171,11 +264,13 @@ function availability() {
         }),
         selfPeerId: 'sender',
         selfPrincipalId: 'sender',
+        carrierGap: 'hold',
+        qosProvider: {},
         observation: {
             overlayId,
-            room: findGroupStateSnapshotByRef(roomRef),
+            room,
             overlay: findAcceptedOverlayById(overlayId),
-            layoutChanges: { transitions: [], replacedLayoutOverlapMs: 15_000, planned: null },
+            layoutChanges: { transitions, replacedLayoutOverlapMs: 15_000, planned: null },
             connectedPeerIds: ['receiver'],
             nowMs: Date.now()
         }

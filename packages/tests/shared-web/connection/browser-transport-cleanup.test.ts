@@ -36,7 +36,10 @@ import type { AuthSession } from '@shared/api/api-config.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { createDefaultTimers } from '@shared/resilience/timers.ts';
 import { InboxOutboxEngine } from '@shared/services/inbox-outbox-engine.ts';
-import { createDefaultWsQueueBoxClientService } from '@shared/services/ws-queue-box-client-service.ts';
+import {
+    createDefaultWsQueueBoxClientService,
+    DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS
+} from '@shared/services/ws-queue-box-client-service.ts';
 import { createPassThroughTransportFaultPort } from '@shared/transport-faults/transport-fault-port.ts';
 import { JsonWebSocketClient, type WebSocketClientCallbacks } from '@shared/websocket/json-web-socket-client.ts';
 
@@ -46,6 +49,7 @@ import { KEYLESS_PUBLICATION_VERIFIER } from '../../shared/multicast/rtc-publica
 import { NO_RTC_TOPIC_SUBSCRIPTIONS } from '../../shared/multicast/rtc-topic-subscription-reader-fixtures.ts';
 import { UNAVAILABLE_PUBLICATION_CRYPTO } from '../../shared/signature/publication-crypto-fixtures.ts';
 import { createPagePublicationKeyStore } from '../../shared/signature/publication-key-store-fixtures.ts';
+import { TestWebSocket } from '../../shared/websocket/test-web-socket.ts';
 import { createDefaultApiMiddlewareTestDouble } from '../api-middleware-test-double.ts';
 import { QUIET_PAGE_RELOAD } from '../page-reload/page-reload-fixtures.ts';
 import { createDefaultBrowserServerClockFixture } from './browser-server-clock-fixture.ts';
@@ -75,71 +79,30 @@ vi.mock(import('@shared/api/auth.ts'), (): Partial<AuthModule> => ({
 
 describe('Browser transport cleanup', () => {
     it('retires a successor whose reconnect began inside a disconnected notification', async () => {
-        const middleware = createDefaultApiMiddlewareTestDouble();
-        mocks.readSession.mockReturnValue(middleware.session);
-        mocks.initialiseMiddleware.mockImplementation(async () => ({
-            middleware: middleware.middleware,
-            rtcCaptureReceipt,
-            checkpoints: [],
-            serverClock: createDefaultBrowserServerClockFixture()
-        }));
-        const transportRuntime = new BrowserTransportRuntime({
-            openSessionChannelPort: () => undefined,
-            pageReload: QUIET_PAGE_RELOAD,
-            readSession: mocks.readSession
-        });
-        const runtime = new BrowserFacadeRuntimeState(transportRuntime);
-        const lifecycle = createRallarLifecycleCoordinator();
-        const connection = new BrowserSessionConnectionLifecycle({
-            ...createDefaultBrowserSessionQosInputs(),
-            sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
-            onOrderingSkip: () => {},
-            appHandOvers: new BrowserMessageHandOvers(),
-            publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
-            publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            connectionRuntime: runtime,
-            transportRuntime,
-            lifecycle,
-            clearCurrentRoom: () => {}
-        });
+        const { connection, lifecycle, runtime, transportRuntime, middleware, events } = createReplaceableConnection();
         const input = toConnectionInput(middleware.session);
         let replacement: Promise<BrowserTransportRuntime.Connection> | undefined;
-        let detachCount = 0;
         lifecycle.register({
             id: 'reconnect-once',
             order: 10,
-            detach: () => {
-                detachCount += 1;
-            },
             disconnected: () => {
                 replacement ??= connection.connect(input);
             }
         });
-        onTestFinished(() => connection.disconnect());
         const first = await connection.connect(input);
         await first.serverClock.close();
         const second = await replacement;
         expect(second).toBeDefined();
         await second?.serverClock.close();
         expect(runtime.readConnectState()).toBe('idle');
-        expect(detachCount).toBe(2);
+        expect(events.filter((event) => event === 'detached')).toHaveLength(2);
         expect(transportRuntime.isReady()).toBe(false);
     });
 
     it.each(['attach', 'connected'] as const)('cleans every participant when calibration ends during %s callbacks', async (phase) => {
-        const middleware = createDefaultApiMiddlewareTestDouble();
+        const { connection, lifecycle, runtime, transportRuntime, middleware } = createReplaceableConnection();
         const serverClock = createDefaultBrowserServerClockFixture();
-        mocks.readSession.mockReturnValue(middleware.session);
         mocks.initialiseMiddleware.mockResolvedValue({ middleware: middleware.middleware, rtcCaptureReceipt, checkpoints: [], serverClock });
-        const transportRuntime = new BrowserTransportRuntime({
-            openSessionChannelPort: () => undefined,
-            pageReload: QUIET_PAGE_RELOAD,
-            readSession: mocks.readSession
-        });
-        const runtime = new BrowserFacadeRuntimeState(transportRuntime);
-        const lifecycle = createRallarLifecycleCoordinator();
         let attached = false;
         let active = false;
         lifecycle.register({
@@ -165,21 +128,6 @@ describe('Browser transport cleanup', () => {
                 active = false;
             }
         });
-        const connection = new BrowserSessionConnectionLifecycle({
-            ...createDefaultBrowserSessionQosInputs(),
-            sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
-            onOrderingSkip: () => {},
-            appHandOvers: new BrowserMessageHandOvers(),
-            publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
-            publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            connectionRuntime: runtime,
-            transportRuntime,
-            lifecycle,
-            clearCurrentRoom: () => {}
-        });
-        onTestFinished(() => connection.disconnect());
 
         await expect(connection.connect(toConnectionInput(middleware.session))).rejects.toBeInstanceOf(Error);
 
@@ -189,45 +137,7 @@ describe('Browser transport cleanup', () => {
     });
 
     it('detaches the session and reports idle when its clock ends, then reconnects with fresh lifecycle ownership', async () => {
-        const middleware = createDefaultApiMiddlewareTestDouble();
-        mocks.readSession.mockReturnValue(middleware.session);
-        mocks.initialiseMiddleware.mockImplementation(async () => ({
-            middleware: middleware.middleware,
-            rtcCaptureReceipt,
-            checkpoints: [],
-            serverClock: createDefaultBrowserServerClockFixture()
-        }));
-        const transportRuntime = new BrowserTransportRuntime({
-            openSessionChannelPort: () => undefined,
-            pageReload: QUIET_PAGE_RELOAD,
-            readSession: mocks.readSession
-        });
-        const runtime = new BrowserFacadeRuntimeState(transportRuntime);
-        const lifecycle = createRallarLifecycleCoordinator();
-        const events: string[] = [];
-        lifecycle.register({
-            id: 'session-observer',
-            order: 10,
-            attach: () => events.push('attached'),
-            detach: () => events.push('detached'),
-            connected: () => events.push('connected'),
-            disconnected: () => events.push('disconnected')
-        });
-        const connection = new BrowserSessionConnectionLifecycle({
-            ...createDefaultBrowserSessionQosInputs(),
-            sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
-            onOrderingSkip: () => {},
-            appHandOvers: new BrowserMessageHandOvers(),
-            publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
-            publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            connectionRuntime: runtime,
-            transportRuntime,
-            lifecycle,
-            clearCurrentRoom: () => events.push('room-cleared')
-        });
-        onTestFinished(() => connection.disconnect());
+        const { connection, runtime, middleware, events } = createReplaceableConnection();
         const first = await connection.connect(toConnectionInput(middleware.session));
 
         await first.serverClock.close(new Error('Calibration expired'));
@@ -254,37 +164,7 @@ describe('Browser transport cleanup', () => {
     });
 
     it('states why a connection ended: its server clock lifetime with that lifetime\'s reason, or its own disconnect', async () => {
-        const middleware = createDefaultApiMiddlewareTestDouble();
-        mocks.readSession.mockReturnValue(middleware.session);
-        mocks.initialiseMiddleware.mockImplementation(async () => ({
-            middleware: middleware.middleware,
-            rtcCaptureReceipt,
-            checkpoints: [],
-            serverClock: createDefaultBrowserServerClockFixture()
-        }));
-        const transportRuntime = new BrowserTransportRuntime({
-            openSessionChannelPort: () => undefined,
-            pageReload: QUIET_PAGE_RELOAD,
-            readSession: mocks.readSession
-        });
-        const lifecycle = createRallarLifecycleCoordinator();
-        const ends: RallarConnectionEnd[] = [];
-        lifecycle.register({ id: 'end-observer', order: 10, disconnected: (end) => ends.push(end) });
-        const connection = new BrowserSessionConnectionLifecycle({
-            ...createDefaultBrowserSessionQosInputs(),
-            sessionDeliveries: createDeliveryObservation(transportRuntime).sessionDeliveries,
-            onResyncRequired: () => {},
-            onOrderingSkip: () => {},
-            appHandOvers: new BrowserMessageHandOvers(),
-            publicationCrypto: { read: async () => UNAVAILABLE_PUBLICATION_CRYPTO },
-            publicationVerifier: KEYLESS_PUBLICATION_VERIFIER,
-            topicSubscriptions: NO_RTC_TOPIC_SUBSCRIPTIONS,
-            connectionRuntime: new BrowserFacadeRuntimeState(transportRuntime),
-            transportRuntime,
-            lifecycle,
-            clearCurrentRoom: () => {}
-        });
-        onTestFinished(() => connection.disconnect());
+        const { connection, middleware, ends } = createReplaceableConnection();
         const first = await connection.connect(toConnectionInput(middleware.session));
 
         await first.serverClock.close(new Error('Remote clock observation has expired.'));
@@ -371,19 +251,7 @@ describe('Browser transport cleanup', () => {
 
     it('tells a ws lifecycle subscriber that arrived after connect the replaced socket\'s close, then disconnected', async () => {
         const fixture = createReplaceableConnection();
-        const wsController = new BrowserRallarWsController({
-            readMiddleware: () => fixture.runtime.readMiddleware(),
-            readSession: () => fixture.runtime.readMiddleware()?.session,
-            readConnectState: () => fixture.runtime.readConnectState()
-        });
-        fixture.lifecycle.register({
-            id: 'ws-status',
-            order: 50,
-            attach: (context) => wsController.attach(context),
-            connected: () => wsController.connected(),
-            detach: (context) => wsController.detach(context),
-            disconnected: (end) => wsController.disconnected(end)
-        });
+        const wsController = registerWsController(fixture);
         await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
         const lifecycles: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'>[] = [];
         wsController.facade.onLifecycle(({ kind, reason }) => {
@@ -401,19 +269,7 @@ describe('Browser transport cleanup', () => {
 
     it('ends a replaced connect once when the application disconnects inside the replaced socket\'s close', async () => {
         const fixture = createReplaceableConnection();
-        const wsController = new BrowserRallarWsController({
-            readMiddleware: () => fixture.runtime.readMiddleware(),
-            readSession: () => fixture.runtime.readMiddleware()?.session,
-            readConnectState: () => fixture.runtime.readConnectState()
-        });
-        fixture.lifecycle.register({
-            id: 'ws-status',
-            order: 50,
-            attach: (context) => wsController.attach(context),
-            connected: () => wsController.connected(),
-            detach: (context) => wsController.detach(context),
-            disconnected: (end) => wsController.disconnected(end)
-        });
+        const wsController = registerWsController(fixture);
         await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
         let disconnecting: Promise<void> | undefined;
         const lifecycles: Pick<RallarWsLifecycleEvent, 'kind' | 'reason'>[] = [];
@@ -475,6 +331,70 @@ describe('Browser transport cleanup', () => {
         expect(fixture.ends).toEqual([end]);
         expect(fixture.events).toEqual(['attached', 'connected', 'detached', 'room-cleared', 'disconnected']);
         expect(fixture.runtime.readConnectState()).toBe('idle');
+    });
+
+    it.each(['application', 'operation'] as const)(
+        'ends a connect whose client gave up reconnecting, once and by name, and a connect the %s starts then is a new one',
+        async (requestedBy) => {
+            const page = createDroppableConnection();
+            const lifecycles = recordDisconnects(page.fixture);
+            const first = await page.fixture.connection.connect(toConnectionInput(page.fixture.middleware.session));
+
+            page.setServerReachable(false);
+            page.dropSocket();
+            await vi.advanceTimersByTimeAsync(60_000);
+
+            expect(page.fixture.ends).toEqual([{ kind: 'reconnect-exhausted' }]);
+            expect(lifecycles).toEqual(['reconnect-exhausted']);
+            expect(page.fixture.events).toEqual(['attached', 'connected', 'detached', 'room-cleared', 'disconnected']);
+            expect(page.fixture.runtime.readConnectState()).toBe('idle');
+
+            page.setServerReachable(true);
+            const second = await page.fixture.connection.connect(
+                toConnectionInput(page.fixture.middleware.session, requestedBy)
+            );
+            await vi.advanceTimersByTimeAsync(60_000);
+
+            expect(second.middleware).not.toBe(first.middleware);
+            expect(second.middleware.middleware.webSocketQueueBox.readHealth().isOpen).toBe(true);
+            expect(page.fixture.runtime.readConnectState()).toBe('connected');
+            expect(page.fixture.ends).toEqual([{ kind: 'reconnect-exhausted' }]);
+        }
+    );
+
+    it('keeps a connect whose client reconnected before it gave up, and ends it when a later drop exhausts the client', async () => {
+        const page = createDroppableConnection();
+        const connected = await page.fixture.connection.connect(toConnectionInput(page.fixture.middleware.session));
+
+        page.setServerReachable(false);
+        page.dropSocket();
+        await vi.advanceTimersByTimeAsync(0);
+        page.setServerReachable(true);
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(connected.middleware.middleware.webSocketQueueBox.readHealth().isOpen).toBe(true);
+        expect(page.fixture.ends).toEqual([]);
+        expect(page.fixture.runtime.readConnectState()).toBe('connected');
+
+        page.setServerReachable(false);
+        page.dropSocket();
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(page.fixture.ends).toEqual([{ kind: 'reconnect-exhausted' }]);
+    });
+
+    it('ends no newer connect when the client of an ended one reports late that it gave up', async () => {
+        const fixture = createReplaceableConnection();
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+        reportReconnectExhaustedOfConnect(fixture.middleware, 0);
+        await vi.waitFor(() => expect(fixture.ends).toEqual([{ kind: 'reconnect-exhausted' }]));
+
+        await fixture.connection.connect(toConnectionInput(fixture.middleware.session));
+        reportReconnectExhaustedOfConnect(fixture.middleware, 0);
+        await Promise.resolve();
+
+        expect(fixture.runtime.readConnectState()).toBe('connected');
+        expect(fixture.ends).toEqual([{ kind: 'reconnect-exhausted' }]);
     });
 
     it('ends a connect whose socket was replaced before the connect was accepted as replaced, attaching nothing', async () => {
@@ -1377,6 +1297,108 @@ function closeSocketOfConnect(
 ): void {
     const { socket } = middleware.middleware.webSocketQueueBox;
     vi.mocked(socket.onWebsocketCallbacksDo).mock.calls[connectIndex]?.[1].onClose?.(new CloseEvent('close', close));
+}
+
+/** Reports that a connect's client gave up reconnecting, to the callbacks it registered, counted from the first connect. */
+function reportReconnectExhaustedOfConnect(
+    middleware: ReplaceableConnectionFixture['middleware'],
+    connectIndex: number
+): void {
+    const { socket } = middleware.middleware.webSocketQueueBox;
+    vi.mocked(socket.onWebsocketCallbacksDo).mock.calls[connectIndex]?.[1].onReconnectExhausted?.();
+}
+
+interface DroppableConnectionFixture {
+    readonly fixture: ReplaceableConnectionFixture;
+    setServerReachable(reachable: boolean): void;
+    dropSocket(): void;
+}
+
+/**
+ * A session connection whose every connect gets its own real WS client, which gives up after three tries. A socket
+ * opens at once while the server is reachable; the clocks are fake.
+ */
+function createDroppableConnection(): DroppableConnectionFixture {
+    vi.useFakeTimers();
+    vi.stubGlobal('WebSocket', SelfOpeningWebSocket);
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    onTestFinished(() => {
+        warning.mockRestore();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
+        TestWebSocket.instances.length = 0;
+    });
+    let reachable = true;
+    const fixture = createReplaceableConnection();
+    mocks.initialiseMiddleware.mockImplementation(async () => {
+        const socket = new JsonWebSocketClient(() => {
+            if (!reachable) {
+                throw new Error('offline');
+            }
+            return 'ws://test';
+        }, createPassThroughTransportFaultPort());
+        const service = createDefaultWsQueueBoxClientService({
+            onOrderingSkip: () => {},
+            qosProvider: {},
+            sessionId: fixture.middleware.session.sessionId,
+            serverPeerId: 'server',
+            socket,
+            outbox: new InMemoryQueueBox(),
+            reconnect: { ...DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS, maxAttempts: 3 }
+        });
+        await socket.connect();
+        service.enableReconnect();
+        const { middleware } = createDefaultApiMiddlewareTestDouble();
+        return {
+            middleware: { ...middleware, webSocketQueueBox: service },
+            rtcCaptureReceipt,
+            checkpoints: [],
+            serverClock: createDefaultBrowserServerClockFixture()
+        };
+    });
+    return {
+        fixture,
+        setServerReachable: (next) => {
+            reachable = next;
+        },
+        dropSocket: () => TestWebSocket.instances.at(-1)?.disconnect(1006, 'network-lost')
+    };
+}
+
+class SelfOpeningWebSocket extends TestWebSocket {
+    constructor(url: string) {
+        super(url);
+        queueMicrotask(() => this.open());
+    }
+}
+
+/** The public ws facade's owner, told of the connection's lifecycle as the browser composition tells it. */
+function registerWsController(fixture: ReplaceableConnectionFixture): BrowserRallarWsController {
+    const wsController = new BrowserRallarWsController({
+        readMiddleware: () => fixture.runtime.readMiddleware(),
+        readSession: () => fixture.runtime.readMiddleware()?.session,
+        readConnectState: () => fixture.runtime.readConnectState()
+    });
+    fixture.lifecycle.register({
+        id: 'ws-status',
+        order: 50,
+        attach: (context) => wsController.attach(context),
+        connected: () => wsController.connected(),
+        detach: (context) => wsController.detach(context),
+        disconnected: (end) => wsController.disconnected(end)
+    });
+    return wsController;
+}
+
+/** The reason of each `disconnected` event a ws lifecycle subscriber hears. */
+function recordDisconnects(fixture: ReplaceableConnectionFixture): readonly (string | undefined)[] {
+    const reasons: (string | undefined)[] = [];
+    registerWsController(fixture).facade.onLifecycle(({ kind, reason }) => {
+        if (kind === 'disconnected') {
+            reasons.push(reason);
+        }
+    }, { emitCurrent: false });
+    return reasons;
 }
 
 interface GrantedWebLocksFixture {

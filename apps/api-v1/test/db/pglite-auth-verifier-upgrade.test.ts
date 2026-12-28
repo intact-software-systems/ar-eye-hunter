@@ -21,6 +21,7 @@ import { createLegacyAuthPasswordVerifier } from '../../../../packages/tests/sha
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
 import { createConfigRouteTestApp } from '../routes/config-route-test-runtime.ts';
+import { waitUntil } from '../wait-for.ts';
 import { readPGliteDatabaseEpochMs, withPGliteSql } from './pglite-auth-test-harness.ts';
 
 const PASSWORD = 'legacy-password';
@@ -172,16 +173,12 @@ async function pumpUntilSettled<T>(runtime: VerifierUpgradeRuntime, pending: Pro
 }
 
 async function waitForNewAppInboxRows(sql: PGliteSql, count: number): Promise<void> {
-    for (let attempt = 0; attempt < 2_000; attempt += 1) {
+    await waitUntil(`${count} queued AppInbox row(s)`, async () => {
         const [row] = await sql<{ count: string | number; }[]>`
             select count(*) as count from resource_inbox where ri_type_id = 'APP_INBOX' and ri_status = 'NEW'
         `;
-        if (Number(row?.count) >= count) {
-            return;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    }
-    throw new Error(`Fewer than ${count} AppInbox rows were queued`);
+        return Number(row?.count) >= count;
+    });
 }
 
 async function readUserRows(users: AuthUserRepository, username: string): Promise<PersistedAuthUser> {

@@ -133,6 +133,7 @@ test(
             const topologyRuntimeOwners = createGroupTopologyRuntimeOwners({
                 findGroupSnapshotByRef: (ref) => groupRepository.readSnapshot(ref),
                 readCurrentGroupSnapshot: async (ref) => await groupRepository.readSnapshot(ref),
+                readDeadLinkReports: async () => [],
                 readRttMeasurements: () => [],
                 configRepository: topologyConfigRepository,
                 topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => nowEpochMs })

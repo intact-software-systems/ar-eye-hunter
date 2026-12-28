@@ -1675,6 +1675,10 @@ label {
     padding-top: 7px;
 }
 
+.side-panel [role="alert"] {
+    overflow-wrap: anywhere;
+}
+
 .error-panel {
     color: #ffd6d6;
     border-color: rgba(255, 107, 107, 0.42);

@@ -215,7 +215,9 @@ stale when its identity differs from the planned slot's or when the planned slot
 topology-input fingerprint differs from the authority's fingerprint computed at read time. The
 fingerprint covers the present appointed director, so a director appointment after activation
 moves it: a `commanded` group then reads `layoutStale` until a commanded replan roots the layout at
-that director.
+that director. It covers the dead-link
+reports in force too, and a room that its policy or stage holds follows none: a layout planned with a
+report before the room was held reads `layoutStale` until the next commanded replan.
 
 The replan window (product decision 31, `resolveTopologyReplanWindow`) is decided on the same
 consulted policy: `debounced` coalesces under the policy's `debounceWindowMs` and replans no later
@@ -467,8 +469,14 @@ snapshot read is denied `group-policy-denied` with `details.visibility: 'invite'
 **Both join surfaces take the same decision.** The join route and self-upsert activation
 (`PUT …/members/{self}` with `status: 'active'`) both resolve through `resolveAdmittedMemberStatus`
 (`compute-group-admission-mutation.ts`), so parking cannot be bypassed by switching endpoints. A
-parked joiner's response is `200` with a redacted snapshot (`toPendingMemberGroupSnapshot`): their
-own row only and `activeSessions` emptied, at the join, invite-accept, and self-upsert responses.
+parked joiner's response is `200` with a redacted snapshot. A mutation answers every caller who is not an active member
+so (`toMembershipScopedGroupSnapshot`, applied in `to-group-state-response.ts`): the aggregate facts with
+`ownerPrincipalId`, and at most their own row. There are no sessions, grants, electorate or guest invitation;
+`metadata` holds the directory listing setting at most; a stamp the caller did not write keeps its time and names the
+service as its actor; and `invitedByPrincipalId` is null. A repeated accepted request (the same request id) returns its
+original answer. Presence differs: a new connect by such a caller is `400` `group-mutation-rejected`; a repeated
+accepted connect, a heartbeat or a drain answers the `403` of `canReadGroupSnapshot`; a leave and a disconnect stay
+`200`.
 
 **An invite bypasses parking only.** An unexpired invite is the group's consent, so acceptance
 lands `active` under `manager-approval` — but the windows and `closed` still bind on accept:
@@ -655,8 +663,8 @@ command it asks for — `activateGroup` with `observedRate` and a `degraded` fla
 
 **The evidence leg** is the RTC topology work handler (`create-rtc-topology-work-handler.ts`).
 After every topology work item commits — a published layout, an unchanged or frozen plan, a held
-RTT replan (`held-young-layout`), or a fingerprint skip, for group-revision, RTT-refresh and
-reshape-due work alike — it petitions the criterion with the
+RTT replan (`held-young-layout`), or a fingerprint skip, for group-revision, RTT-refresh,
+reshape-due and dead-link-report work alike — it petitions the criterion with the
 planned row the commit made durable and the authority's evidence, then the stage trigger and the
 activation-status observer. A reshape-due row that completes without planning
 (`skipped-reshape-settled`) does not petition it. It costs nothing while no work arrives; RTT-refresh items the refinement

@@ -73,7 +73,7 @@
     ],
     "owner": "Knut-Helge Vik",
     "command": "npx playwright test --config apps/grumpy-town/playwright.config.ts",
-    "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. The grumpy-town game lane selects the five shared-round files (D1143) and observes two more (D1211). These stay manual: some have failing cases that are not explained yet, and the rest play no started round with a second player."
+    "reason": "Local Babylon gameplay, Rallar social entry, shared rounds and recovery trials. The grumpy-town game lane selects six shared-round files (D1143, D1386) and observes two more (D1211). These stay manual: some have failing cases that are not explained yet, and the rest play no started round with a second player."
   },
   {
     "paths": [
@@ -82,5 +82,13 @@
     "owner": "Knut-Helge Vik",
     "command": "RALLAR_DIRECTOR_SEND_RATES_PLAYERS=<2|3|4|6|8> RALLAR_DIRECTOR_SEND_RATES_GPU=1 RALLAR_DIRECTOR_SEND_RATES_VIEWPORT=480x270 RALLAR_DIRECTOR_SEND_RATES_OUT=<figures.json> [RALLAR_DIRECTOR_SEND_RATES_SATURATOR=<sends a second>] npm run perf:ar-eye:director-send-rates",
     "reason": "Measurement, not a gate: what AR Eye's director offers the RTC carrier's rate limiter and the WS server's send caps over a 60 s match window with two to eight browsers, read at each page's sockets and from the admin capacity counts; the optional saturator has the director's page write a stream of its own on the director's topic at that rate through the window, beside the heartbeat. Software-rendered pages fall below the game's pose rate from four players, so the figures need hardware rendering (RALLAR_DIRECTOR_SEND_RATES_GPU=1, ANGLE on Metal, macOS only), which a hosted runner does not have; and they compare only between runs on one quiet machine, so a lane would report noise."
+  },
+  {
+    "paths": [
+      "tests/playwright/wire-meter"
+    ],
+    "owner": "Knut-Helge Vik",
+    "command": "npm run perf:wire",
+    "reason": "Measurement, not a gate: the bytes a member of a two-member room and of a Grumpy Town round receives and sends, by topic and type, over WebSocket and HTTP, with compression off and on, twice each. It takes about twenty minutes with the machine to itself, and the traffic budgets are provisional (RW9), so no figure may fail a run."
   }
 ]

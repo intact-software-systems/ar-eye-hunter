@@ -32,6 +32,7 @@ import { FakeRuntimeStateRepository } from '../../../runtime-state/test-support/
 import { TestResourceInbox, TestResourceInboxResults } from '../../app-inbox/test-support/app-inbox-resource-fixtures.ts';
 import { createAppInboxTestDatabase, type AppInboxTestDatabase } from '../../app-inbox/test-support/app-inbox-test-database.ts';
 import { TEST_APP_INBOX_FINISHED_RETENTION_MS } from '../../app-inbox/test-support/test-app-inbox-finished-retention.ts';
+import { TEST_APP_INBOX_RESULT_WAIT } from '../../app-inbox/test-support/test-app-inbox-result-wait.ts';
 import { authSession } from '../group-state-test-runtime.ts';
 
 export { TestResourceInbox, TestResourceInboxResults };
@@ -187,7 +188,7 @@ function createAuthorityAppInboxService(
             finishedRetentionMs: TEST_APP_INBOX_FINISHED_RETENTION_MS,
             serviceId: 'server-12345678',
             timing: input.timing,
-            options: input.serviceOptions,
+            options: { ...TEST_APP_INBOX_RESULT_WAIT, ...input.serviceOptions },
             wakeOwningQueue: input.wakeQueue
         }
     );

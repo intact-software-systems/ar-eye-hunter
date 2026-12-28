@@ -3,9 +3,10 @@ import type {
     OverlayInfo,
     PeerId
 } from '../../api/api-config.ts';
-import { toWebRtcGroupKey } from '../../api/api-type-utils.ts';
+import { isSameGroupScope, toWebRtcGroupKey } from '../../api/api-type-utils.ts';
 import type { AnyGroupPresence } from '../../api/group-client-views.ts';
 import type { GroupRef } from '../../api/group-types.ts';
+import type { StateScope } from '../../api/state-types.ts';
 import type { ReadableKeyedValues } from '../../cache/RepositoryInterfaces.ts';
 import { toError } from '../../resilience/to-error.ts';
 import type { WebRtcConnectionService } from '../web-rtc-connection-service.ts';
@@ -27,6 +28,7 @@ import { RetainedPeerConnections } from './retained-peer-connections.ts';
 import { RevokedRoomPeers } from './revoked-room-peers.ts';
 import {
     selectEarlyOnlyDialPeerIds,
+    selectGroupAcceptedLayoutPeerIds,
     selectGroupDialPeerIds,
     type SelectGroupDialPeerIdsInput
 } from './webrtc-group-dial-policy.ts';
@@ -60,6 +62,8 @@ export namespace WebRtcGroupPeerLedger {
 
     export interface Config {
         readonly localSessionId: PeerId;
+        /** The application and workspace the page's server connection is authenticated in; its rooms can be in others too. */
+        readonly connectionScope: StateScope;
         readonly repositories: Repositories;
         /** The requested connection cap; the ledger uses the default when none is usable, and never less than the minimum. */
         readonly maxPeerConnections: number | undefined;
@@ -76,11 +80,12 @@ export namespace WebRtcGroupPeerLedger {
 export class WebRtcGroupPeerLedger {
     private readonly groupsByKey = new Map<string, WebRtcGroupService>();
     private peerOwnershipCache: WebRtcPeerOwnership | undefined;
+    private waitingDialPeerIds: ReadonlySet<PeerId> = new Set();
     private readonly revokedRoomPeers = new RevokedRoomPeers();
-    private waitingDialCount = 0;
     private readonly diagnostics = emptyGroupPeerLedgerDiagnostics();
 
     public readonly localSessionId: PeerId;
+    private readonly connectionScope: StateScope;
     public readonly groupCache: ReadableKeyedValues<string, AnyGroupPresence>;
     public readonly plannedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
     public readonly acceptedOverlayCache?: ReadableKeyedValues<string, OverlayInfo>;
@@ -90,6 +95,7 @@ export class WebRtcGroupPeerLedger {
 
     constructor(config: WebRtcGroupPeerLedger.Config) {
         this.localSessionId = config.localSessionId;
+        this.connectionScope = config.connectionScope;
         this.groupCache = config.repositories.groupCache;
         this.plannedOverlayCache = config.repositories.plannedOverlayCache;
         this.acceptedOverlayCache = config.repositories.acceptedOverlayCache;
@@ -222,7 +228,7 @@ export class WebRtcGroupPeerLedger {
     private computePeerOwnership(): WebRtcPeerOwnership {
         const owners = new Map<PeerId, GroupId[]>();
         const groupKeysByPeerId = new Map<PeerId, string[]>();
-        const dialAllowedPeerIds = new Set<PeerId>();
+        const signalRoomByPeerId = new Map<PeerId, GroupRef>();
         const selections: SelectGroupDialPeerIdsInput[] = [];
         const maxConcurrentEdgeSetupsByGroupKey = new Map<string, number>();
 
@@ -235,18 +241,19 @@ export class WebRtcGroupPeerLedger {
             const groupPresentPeerIds = new Set(group.targetPeerIds());
             const selection = this.toDialSelectionInput(snapshot, group.groupRef);
             selections.push(selection);
+            const canNameRoom = isSameGroupScope(group.groupRef, this.connectionScope);
             for (const peerId of selectGroupDialPeerIds(selection)) {
                 owners.set(peerId, [...(owners.get(peerId) ?? []), group.groupRef.groupId]);
                 groupKeysByPeerId.set(peerId, [...(groupKeysByPeerId.get(peerId) ?? []), group.groupKey]);
-                if (groupPresentPeerIds.has(peerId)) {
-                    dialAllowedPeerIds.add(peerId);
+                if (canNameRoom && groupPresentPeerIds.has(peerId) && !signalRoomByPeerId.has(peerId)) {
+                    signalRoomByPeerId.set(peerId, group.groupRef);
                 }
             }
         }
 
         return {
             groupsByPeerId: owners,
-            dialAllowedPeerIds,
+            signalRoomByPeerId,
             earlyDialPeerIds: selectEarlyOnlyDialPeerIds(selections),
             groupKeysByPeerId,
             maxConcurrentEdgeSetupsByGroupKey
@@ -270,8 +277,17 @@ export class WebRtcGroupPeerLedger {
         return groupIds ? [...groupIds] : [];
     }
 
+    /** Whether a room of the connection's application and workspace has the peer, whom a signal can then reach (D1256). */
     isPeerDialAllowedByAnyGroup(peerId: PeerId): boolean {
-        return this.readPeerOwnership().dialAllowedPeerIds.has(peerId);
+        return this.readPeerOwnership().signalRoomByPeerId.has(peerId);
+    }
+
+    /**
+     * The room a signal to the peer names: the first room in the connection's application and workspace that allows
+     * dialing the peer, since the server refuses a message naming a room of another. None when no such room does.
+     */
+    resolveSignalRoomOfPeer(peerId: PeerId): GroupRef | undefined {
+        return this.readPeerOwnership().signalRoomByPeerId.get(peerId);
     }
 
     invalidatePeerOwners(): void {
@@ -289,6 +305,12 @@ export class WebRtcGroupPeerLedger {
 
     private dialPeerIdsForSnapshot(snapshot: AnyGroupPresence, groupRef: GroupRef): readonly PeerId[] {
         return selectGroupDialPeerIds(this.toDialSelectionInput(snapshot, groupRef));
+    }
+
+    /** The peers the group dials for its accepted layout, in the room or not. */
+    readAcceptedLayoutPeerIds(group: WebRtcGroupService): readonly PeerId[] {
+        const snapshot = group.readGroup();
+        return snapshot ? selectGroupAcceptedLayoutPeerIds(this.toDialSelectionInput(snapshot, group.groupRef)) : [];
     }
 
     private toDialSelectionInput(snapshot: AnyGroupPresence, groupRef: GroupRef): SelectGroupDialPeerIdsInput {
@@ -347,7 +369,7 @@ export class WebRtcGroupPeerLedger {
             return;
         }
         this.diagnostics.disconnectCount += 1;
-        this.waitingDialCount += 1;
+        this.waitingDialPeerIds = new Set(this.waitingDialPeerIds).add(peerId);
     }
 
     private computeCapSpend(
@@ -375,16 +397,16 @@ export class WebRtcGroupPeerLedger {
     ): readonly PeerId[] {
         const peerIdsWithNoReconnectableLanes = new Set(peers.peerIdsWithNoReconnectableLanes());
         return Array.from(ownership.groupsByPeerId.keys()).filter(
-            (peerId) => ownership.dialAllowedPeerIds.has(peerId) && !peerIdsWithNoReconnectableLanes.has(peerId)
+            (peerId) => ownership.signalRoomByPeerId.has(peerId) && !peerIdsWithNoReconnectableLanes.has(peerId)
         );
     }
 
-    /** Dials deferred or paced by the last pass, and desired early peers closed over the cap since. */
-    getWaitingDialCount(): number {
-        return this.waitingDialCount;
+    /** The peers whose dial the last pass deferred or paced, and the desired early peers closed over the cap since. */
+    getWaitingDialPeerIds(): ReadonlySet<PeerId> {
+        return this.waitingDialPeerIds;
     }
 
-    setWaitingDialCount(waitingDialCount: number): void {
-        this.waitingDialCount = waitingDialCount;
+    setWaitingDialPeerIds(peerIds: ReadonlySet<PeerId>): void {
+        this.waitingDialPeerIds = peerIds;
     }
 }

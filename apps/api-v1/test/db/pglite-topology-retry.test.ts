@@ -95,6 +95,7 @@ test(
             const topologyRuntime = createGroupTopologyRuntimeOwners({
                 findGroupSnapshotByRef: (ref) => groupRepository.readSnapshot(ref),
                 readCurrentGroupSnapshot: async (ref) => await groupRepository.readSnapshot(ref),
+                readDeadLinkReports: async () => [],
                 readRttMeasurements: () => [],
                 configRepository,
                 topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => nowEpochMs })
@@ -306,6 +307,7 @@ test('PGlite AppGroup rereads lifecycle after a retryable topology conflict', as
         const topologyRuntime = createGroupTopologyRuntimeOwners({
             findGroupSnapshotByRef: (ref) => groupRepository.readSnapshot(ref),
             readCurrentGroupSnapshot: async (ref) => await groupRepository.readSnapshot(ref),
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             configRepository,
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => nowEpochMs })
@@ -512,6 +514,7 @@ test(
             const topologyRuntime = createGroupTopologyRuntimeOwners({
                 findGroupSnapshotByRef: () => snapshot,
                 readCurrentGroupSnapshot: async (ref) => await pausingGroupState.readSnapshot(ref),
+                readDeadLinkReports: async () => [],
                 readRttMeasurements: () => [],
                 configRepository: topology,
                 topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000 })

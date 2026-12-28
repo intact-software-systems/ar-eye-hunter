@@ -10,6 +10,7 @@ import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutatio
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
 import { decodeApiV1PlatformBuild } from './decode-api-v1-platform-build.ts';
@@ -33,6 +34,7 @@ import type {
     ApiV1PartiesConfiguration,
     ApiV1PGliteEvidenceConfiguration,
     ApiV1PublicApiConfiguration,
+    ApiV1ReplicaLinkConfiguration,
     ApiV1StateApiConfiguration,
     ApiV1TopologyConfiguration
 } from './api-v1-configuration.ts';
@@ -55,8 +57,29 @@ import { validateApiV1ConfigurationInvariants } from './validate-api-v1-configur
 
 const ALL_INTERFACES_HOSTNAME = '0.0.0.0';
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
+const REPLICA_LINK_SETTING_PATHS = [
+    'replicaLink.listenHostname',
+    'replicaLink.listenPort',
+    'replicaLink.advertisedAddress',
+    'replicaLink.certificatePath',
+    'replicaLink.privateKeyPath',
+    'replicaLink.certificateAuthorityPath'
+] as const;
 
 export type { DecodeApiV1ConfigurationInput } from './decode-api-v1-configuration-source.ts';
+
+function readWebPush(raw: string | undefined, decoder: ApiV1ConfigurationValueDecoder) {
+    if (raw === undefined) {
+        return null;
+    }
+    try {
+        return decodeWebPushCredentials(raw);
+    }
+    catch {
+        decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
+        return null;
+    }
+}
 
 export function decodeApiV1Configuration(
     input: DecodeApiV1ConfigurationInput
@@ -76,18 +99,10 @@ export function decodeApiV1Configuration(
         staticClientsSource: input.staticClientsSource,
         hardwareConcurrency: input.hardwareConcurrency
     });
-    let webPush = null;
-    if (secrets.webPushVapid !== undefined) {
-        try {
-            webPush = decodeWebPushCredentials(secrets.webPushVapid);
-        }
-        catch {
-            decoder.secretIssue('webPushVapid', 'invalid-secret', 'Invalid Web Push VAPID configuration.');
-        }
-    }
     const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
     const configuration: ApiV1Configuration = {
-        webPush,
+        nearby: decodeApiV1Nearby(secrets.nearby, decoder),
+        webPush: readWebPush(secrets.webPushVapid, decoder),
         profile: decodeProfile(decoder, structuredValues, input),
         http: decodeHttp(decoder, structuredValues),
         publicApi: decodePublicApi(decoder),
@@ -108,7 +123,8 @@ export function decodeApiV1Configuration(
         roomScopedWsTopics: roomWsTopics.roomScopedWsTopics,
         wsCapacityLimits: decodeWsCapacityLimits(decoder),
         blackBox: decodeBlackBox(decoder, structuredValues, secrets),
-        observability: decodeObservability(decoder)
+        observability: decodeObservability(decoder),
+        replicaLink: decodeReplicaLink(decoder)
     };
     validateApiV1ConfigurationInvariants(decoder, {
         ...configuration,
@@ -152,7 +168,11 @@ function decodeHttp(
         replicaCount: decoder.replicaCount(),
         corsOrigins: structuredValues.originSet('http.corsOrigins'),
         preflightMaxAgeSeconds: decoder.integer('http.preflightMaxAgeSeconds', 0),
-        shutdownDeadlineMs: decodeShutdownDeadlineMs(decoder)
+        shutdownDeadlineMs: decodeShutdownDeadlineMs(decoder),
+        webSocketCompression: decoder.enumeration(
+            'http.webSocketCompression',
+            ['dedicated', 'shared', 'off'] as const
+        )
     };
 }
 
@@ -213,7 +233,12 @@ function decodeDatabase(
     );
     const applicationPool = {
         ...decodeDatabasePool(decoder, 'database.applicationPool'),
-        statementTimeoutMs: decoder.integer('database.applicationPool.statementTimeoutMs', 0, 2_147_483_647)
+        statementTimeoutMs: decoder.integer('database.applicationPool.statementTimeoutMs', 0, 2_147_483_647),
+        idleInTransactionTimeoutMs: decoder.integer(
+            'database.applicationPool.idleInTransactionTimeoutMs',
+            0,
+            2_147_483_647
+        )
     };
     const listenerPool = decodeDatabasePool(decoder, 'database.listenerPool');
 
@@ -429,7 +454,8 @@ function decodeStateApi(
         rateLimits: {
             windowMs: decoder.integer('stateApi.rateLimits.windowMs', 1),
             request: decoder.replicaLimitShare('stateApi.rateLimits.request', 1),
-            eventList: decoder.replicaLimitShare('stateApi.rateLimits.eventList', 1)
+            eventList: decoder.replicaLimitShare('stateApi.rateLimits.eventList', 1),
+            refusedLogin: decoder.replicaLimitShare('stateApi.rateLimits.refusedLogin', 1)
         },
         circuitBreaker: decodeCircuitBreaker(decoder, 'stateApi.circuitBreaker')
     };
@@ -780,5 +806,39 @@ function decodeParties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesCon
             windowMs: decoder.integer('parties.rateLimit.windowMs', 1, 3600000),
             requests: decoder.replicaLimitShare('parties.rateLimit.requests', 1, 10000)
         }
+    };
+}
+
+/**
+ * None of the six settings leaves the links off. Any of them asks for the links, and then each one missing is an
+ * issue of its own: a process must not start half a link, and never one without its certificate.
+ */
+function decodeReplicaLink(decoder: ApiV1ConfigurationValueDecoder): ApiV1ReplicaLinkConfiguration {
+    const given = REPLICA_LINK_SETTING_PATHS.filter((path) => decoder.hasValue(path));
+    if (given.length === 0) {
+        return { mode: 'disabled' };
+    }
+    for (const path of REPLICA_LINK_SETTING_PATHS.filter((candidate) => !given.includes(candidate))) {
+        decoder.invariant(path, 'incomplete-replica-link', 'Replica links need all six of their settings, or none.');
+    }
+    if (given.length < REPLICA_LINK_SETTING_PATHS.length) {
+        return { mode: 'disabled' };
+    }
+    const advertisedAddress = decoder.nonEmptyString('replicaLink.advertisedAddress');
+    if (!URL.canParse(advertisedAddress) || new URL(advertisedAddress).protocol !== 'wss:') {
+        decoder.invariant(
+            'replicaLink.advertisedAddress',
+            'replica-link-address-not-wss',
+            'The advertised replica link address must be a wss: URL.'
+        );
+    }
+    return {
+        mode: 'mutual-tls',
+        listenHostname: decoder.nonEmptyString('replicaLink.listenHostname'),
+        listenPort: decoder.integer('replicaLink.listenPort', 1, 65_535),
+        advertisedAddress,
+        certificatePath: decoder.nonEmptyString('replicaLink.certificatePath'),
+        privateKeyPath: decoder.nonEmptyString('replicaLink.privateKeyPath'),
+        certificateAuthorityPath: decoder.nonEmptyString('replicaLink.certificateAuthorityPath')
     };
 }

@@ -35,11 +35,18 @@ export class RoomAbsences {
     }
 
     /** Leaves a recorded refusal as it is: asking to leave does not make the refused presence count again. */
-    withdraw(room: GroupRef): void {
+    withdraw(room: GroupRef): RoomAbsences.Absence | undefined {
         const session = this.input.readSession();
         if (session && !this.find(room, session)) {
             this.record(room, 'withdrawn');
         }
+        return session && this.find(room, session);
+    }
+
+    /** Whether the answer lists this session no more and the page has not entered the room again since the absence. */
+    isEnded(absence: RoomAbsences.Absence, answer: GroupSnapshot): boolean {
+        const session = this.input.readSession();
+        return session !== undefined && this.find(absence.room, session) === absence && !findPresence(answer, session);
     }
 
     clear(room: GroupRef): void {

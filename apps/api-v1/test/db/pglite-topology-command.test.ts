@@ -233,6 +233,7 @@ test(
             const service = createGroupTopologyRuntimeOwners({
                 findGroupSnapshotByRef: () => group,
                 readCurrentGroupSnapshot: async (ref) => await groups.readSnapshot(ref),
+                readDeadLinkReports: async () => [],
                 readRttMeasurements: async (snapshot) =>
                     await rttRepository.listMeasurementsForSessionIds(
                         snapshot.activeSessions.map((session) => session.sessionId)
@@ -348,6 +349,7 @@ test(
             const topologyManagement = createGroupTopologyRuntimeOwners({
                 findGroupSnapshotByRef: (ref) => groups.readSnapshot(ref),
                 readCurrentGroupSnapshot: async (ref) => await groups.readSnapshot(ref),
+                readDeadLinkReports: async () => [],
                 readRttMeasurements: () => [],
                 configRepository: new GroupTopologyConfigRepository(runtimeRepository),
                 topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => nowEpochMs }),

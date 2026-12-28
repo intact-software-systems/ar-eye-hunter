@@ -3,12 +3,12 @@ import { toError } from '@shared/resilience/to-error.ts';
 
 import { takeAgentResumeRecord, type AgentResumeRecord } from './alm/browser-control-agent-resume.ts';
 import {
-    resolveRallarBlackBoxBootstrapConfig,
+    resolvePageBootstrapConfig,
     toRallarBlackBoxBootstrapRefusal,
-    type RallarBlackBoxBootstrapConfig
+    type RallarBlackBoxBootstrapConfig,
+    type RallarBlackBoxPageLaunch
 } from './browser-control-agent-config.ts';
 import { readBrowserAuthSessionPresence } from './browser-control-agent/read-browser-auth-session-presence.ts';
-import type { RallarBlackBoxBootstrapEnvironment } from './browser-control-agent/resolve-launch-value.ts';
 import { toRemoteControlConfig } from './browser-control-agent/to-remote-control-config.ts';
 import { validateRallarBlackBoxProviderConfig } from './browser-control-agent/validate-rallar-black-box-provider-config.ts';
 import {
@@ -78,13 +78,6 @@ export interface CreateRallarBlackBoxBrowserControlAgentInput {
     readonly controlClient: RallarBlackBoxAgentControlClient;
 }
 
-/** The launch URL, its fragment and the Vite environment of the agent page. */
-export interface CreateDefaultRallarBlackBoxBrowserControlAgentInput {
-    readonly search: string;
-    readonly env: RallarBlackBoxBootstrapEnvironment;
-    readonly hash: string;
-}
-
 const DISPOSED_AGENT_FAILURE = 'Browser control agent is disposed.';
 
 export function createRallarBlackBoxBrowserControlAgent(
@@ -94,9 +87,9 @@ export function createRallarBlackBoxBrowserControlAgent(
 }
 
 export function createDefaultRallarBlackBoxBrowserControlAgent(
-    input: CreateDefaultRallarBlackBoxBrowserControlAgentInput
+    launch: RallarBlackBoxPageLaunch
 ): RallarBlackBoxBrowserControlAgent {
-    const bootstrap = resolveRallarBlackBoxBootstrapConfig(input.search, input.env, input.hash);
+    const bootstrap = resolvePageBootstrapConfig(launch);
     const agentRuntime = createDefaultBrowserControlAgentRuntime(bootstrap);
     const controlClient = createDefaultRallarBlackBoxControlClient({
         runtime: agentRuntime.runtime,

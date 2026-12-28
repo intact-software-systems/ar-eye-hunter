@@ -129,6 +129,7 @@ describe('RTC topology APP_OUTBOX work', () => {
         const planning = createGroupTopologyRuntimeOwners({
             findGroupSnapshotByRef: readGroup,
             readCurrentGroupSnapshot: readGroup,
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => nowEpochMs }),
             topologySnapshotRepository: snapshots
@@ -318,6 +319,7 @@ describe('RTC topology APP_OUTBOX work', () => {
         const topologyManagement = createGroupTopologyRuntimeOwners({
             findGroupSnapshotByRef: () => corruptFinderGroup,
             readCurrentGroupSnapshot: async () => corruptFinderGroup,
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 10 }),
             topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)
@@ -362,6 +364,7 @@ describe('RTC topology APP_OUTBOX work', () => {
                 await findGroupSnapshotByRef(ref, {
                     minCausalRevision: knownGroup?.causalRevision
                 }) ?? await findGroupSnapshotByRef(ref),
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 10 }),
             topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)
@@ -414,6 +417,7 @@ describe('RTC topology APP_OUTBOX work', () => {
                 throw new Error('Durable authority must resolve before consulting process cache state');
             },
             readCurrentGroupSnapshot: async (ref) => await groupStateRepository.readSnapshot(ref),
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 10 }),
             topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)
@@ -542,6 +546,7 @@ describe('RTC topology APP_OUTBOX work', () => {
             readCurrentGroupSnapshot: async () => {
                 throw new Error('Malformed topology work must not read mutable authority');
             },
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 10 }),
             topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)
@@ -592,6 +597,7 @@ describe('RTC topology APP_OUTBOX work', () => {
             readCurrentGroupSnapshot: async () => {
                 throw new Error('Malformed topology work must not read mutable authority');
             },
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 10 }),
             topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)
@@ -626,6 +632,7 @@ describe('RTC topology APP_OUTBOX work', () => {
         const planning = createGroupTopologyRuntimeOwners({
             findGroupSnapshotByRef: () => undefined,
             readCurrentGroupSnapshot: async () => undefined,
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 10 }),
             topologySnapshotRepository: snapshots
@@ -776,6 +783,7 @@ describe('RTC topology APP_OUTBOX work', () => {
         const planning = createGroupTopologyRuntimeOwners({
             findGroupSnapshotByRef: async () => group,
             readCurrentGroupSnapshot: async () => group,
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [rtt('session-a', 'session-b', 1)],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 1_000 }),
             topologySnapshotRepository: snapshots
@@ -960,6 +968,8 @@ describe('RTC topology reshape-due work', () => {
             kindHysteresisWidths: { meshExitWidth: 4, treeExitWidth: 0 },
             rttReportingDegreeLimit: 5,
             rttMeasurements: [],
+            deadLinkReports: [],
+            deadLinkEndSessionIds: [],
             rttReplanMinimumLayoutAgeMs: 15_000,
             replanning: 'auto' as const,
             reshapeBounds: toTopologyReshapeBounds({ status: 'absent' }),

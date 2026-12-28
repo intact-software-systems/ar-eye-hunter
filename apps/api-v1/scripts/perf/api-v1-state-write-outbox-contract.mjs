@@ -92,13 +92,16 @@ export function requiredStateWriteOutboxCount(commands, receipts) {
 }
 
 export function countStateWriteAtomicCompletionFailures(commands, evidence) {
+    const appInboxByCommand = Map.groupBy(evidence.appInbox, (entry) => entry?.commandId);
+    const receiptsByCommand = Map.groupBy(evidence.receipts, (entry) => entry?.commandId);
+    const effectsByCommand = Map.groupBy(evidence.resourceOutbox, (entry) => entry?.commandId);
     return commands.filter((command) => command.status === 'accepted').filter((command) => {
         const operations = command.kind === 'profile-instance' ? ['profile', 'instance'] : ['command'];
-        const completed = evidence.appInbox.filter((entry) =>
-            entry?.commandId === command.commandId && entry.status === 'COMPLETED' && entry.resultStatus === 'COMPLETED'
+        const completed = (appInboxByCommand.get(command.commandId) ?? []).filter((entry) =>
+            entry.status === 'COMPLETED' && entry.resultStatus === 'COMPLETED'
         ).map((entry) => entry.operationId);
-        const receipt = evidence.receipts.find((entry) => entry?.commandId === command.commandId);
-        const effects = evidence.resourceOutbox.filter((entry) => entry?.commandId === command.commandId);
+        const receipt = receiptsByCommand.get(command.commandId)?.[0];
+        const effects = effectsByCommand.get(command.commandId) ?? [];
         return !sameIdentities(completed, operations) || !matchesStateWriteOutboxContract(command, receipt, effects);
     }).length;
 }

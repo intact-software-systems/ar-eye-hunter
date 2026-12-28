@@ -26,7 +26,12 @@ test('a Relic REST reset publishes under the x-request-id of its request', async
             createInitialState: async (gameId) => createRelicGame(gameId, gameId, Date.now()),
             readSession: (sessionId) => stack.sessions.findBySessionId(sessionId)
         });
-        const app = initRelicGameRoutes(createTracedApiTestApp(), { relicGame, sessions: stack.sessions });
+        const app = initRelicGameRoutes(createTracedApiTestApp(), {
+            relicGame,
+            sessions: stack.sessions,
+            groups: stack.groups,
+            nowEpochMs: Date.now
+        });
 
         const response = await drainRelicTestInbox(
             stack.reader,
@@ -62,7 +67,12 @@ test('snapshot GET is observational until an explicit player initialization', as
             },
             readSession: (sessionId) => stack.sessions.findBySessionId(sessionId)
         });
-        const app = initRelicGameRoutes(createTracedApiTestApp(), { relicGame, sessions: stack.sessions });
+        const app = initRelicGameRoutes(createTracedApiTestApp(), {
+            relicGame,
+            sessions: stack.sessions,
+            groups: stack.groups,
+            nowEpochMs: Date.now
+        });
         const headers = { authorization: `Bearer ${stack.owner.accessToken}`, 'x-client-id': stack.owner.clientId };
         const absent = await app.request(`/api/relic/games/${RELIC_TEST_GAME_ID}`, { headers });
         assert.equal(absent.status, 204);

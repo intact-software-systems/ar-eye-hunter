@@ -2,7 +2,15 @@ import type { GroupLayoutIdentity } from '../group-lifecycle/group-layout-identi
 import type { TopologyPlanChange } from './topology-plan-change.ts';
 import type { HeldTopologyReshapeReason } from './topology-reshape-gate.ts';
 
-export const TOPOLOGY_REPLAN_CAUSES = ['join', 'leave', 'leader-change', 'config', 'rtt'] as const;
+export const TOPOLOGY_REPLAN_CAUSES = [
+    'join',
+    'leave',
+    'leader-change',
+    'config',
+    'rtt',
+    'dead-link',
+    'dead-link-end'
+] as const;
 
 export type TopologyReplanCause = (typeof TOPOLOGY_REPLAN_CAUSES)[number];
 

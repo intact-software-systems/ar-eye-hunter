@@ -2,8 +2,8 @@
 set -Eeuo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "${SCRIPT_DIR}/rallar-control-server.sh"
 
-RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL:-https://control.rallar.intactss.com}"
 RALLAR_DISTRIBUTED_MANIFEST_PATH="${RALLAR_DISTRIBUTED_MANIFEST_PATH:-}"
 RALLAR_DISTRIBUTED_ARTIFACT_DIR="${RALLAR_DISTRIBUTED_ARTIFACT_DIR:-/tmp/rallar-distributed-runs}"
 RALLAR_DISTRIBUTED_TERMINAL_TIMEOUT_SECONDS="${RALLAR_DISTRIBUTED_TERMINAL_TIMEOUT_SECONDS:-}"
@@ -14,7 +14,6 @@ RALLAR_DISTRIBUTED_CONTROL_RUN_ID="${RALLAR_DISTRIBUTED_CONTROL_RUN_ID:-}"
 RALLAR_BLACK_BOX_APPLICATION_ID="${RALLAR_BLACK_BOX_APPLICATION_ID:-}"
 RALLAR_BLACK_BOX_WORKSPACE_ID="${RALLAR_BLACK_BOX_WORKSPACE_ID:-}"
 RALLAR_BLACK_BOX_ROOM_ID="${RALLAR_BLACK_BOX_ROOM_ID:-}"
-RALLAR_CONTROL_ENV_FILE="${RALLAR_CONTROL_ENV_FILE:-/etc/rallar/control-server.env}"
 
 require_command() {
 	if ! command -v "$1" >/dev/null 2>&1; then
@@ -30,15 +29,6 @@ validate_positive_integer() {
 		echo "${key} must be a positive integer. Received: ${value}" >&2
 		exit 1
 	fi
-}
-
-read_env_value() {
-	local env_file="$1"
-	local key="$2"
-	if [[ ! -r "${env_file}" ]]; then
-		return 0
-	fi
-	grep -E "^${key}=" "${env_file}" | tail -n 1 | cut -d= -f2- || true
 }
 
 urlencode() {
@@ -71,19 +61,6 @@ safe_bundle_file_name() {
 	fi
 	return 1
 }
-
-control_url() {
-	local path="$1"
-	printf '%s/%s' "${RALLAR_CONTROL_HTTP_URL%/}" "${path#/}"
-}
-
-curl_args=()
-admin_token="${RALLAR_BLACK_BOX_ADMIN_TOKEN:-$(read_env_value "${RALLAR_CONTROL_ENV_FILE}" "RALLAR_BLACK_BOX_ADMIN_TOKEN")}"
-if [[ -n "${admin_token}" ]]; then
-	curl_args=(-H "Authorization: Bearer ${admin_token}")
-fi
-CONTROL_POST_LAST_HTTP_CODE=""
-CONTROL_POST_LAST_CURL_STATUS=""
 
 control_get() {
 	local path="$1"
@@ -152,72 +129,6 @@ control_get_text_to_file() {
 	fi
 
 	mv "${tmp_file}" "${destination}"
-}
-
-control_post() {
-	local path="$1"
-	local body="${2:-}"
-	local response_file body_file http_code curl_status
-	local post_args
-	CONTROL_POST_LAST_HTTP_CODE=""
-	CONTROL_POST_LAST_CURL_STATUS=""
-	response_file="$(mktemp /tmp/rallar-control-post.XXXXXX.json)"
-	body_file=""
-	post_args=(-sS -o "${response_file}" -w "%{http_code}" -H "Content-Type: application/json" -X POST)
-	if [[ -n "${body}" ]]; then
-		# A manifest body can exceed the kernel's single-argument limit (128 KiB), so curl reads it from a file.
-		body_file="$(mktemp /tmp/rallar-control-post-body.XXXXXX.json)"
-		printf '%s' "${body}" >"${body_file}"
-		post_args+=(--data-binary "@${body_file}")
-	fi
-
-	set +e
-	if ((${#curl_args[@]} > 0)); then
-		http_code="$(curl "${curl_args[@]}" "${post_args[@]}" "$(control_url "${path}")")"
-	else
-		http_code="$(curl "${post_args[@]}" "$(control_url "${path}")")"
-	fi
-	curl_status=$?
-	set -e
-	if [[ -n "${body_file}" ]]; then
-		rm -f -- "${body_file}"
-	fi
-	CONTROL_POST_LAST_HTTP_CODE="${http_code}"
-	CONTROL_POST_LAST_CURL_STATUS="${curl_status}"
-
-	if [[ -s "${response_file}" ]]; then
-		cat "${response_file}"
-	fi
-
-	if [[ "${curl_status}" -ne 0 ]]; then
-		echo "POST ${path} failed before receiving an HTTP response (curl exit ${curl_status})." >&2
-		if [[ -s "${response_file}" ]]; then
-			echo "Response body:" >&2
-			cat "${response_file}" >&2
-			echo >&2
-		fi
-		rm -f "${response_file}"
-		return "${curl_status}"
-	fi
-
-	if [[ ! "${http_code}" =~ ^[0-9][0-9][0-9]$ ]]; then
-		echo "POST ${path} returned an invalid HTTP status: ${http_code}" >&2
-		rm -f "${response_file}"
-		return 22
-	fi
-
-	if [[ "${http_code}" != 2* ]]; then
-		echo "POST ${path} failed with HTTP ${http_code}." >&2
-		if [[ -s "${response_file}" ]]; then
-			echo "Response body:" >&2
-			cat "${response_file}" >&2
-			echo >&2
-		fi
-		rm -f "${response_file}"
-		return 22
-	fi
-
-	rm -f "${response_file}"
 }
 
 control_post_error_file_name() {
@@ -339,6 +250,42 @@ stop_api_host_recorder() {
 	fi
 }
 
+# A fault that does not complete leaves the run's result alone: it runs beside the run, its exit code is only logged,
+# and whoever judges the run reads the record.
+api_replica_fault_pid=""
+api_replica_fault_record_file=""
+manifest_names_api_replica_fault() {
+	jq -e '(.metadata // {}) | has("apiReplicaFault")' "$1" >/dev/null
+}
+
+start_api_replica_fault() {
+	api_replica_fault_record_file="${run_artifact_dir}/api-replica-fault.json"
+	# An earlier run under the same id may have left its record.
+	rm -f -- "${api_replica_fault_record_file}"
+	# In a session of its own, as the recorder is: a signal to this script's process group does not cut its restore short.
+	RALLAR_CONTROL_HTTP_URL="${RALLAR_CONTROL_HTTP_URL}" RALLAR_BLACK_BOX_ADMIN_TOKEN="${admin_token}" \
+		setsid "${SCRIPT_DIR}/20-fault-api-replica-in-window.sh" \
+		--manifest "${run_artifact_dir}/manifest.json" --record "${api_replica_fault_record_file}" \
+		--runner-process-id "$$" &
+	api_replica_fault_pid=$!
+}
+
+# TERM ends a fault that has not stopped its replica, and makes one that has start every replica before it ends.
+stop_api_replica_fault() {
+	local exit_code=0
+	if [[ -z "${api_replica_fault_pid}" ]]; then
+		return
+	fi
+	# A fault can have ended long ago and its process id be another process's by now, so only a job still running gets TERM.
+	if [[ $'\n'"$(jobs -pr)"$'\n' == *$'\n'"${api_replica_fault_pid}"$'\n'* ]]; then
+		kill -TERM "${api_replica_fault_pid}" 2>/dev/null || true
+	fi
+	wait "${api_replica_fault_pid}" || exit_code=$?
+	if [[ "${exit_code}" != 0 ]]; then
+		echo "The api replica fault did not complete: exit code ${exit_code}. Its record, if it tried the stop: ${api_replica_fault_record_file}" >&2
+	fi
+}
+
 terminal_state() {
 	case "$1" in
 	passed | failed | cancelled | timed-out) return 0 ;;
@@ -453,11 +400,6 @@ export_artifacts() {
 		jq -r '.files["summary.md"] // empty' "${run_artifact_dir}/fleet-report-artifact-bundle.json" \
 			>"${run_artifact_dir}/fleet-report-summary.md" || true
 	fi
-}
-
-build_create_body() {
-	local source_manifest_file="$1"
-	jq -n -c --slurpfile manifest "${source_manifest_file}" '{manifest: $manifest[0]}'
 }
 
 resolve_terminal_timeout_seconds() {
@@ -622,6 +564,9 @@ terminal_timeout_seconds="$(resolve_terminal_timeout_seconds "${manifest_file}")
 validate_positive_integer RALLAR_DISTRIBUTED_TERMINAL_TIMEOUT_SECONDS "${terminal_timeout_seconds}"
 echo "RALLAR_OPERATION_STAGE=manifest-scope-validation"
 validate_manifest_scope "${manifest_file}"
+if manifest_names_api_replica_fault "${manifest_file}"; then
+	"${SCRIPT_DIR}/20-fault-api-replica-in-window.sh" --manifest "${manifest_file}" --check
+fi
 echo "RALLAR_OPERATION_STAGE=recipe-execution"
 
 distributed_run_id="$(jq -r '.distributedRunId // empty' "${manifest_file}")"
@@ -674,13 +619,21 @@ else
 				"distributed-run.json" \
 				"start"; then
 				final_state="failed"
-			elif ! final_state="$(wait_for_state "${distributed_run_id}" "${distributed_run_path_id}" "${terminal_timeout_seconds}" terminal)"; then
-				final_state="timed-out"
+			else
+				if manifest_names_api_replica_fault "${manifest_file}"; then
+					start_api_replica_fault
+				fi
+				if ! final_state="$(wait_for_state "${distributed_run_id}" "${distributed_run_path_id}" "${terminal_timeout_seconds}" terminal)"; then
+					final_state="timed-out"
+				fi
 			fi
 		fi
 	fi
 fi
 
+# Before anything is written: with the output closed, as after a dropped SSH session, a write ends this script, and the
+# replica would stay down for the rest of its hold.
+stop_api_replica_fault
 echo "Final state: ${final_state}"
 stop_api_host_recorder
 export_artifacts "${distributed_run_id}" "${control_run_id}" "${distributed_run_path_id}" "${control_run_path_id}"

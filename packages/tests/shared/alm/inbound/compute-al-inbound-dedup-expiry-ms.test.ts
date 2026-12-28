@@ -69,15 +69,10 @@ describe('computeALInboundDedupExpiryMs', () => {
         expect(computeExpiryMs('msg-id', messageDeadlineAtMs)).toBe(NOW_MS + WINDOW_MS);
     });
 
-    // Stretching a semantic key to the deadline would drop new messages that share the key.
-    it('keeps the window for semantic-key dedup whatever the deadline', () => {
-        expect(computeExpiryMs('semantic-key', NOW_MS + 120_000)).toBe(NOW_MS + WINDOW_MS);
-    });
-
     it('counts a negative window as none', () => {
         expect(computeALInboundDedupExpiryMs({
             nowMs: NOW_MS,
-            dedup: { algo: 'semantic-key', opts: { windowMs: -1 } },
+            dedup: { algo: 'msg-id', opts: { windowMs: -1 } },
             messageDeadlineAtMs: undefined,
             msgOwnerTtlMs: MSG_OWNER_TTL_MS
         })).toBe(NOW_MS);

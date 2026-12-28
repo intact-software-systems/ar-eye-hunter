@@ -8,6 +8,10 @@ source "${SCRIPT_DIR}/rallar-api-prod-profile.sh"
 source "${SCRIPT_DIR}/rallar-controller-role.sh"
 apply_rallar_controller_role
 
+# This script is copied to the host without the rest of the repository, so it states the major in .nvmrc itself;
+# controller-runtime-install.test.ts fails when the two differ.
+RALLAR_NODE_MAJOR=26
+
 RALLAR_APT_PROFILE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/rallar-apt-profiles.XXXXXX")"
 trap 'rm -rf -- "${RALLAR_APT_PROFILE_DIR}"' EXIT
 ubuntu_apt_config="${RALLAR_APT_PROFILE_DIR}/ubuntu.conf"
@@ -48,15 +52,22 @@ env APT_CONFIG="${ubuntu_apt_config}" apt install -y \
 	rsync \
 	unzip
 
-echo "==> Installing Node.js 24.x from NodeSource"
+echo "==> Installing Node.js ${RALLAR_NODE_MAJOR}.x from NodeSource"
 curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key |
 	gpg --dearmor --yes -o /usr/share/keyrings/nodesource.gpg
-printf 'deb [arch=%s signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_24.x nodistro main\n' \
+printf 'deb [arch=%s signed-by=/usr/share/keyrings/nodesource.gpg] https://deb.nodesource.com/node_%s.x nodistro main\n' \
 	"$(dpkg --print-architecture)" \
-	>/etc/apt/sources.list.d/nodesource.list
+	"${RALLAR_NODE_MAJOR}" \
+	>"${RALLAR_APT_NODESOURCE_FILE:-/etc/apt/sources.list.d/nodesource.list}"
 write_rallar_apt_profile nodesource "${nodesource_apt_config}"
 env APT_CONFIG="${nodesource_apt_config}" apt update
 env APT_CONFIG="${nodesource_apt_config}" apt install -y nodejs
+hash -r
+node_version="$(node -v)"
+if [[ "${node_version}" != "v${RALLAR_NODE_MAJOR}."* ]]; then
+	echo "Node.js ${RALLAR_NODE_MAJOR}.x required; found ${node_version}. See apt-cache policy nodejs." >&2
+	exit 1
+fi
 
 echo "==> Installing Bun ${RALLAR_MIN_BUN_VERSION} into /usr/local/bin"
 export BUN_INSTALL=/usr/local

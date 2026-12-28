@@ -6,6 +6,8 @@ import { rallar } from '@shared-web/browser/rallar.ts';
 
 import type { AdmittedGuestVisit } from '../../../apps/grumpy-town/src/online/guest-visit.ts';
 import { openGuestInvitation } from '../../../apps/grumpy-town/src/online/open-guest-invitation.ts';
+// The page loads the match on entry. Loaded here, that import does not count against the wait for the alert.
+import '../../../apps/grumpy-town/src/online/open-guest-match.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 
 const VISIT: AdmittedGuestVisit = {

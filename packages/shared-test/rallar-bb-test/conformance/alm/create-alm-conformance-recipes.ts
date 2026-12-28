@@ -129,6 +129,7 @@ import { pacedNewestN } from './scenarios/publication/paced-newest-n.ts';
 import { orderingGapRepair } from './scenarios/range-repair/ordering-gap-repair.ts';
 import { orderingSkipsTold } from './scenarios/range-repair/ordering-skips-told.ts';
 import { repairExhausted } from './scenarios/range-repair/repair-exhausted.ts';
+import { serverOrderedGapRepair } from './scenarios/range-repair/server-ordered-gap-repair.ts';
 import { receiptExhaustedFallback } from './scenarios/receipt-exhausted-fallback.ts';
 import { receiptedAudience } from './scenarios/receipted-audience.ts';
 import { receiptedRelayPath } from './scenarios/relay-path/receipted-relay-path.ts';
@@ -301,6 +302,7 @@ const ALM_CONFORMANCE_SCENARIOS: readonly AlmConformanceScenarioDefinition[] = [
     serverCommandRefusedAtCall,
     serverOriginated,
     serverOrderedEntry,
+    serverOrderedGapRepair,
     capacity,
     capacityAge,
     capacityTracks,

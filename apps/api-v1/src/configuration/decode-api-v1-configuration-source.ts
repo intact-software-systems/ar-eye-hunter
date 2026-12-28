@@ -82,7 +82,8 @@ const DEFAULT_TOP_LEVEL_KEYS = new Set([
     'roomScopedWsTopics',
     'wsCapacityLimits',
     'blackBox',
-    'observability'
+    'observability',
+    'replicaLink'
 ]);
 
 const OVERLAY_TOP_LEVEL_KEYS = new Set([
@@ -92,7 +93,15 @@ const OVERLAY_TOP_LEVEL_KEYS = new Set([
 
 const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> = {
     profile: new Set(['productionHardening']),
-    http: new Set(['hostname', 'port', 'replicaCount', 'corsOrigins', 'preflightMaxAgeSeconds', 'shutdownDeadlineMs']),
+    http: new Set([
+        'hostname',
+        'port',
+        'replicaCount',
+        'corsOrigins',
+        'preflightMaxAgeSeconds',
+        'shutdownDeadlineMs',
+        'webSocketCompression'
+    ]),
     publicApi: new Set(['apiBaseUrl', 'wsBaseUrl', 'clockPeerId', 'rtcReplacedLayoutOverlapMs', 'build']),
     'publicApi.build': new Set(['id', 'committedAtEpochMs']),
     database: new Set([
@@ -103,7 +112,12 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
         'applicationPool',
         'listenerPool'
     ]),
-    'database.applicationPool': new Set(['maxConnections', 'idleTimeoutSeconds', 'statementTimeoutMs']),
+    'database.applicationPool': new Set([
+        'maxConnections',
+        'idleTimeoutSeconds',
+        'statementTimeoutMs',
+        'idleInTransactionTimeoutMs'
+    ]),
     'database.listenerPool': new Set(['maxConnections', 'idleTimeoutSeconds']),
     authentication: new Set([
         'registrationMode',
@@ -134,7 +148,7 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
     'friends.rateLimit': new Set(['windowMs', 'requests']),
     clientSessions: new Set(['disconnectedRetentionMs']),
     stateApi: new Set(['strictReadAuthorization', 'rateLimits', 'circuitBreaker']),
-    'stateApi.rateLimits': new Set(['windowMs', 'request', 'eventList']),
+    'stateApi.rateLimits': new Set(['windowMs', 'request', 'eventList', 'refusedLogin']),
     'stateApi.circuitBreaker': new Set([
         'failureThreshold',
         'openDurationMs',
@@ -148,6 +162,7 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
         'roomLobbyPoliciesByApplication',
         'eventOrganizerIdsByApplication',
         'eventHandoverWindowMs',
+        'eventInvitationScopes',
         'temporaryRoomPoliciesByApplication',
         'guestEventPoliciesByApplication',
         'defaultMaxMembers',
@@ -224,7 +239,15 @@ const CONFIGURATION_KEYS_BY_PATH: Readonly<Record<string, ReadonlySet<string>>> 
     blackBox: new Set(['operatorToken', 'pgliteEvidence']),
     'blackBox.operatorToken': new Set(['mode', 'allowedClientIds', 'ttlMs']),
     'blackBox.pgliteEvidence': new Set(['mode', 'directory', 'pollIntervalMs']),
-    observability: new Set(['timingLogs', 'heapSampleIntervalMs', 'startupSummary'])
+    observability: new Set(['timingLogs', 'heapSampleIntervalMs', 'startupSummary']),
+    replicaLink: new Set([
+        'listenHostname',
+        'listenPort',
+        'advertisedAddress',
+        'certificatePath',
+        'privateKeyPath',
+        'certificateAuthorityPath'
+    ])
 };
 
 const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
@@ -232,6 +255,7 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'http.port': 'PORT',
     'http.replicaCount': 'RALLAR_API_REPLICA_COUNT',
     'http.shutdownDeadlineMs': 'RALLAR_SHUTDOWN_DEADLINE_MS',
+    'http.webSocketCompression': 'RALLAR_WS_COMPRESSION',
     'http.corsOrigins': 'CORS_ORIGINS',
     'publicApi.apiBaseUrl': 'RALLAR_API_BASE_URL',
     'publicApi.clockPeerId': 'RALLAR_SERVER_CLOCK_PEER_ID',
@@ -251,6 +275,9 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'authentication.rateLimits.registrationUsername': 'RALLAR_REGISTRATION_USER_RATE_LIMIT',
     'clientSessions.disconnectedRetentionMs': 'RALLAR_CLIENT_SESSION_DISCONNECTED_RETENTION_MS',
     'stateApi.strictReadAuthorization': 'RALLAR_STATE_STRICT_READ_AUTH',
+    'matchmaking.policiesByApplication': 'RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON',
+    'group.guestEventPoliciesByApplication': 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',
+    'group.eventInvitationScopes': 'RALLAR_EVENT_INVITATION_SCOPES_JSON',
     'group.temporaryRoomPoliciesByApplication': 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
     'group.roomOwnedAppDataBindings': 'RALLAR_ROOM_OWNED_APP_DATA_BINDINGS_JSON',
     'group.eventHandoverWindowMs': 'RALLAR_EVENT_HANDOVER_WINDOW_MS',
@@ -296,7 +323,13 @@ const ENVIRONMENT_NAME_BY_PATH: Readonly<Record<string, string>> = {
     'blackBox.operatorToken.allowedClientIds': 'RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS',
     'blackBox.operatorToken.ttlMs': 'RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS',
     'blackBox.pgliteEvidence.directory': 'RALLAR_BLACK_BOX_PGLITE_SNAPSHOT_DIR',
-    'observability.timingLogs': 'RALLAR_TIMING_LOGS'
+    'observability.timingLogs': 'RALLAR_TIMING_LOGS',
+    'replicaLink.listenHostname': 'RALLAR_REPLICA_LINK_LISTEN_HOSTNAME',
+    'replicaLink.listenPort': 'RALLAR_REPLICA_LINK_LISTEN_PORT',
+    'replicaLink.advertisedAddress': 'RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS',
+    'replicaLink.certificatePath': 'RALLAR_REPLICA_LINK_CERTIFICATE_PATH',
+    'replicaLink.privateKeyPath': 'RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH',
+    'replicaLink.certificateAuthorityPath': 'RALLAR_REPLICA_LINK_CA_PATH'
 };
 
 export function readApiV1ConfigurationDecodedSources(

@@ -131,6 +131,14 @@ export function findGroupStateSnapshotByRef(
     );
 }
 
+/** The snapshot the cache last held of the group, expired or not; undefined once it was removed. */
+export function findLastGroupStateSnapshotByRef(
+    ref: GroupRef,
+    manager?: RepositoryManager
+): GroupSnapshot | undefined {
+    return requireGroupStateSnapshotRepository(manager).peek(toGroupStateSnapshotRepositoryKey(ref));
+}
+
 /** When the cached snapshot of the group lapses from the cache; undefined when none is held. */
 export function findGroupStateSnapshotExpiresAtByRef(
     ref: GroupRef,

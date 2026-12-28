@@ -2,6 +2,7 @@ import { readALTargetGroupRef, type ALMessage } from '../al-contracts/al-contrac
 import { resolveALFrozenMulticastAudience } from '../al-contracts/al-frozen-multicast-audience.ts';
 import {
     planALMessageHandling,
+    resolveALOutboundStoreDurability,
     resolveALQosNormalizationInput,
     type ALMessageHandlingPlan,
     type ALQosInputProvider
@@ -11,6 +12,7 @@ import { isOverlayForGroupRef } from '../api/api-type-utils.ts';
 import { isRoutedRoomLayoutOverlay } from '../repository/is-accepted-room-layout-overlay.ts';
 import type { OverlayMulticasterContext } from './overlay-multicast-contracts.ts';
 import type { RtcOutboundObservation } from './read-rtc-outbound-observation.ts';
+import { resolveRtcReplacedLayoutContext } from './room-authority/resolve-rtc-replaced-layout-context.ts';
 import {
     resolveRtcRoomOwnDepartureDenial,
     type RtcRoomAuthorityDenial
@@ -33,6 +35,9 @@ export interface ComputeRtcOutboundCarrierAvailabilityInput {
     readonly selfPeerId: string;
     /** The page's principal, whose own member row says whether it has left the room it sends to. */
     readonly selfPrincipalId: string;
+    /** What the leg does in a carrier gap; only one that holds goes out over the layout the session just replaced. */
+    readonly carrierGap: RtcCarrierGapAdmission;
+    readonly qosProvider: ALQosInputProvider;
 }
 
 /**
@@ -87,7 +92,7 @@ export function computeRtcOutboundCarrierAvailability(
     }
     const gap = resolveRtcCarrierGap(observation, context);
     if (gap !== undefined) {
-        return { kind: 'unavailable', reason: gap, admission };
+        return resolveOwnSendOverReplacedLayout(input) ?? { kind: 'unavailable', reason: gap, admission };
     }
     return admission.kind === 'pending' ? admission : { kind: 'available', admission, context };
 }
@@ -104,6 +109,54 @@ function resolveOriginDepartureDenial(
     return groupRef && observation.room && message.id.senderId === input.selfPeerId
         ? resolveRtcRoomOwnDepartureDenial(groupRef, observation.room, input.selfPrincipalId)
         : undefined;
+}
+
+/**
+ * This session's own volatile room fanout while the layout its room names has not arrived: it goes out over the layout
+ * just replaced, to the members the room has now, once a neighbour there is open. Any other send meets the carrier gap.
+ */
+function resolveOwnSendOverReplacedLayout(
+    input: ComputeRtcOutboundCarrierAvailabilityInput
+): Extract<RtcOutboundCarrierAvailability, { kind: 'available'; }> | undefined {
+    const { message, observation, selfPeerId } = input;
+    if (
+        input.carrierGap === 'hand-over' || message.id.senderId !== selfPeerId || message.targets?.mode === 'unicast' ||
+        observation.room?.group.transportState !== 'flowing'
+    ) {
+        return undefined;
+    }
+    const context = resolveRtcReplacedLayoutContext(observation);
+    const admission = context && computeRtcRoomSnapshotAdmission({
+        message,
+        snapshot: context.room,
+        overlay: context.overlay,
+        layoutChanges: context.layoutChanges,
+        selfPeerId,
+        fromPeerId: undefined,
+        recipientPeerId: undefined,
+        ingressHopVerdict: 'judged',
+        nowMs: context.nowMs
+    });
+    return admission?.kind === 'authorized' && isVolatileInCarrierGap(input, admission) &&
+            admission.forwardingPeerIds.some((peerId) => observation.connectedPeerIds.includes(peerId))
+        ? { kind: 'available', admission, context }
+        : undefined;
+}
+
+/** Whether nothing keeps the send for later; a kept one waits for the layout that arrives, which may add a member. */
+function isVolatileInCarrierGap(
+    { message, observation, selfPeerId, qosProvider }: ComputeRtcOutboundCarrierAvailabilityInput,
+    admission: RtcRoomSnapshotAdmission
+): boolean {
+    const { connectedPeerIds, nowMs } = observation;
+    const handling = planRtcCarrierGapHandling(message, {
+        admission,
+        selfPeerId,
+        connectedPeerIds,
+        nowMs,
+        qosProvider
+    });
+    return resolveALOutboundStoreDurability(handling.effective.durability.algo) === 'volatile';
 }
 
 /** The room and the layout `selfPeerId` routes over (`isRoutedRoomLayoutOverlay`); undefined while it holds none. */

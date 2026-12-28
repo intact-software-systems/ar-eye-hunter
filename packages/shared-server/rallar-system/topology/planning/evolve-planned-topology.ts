@@ -31,6 +31,8 @@ export interface EvolvePlannedTopologyInput {
     readonly degreeLimit: number;
     readonly meshParamK: number;
     readonly reshape: TopologyReshapePermission;
+    /** The room has receive-only players: a tree their repair deepened keeps its root until they pass messages on again. */
+    readonly keepsRoot: boolean;
 }
 
 export type EvolvePlannedTopologyResult =
@@ -150,7 +152,8 @@ function isLeaderRootingOwed(input: EvolvePlannedTopologyInput, delta: TopologyM
     }
     const deltaSize = delta.addedSessionIds.length + delta.removedSessionIds.length;
     const rootingWanted = input.reshape.reshape === 'allowed' && input.reshape.wantedReasons.includes('leader-rooting');
-    return (deltaSize === 0 || rootingWanted) && computeLeaderDepthExcess(input, input.leaderSessionId) > 0;
+    const depthJudged = rootingWanted || (deltaSize === 0 && !input.keepsRoot);
+    return depthJudged && computeLeaderDepthExcess(input, input.leaderSessionId) > 0;
 }
 
 function computeLeaderDepthExcess(input: EvolvePlannedTopologyInput, leaderSessionId: string): number {

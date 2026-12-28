@@ -36,6 +36,7 @@ import {
     resolvePublicationWorkloadStartedAgentRuns,
     type PublicationWorkloadEvidence
 } from './decode-publication-workload-agent-runs.ts';
+import type { PublicationWorkloadReplicaFaultReport } from './fault/compute-publication-workload-replica-fault-report.ts';
 import {
     computePublicationWorkloadRecordings,
     type PublicationWorkloadRecordings
@@ -56,7 +57,10 @@ export type PublicationWorkloadVerdict =
     | PublicationWorkloadIncompleteVerdict
     | PublicationWorkloadUnusableVerdict;
 
-/** Evidence that cannot show an exact run, of a run that did not fail or has not ended: neither a pass nor a count of what was lost. */
+/**
+ * Neither a pass nor a failure: the evidence cannot show an exact run, or not the replica fault the run was planned with.
+ * The distributed run itself may have failed.
+ */
 export interface PublicationWorkloadUnusableVerdict {
     readonly outcome: 'unusable';
     /** `null` where the evidence holds no distributed run to read it from. */
@@ -68,7 +72,7 @@ export interface PublicationWorkloadJudgedVerdict {
     readonly outcome: 'passed' | 'failed';
     readonly evidence: 'whole';
     readonly runState: ControlDistributedRunSnapshot['state'];
-    /** Why the run failed, one sentence each; none for a pass. */
+    /** Why the run failed, one sentence each, after its room's id in a run of several rooms; none for a pass. */
     readonly failures: readonly string[];
     readonly rooms: readonly PublicationWorkloadRoomVerdict[];
     /** Reported, never judged. */
@@ -78,11 +82,13 @@ export interface PublicationWorkloadJudgedVerdict {
     /** Reported, never judged. */
     readonly recordings: PublicationWorkloadRecordings;
     readonly figures: PublicationWorkloadFigures;
+    /** Absent for a run no replica was stopped in. */
+    readonly replicaFault?: PublicationWorkloadReplicaFaultReport;
 }
 
 /**
  * A run passes only if every frame its publishers' stages admitted reached every stable subscriber exactly once, or is
- * proven overtaken there: refused for a newer one, which latest-wins is declared to do. Overtaken frames are counted on
+ * proven overtaken there: refused or dropped for a newer one, which latest-wins is declared to do. Overtaken frames are counted on
  * their own, never as arrived; any other missing frame is a loss, whatever its cause. Over `ws` under a seeded loss a
  * subscriber is owed what was admitted less what the fault dropped, the family's own rule; over the RTC carriers a
  * dropped send is sent again, so every admitted frame is owed. A churner is owed only the frames of its stays, which
@@ -99,15 +105,16 @@ export function computePublicationWorkloadVerdict(input: PublicationWorkloadVerd
         return whole.right;
     }
     return hasPublicationWorkloadRunFailed(runState)
-        ? computeIncompleteVerdict(input, eventRows, issues)
+        ? computePublicationWorkloadIncompleteEvidenceVerdict(input, issues)
         : { outcome: 'unusable', runState, issues };
 }
 
-function computeIncompleteVerdict(
+/** A failure on evidence that cannot show an exact run, for the reasons in `issues`, with what it does show. */
+export function computePublicationWorkloadIncompleteEvidenceVerdict(
     { parameters, rooms, evidence }: PublicationWorkloadVerdictInput,
-    distinctEventRows: readonly ApiJsonValue[],
     issues: readonly string[]
 ): PublicationWorkloadIncompleteVerdict {
+    const { eventRows: distinctEventRows } = resolvePublicationWorkloadDistinctEventRows(evidence.eventRows);
     const agentRuns = resolvePublicationWorkloadStartedAgentRuns(evidence);
     const recorded = toPublicationWorkloadRun({ parameters, rooms, agentRuns, eventRows: evidence.eventRows });
     const distinct = toPublicationWorkloadRun({ parameters, rooms, agentRuns, eventRows: distinctEventRows });
@@ -168,10 +175,12 @@ function computeJudgedVerdict(run: JudgedRun): Either<readonly string[], Publica
     const judgedRooms = EitherCollectors.toListFoldRights(rooms);
     const failures = [
         ...toPublicationWorkloadRunStateFailures(runState),
-        ...figures.measured.rooms.flatMap((room) => computeLossFailures(room)),
-        ...judgedRooms.flatMap((room) => computeAdmissionFailures(room)),
-        ...judgedRooms.flatMap((room) => room.deliveries.flatMap(toDeliveryFailure)),
-        ...figures.measured.rooms.flatMap((room) => room.subscribers.flatMap(toDuplicateFailure))
+        ...figures.measured.rooms.flatMap((room, index) => {
+            const roomFailures = computeRoomFailures(room, judgedRooms[index]);
+            return judgedRooms.length === 1
+                ? roomFailures
+                : roomFailures.map((failure) => `${judgedRooms[index].group.groupId}: ${failure}`);
+        })
     ];
     return Either.ofRight({
         outcome: failures.length === 0 ? 'passed' : 'failed',
@@ -184,6 +193,18 @@ function computeJudgedVerdict(run: JudgedRun): Either<readonly string[], Publica
         recordings: run.recordings,
         figures
     });
+}
+
+function computeRoomFailures(
+    figures: PublicationWorkloadRoomFigures,
+    verdict: PublicationWorkloadRoomVerdict
+): readonly string[] {
+    return [
+        ...computeLossFailures(figures),
+        ...computeAdmissionFailures(verdict),
+        ...verdict.deliveries.flatMap(toDeliveryFailure),
+        ...figures.subscribers.flatMap(toDuplicateFailure)
+    ];
 }
 
 /** A seeded loss that dropped nothing measured no loss. A point with none has no count. */

@@ -99,10 +99,12 @@ turn arbitrary console output into test evidence.
 ## WS Lifecycle Diagnostics
 
 `rallar.browser.ws.lifecycle` carries one public WS lifecycle event per emission. A `disconnected` event's `reason`
-says why the connection ended: `rallar-disconnect` for the session's own disconnect, and
+says why the connection ended: `rallar-disconnect` for the session's own disconnect, `connection-replaced` when another
+page of the session took the connection, `reconnect-exhausted` when the page gave up reconnecting its socket, and
 `server-clock-ended: <cause>` when the connection's server clock ended it outside any command, with the clock's own
-reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.` and the
-like). A page that leaves its room with no command and no auth end therefore names the clock as the cause.
+reason (`Browser page suspension invalidated its server clock.`, `Remote clock observation has expired.`,
+`No good clock answer over the open socket in time.` and the like). A page that leaves its room with no command and no
+auth end therefore names its cause.
 
 ## Page Reload Diagnostics
 
@@ -129,24 +131,26 @@ nothing for that page life when its runtime was constructed before.
 
 ## Server Clock Renewal Diagnostics
 
-The connection's server clock renews its observation at half its 30 s maximum age and retries a failed renewal on a
-500 ms, 1 s, then 2 s backoff until the observation expires. The browser's
+The connection's server clock renews its observation every 15 s and retries a failed renewal on a 500 ms, 1 s,
+then 2 s backoff until the observation expires: once the round trip, the drift since and any time the device slept leave
+the server's time uncertain by more than 1 s. A renewal less certain than the held observation confirms it. The browser's
 `RallarDiagnosticsPorts.serverClockDiagnostics` port receives one record per failed renewal attempt, after the session
 has decided whether the clock's observation still holds (and, when it has expired, ended the connection), and the
 harness's bridge publishes it as a `warning` on `rallar.browser.server_clock.renewal_failed`. The event's `data` is the
 record:
 
-- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample outside the
-  500 ms round-trip bound) or `discontinuity` (the observation expired or no longer overlaps)
+- `code`: the clock's failure code, such as `timeout`, `network`, `http`, `invalid-observation` (a sample whose
+  round trip alone passes the 1 s limit) or `discontinuity` (the observation expired or no longer overlaps)
 - `roundTripMs`: the measured round trip, present only when the sample answered with an observation the clock then
   refused; a timeout, a network or HTTP failure and a closed clock measure none
-- `remainingAgeMs`: the validity the held observation had left when the attempt failed; zero once the clock holds no
+- `remainingAgeMs`: how long drift alone would have left the held observation valid when the attempt failed; zero once the clock holds no
   valid observation (expired, or dropped by a fault); the disconnect's reason names which
 
 The renewals that failed before a `server-clock-ended: Remote clock observation has expired.` disconnect are recorded
-before it; the attempt that found the expiry is recorded right after it. An expiry with no record means no renewal
-attempt completed: the renewal timer never ran, or its last attempt was still in flight when another read found the
-expiry. A throwing sink cannot keep an expired clock from ending the connection.
+before it; the attempt that found the expiry is recorded right after it. The same holds for
+`server-clock-ended: No good clock answer over the open socket in time.`, whose last record still has a `remainingAgeMs`
+above zero. An expiry with no record means no renewal attempt completed: the renewal timer never ran, or its last
+attempt was still in flight when another read found the expiry. A throwing sink cannot keep an expired clock from ending the connection.
 
 ## RTC Lifecycle Diagnostics
 
@@ -164,9 +168,8 @@ signal this browser could not hand to the transport:
   `{ "outcome": "never-admitted" }` when the hop failed before admission saw it
 - `reason` is the failure text the hop carried
 
-A lost offer strands its peer in `have-local-offer`, where
-`onnegotiationneeded` cannot fire again, so this event is the evidence that a
-handshake stopped rather than timed out.
+For an offer it names the first send alone. The connection sends an open offer
+again until it is answered, and a copy that fails is a console warning.
 
 ## Formation Diagnostics
 
@@ -484,7 +487,7 @@ the sink — independent of any connection, so it observes admission work for
 every session the page opens. The event's `data` is the event itself:
 
 - `kind`: `commit-phases`, `effect-drain-started`, `effect-drain`, `readiness-probe`, `control-admission`,
-  `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
+  `relay-forward-not-enqueued`, `late-child-left-out`, `receipt-confirmation`, `congestion`, `rtc-ack-submission`,
   `rtc-handoff-refusal`, `rtc-queued-bytes-high-water`, `track-index-end`, `message-end-stored`,
   `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused`, `publication-staging` or `publication-opportunity` (the last two are described under
   **Publication stage diagnostics** below). `track-index-end` is the WS server's: the
@@ -530,7 +533,7 @@ every session the page opens. The event's `data` is the event itself:
   carries `key` (the refused row's store key), `reason` (the decoder's message) and `atMs`, and no msgId, trace
   pair or payload: a row that does not decode names no message it can be trusted for
 - `durationMs`: how long that phase took, on every kind but `commit-phases`, `effect-drain-started`,
-  `relay-forward-not-enqueued`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
+  `relay-forward-not-enqueued`, `late-child-left-out`, `receipt-confirmation`, `congestion`, the three `rtc-*` kinds, `track-index-end`, `message-end-stored`, `held-send-expired`, `resumed-send-outcome`, `resumed-send-refused` and the two
   `publication-*` kinds, which are outcomes, not phases: `commit-phases` splits its own into the two halves
   below. `control-admission` is a verdict, not a phase, and states its own `durationMs` after its trace (below). On
   `readiness-probe` it is not a phase of a commit at all but what that owner's
@@ -544,6 +547,7 @@ every session the page opens. The event's `data` is the event itself:
   `control-admission` (after a receipt's `phase`, a NACK's or a repair's fields, any proof refusal, and `admission`
   with any `run`),
   `relay-forward-not-enqueued`,
+  `late-child-left-out`,
   `receipt-confirmation`,
   `congestion`, `rtc-ack-submission`, `track-index-end`, `held-send-expired` and `resumed-send-outcome`. `publication-staging` is the one
   message-scoped kind without the pair: it carries the value's `traceId` before
@@ -945,6 +949,13 @@ every session the page opens. The event's `data` is the event itself:
   that is deferred again states nothing, nor does a retained forward the work
   queue sweeps at its deadline before any replay reads it:
   `{"kind":"relay-forward-not-enqueued","msgId":"frame-1","typeId":"chat.message.v1","outcome":"skipped","reason":"planner-drop","traceId":"trace-1","corrId":"frame-1"}`
+- `late-child-left-out` carries `msgId`, `typeId`, `childPeerId` and `limit`: a page sent its own frame, or
+  forwarded another's, without that child, whose channel is closed, because it already keeps `limit` unsent copies for
+  the child (128 over all streams, relayed and own; own sends can exceed it by up to 20). The page that left the child out states it. The other children get
+  the frame. A relay's receipt does not wait for the child left out; the receipt of a page's own frame goes on expecting
+  it, so a `hop` or `subtree` one ends `receipt-exhausted`. A
+  newest-value frame is never left out, since a newer one replaces it:
+  `{"kind":"late-child-left-out","msgId":"frame-1","typeId":"chat.message.v1","childPeerId":"peer-d","limit":128,"traceId":"trace-1","corrId":"frame-1"}`
 - `receipt-confirmation` is a separate closed observation for each receipt
   admission attempt that reaches a validation decision or actual commit
   return, including rejected, conflicted and expired attempts. Read/commit

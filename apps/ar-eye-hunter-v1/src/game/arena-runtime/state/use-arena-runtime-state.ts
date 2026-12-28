@@ -8,6 +8,7 @@ import {
     type SetStateAction
 } from 'react';
 
+import { toSessionEndNotice } from '@shared-web/browser/auth/to-session-end-message.ts';
 import { readWebSocketTicketBackoffState } from '@shared-web/browser/auth/websocket-ticket-http-api.ts';
 import {
     rallar,
@@ -38,7 +39,6 @@ import type {
     RtcLaneStatus
 } from '../../arena-contracts.ts';
 import type { AvatarProfile } from '../../avatarProfile.ts';
-import type { ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
 import type {
     ArenaLinkState,
     ArenaPresenceNotice,
@@ -53,6 +53,7 @@ import type {
     DirectorAttemptState,
     PlayerHitRefusals
 } from '../arena-connection-contracts.ts';
+import type { ArenaMatchHandle } from '../match/create-arena-match-handle.ts';
 
 export function useArenaRuntimeState() {
     const state = useArenaStateOwners();
@@ -116,8 +117,9 @@ function useArenaAuthenticationLifecycle(
 ) {
     const { auth, rooms, directory, network, director, diagnostics, ai, simulation } = state;
     const resetForSignedOutAuth = useCallback(() => {
-        network.bumpNetworkGeneration();
+        // The match sends the director's open tick as it stops, which the next generation would refuse.
         network.arenaMatchRef.current?.stop();
+        network.bumpNetworkGeneration();
         network.arenaMatchRef.current = undefined;
         network.activeMatchRoomIdRef.current = undefined;
         auth.setSession(undefined);
@@ -146,6 +148,7 @@ function useArenaAuthenticationLifecycle(
             if (state.authenticated) {
                 if (!previous) {
                     clearRoomScopedArenaState();
+                    auth.setError(undefined);
                 }
                 auth.setSession(state.session);
                 return;
@@ -155,6 +158,10 @@ function useArenaAuthenticationLifecycle(
             // A guest whose seat has ended still reads the results, until the guest closes them or a player signs in.
             if (arena?.match?.status === 'complete' && isGuestSeatEnd(previous, state)) {
                 simulation.setArenaSnapshot(arena);
+            }
+            // Beside the sign-in form; the page has a dialog of its own for a guest.
+            if (!previous?.guestRoom) {
+                auth.setError(toSessionEndNotice(previous, state) ?? undefined);
             }
         }, { emitCurrent: true }), [
         auth.setSession,
@@ -389,7 +396,7 @@ function useArenaNetworkState(
     roomIdRef: RefObject<string | undefined>,
     resetReliableArenaSnapshotScheduler: () => void
 ) {
-    const arenaMatchRef = useRef<ArenaRallarGameMatchHandle | undefined>(undefined);
+    const arenaMatchRef = useRef<ArenaMatchHandle | undefined>(undefined);
     const activeMatchRoomIdRef = useRef<string | undefined>(undefined);
     const networkGenerationRef = useRef(0);
     const networkAbortRef = useRef<AbortController>(new AbortController());

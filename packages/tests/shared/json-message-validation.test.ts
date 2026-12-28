@@ -14,6 +14,19 @@ describe('JSON native wire size validation', () => {
         expect(validateJsonMessageSize(value, bytes - 1).left?.code).toBe('oversized');
     });
 
+    it('gives every text the verdict of its encoded bytes, on both sides of the limit', () => {
+        for (const unit of ['a', 'é', 'ࠀ', '😀', '\ud800', '\udfff', '\udfff\ud800', 'a😀é\ud800']) {
+            for (let repeats = 0; repeats <= 40; repeats += 1) {
+                const text = unit.repeat(repeats);
+                const bytes = new TextEncoder().encode(text).length;
+                for (let limit = 0; limit <= 130; limit += 1) {
+                    expect(validateJsonMessageSize(text, limit).left?.code, `${JSON.stringify(text)} at ${limit}`)
+                        .toBe(bytes > limit ? 'oversized' : undefined);
+                }
+            }
+        }
+    });
+
     it('preserves bounded binary views and measures their span, not their backing buffer', () => {
         const backing = new ArrayBuffer(100);
         const view = new Uint8Array(backing, 20, 4);

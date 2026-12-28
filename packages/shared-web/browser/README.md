@@ -141,9 +141,12 @@ directory does not own product workflows.
   [state-snapshot-http-api.ts](./state-read/state-snapshot-http-api.ts), then
   returns the validated `StateSnapshots` result.
 - [refreshStateHeartbeat](./session/refresh-state-heartbeat.ts) owns heartbeat
-  retry. The socket's own connect, not a heartbeat, restores a missing client session. An answer
-  older than the held room snapshot gives it only its later session leases
-  ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). Client-session
+  retry. It renews the rooms it is given, and the client session only when
+  [the heartbeat loop](./session/browser-session-heartbeat.ts) finds that renewal due: 20 s after the last one, also
+  on a page whose `groupPresence` policy renews its rooms more often. The socket's own connect, not a heartbeat,
+  restores a missing client session. An answer older than the held room snapshot gives it only its later session leases
+  ([adoptGroupSnapshotsFromHeartbeat](./state-cache/group-heartbeat-snapshot-adoption.ts)). A renewal refused with
+  the code of a room read makes the page forget that room at once, and leaves its other rooms alone. Client-session
   HTTP lives in
   [client-session-http-api.ts](./session/client-session-http-api.ts), while
   room presence HTTP remains with the room group-state owner.
@@ -244,7 +247,8 @@ The browser transport storage and WebSocket owners are feature-colocated:
   [BrowserTransportRuntime.init](./connection/browser-transport-runtime.ts)
   with the connect's own signal and released when the connect ends, after its
   runtimes stop, or when the connect fails. A connect ends, besides a
-  disconnect and a lost server clock, when the server closes its socket as
+  disconnect and a lost server clock, when its page gives up reconnecting the
+  socket (`reconnect-exhausted`), and when the server closes its socket as
   `connection-replaced` because a later connect of the session took its place
   ([session-connection-lifecycle.ts](./session/session-connection-lifecycle.ts)),
   so the lock follows the socket to the tab whose connection replaced it. The tab

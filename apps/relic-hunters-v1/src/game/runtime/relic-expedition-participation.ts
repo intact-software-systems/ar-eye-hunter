@@ -225,7 +225,7 @@ function decodeAdmissionRecord(value: unknown, roomId: string): AdmissionRecord 
     if (value === undefined || isAdmissionRecord(value, roomId)) {
         return value;
     }
-    throw new TypeError('Invalid saved expedition admission');
+    throw new Error('Invalid saved expedition admission');
 }
 
 function isAdmissionRecord(value: unknown, roomId: string): value is AdmissionRecord {

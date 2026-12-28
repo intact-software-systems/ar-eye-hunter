@@ -69,7 +69,8 @@ async function readPostgresServerVersion(databaseUrl: string): Promise<string> {
             applicationPool: {
                 maxConnections: 1,
                 idleTimeoutSeconds: 0,
-                statementTimeoutMs: ROOM_SEND_API_V1_DEFAULTS.statementTimeoutMs
+                statementTimeoutMs: ROOM_SEND_API_V1_DEFAULTS.statementTimeoutMs,
+                idleInTransactionTimeoutMs: ROOM_SEND_API_V1_DEFAULTS.idleInTransactionTimeoutMs
             },
             listenerPool: { maxConnections: 1, idleTimeoutSeconds: 0 }
         },

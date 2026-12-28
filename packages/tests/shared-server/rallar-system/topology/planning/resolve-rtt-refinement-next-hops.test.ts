@@ -183,7 +183,8 @@ function createLeaderlessEvolveInput(
         kind: 'tree',
         degreeLimit: 5,
         meshParamK: 2,
-        reshape: { reshape: 'allowed', wantedReasons: [] }
+        reshape: { reshape: 'allowed', wantedReasons: [] },
+        keepsRoot: false
     };
 }
 

@@ -4,7 +4,7 @@ import { computeNextCadenceAtMs } from '../../../resilience/timing/cadence.ts';
 import type { ALPublicationSelectionCandidate } from './compute-al-publication-selection.ts';
 
 export interface ComputeALPublicationReconfigurationInput<T extends ALPublicationSelectionCandidate> {
-    /** The lane's streams in their first-staged order, each oldest first. */
+    /** The lane's streams, each oldest first. */
     readonly streams: readonly (readonly T[])[];
     readonly policy: ALPublicationPolicy;
     readonly lastOpportunityAtMs: number | undefined;

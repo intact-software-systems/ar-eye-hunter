@@ -29,6 +29,17 @@ describe('who a match frame is addressed to', () => {
         expect(readRecipients(controls, 'bob-session', undefined)).toEqual([]);
     });
 
+    it('addresses a shown state to the director only', () => {
+        const show: TownMatchAction = {
+            kind: 'show',
+            digest: 'a'.repeat(64),
+            snapshot: '{}',
+            proposalSequence: 4,
+            checkpointEpoch: 1
+        };
+        expect(readRecipients(show, 'bob-session', 'alice-session')).toEqual(['alice-session']);
+    });
+
     it.each<TownMatchAction>([
         { kind: 'poses', tick: 1, players: [] },
         { kind: 'ack', digest: 'a'.repeat(64), proposalSequence: 4 }

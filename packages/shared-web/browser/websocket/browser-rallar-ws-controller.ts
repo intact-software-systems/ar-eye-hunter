@@ -13,6 +13,7 @@ import type {
 import type { RallarWaitForOpenOptions, RallarWaitForOpenStatus } from '@shared-web/browser/rallar-rtc-facade.ts';
 import type { RallarOnChangeOptions, RallarUnsubscribe } from '@shared-web/browser/rallar-shared-contracts.ts';
 import {
+    RECONNECT_EXHAUSTED_REASON,
     SERVER_CLOCK_ENDED_REASON_PREFIX,
     type RallarConnectionEnd
 } from '@shared-web/browser/session/rallar-lifecycle-coordinator.ts';
@@ -357,5 +358,7 @@ function toDisconnectedReason(end: RallarConnectionEnd): string {
             return `${SERVER_CLOCK_ENDED_REASON_PREFIX}${end.reason}`;
         case 'connection-replaced':
             return CONNECTION_REPLACED_CLOSE.reason;
+        case 'reconnect-exhausted':
+            return RECONNECT_EXHAUSTED_REASON;
     }
 }

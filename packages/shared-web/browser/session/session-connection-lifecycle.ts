@@ -64,7 +64,8 @@ export interface RallarSessionConnectionLifecycle {
 
 const RALLAR_SESSION_DISCONNECT: RallarConnectionEnd = { kind: 'disconnect' };
 const RALLAR_SESSION_REPLACED: RallarConnectionEnd = { kind: 'connection-replaced' };
-const RALLAR_SESSION_REPLACEMENT_CALLBACK_ID = 'rallar:session:connection-replaced';
+const RALLAR_SESSION_RECONNECT_EXHAUSTED: RallarConnectionEnd = { kind: 'reconnect-exhausted' };
+const RALLAR_SESSION_SOCKET_CALLBACK_ID = 'rallar:session:socket-end';
 
 interface PendingSessionConnection {
     readonly middlewareOptions: BrowserTransportInitOptions;
@@ -100,11 +101,11 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
     private lifecycleIsDisconnected = false;
     private acceptingConnection = false;
     private stopClockObservation: (() => void) | undefined;
-    private stopReplacementObservation: (() => void) | undefined;
+    private stopSocketObservation: (() => void) | undefined;
     /** Set when a connect ends as replaced: an operation's connect would replace the page that replaced it. */
     private replacedUntilApplicationConnects = false;
     /**
-     * Counts the ends the lifecycle reported. A disconnect that a replaced or server-clock end overtook before it ran
+     * Counts the ends the lifecycle reported. A disconnect that another end overtook before it ran
      * ends nothing, so a connect ends once and the application hears the end that came first.
      */
     private connectionEnds = 0;
@@ -256,7 +257,7 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         this.acceptingConnection = true;
         try {
             connected.serverClock.signal.throwIfAborted();
-            this.observeReplacement(connected, generation);
+            this.observeSocketEnd(connected, generation);
             this.observeClockLifetime(connected, generation);
             this.input.connectionRuntime.setConnectState('connected');
             connected.serverClock.signal.throwIfAborted();
@@ -307,22 +308,24 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
      * connect before any participant attaches. The end waits for a microtask: the client reports a close to every
      * socket callback synchronously, and ending detaches participants and removes their callbacks, so waiting lets
      * every callback of that close run first, whatever order they were registered in, and the application hears the
-     * close before the disconnect.
+     * close before the disconnect. A client that gave up reconnecting ends its connect too, or `connect()` would keep
+     * returning a connection that never comes back.
      */
-    private observeReplacement(connected: BrowserTransportRuntime.Connection, generation: number): void {
+    private observeSocketEnd(connected: BrowserTransportRuntime.Connection, generation: number): void {
         const { webSocketQueueBox } = connected.middleware.middleware;
         if (webSocketQueueBox.readHealth().replaced) {
             throw new Error('Rallar connection was replaced by another page of the session.');
         }
-        webSocketQueueBox.socket.onWebsocketCallbacksDo(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID, {
+        webSocketQueueBox.socket.onWebsocketCallbacksDo(RALLAR_SESSION_SOCKET_CALLBACK_ID, {
             onClose: (close) => {
                 if (isConnectionReplacedClose(close)) {
                     queueMicrotask(() => this.endConnection(connected, generation, RALLAR_SESSION_REPLACED));
                 }
-            }
+            },
+            onReconnectExhausted: () => this.endConnection(connected, generation, RALLAR_SESSION_RECONNECT_EXHAUSTED)
         });
-        this.stopReplacementObservation = () =>
-            webSocketQueueBox.socket.removeWebsocketCallbackById(RALLAR_SESSION_REPLACEMENT_CALLBACK_ID);
+        this.stopSocketObservation = () =>
+            webSocketQueueBox.socket.removeWebsocketCallbackById(RALLAR_SESSION_SOCKET_CALLBACK_ID);
     }
 
     private endConnection(
@@ -350,8 +353,8 @@ export class BrowserSessionConnectionLifecycle implements RallarSessionConnectio
         this.replacedUntilApplicationConnects = end.kind === 'connection-replaced';
         this.stopClockObservation?.();
         this.stopClockObservation = undefined;
-        this.stopReplacementObservation?.();
-        this.stopReplacementObservation = undefined;
+        this.stopSocketObservation?.();
+        this.stopSocketObservation = undefined;
         this.rtcCaptureConfiguration = undefined;
         let failure: Error | undefined;
         const attempt = (cleanup: () => void): void => {

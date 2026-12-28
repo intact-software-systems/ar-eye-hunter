@@ -33,7 +33,7 @@ Detailed workflows live in `.agents/skills/**` (a repo-local skill tree, also pa
 
 Why the code is as it is lives in the decision record, `docs/decisions/` (`AGENTS.md`, "Start
 Here"). A decision id the code cites, such as `D515`, is found with
-`grep -rn '^### D515$' docs/decisions/`; `docs/decisions/alm.md` indexes the ALM entries.
+`grep -rn '^### D515$' docs/decisions/`. A new decision is a file of its own (`docs/decisions/README.md`).
 
 ## Branch development: draft → ready → wait
 
@@ -79,7 +79,7 @@ Use `npm run pr:delivery -- status` to select the next action:
 | Action                        | Next step                                                                                                                                                                                                      |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WORK`                        | Continue in draft with focused validation; inspect any actual governance/typecheck failure.                                                                                                                    |
-| `REPAIR_CONFLICT`             | Repair the real source conflict before broad validation.                                                                                                                                                       |
+| `REPAIR_CONFLICT`             | Repair the real source conflict before broad validation. Merge `main`, do not rebase: if only documents conflicted, the earlier green run counts (TOOL7).                                                      |
 | `WAIT_CI` / `WAIT_GITHUB`     | Keep monitoring with bounded waits; do not end with a completion claim.                                                                                                                                        |
 | `REPAIR_CHECK`                | Diagnose the latest handoff run. Retry only failed jobs for a confirmed transient failure, an `alm-full` job only once its cause is written down (`publishing-plan-progress`); return to draft for code fixes. |
 | `AWAIT_REVIEW_OR_ADMIN_MERGE` | Verification is complete; await native review or an authorized administrator merge.                                                                                                                            |
@@ -126,10 +126,17 @@ Formatting (dprint owns every tree; see "Runtime split"):
 ```sh
 npm run format          # dprint fmt
 npm run format:check    # dprint check
+npm run format:changed  # dprint fmt, uncommitted files only
+npm run check:changed-format   # files changed since the merge base with origin/main; a Governance Gate phase
+npm run check:changed-format -- --fix   # format exactly the files that check fails on
 ```
 
-`dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, both commands abort
-with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
+`dprint` shells out to `shfmt` for `*.sh` and `*.bash`. Without it on `PATH`, these commands fail
+on such a file with `Cannot start formatter process`, so any CI job running them needs a `shfmt` setup step.
+`check:changed-format` fails on a file that is new, or was formatted at the merge base, and is not formatted
+now; `-- --fix` formats exactly those files. The merge base's versions are judged by the merge base's own
+`dprint.json`. A file that was already unformatted is only listed (TOOL4). It runs on draft and ready pull
+requests, never on the main-push deploy.
 
 Broad local suite, selected when change risk or investigation requires it; not a per-commit
 requirement. Ordinary iteration uses focused tests, with broad release verification at handoff:
@@ -141,7 +148,7 @@ npm run test:ci      # test:unit + test:bun + test:e2e + test:full-stack:memory
 Suite-wide commands (choose by affected surface; this is not a checklist to run on every commit):
 
 ```sh
-npm run test:unit    # vitest, both projects: unit (test:unit:main) + tooling (test:unit:tooling)
+npm run test:unit    # vitest, all projects: unit (test:unit:main) + tooling (test:unit:tooling) + docs (test:unit:docs)
 npm run test:bun     # bun test in the Bun server apps + shared-test files
 npm run test:e2e     # Playwright: rallar-black-box app-local
 npm run test:full-stack  # Playwright full-stack against in-memory API
@@ -367,13 +374,18 @@ Highest-frequency rules:
 `AGENTS.md` requires explicit, per-operation human approval before **any** commit to or push of
 `main` — including amend, merge, revert, cherry-pick, rebase, and squash. Commit approval and push
 approval are separate. Read the exact disclosure requirements in `AGENTS.md` before asking.
+The one exception is the merge of a green, settled pull request through GitHub by a session the
+maintainer has given that go-ahead; `AGENTS.md` defines its conditions.
 
 Branch CI (`branch-release-gate.yml` → `release-gate.yml` and `games-release-gate.yml`) runs on pull
 requests (`opened`, `synchronize`, `reopened`, `ready_for_review`, `converted_to_draft`, `labeled`,
 `unlabeled`), not on bare branch pushes. Draft runs admit governance and type checks plus the
 intentional awaiting-handoff refusal. Ready runs admit broad suites under the existing validation
 selection policy; converting back to draft cancels superseded broad work. The main-push deploy
-calls only `release-gate.yml`. For a broad ready run, the platform gate's blocking lanes run in
+calls only `release-gate.yml`. An earlier green run of the same pull request counts for a ready head
+whose build-affecting files are unchanged, or are exactly what Git's own merge with `main` gives, so
+that a person resolved nothing but documents (TOOL7). Then only the Governance Gate, the
+documentation tests and `typecheck` run. For a broad ready run, the platform gate's blocking lanes run in
 parallel:
 
 | Lane                   | Runs                                                                                                                                                                                                                                                                                               |
@@ -386,7 +398,7 @@ parallel:
 | `e2e-recipe-console`   | `test:rallar:recipe-console`, as two Playwright shards (`--shard=1/2`, `2/2`)                                                                                                                                                                                                                      |
 | `black-box`            | API-v1 black-box recipes on Postgres: the standard profile as two balanced shards, plus the cluster profile, each on its own runner with all three servers                                                                                                                                         |
 | `e2e-live-recipes`     | `test:rallar:full-stack:postgres:distributed` on a Postgres API, one worker and no retries, then a check that every listed live case ran                                                                                                                                                           |
-| `postgres-integration` | migrations, Postgres integration, two native Bun tests on PostgreSQL (tournament fanout, query planning), presence expiry last                                                                                                                                                                     |
+| `postgres-integration` | migrations, Postgres integration, three native Bun tests on PostgreSQL (tournament fanout, query planning, suspended transaction), presence expiry last                                                                                                                                            |
 | `postgres-proofs`      | migrations, ten API-v1 proofs in this order (topology replay, view push, ordering, room deadlines, seat deadline, room lobbies, room events, group delta, auth logout, the short session ownership scenarios) with the first-time guest vacancy proof after room events, Postgres full-stack smoke |
 | `alm-smoke`            | `test:rallar:full-stack:memory:alm`: the ALM conformance lane's `smoke` scope on the in-memory API, one runner per carrier                                                                                                                                                                         |
 | `alm-full`             | `test:rallar:full-stack:postgres:alm`: the ALM lane's `full` scope over every carrier on the PostgreSQL API, two runners each, split by family; only when the Branch Release Gate's `alm-changes` selects the lane, never on the deploy path                                                       |
@@ -397,16 +409,19 @@ changes select it, skipped in draft or when the diff is exclusively platform, an
 deploy path.
 Its lanes run in parallel:
 
-| Lane             | Runs                                                                                                                                                                                                                              |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks-games`   | game app builds and game Bun server checks                                                                                                                                                                                        |
-| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                               |
-| `e2e-game-rooms` | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (five shared-round files; two more, observed only) |
+| Lane             | Runs                                                                                                                                                                                                                             |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks-games`   | game app builds and game Bun server checks                                                                                                                                                                                       |
+| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
+| `e2e-game-rooms` | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.
 
-Together `unit`, `unit-tooling`, `bun`, `bun-games`, `e2e-app` and `e2e-recipe-console` run exactly
+One more lane of `release-gate.yml`, `docs`, runs `test:unit:docs` (Vitest project `docs`): the tests of what the
+documents say. It also runs beside an earlier green run that still counts.
+
+Together `unit`, `unit-tooling`, `docs`, `bun`, `bun-games`, `e2e-app` and `e2e-recipe-console` run exactly
 what `npm run test:ci` runs;
 `packages/tests/repo/release-gate-lanes.test.ts` (and its `games-release-gate-lanes.test.ts` sibling)
 fails if a lane drops a suite or a Vitest project.
@@ -430,12 +445,16 @@ hold, and a failed track step.
 The IDE navigation report (`npm run check:repo-style:navigation-details`, which always exits 0) runs the
 same way in `navigation-report-observation.yml`, started beside the gate by
 `branch-release-gate.yml` and by `deploy.yml` on a `main` push.
+`alm-severe-environment-observation.yml` runs the ALM severe-environment profile and publishes its summary; it
+starts on dispatch only, and nothing waits for it (`packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`,
+"The severe-environment run on GitHub").
 
 The two changed-range checks — `check-changed-repo-style.mjs` and `check-test-structure-coupling.mjs
 --changed` — run only when `release-gate.yml` receives a non-empty `changed_repo_style_base`. The
 main-push deploy path already omits it. On a pull request, the `skip-changed-gates` label passes the
 empty base instead. A repository-wide reformat re-keys every changed-scope finding at once and is
-the only thing that earns the label; nothing else in `release-gate.yml` is skipped.
+the only thing that earns the label; nothing else in `release-gate.yml` is skipped. The label does not
+reach `check:changed-format`, and a full reformat does not need it to: its files end up formatted.
 
 Formatting-only commits belong in `.git-blame-ignore-revs`. GitHub honours it automatically; locally
 run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone.

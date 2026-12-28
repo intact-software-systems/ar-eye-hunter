@@ -336,7 +336,7 @@ describe('decoded recipe application through the SPA and SDK initializer', () =>
         clock.mockImplementation(() => {
             const now = realNow();
             const receipt = facade.rtcCapture();
-            if (!reentryFired && receipt && facade.isConnected()) {
+            if (!reentryFired && constructionConnected && receipt && facade.isConnected()) {
                 originalReceipt = receipt;
                 reentryFired = true;
                 vi.mocked(auth.readSession).mockReturnValue(undefined);

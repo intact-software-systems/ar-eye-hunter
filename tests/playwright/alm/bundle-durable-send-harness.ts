@@ -2,6 +2,8 @@ import { build } from 'esbuild';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { pageBundleAlias } from '../../../packages/shared-web/page-bundle/page-bundle-alias.ts';
+
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const HARNESS_ENTRY = 'tests/playwright/alm/harness/durable-send-harness-page.ts';
 /** esbuild opens every module of an unminified bundle with a `// <path>` line naming its source. */
@@ -22,6 +24,7 @@ export async function bundleDurableSendHarness(): Promise<DurableSendHarnessBund
         absWorkingDir: REPOSITORY_ROOT,
         entryPoints: [HARNESS_ENTRY],
         tsconfig: join(REPOSITORY_ROOT, 'tsconfig.json'),
+        alias: pageBundleAlias,
         bundle: true,
         format: 'esm',
         platform: 'browser',

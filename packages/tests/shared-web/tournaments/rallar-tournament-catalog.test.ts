@@ -1,3 +1,4 @@
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
 import { RallarTournamentCatalog } from '@shared-web/browser/tournaments/rallar-tournament-catalog.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
@@ -93,6 +94,17 @@ describe('tournament catalogue browser lifetime', () => {
         test.read.mockResolvedValueOnce(page('fresh'));
         await test.owner.refresh();
         expect(test.owner.getState()).toMatchObject({ stale: false, nextCursor: null });
+    });
+
+    it.each([
+        [401, 'Your session has ended. Sign in to continue.'],
+        [403, 'API GET /api/tournaments failed: 403 {"type":"refused"}']
+    ])('clears the catalogue on a %s and tells a refused session that it has ended', async (status, error) => {
+        const test = browser();
+        await test.owner.start();
+        test.read.mockRejectedValueOnce(new ApiHttpError('GET', '/api/tournaments', status, '{"type":"refused"}'));
+        await test.owner.refresh();
+        expect(test.owner.getState()).toMatchObject({ status: 'error', entries: [], error });
     });
 
     it('replaces the loaded range atomically and coalesces overlapping refreshes', async () => {

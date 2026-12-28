@@ -222,7 +222,7 @@ describe('the granted rtc cells', () => {
     it('creates a cell that names a principal only for a caller that names each of them, so a hosted manifest has none', () => {
         const namesPrincipal = ({ scenarioId }: AlmConformanceScenario) =>
             scenarioId.startsWith('granted-rtc-') || scenarioId.startsWith('subscription-') ||
-            scenarioId.startsWith('room-rtc-') || scenarioId === 'server-ordered-entry' ||
+            scenarioId.startsWith('room-rtc-') || scenarioId.startsWith('server-ordered-') ||
             scenarioId === 'granted-topic-send-without-grant' || scenarioId === 'hand-over-frozen-unsubscribed';
         for (const carrier of ALM_CONFORMANCE_CARRIERS) {
             const unnamed = createAlmConformanceRecipes({ ...toConformanceInput(carrier), principalIdsByRole: {} });

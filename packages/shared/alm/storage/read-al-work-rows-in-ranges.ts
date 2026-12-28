@@ -49,11 +49,9 @@ export async function readALWorkRowsInRanges(
     const tx = db.transaction(AL_ADMISSION_WORK_STORE_NAME, 'readonly');
     return await readIndexedDbTransaction(tx, async () => {
         const store = tx.objectStore(AL_ADMISSION_WORK_STORE_NAME);
-        const found: StoredResourceEntry[] = [];
-        for (const range of ranges) {
-            found.push(...await readALWorkRowsInRange(store, range));
-        }
-        return found;
+        // Asked together: a busy page may get each answer only at its next frame, and a session's end waits for them all.
+        const found = await Promise.all(ranges.map((range) => readALWorkRowsInRange(store, range)));
+        return found.flat();
     });
 }
 

@@ -134,7 +134,6 @@ const existingWorkerValues = {
     PLAYWRIGHT_BROWSERS_PATH: '/synthetic/browser-cache',
     RALLAR_BLACK_BOX_USERNAME: 'synthetic-global-user',
     RALLAR_BLACK_BOX_PASSWORD: 'synthetic-global-password',
-    RALLAR_BLACK_BOX_CONTROL_TOKEN: 'synthetic-control-token',
     RALLAR_BLACK_BOX_CONTROL_READ_TOKEN: 'synthetic-read-token',
     RALLAR_BLACK_BOX_REPORT_UPLOAD_URL: 'https://report.synthetic.invalid',
     RALLAR_BLACK_BOX_ENVIRONMENT: 'synthetic-environment',
@@ -207,9 +206,10 @@ describe('headless worker EnvironmentFile', () => {
         expect(values).toMatchObject({ ...existingWorkerValues, RALLAR_BLACK_BOX_PASSWORD: escaped });
         expect(values.RALLAR_BLACK_BOX_AGENT_1_USERNAME).toBe('synthetic-local-user-1');
         expect(values.RALLAR_BLACK_BOX_AGENT_1_PASSWORD).toBe('synthetic-local-password-1');
-        expect(values.RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN).toBe('synthetic-local-token-2');
         for (
             const key of [
+                // Only the control server issues run tokens, after this file is written.
+                'RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN',
                 'RALLAR_BLACK_BOX_AGENT_3_PASSWORD',
                 'RALLAR_BLACK_BOX_AGENT_4_USERNAME',
                 'RALLAR_BLACK_BOX_AGENT_wrong_USERNAME',
@@ -222,8 +222,7 @@ describe('headless worker EnvironmentFile', () => {
         const lines = (await readFile(fixture.destination, 'utf8')).split('\n');
         expect(lines.filter((line) => line.startsWith('RALLAR_BLACK_BOX_AGENT_1_') || line.startsWith('RALLAR_BLACK_BOX_AGENT_2_'))).toEqual([
             'RALLAR_BLACK_BOX_AGENT_1_PASSWORD="synthetic-local-password-1"',
-            'RALLAR_BLACK_BOX_AGENT_1_USERNAME="synthetic-local-user-1"',
-            'RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN="synthetic-local-token-2"'
+            'RALLAR_BLACK_BOX_AGENT_1_USERNAME="synthetic-local-user-1"'
         ]);
         expect((await stat(path.dirname(fixture.destination))).mode & 0o777).toBe(0o700);
         expect((await stat(fixture.destination)).mode & 0o777).toBe(0o600);
@@ -437,8 +436,7 @@ describe.each(workflowPorts)('$step Actions transport', ({ file, step, output })
             RALLAR_BLACK_BOX_AGENT_PREFIX: 'actions-agent',
             RALLAR_BLACK_BOX_AGENT_COUNT: '2',
             RALLAR_BLACK_BOX_BROWSER_ENGINE: 'firefox',
-            RALLAR_REPO_REF: 'synthetic-ref',
-            RALLAR_NPM_CI: 'false'
+            RALLAR_REPO_REF: 'synthetic-ref'
         });
         expect((await stat(remotePath)).mode & 0o777).toBe(0o600);
         if (file === 'hetzner-distributed-recipe-runner.yml') {
@@ -696,7 +694,6 @@ function toSyntheticActionsContext(mode: string | undefined): Readonly<Record<st
         'inputs.control_url': 'wss://control.synthetic.invalid/control',
         'inputs.control_http_url': 'https://control.synthetic.invalid',
         'inputs.install_playwright': 'false',
-        'inputs.npm_ci': 'false',
         'inputs.wait_for_agents': 'true',
         'inputs.ready_timeout_seconds': '77',
         'inputs.spa_url': 'https://spa.synthetic.invalid',

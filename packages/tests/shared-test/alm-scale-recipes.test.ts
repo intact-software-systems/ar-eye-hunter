@@ -5,7 +5,7 @@ import {
 } from 'vitest';
 
 import type { ArenaMatchPlayerBaseline, ArenaMatchState } from '@ar-eye-hunter/arena-contracts.ts';
-import type { ArenaMatchLifecycleMessage, GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
+import type { ArenaMatchLifecycleMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { createAlmScaleRecipes } from '../../shared-test/rallar-bb-test/conformance/alm/scale/create-alm-scale-recipes.ts';
 import type { RallarBlackBoxTestCommand } from '../../shared-test/rallar-bb-test/rallar-black-box-test-contracts.ts';
 import { RALLAR_BLACK_BOX_TEST_RECIPE_SCHEMA } from '../../shared-test/rallar-bb-test/schema.ts';
@@ -473,7 +473,7 @@ describe('ALM scale recipes', () => {
                 }
             }
         });
-        const expectedShot: GameRealtimeMessage = {
+        const expectedShot = {
             protocol: 'ar-eye-hunter.v1',
             kind: 'player-shot-intent',
             shot: {

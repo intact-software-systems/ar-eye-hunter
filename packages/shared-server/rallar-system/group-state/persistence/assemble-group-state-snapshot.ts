@@ -1,5 +1,3 @@
-import { hasOffCourtOrganizer } from '@shared/api/room-events/room-event-binding.ts';
-import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import { validateAuthoritativeGroupSnapshot } from '@shared/api/authoritative-state-validation.ts';
 import type { GroupPublicationGrant } from '@shared/api/group-publication/group-publication-grants.ts';
 import type {
@@ -10,9 +8,13 @@ import type {
     GroupRef,
     GroupSnapshot
 } from '@shared/api/group-types.ts';
+import { hasOffCourtOrganizer } from '@shared/api/room-events/room-event-binding.ts';
+import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import type { RuntimeStateEntryValue } from '../../../runtime-state/runtime-state-json-store.ts';
 import { isLogicallyActiveSession } from '../../presence/session-expiry.ts';
+import { isGuestAdmissionRequest } from '../mutation/membership/group-guest-admission.ts';
 import { groupStateGroupStorageKey } from './aggregate/group-aggregate-storage-keys.ts';
+import { compareGenerationOrder } from './validate-persisted-group-presence.ts';
 
 export type GroupStateSnapshotAssemblyInput = Readonly<{
     group: Group;
@@ -73,11 +75,8 @@ export function assembleGroupStateSnapshot(
     input: GroupStateSnapshotAssemblyInput,
     invariantError: (storageKey: string, message: string) => Error
 ): GroupSnapshot {
-    const activeMemberIds = new Set(
-        input.members
-            .filter((member) => member.status === 'active')
-            .map((member) => member.principalId)
-    );
+    const activeMembers = input.members.filter((member) => member.status === 'active');
+    const activeMemberIds = new Set(activeMembers.map((member) => member.principalId));
     const activeSessions = readActiveSessions(input, activeMemberIds);
     const presenceRevision = input.summary?.causalRevision.presenceRevision ?? 0;
     const causalRevision = {
@@ -85,7 +84,6 @@ export function assembleGroupStateSnapshot(
         presenceRevision
     };
     const activePrincipals = new Set(activeSessions.map((session) => session.principalId));
-    const activeMembers = input.members.filter((member) => member.status === 'active');
     const invariantContext = {
         storageKey: groupStateGroupStorageKey(input.group),
         invariantError
@@ -102,7 +100,8 @@ export function assembleGroupStateSnapshot(
         publicationGrants: input.publicationGrants
     };
     assertValidSnapshot(snapshot, input.group, invariantContext);
-    return snapshot;
+    // Validate every stored row. Private guest requests can expire without advancing the public revision.
+    return { ...snapshot, members: snapshot.members.filter((member) => !isGuestAdmissionRequest(input.group, member)) };
 }
 
 function readActiveSessions(
@@ -127,11 +126,8 @@ function readActiveSessions(
             const authoritative = authoritativeSessionsById.get(session.sessionId);
             if (
                 authoritative === undefined ||
-                authoritative.principalId !== session.principalId ||
-                authoritative.generationId !== session.generationId ||
-                authoritative.generationVersion !== session.generationVersion ||
-                authoritative.disconnectedAtEpochMs !== null ||
                 session.disconnectedAtEpochMs !== null ||
+                !isPresentAtSummaryGenerationOrLater(session, authoritative) ||
                 !isLogicallyActiveSession(authoritative.expiresAtEpochMs, input.observedAtEpochMs)
             ) {
                 return [];
@@ -149,6 +145,22 @@ function readActiveSessions(
         });
 }
 
+/**
+ * A reconnect stores the session's new generation before the summary follows it. Until then the session stays present
+ * as the summary's revision lists it: one causal revision has one content, and the session has not left the room.
+ */
+function isPresentAtSummaryGenerationOrLater(
+    summarised: GroupPresenceSession,
+    authoritative: GroupPresenceSession
+): boolean {
+    return authoritative.principalId === summarised.principalId &&
+        authoritative.disconnectedAtEpochMs === null &&
+        compareGenerationOrder(
+                [authoritative.generationVersion, authoritative.generationId],
+                [summarised.generationVersion, summarised.generationId]
+            ) >= 0;
+}
+
 function assertStoredRoster(
     input: GroupStateSnapshotAssemblyInput,
     activeMembers: readonly GroupMember[],
@@ -158,7 +170,8 @@ function assertStoredRoster(
     if (
         input.group.activeMemberCount !== activeMembers.length ||
         (input.group.maxMembers !== null && !readRoomLobbyPolicy(input.group.metadata) &&
-            activeMembers.filter((member) => member.role !== 'spectator').length - Number(hasOffCourtOrganizer(input.group)) > input.group.maxMembers) ||
+            activeMembers.filter((member) => member.role !== 'spectator').length -
+                        Number(hasOffCourtOrganizer(input.group)) > input.group.maxMembers) ||
         activeOwners.length !== 1 ||
         activeOwners[0]?.principalId !== input.group.ownerPrincipalId
     ) {

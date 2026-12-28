@@ -6,7 +6,7 @@ import {
     type WsQueueBoxServerConnectionCapacityLimits
 } from './ws-queue-box-server-capacity-limits.ts';
 
-/** A frame as the socket delivered it: the gate measures its raw size, whatever the socket parsed of it since. */
+/** A frame as the socket delivered it: the gate measures its raw size, before anything parses it. */
 export type WsQueueBoxServerFrame = string | ArrayBufferLike;
 
 /** The connection gate's state at an instant: its two buckets and the frames whose handling has not settled. */
@@ -51,7 +51,7 @@ export function computeWsQueueBoxServerFrameAdmission(
 }
 
 /** A text frame's UTF-16 length, a lower bound of its bytes that costs no scan; a binary frame's byte length. */
-function toWsQueueBoxServerFrameBytes(frame: WsQueueBoxServerFrame): number {
+export function toWsQueueBoxServerFrameBytes(frame: WsQueueBoxServerFrame): number {
     return typeof frame === 'string' ? frame.length : frame.byteLength;
 }
 

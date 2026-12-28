@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { ApiHttpError } from '@shared-web/browser/api/http-error.ts';
 import { createRallarDataFacade, type RallarDataFacade } from '@shared-web/browser/rallar-data.ts';
 import type { RallarRoomPresenceRestoreEvent } from '@shared-web/browser/rooms/rallar-room-contracts.ts';
 import { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
@@ -43,7 +44,7 @@ import {
     newALRoute
 } from '@shared/al-contracts/al-contract.ts';
 import type { AuthSession } from '@shared/api/api-config.ts';
-import type { GroupSnapshot } from '@shared/api/group-types.ts';
+import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { DEFAULT_STATE_APPLICATION_ID, DEFAULT_STATE_WORKSPACE_ID } from '@shared/api/state-types.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
 
@@ -57,6 +58,7 @@ import { useRelicPlayback } from '../../../apps/relic-hunters-v1/src/game/use-re
 import type { RelicPreferences } from '../../../apps/relic-hunters-v1/src/game/use-relic-preferences.ts';
 import { useRelicTurn } from '../../../apps/relic-hunters-v1/src/game/use-relic-turn.ts';
 import { ViewPushBrowser } from '../shared-web/api/view-push-browser.ts';
+import { createRefusedSignIn } from '../shared-web/auth/create-refused-sign-in.ts';
 import { createActiveGroupPresenceSessionFixture, createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import { requireRelicCommandApplied } from './require-relic-command-applied.ts';
 
@@ -88,7 +90,9 @@ const mockRallar = vi.hoisted(() => ({
     subscriptions: vi.fn(),
     rooms: {
         join: vi.fn(),
+        leave: vi.fn(),
         state: vi.fn(),
+        selected: vi.fn<() => GroupRef | undefined>(),
         refresh: vi.fn(),
         directory: vi.fn(),
         onChange: vi.fn(),
@@ -107,7 +111,7 @@ const mockRallar = vi.hoisted(() => ({
     channels: {
         room: vi.fn()
     },
-    ws: { onLifecycle: vi.fn<ViewPushBrowser['ws']['onLifecycle']>() },
+    ws: { onLifecycle: vi.fn<ViewPushBrowser['ws']['onLifecycle']>(), status: () => ({ isOpen: true }) },
     rtc: {
         onStatus: vi.fn(),
         waitForRoomLane: vi.fn()
@@ -347,6 +351,21 @@ describe('useRelicHunters auth lifecycle', () => {
         expect(window.sessionStorage.getItem('rallar.room-entry:["rallar-server","default"]')).not.toContain('private-code');
     });
 
+    it.each(
+        [
+            { mode: 'login', status: 401, told: 'Wrong username or password.' },
+            { mode: 'register', status: 409, told: 'This username is taken. Log in if it is yours, or choose another one.' }
+        ] as const
+    )('tells a refused $mode in words the player can use, and as no fault of the connection', async ({ mode, status, told }) => {
+        mockRallar.auth.restore.mockReturnValue(undefined);
+        mockRallar.session.mockReturnValue(undefined);
+        await renderHook();
+        const refusal = createRefusedSignIn({ request: mode, status, message: 'Refused', retryAfterMs: null });
+        mockRallar.auth[mode === 'login' ? 'login' : 'registerAndLogin'].mockRejectedValueOnce(refusal);
+        await act(async () => current?.[mode]('relic', 'wrong'));
+        expect(current).toMatchObject({ error: told, connectionState: 'signed-out' });
+    });
+
     it.each(['connected', 'bootstrap'] as const)('previews a scheduled destination while preserving the current expedition (%s)', async (phase) => {
         const game = requireRelicCommandApplied(applyRelicCommand(createRelicGame('relic-room-1', 'relic-room-1', 1), {
             protocolVersion: RELIC_PROTOCOL_VERSION,
@@ -376,6 +395,37 @@ describe('useRelicHunters auth lifecycle', () => {
         expect(current?.roomId).toBe('relic-room-1');
         expect(current?.snapshot).toEqual(before);
         expect(mockRallar.rooms.join).not.toHaveBeenCalled();
+    });
+
+    it('says in its own words that a leave failed while its player is still in the room', async () => {
+        vi.mocked(fetchRelicSnapshot).mockResolvedValue(relicSnapshot(20));
+        await renderHook();
+        await waitForState(() => current?.diagnostics.middlewareConnected === true && current.snapshot !== undefined);
+        mockRallar.rooms.leave.mockRejectedValue(new Error('API PUT /groups/relic-room-1/members/relic-1 failed with 503'));
+
+        await act(async () => await current?.leaveRoom());
+
+        expect(current?.roomId).toBe('relic-room-1');
+        expect(current?.error).toBe('The server did not confirm that you left the room. Try again.');
+    });
+
+    it.each([
+        { platform: 'forgot the room', selected: undefined, end: 'resolves' },
+        { platform: 'is to return to the room', selected: 'relic-room-1', end: 'rejects' }
+    ])('$end a leave whose membership the server keeps when the platform $platform', async ({ selected, end }) => {
+        mockRallar.rooms.state.mockReturnValue({ rooms: [], members: [] });
+        mockRallar.rooms.selected.mockReturnValue(
+            selected ? { applicationId: 'rallar-server', workspaceId: 'default', groupId: selected } : undefined
+        );
+        mockRallar.rooms.leave.mockRejectedValue(
+            new ApiHttpError('PUT', '/members/relic-1', 403, 'Cannot remove or demote the last active owner.')
+        );
+
+        const leaving = browserRelicRuntimeDeps().leaveRoom('relic-room-1');
+
+        await (end === 'resolves'
+            ? expect(leaving).resolves.toBeUndefined()
+            : expect(leaving).rejects.toThrow('The server did not confirm that you left the room. Try again.'));
     });
 
     it('discards bootstrap hydration that finishes after sign-out', async () => {
@@ -843,6 +893,33 @@ describe('useRelicHunters auth lifecycle', () => {
             await emitAuthState({ authenticated: false, reason });
             expect(current?.snapshot).toBeUndefined();
         });
+    });
+
+    it.each(
+        [
+            ['expired', 'Your session has ended. Sign in to continue.'],
+            ['unauthorized', 'Your session has ended. Sign in to continue.'],
+            ['logout', undefined]
+        ] as const
+    )('says beside the sign-in form why the player is signed out (%s)', async (reason, error) => {
+        await renderHook();
+        await waitForState(() => current?.connectionState === 'connected');
+        await emitAuthState({ authenticated: false, reason });
+        expect(current?.connectionState).toBe('signed-out');
+        expect(current?.error).toBe(error);
+        mockRallar.start.mockReturnValue(new Promise(() => {}));
+        await emitAuthState({ authenticated: true, reason: 'login', session: { ...session, sessionId: 'next-session' } });
+        expect(current?.error).toBeUndefined();
+    });
+
+    it('leaves the end of a guest seat to its own notice', async () => {
+        const guest = { ...session, guestRoom: { applicationId: 'rallar-server', workspaceId: 'default', groupId: 'relic-room-1' } };
+        mockRallar.session.mockReturnValue(guest);
+        mockRallar.auth.restore.mockReturnValue(guest);
+        await renderHook();
+        await emitAuthState({ authenticated: false, reason: 'expired' });
+        expect(current?.connectionState).toBe('signed-out');
+        expect(current?.error).toBeUndefined();
     });
 
     it('forgets the hunter event when the page signs out', async () => {

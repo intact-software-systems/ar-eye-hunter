@@ -1,5 +1,10 @@
 import { expect, type Page } from '@playwright/test';
 
+import { toGroupId } from '../room-player-journey.ts';
+
+/** What each player repeats to the room's peers over RTC: the newest snapshot it holds. */
+export const RELIC_SNAPSHOT_REPAIR_TYPE = 'relic-hunters.authority.snapshot.v1';
+
 export interface RelicBrowserCredentials {
     readonly username: string;
     readonly password: string;
@@ -37,4 +42,24 @@ export async function waitForExpeditionScene(page: Page, host: ExpeditionSceneHo
     // Require the actual expedition frame before testing the room's visible participation state.
     await expect(page.locator('canvas.relic-scene[data-scene-runtime="next"]'))
         .toHaveAttribute('data-scene-ready', 'true', { timeout: EXPEDITION_SCENE_READY_TIMEOUT_MS[host] });
+}
+
+/** The owner opens an unlisted room and the guest enters it, each under a new account. Neither has joined yet. */
+export async function enterUnlistedRoomTogether(owner: Page, guest: Page): Promise<string> {
+    await registerRelicHunter(owner, 'owner');
+    await owner.getByRole('button', { name: 'New unlisted room', exact: true }).click();
+    await waitForExpeditionScene(owner);
+    const roomId = toGroupId(await owner.getByLabel('Room link', { exact: true }).inputValue());
+    await registerRelicHunter(guest, 'guest');
+    await guest.getByLabel('Room reference', { exact: true }).fill(roomId);
+    await guest.getByRole('button', { name: 'Enter room', exact: true }).click();
+    await waitForExpeditionScene(guest);
+    return roomId;
+}
+
+/** The hunter joins the expedition its page shows and may command it: until the join has ended, a command is dropped. */
+export async function joinExpedition(hunter: Page): Promise<void> {
+    await hunter.getByRole('button', { name: /Join as/ }).click();
+    await expect(hunter.locator('.lobby-begin-btn')).toBeEnabled();
+    await expect(hunter.getByRole('button', { name: 'Leave room', exact: true })).toBeEnabled();
 }

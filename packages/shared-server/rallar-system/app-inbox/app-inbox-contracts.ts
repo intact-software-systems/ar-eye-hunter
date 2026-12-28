@@ -74,6 +74,7 @@ export const AppInboxType = {
     TOPOLOGY_OVERRIDE_DELETE: 'TOPOLOGY_OVERRIDE_DELETE',
     TOPOLOGY_RECONFIGURE: 'TOPOLOGY_RECONFIGURE',
     RTC_RTT_SUBMIT: 'RTC_RTT_SUBMIT',
+    RTC_DEAD_LINK_REPORT: 'RTC_DEAD_LINK_REPORT',
     CRDT_UPDATE_APPEND: 'CRDT_UPDATE_APPEND',
     CRDT_PROJECTION_REBUILD: 'CRDT_PROJECTION_REBUILD',
     CRDT_SNAPSHOT_COMPACT: 'CRDT_SNAPSHOT_COMPACT',
@@ -107,7 +108,8 @@ const FIRE_AND_FORGET_APP_INBOX_TYPES: ReadonlySet<AppInboxType> = new Set([
     AppInboxType.GROUP_TIMELINE_SETTLE,
     AppInboxType.GROUP_GUEST_EXPIRE,
     AppInboxType.GROUP_ACTIVATION_STATUS,
-    AppInboxType.RTC_RTT_SUBMIT
+    AppInboxType.RTC_RTT_SUBMIT,
+    AppInboxType.RTC_DEAD_LINK_REPORT
 ]);
 
 export function toAppInboxCompletionAwaitability(
@@ -176,6 +178,17 @@ export class AppInboxIdempotencyConflictError extends Error {
         this.existingCommandHash = existingCommandHash;
         this.receivedCommandHash = receivedCommandHash;
         this.name = 'AppInboxIdempotencyConflictError';
+    }
+}
+
+/** The command does not fit one queue message, so it is refused before any row of it is stored. */
+export class AppInboxCommandTooLargeError extends Error {
+    readonly code = 'app-inbox-command-too-large';
+    readonly status = 400;
+
+    constructor(limit: string) {
+        super(`App inbox command is too large for the queue: ${limit}`);
+        this.name = 'AppInboxCommandTooLargeError';
     }
 }
 

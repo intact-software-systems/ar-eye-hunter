@@ -7,6 +7,7 @@ import {
 import { PUBLICATION_WORKLOAD_GAME_FRAME_BYTES } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/game-frames/publication-workload-game-frame-bytes.ts';
 import type { PublicationWorkloadLoss } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-loss.ts';
 import type { PublicationWorkloadParameters } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/validate-publication-workload-parameters.ts';
+import type { PublicationWorkloadReplicaFault } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/fault/decode-publication-workload-replica-fault.ts';
 import { toPrincipalPlaceholder } from '@shared-test/rallar-bb-test/conformance/alm/resolve-alm-conformance-principals.ts';
 import type { EffectiveGroupTopologyConfig } from '@shared/api/graph-topology-management-types.ts';
 
@@ -31,6 +32,8 @@ export interface PublicationWorkloadHostedPoint {
     readonly title: string;
     readonly distributedRunId: string;
     readonly point: PublicationWorkloadPoint;
+    /** The API replica the runner stops while the point runs, written as `metadata.apiReplicaFault`; `null` for none. */
+    readonly apiReplicaFault: PublicationWorkloadReplicaFault | null;
 }
 
 export interface PublicationWorkloadManifestEntryInput extends PublicationWorkloadHostedPoint {
@@ -43,6 +46,7 @@ interface FirstRungLeg {
     readonly orderIndex: number;
     readonly carrier: AlmConformanceCarrier;
     readonly loss: PublicationWorkloadLoss;
+    readonly apiReplicaFault: PublicationWorkloadReplicaFault | null;
 }
 
 /**
@@ -119,32 +123,79 @@ const FIRST_RUNG_PARAMETERS: Omit<PublicationWorkloadParameters, 'carrier' | 'lo
 /** Fault 2 of the campaign: a tenth of the publisher's frames, drawn from the seed the lane's own loss draws from. */
 const FIRST_RUNG_LOSS: PublicationWorkloadLoss = { kind: 'seeded', ratio: 0.1, seed: 7 };
 
+/** Fault 1 of the campaign: one of the API's three replicas down for 30 s, from a minute into the five of the window. */
+const FIRST_RUNG_REPLICA_FAULT: PublicationWorkloadReplicaFault = {
+    unit: 'rallar-api-v1-2.service',
+    holdSeconds: 30,
+    secondsAfterWindowOpens: 60
+};
+
 /**
- * Steady state and the seeded loss, each on the three carriers, the headline carrier first. The campaign's replica
- * fault runs a steady-state point while a controller step stops a replica, so it has no point of its own here.
+ * Steady state and the seeded loss, each on the three carriers, the headline carrier first, then the stopped replica
+ * on the two RTC carriers.
  */
 const FIRST_RUNG_LEGS: readonly FirstRungLeg[] = [
-    { orderIndex: 25, carrier: 'rtc', loss: { kind: 'none' } },
-    { orderIndex: 26, carrier: 'ws', loss: { kind: 'none' } },
-    { orderIndex: 27, carrier: 'rtc-with-ws-fallback', loss: { kind: 'none' } },
-    { orderIndex: 28, carrier: 'rtc', loss: FIRST_RUNG_LOSS },
-    { orderIndex: 29, carrier: 'ws', loss: FIRST_RUNG_LOSS },
-    { orderIndex: 30, carrier: 'rtc-with-ws-fallback', loss: FIRST_RUNG_LOSS }
+    { orderIndex: 25, carrier: 'rtc', loss: { kind: 'none' }, apiReplicaFault: null },
+    { orderIndex: 26, carrier: 'ws', loss: { kind: 'none' }, apiReplicaFault: null },
+    { orderIndex: 27, carrier: 'rtc-with-ws-fallback', loss: { kind: 'none' }, apiReplicaFault: null },
+    { orderIndex: 28, carrier: 'rtc', loss: FIRST_RUNG_LOSS, apiReplicaFault: null },
+    { orderIndex: 29, carrier: 'ws', loss: FIRST_RUNG_LOSS, apiReplicaFault: null },
+    { orderIndex: 30, carrier: 'rtc-with-ws-fallback', loss: FIRST_RUNG_LOSS, apiReplicaFault: null },
+    { orderIndex: 31, carrier: 'rtc', loss: { kind: 'none' }, apiReplicaFault: FIRST_RUNG_REPLICA_FAULT },
+    {
+        orderIndex: 32,
+        carrier: 'rtc-with-ws-fallback',
+        loss: { kind: 'none' },
+        apiReplicaFault: FIRST_RUNG_REPLICA_FAULT
+    }
 ];
 
 /**
- * The hosted points of the family. One room only: the materializer refuses a manifest that embeds a second group. A
- * granted point's grantees are named `{principal:<agentId>}`, which the materializer resolves from the run's principals
- * file; a point on the room topic grants nothing and needs no such file.
+ * The stretch rung of the campaign (D643): 50 agents as five rooms of ten, each with one publisher at the first rung's
+ * rate, payload and window. The API's defaults plan a room of ten as a tree too.
+ */
+const STRETCH_RUNG_PARAMETERS: PublicationWorkloadParameters = {
+    ...FIRST_RUNG_PARAMETERS,
+    groups: [
+        HETZNER_DISTRIBUTED_MANIFEST_GROUP,
+        ...[2, 3, 4, 5].map((roomNumber) => ({
+            ...HETZNER_DISTRIBUTED_MANIFEST_GROUP,
+            groupId: `${HETZNER_DISTRIBUTED_MANIFEST_GROUP.groupId}-${roomNumber}`
+        }))
+    ],
+    participantCount: 10,
+    carrier: 'rtc',
+    loss: { kind: 'none' }
+};
+
+/**
+ * The hosted points of the family. A point of several rooms gives the rooms after the manifest's group in
+ * `metadata.furtherRooms`, which the materializer moves with the group and the judge reads. A granted point's grantees are
+ * named `{principal:<agentId>}`, which the materializer resolves from the run's principals file; a point on the room
+ * topic grants nothing and needs no such file.
  */
 export const PUBLICATION_WORKLOAD_HOSTED_POINTS: readonly PublicationWorkloadHostedPoint[] = [
     {
         filePath: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[24],
         title: 'Publication workload granted 5-agent 30s',
         distributedRunId: 'hetzner-publication-workload-granted-5-agent-30s',
-        point: PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT
+        point: PUBLICATION_WORKLOAD_GRANTED_ONE_ROOM_POINT,
+        apiReplicaFault: null
     },
-    ...FIRST_RUNG_LEGS.map(toFirstRungHostedPoint)
+    ...FIRST_RUNG_LEGS.map(toFirstRungHostedPoint),
+    {
+        filePath: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[33],
+        title: 'Publication workload rtc five rooms 50-agent 5m 2hz',
+        distributedRunId: 'hetzner-publication-workload-rtc-five-rooms-50-agent-5m-2hz',
+        point: {
+            name: 'stretch-rung-rtc',
+            description:
+                'The first hosted campaign\'s stretch rung on rtc, in steady state: five rooms of ten on the ' +
+                'API\'s default topology, which each room\'s owner checks before the first frame.',
+            parameters: STRETCH_RUNG_PARAMETERS
+        },
+        apiReplicaFault: null
+    }
 ];
 
 export function createPublicationWorkloadManifestEntries(): readonly HetznerDistributedManifestEntry[] {
@@ -156,20 +207,41 @@ export function createPublicationWorkloadManifestEntries(): readonly HetznerDist
     });
 }
 
-function toFirstRungHostedPoint({ orderIndex, carrier, loss }: FirstRungLeg): PublicationWorkloadHostedPoint {
-    const leg = loss.kind === 'none' ? carrier : `${carrier}-loss`;
+function toFirstRungHostedPoint(
+    { orderIndex, carrier, loss, apiReplicaFault }: FirstRungLeg
+): PublicationWorkloadHostedPoint {
+    const { suffix, condition } = toFirstRungCondition(loss, apiReplicaFault);
+    const leg = `${carrier}${suffix}`;
     return {
         filePath: HETZNER_DISTRIBUTED_MANIFEST_EXTENDED_ORDER[orderIndex],
         title: `Publication workload ${leg} 15-agent 5m 2hz`,
         distributedRunId: `hetzner-publication-workload-${leg}-15-agent-5m-2hz`,
         point: {
             name: `first-rung-${leg}`,
-            description: `The first hosted campaign's first rung on ${carrier}, ` +
-                `${loss.kind === 'none' ? 'in steady state' : 'under seeded loss'}: one room on the API's default ` +
-                'topology, which its owner checks before the first frame.',
+            description: `The first hosted campaign's first rung on ${carrier}, ${condition}: one room on the API's ` +
+                'default topology, which its owner checks before the first frame.',
             parameters: { ...FIRST_RUNG_PARAMETERS, carrier, loss }
-        }
+        },
+        apiReplicaFault
     };
+}
+
+/** What a leg runs under: the end of its name, and the words of its description. */
+interface FirstRungCondition {
+    readonly suffix: string;
+    readonly condition: string;
+}
+
+function toFirstRungCondition(
+    loss: PublicationWorkloadLoss,
+    apiReplicaFault: PublicationWorkloadReplicaFault | null
+): FirstRungCondition {
+    if (apiReplicaFault !== null) {
+        return { suffix: '-replica-fault', condition: 'while one API replica is stopped' };
+    }
+    return loss.kind === 'none'
+        ? { suffix: '', condition: 'in steady state' }
+        : { suffix: '-loss', condition: 'under seeded loss' };
 }
 
 /**
@@ -190,6 +262,7 @@ export function createPublicationWorkloadManifestEntry(
     );
     const roles = recipes.rooms.flatMap((room) => room.roles);
     const targetAgentIds = Object.values(agentIdsByRecipeId).flat();
+    const furtherRooms = input.point.parameters.groups.slice(1).map((group) => group.groupId);
     const entry = createBudgetedManifestEntry({
         filePath: input.filePath,
         title: input.title,
@@ -208,7 +281,12 @@ export function createPublicationWorkloadManifestEntry(
         stress: false,
         barrier: true,
         groupAssertions: [],
-        metadata: { family: 'publication-workload', point: input.point.name }
+        metadata: {
+            family: 'publication-workload',
+            point: input.point.name,
+            ...(furtherRooms.length === 0 ? {} : { furtherRooms }),
+            ...(input.apiReplicaFault === null ? {} : { apiReplicaFault: { ...input.apiReplicaFault } })
+        }
     });
     return toRoleMapEntry(entry, agentIdsByRecipeId);
 }

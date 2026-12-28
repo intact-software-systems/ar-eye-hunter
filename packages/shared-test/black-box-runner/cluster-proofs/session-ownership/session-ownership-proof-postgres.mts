@@ -4,7 +4,7 @@ import postgres from 'postgres';
 
 /**
  * Reads the run's own database directly: whether a socket's disconnect has run shows nowhere else, since one that
- * rightly retires nothing changes no snapshot and sends no frame.
+ * rightly retires nothing changes no snapshot and sends no frame. Nor does what a paused process left open.
  */
 export class SessionOwnershipProofPostgres {
     readonly #sql: ReturnType<typeof postgres>;
@@ -20,6 +20,16 @@ export class SessionOwnershipProofPostgres {
             select 1 from runtime_state_store
             where store_namespace = ${CLIENT_STATE_WS_CONNECTION_HOLDERS_NAMESPACE}
               and right(store_key, length(${suffix})) = ${suffix}
+        `;
+        return rows.length > 0;
+    }
+
+    /** Whether a database session of the named processes is inside a transaction or a statement. */
+    async hasOpenTransaction(applicationNames: readonly string[]): Promise<boolean> {
+        const rows = await this.#sql`
+            select 1 from pg_stat_activity
+            where datname = current_database() and application_name in ${this.#sql(applicationNames)}
+              and state <> 'idle'
         `;
         return rows.length > 0;
     }

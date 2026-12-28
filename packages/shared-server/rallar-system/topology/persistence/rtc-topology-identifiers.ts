@@ -41,7 +41,11 @@ export function toRtcTopologyPublicationId(
     return [
         input.workId,
         input.sourceGroupStateCausalRevision.groupRevision,
-        input.sourceGroupStateCausalRevision.presenceRevision,
-        input.overlayVersion
-    ].join(':');
+        input.sourceGroupStateCausalRevision.presenceRevision
+    ].join(':') + toRtcTopologyPublicationIdVersionSuffix(input.overlayVersion);
+}
+
+/** How the publication id of every publication of this layout version ends, and no other's. */
+export function toRtcTopologyPublicationIdVersionSuffix(overlayVersion: number): string {
+    return `:${overlayVersion}`;
 }

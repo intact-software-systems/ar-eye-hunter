@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
 import type { ALReceiptMode } from '@shared/al-contracts/al-policy.ts';
 import type { ALDeliveryAttemptOutcome, ALDeliverySettlement } from '@shared/alm/delivery/al-delivery-lifecycle.ts';
-import type { ALOutboundCongestionDiagnostic } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import {
     toALOutboundAckTimeoutRepairHintEffectId,
     toALOutboundFirstHopResendIdentity,
     toALOutboundQueueClaimIdentity
 } from '@shared/alm/outbound/attempt-identity/al-outbound-attempt-identity.ts';
+import type { ALOutboundCongestionDiagnostic } from '@shared/alm/outbound/congestion/al-outbound-congestion-diagnostic.ts';
 import {
     AL_LINK_ESTIMATE_GAINS,
     ALOutboundLinkEstimates

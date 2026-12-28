@@ -115,6 +115,7 @@ async function seedPeerOwnerGroups(
     const acceptedOverlayCache = new LatestRepository<string, OverlayInfo>();
     const groupPeerLedger = new WebRtcGroupPeerLedger({
         localSessionId: connectionService.input.sessionId,
+        connectionScope: { applicationId: 'app-1', workspaceId: 'workspace-1' },
         repositories: { groupCache, acceptedOverlayCache },
         maxPeerConnections: DEFAULT_WEBRTC_MAX_PEER_CONNECTIONS,
         overlayTransitionGraceMs: DEFAULT_WEBRTC_OVERLAY_TRANSITION_GRACE_MS,

@@ -27,6 +27,7 @@ interface ApiV1ConfigurationEnvironmentOverlay extends MutableSourceObject {
     clientSessions: MutableSourceObject;
     stateApi: MutableSourceObject;
     group: MutableSourceObject & { admission: MutableSourceObject; };
+    matchmaking: MutableSourceObject;
     topology: MutableSourceObject & {
         planning: MutableSourceObject;
         recompute: MutableSourceObject;
@@ -42,6 +43,7 @@ interface ApiV1ConfigurationEnvironmentOverlay extends MutableSourceObject {
         pgliteEvidence: MutableSourceObject;
     };
     observability: MutableSourceObject;
+    replicaLink: MutableSourceObject;
 }
 
 interface EnvironmentSetting {
@@ -55,6 +57,7 @@ interface EnvironmentSetting {
 
 const SECRET_SETTING_KEYS = [
     ['DATABASE_URL', 'databaseUrl'],
+    ['RALLAR_NEARBY_JSON', 'nearby'],
     ['RALLAR_AUTH_CREDENTIAL_SECRET', 'authenticationCredentialSecret'],
     ['RALLAR_WEB_PUSH_VAPID_JSON', 'webPushVapid'],
     ['METERED_API_KEY', 'meteredApiKey'],
@@ -124,6 +127,7 @@ function createEnvironmentOverlay(): ApiV1ConfigurationEnvironmentOverlay {
         clientSessions: {},
         stateApi: {},
         group: { admission: {} },
+        matchmaking: {},
         topology: {
             planning: {},
             recompute: {},
@@ -135,7 +139,8 @@ function createEnvironmentOverlay(): ApiV1ConfigurationEnvironmentOverlay {
         crdt: {},
         tournaments: {},
         blackBox: { operatorToken: {}, pgliteEvidence: {} },
-        observability: {}
+        observability: {},
+        replicaLink: {}
     };
 }
 
@@ -174,6 +179,21 @@ function decodeJson(raw: string): ApiV1ConfigurationSourceValue {
 
 const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
     {
+        name: 'RALLAR_MATCHMAKING_POLICIES_BY_APPLICATION_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.matchmaking.policiesByApplication = value
+    },
+    {
+        name: 'RALLAR_GUEST_EVENT_POLICIES_BY_APPLICATION_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.guestEventPoliciesByApplication = value
+    },
+    {
+        name: 'RALLAR_EVENT_INVITATION_SCOPES_JSON',
+        decode: decodeJson,
+        apply: (source, value) => source.group.eventInvitationScopes = value
+    },
+    {
         name: 'RALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON',
         decode: decodeJson,
         apply: (source, value) => source.group.temporaryRoomPoliciesByApplication = value
@@ -202,6 +222,11 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         name: 'RALLAR_SHUTDOWN_DEADLINE_MS',
         decode: decodeNumber,
         apply: (source, value) => source.http.shutdownDeadlineMs = value
+    },
+    {
+        name: 'RALLAR_WS_COMPRESSION',
+        decode: decodeString,
+        apply: (source, value) => source.http.webSocketCompression = value
     },
     {
         name: 'CORS_ORIGINS',
@@ -530,5 +555,35 @@ const ENVIRONMENT_SETTINGS: readonly EnvironmentSetting[] = [
         name: 'RALLAR_TIMING_LOGS',
         decode: decodeBoolean,
         apply: (source, value) => source.observability.timingLogs = value
+    },
+    {
+        name: 'RALLAR_REPLICA_LINK_LISTEN_HOSTNAME',
+        decode: decodeString,
+        apply: (source, value) => source.replicaLink.listenHostname = value
+    },
+    {
+        name: 'RALLAR_REPLICA_LINK_LISTEN_PORT',
+        decode: decodeNumber,
+        apply: (source, value) => source.replicaLink.listenPort = value
+    },
+    {
+        name: 'RALLAR_REPLICA_LINK_ADVERTISED_ADDRESS',
+        decode: decodeString,
+        apply: (source, value) => source.replicaLink.advertisedAddress = value
+    },
+    {
+        name: 'RALLAR_REPLICA_LINK_CERTIFICATE_PATH',
+        decode: decodeString,
+        apply: (source, value) => source.replicaLink.certificatePath = value
+    },
+    {
+        name: 'RALLAR_REPLICA_LINK_PRIVATE_KEY_PATH',
+        decode: decodeString,
+        apply: (source, value) => source.replicaLink.privateKeyPath = value
+    },
+    {
+        name: 'RALLAR_REPLICA_LINK_CA_PATH',
+        decode: decodeString,
+        apply: (source, value) => source.replicaLink.certificateAuthorityPath = value
     }
 ];

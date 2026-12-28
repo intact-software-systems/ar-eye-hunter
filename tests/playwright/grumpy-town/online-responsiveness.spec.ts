@@ -186,8 +186,14 @@ test('a returning owner replaces a guest appointment failure with healthy lobby 
         await returned.getByRole('button', { name: 'Play with friends', exact: true }).click();
         await returned.getByLabel('Town code').fill(roomCode);
         await returned.getByRole('button', { name: 'Join town', exact: true }).click();
-        await returned.getByRole('button', { name: 'Host match', exact: true }).click();
-        await expect(guest.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 15000 });
+        // A returned owner who comes first in the order of ids hosts without a press (D1385).
+        const hostMatch = returned.getByRole('button', { name: 'Host match', exact: true });
+        await expect(async () => {
+            if (await hostMatch.isVisible() && await hostMatch.isEnabled()) {
+                await hostMatch.click({ timeout: 1000 });
+            }
+            await expect(guest.getByRole('button', { name: 'Ready', exact: true })).toBeEnabled({ timeout: 3000 });
+        }).toPass({ timeout: 20000 });
         await expect(guest.locator('#match-controls')).toContainText('Player-hosted match');
         await expect(guest.locator('#match-controls')).not.toContainText(/failed|fetch|network/i);
     }

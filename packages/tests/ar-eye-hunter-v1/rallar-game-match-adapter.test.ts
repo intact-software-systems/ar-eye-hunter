@@ -11,8 +11,7 @@ import {
     isArenaAcceptedShotFromSender,
     isArenaPickupIntentFromSender,
     isArenaPlayerHitIntentFromSender,
-    isArenaPoseIntentFromSender,
-    isArenaShotIntentFromSender
+    isArenaPoseIntentFromSender
 } from '../../../apps/ar-eye-hunter-v1/src/game/rallar-game-match-adapter.ts';
 
 describe('AR Eye Hunter Rallar Game match adapter', () => {
@@ -46,11 +45,6 @@ describe('AR Eye Hunter Rallar Game match adapter', () => {
             protocol: 'ar-eye-hunter.v1',
             kind: 'player-pose-intent',
             pose
-        };
-        const shotIntent: GameRealtimeMessage = {
-            protocol: 'ar-eye-hunter.v1',
-            kind: 'player-shot-intent',
-            shot: shot('peer-a')
         };
         const acceptedShot: GameRealtimeMessage = {
             protocol: 'ar-eye-hunter.v1',
@@ -92,8 +86,6 @@ describe('AR Eye Hunter Rallar Game match adapter', () => {
 
         expect(isArenaPoseIntentFromSender(poseIntent, 'peer-a')).toBe(true);
         expect(isArenaPoseIntentFromSender(poseIntent, 'peer-b')).toBe(false);
-        expect(isArenaShotIntentFromSender(shotIntent, 'peer-a')).toBe(true);
-        expect(isArenaShotIntentFromSender(shotIntent, 'peer-b')).toBe(false);
         expect(isArenaAcceptedShotFromSender(acceptedShot, 'peer-a')).toBe(true);
         expect(isArenaAcceptedShotFromSender(acceptedShot, 'peer-b')).toBe(false);
         expect(isArenaPlayerHitIntentFromSender(playerHitIntent, 'peer-a')).toBe(true);

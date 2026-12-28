@@ -55,6 +55,8 @@ test('retains labelled rows after failure and refreshes capacity and admission c
     const refresh = operations.getByRole('button', { name: 'Refresh', exact: true });
     await refresh.click();
     await expect(operations.getByRole('button', { name: /Previously loaded.*Request to join/ })).toBeEnabled();
+    // No arena's name may make the panel's content wider than the panel, which would cut every text in it off.
+    expect(await operations.evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBe(0);
     unavailable = true;
     await refresh.click();
     await expect(operations.getByText('Last loaded arenas — refresh to check availability.')).toBeVisible();

@@ -10,6 +10,7 @@ import { FULL_STACK_EXPECT_TIMEOUT_MS } from '../../packages/shared-test/rallar-
 import { loadLiveRtcPerformanceAttempt } from '../../tests/playwright/rallar-black-box/live-rtc-performance-evidence.ts';
 import { readGovernedLiveRtcControlServer } from '../../tests/playwright/rallar-black-box/read-governed-live-rtc-control-server.ts';
 
+import { readFullStackRelayedApiPort } from './playwright-full-stack-api-listen-address.ts';
 import {
     createDefaultFullStackApiV1WebServer,
     portFromBaseUrl,
@@ -40,7 +41,9 @@ const fullStackApiServerMode = fullStackEnabled
     : 'postgres';
 const localMixedRtc = process.env.RALLAR_BLACK_BOX_LOCAL_MIXED_RTC === '1';
 const signalingSchedule = process.env.RALLAR_BLACK_BOX_SIGNALING_SCHEDULE;
-const reuseExistingServer = !process.env.CI && !localMixedRtc && !signalingSchedule;
+// A record names the commit its servers were built from, and a server left running can be any other's.
+const severeEnvironmentRun = process.env.RALLAR_BLACK_BOX_ALM_SEVERE_CONDITION !== undefined;
+const reuseExistingServer = !process.env.CI && !localMixedRtc && !signalingSchedule && !severeEnvironmentRun;
 if (localMixedRtc) {
     // Playwright probes each configured server before entering the test body.
     const { RALLAR_SQL_BACKEND } = process.env;
@@ -155,6 +158,7 @@ const webServer: NonNullable<PlaywrightTestConfig['webServer']> = [
             createDefaultFullStackApiV1WebServer({
                 mode: fullStackApiServerMode,
                 apiBaseUrl: fullStackApiBaseUrl,
+                apiListenPort: readFullStackRelayedApiPort(process.env),
                 spaBaseUrl: fullStackSpaBaseUrl,
                 reuseExistingServer,
                 requireFreshPostgres: requireFreshPostgresApi || admittedRtcAttempt?.locator.environmentId === 'E4-pg',

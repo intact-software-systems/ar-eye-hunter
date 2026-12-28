@@ -153,7 +153,7 @@ describe('Deploy workflow release gate', () => {
         const names = steps.map((step) => step.name);
         const keep = steps[names.indexOf('Keep the files of older builds')];
 
-        expect(names.slice(-3)).toEqual(['Build for production', 'Keep the files of older builds', 'Deploy']);
+        expect(names.slice(-4)).toEqual(['Build for production', 'Keep the files of older builds', 'Package Table assets and referee', 'Deploy']);
         expect(keep['continue-on-error']).toBe(true);
         // Well inside the job's 20 minutes, so a hanging read cannot use up the deployment's time.
         expect(keep['timeout-minutes']).toBeLessThanOrEqual(5);
@@ -169,7 +169,8 @@ describe('Deploy workflow release gate', () => {
             CLOUDFLARE_ACCOUNT_ID: '${{ secrets.CLOUDFLARE_ACCOUNT_ID }}',
             CLOUDFLARE_API_TOKEN: '${{ secrets.CLOUDFLARE_API_TOKEN }}'
         });
-        expect(credentialedSteps[0].run).toMatch(/^npx --yes cf@\d+\.\d+\.\d+ deploy \.\/dist /u);
+        expect(credentialedSteps[0].run).toContain('matrix.app == \'rallar-table\' && \'--prebuilt\' || \'./dist\'');
+        expect(steps.find((step) => step.name === 'Package Table assets and referee')?.run).toBe('node edge/build.ts');
     });
 
     it('defaults manual release-gate skipping off while keeping push-to-main deploys gated', async () => {

@@ -2,6 +2,7 @@ import type { AdminRoomReshapeGate } from '@shared/api/admin-rooms/admin-room-to
 import type { EffectiveGroupTopologyConfig } from '@shared/api/graph-topology-management-types.ts';
 import type { GroupTopologyReplanningMode } from '@shared/api/group-lifecycle/group-lifecycle-policy.ts';
 import type { RallarRtcTopologyKind } from '@shared/api/overlay-topology.ts';
+import { TOPOLOGY_REPLAN_CAUSES } from '@shared/api/topology-plan/rtc-topology-plan-record.ts';
 import { TOPOLOGY_RESHAPE_REASONS } from '@shared/api/topology-plan/topology-plan-change.ts';
 import { HELD_TOPOLOGY_RESHAPE_REASONS } from '@shared/api/topology-plan/topology-reshape-gate.ts';
 
@@ -59,7 +60,7 @@ const COLUMNS: readonly (readonly [string, (phase: TopologyChurnPhaseReport) => 
         'rerouted per reshape by reason p50/max',
         (phase) => toReroutesByReasonFigure(phase.reroutedSessionsPerReshapeByReason)
     ],
-    ['causes join/leave/leader-change/config/rtt', (phase) => toCauseFigure(phase.plansByCause)],
+    [`causes ${TOPOLOGY_REPLAN_CAUSES.join('/')}`, (phase) => toCauseFigure(phase.plansByCause)],
     ['uncaused', (phase) => String(phase.uncausedPlanCount)],
     ['longest path hops first/last/max', (phase) => toLongestPathFigure(phase.longestPathHops)],
     ['link-sampled plans', (phase) => String(phase.linkSampledPlanCount)],
@@ -116,8 +117,7 @@ function toDistributionFigure(distribution: TopologyChurnDistribution | null): s
 }
 
 function toCauseFigure(plansByCause: TopologyChurnPhaseReport['plansByCause']): string {
-    return [plansByCause.join, plansByCause.leave, plansByCause['leader-change'], plansByCause.config, plansByCause.rtt]
-        .join(' / ');
+    return TOPOLOGY_REPLAN_CAUSES.map((cause) => plansByCause[cause]).join(' / ');
 }
 
 function toKindFigure(counts: TopologyChurnPhaseReport['plansByKind']): string {

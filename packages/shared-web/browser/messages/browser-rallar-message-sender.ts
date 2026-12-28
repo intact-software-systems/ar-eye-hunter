@@ -53,8 +53,9 @@ import { toScopedOverlayId } from '@shared/api/api-type-utils.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { throwRallarValidation, type RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import {
-    readBrowserServerCreationEpochMs,
-    readBrowserServerExpiryEpochMs
+    readBrowserServerExpiryEpochMs,
+    readBrowserServerMessageTimes,
+    type BrowserServerMessageTimes
 } from '../connection/server-clock/browser-server-clock-session.ts';
 
 import type { BrowserRallarDeliveryRegistry } from './browser-rallar-delivery-registry.ts';
@@ -107,7 +108,7 @@ interface CapturedMessagePayload {
 }
 
 interface CreateWsMessageInput<T> {
-    readonly createdAtEpochMs: number;
+    readonly times: BrowserServerMessageTimes;
     readonly resolved: ResolvedWsMessageInput<T>;
     readonly room: string | GroupRef | undefined;
     readonly payloadValidation: CapturedMessagePayload;
@@ -173,7 +174,7 @@ interface RoomMessageSend<T> {
 }
 
 interface CreateRtcMessageInput<T> {
-    readonly createdAtEpochMs: number;
+    readonly times: BrowserServerMessageTimes;
     readonly input: RallarRtcSendInput<T>;
     readonly payloadValidation: CapturedMessagePayload;
     readonly target: ResolvedRtcMessageTarget;
@@ -298,7 +299,7 @@ export class BrowserRallarMessageSender {
         ]);
         const payloadValidation = this.stampPayload(atCall.captured, edgeOrderSend, context);
         const message = this.createWsSendMessage({
-            createdAtEpochMs: readBrowserServerCreationEpochMs(context.serverTime),
+            times: readBrowserServerMessageTimes(context.serverTime),
             resolved,
             room: scopedMessage.room,
             payloadValidation,
@@ -471,7 +472,7 @@ export class BrowserRallarMessageSender {
             context,
             carrier: 'rtc',
             message: createBrowserUnicastMessage({
-                createdAtEpochMs: readBrowserServerCreationEpochMs(context.serverTime),
+                times: readBrowserServerMessageTimes(context.serverTime),
                 creation: this.input.creation,
                 resolved,
                 peerId: peer.peerId,
@@ -531,7 +532,7 @@ export class BrowserRallarMessageSender {
         const payloadValidation = this.stampPayload(captured, edgeOrderSend, context);
         const message = toRoomFallbackMessage(
             this.createRtcMessage({
-                createdAtEpochMs: readBrowserServerCreationEpochMs(context.serverTime),
+                times: readBrowserServerMessageTimes(context.serverTime),
                 input,
                 payloadValidation,
                 target,
@@ -666,7 +667,7 @@ export class BrowserRallarMessageSender {
             return this.createWsMessage(input);
         }
         return createBrowserUnicastMessage({
-            createdAtEpochMs: input.createdAtEpochMs,
+            times: input.times,
             creation: this.input.creation,
             resolved: input.resolved,
             peerId,
@@ -679,7 +680,7 @@ export class BrowserRallarMessageSender {
     }
 
     private createWsMessage<T>(
-        { createdAtEpochMs, resolved, room, payloadValidation, session, channel, actions }: CreateWsMessageInput<T>
+        { times, resolved, room, payloadValidation, session, channel, actions }: CreateWsMessageInput<T>
     ): ALMessage {
         const { input, scope, roomId, roomRef } = resolved;
         const defaults = toBrowserMessageSendDefaults({
@@ -698,7 +699,7 @@ export class BrowserRallarMessageSender {
         if (scope !== 'principal') {
             const listed = { ...options, groupRef: roomRef, recipientPeerIds: input.recipientPeerIds };
             return this.input.creation.createBroadcast({
-                createdAtEpochMs,
+                ...times,
                 senderId: session.sessionId,
                 route,
                 scope,
@@ -710,7 +711,7 @@ export class BrowserRallarMessageSender {
         const target = toPrincipalTarget(roomRef, input.principalId);
         return this.input.creation.createPrincipalBroadcast(
             {
-                createdAtEpochMs,
+                ...times,
                 senderId: session.sessionId,
                 route,
                 target,
@@ -743,7 +744,7 @@ export class BrowserRallarMessageSender {
     }
 
     private createRtcMessage<T>(
-        { createdAtEpochMs, input, payloadValidation, target, session, channel }: CreateRtcMessageInput<T>
+        { times, input, payloadValidation, target, session, channel }: CreateRtcMessageInput<T>
     ): ALMessage {
         const defaults = toBrowserMessageSendDefaults({
             send: input,
@@ -753,7 +754,7 @@ export class BrowserRallarMessageSender {
         });
         return this.input.creation.createMulticast(
             {
-                createdAtEpochMs,
+                ...times,
                 senderId: session.sessionId,
                 route: newALRoute(
                     input.topicId ?? input.typeId,

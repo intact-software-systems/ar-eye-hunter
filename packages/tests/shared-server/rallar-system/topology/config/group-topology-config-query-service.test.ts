@@ -134,6 +134,7 @@ describe('GroupTopologyConfigQueryService', () => {
         const service = createGroupTopologyRuntimeOwners({
             findGroupSnapshotByRef: async () => undefined,
             readCurrentGroupSnapshot: async () => undefined,
+            readDeadLinkReports: async () => [],
             readRttMeasurements: () => [],
             topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 20_000 })
         });

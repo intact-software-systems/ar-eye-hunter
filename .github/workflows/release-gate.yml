@@ -22,6 +22,11 @@ permissions:
   contents: read
   actions: read
 
+# A checkout that crawls below 1 MB/s for a minute fails, so that actions/checkout tries it again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000000'
+  GIT_HTTP_LOW_SPEED_TIME: '60'
+
 jobs:
   # Every lane runs in parallel on its own runner. A caller waits for all lanes, and any failed lane
   # fails this reusable workflow.
@@ -136,6 +141,29 @@ jobs:
 
       - name: Run tooling unit tests
         run: npm run test:unit:tooling
+
+  docs:
+    name: Documentation tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql://app:app@localhost:5432/appdb
+      RALLAR_API_CONFIGURATION_PROFILE: prod-in-memory
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || inputs.candidate_ref }}
+          fetch-depth: 0
+
+      - name: Set up the lane
+        uses: ./.github/actions/release-gate-setup
+        with:
+          bun: 'true'
+
+      - name: Run documentation tests
+        run: npm run test:unit:docs
 
   bun:
     name: Bun tests
@@ -252,17 +280,17 @@ jobs:
       matrix:
         include:
           - carrier: ws
-            families: two-agent,addressed,same-context
+            families: two-agent
           - carrier: ws
-            families: three-agent,same-principal,four-role
+            families: addressed,three-agent,same-context,same-principal,four-role
           - carrier: rtc
-            families: two-agent,addressed,same-context
+            families: two-agent
           - carrier: rtc
-            families: three-agent,same-principal,four-role
+            families: addressed,three-agent,same-context,same-principal,four-role
           - carrier: rtc-with-ws-fallback
-            families: two-agent,addressed,same-context
+            families: two-agent
           - carrier: rtc-with-ws-fallback
-            families: three-agent,same-principal,four-role
+            families: addressed,three-agent,same-context,same-principal,four-role
     services:
       postgres:
         image: postgres:16
@@ -544,11 +572,19 @@ jobs:
           RALLAR_POSTGRES_INTEGRATION: '1'
         run: bun test test/arena-tournament-cluster.test.ts
 
-      - name: Run native API PostgreSQL query planning test
+      - name: Run native API PostgreSQL query planning and suspended transaction tests
         working-directory: apps/api-v1
         env:
           RALLAR_POSTGRES_INTEGRATION: '1'
-        run: bun test test/db/api-v1-query-planning.test.ts
+        run: bun test test/db/api-v1-query-planning.test.ts test/db/suspended-transaction.test.ts
+
+      - name: Verify game clocks beside player requests of the same id on PostgreSQL
+        env:
+          RALLAR_POSTGRES_INTEGRATION: '1'
+        run: |
+          (cd apps/api-v1 && bun test test/tournaments/tournament-clock-request-id.test.ts)
+          (cd apps/ar-eye-hunter-server-v1 && bun test test/arena-tournament-clock-request-id.test.ts)
+          (cd apps/relic-hunter-server-v1 && bun test test/relic-tournament-request-id.test.ts)
 
       # Run twice to prove retained outbox rows cannot contaminate a later invocation.
       # Keep this last because other outbox workers would see those fixed-ID rows.

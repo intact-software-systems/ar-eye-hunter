@@ -14,6 +14,7 @@ import type { GroupRef, GroupSnapshot } from '@shared/api/group-types.ts';
 import { createGroupSnapshot } from '../../../../packages/tests/shared-server/rallar-system/group-state/snapshot/group-state-snapshot-test-fixtures.ts';
 import {
     createLiveRoomRuntime,
+    letRoomSendsRun,
     waitForRoomSends,
     type LiveRoomTestRuntime,
     type RoomLiveSend
@@ -31,7 +32,7 @@ test('a second session\'s exclusive send on a claimed resource is NACKed held-by
         assert.deepEqual((await runtime.service.acceptIncomingMessage(claim, 'session-2')).right, { kind: 'admitted' });
         await waitForRoomSends(() => readPickupSends(runtime.sent).length >= 2);
         const refused = await runtime.service.acceptIncomingMessage(contender, 'session-1');
-        await waitForRoomSends(() => false);
+        await letRoomSendsRun();
 
         assert.deepEqual(refused.right, { kind: 'not-admitted', reason: HELD_BY_OTHER_DETAIL, dropReasonCode: 'held-by-other' });
         assert.deepEqual(readNackReasons(runtime.sent, 'session-1'), ['held-by-other']);
@@ -95,7 +96,7 @@ test('the holder\'s exclusive re-send on its claimed resource is admitted, deliv
         await waitPastExpiry(claim);
         const contenderSend = createPickupSend({ room, senderId: 'session-2', ownership: 'exclusive', ttlMs: SEND_TTL_MS });
         const contender = await runtime.service.acceptIncomingMessage(contenderSend, 'session-2');
-        await waitForRoomSends(() => false);
+        await letRoomSendsRun();
 
         assert.deepEqual(readPickupSends(runtime.sent).filter(([sessionId]) => sessionId === 'session-2'), [
             ['session-2', claim.id.msgId],
@@ -124,7 +125,7 @@ test('a claim lapses with its message: the next session\'s exclusive send is adm
         await waitForRoomSends(() => readPickupSends(runtime.sent).length >= 4);
         const formerHolderSend = createPickupSend({ room, senderId: 'session-1', ownership: 'exclusive', ttlMs: SEND_TTL_MS });
         const formerHolder = await runtime.service.acceptIncomingMessage(formerHolderSend, 'session-1');
-        await waitForRoomSends(() => false);
+        await letRoomSendsRun();
 
         assert.deepEqual(readPickupSends(runtime.sent).filter(([, msgId]) => msgId === reclaim.id.msgId), [
             ['session-1', reclaim.id.msgId],
@@ -150,7 +151,7 @@ test('a shared send on a claimed resource neither consults nor takes the claim, 
         await waitForRoomSends(() => readPickupSends(runtime.sent).length >= 4);
         const renewal = createPickupSend({ room, senderId: 'session-1', ownership: 'exclusive', ttlMs: SEND_TTL_MS });
         assert.deepEqual((await runtime.service.acceptIncomingMessage(renewal, 'session-1')).right, { kind: 'admitted' });
-        await waitForRoomSends(() => false);
+        await letRoomSendsRun();
 
         assert.deepEqual(readPickupSends(runtime.sent).filter(([, msgId]) => msgId === shared.id.msgId), [
             ['session-1', shared.id.msgId],

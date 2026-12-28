@@ -71,12 +71,14 @@ export class PSqlRtcTopologyDeliveryRepository
         stream_id,
         head_sequence,
         retained_from_sequence,
-        lease_expires_at
+        lease_expires_at,
+        link_address
       ) values (
         ${input.streamId},
         0,
         1,
-        clock_timestamp() + ${input.leaseDurationMs} * interval '1 millisecond'
+        clock_timestamp() + ${input.leaseDurationMs} * interval '1 millisecond',
+        ${input.linkAddress ?? null}
       )
       on conflict (stream_id) do nothing
       returning

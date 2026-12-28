@@ -15,24 +15,31 @@ outage in every room the page entered, selected or not.
 Applications must keep a bounded unavailable outcome and local exit for a room
 that cannot be restored, including a missing or inactive room.
 
-| Capability                                                                 | Owner                                                                             |
-| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Private link, pending sign-in destination, scoped reload, and cancellation | `entry/rallar-room-entry.ts` and `entry/room-entry-validation.ts`                 |
-| Account-scoped recent history and local Forget                             | `recent-rooms/rallar-recent-rooms.ts`; Return uses the entry owner above          |
-| Create a room                                                              | `create-and-join-room.ts`                                                         |
-| Join, Watch, Quick Join, Move, and clean up the previous room              | `join-room.ts`                                                                    |
-| Restore presence in entered rooms on a new socket; check access on notice  | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
-| Remember which rooms this page entered and has not left                    | `entry/entered-rooms.ts`, held by `room-state-store.ts`                           |
-| Remember the rooms no return is assumed to, after a refusal or a leave     | `entry/room-absences.ts`, held by `room-state-store.ts`                           |
-| Wait until a presence write is listed in the room's presence summary       | `room-presence.ts`                                                                |
-| Adopt admitted snapshots and recover conflicting observations              | `adopt-joined-room.ts`                                                            |
-| Leave membership and presence                                              | `leave-room.ts`                                                                   |
-| Invite, revoke, rotate codes, and govern members                           | `room-membership.ts`                                                              |
-| Read or conditionally extend a durable named room deadline                 | `deadlines/room-deadlines.ts`                                                     |
-| Apply a targeted room mutation and accept its snapshot                     | `update-room.ts`                                                                  |
-| Resolve scope and fence replaced sessions or aborted operations            | `room-target.ts`, `room-session-fence.ts`                                         |
-| Observe current state, presence readiness, and accepted transport targets  | `room-state-store.ts`, `room-presence.ts`, `room-transport-target-observation.ts` |
-| Plan and observe formation/layout commands                                 | `formation/`                                                                      |
+`rooms.state().shownRoom` is `currentRoom`, or, once that snapshot has expired, the last
+one the page knew until the server answers (D1363). A game reads it in two places only:
+where it shows the room, and where it resets what it shows because the room is gone.
+Whatever sends, accepts, appoints or changes reads `currentRoom`. `toShownRooms` in
+`room-group-state-translation.ts` gives the room list with the shown room in it.
+
+| Capability                                                                    | Owner                                                                             |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Private link, pending sign-in destination, scoped reload, and cancellation    | `entry/rallar-room-entry.ts` and `entry/room-entry-validation.ts`                 |
+| Account-scoped recent history and local Forget                                | `recent-rooms/rallar-recent-rooms.ts`; Return uses the entry owner above          |
+| Create a room                                                                 | `create-and-join-room.ts`                                                         |
+| Join, Watch, Quick Join, Move, and clean up the previous room                 | `join-room.ts`                                                                    |
+| Restore presence in entered rooms on a new socket; check access on notice     | `entry/entered-room-recovery.ts`; one room in `entry/entered-room-restore.ts`     |
+| Remember which rooms this page entered and has not left                       | `entry/entered-rooms.ts`, held by `room-state-store.ts`                           |
+| Remember the rooms no return is assumed to, after a refusal or a leave        | `entry/room-absences.ts`, held by `room-state-store.ts`                           |
+| Remember the room to show once its snapshot expired, until the server answers | `entry/kept-room.ts`, held by `room-state-store.ts`                               |
+| Wait until a presence write is listed in the room's presence summary          | `room-presence.ts`                                                                |
+| Adopt admitted snapshots and recover conflicting observations                 | `adopt-joined-room.ts`                                                            |
+| Leave membership and presence                                                 | `leave-room.ts`                                                                   |
+| Invite, revoke, rotate codes, and govern members                              | `room-membership.ts`                                                              |
+| Read or conditionally extend a durable named room deadline                    | `deadlines/room-deadlines.ts`                                                     |
+| Apply a targeted room mutation and accept its snapshot                        | `update-room.ts`                                                                  |
+| Resolve scope and fence replaced sessions or aborted operations               | `room-target.ts`, `room-session-fence.ts`                                         |
+| Observe current state, presence readiness, and accepted transport targets     | `room-state-store.ts`, `room-presence.ts`, `room-transport-target-observation.ts` |
+| Plan and observe formation/layout commands                                    | `formation/`                                                                      |
 
 The group-state workflows own command identity and HTTP retry policy. Creation,
 admission, and presence use `room-group-state-workflows.ts`; lifecycle/configuration
@@ -70,6 +77,8 @@ notifications may still restore a room from authoritative session presence, as o
 A signed-in owner creates an invitation using a fresh secret and sends its verifier in the room update. Share the secret only with invited players. Before signing in, the invited browser can call `redeemRoomGuestInvitation` from the shared-web package with the room reference, invitation secret, its own secret generated by `createRoomGuestSecret`, and a request ID. Keep that browser secret and request ID for retries after a lost response. A successful redemption returns a session scoped to that room. Store the original admission expiry and the exact room reference in the auth session’s `guestRoom` field. When its calibrated clock reaches admission expiry, the browser SDK asks the room how long the seat may finish, again with growing waits until the server answers; until then the guest stays connected. A participant in the active guest-play occurrence can finish it until its recorded cutoff or an earlier close. Reloading or reconnecting with the original credential repeats that verification. A transport failure preserves the credential for reconnect. After a reconnect, refresh the room and subscribe to its events. The server enforces seat capacity, expiry and removal.
 
 A guest is told that the seat has ended through `auth.onChange`, as the end of the session with the reason `expired` (D1296). While the guest's socket is closed, the browser SDK asks the room whether the seat stands: at once after a policy close (code 1008) or a socket ticket refused with 403, otherwise after 2 seconds, and again with waits that grow to 30 seconds until the socket opens or the room answers 401, 403 or 404. A connect refused with 403 asks once. No other failure ends the session. The server answers every ended seat alike, so an app says that the seat has ended and names no cause. A guest who leaves the room with `leave` is signed out with the reason `logout` instead, so the same app text does not appear after the guest's own leave. An app may keep the results of a finished round on the screen beside the notice; `isGuestSeatEnd` tells the two ends apart.
+
+A view that needs the session, such as `RallarRoomEvent`, says as its `error` that the guest's seat has ended (D1312), or that a registered player's session has ended without a logout (D1320). It tells a registered player the same when the server refuses one of its requests with 401, which can come before the page notices the end. A guest's 401 keeps its own text, since account routes answer it to a guest whose seat stands; so does every other refusal.
 
 ## Scheduled sessions
 
@@ -112,6 +121,40 @@ the returned room, room-scoped guest access and invitation secret before awaitin
 `previewRoomGuestInvitation(room, secret, signal)` reads the room name and seat
 availability without admitting the visitor. An uncapped room returns null for
 both seat counts. The visitor explicitly redeems the invitation to join.
+
+Nearby discovery is optional. The [pickup example](../../../../examples/pickup-event/README.md)
+shows both a temporary room and a guest-hosted event. Keep a private link available. A shared
+network exit is only a hint. Never present a result as a verified household or Wi-Fi connection.
+
+- Start `NearbyAdvertisement` from `rooms/nearby/nearby-advertisement.ts` on explicit host consent.
+  Await the returned stop function on withdrawal. Show its uncertain state if a response was lost.
+- Start `watchNearbyRooms` from `rooms/nearby/watch-nearby-rooms.ts` on explicit search and unsubscribe
+  on exit. Its labels and handles expire independently of room membership.
+- On selection call `NearbyAdmission.request({ scope, handle, displayName, signal })` from
+  `rooms/nearby/nearby-admission.ts`. Use `resume(scope, signal)` on reload. Construct
+  `new NearbyAdmission(visit)` and call `watch` until a decision. The applicant has no socket yet.
+  An admitted result saves the scoped guest access before delivery. Call `clear()` after saving
+  the room reference or acknowledging a refusal. A disappearing listing never withdraws a granted seat.
+- Use `new NearbyApplicants(rallar, roomRef)` from `rooms/nearby/nearby-applicants.ts` to read pending
+  names as the advertising host. Match the short prefix on both screens and pass the full application
+  to `act({ action, application })` for approval or decline. Stop the private view on exit.
+
+To invite another party to an event, use `new EventInvitations(rallar, source)` from
+`rooms/events/event-invitations.ts`. Call `start()`, subscribe with `onChange` and call `stop()`
+on exit. Private notices and reconnects refresh the view. Use `retry()` when `retryPending` is true.
+
+- For a guest party, pass its temporary room reference. Keep both the source room and organizer
+  lobby admissions in the browser credential store. Call `open(lobby)` and share the returned
+  secret only in a private URL fragment. The sender can recover it from `pairingSecret` while
+  pairing. The other host calls `act({ action: 'offer', pairingSecret })`. Compare the party
+  name and code before the sender calls `act({ action: 'confirm', invitationId, matchingCode })`.
+- For an account party, pass its `PartyRef`. The organizer calls
+  `act({ action: 'invite', lobby, recipientId })` for a mutual friend leading the other party.
+- The recipient leader can `accept` or `decline` and the sender can `revoke` using
+  `act({ action, invitationId })`. Acceptance reserves no places. Each joining player calls
+  `act({ action: 'claim', invitationId, lobby, displayName })` with a guest name or null for an
+  account. A successful guest claim saves the destination access for `GuestEventTransfer.savedAccess()`.
+  If the response was lost before reload, repeat the claim with the same invitation and lobby.
 
 `RallarRoomEvent` from `rooms/events/rallar-room-event.ts` follows a specific
 event lobby. Construct it with the browser facade and lobby reference. Call

@@ -54,7 +54,8 @@ describe('Relic Hunter server configuration', () => {
             replicaCount: 1,
             corsOrigins: ['http://localhost:5175', 'https://relic.example.test'],
             preflightMaxAgeSeconds: 600,
-            shutdownDeadlineMs: DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS
+            shutdownDeadlineMs: DEFAULT_SERVER_SHUTDOWN_DEADLINE_MS,
+            webSocketCompression: 'dedicated'
         });
         expect(configuration.apiV1.tournaments.profiles).toEqual([{
             scope: { applicationId: 'rallar-server', workspaceId: 'default' },

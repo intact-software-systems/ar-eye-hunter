@@ -1,4 +1,4 @@
-import { isArenaSnapshotBehindCompletedMatch } from '@ar-eye-hunter/arena-match.ts';
+import { isArenaSnapshotAhead, isArenaSnapshotBehindCompletedMatch } from '@ar-eye-hunter/arena-match.ts';
 import { hasValidArenaRematch } from '@ar-eye-hunter/arena-rematch.ts';
 import type {
     Dispatch,
@@ -7,20 +7,28 @@ import type {
 } from 'react';
 
 import { rallar } from '@shared-web/browser/rallar.ts';
+import type { RallarGameEnvelope } from '@shared-web/game/mod.ts';
+import type { Timers } from '@shared/resilience/timers.ts';
 
 import { GAME_PROTOCOL, type ArenaEvent, type ArenaSnapshot } from '@ar-eye-hunter/arena-contracts.ts';
 import type { PlayerHitRefusalReason } from '@ar-eye-hunter/simulation.ts';
 import type { GameRealtimeMessage } from '../../arena-contracts.ts';
-import { createArenaRallarGameMatch, type ArenaRallarGameMatchHandle } from '../../rallar-game-match-adapter.ts';
+import { createArenaRallarGameMatch } from '../../rallar-game-match-adapter.ts';
 import { isCurrentArenaSpectator, keepsArenaPlayerSession } from '../arena-participation.ts';
 import type { ArenaPeerMessageAcceptance } from '../messages/use-arena-peer-message-acceptance.ts';
 import { resolveArenaActiveEvent } from '../state/resolve-arena-active-event.ts';
 import type { ArenaStateAcceptance } from '../state/use-arena-state-acceptance.ts';
-import { acceptArenaMatchInput } from './acceptance/accept-arena-match-input.ts';
+import {
+    acceptArenaMatchInput,
+    acceptArenaRelayedPose,
+    type ArenaMatchInputEnvelope,
+    type ArenaMatchInputOwner
+} from './acceptance/accept-arena-match-input.ts';
 import { acceptArenaMatchIntent } from './acceptance/accept-arena-match-intent.ts';
 import type { ArenaDirectorOfferAnswers } from './arena-director-offer-answers.ts';
 import type { ArenaDirectorStateRecovery } from './arena-director-state-recovery.ts';
-import type { ArenaAcceptedPose } from './to-arena-director-pose-frame.ts';
+import { ArenaHeldPlaces } from './arena-held-places.ts';
+import { createArenaMatchHandle, type ArenaMatchHandle } from './create-arena-match-handle.ts';
 
 export interface ArenaMatchRuntimeInput
     extends
@@ -31,8 +39,9 @@ export interface ArenaMatchRuntimeInput
         ArenaPeerMessageAcceptance {
     readonly nowMs: () => number;
     readonly nowMonotonicMs: () => number;
+    readonly timers: Timers;
     readonly acceptDirectorOutput: (message: GameRealtimeMessage, isCurrent: () => boolean) => void;
-    readonly arenaMatchRef: RefObject<ArenaRallarGameMatchHandle | undefined>;
+    readonly arenaMatchRef: RefObject<ArenaMatchHandle | undefined>;
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
     /** The answers to this page's open offer, while it directs the room. */
     readonly offerAnswers: ArenaDirectorOfferAnswers;
@@ -49,14 +58,26 @@ export interface ArenaMatchRuntimeInput
     readonly setRemoteEvents: Dispatch<SetStateAction<readonly ArenaEvent[]>>;
 }
 
+export interface ArenaMatchRuntime {
+    readonly match: ArenaMatchHandle;
+    /** Takes a position that reached this page through other players' links. */
+    readonly acceptRelayedPose: (envelope: ArenaMatchInputEnvelope) => Promise<void>;
+}
+
 export function createArenaMatchRuntime(
     input: ArenaMatchRuntimeInput,
     generation: number,
     roomId: string
-): ArenaRallarGameMatchHandle {
+): ArenaMatchRuntime {
     const isCurrent = () => input.isCurrentNetworkGeneration(generation);
-    const acceptedPoses = new Map<string, ArenaAcceptedPose>();
-    const match = createArenaRallarGameMatch({
+    const poseOwner: ArenaMatchInputOwner = {
+        input,
+        generation,
+        heldPlaces: new ArenaHeldPlaces(),
+        acceptedPoses: new Map(),
+        missedEliminationAnswer: {}
+    };
+    const rallarMatch = createArenaRallarGameMatch({
         rallar,
         nowEpochMs: input.nowMs,
         roomId,
@@ -67,8 +88,8 @@ export function createArenaMatchRuntime(
                 input.acceptMotionMessage(envelope.senderId, envelope.payload, isCurrent);
             }
         },
-        onInput: (envelope) => acceptArenaMatchInput({ input, generation, acceptedPoses }, envelope),
-        onIntent: (envelope) => acceptArenaMatchIntent(input, generation, envelope),
+        onInput: (envelope) => acceptArenaMatchInput(poseOwner, envelope),
+        onIntent: (envelope) => acceptArenaMatchIntent(poseOwner, envelope),
         onEvent: (envelope) => {
             if (isCurrent() && envelope.payload.kind === 'director-hand-over-offer') {
                 answerArenaHandOverOffer(input, envelope.payload.offerId);
@@ -84,15 +105,17 @@ export function createArenaMatchRuntime(
                 input.acceptDirectorOutput(envelope.payload, isCurrent);
             }
         },
-        onSnapshot: (envelope) => {
-            acceptArenaSnapshot(input, isCurrent, envelope.payload);
-        },
+        onSnapshot: createDirectorSnapshotAcceptance(input, isCurrent),
         onSyncRequest: async () => {
             const snapshot = input.arenaSnapshotRef.current;
             if (isCurrent() && snapshot && !input.stateRecovery.holds()) {
                 await input.arenaMatchRef.current?.publishSnapshot(snapshot, { reliable: true });
             }
         }
+    });
+    const match = createArenaMatchHandle(rallarMatch, {
+        timers: input.timers,
+        publish: (message) => input.runBestEffortNetworkTask(() => rallarMatch.publishEvent(message), generation)
     });
     input.stateRecovery.attach({
         match,
@@ -101,7 +124,29 @@ export function createArenaMatchRuntime(
         adoptSnapshot: (snapshot) => acceptArenaSnapshot(input, isCurrent, snapshot)
     });
     match.onStatus(() => input.stateRecovery.observe(match));
-    return match;
+    return { match, acceptRelayedPose: (envelope) => acceptArenaRelayedPose(poseOwner, envelope) };
+}
+
+/**
+ * Takes the snapshots of the room's directors. A snapshot and an event of one director are not kept in order, so one
+ * that arrives behind a newer event is refused: it would set the arena back until the next one. Only the director page
+ * whose snapshot was taken last is held to that; another one, or a reloaded one, can hold an older arena (D1367).
+ */
+function createDirectorSnapshotAcceptance(
+    input: ArenaMatchRuntimeInput,
+    isCurrent: () => boolean
+): (envelope: RallarGameEnvelope<ArenaSnapshot>) => void {
+    let acceptedPageKey: string | undefined;
+    return ({ directorEpoch, senderGenerationId, payload }) => {
+        const pageKey = JSON.stringify([directorEpoch, senderGenerationId]);
+        const held = input.arenaSnapshotRef.current;
+        if (pageKey === acceptedPageKey && held && isArenaSnapshotAhead(held, payload)) {
+            return;
+        }
+        if (acceptArenaSnapshot(input, isCurrent, payload)) {
+            acceptedPageKey = pageKey;
+        }
+    };
 }
 
 /**
@@ -110,13 +155,13 @@ export function createArenaMatchRuntime(
  * refused (D1116 Q9).
  */
 function acceptArenaSnapshot(input: ArenaMatchRuntimeInput, isCurrent: () => boolean, payload: ArenaSnapshot): boolean {
+    const { currentRoom, currentRoomRef } = rallar.rooms.state();
     if (
-        !isCurrent() || !hasValidArenaRematch(payload.match) ||
+        !currentRoomRef || !isCurrent() || !hasValidArenaRematch(payload.match) ||
         isArenaSnapshotBehindCompletedMatch(input.arenaSnapshotRef.current, payload)
     ) {
         return false;
     }
-    const { currentRoom } = rallar.rooms.state();
     const snapshot = {
         ...payload,
         players: payload.players.filter((player) => keepsArenaPlayerSession(currentRoom, player.sessionId))

@@ -27,6 +27,11 @@ export namespace BrowserServerClockSession {
         readonly remainingAgeMs: number;
     }
 
+    export interface FailedRenewal extends BrowserServerClock.Failure {
+        /** Why the lifetime ends with this failure, whatever reading the clock still holds; absent while it goes on. */
+        readonly endsLifetime?: Error;
+    }
+
     export type RenewalFailureSink = (failure: RenewalFailure) => void;
 
     export interface Input {
@@ -38,7 +43,7 @@ export namespace BrowserServerClockSession {
         readonly retryBackoff: FailureBackoff.Config;
         /** Counts the first sample: a busy browser can exceed the precision bound or time out on several. */
         readonly acquisitionAttempts: number;
-        readonly renewClock: () => ReturnType<BrowserServerClock['refresh']>;
+        readonly renewClock: () => Promise<Either<FailedRenewal, RemoteClockWindow>>;
         readonly renewalDiagnostics: RenewalFailureSink;
     }
 }
@@ -180,8 +185,12 @@ export class BrowserServerClockSession {
         if (result.left === undefined) {
             return;
         }
-        const { code, roundTripMs } = result.left;
-        this.#input.renewalDiagnostics({ code, roundTripMs, remainingAgeMs: this.#input.clock.readRemainingAgeMs() });
+        const { code, roundTripMs, endsLifetime } = result.left;
+        const remainingAgeMs = this.#input.clock.readRemainingAgeMs();
+        if (endsLifetime !== undefined) {
+            void this.close(endsLifetime);
+        }
+        this.#input.renewalDiagnostics({ code, roundTripMs, remainingAgeMs });
         if (held) {
             throw result.left.cause;
         }
@@ -209,5 +218,22 @@ export function readBrowserServerCreationEpochMs(clock: Pick<BrowserServerClockS
             throw failure.cause;
         },
         (window) => window.earliestEpochMs
+    );
+}
+
+export interface BrowserServerMessageTimes {
+    readonly createdAtEpochMs: number;
+    readonly ttlStartsAtEpochMs: number;
+}
+
+/** One reading for both, so a message has its whole lifetime left under this page's own expiry decisions. */
+export function readBrowserServerMessageTimes(
+    clock: Pick<BrowserServerClockSession.Port, 'readWindow'>
+): BrowserServerMessageTimes {
+    return clock.readWindow().fold(
+        (failure) => {
+            throw failure.cause;
+        },
+        (window) => ({ createdAtEpochMs: window.earliestEpochMs, ttlStartsAtEpochMs: window.latestEpochMs })
     );
 }

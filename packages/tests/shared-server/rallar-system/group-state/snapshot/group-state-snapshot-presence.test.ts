@@ -119,7 +119,7 @@ describe('group snapshot presence', () => {
         }
     });
 
-    it('intersects summary presence with the latest exact session generation in every snapshot API', async () => {
+    it('lists a summarised session while its stored row is live at that generation or a later one, in every snapshot API', async () => {
         const runtime = new GroupBarrierRepository();
         const repository = createTestGroupStateRepository(runtime);
         const observedAtEpochMs = Date.now();
@@ -236,11 +236,12 @@ describe('group snapshot presence', () => {
         for (const snapshots of [direct, listed, paged]) {
             expect(snapshots).toHaveLength(cases.length);
             for (const snapshot of snapshots) {
-                const isCurrent = snapshot.group.groupId === 'snapshot-current-session';
-                expect(snapshot.activeSessions.map((session) => session.sessionId)).toEqual(
-                    isCurrent ? [`session-${snapshot.group.groupId}`] : []
+                const { groupId } = snapshot.group;
+                const isPresent = groupId === 'snapshot-current-session' || groupId === 'snapshot-replacement-session';
+                expect(snapshot.activeSessions.map((session) => session.generationId)).toEqual(
+                    isPresent ? [`generation-${groupId}-old`] : []
                 );
-                expect(snapshot.onlineMemberCount).toBe(isCurrent ? 1 : 0);
+                expect(snapshot.onlineMemberCount).toBe(isPresent ? 1 : 0);
                 expect(snapshot.causalRevision).toEqual({
                     groupRevision: 1,
                     presenceRevision: expectedPresenceRevisions.get(snapshot.group.groupId)

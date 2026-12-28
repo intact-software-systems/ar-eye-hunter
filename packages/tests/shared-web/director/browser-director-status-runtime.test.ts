@@ -38,6 +38,10 @@ class DirectorStatusCache implements RallarStateCacheReadPort {
         return this.readGroupSnapshots()[0];
     }
 
+    findLastGroupSnapshotByRef(): GroupSnapshot | undefined {
+        return this.findGroupSnapshotByRef();
+    }
+
     findFirstGroupRefForSession() {
         return this.readGroupSnapshots()[0]?.group;
     }

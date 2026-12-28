@@ -588,6 +588,7 @@ test(
             const topologyManagement = createGroupTopologyRuntimeOwners({
                 findGroupSnapshotByRef: () => currentSnapshot,
                 readCurrentGroupSnapshot: async () => currentSnapshot,
+                readDeadLinkReports: async () => [],
                 readRttMeasurements: () => [],
                 topologyService,
                 topologySnapshotRepository: new RtcTopologySnapshotRepository(runtimeRepository)
@@ -650,7 +651,8 @@ test(
             let metrics = topologyService.readMetrics();
             assert.equal(metrics.topologyPublishedCount, 1);
             assert.equal(metrics.topologyRebuildSkippedFingerprintCount, 0);
-            assert.ok(await executionRepository.readTopologyInputFingerprint(groupRef));
+            const storedInputFingerprint = await executionRepository.readTopologyInputFingerprint(groupRef);
+            assert.ok(storedInputFingerprint);
 
             await runCoalescedIntent(currentSnapshot);
             metrics = topologyService.readMetrics();
@@ -661,7 +663,8 @@ test(
             const mismatchedFingerprint = `sha256:${'0'.repeat(64)}`;
             const mismatchedFingerprintWrite = computeRtcTopologyInputFingerprintWrite(
                 groupRef,
-                mismatchedFingerprint
+                mismatchedFingerprint,
+                storedInputFingerprint.revision
             );
             await sql.begin(async (transaction) =>
                 await executionRepository.writeTopologyInputFingerprint(
@@ -676,7 +679,7 @@ test(
             assert.equal(metrics.topologyPublishedCount, 1);
             assert.equal(metrics.topologyUpdateCount, 2);
             assert.notEqual(
-                await executionRepository.readTopologyInputFingerprint(groupRef),
+                (await executionRepository.readTopologyInputFingerprint(groupRef))?.fingerprint,
                 mismatchedFingerprint
             );
 

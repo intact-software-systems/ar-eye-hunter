@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
-import { arenaRoomRef, ArenaRuntimeTestHarness, mockMatch, session, waitForState } from './arena-runtime-test-harness.ts';
+import { arenaRoomRef, ArenaRuntimeTestHarness, mockMatch, mockRallar, session, waitForState } from './arena-runtime-test-harness.ts';
 
 import type { ArenaPickupState, ArenaSnapshot, PickupAccepted, PlayerHitAccepted } from '@ar-eye-hunter/arena-contracts.ts';
 import { createInitialArenaState, spawnWeaponPickup, toArenaSnapshot, upsertPlayerPose } from '@ar-eye-hunter/simulation.ts';
@@ -16,6 +16,8 @@ import {
 } from '@shared-web/game/mod.ts';
 import type { GameRealtimeMessage } from '../../../apps/ar-eye-hunter-v1/src/game/arena-contracts.ts';
 import { ARENA_RALLAR_DEFAULTS } from '../../../apps/ar-eye-hunter-v1/src/game/arena-rallar-defaults.ts';
+import { ARENA_ROOM_SCOPE, arenaRoomEntry } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-room-entry.ts';
+import { ARENA_COMBAT_TICK_MS } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/match/arena-combat-tick.ts';
 import {
     ARENA_RALLAR_GAME_DATA_CHANNEL_LANES,
     ARENA_RALLAR_GAME_LANE_IDS,
@@ -35,6 +37,7 @@ const HIT_COUNT = 25;
 
 /** Nothing here opens a lane by itself, so a send waits until the test opens the lane or its wait ends. */
 class DirectorEgress {
+    readonly events: GameRealtimeMessage['kind'][] = [];
     readonly hits: PlayerHitAccepted[] = [];
     readonly pickups: PickupAccepted[] = [];
     /** The arenas sent through the director relay, which owns its own order. */
@@ -44,8 +47,9 @@ class DirectorEgress {
 
     install(): void {
         mockMatch.publishEvent.mockImplementation(async (event) => {
-            if (event.kind === 'director-player-hit-accepted') {
-                this.hits.push(event.accepted);
+            this.events.push(event.kind);
+            if (event.kind === 'director-combat-tick') {
+                this.hits.push(...event.hits);
             }
             if (event.kind === 'director-pickup-accepted') {
                 this.pickups.push(event.accepted);
@@ -87,27 +91,109 @@ describe('what a director judges and sends while a snapshot of its arena waits f
         expect(egress.lane.readArrivals()).toEqual([arena.current?.arenaSnapshot?.revision]);
     });
 
-    it('sends no player an older arena after a newer one, whichever hit is announced first', async () => {
+    it('sends the arena of each hit at once, and the hits of a tick as one message in the order judged', async () => {
         const { config, egress } = await mountDirector(arena);
-        const firstAnnounced = Promise.withResolvers<void>();
-        egress.sendEvent = async (event) => {
-            if (event.kind === 'director-player-hit-accepted' && event.accepted.intent.shot.seq === 1) {
-                await firstAnnounced.promise;
-            }
-        };
-        const receive = async (seq: number) => {
-            void config.onIntent?.(createHit(seq));
-            await advance(10);
-            return arena.current?.arenaSnapshot?.revision;
-        };
-        await receive(1);
-        const waited = await receive(2);
         await egress.lane.open();
-        const afterOpen = await receive(3);
-        firstAnnounced.resolve();
-        await advance(10);
+        const receive = createSocket(config);
+        [2, 1, 3].forEach((seq) => receive(createHit(seq)));
+        await advance(0);
+        expect(egress.lane.readArrivals().at(-1)).toBe(arena.current?.arenaSnapshot?.revision);
+        expect(egress.events).toEqual([]);
 
-        expect(egress.lane.readArrivals()).toEqual([waited, afterOpen, afterOpen]);
+        await advance(ARENA_COMBAT_TICK_MS);
+        expect(egress.events).toEqual(['director-combat-tick']);
+        expect(egress.hits.map((hit) => hit.intent.shot.seq)).toEqual([2, 1, 3]);
+    });
+
+    it('sends a hit before the pickup judged after it', async () => {
+        const { config, egress } = await mountDirector(arena);
+        const pickup = arena.current!.arenaSnapshot!.pickups[0]!;
+        const receive = createSocket(config);
+        receive(createHit(1));
+        receive(createPickupIntent(pickup));
+        await advance(0);
+
+        expect(egress.events).toEqual(['director-combat-tick', 'director-pickup-accepted']);
+    });
+
+    it.each(
+        [
+            { way: 'leaves the room', mock: mockRallar.rooms.leave, go: () => arena.current?.leaveRoom() },
+            { way: 'creates another room', mock: mockRallar.rooms.createAndSwitch, go: () => arena.current?.createArenaRoom() },
+            { way: 'joins another room', mock: mockRallar.rooms.enter, go: () => arena.current?.joinRoom('arena-2') },
+            { way: 'joins any open room', mock: mockRallar.rooms.quickJoin, go: () => arena.current?.quickJoinArenaRoom() },
+            { way: 'enters a room to watch', mock: mockRallar.rooms.join, go: () => arena.current?.watchRoom('arena-2') },
+            { way: 'returns to a recent room', mock: mockRallar.rooms.join, go: returnToRecentRoom }
+        ] as const
+    )('sends the open tick before its page $way, and holds nothing back meanwhile', async ({ mock, go }) => {
+        const { config, egress } = await mountDirector(arena);
+        const gone = Promise.withResolvers<never>();
+        const sentBefore: number[] = [];
+        (mock as Mock).mockImplementationOnce(() => {
+            sentBefore.push(egress.hits.length);
+            return gone.promise;
+        });
+        await act(async () => config.onIntent?.(createHit(1)));
+        expect(egress.hits).toEqual([]);
+        await act(async () => void go()?.catch(() => {}));
+        expect(sentBefore).toEqual([1]);
+
+        await act(async () => config.onIntent?.(createHit(2)));
+        expect(egress.hits.map((hit) => hit.intent.shot.seq)).toEqual([1, 2]);
+        await act(async () => gone.reject(new Error('The page stayed in its room.')));
+        await act(async () => config.onIntent?.(createHit(3)));
+        expect(egress.hits).toHaveLength(2);
+    });
+
+    it.each(
+        [
+            { way: 'joins another room', mock: mockRallar.rooms.enter, go: () => arena.current?.joinRoom('arena-2') },
+            { way: 'joins any open room', mock: mockRallar.rooms.quickJoin, go: () => arena.current?.quickJoinArenaRoom() }
+        ] as const
+    )('$way only once its leave has ended, and holds no hit back until it is there', async ({ mock, go }) => {
+        const { config, egress } = await mountDirector(arena);
+        const left = Promise.withResolvers<never>();
+        const gone = Promise.withResolvers<never>();
+        mockRallar.rooms.leave.mockReturnValueOnce(left.promise);
+        (mock as Mock).mockClear().mockReturnValueOnce(gone.promise);
+        await act(async () => void arena.current?.leaveRoom());
+        await act(async () => void go()?.catch(() => {}));
+        await act(async () => config.onIntent?.(createHit(1)));
+        expect(egress.hits).toHaveLength(1);
+        expect(mock).not.toHaveBeenCalled();
+
+        await act(async () => left.reject(new Error('The server refused the leave.')));
+        expect(mock).toHaveBeenCalled();
+        await act(async () => config.onIntent?.(createHit(2)));
+        expect(egress.hits).toHaveLength(2);
+
+        await act(async () => gone.reject(new Error('The page stayed in its room.')));
+        await act(async () => config.onIntent?.(createHit(3)));
+        expect(egress.hits).toHaveLength(2);
+    });
+
+    it('sends the open tick before its page leaves while no server can be told', async () => {
+        const { config, egress } = await mountDirector(arena);
+        await act(async () => config.onIntent?.(createHit(1)));
+        expect(egress.hits).toEqual([]);
+        mockRallar.ws.status.mockReturnValue({ ...mockRallar.ws.status(), isOpen: false, reconnecting: true });
+        await act(async () => arena.current?.leaveRoom());
+
+        expect(egress.hits).toHaveLength(1);
+    });
+
+    it('sends the open tick before its page signs out, while its match still runs', async () => {
+        const { config, egress } = await mountDirector(arena);
+        const sentBeforeStop: number[] = [];
+        mockMatch.stop.mockImplementation(() => {
+            sentBeforeStop.push(egress.hits.length);
+        });
+        await act(async () => config.onIntent?.(createHit(1)));
+        expect(egress.hits).toEqual([]);
+        await act(async () => arena.current?.logout());
+
+        expect(sentBeforeStop[0]).toBe(1);
+        expect(egress.hits).toHaveLength(1);
     });
 
     it('judges a hit that arrives behind a pickup before the pickup\'s snapshot found a lane', async () => {
@@ -116,7 +202,7 @@ describe('what a director judges and sends while a snapshot of its arena waits f
         const receive = createSocket(config);
         receive(createPickupIntent(pickup));
         receive(createHit(1));
-        await advance(10);
+        await advance(ARENA_COMBAT_TICK_MS);
 
         expect(egress.pickups.map((accepted) => accepted.intent.pickupId)).toEqual([pickup.id]);
         expect(egress.hits).toHaveLength(1);
@@ -144,15 +230,15 @@ describe('what a director judges and sends while a snapshot of its arena waits f
     it('sends no player its arena once it asks the players for theirs', async () => {
         const { config, egress } = await mountDirector(arena);
         const announced = Promise.withResolvers<void>();
-        egress.sendEvent = async (event) => event.kind === 'director-player-hit-accepted' ? await announced.promise : undefined;
-        await act(async () => void config.onIntent?.(createHit(1)));
+        egress.sendEvent = async (event) => event.kind === 'director-pickup-accepted' ? await announced.promise : undefined;
+        await act(async () => void config.onIntent?.(createPickupIntent(arena.current!.arenaSnapshot!.pickups[0]!)));
         await act(async () => egress.lane.open());
         directRoom();
         await act(async () => announced.resolve());
         await advance(10);
 
         expect(config.readSnapshot()).toBeUndefined();
-        expect(egress.hits).toHaveLength(1);
+        expect(egress.pickups).toHaveLength(1);
         expect(egress.lane.readArrivals()).toEqual([]);
     });
 
@@ -309,6 +395,11 @@ function toEnvelope<T>(kind: 'intent' | 'snapshot', senderId: string, payload: T
         sentAtEpochMs: Date.now(),
         payload
     });
+}
+
+async function returnToRecentRoom(): Promise<void> {
+    arenaRoomEntry.returnTo({ ...ARENA_ROOM_SCOPE, groupId: 'arena-2' }, session.clientId);
+    await arenaRoomEntry.resume();
 }
 
 async function advance(elapsedMs: number): Promise<void> {

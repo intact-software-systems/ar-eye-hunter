@@ -1,3 +1,5 @@
+import { toMixedBits } from '@shared/encoding/to-mixed-bits.ts';
+
 import {
     type Vec3Tuple
 } from './arena-contracts.ts';
@@ -8,6 +10,14 @@ export function hashNumber(value: number): number {
     hash ^= hash >>> 17;
     hash ^= hash << 5;
     return hash | 0;
+}
+
+/**
+ * Spreads a hash over [0, 1). Hashes of texts that differ in their last character are neighbours, so they are mixed
+ * first.
+ */
+export function toUnitFraction(hash: number): number {
+    return toMixedBits(hash) / 2 ** 32;
 }
 
 export function add3(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {

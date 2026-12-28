@@ -1,4 +1,5 @@
 import type { RallarRoomState } from '@shared-web/browser/rallar.ts';
+import { toShownRooms } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { RallarGameAuthorityClientStatus } from '@shared/rallar-game/mod.ts';
 
 import type { RelicHuntersRuntime } from '../relic-hunters-runtime.ts';
@@ -16,22 +17,24 @@ interface RelicRoomConnection {
     readonly connection: RelicHuntersRuntime.Connection;
 }
 
-/** The connection in the room the platform reports; another room or role ends what belonged to the previous one. */
+/** The connection in the room the platform shows; another room or role ends what belonged to the previous one. */
 export function toRelicRoomConnection(
     { connection, room, clientId, authority }: RelicRoomConnectionInput
 ): RelicRoomConnection {
     const participation = toParticipation(room, clientId);
-    const roomChanged = room.currentRoomId !== connection.roomId;
+    const roomId = room.shownRoom?.group.groupId;
+    const roomChanged = roomId !== connection.roomId;
     const changed = roomChanged || participation !== connection.participation;
     const next = {
         ...connection,
-        rooms: room.rooms,
+        rooms: toShownRooms(room),
         participation,
-        onlinePlayerCount:
-            room.members.filter((member) =>
+        onlinePlayerCount: room.shownRoom && !room.currentRoom
+            ? connection.onlinePlayerCount
+            : room.members.filter((member) =>
                 member.status === 'active' && member.role !== 'spectator' && member.isOnline
             ).length,
-        roomId: room.currentRoomId,
+        roomId,
         snapshot: roomChanged ? undefined : connection.snapshot,
         roundTransition: roomChanged ? undefined : connection.roundTransition,
         lastHunterEvent: changed ? undefined : connection.lastHunterEvent
@@ -54,8 +57,6 @@ function toParticipation(
     room: RallarRoomState,
     clientId: string
 ): RelicHuntersRuntime.Connection['participation'] {
-    const member = room.currentRoom?.members.find((entry) =>
-        entry.principalId === clientId && entry.status === 'active'
-    );
+    const member = room.shownRoom?.members.find((entry) => entry.principalId === clientId && entry.status === 'active');
     return member && (member.role === 'spectator' ? 'spectator' : 'player');
 }

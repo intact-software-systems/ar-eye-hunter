@@ -45,7 +45,7 @@ describe('which accepted pose the director keeps for its frames', () => {
     it.each([
         { label: 'nothing is recorded yet', recorded: undefined, seq: 1, replaces: true },
         { label: 'the pose is newer', recorded: recent, seq: 7, replaces: true },
-        { label: 'the pose repeats the recorded seq', recorded: recent, seq: 6, replaces: true },
+        { label: 'the pose repeats the recorded seq', recorded: recent, seq: 6, replaces: false },
         { label: 'an older pose arrives late', recorded: recent, seq: 5, replaces: false },
         {
             label: 'a lower seq arrives while the recorded pose is on the window edge',

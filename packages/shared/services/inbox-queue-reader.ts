@@ -99,6 +99,11 @@ export class InboxQueueReader {
         if (this.newLaneHeldRows !== undefined && this.flightEntryListener === undefined) {
             throw new TypeError('An AppInbox standing flight requires a flight entry listener');
         }
+        this.reader = new QueueMessageReader(inbox, {
+            enqueueType: InboxQueueReader.INBOX_ENQUEUE_TYPE,
+            creationNow,
+            dequeueOptions
+        });
         this.flight = this.newLaneHeldRows === undefined
             ? undefined
             : new DequeueLaneFlight({
@@ -106,14 +111,9 @@ export class InboxQueueReader {
                 maxUnreleased: this.newLaneHeldRows,
                 keyedChainsFirst: true,
                 toExclusionKey: dequeueOptions.toComputeExclusionKey,
-                releaseFailureClock: this.nowEpochMs,
+                failedReleases: this.reader.failedReleases,
                 retainSettlement: (settlement) => this.retainFlightSettlement(settlement)
             });
-        this.reader = new QueueMessageReader(inbox, {
-            enqueueType: InboxQueueReader.INBOX_ENQUEUE_TYPE,
-            creationNow,
-            dequeueOptions
-        });
     }
 
     registerTopics(topics: readonly string[]): void {
@@ -155,6 +155,20 @@ export class InboxQueueReader {
         return this.flight?.isStopped() ?? false;
     }
 
+    /** When a row whose release failed is released again at the earliest; undefined while there is none. */
+    getNextReleaseTryAtMs(): number | undefined {
+        return this.reader.failedReleases.getNextTryAtMs();
+    }
+
+    /** True once a row was released: it may run again at once, so no wait on the rows in flight holds it back. */
+    async tryFailedReleasesAgain(): Promise<boolean> {
+        const hasFreedRow = await this.reader.failedReleases.tryAgain();
+        if (hasFreedRow) {
+            this.resetFlightSettlementWait();
+        }
+        return hasFreedRow;
+    }
+
     /** Takes the release error the next pass would rethrow, for an owner that runs no further pass. */
     takeFlightErrorToRethrow(): Error | undefined {
         return this.flight?.takeFirstError();
@@ -187,8 +201,9 @@ export class InboxQueueReader {
         return (await this.writeIfAbsent(message)).entry;
     }
 
-    async writeIfAbsent(message: ALMessage): Promise<QueueBoxWrittenIfAbsent> {
-        return await this.reader.writeIfAbsent(message);
+    /** With a due time, no claim takes the entry before it. */
+    async writeIfAbsent(message: ALMessage, dueAtEpochMs?: number): Promise<QueueBoxWrittenIfAbsent> {
+        return await this.reader.writeIfAbsent(message, dueAtEpochMs);
     }
 
     /** Resolves with the number of entries this invocation claimed; a preceding probe limits the lanes it offers. */

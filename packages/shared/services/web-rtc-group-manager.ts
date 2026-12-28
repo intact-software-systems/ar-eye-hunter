@@ -108,7 +108,7 @@ export class WebRtcGroupManager {
             }
         }
         // A wake already on the microtask queue observes the inactive latch and stands down.
-        this.ledger.setWaitingDialCount(0);
+        this.ledger.setWaitingDialPeerIds(new Set());
     }
 
     private observePeerLanes(peer: WebRtcConnectionService.Peer): void {
@@ -172,8 +172,8 @@ export class WebRtcGroupManager {
     state(): WebRtcGroupManagerState {
         const peerOwners = this.ledger.peerOwners();
         const desiredPeerIds = Array.from(peerOwners.keys());
-        const groupPresentDesiredPeerIds = this.ledger.readPeerOwnership().dialAllowedPeerIds;
-        const connectablePeerIds = desiredPeerIds.filter((peerId) => groupPresentDesiredPeerIds.has(peerId));
+        const { signalRoomByPeerId } = this.ledger.readPeerOwnership();
+        const connectablePeerIds = desiredPeerIds.filter((peerId) => signalRoomByPeerId.has(peerId));
         const peerIdsWithNoReconnectableLanes = this.rtcQBox
             .peerIdsWithNoReconnectableLanes();
 
@@ -258,7 +258,7 @@ export class WebRtcGroupManager {
             this.ledger.isPeerDialAllowedByAnyGroup(changedPeerId);
         if (
             !this.reconcileWakesActive ||
-            (this.ledger.getWaitingDialCount() === 0 && !changedDesiredPeer) ||
+            (this.ledger.getWaitingDialPeerIds().size === 0 && !changedDesiredPeer) ||
             this.reconcilePassRunning ||
             this.scheduledWake
         ) {
@@ -303,7 +303,7 @@ export class WebRtcGroupManager {
         this.ledger.retainedPeers.disconnectExpiredRetainedPeers(new Set(this.rtcQBox.knownPeerIds()), this.rtcQBox);
         disconnectAbsentPeerDials({
             desiredPeerIds,
-            dialAllowedPeerIds: ownership.dialAllowedPeerIds,
+            dialAllowedPeerIds: ownership.signalRoomByPeerId,
             rtcQBox: this.rtcQBox
         });
         this.diagnostics.lastDesiredPeerCount = desiredPeerIds.size;
@@ -352,7 +352,7 @@ export class WebRtcGroupManager {
         this.diagnostics.connectFailureCount += started.failureCount;
         this.diagnostics.connectDeferredBudgetCount += started.deferredCount;
         this.diagnostics.connectDeferredPacingCount += started.pacedCount;
-        this.ledger.setWaitingDialCount(started.deferredCount + started.pacedCount);
+        this.ledger.setWaitingDialPeerIds(started.waitingPeerIds);
     }
 
     /**

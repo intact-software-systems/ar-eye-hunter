@@ -5,6 +5,7 @@ import {
     toALOutboundTransportMessage,
     type ALOutboundTransportMessage
 } from '../../alm/outbound/al-outbound-transport-message.ts';
+import { toALOutboundCongestionDrop } from '../../alm/outbound/congestion/to-al-outbound-congestion-drop.ts';
 import {
     toALOutboundAckTrackingPlan,
     toALOutboundRepairTrackingPlan,
@@ -12,6 +13,7 @@ import {
     toALOutboundSupersedenceTrackingPlan
 } from '../../alm/outbound/tracking/to-al-outbound-tracking-plans.ts';
 import type { OverlayMulticastDispatchPlan } from '../overlay-multicast-contracts.ts';
+import { toALOutboundDropReasonCodeFromHandlingPlan } from '../to-al-outbound-drop-reason-code-from-handling-plan.ts';
 
 export function toRtcUnaddressedDispatchPlan(
     msg: ALMessage,
@@ -53,7 +55,36 @@ export function toRtcCarrierGapHeldDispatchPlan(
     };
 }
 
-export function toRtcPlannedOutboundDispatch(
+/** The dispatch of an overlay plan: its copies, or why the plan drops the message or sends no copy of it. */
+export function toRtcOutboundDispatch(
+    msg: ALMessage,
+    plan: OverlayMulticastDispatchPlan
+): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
+    const { handlingPlan } = plan;
+    if (handlingPlan.dropReason) {
+        return {
+            dropReason: `Skipping planned RTC dispatch: ${handlingPlan.dropReason}`,
+            dropReasonCode: toALOutboundDropReasonCodeFromHandlingPlan(handlingPlan.dropReasonCode),
+            congestionDrop: toALOutboundCongestionDrop(handlingPlan),
+            lane: 'volatile',
+            msg,
+            preparedMessages: []
+        };
+    }
+    if (plan.transportMessages.length === 0) {
+        return {
+            dropReason: toRtcNoDispatchReason(plan),
+            // A repair request has a real (if unimplemented) route; only the no-transport default is routeless.
+            dropReasonCode: handlingPlan.repair.enabled ? 'planner-drop' : 'no-route',
+            lane: 'volatile',
+            msg,
+            preparedMessages: []
+        };
+    }
+    return toRtcPlannedOutboundDispatch(msg, plan);
+}
+
+function toRtcPlannedOutboundDispatch(
     msg: ALMessage,
     plan: OverlayMulticastDispatchPlan
 ): ALOutboundDispatchPlan<ALOutboundTransportMessage> {
@@ -79,7 +110,7 @@ export function toRtcPlannedOutboundDispatch(
     };
 }
 
-export function toRtcNoDispatchReason(plan: OverlayMulticastDispatchPlan): string {
+function toRtcNoDispatchReason(plan: OverlayMulticastDispatchPlan): string {
     if (plan.handlingPlan.repair.enabled) {
         return `Repair requested via ${plan.handlingPlan.repair.algo} but not implemented in RTC multicast manager: ` +
             `${plan.handlingPlan.repair.reason ?? 'No reason provided'}`;

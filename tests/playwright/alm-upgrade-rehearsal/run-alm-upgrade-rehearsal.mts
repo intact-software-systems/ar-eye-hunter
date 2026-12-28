@@ -20,7 +20,7 @@ import {
 import { build as esbuild } from 'esbuild';
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { closeSync, openSync, realpathSync } from 'node:fs';
+import { closeSync, existsSync, openSync, realpathSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -224,6 +224,7 @@ async function bundleRehearsalRuntime(build: RehearsalBuild): Promise<string> {
             loader: 'ts'
         },
         tsconfig: join(build.root, 'tsconfig.json'),
+        alias: await readPageBundleAlias(build),
         define: toPageBuildDefine(toBuildEnvironment(build)),
         bundle: true,
         format: 'iife',
@@ -234,6 +235,18 @@ async function bundleRehearsalRuntime(build: RehearsalBuild): Promise<string> {
         logLevel: 'silent'
     });
     return result.outputFiles[0]!.text;
+}
+
+/** What the build's own pages replace; a build from before D1364 replaces nothing. */
+async function readPageBundleAlias(build: RehearsalBuild): Promise<Record<string, string>> {
+    const aliasFile = join(build.root, 'packages/shared-web/page-bundle/page-bundle-alias.ts');
+    if (!existsSync(aliasFile)) {
+        return {};
+    }
+    const owner: typeof import('../../../packages/shared-web/page-bundle/page-bundle-alias.ts') = await import(
+        aliasFile
+    );
+    return { ...owner.pageBundleAlias };
 }
 
 /** `vite preview` in its own process group, logged to `spa-<label>.log`, registered with the run before it waits. */

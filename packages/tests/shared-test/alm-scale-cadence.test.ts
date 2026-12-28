@@ -38,6 +38,7 @@ import { computeDistributedGroupAssertionResults } from '@shared-test/rallar-bb-
 import type { RallarBlackBoxDistributedGroupAssertionResult } from '@shared-test/rallar-bb-test/distributed/group-assertions.ts';
 import type {
     RallarBlackBoxTestCommand,
+    RallarBlackBoxTestEvent,
     RallarBlackBoxTestJsonValue,
     RallarBlackBoxTestRecipe,
     RallarBlackBoxTestRecord,
@@ -512,7 +513,8 @@ class ScaleCohort {
     readonly memberSessionIds = new Set<string>();
     readonly joinedAtMs: number[] = [];
     appointmentRevision: number | undefined;
-    private readonly seenArrivals = new Set<string>();
+    /** Every state carries its page's whole event history, so each event is decoded once, not at every state change. */
+    private readonly readEvents = new WeakSet<RallarBlackBoxTestEvent>();
     private replanTimer: ReturnType<typeof setTimeout> | undefined;
     private readonly joinedSessionIds: string[] = [];
     private leaderSessionId: string | undefined;
@@ -532,12 +534,14 @@ class ScaleCohort {
 
     observeBarrier(actor: ScaleActor, state: RallarBlackBoxTestState): void {
         for (const event of state.events) {
-            const arrival = decodeBarrierArrival(event).right;
-            const key = `${actor.agentId}:${event.eventId}`;
-            if (arrival === undefined || this.seenArrivals.has(key)) {
+            if (this.readEvents.has(event)) {
                 continue;
             }
-            this.seenArrivals.add(key);
+            this.readEvents.add(event);
+            const arrival = decodeBarrierArrival(event).right;
+            if (arrival === undefined) {
+                continue;
+            }
             const arrived = this.arrivals.get(arrival.barrierId) ?? new Set<string>();
             arrived.add(actor.agentId);
             this.arrivals.set(arrival.barrierId, arrived);

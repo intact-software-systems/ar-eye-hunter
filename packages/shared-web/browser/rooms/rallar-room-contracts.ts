@@ -68,6 +68,11 @@ export interface RallarRoomState {
     readonly currentRoomId?: string;
     readonly currentRoomRef?: GroupRef;
     readonly currentRoom?: GroupSnapshot;
+    /**
+     * `currentRoom`, or the last snapshot the page knew of it from when that expired until the server answers (D1363).
+     * For display only, never for sending, accepting, appointing or changing: those read `currentRoom`.
+     */
+    readonly shownRoom: GroupSnapshot | undefined;
     readonly members: readonly RallarRoomMember[];
 }
 

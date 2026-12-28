@@ -1,4 +1,5 @@
 import type { Hono } from 'hono';
+import { randomBytes } from 'node:crypto';
 
 import { PSqlAppDataRepository } from '@shared-server/app-data/postgres/p-sql-app-data-repository.ts';
 import type { RallarServerApplication } from '@shared-server/rallar-server/rallar-server-application.ts';
@@ -6,9 +7,15 @@ import { AuthUserRepository } from '@shared-server/rallar-system/auth/persistenc
 import { PSqlCrdtLogRepository } from '@shared-server/rallar-system/crdt/persistence/psql-crdt-log-repository.ts';
 import { installScheduledSeatAlerts } from '@shared-server/rallar-system/group-state/schedule/seat-alerts/deliver-scheduled-seat-alert.ts';
 import { GroupSessionSeriesService } from '@shared-server/rallar-system/group-state/schedule/series/group-session-series-service.ts';
+import { MatchmakingRepository } from '@shared-server/rallar-system/matchmaking/matchmaking-repository.ts';
+import { NearbyAdmissionService } from '@shared-server/rallar-system/nearby/nearby-admission-service.ts';
+import { NearbyService } from '@shared-server/rallar-system/nearby/nearby-service.ts';
 import type { RallarTimingSink } from '@shared-server/rallar-system/observability/timing.ts';
+import { PartyRepository } from '@shared-server/rallar-system/parties/persistence/party-repository.ts';
 import { EventWebPush } from '@shared-server/rallar-system/room-events/event-web-push.ts';
 import { EventRoomAccessEffects } from '@shared-server/rallar-system/room-events/group-access/event-room-access-effects.ts';
+import { EventInvitationService } from '@shared-server/rallar-system/room-events/invitations/event-invitation-service.ts';
+import { RoomEventRepository } from '@shared-server/rallar-system/room-events/room-event-repository.ts';
 import { TemporaryEventService } from '@shared-server/rallar-system/room-events/temporary-event-service.ts';
 import { createServerPublishRoomAudienceReader } from '@shared-server/rallar-system/websocket/read-server-publish-room-audience.ts';
 import { WsGrantedTopicSet } from '@shared-server/rallar-system/websocket/room-publication/ws-granted-topic-set.ts';
@@ -25,10 +32,10 @@ import type { ApiV1DatabaseLifecycle } from '../db/api-v1-database-lifecycle.ts'
 import { API_V1_QUEUE_BOX_KEY_CHANNEL } from '../db/api-v1-queue-pubsub-bridge.ts';
 import { createLocalQueuePubSubBus } from '../db/local-queue-pubsub-bridge.ts';
 import { startPostgresQueryTiming } from '../db/start-postgres-query-timing.ts';
-import type { FriendsRouteDependencies } from '../friends/register-friends-routes.ts';
 import type { MatchmakingRouteDependencies } from '../matchmaking/register-matchmaking-routes.ts';
 import { createApiV1MiddlewareResilience } from '../middleware-resilience.ts';
 import type { PartyRouteDependencies } from '../parties/register-party-routes.ts';
+import { readApiReplicaLinkSettings } from '../runtime/read-api-replica-link-settings.ts';
 import {
     myPublisherId,
     myRtcTopologyStreamId,
@@ -55,7 +62,7 @@ import {
     type ApiV1AdminServices,
     type CreateApiV1AdminServicesInput
 } from './create-api-v1-admin-services.ts';
-import { createApiV1FriendsServices } from './create-api-v1-friends-services.ts';
+import { createApiV1FriendsServices, type ApiV1FriendsServices } from './create-api-v1-friends-services.ts';
 import { createApiV1MatchmakingServices } from './create-api-v1-matchmaking-services.ts';
 import { createApiV1PartyServices } from './create-api-v1-party-services.ts';
 import { createApiV1RouteInstallers, type CreateApiV1RouteInstallersInput } from './create-api-v1-route-installers.ts';
@@ -234,6 +241,7 @@ function createConfiguredApiV1Runtime(
 
     return createApiV1Runtime({
         database,
+        endingReadDatabase: input.databaseLifecycle.endingReadDatabase,
         databasePubSubMode: configuration.database.pubSub,
         databaseNotification: input.databaseLifecycle.notification,
         serviceId: myServerId,
@@ -278,6 +286,7 @@ type ConfiguredApiV1RuntimePolicies = Pick<
     | 'groupFormationRecomputeDebounceMs'
     | 'groupFormationRecomputeMaxWaitMs'
     | 'topologyReplay'
+    | 'replicaLink'
     | 'topologyDelivery'
     | 'adminClientIds'
     | 'rtcTopologyOptions'
@@ -304,6 +313,7 @@ function toConfiguredApiV1RuntimePolicies(configuration: ApiV1Configuration): Co
         groupFormationRecomputeMaxWaitMs: configuration.topology.recompute.formationMaxWaitMs,
         topologyReplay: configuration.topology.replay,
         topologyDelivery: configuration.topology.delivery,
+        replicaLink: readApiReplicaLinkSettings(configuration.replicaLink),
         adminClientIds: configuration.authentication.adminClientIds,
         rtcTopologyOptions: configuration.topology.planning,
         rttRefinementGateConfig: configuration.topology.rttRefinement,
@@ -378,6 +388,7 @@ type ApiV1AdminProcessReaders = Pick<
     | 'readCacheSizes'
     | 'readAlmDeliveredMarkers'
     | 'readAppOutboxExhaustedRows'
+    | 'readReplicaLinks'
 >;
 
 /** The admin read's counters this runtime holds in its own process memory. */
@@ -400,7 +411,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
             groupAudienceMemberships: runtime.groupMembershipCache.size()
         }),
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
-        readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts()
+        readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
+        readReplicaLinks: runtime.readReplicaLinks
     };
 }
 
@@ -410,18 +422,26 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     const configuration = input.configuration;
     const runtimeStateRepository = new PSqlRuntimeStateRepository(input.databaseLifecycle.database);
     const authUserRepository = new AuthUserRepository(runtimeStateRepository);
-    const { friends, matchmaking } = createDefaultApiV1SocialServices(rest, runtimeStateRepository, authUserRepository);
-    const { series, roomEvents } = createDefaultApiV1EventServices(rest, runtimeStateRepository);
+    const matchmakingRepository = new MatchmakingRepository(runtimeStateRepository);
+    const social = createDefaultApiV1SocialServices(rest, runtimeStateRepository, {
+        authUserRepository,
+        matchmakingRepository
+    });
+    const { series, roomEvents } = createDefaultApiV1EventServices(rest, runtimeStateRepository, {
+        repository: matchmakingRepository,
+        invitations: social.eventInvitations,
+        policiesByApplication: configuration.matchmaking.policiesByApplication,
+        timing: rest.timing
+    });
     const { tournaments, parties } = createDefaultApiV1CompetitionServices(rest, runtimeStateRepository);
     const { admin, crdtAdminMutations } = createDefaultApiV1AdminServices(rest);
     return createDefaultApiV1RouteInstallers({
         configuration,
         runtime,
+        ...social,
         admin,
         crdtLogRepository,
         crdtAdminMutations,
-        friends,
-        matchmaking,
         series,
         roomEvents,
         tournaments,
@@ -431,38 +451,78 @@ function createDefaultApiV1RestServices(rest: DefaultApiV1RestInput) {
     });
 }
 
-type DefaultApiV1SocialServices = Pick<DefaultApiV1RouteInstallersInput, 'friends' | 'matchmaking'>;
+interface SocialRepositories {
+    readonly authUserRepository: AuthUserRepository;
+    readonly matchmakingRepository: MatchmakingRepository;
+}
+
+type DefaultApiV1SocialServices = Pick<
+    DefaultApiV1RouteInstallersInput,
+    'friends' | 'matchmaking' | 'eventInvitations' | 'nearby' | 'nearbyAdmissions'
+>;
 
 function createDefaultApiV1SocialServices(
     { input, runtime, nowEpochMs, timing }: DefaultApiV1RestInput,
     runtimeStateRepository: PSqlRuntimeStateRepository,
-    authUserRepository: AuthUserRepository
+    { authUserRepository, matchmakingRepository }: SocialRepositories
 ): DefaultApiV1SocialServices {
     const configuration = input.configuration;
-    const friends = createApiV1FriendsServices({
+    const services = {
         configuration,
         runtime,
         runtimeStateRepository,
-        authUserRepository,
         nowEpochMs,
         timing: toTimingOnSink(configuration.observability, timing)
+    };
+    const friends = createApiV1FriendsServices({ ...services, authUserRepository });
+    const discovery = {
+        appInbox: runtime.appInbox,
+        runtime: runtimeStateRepository,
+        groups: runtime.topologyServices.groupStateRepository,
+        events: new RoomEventRepository(runtimeStateRepository),
+        authSessions: runtime.authSessionRepository,
+        nowEpochMs,
+        timing
+    };
+    const admission = {
+        ...discovery,
+        serviceId: myServerId,
+        finishedRetentionMs: configuration.appInbox.finishedRetentionMs
+    };
+    const eventInvitations = new EventInvitationService({
+        ...admission,
+        matchmaking: matchmakingRepository,
+        scopes: configuration.group.eventInvitationScopes,
+        mutations: runtime.groupStateService,
+        parties: new PartyRepository(runtimeStateRepository, nowEpochMs),
+        profiles: friends.profiles,
+        friends: friends.service,
+        friendLifetimeMs: configuration.friends.invitationLifetimeMs
     });
     const matchmaking = createApiV1MatchmakingServices({
-        configuration,
-        runtime,
-        runtimeStateRepository,
-        nowEpochMs,
+        ...services,
         serviceId: myServerId,
-        timing: toTimingOnSink(configuration.observability, timing)
+        repository: matchmakingRepository,
+        invitations: eventInvitations
     });
-    return { friends, matchmaking };
+    return {
+        friends,
+        eventInvitations,
+        matchmaking,
+        nearbyAdmissions: new NearbyAdmissionService(admission),
+        nearby: new NearbyService({
+            ...discovery,
+            createHandle: () => randomBytes(32).toString('hex')
+        })
+    };
 }
 
 type DefaultApiV1EventServices = Pick<DefaultApiV1RouteInstallersInput, 'series' | 'roomEvents'>;
 
 function createDefaultApiV1EventServices(
     { input, runtime, nowEpochMs }: DefaultApiV1RestInput,
-    runtimeStateRepository: PSqlRuntimeStateRepository
+    runtimeStateRepository: PSqlRuntimeStateRepository,
+    eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>
 ): DefaultApiV1EventServices {
     const configuration = input.configuration;
     const eventGroups = runtime.topologyServices.groupStateRepository;
@@ -488,12 +548,14 @@ function createDefaultApiV1EventServices(
         rest: { input, runtime, nowEpochMs },
         runtimeStateRepository,
         eventGroups,
+        eventMatches,
         eventConfig
     });
     return { series, roomEvents };
 }
 
 interface DefaultApiV1RoomEventsInput {
+    readonly eventMatches: NonNullable<TemporaryEventService.Dependencies['eventMatches']>;
     readonly rest: Pick<DefaultApiV1RestInput, 'input' | 'runtime' | 'nowEpochMs'>;
     readonly runtimeStateRepository: PSqlRuntimeStateRepository;
     readonly eventGroups: ApiV1Runtime['topologyServices']['groupStateRepository'];
@@ -501,7 +563,7 @@ interface DefaultApiV1RoomEventsInput {
 }
 
 function createDefaultApiV1RoomEvents(
-    { rest: { input, runtime, nowEpochMs }, runtimeStateRepository, eventGroups, eventConfig }:
+    { rest: { input, runtime, nowEpochMs }, runtimeStateRepository, eventGroups, eventConfig, eventMatches }:
         DefaultApiV1RoomEventsInput
 ): TemporaryEventService {
     const configuration = input.configuration;
@@ -518,6 +580,7 @@ function createDefaultApiV1RoomEvents(
         });
     }
     const roomEvents = new TemporaryEventService({
+        eventMatches,
         webPush,
         appInbox: runtime.appInbox,
         runtime: runtimeStateRepository,
@@ -565,9 +628,12 @@ interface DefaultApiV1RouteInstallersInput {
     readonly crdtLogRepository: PSqlCrdtLogRepository;
     readonly crdtAdminMutations: CrdtAdminMutations;
     readonly authUserRepository: AuthUserRepository;
-    readonly friends: Omit<FriendsRouteDependencies, 'requireSession'>;
+    readonly friends: ApiV1FriendsServices;
+    readonly eventInvitations: EventInvitationService;
     readonly matchmaking: Omit<MatchmakingRouteDependencies, 'requireSession'>;
     readonly series: GroupSessionSeriesService;
+    readonly nearby: NearbyService;
+    readonly nearbyAdmissions: NearbyAdmissionService;
     readonly roomEvents: TemporaryEventService;
     readonly tournaments: Omit<TournamentRouteDependencies, 'requireSession'>;
     readonly parties: Omit<PartyRouteDependencies, 'requireSession'>;
@@ -583,6 +649,9 @@ function createDefaultApiV1RouteInstallers({
     friends,
     matchmaking,
     series,
+    nearby,
+    nearbyAdmissions,
+    eventInvitations,
     roomEvents,
     tournaments,
     parties,
@@ -590,12 +659,27 @@ function createDefaultApiV1RouteInstallers({
     nowEpochMs
 }: DefaultApiV1RouteInstallersInput) {
     const topology = runtime.topologyServices;
+    const access = {
+        groupStateService: runtime.groupStateService,
+        nowEpochMs,
+        isTemporaryGroupAvailable: topology.groupStateRepository.isTemporaryGroupAvailable.bind(
+            topology.groupStateRepository
+        )
+    };
     return createApiV1RouteInstallers({
+        eventInvitations: { service: eventInvitations, scopes: configuration.group.eventInvitationScopes, access },
         runtime,
         topology,
         admin,
         crdtLogRepository,
         crdtMutations: crdtAdminMutations,
+        nearby: {
+            configuration: configuration.nearby,
+            service: nearby,
+            nowEpochMs,
+            admissions: nearbyAdmissions,
+            access
+        },
         friends,
         matchmaking,
         series,

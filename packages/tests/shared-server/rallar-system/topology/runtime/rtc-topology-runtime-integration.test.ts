@@ -64,7 +64,7 @@ describe('RTC topology process runtime integration', () => {
 
     it('records a graph attempt but no duration when weighted graph preparation throws', () => {
         const memberSessionIds = createRtcTopologyMemberIds(5);
-        const group = createGroupWithThrowingActiveSessionRead(3);
+        const group = createGroupWithThrowingActiveSessionRead(4);
         const service = new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000, now: () => 100 });
 
         expect(() => planWeightedTopology(service, group, memberSessionIds)).toThrow('group sessions unavailable');

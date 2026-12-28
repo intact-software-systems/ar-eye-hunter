@@ -53,8 +53,6 @@ export function createBrowserAgentLaunchService(
         apiBaseUrl: string;
         authSession?: AuthSession;
         issueAgentSessions?: boolean;
-        allowAnonymousControlToken?: boolean;
-        allowSharedControlToken?: boolean;
         issueRunToken: IssueRunToken;
         issueAgentTickets?: IssueAgentTickets;
     }>
@@ -71,20 +69,10 @@ export function createBrowserAgentLaunchService(
                     agentId,
                     signal: input.signal
                 });
-                validateRunToken(
-                    token,
-                    runId,
-                    agentId,
-                    config.allowAnonymousControlToken === true
-                );
+                validateRunToken(token, runId, agentId);
                 return token;
             }));
-            if (!config.allowSharedControlToken) {
-                assertUniqueAuthority(
-                    tokens.map((token) => token.token).filter(Boolean),
-                    'Control tokens'
-                );
-            }
+            assertUniqueAuthority(tokens.map((token) => token.token), 'Control tokens');
 
             return {
                 runId,
@@ -223,13 +211,12 @@ function requiredId(value: string, label: string): string {
 function validateRunToken(
     token: ControlRunToken,
     runId: string,
-    agentId: string,
-    allowAnonymous: boolean
+    agentId: string
 ): void {
     if (
         token.runId !== runId ||
         token.agentId !== agentId ||
-        (!allowAnonymous && !token.token.trim()) ||
+        !token.token.trim() ||
         !Number.isFinite(token.issuedAtEpochMs) ||
         !Number.isFinite(token.expiresAtEpochMs) ||
         token.expiresAtEpochMs <= token.issuedAtEpochMs

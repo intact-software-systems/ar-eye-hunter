@@ -2,6 +2,7 @@ import {
     ArenaSimulationState,
     GAME_PROTOCOL,
     type ArenaEvent,
+    type ArenaLayoutSpec,
     type ArenaPickupState,
     type ArenaRecentTotals,
     type ArenaSnapshot,
@@ -15,6 +16,7 @@ import {
     type PlayerHitAccepted,
     type PlayerHitIntent,
     type PlayerLoadoutState,
+    type PlayerVitalsState,
     type Vec3Tuple,
     type WaveState,
     type WeaponKind,
@@ -42,6 +44,8 @@ const WAVE_ACTIVE_MS = 34_000;
 const WAVE_REWARD_MS = 5_500;
 export const PLAYER_RESPAWN_MS = 1_650;
 export const PLAYER_PVP_DAMAGE_MULTIPLIER = 0.15;
+/** The director refuses an older hit, so a guest's shots and hits to the director live no longer than this. */
+export const HIT_MAX_AGE_MS = 1_500;
 export const PICKUP_RADIUS = 1.45;
 export const PICKUP_TTL_MS = 12_000;
 /** A pickup intent's claim, and so its lifetime: a claimant the director refuses blocks the pickup no longer. */
@@ -111,24 +115,30 @@ export function stepArenaDirectorState(
     state: ArenaSimulationState,
     nowEpochMs: number
 ): ArenaSimulationState {
-    return finishArenaMatchIfDue(stepArenaWorld(state, nowEpochMs), nowEpochMs);
+    return finishArenaMatchIfDue(stepArenaWorld(state, nowEpochMs).state, nowEpochMs);
+}
+
+export interface ArenaWorldStep {
+    readonly state: ArenaSimulationState;
+    /** The enemies' attacks that hit a player in this step. */
+    readonly eyeHits: readonly EyeAttackAccepted[];
 }
 
 /** Moves on all that the director decides but the end of the match. */
-export function stepArenaWorld(state: ArenaSimulationState, nowEpochMs: number): ArenaSimulationState {
-    let next = advanceWaveState(
+export function stepArenaWorld(state: ArenaSimulationState, nowEpochMs: number): ArenaWorldStep {
+    const advanced = advanceWaveState(
         respawnArenaPlayers(expirePickups(state, nowEpochMs), nowEpochMs),
         nowEpochMs
     );
-    next = resolveDueEyeAttacks(next, nowEpochMs);
-    next = scheduleHostileEyeAttacks(next, nowEpochMs);
+    const resolved = resolveDueEyeAttacks(advanced, nowEpochMs);
+    let next = scheduleHostileEyeAttacks(resolved.state, nowEpochMs);
     if (
         nowEpochMs >= next.nextPickupAtEpochMs &&
         next.pickups.filter((pickup) => !pickup.pickedBySessionId).length < 5
     ) {
         next = spawnWeaponPickup(next, nowEpochMs);
     }
-    return next;
+    return { state: next, eyeHits: resolved.eyeHits };
 }
 
 export type EyeAttackResolution =
@@ -207,7 +217,11 @@ export function applyEyeAttackAccepted(
         }
     }
 
-    const acceptedTarget = accepted.target;
+    // The news can come after that of a later hit, which already counts this one in.
+    const heldTarget = state.players.find((player) => player.sessionId === accepted.target?.sessionId);
+    const holdsDamage = accepted.revision <= state.revision &&
+        (heldTarget?.vitals.lastDamagedAtEpochMs ?? 0) >= accepted.acceptedAtEpochMs;
+    const acceptedTarget = holdsDamage ? heldTarget : accepted.target;
     const players = acceptedTarget
         ? state.players.some((player) => player.sessionId === acceptedTarget.sessionId)
             ? state.players.map((player) => player.sessionId === acceptedTarget.sessionId ? acceptedTarget : player)
@@ -250,7 +264,7 @@ export function upsertPlayerPose(
     nowEpochMs: number
 ): ArenaSimulationState {
     const existing = state.players.find((player) => player.sessionId === pose.sessionId);
-    if (existing && existing.seq > pose.seq) {
+    if (existing && (existing.seq > pose.seq || isPoseBeforeReturn(existing, pose.vitals))) {
         return state;
     }
     const player: PlayerArenaState = {
@@ -260,8 +274,8 @@ export function upsertPlayerPose(
         score: round2(pose.score ?? existing?.score ?? 0),
         position: roundVec3(pose.position),
         rotation: roundVec3(pose.rotation),
-        vitals: pose.vitals ?? existing?.vitals ?? createInitialVitalsState(),
-        loadout: pose.loadout ?? existing?.loadout ?? createInitialLoadoutState(),
+        vitals: resolvePosedVitals(existing?.vitals, pose.vitals),
+        loadout: resolvePosedLoadout(existing?.loadout, pose),
         seq: pose.seq,
         updatedAtEpochMs: nowEpochMs
     };
@@ -274,12 +288,50 @@ export function upsertPlayerPose(
     };
 }
 
+/**
+ * Whether an older pose arrives after the player's return, so that its place and state are from before it. While a
+ * player's page is open it only counts eliminations up, and `toRespawnedPlayer` dates a return with the end of the
+ * wait, which a pose from the wait still names: both tell the order without comparing two pages' clocks.
+ */
+function isPoseBeforeReturn({ vitals: held }: PlayerArenaState, posed: PlayerVitalsState | undefined): boolean {
+    if (!posed) {
+        return false;
+    }
+    const isBeforeElimination = held.health > 0 && posed.deaths < held.deaths;
+    const isFromWait = posed.deadUntilEpochMs !== undefined && posed.deadUntilEpochMs === held.respawnedAtEpochMs;
+    return isBeforeElimination || isFromWait;
+}
+
+/** An older pose that arrives late takes neither an elimination nor damage back (D1362). */
+function resolvePosedVitals(
+    held: PlayerVitalsState | undefined,
+    posed: PlayerVitalsState | undefined
+): PlayerVitalsState {
+    if (!held || !posed) {
+        return posed ?? held ?? createInitialVitalsState();
+    }
+    const cameBackSince = (posed.respawnedAtEpochMs ?? 0) > (held.respawnedAtEpochMs ?? 0);
+    return posed.health > held.health && !cameBackSince ? held : posed;
+}
+
+/** An older pose does not take a pickup back. A player who returned after the pickup has lost it. */
+function resolvePosedLoadout(
+    held: PlayerLoadoutState | undefined,
+    { loadout: posed, vitals }: Readonly<{ loadout?: PlayerLoadoutState; vitals?: PlayerVitalsState; }>
+): PlayerLoadoutState {
+    if (!held || !posed) {
+        return posed ?? held ?? createInitialLoadoutState();
+    }
+    const posedSinceEpochMs = Math.max(posed.pickedAtEpochMs ?? 0, vitals?.respawnedAtEpochMs ?? 0);
+    return (held.pickedAtEpochMs ?? 0) > posedSinceEpochMs ? held : posed;
+}
+
 export function spawnWeaponPickup(
     state: ArenaSimulationState,
     nowEpochMs: number,
     weaponKind = chooseWeaponKind(state.seed, state.nextPickupSeq)
 ): ArenaSimulationState {
-    const anchor = pickPickupAnchor(state.layout, state.nextPickupSeq);
+    const anchor = pickPickupAnchor(state.layout, state.seed, state.nextPickupSeq);
     const stats = getWeaponStats(weaponKind);
     const pickup: ArenaPickupState = {
         id: `pickup:${state.revision + 1}:${state.nextPickupSeq}`,
@@ -346,10 +398,16 @@ export type PlayerHitResolution =
     | Readonly<{ accepted: false; state: ArenaSimulationState; reason: PlayerHitRefusalReason; }>
     | Readonly<{ accepted: true; state: ArenaSimulationState; acceptedHit: PlayerHitAccepted; }>;
 
+export interface ResolvePlayerHitIntentInput {
+    readonly state: ArenaSimulationState;
+    readonly intent: PlayerHitIntent;
+    readonly nowEpochMs: number;
+    /** Where the target was for the page that fired. Without it the shot is judged where the target is now. */
+    readonly shownTargetPosition?: Vec3Tuple;
+}
+
 export function resolvePlayerHitIntent(
-    state: ArenaSimulationState,
-    intent: PlayerHitIntent,
-    nowEpochMs: number
+    { state, intent, nowEpochMs, shownTargetPosition }: ResolvePlayerHitIntentInput
 ): PlayerHitResolution {
     const attacker = state.players.find((player) => player.sessionId === intent.shot.sessionId);
     const target = state.players.find((player) => player.sessionId === intent.targetSessionId);
@@ -362,12 +420,17 @@ export function resolvePlayerHitIntent(
     if (isPlayerDead(attacker, nowEpochMs) || isPlayerDead(target, nowEpochMs)) {
         return { accepted: false, state, reason: 'dead-player' };
     }
-    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > 1_500) {
+    if (Math.abs(nowEpochMs - intent.sentAtEpochMs) > HIT_MAX_AGE_MS) {
         return { accepted: false, state, reason: 'stale-hit' };
     }
 
     const weapon = getWeaponStats(attacker.loadout.weaponKind);
-    const hit = findPlayerHit({ target, origin: intent.shot.origin, direction: intent.shot.direction, weapon });
+    const hit = findPlayerHit({
+        targetPosition: shownTargetPosition ?? target.position,
+        origin: intent.shot.origin,
+        direction: intent.shot.direction,
+        weapon
+    });
     if (!hit || blocksShot(state.layout, intent.shot.origin, hit.point)) {
         return { accepted: false, state, reason: 'missed-player' };
     }
@@ -532,33 +595,39 @@ function expirePickups(
     return pickups.length === state.pickups.length ? state : { ...state, pickups };
 }
 
+/**
+ * The one rule by which an eliminated player comes back. The player's own page and the director each apply it, and the
+ * result depends on nothing but the elimination, so both place the player alike without waiting for the other.
+ */
+export function toRespawnedPlayer(
+    player: PlayerArenaState,
+    layout: ArenaLayoutSpec,
+    nowEpochMs: number
+): PlayerArenaState {
+    const { health, deadUntilEpochMs } = player.vitals;
+    if (health > 0 || !deadUntilEpochMs || deadUntilEpochMs > nowEpochMs) {
+        return player;
+    }
+    return {
+        ...player,
+        position: pickSpawnPoint(layout, player.sessionId, player.vitals.deaths),
+        vitals: {
+            ...player.vitals,
+            health: player.vitals.maxHealth,
+            deadUntilEpochMs: undefined,
+            respawnedAtEpochMs: deadUntilEpochMs
+        },
+        loadout: createInitialLoadoutState(),
+        updatedAtEpochMs: nowEpochMs
+    };
+}
+
 export function respawnArenaPlayers(
     state: ArenaSimulationState,
     nowEpochMs: number
 ): ArenaSimulationState {
-    let changed = false;
-    const players = state.players.map((player) => {
-        if (
-            player.vitals.health > 0 ||
-            !player.vitals.deadUntilEpochMs ||
-            player.vitals.deadUntilEpochMs > nowEpochMs
-        ) {
-            return player;
-        }
-        changed = true;
-        return {
-            ...player,
-            position: pickSpawnPoint(state.layout, player.sessionId, player.vitals.deaths),
-            vitals: {
-                ...player.vitals,
-                health: player.vitals.maxHealth,
-                deadUntilEpochMs: undefined,
-                respawnedAtEpochMs: nowEpochMs
-            },
-            loadout: createInitialLoadoutState(),
-            updatedAtEpochMs: nowEpochMs
-        };
-    });
+    const players = state.players.map((player) => toRespawnedPlayer(player, state.layout, nowEpochMs));
+    const changed = players.some((player, index) => player !== state.players[index]);
     if (!changed) {
         return state;
     }
@@ -585,7 +654,8 @@ function materializeEventPickup(
 ): readonly ArenaPickupState[] {
     const weaponKind = chooseWeaponKind(state.seed + event.revision, state.nextPickupSeq);
     const stats = getWeaponStats(weaponKind);
-    const anchor = pickPickupAnchor(state.layout, state.nextPickupSeq);
+    // Each page counts drops for itself, but all of them hold the same event.
+    const anchor = pickPickupAnchor(state.layout, state.seed, event.revision);
     const pickup: ArenaPickupState = {
         id: `ai-${event.id}:pickup`,
         weaponKind,
@@ -710,10 +780,8 @@ function scheduleHostileEyeAttacks(
     return next;
 }
 
-function resolveDueEyeAttacks(
-    state: ArenaSimulationState,
-    nowEpochMs: number
-): ArenaSimulationState {
+function resolveDueEyeAttacks(state: ArenaSimulationState, nowEpochMs: number): ArenaWorldStep {
+    const eyeHits: EyeAttackAccepted[] = [];
     let next = state;
     for (const cue of state.attacks) {
         if (cue.firesAtEpochMs > nowEpochMs) {
@@ -722,9 +790,12 @@ function resolveDueEyeAttacks(
         const resolution = resolveEyeAttackCue(next, cue, nowEpochMs);
         if (resolution.accepted) {
             next = resolution.state;
+            if (resolution.acceptedAttack.hit) {
+                eyeHits.push(resolution.acceptedAttack);
+            }
         }
     }
-    return next;
+    return { state: next, eyeHits };
 }
 
 interface PickEyeAttackTargetInput {
@@ -812,24 +883,24 @@ function ensureTargetBudget({ targets, seed, wave, nowEpochMs }: EnsureTargetBud
 }
 
 interface FindPlayerHitInput {
-    readonly target: PlayerArenaState;
+    readonly targetPosition: Vec3Tuple;
     readonly origin: Vec3Tuple;
     readonly direction: Vec3Tuple;
     readonly weapon: WeaponStats;
 }
 
 function findPlayerHit(
-    { target, origin, direction, weapon }: FindPlayerHitInput
+    { targetPosition, origin, direction, weapon }: FindPlayerHitInput
 ): Readonly<{ distance: number; point: Vec3Tuple; }> | undefined {
     const ray = normalize3(direction);
-    const toTarget = sub3(target.position, origin);
+    const toTarget = sub3(targetPosition, origin);
     const along = dot3(toTarget, ray);
     if (along < 0 || along > weapon.range) {
         return undefined;
     }
     const closestPoint = add3(origin, scale3(ray, along));
     const targetRadius = 0.78 + weapon.spreadRadians * 4;
-    const miss = distance3(closestPoint, target.position);
+    const miss = distance3(closestPoint, targetPosition);
     if (miss > targetRadius) {
         return undefined;
     }

@@ -20,7 +20,6 @@ import {
     computeRtcTopologyDeliveryAppend,
     isRtcTopologyDeliveryRetryableConflict
 } from '../delivery/rtc-topology-delivery-validation.ts';
-import type { RtcTopologyInputFingerprintWrite } from './rtc-topology-input-fingerprint.ts';
 import {
     finishRtcTopologyReservation
 } from './rtc-topology-work-completion.ts';
@@ -29,7 +28,7 @@ export interface RtcTopologyPublicationTransactionWrite {
     readonly mutation: Extract<RtcTopologyMutationComputed, { outcome: 'write' | 'publish-superseded'; }> | null;
     readonly promotionWrite: AppOutboxInsert | null;
     readonly connectWrites: readonly AppOutboxInsert[];
-    readonly fingerprint: RtcTopologyInputFingerprintWrite | null;
+    readonly fingerprint: RuntimeStateConditionalWrite | null;
     /** The room's next reshape gate state; null when the work leaves the gate as it is. */
     readonly reshapeGate: RuntimeStateConditionalWrite | null;
     /** The row that wakes the room when a held reshape's gate opens; null when none is due. */

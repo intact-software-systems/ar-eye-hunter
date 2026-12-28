@@ -1,38 +1,21 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { createPublicationWorkloadRecipes } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/create-publication-workload-recipes.ts';
-import {
-    hasPublicationWorkloadRunFailed,
-    NO_PUBLICATION_WORKLOAD_DELIVERY_SO_FAR,
-    toPublicationWorkloadIncompleteVerdict
-} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-incomplete-verdict.ts';
-import {
-    computePublicationWorkloadVerdict,
-    type PublicationWorkloadVerdict
-} from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-verdict.ts';
+import type { PublicationWorkloadVerdict } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/compute-publication-workload-verdict.ts';
 import { toPublicationWorkloadVerdictMarkdown } from '@shared-test/rallar-bb-test/conformance/alm/publication-workload/verdict/to-publication-workload-verdict-markdown.ts';
-import type { ControlDistributedRunSnapshot } from '@shared-test/rallar-bb-test/control-snapshots.ts';
-import {
-    decodeDistributedRunManifest,
-    toDistributedRunManifestValidationText
-} from '@shared-test/rallar-bb-test/distributed-run-validation.ts';
-import type { RallarBlackBoxDistributedRunManifest } from '@shared-test/rallar-bb-test/distributed-run.ts';
 import { toError } from '@shared/resilience/to-error.ts';
 
-import { resolvePublicationWorkloadManifestPoint } from '../../src/hetzner/resolve-publication-workload-manifest-point.ts';
-import { readPublicationWorkloadEvidence } from './read-publication-workload-evidence.ts';
+import {
+    readPublicationWorkloadJudgedRun,
+    type PublicationWorkloadRunFiles
+} from './read-publication-workload-judged-run.ts';
 
-export interface WritePublicationWorkloadVerdictInput {
-    /** The directory a run's artifacts were exported or downloaded to. */
-    readonly artifactDir: string;
-    /** The manifest the run was started from, as materialized. */
-    readonly manifestPath: string;
+export interface WritePublicationWorkloadVerdictInput extends PublicationWorkloadRunFiles {
     readonly outDir: string;
 }
 
-/** 0 for a pass alone. Evidence of a run that did not fail and cannot be judged is told apart from a failed run. */
+/** 0 for a pass alone. A run that is neither passed nor failed, since it cannot be judged or is void, is told apart from a failed one. */
 export const PUBLICATION_WORKLOAD_VERDICT_EXIT_CODES: Readonly<Record<PublicationWorkloadVerdict['outcome'], number>> =
     {
         passed: 0,
@@ -47,8 +30,7 @@ export const PUBLICATION_WORKLOAD_VERDICT_EXIT_CODES: Readonly<Record<Publicatio
 export async function writePublicationWorkloadVerdict(
     input: WritePublicationWorkloadVerdictInput
 ): Promise<PublicationWorkloadVerdict> {
-    const manifest = await readManifest(input.manifestPath);
-    const verdict = await judgeArtifacts(input.artifactDir, manifest);
+    const { verdict } = await readPublicationWorkloadJudgedRun(input);
     await mkdir(input.outDir, { recursive: true });
     if (verdict.outcome !== 'unusable' && verdict.evidence === 'whole') {
         const { figures, ...record } = verdict;
@@ -63,54 +45,6 @@ export async function writePublicationWorkloadVerdict(
         toPublicationWorkloadVerdictMarkdown(verdict)
     );
     return verdict;
-}
-
-async function judgeArtifacts(
-    artifactDir: string,
-    manifest: RallarBlackBoxDistributedRunManifest
-): Promise<PublicationWorkloadVerdict> {
-    const { parameters } = resolvePublicationWorkloadManifestPoint(manifest).fold((issue) => {
-        throw new Error(issue);
-    }, (point) => point);
-    const { rooms } = createPublicationWorkloadRecipes(parameters).fold((issues) => {
-        throw new Error(`The manifest's point is no point of the family: ${JSON.stringify(issues)}`);
-    }, (recipes) => recipes);
-    return (await readPublicationWorkloadEvidence(artifactDir)).fold<PublicationWorkloadVerdict>(
-        ({ distributedRun, issues }) => {
-            const mismatch = validateRunOfManifest(distributedRun, manifest);
-            return distributedRun !== undefined && mismatch.length === 0 &&
-                    hasPublicationWorkloadRunFailed(distributedRun.state)
-                ? toPublicationWorkloadIncompleteVerdict({
-                    runState: distributedRun.state,
-                    evidenceIssues: issues,
-                    soFar: NO_PUBLICATION_WORKLOAD_DELIVERY_SO_FAR,
-                    recordings: null
-                })
-                : { outcome: 'unusable', runState: distributedRun?.state ?? null, issues: [...mismatch, ...issues] };
-        },
-        (evidence) => {
-            const issues = validateRunOfManifest(evidence.distributedRun, manifest);
-            return issues.length === 0
-                ? computePublicationWorkloadVerdict({ parameters, rooms, evidence })
-                : { outcome: 'unusable', runState: evidence.distributedRun.state, issues };
-        }
-    );
-}
-
-/** A run that failed says nothing of the manifest's own run where it is another one. */
-function validateRunOfManifest(
-    distributedRun: ControlDistributedRunSnapshot | undefined,
-    manifest: RallarBlackBoxDistributedRunManifest
-): readonly string[] {
-    return distributedRun === undefined || distributedRun.distributedRunId === manifest.distributedRunId
-        ? []
-        : [`the artifacts are of ${distributedRun.distributedRunId}, and the manifest is of ${manifest.distributedRunId}`];
-}
-
-async function readManifest(manifestPath: string): Promise<RallarBlackBoxDistributedRunManifest> {
-    return decodeDistributedRunManifest(JSON.parse(await readFile(manifestPath, 'utf8'))).fold((issues) => {
-        throw new Error(toDistributedRunManifestValidationText(issues));
-    }, (manifest) => manifest);
 }
 
 async function writeRecord(outDir: string, fileName: string, record: object): Promise<void> {

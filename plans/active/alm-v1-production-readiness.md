@@ -198,11 +198,12 @@ to use two rooms this way; the API reference offers it (`leaveCurrent: false`).
 "Fix it in the browser (Recommended)"; built there, not merged. The page sends what waited before the server has let it back into
 the room. Unreceipted messages were lost in 2 of 2 unordered runs.
 
-**Under way beside these rows: a page is cut off when clock answers are read slowly (D1199, #1268, draft).** Today a reading with a
-round trip over 500 ms is refused, the last good one expires after 30 s, and the page then closes its own connection. One
-limit on the total uncertainty in place of both bounds is built in the draft, by its text at `7a7c8f019` (read on 2026-12-23, not reviewed here): 1 s, not the
-2 s first planned, because Dropworks' control messages live 1 s. A page whose round trip is always about 1 s or more then cannot connect. Its browser repeats were still running. The 500 ms bound was kept under the overnight instruction of 2026-12-02 and is
-"to be confirmed" below, so the maintainer confirms before #1268 merges.
+**Under way beside these rows: a page is cut off when clock answers are read slowly (D1199, #1268, draft).** On `main` a reading with a
+round trip over 500 ms is refused, the last good one expires after 30 s, and the page then closes its own connection. #1268 puts one
+limit of 1 s on the total uncertainty in place of both bounds (not the 2 s first planned, because Dropworks' control
+messages live 1 s), and ends a connection whose open socket gives no good
+answer for 50 s. A new connection's first reading may be at most 875 ms wide, because a page at about 900 ms lost its connection repeatedly (5 of 6 runs in AR Eye). On a chosen poor network `main` kept 0 of 12 players connected for three minutes, #1268 12 of 12. The 500 ms bound was kept under the overnight instruction of 2026-12-02. The
+maintainer decided the new one on 2026-12-24: "Yes, with the limit".
 
 **What #1233's local runs found for the first rung (section 11 of `plans/active/alm-hosted-chain-preparation.md`; read here, not run).**
 
@@ -2598,6 +2599,9 @@ Notes on the rows that need them:
   47322087958). As the maintainer ruled on 2026-12-05, the browser now records each failed renewal
   (`rallar.browser.server_clock.renewal_failed`: code, round trip when measured, remaining age)
   and renews at half the 30 s maximum age, so the retries have 15 s, not 10 s; the entry stays open.
+  D1199 (#1268) replaces both bounds: a good reading now lasts about 8 minutes of failed renewals while no socket is
+  open. Over an open socket the connection ends sooner, about a minute after the first of a run of failed renewals.
+  The entry stays open until slow runs read it green.
   The same cell failed once more at a normal pace (#1028's observation run 47003281564, 1.82 ms/op),
   with another cause: Chromium refused the receiver's own offer to the sibling at
   `setLocalDescription` ("Fingerprint provided but no identity available"), the peer stayed
@@ -7070,6 +7074,7 @@ every option, the one taken, and what it costs if it is wrong.
   only; widen the 500 ms round-trip bound. Taken: the first. Cost if wrong: a page on a slow device
   sends a few more clock requests before it ends its connection, and if the round trip was not the
   failure the cell stays intermittent and the ledger says so.
+  Reopened by D1199 (#1268): the bounds change after all, to one limit of 1 s on the total uncertainty; ruled 2026-12-24.
 - **`checkpoint-recovery`'s reload red (G2, #1028).** Fix the two product causes here, or record
   them? Options: record the cause in the ledger and design both fixes in a slice of their own
   (Recommended); fix the receipt budget's held check here and record the RTC part; fix both here.

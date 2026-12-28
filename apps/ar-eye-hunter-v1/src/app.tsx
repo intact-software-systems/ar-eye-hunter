@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { GuestSeatEndedNotice } from '@shared-react/disconnection/guest-seat-ended-notice.tsx';
 import { TabDisconnectionNotice } from '@shared-react/disconnection/tab-disconnection-notice.tsx';
+import { useLongReconnect } from '@shared-react/disconnection/use-long-reconnect.ts';
 import { usePageReloadAtSafePoint } from '@shared-react/page-reload/use-page-reload-at-safe-point.ts';
 import type { PageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
 import { rallar } from '@shared-web/browser/rallar.ts';
@@ -32,6 +33,8 @@ interface AppProps {
 
 export default function App({ pageReload, clock }: AppProps) {
     const arena = useRallarArena(clock);
+    const longReconnect = useLongReconnect(rallar.ws);
+    const reconnecting = longReconnect && arena.connectionState === 'connected' && arena.roomId !== undefined;
     const presentation = useArenaPresentation(arena, clock.nowMatchEpochMs);
     const [returnedFrom, writeReturnedFrom] = useReturnedArenaOutcome(pageReload.wasOpenedBySignal());
     const outcome = resolveShownArenaOutcome(presentation.winnerMatch, arena, returnedFrom);
@@ -40,6 +43,7 @@ export default function App({ pageReload, clock }: AppProps) {
     const [operationsOpen, setOperationsOpen] = useState(() =>
         window.matchMedia('(pointer: fine) and (min-width: 961px)').matches
     );
+    useSignedOutReasonInView(arena.session ? undefined : arena.error, operationsOpen, setOperationsOpen);
     const showScene = useArenaSceneEnabled(operationsOpen && !arena.session && !arena.roomId);
     const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
     const diagnosticsAttributes = toArenaDiagnosticsAttributes(arena, diagnosticsOpen);
@@ -50,6 +54,7 @@ export default function App({ pageReload, clock }: AppProps) {
                     <ArenaScene
                         arena={arena}
                         presentation={presentation}
+                        reconnecting={reconnecting}
                         clock={clock}
                         diagnosticsAttributes={diagnosticsAttributes}
                     />
@@ -62,6 +67,7 @@ export default function App({ pageReload, clock }: AppProps) {
             <ArenaHud
                 arena={arena}
                 presentation={presentation}
+                reconnecting={reconnecting}
                 diagnosticsOpen={diagnosticsOpen}
                 onToggleDiagnostics={() => setDiagnosticsOpen((open) => !open)}
                 onOpenDiagnostics={() => setDiagnosticsOpen(true)}
@@ -121,6 +127,24 @@ export default function App({ pageReload, clock }: AppProps) {
             />
         </main>
     );
+}
+
+/** The reason stands below the sign-in form in Ops, which may be closed or left at another place. */
+function useSignedOutReasonInView(
+    reason: string | undefined,
+    operationsOpen: boolean,
+    setOperationsOpen: (open: boolean) => void
+): void {
+    useEffect(() => {
+        if (reason) {
+            setOperationsOpen(true);
+        }
+    }, [reason, setOperationsOpen]);
+    useEffect(() => {
+        if (reason && operationsOpen) {
+            document.querySelector('.hud--side > .error-panel')?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [reason, operationsOpen]);
 }
 
 // Guest booking needs IndexedDB turns before it can send. Let Ops review a session link

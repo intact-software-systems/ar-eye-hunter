@@ -47,7 +47,8 @@ const APP_INBOX_GROUP_OPERATIONS = new Set<AppInboxType>([
     AppInboxType.TOPOLOGY_OVERRIDE_PUT,
     AppInboxType.TOPOLOGY_OVERRIDE_DELETE,
     AppInboxType.TOPOLOGY_RECONFIGURE,
-    AppInboxType.RTC_RTT_SUBMIT
+    AppInboxType.RTC_RTT_SUBMIT,
+    AppInboxType.RTC_DEAD_LINK_REPORT
 ]);
 const APP_INBOX_OPERATION_SPECIFIC_TOPIC_BY_OPERATION: Readonly<Partial<Record<AppInboxType, string>>> = {
     [AppInboxType.CLIENT_EXPIRED_SESSIONS]: AppInboxType.CLIENT_EXPIRED_SESSIONS,

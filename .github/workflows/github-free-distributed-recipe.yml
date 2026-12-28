@@ -248,7 +248,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ matrix.shard.shard_index == 1 && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
           CLOUDFLARE_API_TOKEN: ${{ (inputs.execution_mode == 'mixed-rtc' || inputs.execution_mode == 'mixed-fleet') && secrets.RALLAR_BROWSER_RUN_TOKEN || '' }}
           PILOT_MODE: ${{ (inputs.execution_mode == 'mixed-rtc-cli' || inputs.execution_mode == 'mixed-fleet-cli') && 'mixed-rtc-cli' || 'mixed-rtc' }}
-          RALLAR_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN }}
+          RALLAR_CONTROL_READ_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN || secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}
           HETZNER_HOST: ${{ matrix.shard.shard_index == 1 && secrets.HETZNER_HOST || '' }}
           HETZNER_USER: ${{ matrix.shard.shard_index == 1 && secrets.HETZNER_USER || '' }}
         run: exec node scripts/hosted-rallar/mixed-rtc/run.ts "$PILOT_ID" "$RUNNER_TEMP/$PILOT_ID" "$LOCAL_AGENT_COUNT" "$CLOUDFLARE_COUNT" "$SHARD"
@@ -514,7 +514,6 @@ jobs:
       browser_log_level: ${{ inputs.browser_log_level }}
       browser_engine: ${{ inputs.browser_engine }}
       install_playwright: false
-      npm_ci: false
       wait_for_agents: false
       ready_timeout_seconds: ${{ inputs.ready_timeout_seconds }}
       terminal_timeout_seconds: ${{ inputs.terminal_timeout_seconds }}
@@ -560,7 +559,7 @@ jobs:
         if: inputs.browser_engine == 'chromium'
         run: *probe-command
 
-      - name: Mint per-agent control run tokens
+      - name: Issue the shard agents' run tokens
         shell: bash
         env:
           RALLAR_CONTROL_HTTP_URL: ${{ inputs.control_http_url }}
@@ -568,42 +567,28 @@ jobs:
           RALLAR_BLACK_BOX_AGENT_PREFIX: ${{ inputs.agent_prefix }}
           RALLAR_BLACK_BOX_AGENT_COUNT: ${{ matrix.shard.agent_count }}
           RALLAR_BLACK_BOX_AGENT_START_INDEX: ${{ matrix.shard.agent_start_index }}
-          RALLAR_BLACK_BOX_CONTROL_AUTH_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN || secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}
+          RALLAR_BLACK_BOX_ADMIN_TOKEN: ${{ secrets.RALLAR_BLACK_BOX_CONTROL_READ_TOKEN || secrets.RALLAR_BLACK_BOX_CONTROL_TOKEN }}
           RALLAR_BLACK_BOX_PASSWORD: ${{ secrets.RALLAR_BLACK_BOX_PASSWORD }}
           RALLAR_BLACK_BOX_ROOM_ID: ${{ inputs.room_id }}
+          # Longer than this job may run.
+          RUN_TOKEN_TTL_SECONDS: '5400'
         run: |
           set -euo pipefail
+          source scripts/hosted-rallar/controller/rallar-control-server.sh
           source scripts/hosted-rallar/controller/rallar-headless-worker-env.sh
-          quote() { printf '%q' "$1"; }
 
           token_env_file="${RUNNER_TEMP}/rallar-github-headless-token.env"
           : > "${token_env_file}"
           chmod 600 "${token_env_file}"
           echo "::add-mask::${RALLAR_BLACK_BOX_PASSWORD}"
-
-          curl_args=(-fsS -X POST -H "content-type: application/json" --data '{"ttlMs":7200000}')
-          if [[ -n "${RALLAR_BLACK_BOX_CONTROL_AUTH_TOKEN}" ]]; then
-            curl_args+=(-H "Authorization: Bearer ${RALLAR_BLACK_BOX_CONTROL_AUTH_TOKEN}")
-          fi
+          issue_rallar_agent_run_tokens "${token_env_file}" "${RUN_TOKEN_TTL_SECONDS}"
 
           for ((local_index = 1; local_index <= RALLAR_BLACK_BOX_AGENT_COUNT; local_index += 1)); do
             ordinal=$((RALLAR_BLACK_BOX_AGENT_START_INDEX + local_index - 1))
             agent_id="${RALLAR_BLACK_BOX_AGENT_PREFIX}-$(printf '%02d' "${ordinal}")"
             username="$(to_rallar_headless_worker_agent_username "${agent_id}" "${RALLAR_BLACK_BOX_ROOM_ID}")"
-            encoded_run_id="$(jq -nr --arg v "${RALLAR_BLACK_BOX_RUN_ID}" '$v|@uri')"
-            encoded_agent_id="$(jq -nr --arg v "${agent_id}" '$v|@uri')"
-            token_url="${RALLAR_CONTROL_HTTP_URL%/}/runs/${encoded_run_id}/agents/${encoded_agent_id}/tokens"
-            response="$(curl "${curl_args[@]}" "${token_url}")"
-            token="$(jq -r '.token // empty' <<<"${response}")"
-            if [[ -z "${token}" ]]; then
-              echo "::error::Control server did not return a run token for ${agent_id}" >&2
-              exit 1
-            fi
-            echo "::add-mask::${token}"
-            env_key="RALLAR_BLACK_BOX_AGENT_${local_index}_CONTROL_TOKEN"
-            printf '%s=%s\n' "${env_key}" "$(quote "${token}")" >> "${token_env_file}"
-            printf '%s=%s\n' "RALLAR_BLACK_BOX_AGENT_${local_index}_USERNAME" "$(quote "${username}")" >> "${token_env_file}"
-            printf '%s=%s\n' "RALLAR_BLACK_BOX_AGENT_${local_index}_PASSWORD" "$(quote "${RALLAR_BLACK_BOX_PASSWORD}")" >> "${token_env_file}"
+            printf 'RALLAR_BLACK_BOX_AGENT_%s_USERNAME=%q\n' "${local_index}" "${username}" >> "${token_env_file}"
+            printf 'RALLAR_BLACK_BOX_AGENT_%s_PASSWORD=%q\n' "${local_index}" "${RALLAR_BLACK_BOX_PASSWORD}" >> "${token_env_file}"
           done
 
       - name: Register shard agent users
@@ -743,7 +728,6 @@ jobs:
       browser_log_level: ${{ inputs.browser_log_level }}
       browser_engine: ${{ inputs.browser_engine }}
       install_playwright: false
-      npm_ci: false
       wait_for_agents: true
       ready_timeout_seconds: ${{ inputs.ready_timeout_seconds }}
       terminal_timeout_seconds: ${{ inputs.terminal_timeout_seconds }}

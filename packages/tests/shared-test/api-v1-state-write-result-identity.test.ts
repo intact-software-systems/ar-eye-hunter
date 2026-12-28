@@ -86,4 +86,20 @@ describe('API-v1 persisted black-box result identity', () => {
             }).valid
         ).toBe(true);
     });
+
+    it.each([
+        { status: 'accepted', requestId: 'dead-link-1', endsAtEpochMs: 150_001 },
+        { status: 'refused', requestId: 'dead-link-1', reason: 'no-free-place' }
+    ])('accepts the $status RTC dead-link report result of its own command only', (result) => {
+        const isValidFor = (commandId: string) =>
+            validatePersistedAppInboxResult({
+                commandType: 'RTC_DEAD_LINK_REPORT',
+                commandIds: [commandId],
+                resultStatus: 'COMPLETED',
+                resultResource: JSON.stringify(result),
+                requireAuthoritativeReceipt: true
+            }).valid;
+        expect(isValidFor('dead-link-1')).toBe(true);
+        expect(isValidFor('dead-link-2')).toBe(false);
+    });
 });

@@ -1,17 +1,23 @@
-import { trackAccountTownRecovery } from './track-account-town-recovery.ts';
-import { issueTownInvitation } from './issue-town-invitation.ts';
-import { leaveCurrentTown } from './leave-current-town.ts';
 import type { AuthenticatedResource } from '@shared-web/browser/api/authenticated-resource.ts';
+import { hasApiErrorStatus } from '@shared-web/browser/api/http-error.ts';
+import { toRequestFailureMessage, toSessionEndNotice } from '@shared-web/browser/auth/to-session-end-message.ts';
+import { toSignInFailure } from '@shared-web/browser/auth/to-sign-in-failure.ts';
 import { RallarFriends } from '@shared-web/browser/friends/rallar-friends.ts';
 import { RallarMatchmaking } from '@shared-web/browser/matchmaking/rallar-matchmaking.ts';
 import type { RallarFacade, RallarRoomState } from '@shared-web/browser/rallar.ts';
 import { RallarRoomEntry } from '@shared-web/browser/rooms/entry/rallar-room-entry.ts';
-import type { LoginRequest } from '@shared/api/api-config.ts';
+import type { RallarAuthState } from '@shared-web/browser/session/rallar-auth-facade.ts';
+import type { AuthSession, LoginRequest } from '@shared/api/api-config.ts';
 import { isSameGroupRef } from '@shared/api/api-type-utils.ts';
 import type { FriendsView } from '@shared/api/friends/friends-view.ts';
 import type { MatchmakingSnapshot } from '@shared/api/matchmaking/matchmaking-snapshot.ts';
 import { SynchronousNotifications } from '@shared/cache/synchronous-notifications.ts';
 import { SubscriptionScope } from '@shared/resilience/subscription-scope.ts';
+import { toError } from '@shared/resilience/to-error.ts';
+import type { TownConnection } from './connection/town-connection.ts';
+import { trackAccountTownRecovery, type AccountTownRecovery } from './connection/track-account-town-recovery.ts';
+import { issueTownInvitation } from './issue-town-invitation.ts';
+import { finishTownSearch, leaveCurrentTown } from './leave-current-town.ts';
 
 import { GRUMPY_TOWN_SCOPE, townGroupPresence } from './town-server.ts';
 
@@ -24,6 +30,7 @@ export namespace OnlineSession {
         readonly ownsTown: boolean;
         readonly invitation: URL | null;
         readonly connected: boolean;
+        readonly connection: TownConnection.State;
         readonly busy: boolean;
         readonly error: string;
         readonly rooms: RallarRoomState;
@@ -44,13 +51,13 @@ export class OnlineSession {
     private readonly changes = new SynchronousNotifications<void>((error) =>
         console.error('Lobby listener failed', error)
     );
-    private rooms: RallarRoomState = { rooms: [], members: [] };
-    private invitation: { groupId: string; owner: string; link: URL } | undefined;
+    private rooms: RallarRoomState = { rooms: [], shownRoom: undefined, members: [] };
+    private invitation: { groupId: string; owner: string; link: URL; } | undefined;
     private invitationTimeout: ReturnType<typeof setTimeout> | undefined;
     private error = '';
     private busy = false;
     private connected = false;
-    private cancelVisitRecovery: (() => void) | undefined;
+    private readonly recovery: AccountTownRecovery;
     private matchmakingAction: Promise<void> | null = null;
 
     constructor(browser: RallarFacade, apiBaseUrl: string) {
@@ -59,6 +66,7 @@ export class OnlineSession {
         this.entry = RallarRoomEntry.createBrowser(browser, { scope: GRUMPY_TOWN_SCOPE });
         this.friends = RallarFriends.createBrowser(browser, this.entry, { scope: GRUMPY_TOWN_SCOPE });
         this.matchmaking = RallarMatchmaking.createBrowser(browser, this.entry, { scope: GRUMPY_TOWN_SCOPE });
+        this.recovery = trackAccountTownRecovery(browser, this.lifetime.signal, () => this.publish());
     }
 
     onChange(listener: () => void): () => void {
@@ -72,9 +80,12 @@ export class OnlineSession {
         return {
             ownsTown,
             invitation: ownsTown && this.invitation && this.invitation.owner === principal &&
-                this.invitation.groupId === room?.groupId ? this.invitation.link : null,
+                    this.invitation.groupId === room?.groupId
+                ? this.invitation.link
+                : null,
             username: this.browser.session()?.username,
             connected: this.connected,
+            connection: this.recovery.getState(),
             busy: this.busy,
             error: this.error,
             rooms: this.rooms,
@@ -85,16 +96,19 @@ export class OnlineSession {
     }
 
     async start(): Promise<void> {
-        this.cancelVisitRecovery = trackAccountTownRecovery(this.browser, this.lifetime.signal, error => {
-            this.error = error?.message ?? '';
-            this.publish();
-        });
         this.entry.start();
         this.subscriptions.add(this.browser.rooms.onChange((state) => {
             this.rooms = state;
             this.publish();
         }, { emitCurrent: false }));
-        this.subscriptions.add(this.browser.auth.onChange(() => this.publish()));
+        let previous: AuthSession | undefined;
+        this.subscriptions.add(this.browser.auth.onChange((state) => {
+            if (state.session === undefined) {
+                this.tellSessionEnd(previous, state);
+            }
+            previous = state.session;
+            this.publish();
+        }));
         this.subscriptions.add(this.entry.onChange(() => this.publish()));
         this.subscriptions.add(this.friends.onChange(() => this.publish()));
         this.subscriptions.add(this.matchmaking.onChange(() => this.publish()));
@@ -109,25 +123,27 @@ export class OnlineSession {
                 return;
             }
             this.connected = started.connected;
-            this.rooms = started.roomState ?? { rooms: [], members: [] };
+            this.rooms = started.roomState ?? { rooms: [], shownRoom: undefined, members: [] };
             if (started.session) {
                 await this.startAccount();
             }
         });
     }
 
+    reconnect(): void {
+        this.recovery.connection.reconnect();
+    }
+
     async authenticate(credentials: LoginRequest, register: boolean): Promise<void> {
-        await this.run(async () => {
+        // A refused password says nothing about a session the browser still stores.
+        await this.runAs(undefined, async () => {
             const options = { signal: this.lifetime.signal };
-            if (register) {
-                await this.browser.auth.registerAndLogin(
-                    { ...credentials, displayName: credentials.username },
-                    options
-                );
-            }
-            else {
-                await this.browser.auth.login(credentials, options);
-            }
+            const signedIn = register
+                ? this.browser.auth.registerAndLogin({ ...credentials, displayName: credentials.username }, options)
+                : this.browser.auth.login(credentials, options);
+            await signedIn.catch((error) => {
+                throw toSignInFailure(toError(error));
+            });
             if (this.lifetime.signal.aborted) {
                 return;
             }
@@ -140,7 +156,7 @@ export class OnlineSession {
 
     async createTown(): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery.forgetTown();
             this.entry.cancel();
             await leaveCurrentTown(this.browser, this.lifetime.signal);
             await this.browser.rooms.createAndSwitch({
@@ -166,7 +182,9 @@ export class OnlineSession {
             this.invitation = undefined;
             const issuedAt = performance.now();
             const { link } = await issueTownInvitation(this.browser, room, this.lifetime.signal);
-            if (this.lifetime.signal.aborted) return;
+            if (this.lifetime.signal.aborted) {
+                return;
+            }
             this.invitation = { groupId: room.groupId, owner, link };
             this.invitationTimeout = setTimeout(() => {
                 this.invitation = undefined;
@@ -179,7 +197,7 @@ export class OnlineSession {
         await this.run(async () => {
             const { rooms, ownsTown } = this.getState();
             const room = rooms.currentRoomRef;
-            const guest = rooms.currentRoom?.members.find(member => member.principalId === principalId);
+            const guest = rooms.currentRoom?.members.find((member) => member.principalId === principalId);
             if (!ownsTown || !room || guest?.status !== 'active' || !guest.guestLease) {
                 return;
             }
@@ -191,7 +209,7 @@ export class OnlineSession {
 
     async joinTown(groupId: string): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery.forgetTown();
             this.entry.enter({
                 intent: 'join',
                 roomRef: { ...GRUMPY_TOWN_SCOPE, groupId },
@@ -204,7 +222,7 @@ export class OnlineSession {
 
     async enterMatchmaking(): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery.forgetTown();
             await this.matchmaking.enter();
             await this.resumeDestination();
         });
@@ -236,7 +254,7 @@ export class OnlineSession {
 
     async enterInvitation(invitationId: string): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery.forgetTown();
             await this.friends.openInvitation(invitationId);
             await this.resumeDestination();
         });
@@ -244,24 +262,25 @@ export class OnlineSession {
 
     async leaveTown(): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery.forgetTown();
             this.entry.cancel();
             await leaveCurrentTown(this.browser, this.lifetime.signal);
-            this.cancelVisitRecovery?.();
+            this.recovery.forgetTown();
         });
     }
 
     async logout(): Promise<void> {
         await this.run(async () => {
-            this.cancelVisitRecovery?.();
+            this.recovery.forgetTown();
             this.entry.cancel();
             try {
-                await this.finishSearch();
-                await leaveCurrentTown(this.browser, this.lifetime.signal);
+                await this.endAccountVisit();
             }
-            finally {
-                await this.browser.auth.logout({ signal: this.lifetime.signal });
-                this.connected = false;
+            catch (error) {
+                // A session the server had ended already is what the player asked for.
+                if (!(error instanceof Error && hasApiErrorStatus(error, 401))) {
+                    throw error;
+                }
             }
         });
     }
@@ -278,13 +297,17 @@ export class OnlineSession {
             await this.finishSearch();
         }
         finally {
-            this.friends.stop();
-            this.matchmaking.stop();
+            this.stopAccountViews();
             await this.browser.disconnect();
         }
     }
 
     private async run(operation: () => Promise<void>): Promise<void> {
+        await this.runAs(this.browser.session(), operation);
+    }
+
+    /** A refused request has ended the session by the time it fails, so the failure is told to the one it began with. */
+    private async runAs(session: AuthSession | undefined, operation: () => Promise<void>): Promise<void> {
         if (this.busy || this.lifetime.signal.aborted) {
             return;
         }
@@ -296,7 +319,9 @@ export class OnlineSession {
         }
         catch (error) {
             if (!this.lifetime.signal.aborted) {
-                this.error = error instanceof Error ? error.message : 'Could not reach Rallar. Try again.';
+                this.error = error instanceof Error
+                    ? toRequestFailureMessage(error, session)
+                    : 'Could not reach Rallar. Try again.';
             }
         }
         finally {
@@ -313,6 +338,17 @@ export class OnlineSession {
         await this.resumeDestination();
     }
 
+    /** An earlier failure would stand before the reason the session ended. An operation that ended it tells that itself. */
+    private tellSessionEnd(ended: AuthSession | undefined, state: RallarAuthState): void {
+        this.error = this.busy ? '' : toSessionEndNotice(ended, state) ?? '';
+        this.recovery.connection.endSession();
+    }
+
+    private stopAccountViews(): void {
+        this.friends.stop();
+        this.matchmaking.stop();
+    }
+
     private async resumeDestination(): Promise<void> {
         if (this.lifetime.signal.aborted) {
             return;
@@ -326,24 +362,23 @@ export class OnlineSession {
         await this.entry.resume();
     }
 
+    private async endAccountVisit(): Promise<void> {
+        try {
+            // Stopped before the first request that can end the session, they do not tell the player of an end asked for.
+            await this.finishSearch().finally(() => this.stopAccountViews());
+            await leaveCurrentTown(this.browser, this.lifetime.signal);
+        }
+        finally {
+            // A refused logout ends the session here as well, and its views have stopped.
+            await this.browser.auth.logout({ signal: this.lifetime.signal }).finally(() => {
+                this.connected = false;
+            });
+        }
+    }
+
     private async finishSearch(): Promise<void> {
         await this.matchmakingAction;
-        if (this.matchmaking.getState().retryPending) {
-            await this.matchmaking.retry();
-        }
-        if (this.browser.session() && !this.matchmaking.getState().view) {
-            await this.matchmaking.refresh();
-        }
-        if (!this.matchmaking.getState().retryPending) {
-            await this.matchmaking.cancel();
-        }
-        const state = this.matchmaking.getState();
-        if (
-            (this.browser.session() && !state.view) || state.retryPending ||
-            state.view?.state.status === 'searching' || state.view?.state.status === 'confirming'
-        ) {
-            throw new Error('Search cancellation could not be confirmed. Reopen online play to retry.');
-        }
+        await finishTownSearch(this.matchmaking, () => this.browser.session() !== undefined);
     }
 
     private publish(): void {

@@ -157,11 +157,11 @@ async function restoreHost(browser: Browser, fullOutage: boolean): Promise<void>
                 270
             );
         }
-        // The game interrupts a round nobody confirmed for 14.5 s; how long the new host took is only recorded (D1294).
+        // The game interrupts a round nobody confirmed for 30 s (D1360); how long the new host took is only recorded (D1294).
         expect(resultsShown).toEqual([[], []]);
         if (!fullOutage) {
             expect(closes).toBe(0);
-            await expect(alice.locator('#round-results')).toBeVisible();
+            await expect(alice.locator('#round-status')).toContainText('Waiting for confirmed match state');
         }
         await expect.poll(() => graceByProposal.size).toBeGreaterThan(1);
         const deadlines = [...new Set(graceByProposal.values())];

@@ -249,13 +249,15 @@ export class GroupStateInboxService {
         });
     }
 
+    /** With a due time, the cleanup runs no sooner. */
     async enqueueGroupSessionCleanup(
-        input: GroupPresenceSessionCleanupAppInboxPayload
+        input: GroupPresenceSessionCleanupAppInboxPayload,
+        dueAtEpochMs?: number
     ): Promise<number> {
-        await this.queueEntryWriter.enqueue({
-            ...toGroupSessionCleanupEnqueue(input, this.serviceId),
-            traceId: newALTraceId()
-        });
+        const enqueue = { ...toGroupSessionCleanupEnqueue(input, this.serviceId), traceId: newALTraceId() };
+        await (dueAtEpochMs === undefined
+            ? this.queueEntryWriter.enqueue(enqueue)
+            : this.queueEntryWriter.enqueueDueAt(enqueue, dueAtEpochMs));
         return 1;
     }
 

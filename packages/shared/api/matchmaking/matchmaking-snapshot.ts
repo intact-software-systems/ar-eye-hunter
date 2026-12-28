@@ -2,6 +2,7 @@ import { isSameGroupScope } from '../api-type-utils.ts';
 import {
     requireEpoch,
     requireExactKeys,
+    requireExactOptionalKeys,
     requireOneOf,
     requireRecord,
     requireString
@@ -9,6 +10,8 @@ import {
 import type { GroupRef } from '../group-types.ts';
 import { assertValidRallarGroupRef, assertValidRallarRouteId } from '../rallar-validation.ts';
 import { decodeStateScope, type StateScope } from '../state-types.ts';
+import { decodeMatchSide, type MatchSide } from './match-side.ts';
+import { decodeOpposingPartySize } from './matchmaking-policy.ts';
 
 export type MatchmakingEndedReason =
     | 'search-timeout'
@@ -20,6 +23,7 @@ export type MatchmakingEndedReason =
 export interface MatchmakingPlayer {
     readonly principalId: string;
     readonly confirmed: boolean;
+    readonly matchSide?: MatchSide;
 }
 
 export type MatchmakingState =
@@ -120,12 +124,21 @@ function decodeConfirmation(
     if (!Array.isArray(state.players) || state.players.length < 2 || state.players.length > 16) {
         throw new TypeError('Matchmaking cohort size is invalid');
     }
-    const players = state.players.map(decodePlayer);
+    const players = Array.from(state.players, decodePlayer);
     if (
         players[0]!.principalId !== state.leaderPrincipalId ||
         new Set(players.map((player) => player.principalId)).size !== players.length
     ) {
         throw new TypeError('Matchmaking cohort identities are invalid');
+    }
+    if (players.some((player) => player.matchSide !== undefined)) {
+        const size = decodeOpposingPartySize(players.length / 2);
+        if (
+            players.some((player) => !player.matchSide) ||
+            players.filter((player) => player.matchSide === 'a').length !== size
+        ) {
+            throw new TypeError('Opposing parties require two complete equal sides');
+        }
     }
     return {
         status: 'confirming',
@@ -138,10 +151,19 @@ function decodeConfirmation(
 
 function decodePlayer(value: unknown): MatchmakingPlayer {
     const player = requireRecord(value, 'Matchmaking player');
-    requireExactKeys(player, ['principalId', 'confirmed'], 'Matchmaking player');
+    requireExactOptionalKeys({
+        value: player,
+        required: ['principalId', 'confirmed'],
+        optional: ['matchSide'],
+        label: 'Matchmaking player'
+    });
     requireString(player.principalId, 'Matchmaking player account');
     if (typeof player.confirmed !== 'boolean') {
         throw new TypeError('Matchmaking confirmation is invalid');
     }
-    return { principalId: player.principalId, confirmed: player.confirmed };
+    return {
+        principalId: player.principalId,
+        confirmed: player.confirmed,
+        ...('matchSide' in player && { matchSide: decodeMatchSide(player.matchSide) })
+    };
 }

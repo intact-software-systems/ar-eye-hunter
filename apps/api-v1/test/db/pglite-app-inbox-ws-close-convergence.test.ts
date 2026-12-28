@@ -22,6 +22,7 @@ import {
 import { enqueueConnectAbandon } from '../../../../packages/tests/shared-server/rallar-system/app-inbox/test-support/app-inbox-ws-close-test-steps.ts';
 import type { PGliteSql } from '../../src/db/pglite-sql-adapter.ts';
 import { createApiV1TestQueueResilience } from '../api-v1-test-queue-resilience.ts';
+import { waitFor } from '../wait-for.ts';
 import { waitForPGliteQueueRow } from './pglite-app-inbox-test-runtime.ts';
 import {
     assertPGliteQueuedTypes,
@@ -483,7 +484,7 @@ async function dequeueNextOutbox(reader: OutboxQueueReader): Promise<void> {
 }
 
 async function waitForTypeKey(sql: PGliteSql, type: AppInboxType): Promise<Key> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
+    return await waitFor(type, async () => {
         const [row] = await sql<{
             topic_id: string;
             resource_id: string;
@@ -504,9 +505,8 @@ async function waitForTypeKey(sql: PGliteSql, type: AppInboxType): Promise<Key> 
                 contextId: row.context_id
             };
         }
-        await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-    throw new Error(`Timed out waiting for ${type}`);
+        return undefined;
+    });
 }
 
 async function delay(sql: PGliteSql, key: Key): Promise<void> {

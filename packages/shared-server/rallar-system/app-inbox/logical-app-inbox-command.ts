@@ -16,6 +16,7 @@ import {
     type JsonWireValue
 } from '../protocol/json-wire-identity.ts';
 import { decodeRtcRttAppInboxCommand } from '../rtc-rtt/inbox/rtc-rtt-app-inbox-authority.ts';
+import { decodeRtcDeadLinkReportCommand } from '../topology/dead-link-report/rtc-dead-link-report-command.ts';
 import {
     decodeDurableTopologyAppInboxCommand,
     toTopologyAppInboxType
@@ -201,6 +202,9 @@ function toStableDomainCommand(type: AppInboxType, value: JsonWireValue): JsonWi
                 mutationCommandHash: command.mutationCommandHash,
                 rtt: command.rtt
             }, 'Logical RTC RTT AppInbox command');
+        }
+        if (type === AppInboxType.RTC_DEAD_LINK_REPORT) {
+            return encodeJsonWireValue(decodeRtcDeadLinkReportCommand(value), 'Logical RTC dead-link report command');
         }
         if (!TOPOLOGY_APP_INBOX_TYPES.has(type)) {
             return undefined;

@@ -2,6 +2,7 @@ import { waitForSettledRead } from '@shared-web/browser/connection/wait-for-sett
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { toRallarWorkflowPolicies, type RallarOperationOptions } from '@shared-web/browser/rallar-operation-options.ts';
 import type { RallarStateSnapshotAcceptanceInput } from '@shared-web/browser/state-cache/rallar-state-store.ts';
+import { acceptAuthoritativeGroupStateSnapshot } from '@shared-web/browser/state-cache/state-cache-snapshot-adoption.ts';
 import type { AuthSession, OverlayInfo } from '@shared/api/api-config.ts';
 import { toGroupRefFromScope, toStateScope } from '@shared/api/api-type-utils.ts';
 import { isGroupSessionDraining } from '@shared/api/group-client-views.ts';
@@ -35,7 +36,7 @@ export interface LeaveRoomInput {
         | 'departureRoom'
         | 'clearCurrentRoomIfMatches'
         | 'departRoom'
-        | 'withdrawPresence'
+        | 'isPresenceEnded'
         | 'onCacheChange'
     >;
     readonly roomLayoutSlots: Pick<RallarRoomLayoutSlotsPort, 'readAccepted'>;
@@ -48,6 +49,10 @@ export interface LeaveRoomInput {
     readonly resolveDefaultRoomRef: () => GroupRef | undefined;
     readonly runAuthAwareOperation: <T>(operation: () => Promise<T>) => Promise<T>;
     readonly acceptSnapshots: (input: RallarStateSnapshotAcceptanceInput) => Promise<void>;
+    /** Records that the page asks to leave the room, and tells the app when it is no longer shown for that. */
+    readonly withdrawPresence: RallarRoomStateStorePort['withdrawPresence'];
+    /** Forgets a room whose server keeps the membership, and tells the app. */
+    readonly departKeptRoom: (room: GroupRef, clearCurrent: boolean) => void;
 }
 
 /** The page's own leave of a room, which is not a step to another one. */
@@ -169,13 +174,25 @@ async function departRoom(
     fence: RoomSessionFence
 ): Promise<GroupSnapshot | undefined> {
     const { input, context, target, leaveOptions } = departure;
+    const clearCurrent = leaveOptions.clearCurrent ?? true;
     // Before the request: its answer can be lost, or the membership kept, although the presence ended.
-    if (target.roomRef) {
-        input.stateStore.withdrawPresence(target.roomRef);
-    }
-    const snapshot = await leaveStateGroup(leave);
+    const withdrawn = target.roomRef && input.withdrawPresence(target.roomRef);
+    const snapshot = await leaveStateGroup({
+        ...leave,
+        onMembershipKept: (disconnected) => {
+            if (withdrawn && input.stateStore.isPresenceEnded(withdrawn, disconnected)) {
+                input.departKeptRoom(withdrawn.room, clearCurrent);
+            }
+        }
+    });
     fence.assertCurrent();
-    input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, leaveOptions.clearCurrent ?? true);
+    input.stateStore.clearCurrentRoomIfMatches(target.roomRef ?? target.roomId, clearCurrent);
+    if (snapshot) {
+        // The answer shows a departed caller its own row only, which differs from the room held at the same revision.
+        await acceptAuthoritativeGroupStateSnapshot(snapshot, toStateScope(snapshot.group), {
+            assertCanMutate: fence.assertCurrent
+        });
+    }
     await input.acceptSnapshots({
         context,
         clients: [],

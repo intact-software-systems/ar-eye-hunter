@@ -37,7 +37,7 @@ const NO_SERVER_TIME: RelicHuntersRuntime.Connection['serverClock'] = {
 let root: Root;
 let container: HTMLElement;
 
-describe('Relic controls judged by server time', () => {
+describe('Relic controls', () => {
     beforeEach(() => {
         vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
         vi.useFakeTimers();
@@ -65,6 +65,20 @@ describe('Relic controls judged by server time', () => {
         expect(findButton('Take over as Keeper').disabled).toBe(true);
         await renderLobby(serverTime(LEASE_ENDS_AT_EPOCH_MS));
         expect(findButton('Take over as Keeper').disabled).toBe(false);
+    });
+
+    it('lets a hunter leave the room while another command is unanswered, as when the connection is lost', async () => {
+        const game = createConnection('planning', serverTime(0));
+        const renderLobby = (commandInFlight: string) =>
+            render(createElement(RelicLobby, {
+                game: { ...game, diagnostics: { ...game.diagnostics, commandInFlight } },
+                preferences: createPreferences()
+            }));
+
+        await renderLobby('submit-action');
+        expect(findButton('Leave room').disabled).toBe(false);
+        await renderLobby('leave-expedition');
+        expect(findButton('Leave room').disabled).toBe(true);
     });
 
     it('keeps the present hunters it shows while the page holds no server time', async () => {

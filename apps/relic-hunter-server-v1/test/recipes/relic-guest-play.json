@@ -1,0 +1,386 @@
+{
+  "description": "Real Relic HTTP commands of a room guest: a booked seat reads, initializes, joins, leads and leaves its own expedition; a reset, another room and a removed seat are refused. A played round is covered by relic-guest-play.test.ts, because a booked session starts later than this recipe runs.",
+  "variables": {
+    "apiBaseUrl": {
+      "env": "RALLAR_API_BASE_URL",
+      "default": "http://127.0.0.1:8090"
+    },
+    "runId": {
+      "env": "RALLAR_BB_RUN_ID",
+      "default": "local"
+    },
+    "gameId": "relic-guest-{runId}",
+    "password": {
+      "env": "RALLAR_ALICE_PASSWORD",
+      "default": "secret",
+      "secret": true
+    },
+    "guestSecret": {
+      "env": "RALLAR_BB_GUEST_SECRET",
+      "default": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "secret": true
+    }
+  },
+  "execution": {
+    "correlation": {
+      "injectHeaders": true,
+      "injectPayloads": false
+    }
+  },
+  "connections": {
+    "api": {
+      "type": "http",
+      "baseUrl": "{apiBaseUrl}",
+      "headers": {
+        "Content-Type": "application/json"
+      },
+      "timeoutMs": 10000
+    }
+  },
+  "postRunAssertions": [
+    {
+      "name": "no failed steps",
+      "path": "summary.failure",
+      "eq": 0
+    }
+  ],
+  "steps": [
+    {
+      "name": "loginAlice",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/auth/login/requests/relic-http-alice-{runId}",
+        "body": {
+          "username": "alice",
+          "password": "{password}"
+        },
+        "outputs": {
+          "aliceClientId": "body.clientId",
+          "aliceSessionId": "body.sessionId",
+          "aliceAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveAliceAuth",
+      "type": "set",
+      "output": "aliceAuthHeader",
+      "secret": true,
+      "redactAs": "aliceAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.aliceAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "scheduleStart",
+      "type": "set",
+      "output": "startsAt",
+      "transform": {
+        "add": [
+          {
+            "timestamp": true
+          },
+          300000
+        ]
+      }
+    },
+    {
+      "name": "createBookedRoom",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/rallar-server/workspaces/default/groups/requests/relic-guest-create-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {
+          "groupId": "{gameId}",
+          "displayName": "Relic guest test {runId}",
+          "kind": "room",
+          "joinMode": "open",
+          "maxMembers": 2,
+          "retention": {
+            "mode": "temporary"
+          },
+          "scheduledStartAtEpochMs": "{startsAt}",
+          "guestBooking": true
+        }
+      },
+      "expect": {
+        "status": 201
+      }
+    },
+    {
+      "name": "reserveGuestSeat",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/rallar-server/workspaces/default/groups/{gameId}/session/guest/requests/reserve-{runId}",
+        "body": {
+          "action": "reserve",
+          "guestSecret": "{guestSecret}",
+          "expectedScheduleRevision": 1
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "claimGuestSeat",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/rallar-server/workspaces/default/groups/{gameId}/session/guest/requests/claim-{runId}",
+        "body": {
+          "action": "claim",
+          "guestSecret": "{guestSecret}",
+          "expectedScheduleRevision": 1
+        },
+        "outputs": {
+          "guestClientId": "body.clientId",
+          "guestSessionId": "body.sessionId",
+          "guestAccessToken": {
+            "path": "body.accessToken",
+            "secret": true
+          }
+        }
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "deriveGuestAuth",
+      "type": "set",
+      "output": "guestAuthHeader",
+      "secret": true,
+      "redactAs": "guestAuthHeader",
+      "transform": {
+        "concat": [
+          "Bearer ",
+          {
+            "path": "outputs.guestAccessToken"
+          }
+        ]
+      }
+    },
+    {
+      "name": "guestReadsEmptyExpedition",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/relic/games/{gameId}",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        }
+      },
+      "expect": {
+        "status": 204
+      }
+    },
+    {
+      "name": "guestInitializesExpedition",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/initialize/requests/guest-initialize-{runId}",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "gameId": "{gameId}"
+        }
+      }
+    },
+    {
+      "name": "guestJoinsAsKeeper",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/guestJoinsAsKeeper-{runId}",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "join-expedition",
+          "username": "untrusted-body-name"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "adminPlayerId": "{guestSessionId}",
+          "players": [
+            {
+              "playerId": "{guestSessionId}",
+              "username": "Guest 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "guestCannotStartEarly",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/guestCannotStartEarly-{runId}",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "start-expedition"
+        }
+      },
+      "expect": {
+        "status": 409,
+        "body": {
+          "code": "session-not-started"
+        }
+      }
+    },
+    {
+      "name": "guestCannotReset",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/reset/requests/guest-reset-{runId}",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        }
+      },
+      "expect": {
+        "status": 403,
+        "body": {
+          "status": "refused",
+          "code": "guest-reset-refused"
+        }
+      }
+    },
+    {
+      "name": "guestCannotReadAnotherRoom",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/relic/games/{gameId}-other",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        }
+      },
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "name": "guestLeavesExpedition",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/guestLeavesExpedition-{runId}",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "leave-expedition"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "gameId": "{gameId}"
+        }
+      }
+    },
+    {
+      "name": "removeGuest",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/state/apps/rallar-server/workspaces/default/groups/{gameId}/members/{guestClientId}/remove/requests/remove-guest-{runId}",
+        "headers": {
+          "Authorization": "{aliceAuthHeader}",
+          "x-client-id": "{aliceClientId}"
+        },
+        "body": {}
+      },
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "name": "removedGuestCannotRead",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "GET",
+        "path": "/api/relic/games/{gameId}",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        }
+      },
+      "expect": {
+        "status": 403
+      }
+    },
+    {
+      "name": "removedGuestCannotJoin",
+      "type": "http",
+      "connection": "api",
+      "request": {
+        "method": "POST",
+        "path": "/api/relic/games/{gameId}/commands/requests/removedGuestCannotJoin-{runId}",
+        "headers": {
+          "Authorization": "{guestAuthHeader}",
+          "x-client-id": "{guestClientId}"
+        },
+        "body": {
+          "protocolVersion": 1,
+          "kind": "join-expedition"
+        }
+      },
+      "expect": {
+        "status": 403
+      }
+    }
+  ]
+}

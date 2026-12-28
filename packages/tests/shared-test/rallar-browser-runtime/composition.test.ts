@@ -34,12 +34,15 @@ afterEach(() => {
 it('reports the native document in connect and health from the installed runtime', async () => {
     vi.spyOn(BrowserRuntimeComposition, 'createBlackBoxBrowserRallarRuntimeDependency').mockReturnValue(facade.rallar);
     vi.stubGlobal('location', { origin: 'https://installed.example.test' });
+    const pageWebSocket = class extends EventTarget {};
+    vi.stubGlobal('WebSocket', pageWebSocket);
     const timeOrigin = performance.timeOrigin;
     const targetWindow: BlackBoxRallarRuntimeInstallationTarget = {};
 
     const runtime = installBlackBoxRallarRuntime(targetWindow);
 
     expect(targetWindow.__blackBoxRallar).toBe(runtime);
+    expect(globalThis.WebSocket.prototype).toBeInstanceOf(pageWebSocket);
     try {
         const connected = await runtime.connect({
             connection: 'installed',

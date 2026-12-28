@@ -11,7 +11,7 @@ import {
 } from '@shared-web/browser/readiness.ts';
 import { toStateScope } from '@shared/api/api-type-utils.ts';
 import { isGroupActive } from '@shared/api/group-client-views.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import { toCanonicalGroupRef, type GroupRef } from '@shared/api/group-types.ts';
 import { Command } from '@shared/cache/Command.ts';
 import { TryWithPolicy } from '@shared/resilience/try-with-policy.ts';
 import { readBrowserServerExpiryEpochMs } from '../connection/server-clock/browser-server-clock-session.ts';
@@ -164,7 +164,7 @@ function createRoomPresenceResultReader(
             ...evaluation,
             status: statusOverride ?? evaluation.status,
             roomId: input.roomId,
-            roomRef: snapshot.group,
+            roomRef: toCanonicalGroupRef(snapshot.group),
             activeSessionIds,
             timedOut: statusOverride === 'timeout'
         };

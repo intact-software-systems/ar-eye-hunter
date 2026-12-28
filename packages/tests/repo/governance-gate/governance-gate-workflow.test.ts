@@ -41,6 +41,7 @@ describe('governance gate workflow', () => {
                             with: { 'node-version': 26, cache: 'npm' }
                         },
                         { name: 'Install dependencies', run: 'npm ci --ignore-scripts' },
+                        { name: 'Install shfmt', run: expect.stringContaining('sha256sum --check') },
                         { name: 'Run governance gate', run: 'npm run check:governance-gate' }
                     ]
                 }
@@ -57,7 +58,9 @@ describe('governance gate workflow', () => {
             'check:repo-style': 'node scripts/repo-style-check.mjs --cognitive-metrics',
             'check:retained-legacy': 'node scripts/review-legacy.mjs origin/main HEAD --registry docs/production-legacy-exceptions.md',
             'check:transaction-writes': 'node scripts/transaction-write-check/check-transaction-writes.mjs',
-            'check:direct-writes': 'node scripts/direct-write-check/check-direct-writes.mjs'
+            'check:direct-writes': 'node scripts/direct-write-check/check-direct-writes.mjs',
+            'check:changed-format': 'node scripts/check-changed-format.mjs',
+            'check:decision-records': 'node scripts/decision-records/check-decision-records.ts'
         });
     });
 
@@ -87,7 +90,7 @@ describe('governance gate workflow', () => {
         });
     });
 
-    it('makes the broad branch release job depend on governance without copying checks', () => {
+    it('runs governance beside the broad branch release job, requires it in the result, and copies no checks', () => {
         const workflowPath = path.join(repoRoot, '.github/workflows/branch-release-gate.yml');
 
         const workflow = load(readFileSync(workflowPath, 'utf8'));
@@ -101,7 +104,7 @@ describe('governance gate workflow', () => {
                 },
                 'release-gate': {
                     name: 'Release Gate',
-                    needs: ['governance-gate', 'validation-evidence', 'alm-changes'],
+                    needs: ['validation-evidence', 'alm-changes'],
                     uses: './.github/workflows/release-gate.yml',
                     with: {
                         candidate_ref: '${{ github.event.pull_request.head.sha }}',
@@ -112,7 +115,7 @@ describe('governance gate workflow', () => {
                 }
             }
         });
-        expect(workflow).toHaveProperty('jobs.validation-evidence.needs', 'governance-gate');
+        expect(workflow).toHaveProperty('jobs.branch-release-result.needs', expect.arrayContaining(['governance-gate']));
         expect(workflow).not.toHaveProperty('jobs.release-gate.steps');
     });
 });

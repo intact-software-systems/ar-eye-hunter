@@ -1,8 +1,9 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import type { BrowserServerClockSession } from '@shared-web/browser/connection/server-clock/browser-server-clock-session.ts';
+import { TransientClockError } from '@shared-web/browser/connection/server-clock/read-server-clock-sample.ts';
 import { startDefaultBrowserServerClockSession } from '@shared-web/browser/connection/server-clock/start-default-browser-server-clock-session.ts';
 import type { PlatformBuild } from '@shared/api/api-config.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import { replyToSocketClockRequest } from '@shared/websocket/socket-clock.ts';
 
 class ClockSocket extends EventTarget {
@@ -32,22 +33,6 @@ function stubTimeEndpoint(build: PlatformBuild | null = null): { readonly reads:
     return { reads: () => reads };
 }
 
-/** From the first renewal on, every time read answers 600 ms late, past the 500 ms bound, for `slowForMs`. */
-function stubSlowRenewalsFor(slowForMs: number): () => number | undefined {
-    let reads = 0;
-    let firstRenewalAtMs: number | undefined;
-    vi.stubGlobal('fetch', async () => {
-        if (++reads === 2) {
-            firstRenewalAtMs = performance.now();
-        }
-        if (firstRenewalAtMs !== undefined && performance.now() < firstRenewalAtMs + slowForMs) {
-            await new Promise((resolve) => setTimeout(resolve, 600));
-        }
-        return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
-    });
-    return () => firstRenewalAtMs;
-}
-
 function useFakeClock(): void {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout', 'performance'] });
     onTestFinished(() => {
@@ -69,6 +54,7 @@ describe('default browser clock acquisition', () => {
         const pending = startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => undefined,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: controller.signal,
             renewalDiagnostics: () => {},
@@ -83,6 +69,43 @@ describe('default browser clock acquisition', () => {
         controller.abort(reason);
         await rejection;
     });
+
+    it.each([
+        {
+            name: 'every answer takes 900 ms',
+            answer: async () => {
+                await new Promise((resolve) => setTimeout(resolve, 900));
+                return Response.json({ serverPeerId: 'server', serverNowEpochMs: Date.now(), build: null });
+            },
+            message: 'Your connection is too slow to play. Try again.',
+            cause: new TransientClockError('Remote clock request exceeds the allowed round-trip time.')
+        },
+        {
+            name: 'the server answers with HTTP 503',
+            answer: async () => new Response(null, { status: 503 }),
+            message: 'Server clock request returned HTTP 503.',
+            cause: undefined
+        }
+    ])('tells the player why the connection was refused when $name', async ({ answer, message, cause }) => {
+        useFakeClock();
+        vi.stubGlobal('fetch', answer);
+        const refusal = startDefaultBrowserServerClockSession({
+            baseUrl: 'https://test',
+            readSocket: () => undefined,
+            dropSilentSocket: () => {},
+            serverPeerId: 'server',
+            signal: undefined,
+            renewalDiagnostics: () => {},
+            serverBuildSink: () => {}
+        }).then(() => undefined, toError);
+
+        await vi.advanceTimersByTimeAsync(10_000);
+
+        const error = await refusal;
+        expect(error).toBeInstanceOf(TransientClockError);
+        expect(error).toMatchObject({ message });
+        expect(error?.cause).toEqual(cause);
+    });
 });
 
 describe('default browser clock renewal', () => {
@@ -90,12 +113,13 @@ describe('default browser clock renewal', () => {
     it.each([
         ['no socket', undefined],
         ['a closed socket', new ClockSocket(3)]
-    ])('renews over HTTP past the clock age when the connection has %s', async (_name, socket) => {
+    ])('renews over HTTP when the connection has %s', async (_name, socket) => {
         useFakeClock();
         const endpoint = stubTimeEndpoint();
         const session = await startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => socket,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: undefined,
             renewalDiagnostics: () => {},
@@ -111,34 +135,6 @@ describe('default browser clock renewal', () => {
         expect(session.signal.aborted).toBe(false);
     });
 
-    it.each([[12_000, false], [40_000, true]] as const)(
-        'keeps the clock when renewal samples beyond the round-trip bound last %i ms, else ends it at expiry',
-        async (slowForMs, expired) => {
-            useFakeClock();
-            const readFirstRenewalAtMs = stubSlowRenewalsFor(slowForMs);
-            const failures: BrowserServerClockSession.RenewalFailure[] = [];
-            const session = await startDefaultBrowserServerClockSession({
-                baseUrl: 'https://test',
-                readSocket: () => undefined,
-                serverPeerId: 'server',
-                signal: undefined,
-                renewalDiagnostics: (failure) => failures.push(failure),
-                serverBuildSink: () => {}
-            });
-            onTestFinished(() => session.close());
-
-            await vi.advanceTimersByTimeAsync(45_000);
-
-            expect(readFirstRenewalAtMs()).toBeDefined();
-            expect((session.signal.reason as Error | undefined)?.message).toBe(
-                expired ? 'Remote clock observation has expired.' : undefined
-            );
-            expect(session.readWindow().right !== undefined).toBe(!expired);
-            expect(failures.length).toBeGreaterThan(0);
-            expect(failures.every(({ code }) => code === 'invalid-observation' || code === 'discontinuity')).toBe(true);
-        }
-    );
-
     it('renews over the open socket without reading the HTTP time endpoint', async () => {
         useFakeClock();
         const endpoint = stubTimeEndpoint();
@@ -146,6 +142,7 @@ describe('default browser clock renewal', () => {
         const session = await startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => socket,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: undefined,
             renewalDiagnostics: () => {},
@@ -156,7 +153,7 @@ describe('default browser clock renewal', () => {
 
         await vi.advanceTimersByTimeAsync(35_000);
 
-        // Renewals at half the 30 s maximum age: 15 s and 30 s.
+        // Renewals at 15 s and 30 s.
         expect(socket.requests).toHaveLength(2);
         expect(endpoint.reads()).toBe(1);
         expect(session.readWindow().right).toBeDefined();
@@ -172,6 +169,7 @@ describe('default browser clock renewal', () => {
         const session = await startDefaultBrowserServerClockSession({
             baseUrl: 'https://test',
             readSocket: () => socket,
+            dropSilentSocket: () => {},
             serverPeerId: 'server',
             signal: undefined,
             renewalDiagnostics: () => {},

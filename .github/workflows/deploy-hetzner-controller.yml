@@ -145,6 +145,8 @@ jobs:
             printf '\n'
             cat scripts/hosted-rallar/controller/rallar-public-spa-env.sh
             printf '\n'
+            cat scripts/hosted-rallar/controller/rallar-build-folders.sh
+            printf '\n'
             cat scripts/hosted-rallar/controller/07-status-controller.sh
           } | ssh -i ~/.ssh/hetzner "${HETZNER_USER}@${HETZNER_HOST}" 'bash -s -- --inspect'
 

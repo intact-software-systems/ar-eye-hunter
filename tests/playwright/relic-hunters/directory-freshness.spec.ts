@@ -1,7 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import type { GroupDirectoryEntry } from '../../../packages/shared/api/group-directory/group-directory-types.ts';
-import { installRoomCacheClock } from '../delayed-room-heartbeat.ts';
 import {
     createGroupSnapshot,
     initBrowserTestTransport,
@@ -14,7 +13,7 @@ const DIRECTORY_URL = '**/api/state/apps/rallar-server/workspaces/default/group-
 test(
     'discovers and removes public rooms automatically, retries failures, and preserves the selected expedition',
     async ({ page }) => {
-        await installRoomCacheClock(page);
+        await installTimerClock(page);
         await initBrowserTestTransport(page);
         await startRelicBrowserBackend(page, {
             rooms: [createGroupSnapshot({ onlineMemberCount: 2 })],
@@ -57,6 +56,8 @@ test(
         unavailable = false;
         await page.getByRole('button', { name: 'Refresh', exact: true }).click();
         await expect(page.getByText('Could not refresh public expeditions.', { exact: false })).toHaveCount(0);
+        // The next automatic refresh is scheduled when this one ends.
+        await expect(page.getByText('Loading public expeditions…')).toHaveCount(0);
         entries = [];
         await page.clock.fastForward(30_000);
         await expect(page.getByRole('button', { name: /New public expedition/ })).toHaveCount(0);
@@ -84,4 +85,24 @@ function publicExpedition(): GroupDirectoryEntry {
         lifecycleState: 'active',
         peerRttMs: null
     };
+}
+
+/**
+ * Only timers can be moved ahead; a date moved with them looks like a device that slept, which ends the connection.
+ * Cached room snapshots therefore do not expire here; the full-stack private room tests cover that.
+ */
+async function installTimerClock(page: Page): Promise<void> {
+    await page.context().addInitScript(() => {
+        const { Date: SystemDate, performance: elapsed } = window;
+        const requestFrame = window.requestAnimationFrame.bind(window);
+        const cancelFrame = window.cancelAnimationFrame.bind(window);
+        document.addEventListener('timer-clock-installed', () => {
+            window.Date = SystemDate;
+            Object.defineProperty(window, 'performance', { configurable: true, value: elapsed });
+            window.requestAnimationFrame = requestFrame;
+            window.cancelAnimationFrame = cancelFrame;
+        }, { once: true });
+    });
+    await page.clock.install();
+    await page.addInitScript(() => document.dispatchEvent(new Event('timer-clock-installed')));
 }

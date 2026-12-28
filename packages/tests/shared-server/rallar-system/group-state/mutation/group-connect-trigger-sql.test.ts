@@ -385,6 +385,7 @@ function createPublicationHandlerHarness(sql: PSqlSql, applicationId: string): P
     const topology = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: async () => group,
         readCurrentGroupSnapshot: async () => group,
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService: new RallarRtcTopologyService({ rttReplanMinimumLayoutAgeMs: 15_000 }),
         topologySnapshotRepository: snapshots

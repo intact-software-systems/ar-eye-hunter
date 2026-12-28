@@ -66,7 +66,6 @@ scripts/hosted-rallar/dispatch-distributed-recipe.sh \
   --ref main \
   --rollout-before-run false \
   --install-playwright true \
-  --npm-ci false \
   --register-before-login true
 ```
 
@@ -86,7 +85,7 @@ deterministic group unique to the workflow run attempt. Pass `--room-id` only
 when intentionally reusing a stable group. It checks the required repository or
 `production` environment secret names before dispatch and refuses diagnostic
 manifests unless `--allow-diagnostic` is supplied. `--fast` sets
-`rollout_before_run=false`, `install_playwright=false`, `npm_ci=false`,
+`rollout_before_run=false`, `install_playwright=false`,
 `wait_for_agents=true`, and `ready_timeout_seconds=60`; it skips setup, not the
 run, so the manifest's `metadata.recommendedTerminalTimeoutSeconds` still sets
 `terminal_timeout_seconds`, and 180 s applies only to a manifest that recommends
@@ -110,7 +109,6 @@ TLS requirement.
 - `rollout_before_run`: roll out the selected ref before the run.
 - `install_playwright`: install/update Chromium and Linux dependencies before
   starting browsers.
-- `npm_ci`: run `npm ci` before starting the headless worker.
 - `wait_for_agents`: wait until requested agents are connected.
 - `ready_timeout_seconds`: agent and distributed readiness timeout.
 - `terminal_timeout_seconds`: distributed recipe terminal-state timeout.
@@ -119,8 +117,8 @@ TLS requirement.
 - `stop_after_run`: stop the headless worker service after artifacts are
   collected. Default: `true`.
 - `server_timing`: roll the API out with its timing and AppInbox phase timing
-  logs for this run; `api-journal.log` then has a line per HTTP request and per
-  AppInbox phase. Default: `false`. The helper flag is `--server-timing`.
+  logs for this run; `api-journal.log` then has the run's own HTTP requests and
+  AppInbox phases. Default: `false`. The helper flag is `--server-timing`.
 
 Manual fast-iteration dispatch:
 
@@ -135,7 +133,6 @@ gh workflow run hetzner-distributed-recipe.yml \
   -f ref=main \
   -f rollout_before_run=false \
   -f install_playwright=false \
-  -f npm_ci=false \
   -f wait_for_agents=true \
   -f ready_timeout_seconds=60 \
   -f stop_after_run=true
@@ -178,10 +175,7 @@ expiry; recipe cleanup must never delete or reset unrelated data.
 - `HETZNER_KNOWN_HOSTS`
 - `RALLAR_BLACK_BOX_USERNAME`
 - `RALLAR_BLACK_BOX_PASSWORD`
-
-Optional:
-
-- `RALLAR_BLACK_BOX_CONTROL_TOKEN`
+- `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN`: the control server's admin token, for reading runs and issuing run tokens
 
 ## Remote Behavior
 

@@ -17,13 +17,15 @@ RALLAR_CONTROL_PORT_DEFAULT="5180"
 # health check (the unauthenticated, store-free GET /api/config) finds up, and retries a
 # request whose dial fails on the next replica, so a replica that is down or in its
 # RestartSec loop costs neither HTTP requests nor WS upgrades.
-# The API's per-client limits key on the first client-address header they find, so Caddy sets X-Real-IP from the
-# connection and drops the client-supplied headers read before or instead of it.
 # Multi-instance correctness (cross-instance WS/RTC fanout) relies on RALLAR_DB_PUBSUB=postgres.
 RALLAR_API_REPLICA_PORTS_DEFAULT=(8080 8081 8082)
-# Caddy reaches the replicas over loopback, so they bind only loopback and nothing reaches them around Caddy.
-RALLAR_API_REPLICA_HOSTNAME="127.0.0.1"
+# Caddy reaches every Bun server over loopback, so they bind only loopback and nothing reaches them around Caddy.
+RALLAR_LOOPBACK_SERVER_HOSTNAME="127.0.0.1"
 RALLAR_API_REPLICA_SERVICES_DEFAULT=(rallar-api-v1.service rallar-api-v1-2.service rallar-api-v1-3.service)
+
+# The longest time a fault may hold one api replica down: 18-fault-api-replica.sh stops it, and
+# 20-fault-api-replica-in-window.sh refuses a manifest that asks for more before its run is created.
+RALLAR_API_REPLICA_FAULT_MAX_HOLD_SECONDS=300
 
 RALLAR_API_STORE_FAILURE_FILE_DEFAULT="/etc/rallar/api-v1.store-failure"
 
@@ -66,7 +68,7 @@ apply_rallar_controller_role() {
 		RALLAR_API_REPLICA_PORTS=("${RALLAR_API_REPLICA_PORTS[@]:-${RALLAR_API_REPLICA_PORTS_DEFAULT[@]}}")
 		RALLAR_API_REPLICA_PORTS_UPSTREAMS=''
 		for port in "${RALLAR_API_REPLICA_PORTS[@]}"; do
-			RALLAR_API_REPLICA_PORTS_UPSTREAMS="${RALLAR_API_REPLICA_PORTS_UPSTREAMS:+${RALLAR_API_REPLICA_PORTS_UPSTREAMS} }${RALLAR_API_REPLICA_HOSTNAME}:${port}"
+			RALLAR_API_REPLICA_PORTS_UPSTREAMS="${RALLAR_API_REPLICA_PORTS_UPSTREAMS:+${RALLAR_API_REPLICA_PORTS_UPSTREAMS} }${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${port}"
 		done
 		;;
 	control)
@@ -143,8 +145,8 @@ rallar_controller_role_url_origin() {
 }
 
 # Sets RALLAR_BUILD_ID and RALLAR_BUILD_COMMITTED_AT_EPOCH_MS to the build a checkout states: its commit id and
-# that commit's committer time in epoch milliseconds. The API replicas, the game servers and the SPA builds carry the
-# same two values; a caller declares both local. Fails when the checkout's commit cannot be read.
+# that commit's committer time in epoch milliseconds. The API replicas, the game servers, the control server and the
+# SPA builds carry the same two values; a caller declares both local. Fails when the checkout's commit cannot be read.
 read_rallar_checkout_build() {
 	local checkout_dir="$1" committed_at_seconds
 	RALLAR_BUILD_ID="$(git -C "${checkout_dir}" rev-parse HEAD)" || return 1
@@ -152,17 +154,62 @@ read_rallar_checkout_build() {
 	RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=$((committed_at_seconds * 1000))
 }
 
-# Writes the api role's api-v1 replica systemd units and removes those the list no longer names.
+# Writes the units of the role's servers for the build in RALLAR_BUILD_DIR, to RALLAR_SYSTEMD_UNIT_DIR.
+# Needs rallar-bun-runtime.sh, rallar-games-prod-profile.sh and rallar-replica-link.sh, which the caller loads.
+write_rallar_role_units() {
+	case "${RALLAR_CONTROLLER_ROLE}" in
+	api)
+		write_rallar_api_replica_units
+		;;
+	control)
+		write_rallar_control_server_unit "${RALLAR_BUILD_DIR}" "${RALLAR_ROLLOUT_CONTROL_STATE_DIR:-/var/lib/rallar-black-box-control}"
+		;;
+	games)
+		write_rallar_game_server_unit "${RALLAR_RELIC_SERVICE}" "${RALLAR_RELIC_APP_DIR}" "${RALLAR_RELIC_ENV_FILE}" \
+			"${RALLAR_RELIC_STORE_FAILURE_FILE}" "${RALLAR_BUILD_DIR}" "${RALLAR_RELIC_PORT}" || return 1
+		write_rallar_game_server_unit "${RALLAR_AR_EYE_SERVICE}" "${RALLAR_AR_EYE_APP_DIR}" "${RALLAR_AR_EYE_ENV_FILE}" \
+			"${RALLAR_AR_EYE_STORE_FAILURE_FILE}" "${RALLAR_BUILD_DIR}" "${RALLAR_AR_EYE_PORT}"
+		;;
+	esac
+}
+
+# Lets the named servers of the role start as the build in RALLAR_BUILD_DIR, once their store is migrated: until the
+# migration removes it, the store failure file keeps them stopped, also after a kill or a reboot. All units are written
+# beside the live ones first and put in place by renames, so a full disk leaves every live unit whole.
+install_rallar_role_units() {
+	local unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}" service failure_file
+	local new_unit_dir="${unit_dir}/.rallar-new-units"
+	rm -rf -- "${new_unit_dir:?}" || return 1
+	mkdir -- "${new_unit_dir}" || return 1
+	(RALLAR_SYSTEMD_UNIT_DIR="${new_unit_dir}" && write_rallar_role_units) || return 1
+	for service in "$@"; do
+		if failure_file="$(rallar_role_service_failure_file "${service}")"; then
+			echo "The store of the new build of ${service} is not migrated yet." >"${failure_file}.new" || return 1
+			mv -f -- "${failure_file}.new" "${failure_file}" || return 1
+		fi
+		mv -f -- "${new_unit_dir}/${service}" "${unit_dir}/${service}" || return 1
+	done
+	rm -rf -- "${new_unit_dir:?}" || return 1
+	if [[ "${RALLAR_CONTROLLER_ROLE}" == api ]]; then
+		remove_stale_rallar_api_replica_units "${unit_dir}" || return 1
+		remove_leftover_rallar_control_server_unit "${unit_dir}" || return 1
+	fi
+	systemctl daemon-reload
+}
+
+# Writes the api role's api-v1 replica systemd units.
 # Every replica learns the replica count, so it enforces its share of each per-client limit the env file names.
 # Each replica binds its own loopback port (from RALLAR_API_REPLICA_PORTS) and shares the one Postgres
-# store in the env file. Each states the checkout's commit and its commit time as its build on every clock answer.
+# store in the env file, and each listens for its replica links on a loopback port of its own. Each states
+# the build's commit and its commit time as its build on every clock answer.
+# Needs rallar-replica-link.sh, which the caller loads: a workflow streams this file without the files beside it.
 write_rallar_api_replica_units() {
 	local api_replica_index=0 api_replica_port RALLAR_BUILD_ID RALLAR_BUILD_COMMITTED_AT_EPOCH_MS
 	local unit_dir="${RALLAR_SYSTEMD_UNIT_DIR:-/etc/systemd/system}"
-	read_rallar_checkout_build "${RALLAR_CHECKOUT_DIR}" || return 1
+	read_rallar_checkout_build "${RALLAR_BUILD_DIR}" || return 1
 	for api_replica_service in "${RALLAR_ROLE_APP_SERVICES[@]}"; do
 		api_replica_port="${RALLAR_API_REPLICA_PORTS[${api_replica_index}]}"
-		cat >"${unit_dir}/${api_replica_service}" <<EOF
+		cat >"${unit_dir}/${api_replica_service}" <<EOF || return 1
 [Unit]
 Description=Rallar API-v1 controller replica ${api_replica_port}
 After=network-online.target postgresql.service
@@ -173,13 +220,14 @@ ConditionPathExists=!${RALLAR_API_STORE_FAILURE_FILE}
 Type=simple
 User=rallar
 Group=rallar
-WorkingDirectory=${RALLAR_CHECKOUT_DIR}/apps/api-v1
-EnvironmentFile=/etc/rallar/api-v1.env
+WorkingDirectory=${RALLAR_BUILD_DIR}/apps/api-v1
+EnvironmentFile=${RALLAR_API_ENV_FILE:-/etc/rallar/api-v1.env}
 EnvironmentFile=-/etc/rallar/api-v1.secrets.env
-Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_API_REPLICA_HOSTNAME}
+Environment=RALLAR_HTTP_HOSTNAME=${RALLAR_LOOPBACK_SERVER_HOSTNAME}
 Environment=RALLAR_API_REPLICA_COUNT=${#RALLAR_ROLE_APP_SERVICES[@]}
 Environment=RALLAR_BUILD_ID=${RALLAR_BUILD_ID}
 Environment=RALLAR_BUILD_COMMITTED_AT_EPOCH_MS=${RALLAR_BUILD_COMMITTED_AT_EPOCH_MS}
+$(print_rallar_replica_link_environment "${api_replica_port}")
 ExecStart=/usr/bin/env PORT=${api_replica_port} /usr/local/bin/bun run src/main.ts
 SyslogIdentifier=${api_replica_service%.service}
 Restart=always
@@ -191,11 +239,10 @@ WantedBy=multi-user.target
 EOF
 		api_replica_index=$((api_replica_index + 1))
 	done
-	remove_stale_rallar_api_replica_units "${unit_dir}"
 }
 
 # Disables, stops and deletes every api-v1 replica unit the current list no longer names. A
-# rollback or a shorter list otherwise leaves a Restart=always replica on a swapped checkout,
+# rollback or a shorter list otherwise leaves a Restart=always replica on another build,
 # still claiming AppInbox work from the shared store.
 remove_stale_rallar_api_replica_units() {
 	local unit_dir="$1" unit_path unit_name listed_service is_listed
@@ -215,7 +262,31 @@ remove_stale_rallar_api_replica_units() {
 	done
 }
 
+# Disables, stops and deletes the control server's unit on an API host, which ran that server before the control role had
+# a host of its own; its Restart=always otherwise keeps starting a server nobody uses. Only the unit goes: the api role
+# still reads /etc/rallar/control-server.env and keeps its deployment-readiness stamp in /var/lib/rallar-black-box-control.
+remove_leftover_rallar_control_server_unit() {
+	local unit_dir="$1" unit_name="rallar-black-box-control.service"
+	[[ -f "${unit_dir}/${unit_name}" ]] || return 0
+	systemctl disable --now "${unit_name}"
+	rm -f "${unit_dir}/${unit_name}"
+}
+
+# The reverse_proxy lines for a server with per-client limits: Caddy alone states the caller's address, from the
+# connection. Right while callers connect to Caddy directly, with no other proxy in front.
+print_rallar_caller_address_headers() {
+	cat <<'EOF'
+		header_up X-Real-IP {remote_host}
+		header_up -Cf-Connecting-Ip
+		header_up -Forwarded
+EOF
+}
+
 # Writes the role's Caddyfile: each server only serves the hosts its role owns.
+# The api host compresses only the answers to the client and group session heartbeats, which it finds by {uri}: the
+# request target as Caddy forwards it, with encoded slashes still encoded and the query included. So the expression needs
+# its ^ and excludes ?, or a query could make another answer match. An answer to any other request is compressed only
+# once it is added here, and one that gives access must not be: its compressed size can reveal the credential (BREACH).
 write_rallar_role_caddyfile() {
 	local caddyfile caddy_dir tmp_file spa_origin
 	caddyfile="${RALLAR_CADDYFILE:-/etc/caddy/Caddyfile}"
@@ -234,14 +305,17 @@ write_rallar_role_caddyfile() {
 		api)
 			cat <<EOF
 ${RALLAR_API_HOST:-${RALLAR_API_HOST_DEFAULT}} {
+	@heartbeats {
+		method POST
+		vars_regexp {uri} ^/api/state/apps/[^/?]+/workspaces/[^/?]+/(groups/[^/?]+|clients/[^/?]+/instances/[^/?]+)/sessions/[^/?]+/heartbeat/requests/[^/?]+$
+	}
+	encode @heartbeats zstd gzip
 	reverse_proxy ${RALLAR_API_REPLICA_PORTS_UPSTREAMS} {
 		lb_policy round_robin
 		lb_try_duration 5s
 		health_uri /api/config
 		health_interval 5s
-		header_up X-Real-IP {remote_host}
-		header_up -Cf-Connecting-Ip
-		header_up -Forwarded
+$(print_rallar_caller_address_headers)
 	}
 }
 
@@ -255,7 +329,7 @@ EOF
 		control)
 			cat <<EOF
 ${RALLAR_CONTROL_HOST:-${RALLAR_CONTROL_HOST_DEFAULT}} {
-	reverse_proxy 127.0.0.1:${RALLAR_CONTROL_PORT:-${RALLAR_CONTROL_PORT_DEFAULT}}
+	reverse_proxy ${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${RALLAR_CONTROL_PORT:-${RALLAR_CONTROL_PORT_DEFAULT}}
 	handle_errors {
 		header Access-Control-Allow-Origin "${spa_origin}"
 		header Access-Control-Allow-Methods "GET,POST,DELETE,OPTIONS"
@@ -269,11 +343,15 @@ EOF
 		games)
 			cat <<EOF
 ${RALLAR_RELIC_HOST} {
-	reverse_proxy 127.0.0.1:${RALLAR_RELIC_PORT}
+	reverse_proxy ${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${RALLAR_RELIC_PORT} {
+$(print_rallar_caller_address_headers)
+	}
 }
 
 ${RALLAR_AR_EYE_HOST} {
-	reverse_proxy 127.0.0.1:${RALLAR_AR_EYE_PORT}
+	reverse_proxy ${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${RALLAR_AR_EYE_PORT} {
+$(print_rallar_caller_address_headers)
+	}
 }
 EOF
 			;;
@@ -297,6 +375,19 @@ EOF
 # Whether a name is an api-v1 replica unit: the first replica, or one numbered after it.
 is_rallar_api_replica_unit() {
 	[[ "$1" =~ ^rallar-api-v1(-[0-9]+)?\.service$ ]]
+}
+
+# Prints the loopback port of one of the api role's replica units: the one at the unit's position, as
+# write_rallar_api_replica_units pairs them; nothing when none is configured there. Fails for a unit the role does not list.
+print_rallar_api_replica_port() {
+	local replica_index
+	for replica_index in "${!RALLAR_ROLE_APP_SERVICES[@]}"; do
+		if [[ "${RALLAR_ROLE_APP_SERVICES[${replica_index}]}" == "$1" ]]; then
+			printf '%s' "${RALLAR_API_REPLICA_PORTS[${replica_index}]:-}"
+			return 0
+		fi
+	done
+	return 1
 }
 
 # The app directory each of the role's services runs, once each.

@@ -71,6 +71,20 @@ describe('the RTC leg of a group-leader room send', () => {
         }
     );
 
+    it.each([
+        { ttlMs: 30_000, copies: 4 },
+        { ttlMs: 1_500, copies: 1 }
+    ])('sends a leader send the director never confirms $copies times to a neighbour when it lives $ttlMs ms', async ({ ttlMs, copies }) => {
+        const fixture = createLeaderFixture(createDirectedSnapshot('d'));
+        const send = createLeaderSend('room multicast', []);
+        const message = { ...send, constraints: { ...send.constraints, expiresAtMs: send.id.ts + ttlMs } };
+
+        await enqueueLegAndDrain(fixture, message);
+        await vi.advanceTimersByTimeAsync(12_000);
+
+        expect(readSentTargets(fixture.channels.b!)).toHaveLength(copies);
+    });
+
     it('completes concurrent direct and multihop leader receipts through the same origin-and-relay owner', async () => {
         vi.useRealTimers();
         // 02 owns its direct receipts while relaying 03's leader controls through 04; 08 is 03's leaf side branch.

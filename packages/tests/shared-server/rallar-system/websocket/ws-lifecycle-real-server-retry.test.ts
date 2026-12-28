@@ -6,7 +6,11 @@ import {
     vi
 } from 'vitest';
 
-import { initWsLifecycle } from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
+import {
+    initWsLifecycle,
+    type RallarWsLifecycleCloseInput,
+    type RallarWsLifecycleRuntime
+} from '@shared-server/rallar-system/websocket/ws-lifecycle-service.ts';
 import { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { toKeyAsString, toResourceEntryWithKey } from '@shared/queuebox/ResourceEntry.ts';
 import { toError } from '@shared/resilience/to-error.ts';
@@ -41,6 +45,7 @@ describe('real websocket close lifecycle retry ownership', () => {
 
         try {
             const runtime = initWsLifecycle(service, {
+                stoppedSocketCloseDelayMs: 20_000,
                 now: () => 1_100,
                 enqueueClientSessionDisconnect: async (input) => {
                     if (input.generationId === 'generation-old') {
@@ -135,6 +140,7 @@ describe('real websocket close lifecycle retry ownership', () => {
 
         try {
             const runtime = initWsLifecycle(service, {
+                stoppedSocketCloseDelayMs: 20_000,
                 now: () => 1_001,
                 enqueueClientSessionDisconnect: (input) => {
                     expect(trusted.has(closeKey(input))).toBe(true);
@@ -208,6 +214,7 @@ describe('real websocket close lifecycle retry ownership', () => {
         });
         onTestFinished(() => service.dispose());
         const runtime = initWsLifecycle(service, {
+            stoppedSocketCloseDelayMs: 20_000,
             now: () => 1_100,
             enqueueClientSessionDisconnect: (input) => {
                 closed.push(`client:${input.generationId}`);
@@ -244,7 +251,98 @@ describe('real websocket close lifecycle retry ownership', () => {
 
         expect(closed).toEqual(['group:generation-old', 'client:generation-old']);
     });
+
+    it('enqueues both closes of each socket its own stop closes, due only after the delay its players have to come back', async () => {
+        const { server, runtime, enqueued, trusted, connect } = startStoppingLifecycle();
+        connect('session-1');
+        connect('session-2');
+
+        server.stopAcceptingConnections(1001, 'server-shutting-down');
+        await runtime.stop();
+
+        expect(server.connections.size).toBe(0);
+        expect(enqueued.toSorted()).toEqual([
+            'client:session-1:generation-session-1 due 21100',
+            'client:session-2:generation-session-2 due 21100',
+            'group:session-1:generation-session-1 due 21100',
+            'group:session-2:generation-session-2 due 21100'
+        ]);
+        expect(trusted).toEqual(new Set());
+        expect(runtime.getPendingCloseCount()).toBe(0);
+    });
+
+    it('leaves the sockets it closes because it lost its lease to a surviving process', async () => {
+        const { server, enqueued, trusted, connect } = startStoppingLifecycle({ readHoldsLease: async () => false });
+        connect('session-1');
+
+        server.stopAcceptingConnections(1012, 'rtc-topology-delivery-lease-lost');
+        await flushAsyncEvents();
+
+        expect(enqueued).toEqual([]);
+        expect(trusted).toEqual(new Set());
+    });
+
+    it('enqueues the close of a page that left just before its process stopped at once', async () => {
+        const { server, runtime, enqueued, connect } = startStoppingLifecycle();
+        const leaving = connect('leaving');
+
+        leaving.close();
+        server.stopAcceptingConnections(1001, 'server-shutting-down');
+        await runtime.stop();
+
+        expect(enqueued).toEqual(['group:leaving:generation-leaving', 'client:leaving:generation-leaving']);
+    });
 });
+
+interface StoppingLifecycle {
+    readonly server: JsonWebSocketServer;
+    readonly runtime: RallarWsLifecycleRuntime;
+    readonly enqueued: readonly string[];
+    /** The close facts still held, by session and generation. */
+    readonly trusted: ReadonlySet<string>;
+    readonly connect: (sessionId: string) => CloseSocket;
+}
+
+/** The lifecycle on a real socket server whose liveness lease is live, as it is while a process stops in order. */
+function startStoppingLifecycle({ readHoldsLease = readHoldsLiveLease } = {}): StoppingLifecycle {
+    const server = new JsonWebSocketServer();
+    const service = createDefaultWsQueueBoxServerService({
+        inboundVolatileStores: undefined,
+        readAuthenticatedConnectionScope: () => undefined,
+        outbox: new InMemoryQueueBox(new Map()),
+        socket: server,
+        name: 'server-1'
+    });
+    onTestFinished(() => service.dispose());
+    const enqueued: string[] = [];
+    const trusted = new Set<string>();
+    const runtime = initWsLifecycle(service, {
+        stoppedSocketCloseDelayMs: 20_000,
+        now: () => 1_100,
+        enqueueClientSessionDisconnect: async (input) => void enqueued.push(`client:${toEnqueued(input)}`),
+        enqueueGroupSessionCleanup: async (input) => void enqueued.push(`group:${toEnqueued(input)}`),
+        hasCloseFacts: (input) => trusted.has(closeKey(input)),
+        releaseCloseFacts: (input) => void trusted.delete(closeKey(input)),
+        readHoldsLease,
+        onFirstCloseDroppedWithoutLease: () => undefined,
+        retry: { delaysMs: [1], schedule: () => () => undefined }
+    });
+    onTestFinished(() => runtime.stop());
+    const connect = (sessionId: string): CloseSocket => {
+        const socket = new CloseSocket();
+        const connection = server.createConnectionContext(
+            { id: sessionId, socket, generationId: `generation-${sessionId}`, observedAtEpochMs: 1_000 }
+        );
+        trusted.add(closeKey(connection));
+        attachTestWebSocket(server, connection);
+        return socket;
+    };
+    return { server, runtime, enqueued, trusted, connect };
+}
+
+function toEnqueued(input: RallarWsLifecycleCloseInput): string {
+    return input.dueAtEpochMs === undefined ? closeKey(input) : `${closeKey(input)} due ${input.dueAtEpochMs}`;
+}
 
 function closeKey(
     input: Pick<ConnectionContext, 'id' | 'generationId'> | {

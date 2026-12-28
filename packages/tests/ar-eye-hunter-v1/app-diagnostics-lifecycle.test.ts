@@ -7,11 +7,13 @@ import {
     describe,
     expect,
     it,
+    onTestFinished,
     vi
 } from 'vitest';
 
 import { createInitialArenaState, toArenaSnapshot } from '@ar-eye-hunter/simulation.ts';
 import { startPageReloadAtSafePoint } from '@shared-web/browser/page-reload/page-reload-at-safe-point.ts';
+import { rallar } from '@shared-web/browser/rallar.ts';
 import { toRallarRoomSummary } from '@shared-web/browser/rooms/room-group-state-translation.ts';
 import type { GroupDirectoryEntry } from '@shared/api/group-directory/group-directory-types.ts';
 import type { GroupSnapshot } from '@shared/api/group-types.ts';
@@ -20,6 +22,7 @@ import App from '../../../apps/ar-eye-hunter-v1/src/app.tsx';
 import { canStartArenaMatch } from '../../../apps/ar-eye-hunter-v1/src/arena-ui/arena-match-start.ts';
 import type { ArenaPageClock } from '../../../apps/ar-eye-hunter-v1/src/game/arena-page-clock.ts';
 import type { ArenaConnection, MatchDelivery } from '../../../apps/ar-eye-hunter-v1/src/game/arena-runtime/arena-connection-contracts.ts';
+import { SwitchableWsStatus, WS_STATUS } from '../shared-react/disconnection/switchable-ws-status.ts';
 import { createBrowserTestStorage } from '../shared-test/browser-test-storage.ts';
 import { createGroupSnapshotFixture } from '../shared-web/authoritative-group-fixtures.ts';
 import {
@@ -80,6 +83,7 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         container.remove();
         vi.useRealTimers();
         vi.unstubAllGlobals();
+        vi.restoreAllMocks();
     });
 
     it('keeps the spectator role in the status strip with Stats closed', async () => {
@@ -89,6 +93,33 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         const status = container.querySelector('[aria-label="Arena status"]');
         expect(status?.querySelector('[data-stat="Arena"] strong')?.textContent).toBe('Watching');
         expect(status?.querySelector('[data-stat="Match"] strong')?.textContent).toBeTruthy();
+    });
+
+    it('says on its link chip and over its running arena that a socket closed for 7 s reconnects, and changes nothing else', async () => {
+        const ws = await renderAppWithSocket();
+        const before = readScreenWithoutLinkState();
+        await act(async () => ws.publish(WS_STATUS.dropped));
+        await passTime(6_999);
+        expect(readLinkChip()).toEqual({ label: 'solo', tone: 'live' });
+        expect(container.querySelector('.arena-blocker')).toBeNull();
+
+        await passTime(1);
+        expect(readLinkChip()).toEqual({ label: 'Rejoining arena...', tone: 'rejoining' });
+        expect(container.querySelector('.arena-blocker')?.textContent).toBe('Reconnecting...');
+        expect(readScreenWithoutLinkState()).toBe(before);
+
+        await act(async () => ws.publish(WS_STATUS.open));
+        expect(readLinkChip()).toEqual({ label: 'solo', tone: 'live' });
+        expect(container.querySelector('.arena-blocker')).toBeNull();
+    });
+
+    it('keeps the chip of a page in no arena while its socket reconnects', async () => {
+        mockArena.current = createArenaConnection({ roomId: undefined });
+        const ws = await renderAppWithSocket();
+        await act(async () => ws.publish(WS_STATUS.dropped));
+        await passTime(60_000);
+
+        expect(readLinkChip()).toEqual({ label: 'solo', tone: 'live' });
     });
 
     it.each([10_000, -10_000])('counts the match down by the server while its device is %d ms ahead', async (deviceAheadMs) => {
@@ -170,6 +201,55 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         await act(async () => findButton('Ops').click());
         expect(readTexts('')).toEqual([refusal]);
         expect(readTexts('.match-panel ')).toEqual([refusal]);
+    });
+
+    it('opens Ops once at the text beside the sign-in form that says why the player is signed out', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
+        const brought: [text: string | null, operations: string | undefined][] = [];
+        vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+            brought.push([this.textContent, container.querySelector('main')?.dataset.operations]);
+        });
+        const page = createElement(App, { pageReload: startQuietPageReloadAtSafePoint(), clock: TRUE_DEVICE_CLOCK });
+        root = createRoot(container);
+        await act(async () => root?.render(page));
+        const isOpen = () => container.querySelector('main')?.dataset.operations === 'open';
+        const signOut = async (error: string | undefined) => {
+            mockArena.current = createArenaConnection({ connectionState: 'signed-out', session: undefined, error });
+            await act(async () => root?.render(createElement(App, { ...page.props })));
+        };
+        await signOut(undefined);
+        expect(isOpen()).toBe(false);
+
+        await signOut('Your session has ended. Sign in to continue.');
+        expect(isOpen()).toBe(true);
+        expect(brought).toEqual([['Your session has ended. Sign in to continue.', 'open']]);
+
+        await act(async () => findButton('Close Ops').click());
+        await signOut('Your session has ended. Sign in to continue.');
+        expect(isOpen()).toBe(false);
+    });
+
+    it('announces an error once, and not again when the page draws again', async () => {
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
+        const page = createElement(App, { pageReload: startQuietPageReloadAtSafePoint(), clock: TRUE_DEVICE_CLOCK });
+        root = createRoot(container);
+        const draw = async () => {
+            mockArena.current = createArenaConnection({
+                connectionState: 'signed-out',
+                session: undefined,
+                error: 'Wrong username or password.'
+            });
+            await act(async () => root?.render(createElement(App, { ...page.props })));
+        };
+        await draw();
+        const alerts = [...container.querySelectorAll('[role="alert"]')];
+        expect(alerts.map((alert) => alert.textContent)).toEqual(['Wrong username or password.']);
+
+        const changes = new MutationObserver(() => {});
+        changes.observe(alerts[0]!, { childList: true, characterData: true, subtree: true });
+        await draw();
+        expect([...container.querySelectorAll('[role="alert"]')]).toEqual(alerts);
+        expect(changes.takeRecords()).toEqual([]);
     });
 
     it('lets the host dismiss a refused start outside Ops', async () => {
@@ -389,6 +469,34 @@ describe('AR Eye Hunter diagnostics lifecycle', () => {
         await act(async () => findButton('Diag').click());
         expect(findButton('Copy JSON')).toBeDefined();
     });
+
+    /** The app over a page whose socket the test drops and reopens. */
+    async function renderAppWithSocket(): Promise<SwitchableWsStatus> {
+        const ws = new SwitchableWsStatus(WS_STATUS.open);
+        const onStatus = vi.spyOn(rallar.ws, 'onStatus').mockImplementation(ws.onStatus);
+        onTestFinished(() => onStatus.mockRestore());
+        root = createRoot(container);
+        await act(async () => root?.render(createElement(App, { pageReload: startQuietPageReloadAtSafePoint(), clock: TRUE_DEVICE_CLOCK })));
+        return ws;
+    }
+
+    async function passTime(ms: number): Promise<void> {
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(ms);
+        });
+    }
+
+    function readLinkChip() {
+        const chip = container.querySelector<HTMLElement>('.squad-link');
+        return { label: chip?.querySelector('strong')?.textContent, tone: chip?.dataset.tone };
+    }
+
+    function readScreenWithoutLinkState(): string {
+        const screen = container.cloneNode(true) as HTMLElement;
+        screen.querySelector('.squad-link')?.remove();
+        screen.querySelector('.arena-blocker')?.remove();
+        return screen.innerHTML;
+    }
 
     function readDiagnostic(label: string): string | null | undefined {
         return [...container.querySelectorAll('.diagnostics-row')]

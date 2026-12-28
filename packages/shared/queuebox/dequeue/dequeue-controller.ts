@@ -1,6 +1,7 @@
 import type { Either } from '../../resilience/Either.ts';
 import { toError } from '../../resilience/to-error.ts';
 import { computeDequeueEntry, DequeueLaneFlight } from './dequeue-lane-flight.ts';
+import type { FailedDequeueReleases } from './failed-dequeue-releases.ts';
 
 export const Reservator = {
     FINALIZATION: 'FINALIZATION',
@@ -74,6 +75,7 @@ export class DequeueController<K, V, T> {
     private admitsReservation: (types: Set<string>) => boolean = () => true;
     private toExclusionKey: ((key: K, value: V) => string | undefined) | undefined;
     private standingFlight: DequeueLaneFlight<K, V, T> | undefined;
+    private failedReleases: FailedDequeueReleases<K, V> | undefined;
 
     private newReservator?: DequeueController.EntryReservator<K, V>;
     private retryReservator?: DequeueController.EntryReservator<K, V>;
@@ -152,6 +154,12 @@ export class DequeueController<K, V, T> {
      */
     withStandingFlight(standingFlight: DequeueLaneFlight<K, V, T> | undefined): this {
         this.standingFlight = standingFlight;
+        return this;
+    }
+
+    /** Kept by the owner across passes: it takes each claimed row whose release failed. */
+    withFailedReleases(failedReleases: FailedDequeueReleases<K, V> | undefined): this {
+        this.failedReleases = failedReleases;
         return this;
     }
 
@@ -365,7 +373,7 @@ export class DequeueController<K, V, T> {
             maxUnreleased: Math.max(budget?.maxToReserve ?? this.maxNumToReserve(), maxConcurrentComputes),
             keyedChainsFirst: false,
             toExclusionKey: this.toExclusionKey,
-            releaseFailureClock: undefined,
+            failedReleases: this.failedReleases,
             retainSettlement: undefined
         });
         const settlements: Promise<DequeueLaneFlight.Settlement<K, V, T>>[] = [];

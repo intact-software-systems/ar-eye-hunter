@@ -32,7 +32,6 @@ browser_log_level: warning         # warning | info | debug
 headless_entry: headless           # operator-spa keeps the rollback route
 browser_engine: chromium           # chromium | firefox | webkit
 install_playwright: true
-npm_ci: false
 wait_for_agents: true
 ready_timeout_seconds: 120
 terminal_timeout_seconds: <blank uses metadata.recommendedTerminalTimeoutSeconds, else 300>
@@ -84,8 +83,11 @@ green order:
 | `apps/rallar-black-box/manifests/hetzner/29-publication-workload-rtc-loss-15-agent-5m-2hz.json`                                                               |       15 | Manifest 26's point with a tenth of the publisher's frames lost, by seed.                      |
 | `apps/rallar-black-box/manifests/hetzner/30-publication-workload-ws-loss-15-agent-5m-2hz.json`                                                                |       15 | Manifest 27's point under the same seeded loss.                                                |
 | `apps/rallar-black-box/manifests/hetzner/31-publication-workload-rtc-with-ws-fallback-loss-15-agent-5m-2hz.json`                                              |       15 | Manifest 28's point under the same seeded loss.                                                |
+| `apps/rallar-black-box/manifests/hetzner/32-publication-workload-rtc-replica-fault-15-agent-5m-2hz.json`                                                      |       15 | Manifest 26's point while one of three API replicas is stopped for 30 s.                       |
+| `apps/rallar-black-box/manifests/hetzner/33-publication-workload-rtc-with-ws-fallback-replica-fault-15-agent-5m-2hz.json`                                     |       15 | Manifest 28's point under the same stop.                                                       |
+| `apps/rallar-black-box/manifests/hetzner/34-publication-workload-rtc-five-rooms-50-agent-5m-2hz.json`                                                         |       50 | Manifest 26's point in five rooms of ten agents at once, one publisher in each room.           |
 
-Manifests 26 to 31 are the first rung of the first hosted ALM campaign
+Manifests 26 to 33 are the first rung of the first hosted ALM campaign
 (decision D1144). None has run hosted. They carry no topology key, so they need
 no rollout for their topology (a run still rolls the API out when its
 `server_timing` input differs from what the last rollout left, and a topology
@@ -93,7 +95,13 @@ key another run left fails them at the owner's first assert until a rollout
 clears it): each room's owner reads the room's effective topology config and its
 accepted layout, and its run fails unless they are the API's defaults and a
 tree. `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md`
-describes the family, and manifest 25 with it.
+describes the family, and manifest 25 with it. Its section
+"Whether two runs agree" gives the command that compares the two runs of a point.
+
+Manifest 34 is the campaign's stretch rung (decision D643): 50 agents as five
+rooms of ten over `rtc`, one publisher in each room, no loss and no fault. It
+has not run hosted. Like the first rung it carries no topology key, and the owner
+of each room checks its own room.
 
 Manifest 23 is the workload of the local ALM growth proof. It streams for 78
 minutes so traffic covers the proof's whole 75-minute window, at 2 Hz because
@@ -208,6 +216,24 @@ unique to the workflow run attempt, so spawned runs never share a room. A
 non-empty `room_id` pins an explicit stable group; `external` and `mixed` runs
 and the `prepare` phase keep the manifest group.
 
+A manifest of several rooms (34 is the only one) gives the ids of the rooms after
+its `group` in `metadata.furtherRooms`. All its rooms share the group's
+application and workspace, and each recipe names exactly one of them. The
+materialized copy names the second room `<group id>-2`, the third
+`<group id>-3` and so on, and writes these ids back into `metadata.furtherRooms`,
+where the verdict reads them. A run that keeps the manifest group keeps the
+authored ids of all rooms. The runner refuses a manifest with a recipe in no
+declared room or in more than one, a declared room without a recipe, a room
+declared twice, or a list that is not an array of one room id or more. A manifest
+of one room has no `metadata.furtherRooms`. Every agent still registers with the
+control server under the manifest's `group`, whatever room its recipe is in.
+
+Give each run of such a manifest a `room_id` that is not another run's with `-2`
+to `-5` after it: `stretch-<date>-a` and `stretch-<date>-b`, not `stretch` and
+`stretch-2`. The second run would otherwise meet the first run's full room and
+fail. The default `room_id` of the GitHub workflow is one fixed room, so two runs
+need their own.
+
 The checked-in Hetzner manifests are generated from shared-test recipe builders
 and shared distributed-run manifest contracts, and write every author setting
 explicitly (a disabled barrier is `{ "enabled": false }`, empty variables and
@@ -300,8 +326,8 @@ fails an `operator-spa` agent at start with the refusal text; the default
 `headless` entry registers at the recipe's first connection, where a refused
 registration still reports the following login's 401.
 
-For faster iteration after a successful deploy of the same ref, skip rollout,
-Playwright install, and `npm ci`:
+For faster iteration after a successful deploy of the same ref, skip the rollout
+and the Playwright install:
 
 ```sh
 scripts/hosted-rallar/dispatch-distributed-recipe.sh \
@@ -319,7 +345,6 @@ scripts/hosted-rallar/dispatch-distributed-recipe.sh \
   --ref main \
   --rollout-before-run false \
   --install-playwright true \
-  --npm-ci false \
   --register-before-login true
 ```
 
@@ -341,7 +366,7 @@ manifest file name plus a UTC timestamp (or `--run-id`), uses the manifest's
 `gh workflow run`. It preflights the required repository or `production`
 environment secrets and refuses diagnostic manifests unless `--allow-diagnostic`
 is supplied. The `--fast` flag maps to `rollout_before_run=false`,
-`install_playwright=false`, `npm_ci=false`, `wait_for_agents=true`,
+`install_playwright=false`, `wait_for_agents=true`,
 and `ready_timeout_seconds=60`; it skips setup, not the run, so the manifest's
 recommended terminal timeout still bounds it, and `terminal_timeout_seconds=180`
 applies only to a manifest that recommends none. The helper also
@@ -380,7 +405,7 @@ The GitHub Free workflow has the same rule in its prepare job:
 Pass `--server-timing` to attribute where a run's time goes on the server. It
 sends `server_timing=true`, the run rolls the API out with its timing and
 AppInbox phase timing logs on, and the operation artifact's `api-journal.log`
-then carries one line per HTTP request and per AppInbox phase. The flag is sent
+then carries the run's own HTTP requests and AppInbox phases. The flag is sent
 only when given, so the helper still dispatches a ref whose workflow has no such
 input. The next run without it rolls the API out uninstrumented again.
 
@@ -417,7 +442,6 @@ gh workflow run hetzner-distributed-recipe.yml \
   -f ref=main \
   -f rollout_before_run=false \
   -f install_playwright=false \
-  -f npm_ci=false \
   -f wait_for_agents=true \
   -f ready_timeout_seconds=60 \
   -f stop_after_run=true
@@ -443,11 +467,10 @@ RALLAR_BLACK_BOX_USERNAME
 RALLAR_BLACK_BOX_PASSWORD
 ```
 
-Optional:
+For the control server, also:
 
 ```text
-RALLAR_BLACK_BOX_CONTROL_READ_TOKEN   # admin/operator token for protected control reads
-RALLAR_BLACK_BOX_CONTROL_TOKEN        # legacy fallback for the read token
+RALLAR_BLACK_BOX_CONTROL_READ_TOKEN   # its admin token, for reading runs and issuing the agents' run tokens
 ```
 
 ## Remote Execution
@@ -465,9 +488,22 @@ runs:
 14-run-distributed-recipe.sh   # creates, stages, starts, polls, exports
 ```
 
-`operator_phase=prepare` stops after the rollout and writes the marker
+`operator_phase=prepare` stops after the rollout. It first asks the control server
+to resolve the run's targets (`POST /distributed-runs/resolve-targets`), which
+decodes the manifest as creating the run does and creates nothing. When the control
+server refuses the manifest or does not answer, the phase fails with that answer in
+the log and the stage `manifest-acceptance`, before any agent starts. Agents that are
+not connected yet do not fail it. Then the phase writes the marker
 `/tmp/rallar-distributed-prepare-<distributedRunId>.json`; it runs no recipe and
-uploads no distributed artifacts. `operator_phase=run` skips rollout, checks
+uploads no distributed artifacts. The control server is on a host of its own, which
+this rollout does not touch: when it does not know a property of the manifest, it runs
+an older build than the run and needs its own rollout (role `control`).
+
+The check covers the manifest the `prepare` phase was given. A `full` run has no such
+phase, the supported-manifests workflow prepares once with its first manifest, and a
+run id that is already in use is refused only when the run is created.
+
+`operator_phase=run` skips rollout, checks
 `/var/lib/rallar-black-box-control/deployment-readiness.json` against the ref
 for non-external agents, and checks the prepare marker when the manifest sets
 `metadata.rtcTopologyEnv`. Outside the `run` phase such a manifest requires
@@ -500,7 +536,8 @@ Important files:
 
 ```text
 runner-summary.json
-api-host-figures.json         # api replica memory and store row counts
+api-host-figures.json         # api replica builds and memory, and store row counts
+api-replica-fault.json        # manifests with metadata.apiReplicaFault, when the stop was tried
 distributed-run.json
 distributed-artifact-bundle.json
 manifest.json
@@ -529,16 +566,17 @@ analysis/publication-workload-figures.json   # the same family, where its eviden
 `14-run-distributed-recipe.sh` starts just before it creates the run and ends once the run's final
 state is known. It states figures only and judges nothing:
 
-| Field                                                         | Meaning                                                                                                                                                                                                                                                                              |
-| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `schemaVersion`                                               | `1`                                                                                                                                                                                                                                                                                  |
-| `startedAtEpochMs`, `endedAtEpochMs`                          | When the recorder started and ended, on the api host's clock, as every time in the file. No end: the recorder was killed, or the file was copied while it ran                                                                                                                        |
-| `endedBy`                                                     | `run-ended`; `runner-gone`: the runner's script was gone; `output-gone`: nobody read the output any more, as after a lost connection; `sample-limit`: 1,440 samples, two hours; `not-an-api-host`; `null` with no end                                                                |
-| `sampleIntervalSeconds`                                       | The pause between two samples, 5                                                                                                                                                                                                                                                     |
-| `replicaMemory.samples[]`                                     | `atEpochMs`, and in `replicas`, by unit name, one reading for each API replica                                                                                                                                                                                                       |
-| `processId`, `residentKiB`                                    | The unit's main process and its resident memory (`VmRSS`), in KiB. Both `null`: the unit had no process, as while a replica is stopped. Another `processId` than before: the replica was restarted                                                                                   |
-| `storeRows.before`, `storeRows.after`                         | `atEpochMs`, and the rows of one moment: `tableRows`, by table name (below), and `authUserRows` and `groupRows`, the parts of `runtime_state_store` the `inspect` action prints under the same names. `before` is taken as the run is created, when its agents are already connected |
-| `notRecorded`, in place of a reading, of a count or of memory | The figure could not be read; the text says why                                                                                                                                                                                                                                      |
+| Field                                                        | Meaning                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `schemaVersion`                                              | `1`                                                                                                                                                                                                                                                                                  |
+| `startedAtEpochMs`, `endedAtEpochMs`                         | When the recorder started and ended, on the api host's clock, as every time in the file. No end: the recorder was killed, or the file was copied while it ran                                                                                                                        |
+| `endedBy`                                                    | `run-ended`; `runner-gone`: the runner's script was gone; `output-gone`: nobody read the output any more, as after a lost connection; `sample-limit`: 1,440 samples, two hours; `not-an-api-host`; `null` with no end                                                                |
+| `sampleIntervalSeconds`                                      | The pause between two samples, 5                                                                                                                                                                                                                                                     |
+| `replicaBuilds`                                              | By unit name, the commit id each API replica states as its build (`GET /api/time` on its own port), read once, as the recorder starts. `null`: the replica states no build. Absent in an older file                                                                                  |
+| `replicaMemory.samples[]`                                    | `atEpochMs`, and in `replicas`, by unit name, one reading for each API replica                                                                                                                                                                                                       |
+| `processId`, `residentKiB`                                   | The unit's main process and its resident memory (`VmRSS`), in KiB. Both `null`: the unit had no process, as while a replica is stopped. Another `processId` than before: the replica was restarted                                                                                   |
+| `storeRows.before`, `storeRows.after`                        | `atEpochMs`, and the rows of one moment: `tableRows`, by table name (below), and `authUserRows` and `groupRows`, the parts of `runtime_state_store` the `inspect` action prints under the same names. `before` is taken as the run is created, when its agents are already connected |
+| `notRecorded`, in place of a build, reading, count or memory | The figure could not be read; the text says why                                                                                                                                                                                                                                      |
 
 `tableRows` counts the tables a run adds rows to and leaves them in, so that two runs can be compared at a
 similar store size: `runtime_state_store`, `resource_inbox` (the inbox and every outbox, the ALM work rows
@@ -554,7 +592,8 @@ database server's own, so no query of the recorder is left there after it. Compa
 by store size. A run that ends during the first count is not counted again, and its `after` says so.
 
 The run waits for the recorder at its end: 1 to 3 s on the hosted store, about 13 s at worst, when neither
-systemd nor the database server answers. A run that ends during the first count waits for it, 17 s at most.
+systemd nor the database server answers. A run that ends during the first count waits for it, 17 s at most, and
+2 s more if no replica answers for its build.
 The first memory sample and the file itself come after the first count, so a recorder killed before then leaves none.
 
 A recorder that fails never fails the run. The run's log says "The api host figures were not recorded" when
@@ -570,20 +609,27 @@ request failure and writes `analysis/analysis.json`, `analysis/summary.md` and
 `analysis/fix-proposal.md` naming the failed request, its status and the error
 body. It writes no `performance.md`, because no run exists to measure.
 
+`Unexpected property` in that error usually means that the control server's build is
+older than the manifest. `build.id` in its `/health` names the build; the workflow
+**Deploy Hetzner Control Server** updates it.
+
 ## Failure Handling
 
 The recipe step is allowed to fail while the workflow continues long enough to
 copy artifacts and run analysis. The final workflow step fails the job if the
 distributed run did not pass.
 
-A manifest of the publication workload family (25 to 31) is judged once more, by the
+A manifest of the publication workload family (25 to 34) is judged once more, by the
 `Judge publication workload run` step. Its recipes pass a subscriber that got 95 % of the
 frames; the step fails the job unless every admitted frame reached every subscriber
 exactly once or is proven overtaken by a newer one, and also when the artifacts are
 missing or cut. The proof needs subscribers that connect with `almDiagnostics` `true` or
-`"admissions"`: manifests 26 to 31 state `"admissions"`; 25 states `false`, so every missing
+`"admissions"`: manifests 26 to 34 state `"admissions"`; 25 states `false`, so every missing
 frame fails it. A run that itself failed is judged failed, with what its logs lack so far
 and who was not compared. A run that has not ended is unusable evidence.
+A run of manifest 32 or 33 also fails if a session the stop dropped is not back in time or the
+replica did not come back. It is void, to be run again, if the stop was not made as planned, has no record or dropped
+none. Artifacts that cannot be read are no void run: fetch them again and judge again.
 With no verdict written, the step exits 2 and the reason is in its log. Read
 `analysis/publication-workload-verdict.md`, which is in the step summary too. "The verdict" in
 `packages/shared-test/rallar-bb-test/docs/alm-publication-workload.md` states the rule.

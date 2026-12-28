@@ -8,15 +8,24 @@ import type { SessionOfferWindows } from '@shared/api/group-sessions/session-off
 import type { MatchmakingPolicy } from '@shared/api/matchmaking/matchmaking-policy.ts';
 import type { GuestEventPolicy, TemporaryRoomPolicy } from '@shared/api/room-guests/temporary-room-policy.ts';
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
+import type { StateScope } from '@shared/api/state-types.ts';
 import type { RallarServerWsFanout } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
 import type { RallarCrdtDocumentTypePolicy } from '@shared/crdt/mod.ts';
 import type { WsQueueBoxServerCapacityLimits } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+
+import type { NearbyNetworkPolicy } from '../nearby/read-nearby-network.ts';
 
 export interface ApiV1ConfigurationProfile {
     readonly name: 'dev' | 'prod' | 'prod-hardened' | 'prod-in-memory';
     readonly productionHardening: boolean;
     readonly appliedEnvironmentOverrideNames: readonly string[];
 }
+
+/**
+ * How every WebSocket compresses what it carries: `dedicated` keeps one context per connection in both directions,
+ * `shared` keeps none between messages (less memory, more bytes), `off` negotiates no compression.
+ */
+export type ApiV1WebSocketCompression = 'dedicated' | 'shared' | 'off';
 
 export interface ApiV1HttpConfiguration {
     /** The address the server binds; a host whose proxy reaches it over loopback binds only loopback. */
@@ -28,6 +37,7 @@ export interface ApiV1HttpConfiguration {
     readonly preflightMaxAgeSeconds: number;
     /** The bound on the whole graceful stop after SIGTERM or SIGINT. */
     readonly shutdownDeadlineMs: number;
+    readonly webSocketCompression: ApiV1WebSocketCompression;
 }
 
 export interface ApiV1PublicApiConfiguration {
@@ -48,6 +58,7 @@ export interface ApiV1DatabasePoolConfiguration {
 interface ApiV1DatabaseCommonConfiguration {
     readonly applicationPool: ApiV1DatabasePoolConfiguration & {
         readonly statementTimeoutMs: number;
+        readonly idleInTransactionTimeoutMs: number;
     };
     readonly listenerPool: ApiV1DatabasePoolConfiguration;
 }
@@ -114,6 +125,8 @@ export interface ApiV1StateApiRateLimits {
     readonly windowMs: number;
     readonly request: number;
     readonly eventList: number;
+    /** Per address: calls that state a login no check has accepted. */
+    readonly refusedLogin: number;
 }
 
 export interface ApiV1CircuitBreakerConfiguration {
@@ -144,6 +157,7 @@ export interface ApiV1GroupConfiguration {
     readonly guestTransferWindowMsByApplication: Readonly<Record<string, number>>;
     readonly guestBookingByApplication: Readonly<Record<string, boolean>>;
     readonly guestEventPoliciesByApplication: Readonly<Record<string, GuestEventPolicy>>;
+    readonly eventInvitationScopes: readonly StateScope[];
     readonly temporaryRoomPoliciesByApplication: Readonly<Record<string, TemporaryRoomPolicy>>;
     readonly roomLobbyPoliciesByApplication: Readonly<Record<string, RoomLobby.Policy>>;
     readonly roomOwnedAppDataBindings: readonly RoomOwnedAppData.Binding[];
@@ -324,6 +338,26 @@ export interface ApiV1ObservabilityConfiguration {
     readonly startupSummary: boolean;
 }
 
+/**
+ * The links between API processes (live delivery, slice 3). They are on when all six settings are given and off
+ * when none is; a part of them is a configuration error. There is no mode without mutual TLS.
+ */
+export type ApiV1ReplicaLinkConfiguration =
+    | Readonly<{ mode: 'disabled'; }>
+    | ApiV1MutualTlsReplicaLinkConfiguration;
+
+export interface ApiV1MutualTlsReplicaLinkConfiguration {
+    readonly mode: 'mutual-tls';
+    /** The address the link listener binds: one only the other API hosts reach, never a public one. */
+    readonly listenHostname: string;
+    readonly listenPort: number;
+    /** The `wss:` address the other processes dial; its host is one this host's certificate names. */
+    readonly advertisedAddress: string;
+    readonly certificatePath: string;
+    readonly privateKeyPath: string;
+    readonly certificateAuthorityPath: string;
+}
+
 export interface ApiV1FriendsConfiguration extends FriendsConfig {
     readonly rateLimit: ApiV1RateLimitConfiguration;
 }
@@ -345,7 +379,13 @@ export interface ApiV1TournamentConfiguration {
     readonly rateLimit: ApiV1RateLimitConfiguration;
 }
 
+export interface ApiV1NearbyConfiguration {
+    readonly scopes: readonly StateScope[];
+    readonly policy: NearbyNetworkPolicy;
+}
+
 export interface ApiV1Configuration {
+    readonly nearby: ApiV1NearbyConfiguration | null;
     readonly webPush: EventWebPush.Credentials | null;
     readonly profile: ApiV1ConfigurationProfile;
     readonly http: ApiV1HttpConfiguration;
@@ -370,4 +410,5 @@ export interface ApiV1Configuration {
     readonly wsCapacityLimits: WsQueueBoxServerCapacityLimits;
     readonly blackBox: ApiV1BlackBoxConfiguration;
     readonly observability: ApiV1ObservabilityConfiguration;
+    readonly replicaLink: ApiV1ReplicaLinkConfiguration;
 }

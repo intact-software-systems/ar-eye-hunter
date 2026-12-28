@@ -307,6 +307,7 @@ function createCriterionFingerprintFixture(
     const planning = createGroupTopologyRuntimeOwners({
         findGroupSnapshotByRef: () => state.current,
         readCurrentGroupSnapshot: async () => state.current,
+        readDeadLinkReports: async () => [],
         readRttMeasurements: () => [],
         topologyService,
         topologySnapshotRepository: snapshots

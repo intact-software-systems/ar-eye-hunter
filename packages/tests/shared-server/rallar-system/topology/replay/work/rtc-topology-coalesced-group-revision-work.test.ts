@@ -688,13 +688,15 @@ describe('computeRtcTopologyInputFingerprint', () => {
             group: withSessions(createGroupSnapshot(4, 3), ['session-a', 'session-b']),
             effectiveConfig: EFFECTIVE_CONFIG,
             kindHysteresisWidths: KIND_HYSTERESIS_WIDTHS,
-            rttReportingDegreeLimit: 5
+            rttReportingDegreeLimit: 5,
+            deadLinkReports: []
         });
         const reversed = computeRtcTopologyInputFingerprint({
             group: withSessions(createGroupSnapshot(4, 3), ['session-b', 'session-a']),
             effectiveConfig: EFFECTIVE_CONFIG,
             kindHysteresisWidths: KIND_HYSTERESIS_WIDTHS,
-            rttReportingDegreeLimit: 5
+            rttReportingDegreeLimit: 5,
+            deadLinkReports: []
         });
 
         expect(forward).toMatch(/^sha256:[0-9a-f]{64}$/);
@@ -706,13 +708,15 @@ describe('computeRtcTopologyInputFingerprint', () => {
             group: withSessions(createGroupSnapshot(4, 3), ['session-a', 'session-b']),
             effectiveConfig: EFFECTIVE_CONFIG,
             kindHysteresisWidths: KIND_HYSTERESIS_WIDTHS,
-            rttReportingDegreeLimit: 5
+            rttReportingDegreeLimit: 5,
+            deadLinkReports: []
         });
         const grownSessions = computeRtcTopologyInputFingerprint({
             group: withSessions(createGroupSnapshot(4, 3), ['session-a', 'session-b', 'session-c']),
             effectiveConfig: EFFECTIVE_CONFIG,
             kindHysteresisWidths: KIND_HYSTERESIS_WIDTHS,
-            rttReportingDegreeLimit: 5
+            rttReportingDegreeLimit: 5,
+            deadLinkReports: []
         });
         const renamedGroup = createGroupSnapshot(4, 3);
         const renamed = computeRtcTopologyInputFingerprint({
@@ -722,13 +726,15 @@ describe('computeRtcTopologyInputFingerprint', () => {
             },
             effectiveConfig: EFFECTIVE_CONFIG,
             kindHysteresisWidths: KIND_HYSTERESIS_WIDTHS,
-            rttReportingDegreeLimit: 5
+            rttReportingDegreeLimit: 5,
+            deadLinkReports: []
         });
         const reconfigured = computeRtcTopologyInputFingerprint({
             group: createGroupSnapshot(4, 3),
             effectiveConfig: { ...EFFECTIVE_CONFIG, degreeLimit: 4 },
             kindHysteresisWidths: KIND_HYSTERESIS_WIDTHS,
-            rttReportingDegreeLimit: 5
+            rttReportingDegreeLimit: 5,
+            deadLinkReports: []
         });
 
         expect(new Set([base, grownSessions, renamed, reconfigured]).size).toBe(4);
@@ -750,14 +756,16 @@ describe('computeRtcTopologyInputFingerprint', () => {
                 group: renewed,
                 effectiveConfig: EFFECTIVE_CONFIG,
                 kindHysteresisWidths: KIND_HYSTERESIS_WIDTHS,
-                rttReportingDegreeLimit: 5
+                rttReportingDegreeLimit: 5,
+                deadLinkReports: []
             })
         ).toBe(
             computeRtcTopologyInputFingerprint({
                 group: snapshot,
                 effectiveConfig: EFFECTIVE_CONFIG,
                 kindHysteresisWidths: KIND_HYSTERESIS_WIDTHS,
-                rttReportingDegreeLimit: 5
+                rttReportingDegreeLimit: 5,
+                deadLinkReports: []
             })
         );
     });

@@ -1,8 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
+
+import { decodeTournamentSnapshot } from '../../packages/shared/api/tournaments/tournament-snapshot.ts';
 import type { TournamentMatch } from '../../packages/shared/api/tournaments/tournament-types.ts';
 import { assertIdleViewReads } from './assert-idle-view-reads.ts';
 import { localStartInput } from './local-start-input.ts';
 import { openArenaOperations } from './room-player-journey.ts';
+
+const MATCH_START_DELAY_MS = 30_000;
+
+/** The start delay and the time the host's page may take to offer the start. */
+const MATCH_STARTABLE_TIMEOUT_MS = MATCH_START_DELAY_MS + 45_000;
 
 /** Real accounts register, check in and enter through the same controls as human players. */
 export async function registerTournament(
@@ -81,7 +88,6 @@ async function createTournamentPreview(
         title
     );
     await expect(panel(host).locator('ol li')).toHaveCount(0);
-    await assertIdleViewReads(linkGuest, 'tournaments');
     return { host, title, linkGuest };
 }
 
@@ -153,19 +159,68 @@ export async function startTournamentMatch(
     competitors: readonly [Page, Page],
     slot: TournamentMatch['slot']
 ): Promise<void> {
-    const semifinal = panel(host).getByRole('article', { name: slot, exact: true });
-    const startInput = await localStartInput(host, 30000);
-    await semifinal.getByLabel('Match start', { exact: true }).fill(startInput.input);
+    const start = await localStartInput(host, MATCH_START_DELAY_MS);
+    await prepareTournamentMatch({ host, competitors, slot, startInput: start.input });
+    await enterTournamentMatch(host, competitors, slot);
+}
+
+/**
+ * Starts the first semifinal once the fourth player's open bracket has made its one timed read, which is due at the
+ * scheduled start, and has then read nothing more. Only here can a timed read that repeats show.
+ */
+export async function startFirstTournamentMatch(players: readonly [Page, Page, Page, Page]): Promise<void> {
+    const [host, guest, , idle] = players;
+    const start = await localStartInput(host, MATCH_START_DELAY_MS);
+    await Promise.all([
+        idle.waitForResponse((response) => isTournamentReadSince(response, start.epochMs), {
+            timeout: MATCH_STARTABLE_TIMEOUT_MS
+        }),
+        prepareTournamentMatch({
+            host,
+            competitors: [host, guest],
+            slot: 'semifinal-1',
+            startInput: start.input
+        })
+    ]);
+    await assertIdleViewReads(idle, 'tournaments');
+    await enterTournamentMatch(host, [host, guest], 'semifinal-1');
+}
+
+async function isTournamentReadSince(response: Response, epochMs: number): Promise<boolean> {
+    if (
+        response.request().method() !== 'GET' || !response.ok() ||
+        !/^\/api\/tournaments\/apps\/.+\/tournaments\/[^/]+$/.test(new URL(response.url()).pathname)
+    ) {
+        return false;
+    }
+    return decodeTournamentSnapshot(await response.json()).observedAtEpochMs >= epochMs;
+}
+
+interface TournamentMatchPreparation {
+    readonly host: Page;
+    readonly competitors: readonly [Page, Page];
+    readonly slot: TournamentMatch['slot'];
+    readonly startInput: string;
+}
+
+/** Schedules the match and checks both players in, until its start time has passed and the host may start it. */
+async function prepareTournamentMatch(match: TournamentMatchPreparation): Promise<void> {
+    const { host, competitors, slot, startInput } = match;
+    const semifinal = tournamentMatch(host, slot);
+    await semifinal.getByLabel('Match start', { exact: true }).fill(startInput);
     await semifinal.getByRole('button', { name: 'Schedule match', exact: true }).click();
     for (const player of competitors) {
-        await panel(player).getByRole('article', { name: slot, exact: true }).getByRole('button', {
-            name: 'Check in for match',
-            exact: true
-        }).click();
+        await tournamentMatch(player, slot).getByRole('button', { name: 'Check in for match', exact: true }).click();
     }
-    const start = semifinal.getByRole('button', { name: 'Start tournament match', exact: true });
-    await expect(start).toBeEnabled({ timeout: 45000 });
-    await start.click();
+    await expect(startMatchButton(host, slot)).toBeEnabled({ timeout: 45000 });
+}
+
+async function enterTournamentMatch(
+    host: Page,
+    competitors: readonly [Page, Page],
+    slot: TournamentMatch['slot']
+): Promise<void> {
+    await startMatchButton(host, slot).click();
     for (const player of competitors) {
         const entry = player.getByRole('region', { name: 'Shared room entry', exact: true });
         const entered = entry.getByText(/^Entered /);
@@ -180,6 +235,10 @@ export async function startTournamentMatch(
         }
         await expect(entry.getByRole('alert')).toHaveCount(0);
     }
+}
+
+function startMatchButton(host: Page, slot: TournamentMatch['slot']): Locator {
+    return tournamentMatch(host, slot).getByRole('button', { name: 'Start tournament match', exact: true });
 }
 
 export function tournamentMatch(page: Page, slot: TournamentMatch['slot']) {

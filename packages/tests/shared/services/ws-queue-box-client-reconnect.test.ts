@@ -31,8 +31,23 @@ interface FailingReconnectInput {
 }
 
 interface FailingReconnect {
+    readonly client: JsonWebSocketClient;
     readonly service: WsQueueBoxClientService;
     readonly readWaitsMs: () => number[];
+}
+
+interface SwitchableReconnect {
+    readonly client: JsonWebSocketClient;
+    readonly service: WsQueueBoxClientService;
+    readonly socket: TestWebSocket;
+    setServerReachable(reachable: boolean): void;
+    setEligible(eligible: boolean): void;
+}
+
+/** One way a dropped or ended socket does not end in giving up. */
+interface NoExhaustion {
+    readonly name: string;
+    readonly happen: (reconnect: SwitchableReconnect) => Promise<void>;
 }
 
 describe('WsQueueBoxClientService reconnect lifecycle', () => {
@@ -176,6 +191,44 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
                 readyState: 'open'
             })
         );
+    });
+
+    it('reconnects at once when its silent socket is dropped, and ignores what that socket still reports', async () => {
+        const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
+        const service = createDefaultReconnectService(client);
+        const silent = await openInitialConnection(client);
+        service.enableReconnect();
+        const closes: { readonly code: number; readonly reason: string; readonly wasClean: boolean; }[] = [];
+        let receivedFrames = 0;
+        client.onWebsocketCallbacksDo('observer', {
+            onClose: ({ code, reason, wasClean }) => closes.push({ code, reason, wasClean })
+        });
+        client.onWebSocketMessageDo('observer', { onMessage: async () => void (receivedFrames += 1) });
+
+        client.dropSilentSocket();
+        expect(silent.closedWith).toBeDefined();
+        expect(closes).toEqual([{ code: 1006, reason: 'silent-socket', wasClean: false }]);
+        // Before the replacement exists, and once it is open.
+        silent.receive('{"late":1}');
+        silent.disconnect(1000, 'connection-replaced');
+        await vi.waitFor(() => expect(TestWebSocket.instances).toHaveLength(2));
+        TestWebSocket.instances[1].open();
+        silent.receive('{"late":2}');
+        silent.disconnect(1000, 'connection-replaced');
+
+        await vi.waitFor(() => expect(service.readHealth()).toMatchObject({ readyState: 'open', reconnecting: false }));
+        expect(service.readHealth()).toMatchObject({ reconnectEnabled: true, replaced: false });
+        expect(closes).toHaveLength(1);
+        expect(receivedFrames).toBe(0);
+        expect(TestWebSocket.instances).toHaveLength(2);
+    });
+
+    it('drops nothing when no socket is open', async () => {
+        const client = new JsonWebSocketClient('ws://test', createPassThroughTransportFaultPort());
+        createDefaultReconnectService(client).enableReconnect();
+        client.dropSilentSocket();
+        await Promise.resolve();
+        expect(TestWebSocket.instances).toEqual([]);
     });
 
     it('yields a replaced session connection without requesting another socket, and reads replaced until a later connect enables reconnect', async () => {
@@ -387,6 +440,82 @@ describe('WsQueueBoxClientService reconnect lifecycle', () => {
         expect(attempts.service.readHealth().reconnectExhausted).toBe(true);
     });
 
+    it.each([
+        { limit: 'tries', toFailure: () => new Unanswered(), untilExhaustedMs: 140_000 },
+        { limit: 'time', toFailure: () => new Promise<never>(() => {}), untilExhaustedMs: 260_000 }
+    ])('tells its socket callbacks once that it gave up when it is out of $limit', async ({ toFailure, untilExhaustedMs }) => {
+        const attempts = await startFailingReconnect({ randomUnit: 0.5, toFailure });
+        const reports = recordExhaustionReports(attempts.client, attempts.service);
+
+        await vi.advanceTimersByTimeAsync(100_000);
+        expect(reports).toEqual([]);
+        await vi.advanceTimersByTimeAsync(untilExhaustedMs + 300_000);
+
+        expect(reports).toEqual([{ reconnectEnabled: false, reconnectExhausted: true }]);
+    });
+
+    it.each(
+        [
+            {
+                name: 'another connect of the session replaced it',
+                happen: async ({ socket }) => socket.disconnect(1000, 'connection-replaced')
+            },
+            {
+                name: 'the server closed a logged-out session',
+                happen: async ({ socket }) => socket.disconnect(1000, 'auth-logout')
+            },
+            {
+                name: 'its session ended while it retried',
+                happen: async ({ socket, setServerReachable, setEligible }) => {
+                    setServerReachable(false);
+                    socket.disconnect(1006, 'network-lost');
+                    await vi.advanceTimersByTimeAsync(0);
+                    setEligible(false);
+                }
+            },
+            {
+                name: 'reconnect was disabled while it retried',
+                happen: async ({ socket, service, setServerReachable }) => {
+                    setServerReachable(false);
+                    socket.disconnect(1006, 'network-lost');
+                    await vi.advanceTimersByTimeAsync(0);
+                    service.disableReconnect();
+                }
+            },
+            {
+                name: 'a later try connected',
+                happen: async ({ socket, setServerReachable }) => {
+                    setServerReachable(false);
+                    socket.disconnect(1006, 'network-lost');
+                    await vi.advanceTimersByTimeAsync(0);
+                    setServerReachable(true);
+                    await vi.advanceTimersByTimeAsync(500);
+                    TestWebSocket.instances.at(-1)?.open();
+                }
+            }
+        ] satisfies readonly NoExhaustion[]
+    )('does not tell that it gave up when $name, and still tells once when a later drop exhausts it', async ({ happen }) => {
+        const reconnect = await startSwitchableReconnect();
+        const { client, service } = reconnect;
+        const reports = recordExhaustionReports(client, service);
+
+        await happen(reconnect);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(reports).toEqual([]);
+        expect(service.readHealth()).toMatchObject({ reconnecting: false, reconnectExhausted: false });
+
+        reconnect.setServerReachable(true);
+        reconnect.setEligible(true);
+        const later = await openInitialConnection(client);
+        service.enableReconnect();
+        reconnect.setServerReachable(false);
+        later.disconnect(1006, 'network-lost');
+        await vi.advanceTimersByTimeAsync(60_000);
+
+        expect(service.readHealth().reconnectExhausted).toBe(true);
+        expect(reports).toEqual([{ reconnectEnabled: false, reconnectExhausted: true }]);
+    });
+
     it('aborts the real pending socket when an individual reconnect attempt times out', async () => {
         vi.useFakeTimers();
         vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -478,9 +607,55 @@ async function startFailingReconnect({ randomUnit, toFailure }: FailingReconnect
     service.enableReconnect();
     socket.disconnect(1006, 'network-lost');
     return {
+        client,
         service,
         readWaitsMs: () => attemptedAtMs.slice(1).map((atMs, index) => atMs - attemptedAtMs[index])
     };
+}
+
+/** A client that gives up after three tries, whose server and session the test takes away and brings back. */
+async function startSwitchableReconnect(): Promise<SwitchableReconnect> {
+    vi.useFakeTimers();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let reachable = true;
+    let eligible = true;
+    const client = new JsonWebSocketClient(() => {
+        if (!reachable) {
+            throw new Error('offline');
+        }
+        return 'ws://test';
+    }, createPassThroughTransportFaultPort());
+    const service = createDefaultReconnectService(client, {
+        reconnect: { maxAttempts: 3, canReconnect: () => eligible }
+    });
+    const socket = await openInitialConnection(client);
+    service.enableReconnect();
+    return {
+        client,
+        service,
+        socket,
+        setServerReachable: (next) => {
+            reachable = next;
+        },
+        setEligible: (next) => {
+            eligible = next;
+        }
+    };
+}
+
+/** What the client's health reads each time it tells a socket callback that it gave up reconnecting. */
+function recordExhaustionReports(
+    client: JsonWebSocketClient,
+    service: WsQueueBoxClientService
+): readonly Pick<WsQueueBoxClientService.Health, 'reconnectEnabled' | 'reconnectExhausted'>[] {
+    const reports: Pick<WsQueueBoxClientService.Health, 'reconnectEnabled' | 'reconnectExhausted'>[] = [];
+    client.onWebsocketCallbacksDo('exhaustion-observer', {
+        onReconnectExhausted: () => {
+            const { reconnectEnabled, reconnectExhausted } = service.readHealth();
+            reports.push({ reconnectEnabled, reconnectExhausted });
+        }
+    });
+    return reports;
 }
 
 async function openInitialConnection(client: JsonWebSocketClient): Promise<TestWebSocket> {

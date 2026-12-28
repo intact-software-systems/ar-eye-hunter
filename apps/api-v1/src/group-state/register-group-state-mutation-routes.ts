@@ -1,6 +1,6 @@
-import { requireGuestBookingApplication } from './guests/register-guest-booking-routes.ts';
-import { requireRoomParticipantSession } from './group-state-route-authorization.ts';
 import type { Hono } from 'hono';
+import { isLobbySeatRequest, requireRoomRouteSession } from './group-state-route-authorization.ts';
+import { requireGuestBookingApplication } from './guests/register-guest-booking-routes.ts';
 
 import type { AppointGroupDirectorRequest, CreateGroupRequest, UpdateGroupRequest } from '@shared/api/state-types.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
@@ -37,6 +37,7 @@ function registerCreateGroupRoute(
                 requireGuestBookingApplication(dependencies, scope.applicationId, request.guestBooking === true);
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
@@ -67,13 +68,14 @@ function registerUpdateGroupRoute(
         '/api/state/apps/:applicationId/workspaces/:workspaceId/groups/:groupId/requests/:requestId',
         async (context) => {
             try {
-                const authSession = await requireRoomParticipantSession({ request: context.req, roomRef: { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') }, dependencies });
+                const authSession = await requireRoomRouteSession(context, dependencies);
                 const scope = toGroupStateRouteScope(context);
                 const groupId = context.req.param('groupId');
                 const request = await readGroupStateRouteRequest<UpdateGroupRequest>(context);
                 await authorization.assertCanUpdateGroup(authSession.clientId, { ...scope, groupId }, request);
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({
@@ -86,10 +88,9 @@ function registerUpdateGroupRoute(
                         })
                     )
                 });
-                const response = request.roomLobby?.operation === 'release' || request.roomLobby?.operation === 'wait'
-                    ? { roomRef: { ...scope, groupId } }
-                    : written.snapshot;
-                return context.json(response);
+                return context.json(
+                    isLobbySeatRequest(request) ? { roomRef: { ...scope, groupId } } : written.snapshot
+                );
             }
             catch (error) {
                 return toGroupMutationErrorResponse(context, error);
@@ -106,11 +107,12 @@ function registerAppointGroupDirectorRoute(
         `${GROUP_PATH}/director/appoint/requests/:requestId`,
         async (context) => {
             try {
-                const authSession = await requireRoomParticipantSession({ request: context.req, roomRef: { ...toGroupStateRouteScope(context), groupId: context.req.param('groupId') }, dependencies });
+                const authSession = await requireRoomRouteSession(context, dependencies);
                 const scope = toGroupStateRouteScope(context);
                 const groupId = context.req.param('groupId');
                 const written = toGroupStateResponse({
                     kind: 'mutation',
+                    principalId: authSession.clientId,
                     written: await dependencies.writeGroupAppInbox(
                         authSession,
                         toGroupStateCommand({

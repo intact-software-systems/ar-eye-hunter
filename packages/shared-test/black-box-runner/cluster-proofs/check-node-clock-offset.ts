@@ -1,6 +1,8 @@
 import { readServerClockSample } from '@shared-web/browser/connection/server-clock/read-server-clock-sample.ts';
 import { computeRemoteClockWindow, type RemoteClockObservation } from '@shared/resilience/remote-clock.ts';
 
+const MAX_SAMPLE_AGE_MS = 2_000;
+
 export interface ClockProbeNode {
     readonly origin: string;
     readonly peerId: string;
@@ -30,10 +32,14 @@ export function checkNodeClockOffset(pair: NodeClockPair, nowMonotonicMs: number
 }
 
 function projectWindow(observation: RemoteClockObservation, nowMonotonicMs: number) {
+    if (nowMonotonicMs - observation.responseReceivedAtMonotonicMs > MAX_SAMPLE_AGE_MS) {
+        throw new Error('Clock sample has expired; the pair must be read together.');
+    }
     const window = computeRemoteClockWindow({
         observation,
         nowMonotonicMs,
-        policy: { maxRoundTripMs: 500, maxAgeMs: 2_000, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 }
+        unmeasuredElapsedMs: 0,
+        policy: { maxUncertaintyMs: 500, maxRelativeDriftPpm: 1_000, maxMonotonicErrorMs: 2 }
     });
     if (window.left) {
         throw new Error(window.left.join(' '));
@@ -54,9 +60,14 @@ export async function sampleNode(baseUrl: string, expectedServerPeerId: string) 
 
 export async function sampleNodeClockPair(calibration: ClockProbeNode, enforcement: ClockProbeNode) {
     const [first, second] = await Promise.allSettled([
-        sampleNode(calibration.origin, calibration.peerId), sampleNode(enforcement.origin, enforcement.peerId)
+        sampleNode(calibration.origin, calibration.peerId),
+        sampleNode(enforcement.origin, enforcement.peerId)
     ]);
-    if (first.status === 'rejected') throw first.reason;
-    if (second.status === 'rejected') throw second.reason;
+    if (first.status === 'rejected') {
+        throw first.reason;
+    }
+    if (second.status === 'rejected') {
+        throw second.reason;
+    }
     return { calibration: first.value, enforcement: second.value };
 }

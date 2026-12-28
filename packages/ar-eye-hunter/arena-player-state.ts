@@ -113,32 +113,31 @@ export function stepLocalPlayer(
     if (input.pause) {
         return player;
     }
-    if (player.vitals.deadUntilEpochMs && player.vitals.deadUntilEpochMs > nowEpochMs) {
+    if (player.vitals.health <= 0) {
         return { ...player, velocity: [0, 0, 0] };
     }
-    const revived = reviveLocalPlayer(player, nowEpochMs);
     const dt = Math.min(0.05, Math.max(0, dtMs / 1000));
-    const movement = computeLocalMovement({ player: revived, input, dt, nowEpochMs });
-    const integrated = integrateLocalMovement({ player: revived, velocity: movement.velocity, dt, arenaHalfSize });
+    const movement = computeLocalMovement({ player, input, dt, nowEpochMs });
+    const integrated = integrateLocalMovement({ player, velocity: movement.velocity, dt, arenaHalfSize });
     const energy = clamp(
-        revived.combat.energy + (input.sprint ? -18 : 24) * dt + (movement.slideUntil ? -10 * dt : 0),
+        player.combat.energy + (input.sprint ? -18 : 24) * dt + (movement.slideUntil ? -10 * dt : 0),
         0,
         100
     );
     return {
-        ...revived,
+        ...player,
         ...integrated,
         slideUntilEpochMs: movement.slideUntil,
         dashUntilEpochMs: movement.dashUntil,
         combat: {
-            ...decayCombo(revived.combat, nowEpochMs),
+            ...decayCombo(player.combat, nowEpochMs),
             energy: round2(energy),
             dashReadyAtEpochMs: movement.startedDash
                 ? nowEpochMs + DASH_COOLDOWN_MS
-                : revived.combat.dashReadyAtEpochMs,
+                : player.combat.dashReadyAtEpochMs,
             slideReadyAtEpochMs: movement.startedSlide
                 ? nowEpochMs + SLIDE_COOLDOWN_MS
-                : revived.combat.slideReadyAtEpochMs
+                : player.combat.slideReadyAtEpochMs
         }
     };
 }
@@ -154,20 +153,6 @@ export function decayCombo(combat: PlayerCombatState, nowEpochMs: number): Playe
     };
 }
 
-function reviveLocalPlayer(player: LocalPlayerState, nowEpochMs: number): LocalPlayerState {
-    return player.vitals.health <= 0 && player.vitals.deadUntilEpochMs && player.vitals.deadUntilEpochMs <= nowEpochMs
-        ? {
-            ...player,
-            vitals: {
-                ...player.vitals,
-                health: player.vitals.maxHealth,
-                deadUntilEpochMs: undefined,
-                respawnedAtEpochMs: nowEpochMs
-            },
-            loadout: createInitialLoadoutState()
-        }
-        : player;
-}
 interface LocalMovementInput {
     readonly player: LocalPlayerState;
     readonly input: PlayerInputState;

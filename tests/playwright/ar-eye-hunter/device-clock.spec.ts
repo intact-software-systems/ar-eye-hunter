@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { roomBrowserTest, setDeviceClockAhead } from '../room-browser-fixture.ts';
 import { appointArenaDirector, signInRoomPlayer } from '../room-player-journey.ts';
 import { enterDirectedArena } from './enter-directed-arena.ts';
+import { keepPointerFree } from './keep-pointer-free.ts';
 
 const COUNTED_HITS = 3;
 
@@ -38,6 +39,7 @@ roomBrowserTest(
 
         await roomBrowserTest.step('the director counts the hits of the guest', async () => {
             // Both players start on one spot and look the same way, so a step forward is into the other's line of fire.
+            await keepPointerFree(guest);
             await walk(host, 'KeyW', 1_000);
             const hits = await readCanvasCount(host, 'data-arena-accepted-hit-count');
             // A software-rendered page may take some seconds for each shot.
@@ -85,6 +87,4 @@ async function walk(page: Page, key: string, durationMs: number): Promise<void> 
 
 async function fireShot(page: Page): Promise<void> {
     await getArenaCanvas(page).click({ position: { x: 640, y: 360 }, force: true });
-    // A page that holds the pointer sends every click to the arena.
-    await page.evaluate(() => document.exitPointerLock());
 }

@@ -377,6 +377,20 @@ describe('an arena chosen while its player is leaving one', () => {
         expect(arenaRoomEntry.getState().status).toBe('idle');
     });
 
+    it('is left without a message, and the room list is read again, when its owner is out although the leave is refused', async () => {
+        const listed = toRallarRoomSummary({ snapshot: arenaMembershipSnapshot(), sessionId: session.sessionId, currentRoomRef: undefined });
+        mockRallar.rooms.refresh.mockResolvedValue({ rooms: [{ ...listed, name: 'Read after the leave' }], currentRoomId: undefined });
+        await pressLeave();
+        await endPresence();
+        await endLeave('refused');
+
+        expect(arena.current?.roomId).toBeUndefined();
+        expect(arena.current?.error).toBeUndefined();
+        expect(arena.current?.leaving).toBe(false);
+        expect(arena.current?.rooms.map((room) => room.name)).toEqual(['Read after the leave']);
+        expect(arenaRoomEntry.getState().status).toBe('idle');
+    });
+
     it('is not entered by a refused leave when another arena had refused its player before', async () => {
         mockRallar.rooms.join.mockRejectedValueOnce(new Error('Group not found'));
         await act(async () => chooseByEntry('typo'));
@@ -438,7 +452,9 @@ describe('an arena chosen while its player is leaving one', () => {
 
         await endLeave(outcome);
         expect(await readDisabledControls()).toEqual([]);
-        expect(arena.current?.error).toBe(outcome === 'refused' ? 'Cannot remove the last owner' : undefined);
+        expect(arena.current?.error).toBe(
+            outcome === 'refused' ? 'The server did not confirm that you left the arena. Try again.' : undefined
+        );
         expect(entries).toEqual(['arena-1']);
     });
 });
