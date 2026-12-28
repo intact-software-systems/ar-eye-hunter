@@ -11,6 +11,7 @@ import { FakeRuntimeStateRepository } from '../../../../packages/tests/shared-se
 import { AuthPasswordDerivationAdmission } from '@shared-server/rallar-system/auth/credentials/auth-password-derivation-admission.ts';
 import type { AuthSessionRepository } from '@shared-server/rallar-system/auth/persistence/auth-session-repository.ts';
 import type { ClientRestSnapshotReadSelector } from '@shared-server/rallar-system/client-state/snapshot/client-rest-snapshot-read-selector.ts';
+import type { DirectMessageDelivery } from '@shared-server/rallar-system/communication/direct-message-delivery.ts';
 import type { GroupRestSnapshotReadSelector } from '@shared-server/rallar-system/group-state/snapshot/group-rest-snapshot-read-selector.ts';
 import type { GroupStateCurrentSnapshotCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-current-snapshot-cache.ts';
 import type { GroupStateMembershipCache } from '@shared-server/rallar-system/group-state/snapshot/group-state-membership-cache.ts';
@@ -76,6 +77,7 @@ test('requireApiV1Runtime preserves every complete API capability identity', () 
     assert.equal(complete.readAlmDeliveredMarkers, additions.readAlmDeliveredMarkers);
     assert.equal(complete.readReplicaLinks, additions.readReplicaLinks);
     assert.equal(complete.readRtcSignalCounts, additions.readRtcSignalCounts);
+    assert.equal(complete.fastMessages, additions.fastMessages);
     assert.equal(complete.groupCurrentSnapshotCache, additions.groupCurrentSnapshotCache);
     assert.equal(complete.groupMembershipCache, additions.groupMembershipCache);
     assert.equal(complete.backgroundTasks, additions.backgroundTasks);
@@ -157,6 +159,7 @@ interface RuntimeAdditions {
     readonly readAlmDeliveredMarkers: () => Promise<number>;
     readonly readReplicaLinks: () => AdminOperationsReplicaLinks;
     readonly readRtcSignalCounts: () => AdminOperationsRtcSignalCounts;
+    readonly fastMessages: DirectMessageDelivery;
     readonly groupCurrentSnapshotCache: GroupStateCurrentSnapshotCache;
     readonly groupMembershipCache: GroupStateMembershipCache;
     readonly backgroundTasks: ApiV1BackgroundTaskLifecycle;
@@ -210,6 +213,7 @@ function createRuntimeAdditions(): RuntimeAdditions {
         almParkLosses: new ALInboundParkLosses(),
         readAlmDeliveredMarkers: () => Promise.resolve(0),
         readRtcSignalCounts: () => NO_RTC_SIGNAL_COUNTS,
+        fastMessages: {} as DirectMessageDelivery,
         readReplicaLinks: () => ({
             mode: 'disabled' as const,
             links: [],

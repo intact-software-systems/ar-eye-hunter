@@ -8,6 +8,7 @@ import { newALNackControlMessage } from '@shared/al-contracts/al-control.ts';
 import { resolveALAdmittedRoomAudience } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import type { ALMessageRejection } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import { isALUnicastAddressedTo } from '@shared/al-contracts/is-al-unicast-addressed-to.ts';
+import { isALFastMessage } from '@shared/al-contracts/publication/is-al-fast-message.ts';
 import type { ALInboundMessageRuntime } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import type { GroupRef } from '@shared/api/group-types.ts';
 import { isReservedRallarWsTopicId, RALLAR_DEFAULT_MAX_MESSAGE_PAYLOAD_BYTES } from '@shared/api/rallar-validation.ts';
@@ -22,6 +23,7 @@ import type {
     RallarServerWsTopicDeclarations,
     RallarServerWsTopicPolicy
 } from '@shared/api/ws-topic-policy/rallar-server-ws-topic-policy.ts';
+import { resolveRallarServerWsFastRefusal } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-fast-refusal.ts';
 import { resolveRallarServerWsTopicFanout } from '@shared/api/ws-topic-policy/resolve-rallar-server-ws-topic-fanout.ts';
 import { toRallarServerWsTopicPolicy } from '@shared/api/ws-topic-policy/to-rallar-server-ws-topic-policy.ts';
 import { Either } from '@shared/resilience/Either.ts';
@@ -146,6 +148,7 @@ export class RallarServerWsRouter {
     private readonly readServerPublishAudience: RallarServerWsRouterOptions['readServerPublishAudience'];
     private readonly wakeOutbox: RallarServerWsRouterOptions['wakeOutbox'];
     private readonly livePublication: RallarServerWsRouterOptions['livePublication'];
+    private readonly fastMessages: RallarServerWsRouterOptions['fastMessages'];
     private readonly service: WsQueueBoxServerService;
     private readonly nowEpochMs: () => number;
     /** The peer id the WS server answers as: the id clients address it by and its own publishes carry (D57, D58). */
@@ -160,9 +163,14 @@ export class RallarServerWsRouter {
         assertAdvertisedPayloadLimit(maxPayloadBytes);
         this.service = service;
         this.serverPeerId = service.name;
-        this.registry = new RallarServerWsTopicRegistry(options.grantedTopics);
         this.sendNacks = options.sendNacks ?? true;
         this.defaultFanout = options.defaultFanout ?? 'live-only';
+        this.fastMessages = options.fastMessages;
+        this.registry = new RallarServerWsTopicRegistry({
+            grantedTopics: options.grantedTopics,
+            defaultFanout: this.defaultFanout,
+            deliversFast: options.fastMessages !== undefined
+        });
         this.topicDeclarations = {
             defaultFanout: this.defaultFanout,
             allowImplicitUserTopics: options.allowImplicitUserTopics ?? true,
@@ -208,6 +216,9 @@ export class RallarServerWsRouter {
                     computeAdmittedRallarServerWsMessage(message, entry.audit.expiryTs.epochMilliseconds),
                     context.source
                 )
+        });
+        this.service.onFastMessageDo({
+            onMessage: async (message, scope) => await this.deliverFastMessage(message, scope)
         });
         this.installed = true;
         return this;
@@ -339,7 +350,59 @@ export class RallarServerWsRouter {
         };
     }
 
+    /**
+     * The recipients are served first; what subscribed to the topic here runs after that and is not waited for, so a slow
+     * or failing listener costs no recipient anything (D1251).
+     */
+    private async deliverFastMessage(message: ALMessage, scope: StateScope): Promise<void> {
+        const isAdmitted = await this.fastMessages?.accept(message, scope) === true;
+        if (isAdmitted && this.registry.hasListener(message)) {
+            void this.notifyFastListeners(message, scope).catch((error) =>
+                console.error('A listener of a fast message failed:', toError(error))
+            );
+        }
+    }
+
+    private async notifyFastListeners(message: ALMessage, scope: StateScope): Promise<void> {
+        const decoded = decodeRallarServerWsIngress(message);
+        if (decoded.kind === 'decoded') {
+            await this.registry.notifyListeners(
+                toRallarServerWsMessage(decoded.value, message, this.nowEpochMs()),
+                this.toMessageContext(this.registry.find(message), message, scope)
+            );
+        }
+    }
+
+    /**
+     * What the message and its topic say by themselves. The room is asked by the delivery, which remembers it, so no
+     * room is read here.
+     */
+    private authorizeFastMessage(message: ALMessage): WsServerInboundAuthorization {
+        const rejection = isMiddlewareOwnedMessage(message)
+            ? {
+                code: 'unsupported' as const,
+                reason: 'unsupported' as const,
+                logMessage: `Rejected a fast message on a topic or type of the platform: ${message.route.topicId}`
+            }
+            : this.decodeIngress(message).left;
+        return rejection === undefined ? { authorized: true } : this.toRefusedAuthorization(rejection);
+    }
+
+    private toRefusedAuthorization(rejection: RallarServerWsRouter.Rejection): WsServerInboundAuthorization {
+        return {
+            authorized: false,
+            reason: rejection.reason,
+            rejectionCode: rejection.code,
+            logMessage: rejection.logMessage,
+            sendNack: this.sendNacks,
+            serverSnapshotVersion: rejection.serverSnapshotVersion
+        };
+    }
+
     private async authorizeBeforeAdmission(message: ALMessage): Promise<WsServerInboundAuthorization> {
+        if (isALFastMessage(message)) {
+            return this.authorizeFastMessage(message);
+        }
         if (isMiddlewareOwnedMessage(message)) {
             return message.proof === undefined ? { authorized: true } : {
                 authorized: false,
@@ -356,14 +419,7 @@ export class RallarServerWsRouter {
             resendSenderPrincipalId: undefined
         });
         if (admitted.left) {
-            return {
-                authorized: false,
-                reason: admitted.left.reason,
-                rejectionCode: admitted.left.code,
-                logMessage: admitted.left.logMessage,
-                sendNack: this.sendNacks,
-                serverSnapshotVersion: admitted.left.serverSnapshotVersion
-            };
+            return this.toRefusedAuthorization(admitted.left);
         }
         const audience = admitted.right!.audience;
         return audience === undefined ? { authorized: true } : {
@@ -497,9 +553,14 @@ export class RallarServerWsRouter {
     /**
      * A live publication never enters an outbox (D482): the server refuses it by the shared topic-policy rule.
      * Like the reserved, unknown and oversized refusals it runs in `decodeIngress`, before authorization, so an
-     * unauthorised sender's live publication on an outbox topic is told `unsupported`.
+     * unauthorised sender's live publication on an outbox topic is told `unsupported`. A fast message its topic or its own
+     * settings do not let pass is refused here in the same way (D1425).
      */
     private resolveFanoutRejection(message: ALMessage): RallarServerWsRouter.Rejection | undefined {
+        const fastRefusal = resolveRallarServerWsFastRefusal(this.topicDeclarations, message, this.serverPeerId);
+        if (fastRefusal !== undefined) {
+            return { code: 'unsupported', reason: 'unsupported', logMessage: fastRefusal };
+        }
         return isRallarServerWsRefusedLivePublication(this.topicDeclarations, message, this.serverPeerId)
             ? {
                 code: 'unsupported',

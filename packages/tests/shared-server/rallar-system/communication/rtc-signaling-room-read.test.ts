@@ -39,10 +39,10 @@ describe('RTC signals that wait for a room read', () => {
         const handed = Promise.all([...toReceiver, ...toElsewhere].map((message) => process.hand(message)));
         await settle();
         expect([process.receiver.sent, process.linked, process.reads.length]).toEqual([[], [], 1]);
-        expect(process.delivery.getCounts().waiting).toEqual({ signals: 5, bytes: expect.any(Number) });
+        expect(process.delivery.getCounts().waiting).toEqual({ messages: 5, bytes: expect.any(Number) });
         read.resolve(createRtcSignalingRoom(['sender', 'receiver', 'elsewhere']));
         await handed;
-        expect(process.delivery.getCounts().waiting).toEqual({ signals: 0, bytes: 0 });
+        expect(process.delivery.getCounts().waiting).toEqual({ messages: 0, bytes: 0 });
 
         expect(process.receiver.sent).toEqual(toText(toReceiver));
         expect(process.linked).toEqual(toText(toElsewhere));
@@ -113,7 +113,7 @@ describe('RTC signals that wait for a room read', () => {
         await handed;
 
         expect(process.hasLeft(message)).toBe(true);
-        expect(process.delivery.getCounts().lateRoomReads).toBe(1);
+        expect(process.roomCheck.getLateReadCount()).toBe(1);
     });
 
     it('do not count how long the read waited before the store took it up: only its answer ages', async () => {
@@ -131,7 +131,7 @@ describe('RTC signals that wait for a room read', () => {
         expect(await process.send()).toBe('delivered');
         await process.timers.advanceTo(6_000);
         expect(await process.send()).toBe('refused');
-        expect(process.delivery.getCounts().lateRoomReads).toBe(0);
+        expect(process.roomCheck.getLateReadCount()).toBe(0);
     });
 
     it('are refused when the recipient has left by the read after a late one', async () => {
@@ -258,7 +258,7 @@ describe('RTC signals that wait for a room read', () => {
         expect(await sent).toEqual(['refused', 'refused', 'refused']);
         expect(await process.send(RTC_SIGNALING_ROOM, RTC_SIGNALING_ROOM.groupId)).toBe('refused');
         expect(process.reads).toHaveLength(2);
-        expect(process.delivery.getCounts().waiting.signals).toBe(0);
+        expect(process.delivery.getCounts().waiting.messages).toBe(0);
         expect(reported).not.toHaveBeenCalled();
     });
 

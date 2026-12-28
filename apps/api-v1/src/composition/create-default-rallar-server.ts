@@ -216,6 +216,7 @@ function createDefaultRallarServerWsOptions(
             decideDelivery: runtime.sessionRoutes.decideDelivery,
             clientStates: runtime.clientStateService
         }),
+        fastMessages: runtime.fastMessages,
         ...input.ws
     };
 }
@@ -386,6 +387,7 @@ type ApiV1AdminProcessReaders = Pick<
     | 'readAppOutboxExhaustedRows'
     | 'readReplicaLinks'
     | 'readRtcSignalCounts'
+    | 'readFastMessageCounts'
 >;
 
 /** The admin read's counters this runtime holds in its own process memory. */
@@ -410,7 +412,8 @@ function toApiV1AdminProcessReaders(runtime: ApiV1Runtime): ApiV1AdminProcessRea
         readAlmDeliveredMarkers: runtime.readAlmDeliveredMarkers,
         readAppOutboxExhaustedRows: () => runtime.outboxQueueReader.getExhaustedRowCounts(),
         readReplicaLinks: runtime.readReplicaLinks,
-        readRtcSignalCounts: runtime.readRtcSignalCounts
+        readRtcSignalCounts: runtime.readRtcSignalCounts,
+        readFastMessageCounts: () => runtime.fastMessages.getCounts()
     };
 }
 

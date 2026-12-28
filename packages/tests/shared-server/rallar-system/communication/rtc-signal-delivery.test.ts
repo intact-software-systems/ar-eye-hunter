@@ -1,17 +1,19 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-import { installRtcSignalDelivery } from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
-import { isRtcSignalingMessage } from '@shared-server/rallar-system/communication/is-rtc-signaling-message.ts';
 import {
-    RTC_SIGNAL_MAX_PENDING_BYTES,
-    RTC_SIGNAL_MAX_PENDING_PER_PAIR,
-    RTC_SIGNAL_PENDING_OVERHEAD_BYTES,
-    toRtcSignalPairKey,
-    type RtcSignalDelivery
-} from '@shared-server/rallar-system/communication/rtc-signal-delivery.ts';
+    DIRECT_MESSAGE_MAX_PENDING_BYTES,
+    DIRECT_MESSAGE_MAX_PENDING_PER_TURN_KEY,
+    DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES,
+    type DirectMessageDelivery
+} from '@shared-server/rallar-system/communication/direct-message-delivery.ts';
+import {
+    installRtcSignalDelivery,
+    toRtcSignalPairKey
+} from '@shared-server/rallar-system/communication/install-rtc-signal-delivery.ts';
+import { isRtcSignalingMessage } from '@shared-server/rallar-system/communication/is-rtc-signaling-message.ts';
 import type { RallarTimingEvent } from '@shared-server/rallar-system/observability/timing.ts';
-import type { ReplicaLinkReceivedSignal } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
+import type { ReplicaLinkReceivedDirectMessage } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import { REPLICA_LINK_MAX_UNANSWERED_BYTES_PER_SENDER } from '@shared-server/rallar-system/replica-link/replica-link-unanswered-bytes.ts';
 import type { DecideSessionRouteDelivery } from '@shared-server/rallar-system/websocket/session-route/session-route-delivery.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
@@ -42,12 +44,12 @@ import {
     admitRoomNamingSignals,
     createRoomCheckOfMembers,
     createRtcSignalingMessage,
-    NO_RTC_SIGNAL_COUNTS
+    NO_DIRECT_MESSAGE_COUNTS
 } from './rtc-signaling-fixture.ts';
 
 interface ApiProcess {
     readonly fixture: ServerIngressFixture;
-    readonly delivery: RtcSignalDelivery;
+    readonly delivery: DirectMessageDelivery;
     readonly turns: KeyedSerialRuns<string>;
     readonly timing: RallarTimingEvent[];
 }
@@ -90,9 +92,10 @@ async function send(process: ApiProcess, message: ALMessage): Promise<void> {
 const SCOPE = { applicationId: 'app', workspaceId: 'workspace' };
 
 /** A signal as it comes over a link from process B: JSON this process still has to decode. */
-const fromLink = (message: ALMessage, scope: StateScope = SCOPE): ReplicaLinkReceivedSignal => ({
+const fromLink = (message: ALMessage, scope: StateScope = SCOPE): ReplicaLinkReceivedDirectMessage => ({
     peerStreamId: B,
     scope,
+    recipientSessionIds: ['receiver'],
     message: JSON.parse(JSON.stringify(message))
 });
 
@@ -110,7 +113,7 @@ describe('an RTC signal whose recipient is connected here', () => {
         expect(receiver.sent).toEqual(textsOf([message]));
         expect(process.fixture.delivered).toEqual([]);
         expect(process.fixture.admission.data.size).toBe(0);
-        expect(process.delivery.getCounts()).toEqual({ ...NO_RTC_SIGNAL_COUNTS, accepted: 1, written: 1 });
+        expect(process.delivery.getCounts()).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS, accepted: 1, written: 1 });
         expect(process.timing.map((row) => toSafeApiTimingRecord(JSON.stringify(row)))).toMatchObject([
             { component: 'rtc-signaling-relay', operation: 'local-send', status: 'ok', details: { sentCount: 1 } }
         ]);
@@ -128,11 +131,11 @@ describe('an RTC signal whose recipient is connected here', () => {
 
         expect(receiver.sent).toEqual([]);
         expect(process.delivery.getCounts()).toEqual({
-            ...NO_RTC_SIGNAL_COUNTS,
+            ...NO_DIRECT_MESSAGE_COUNTS,
             accepted: 1,
-            dropped: { ...NO_RTC_SIGNAL_COUNTS.dropped, 'lease-not-valid': 1 }
+            dropped: { ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'lease-not-valid': 1 }
         });
-        expect(other.delivery.getCounts()).toEqual(NO_RTC_SIGNAL_COUNTS);
+        expect(other.delivery.getCounts()).toEqual(NO_DIRECT_MESSAGE_COUNTS);
     });
 
     it('is dropped when its socket drops the frame, and the signals after it are written', async () => {
@@ -160,10 +163,10 @@ describe('an RTC signal whose recipient is connected here', () => {
 
         expect(written).toEqual(textsOf([next]));
         expect(process.delivery.getCounts()).toEqual({
-            ...NO_RTC_SIGNAL_COUNTS,
+            ...NO_DIRECT_MESSAGE_COUNTS,
             accepted: 2,
             written: 1,
-            dropped: { ...NO_RTC_SIGNAL_COUNTS.dropped, 'not-written': 1 }
+            dropped: { ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'not-written': 1 }
         });
     });
 
@@ -200,9 +203,9 @@ describe('an RTC signal whose recipient is connected to another process', () => 
         await expect.poll(() => receiver.sent.length).toBe(1_200);
 
         expect(receiver.sent).toEqual(textsOf(messages));
-        expect(a.delivery.getCounts()).toEqual({ ...NO_RTC_SIGNAL_COUNTS, accepted: 1_200, forwarded: 2_400 });
-        expect(b.delivery.getCounts()).toEqual({ ...NO_RTC_SIGNAL_COUNTS, received: 1_200, written: 1_200 });
-        expect(c.delivery.getCounts()).toEqual({ ...NO_RTC_SIGNAL_COUNTS, received: 1_200, notHere: 1_200 });
+        expect(a.delivery.getCounts()).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS, accepted: 1_200, forwarded: 2_400 });
+        expect(b.delivery.getCounts()).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS, received: 1_200, written: 1_200 });
+        expect(c.delivery.getCounts()).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS, received: 1_200, notHere: 1_200 });
         expect([a, b, c].map(({ fixture }) => fixture.admission.data.size)).toEqual([0, 0, 0]);
         expect([a, b, c].map(({ timing }) => toSafeApiTimingRecord(JSON.stringify(timing[0])))).toMatchObject([
             { component: 'rtc-signaling-relay', operation: 'link-send' },
@@ -235,7 +238,7 @@ describe('an RTC signal whose recipient is connected to another process', () => 
 
         await send(a, createRtcSignalingMessage('to-the-dead'));
 
-        expect(a.delivery.getCounts()).toEqual({ ...NO_RTC_SIGNAL_COUNTS, accepted: 1, dropped: { ...NO_RTC_SIGNAL_COUNTS.dropped, 'link-down': 1 } });
+        expect(a.delivery.getCounts()).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS, accepted: 1, dropped: { ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'link-down': 1 } });
         expect(receiver.sent).toEqual([]);
     });
 
@@ -245,9 +248,9 @@ describe('an RTC signal whose recipient is connected to another process', () => 
         await send(process, createRtcSignalingMessage('nobody'));
 
         expect(process.delivery.getCounts()).toEqual({
-            ...NO_RTC_SIGNAL_COUNTS,
+            ...NO_DIRECT_MESSAGE_COUNTS,
             accepted: 1,
-            dropped: { ...NO_RTC_SIGNAL_COUNTS.dropped, 'recipient-not-here': 1 }
+            dropped: { ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'recipient-not-here': 1 }
         });
     });
 
@@ -262,9 +265,9 @@ describe('an RTC signal whose recipient is connected to another process', () => 
         await cluster.sockets.settle();
 
         await expect.poll(() => b.delivery.getCounts()).toEqual({
-            ...NO_RTC_SIGNAL_COUNTS,
+            ...NO_DIRECT_MESSAGE_COUNTS,
             received: 1,
-            dropped: { ...NO_RTC_SIGNAL_COUNTS.dropped, 'lease-not-valid': 1 }
+            dropped: { ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'lease-not-valid': 1 }
         });
         expect(receiver.sent).toEqual([]);
     });
@@ -276,17 +279,17 @@ describe('an RTC signal whose recipient is connected to another process', () => 
         const message = createRtcSignalingMessage('offer-1');
         const { targets: _targets, ...unaddressed } = JSON.parse(JSON.stringify(message));
 
-        await process.delivery.receive({ peerStreamId: B, scope: SCOPE, message: { kind: 'from a later build' } });
-        await process.delivery.receive({ peerStreamId: B, scope: SCOPE, message: unaddressed });
+        await process.delivery.receive({ peerStreamId: B, scope: SCOPE, recipientSessionIds: ['receiver'], message: { kind: 'from a later build' } });
+        await process.delivery.receive({ peerStreamId: B, scope: SCOPE, recipientSessionIds: ['receiver'], message: unaddressed });
         await process.delivery.receive(fromLink({ ...message, route: { ...message.route, topicId: 'app.notes' } }));
         await process.delivery.receive(fromLink(message));
 
         expect(receiver.sent).toEqual(textsOf([message]));
         expect(process.delivery.getCounts()).toEqual({
-            ...NO_RTC_SIGNAL_COUNTS,
+            ...NO_DIRECT_MESSAGE_COUNTS,
             received: 4,
             written: 1,
-            dropped: { ...NO_RTC_SIGNAL_COUNTS.dropped, invalid: 3 }
+            dropped: { ...NO_DIRECT_MESSAGE_COUNTS.dropped, invalid: 3 }
         });
     });
 
@@ -305,7 +308,7 @@ describe('an RTC signal whose recipient is connected to another process', () => 
 
         const { forwarded, dropped } = a.delivery.getCounts();
         expect(forwarded).toBeGreaterThan(0);
-        expect(dropped).toEqual({ ...NO_RTC_SIGNAL_COUNTS.dropped, 'link-full': signalCount - forwarded });
+        expect(dropped).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'link-full': signalCount - forwarded });
         expect(dropped['link-full']).toBeGreaterThan(0);
     });
 
@@ -317,7 +320,7 @@ describe('an RTC signal whose recipient is connected to another process', () => 
         await process.delivery.receive(fromLink({ ...message, constraints: { ...message.constraints, expiresAtMs: Date.now() - 1 } }));
 
         expect(receiver.sent).toEqual([]);
-        expect(process.delivery.getCounts().dropped).toEqual({ ...NO_RTC_SIGNAL_COUNTS.dropped, expired: 1 });
+        expect(process.delivery.getCounts().dropped).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS.dropped, expired: 1 });
     });
 
     it('is not written to a recipient that authenticated in another scope than its sender', async () => {
@@ -332,7 +335,7 @@ describe('an RTC signal whose recipient is connected to another process', () => 
         await process.delivery.receive(fromLink({ ...message, targets: { mode: 'unicast', toPeerId: 'receiver', groupRef } }, other));
 
         expect(receiver.sent).toEqual([]);
-        expect(process.delivery.getCounts().dropped).toEqual({ ...NO_RTC_SIGNAL_COUNTS.dropped, 'not-written': 2 });
+        expect(process.delivery.getCounts().dropped).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS.dropped, 'not-written': 2 });
     });
 });
 
@@ -355,7 +358,7 @@ describe('an RTC signal whose delivery throws', () => {
         await send(process, next);
 
         expect(receiver.sent).toEqual(textsOf([next]));
-        expect(process.delivery.getCounts().dropped).toEqual({ ...NO_RTC_SIGNAL_COUNTS.dropped, failed: 1 });
+        expect(process.delivery.getCounts().dropped).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS.dropped, failed: 1 });
     });
 });
 
@@ -433,7 +436,7 @@ describe('the ingress limits of a connection that sends RTC signals', () => {
         });
         const receiver = await connectReceiver(process);
         const step = Promise.withResolvers<void>();
-        void process.turns.run(toRtcSignalPairKey('sender', 'receiver'), () => step.promise);
+        void process.turns.run(toRtcSignalPairKey(createRtcSignalingMessage('any')), () => step.promise);
 
         const receive = (length: number) =>
             Array.from(
@@ -446,14 +449,14 @@ describe('the ingress limits of a connection that sends RTC signals', () => {
         await sleep(250);
         await Promise.all(receive(2));
         expect(process.delivery.getCounts()).toEqual({
-            ...NO_RTC_SIGNAL_COUNTS,
+            ...NO_DIRECT_MESSAGE_COUNTS,
             accepted: 10,
-            waiting: { signals: 10, bytes: expect.any(Number) }
+            waiting: { messages: 10, bytes: expect.any(Number) }
         });
         step.resolve();
         await Promise.all(inFlight);
 
-        expect(process.delivery.getCounts()).toEqual({ ...NO_RTC_SIGNAL_COUNTS, accepted: 10, written: 10 });
+        expect(process.delivery.getCounts()).toEqual({ ...NO_DIRECT_MESSAGE_COUNTS, accepted: 10, written: 10 });
         expect(receiver.sent).toHaveLength(10);
     });
 });
@@ -466,7 +469,7 @@ describe('the turns of the signals of one sender to one recipient', () => {
         await other.open();
         attachTestWebSocket(process.fixture.server, new ConnectionContext({ id: 'other', socket: other }));
         const step = Promise.withResolvers<void>();
-        void process.turns.run(toRtcSignalPairKey('sender', 'receiver'), () => step.promise);
+        void process.turns.run(toRtcSignalPairKey(createRtcSignalingMessage('any')), () => step.promise);
         const messages = Array.from({ length: 20 }, (_, index) => createRtcSignalingMessage(`offer-${index}`));
         const sent = messages.map((message) => send(process, message));
 
@@ -482,9 +485,9 @@ describe('the turns of the signals of one sender to one recipient', () => {
         const process = await addApiProcess(createCluster(), A);
         const receiver = await connectReceiver(process);
         const step = Promise.withResolvers<void>();
-        void process.turns.run(toRtcSignalPairKey('sender', 'receiver'), () => step.promise);
+        void process.turns.run(toRtcSignalPairKey(createRtcSignalingMessage('any')), () => step.promise);
         const waiting = Array.from(
-            { length: RTC_SIGNAL_MAX_PENDING_PER_PAIR },
+            { length: DIRECT_MESSAGE_MAX_PENDING_PER_TURN_KEY },
             (_, index) => send(process, createRtcSignalingMessage(`offer-${index}`))
         );
         await expect.poll(() => process.delivery.getCounts().dropped['pair-full']).toBe(1);
@@ -496,9 +499,9 @@ describe('the turns of the signals of one sender to one recipient', () => {
 
         expect(receiver.sent).toEqual([]);
         expect(process.delivery.getCounts().dropped).toEqual({
-            ...NO_RTC_SIGNAL_COUNTS.dropped,
+            ...NO_DIRECT_MESSAGE_COUNTS.dropped,
             'pair-full': 1,
-            expired: RTC_SIGNAL_MAX_PENDING_PER_PAIR - 1
+            expired: DIRECT_MESSAGE_MAX_PENDING_PER_TURN_KEY - 1
         });
     });
 
@@ -508,17 +511,16 @@ describe('the turns of the signals of one sender to one recipient', () => {
         const step = Promise.withResolvers<void>();
         const sdp = 'x'.repeat(60_000);
         const signals = Array.from({ length: 1_100 }, (_, index) => createRtcSignalingMessage('offer', { sdp, toId: `other-${1_000 + index}` }));
-        const pendingBytes = signals[0].payload.resource.length + RTC_SIGNAL_PENDING_OVERHEAD_BYTES;
-        const roomFor = Math.floor(RTC_SIGNAL_MAX_PENDING_BYTES / pendingBytes);
+        const pendingBytes = signals[0].payload.resource.length + DIRECT_MESSAGE_PENDING_OVERHEAD_BYTES;
+        const roomFor = Math.floor(DIRECT_MESSAGE_MAX_PENDING_BYTES / pendingBytes);
         const scope = { applicationId: 'app', workspaceId: 'workspace' };
         const waiting = signals.map((signal) => {
-            const toPeerId = signal.targets?.mode === 'unicast' ? signal.targets.toPeerId : '';
-            void process.turns.run(toRtcSignalPairKey('sender', toPeerId), () => step.promise);
+            void process.turns.run(toRtcSignalPairKey(signal), () => step.promise);
             return process.delivery.accept(signal, scope);
         });
 
         expect(process.delivery.getCounts().dropped['process-full']).toBe(signals.length - roomFor);
-        expect(process.delivery.getCounts().waiting).toEqual({ signals: roomFor, bytes: roomFor * pendingBytes });
+        expect(process.delivery.getCounts().waiting).toEqual({ messages: roomFor, bytes: roomFor * pendingBytes });
         step.resolve();
         await Promise.all(waiting);
         await process.delivery.accept(createRtcSignalingMessage('after', { sdp }), scope);

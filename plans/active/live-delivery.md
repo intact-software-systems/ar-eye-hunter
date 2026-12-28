@@ -189,8 +189,9 @@ cannot be known at the sender must enforce its own limit downstream.
 Immediate means no application-level inbox, outbox, scheduled worker, pending-send list or
 promise chain that serializes future events. RTC signals are the exception named above: the signals of
 one sender to one recipient take turns, so that the wait for the room read does not reorder them (D1273).
-It does not extend to application events: a "fast" message (D1425) shares the remembered room read, and how
-messages that wait for one read keep their order is settled with step 4. Network I/O still runs through the runtime and OS.
+It does not extend to application events. A "fast" message (D1425) waits for no other: it shares the remembered room read,
+waits for it less than a second, and those that wait for one read leave together in the order they arrived
+([D1426](../../docs/decisions/alm/d1426.md#d1426)). Network I/O still runs through the runtime and OS.
 Bound native buffers and reserve headroom for the largest allowed frame. Observe each adapter's
 actual acceptance semantics. A buffered write already accepted by the runtime must never be
 sent twice. Refuse subsequent writes under pressure and discard expired frames on receipt.
@@ -460,7 +461,8 @@ Still to be asked, each when its slice has the evidence:
    immediate send returns the `RallarMessageHandle` every send returns, read through states that
    exist. How an application asks for an immediate send was answered on 2026-12-28: "App picks, server
    allows (Recommended)", a delivery level for each message
-   ([D1425](../../docs/decisions/alm/d1425.md#d1425)). Its name and form come with step 4.
+   ([D1425](../../docs/decisions/alm/d1425.md#d1425)). Its form is
+   `reliability: 'fast'` ([D1426](../../docs/decisions/alm/d1426.md#d1426)).
 2. Slice 3: the questions listed under "Slice 3: send between API processes", "Still open".
 
 ## Where this meets other work
@@ -818,7 +820,8 @@ To be decided before code. Each is named here, not decided:
   is sent over the links (D1258), or dropped and counted where a link is down (D1259).
 - **How a frame is known to be immediate.** Decided for RTC signals in the recipient's page: by the topic and the
   type of the envelope that exists, as on the server, and no field is added
-  ([D1424](../../docs/decisions/alm/d1424.md#d1424)). For the application event of step 4 it is open.
+  ([D1424](../../docs/decisions/alm/d1424.md#d1424)). For the application event of step 4: by the message's own
+  `reliability: 'fast'` ([D1426](../../docs/decisions/alm/d1426.md#d1426)).
 - **Where "dropped and counted" is read.** Slice 1 added its counter to the admin realtime read. A
   new counter there changes a public read surface and is named in the step that adds it.
 - **D1251's premise, before step 4.** The question the maintainer answered said of the five
@@ -1748,7 +1751,8 @@ answer.
 - A database that takes longer than a second for a statement it was sent lets no signal pass until it is faster again.
   That stays so: a later answer would let a member who left pass for longer than the ruled second (D1278, D1279).
 - The 30 s a signal may wait for its room read is a bounded waiting line in memory, not an inbox. It must not become the
-  pattern for application events (step 4), which are delivered or dropped at once.
+  pattern for application events (step 4), which are delivered or dropped at once. A fast message therefore waits for one
+  second at most (D1426).
 - **Two sockets of one session can still both take a signal**, when the process of the old one misses the notice of the
   move and its link to the process of the new one is down as well: a sender on a third process then reaches both. How long,
   from runs in which the notice came by neither way: 11 to 12 s with a healthy database, 6 to 26 s with one that refuses the
@@ -1775,6 +1779,25 @@ because it is the join and the room layout that take it. Every pair and every li
 
 A step back: the recipient's inbox is out of the path of a signal. What is left of an inbox on that path is the sender's
 outbox (step 2). Application events still take the inbox on both sides (step 4), and can use the same direct hand-over.
+
+#### Step 4, as it is built
+
+A message sent as fast, on the server. [D1425](../../docs/decisions/alm/d1425.md#d1425) is the ruling,
+[D1426](../../docs/decisions/alm/d1426.md#d1426) the form, the refusals and the bounds.
+
+| Task                                                                                                                        | Proved by                                                                                                                                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The level `reliability: 'fast'` and the topic's `allowsFast`, with one refusal rule for the page and the server.            | Unit tests of each refusal, of the topic declarations that throw, and of the API's configuration.                                                                                               |
+| The delivery of step 1 serves two kinds of message: its room memory, its bounds, its links and its counters are not copied. | The tests of the signals, unchanged but for names; for fast messages: whole room and one member, here and over links, nothing stored, order while a room is read, a removed member, each bound. |
+| The router refuses before it reads a room, and hands a fast message to the topic's listeners after the write.               | Unit tests with a listener that hangs and one that throws.                                                                                                                                      |
+
+Left of step 4: the browser's part, that is, how Rallar web sends the level and how the recipient's page takes it; and the other
+unicasts of row 4 in the table above. Those are stored by their first process and still reach the others by a PostgreSQL
+notice, with the stored copy for large ones.
+
+A step back: a message sent as fast meets no inbox, no outbox and no database write on the server, in rooms of any size, and what
+ties it to the database is one room read a second. Every other application message keeps the stored path, which is what gives it
+its receipts, its retries and its order.
 
 ### Still open
 

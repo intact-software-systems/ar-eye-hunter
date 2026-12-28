@@ -14,6 +14,7 @@ import { resolveRallarServerWsTopicFanout } from '@shared/api/ws-topic-policy/re
 import { NonRetryableException } from '@shared/queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { JsonWireValue } from '../../protocol/json-wire-identity.ts';
 import type { WsGrantedTopicSet } from '../room-publication/ws-granted-topic-set.ts';
+import { assertRallarServerWsFastTopic, meetsRallarServerWsProxyRoute } from './assert-rallar-server-ws-fast-topic.ts';
 import type {
     RallarServerWsListener,
     RallarServerWsMessage,
@@ -22,8 +23,7 @@ import type {
     RallarServerWsProxyRule,
     RallarServerWsPublishResult,
     RallarServerWsTopicAccess,
-    RallarServerWsTopicDefinition,
-    RallarServerWsTopicMetadata
+    RallarServerWsTopicDefinition
 } from './rallar-server-ws-router-contracts.ts';
 
 interface RegisteredListener {
@@ -41,16 +41,26 @@ export interface DispatchRallarServerWsProxyRulesInput {
     ) => Promise<RallarServerWsPublishResult>;
 }
 
+export namespace RallarServerWsTopicRegistry {
+    export interface Options {
+        readonly grantedTopics: WsGrantedTopicSet;
+        /** The fan-out of a topic whose definition names none. */
+        readonly defaultFanout: RallarServerWsFanout;
+        /** Whether the router delivers fast messages, so that a topic may allow them. */
+        readonly deliversFast: boolean;
+    }
+}
+
 export class RallarServerWsTopicRegistry {
     private readonly definitions: RallarServerWsTopicDefinition<JsonWireValue>[] = [];
     private readonly listeners = new Map<string, RegisteredListener>();
     private readonly proxyRules = new Map<string, RallarServerWsProxyRule<JsonWireValue>>();
     /** The map's rules in order, changed with it, so the declarations read once stay current. */
     private readonly proxyRuleList: RallarServerWsProxyRule<JsonWireValue>[] = [];
-    private readonly grantedTopics: WsGrantedTopicSet;
+    private readonly options: RallarServerWsTopicRegistry.Options;
 
-    constructor(grantedTopics: WsGrantedTopicSet) {
-        this.grantedTopics = grantedTopics;
+    constructor(options: RallarServerWsTopicRegistry.Options) {
+        this.options = options;
     }
 
     define<T extends RallarServerWsPayload>(
@@ -58,7 +68,7 @@ export class RallarServerWsTopicRegistry {
     ): void {
         this.assertDefinable(definition);
         if (definition.participation === 'granted') {
-            this.grantedTopics.add(definition.topicId);
+            this.options.grantedTopics.add(definition.topicId);
         }
         const authorize = definition.authorize;
         this.definitions.push({
@@ -81,7 +91,7 @@ export class RallarServerWsTopicRegistry {
         }
         const [removed] = this.definitions.splice(index, 1);
         if (!isRallarServerWsGrantedTopic(this.definitions, removed.topicId)) {
-            this.grantedTopics.delete(removed.topicId);
+            this.options.grantedTopics.delete(removed.topicId);
         }
         return true;
     }
@@ -101,6 +111,14 @@ export class RallarServerWsTopicRegistry {
 
     addProxy<T extends RallarServerWsPayload>(rule: RallarServerWsProxyRule<T>): () => boolean {
         assertSelector(rule.from);
+        const fastTopic = this.definitions.find((definition) =>
+            definition.allowsFast === true && meetsRallarServerWsProxyRoute(definition, rule)
+        );
+        if (fastTopic !== undefined) {
+            throw new Error(
+                `Rallar WS proxy rule meets a topic that allows fast messages: ${toSelectorKey(fastTopic)}`
+            );
+        }
         const id = rule.id ?? `proxy:${crypto.randomUUID()}`;
         if (this.proxyRules.has(id)) {
             throw new Error(`Rallar WS proxy rule already exists: ${id}`);
@@ -151,6 +169,10 @@ export class RallarServerWsTopicRegistry {
         return isRallarServerWsGrantedTopic(this.definitions, message.route.topicId)
             ? { participation: 'granted', serverProducerIds: [] }
             : { participation: 'members' };
+    }
+
+    hasListener(message: ALMessage): boolean {
+        return [...this.listeners.values()].some(({ selector }) => matchesRallarServerWsSelector(selector, message));
     }
 
     async notifyListeners(
@@ -212,7 +234,7 @@ export class RallarServerWsTopicRegistry {
      * server topic is a reserved live room topic, so no client ingress ever reaches it and no outbox stores it. A
      * declared payload limit is advertised, so it needs a JSON form a page decodes and binds as the server does.
      */
-    private assertDefinable(definition: RallarServerWsTopicMetadata): void {
+    private assertDefinable<T extends RallarServerWsPayload>(definition: RallarServerWsTopicDefinition<T>): void {
         if (definition.participation === 'server') {
             if (
                 !isReservedRallarWsTopicId(definition.topicId) || definition.scope !== 'room' ||
@@ -236,6 +258,7 @@ export class RallarServerWsTopicRegistry {
                 }`
             );
         }
+        assertRallarServerWsFastTopic(definition, { ...this.options, proxyRoutes: this.proxyRuleList });
         const registered = this.definitions.filter((candidate) => candidate.topicId === definition.topicId);
         if (registered.some((candidate) => candidate.typeId === definition.typeId)) {
             throw new Error(`Rallar WS topic already defined: ${toSelectorKey(definition)}`);

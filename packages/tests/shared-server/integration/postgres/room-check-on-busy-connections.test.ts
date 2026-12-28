@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest';
 
-import { RtcSignalRoomCheck } from '@shared-server/rallar-system/communication/rtc-signal-room-check.ts';
+import { DirectMessageRoomCheck } from '@shared-server/rallar-system/communication/direct-message-room-check.ts';
 import { createDefaultElapsedTimers } from '@shared/resilience/timers.ts';
 
 import { createDefaultApplicationPool } from '../../../../../apps/api-v1/test/db/create-default-application-pool.ts';
@@ -26,7 +26,7 @@ postgresIt('every room is read in time while transactions hold all connections b
         await Promise.all(transactions);
         await pool.close();
     });
-    const check = new RtcSignalRoomCheck({
+    const check = new DirectMessageRoomCheck({
         readRoom: async (room) => {
             const { sentAtMs } = await readDated((query) => query`select pg_sleep(${READ_MS / 1000}::float8)`);
             const snapshot = createGroupSnapshot({ ...room, sessionIds: ['sender', 'recipient'], snapshotVersion: 1 });
@@ -37,14 +37,17 @@ postgresIt('every room is read in time while transactions hold all connections b
         databaseConnections: CONNECTIONS
     });
 
-    const verdicts = await Promise.all(Array.from({ length: ROOMS }, (_, index) =>
+    const answers = await Promise.all(Array.from({ length: ROOMS }, (_, index) =>
         check.check({
             room: { applicationId: 'busy', workspaceId: 'busy', groupId: `room-${index}` },
-            senderSessionId: 'sender',
-            recipientSessionId: 'recipient',
+            judge: (snapshot) => snapshot?.activeSessions.map((session) => session.sessionId),
             readsStartedBefore: 0,
             expiresAtEpochMs: Date.now() + 30_000
         })));
 
-    expect({ verdicts: new Set(verdicts), late: check.getLateReadCount() }).toEqual({ verdicts: new Set(['members']), late: 0 });
+    expect({
+        refused: answers.flatMap((answer) => answer.left ?? []),
+        members: new Set(answers.flatMap((answer) => answer.right ?? [])),
+        late: check.getLateReadCount()
+    }).toEqual({ refused: [], members: new Set(['sender', 'recipient']), late: 0 });
 }, 60_000);

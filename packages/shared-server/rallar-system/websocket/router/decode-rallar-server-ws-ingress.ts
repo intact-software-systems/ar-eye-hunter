@@ -158,6 +158,7 @@ export function toRallarServerWsTopicMetadata(
         scope: definition.scope,
         maxPayloadBytes: definition.maxPayloadBytes,
         fanout: definition.fanout,
+        allowsFast: definition.allowsFast,
         ...toRallarServerWsTopicAccess(definition)
     };
 }

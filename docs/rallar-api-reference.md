@@ -1545,7 +1545,7 @@ app topics: it installs its granted topics, with `scope: 'room'`, from the
 `grantedWsTopics` configuration or `RALLAR_GRANTED_WS_TOPICS_JSON`, each entry
 exactly `{ topicId, typeId?, fanout, serverProducerIds }`, and its room-scoped
 `members` topics from `roomScopedWsTopics` or `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`,
-each entry exactly `{ topicId, typeId?, fanout }` (see
+each entry exactly `{ topicId, typeId?, fanout, allowsFast? }` (see
 `docs/environment-variables.md`). The server's declaration alone decides
 whether a topic is granted, on every carrier: the page reads it at each connect
 (see Topic Policy below), so a send on a declared granted topic needs `publish`
@@ -2219,8 +2219,8 @@ those declarations as `wsTopicPolicy` in the `/api/config` response:
 `defaultFanout`, `allowImplicitUserTopics`, `maxPayloadBytes` (the router's own
 payload limit, required), `topics` (each `topicId`, `typeId` where the
 declaration names one, `participation`, `scope` where the declaration names
-one, its resolved `fanout`, and `maxPayloadBytes` where the declaration names
-one) and `proxyRoutes` (each a selector `from`, its own `fanout` where it names
+one, its resolved `fanout`, `maxPayloadBytes` where the declaration names one,
+and `allowsFast` where it names it) and `proxyRoutes` (each a selector `from`, its own `fanout` where it names
 one, and `suppressDefaultFanout`). No callback or producer list is stated. The
 page reads the response at every connect and refuses a response without a valid
 `wsTopicPolicy`; a policy without `maxPayloadBytes` is not valid.
@@ -4623,9 +4623,14 @@ Read routes:
   this process has no link), `link-down`, `link-full` (the peer has not answered for 8 MiB, or for 6 MiB of the same sender) and `too-large`, each one
   for each link, `pair-full` (512 of one sender to one recipient waited), `process-full` (the signals that wait
   in this process hold 64 MiB), `invalid` and `failed`. `waiting` is what waits in this process at the moment of the read,
-  for a read of its room or behind another signal of its pair: how many `signals`, and the memory they take in `bytes`.
+  for a read of its room or behind another signal of its pair: how many `messages`, and the memory they take in `bytes`.
   `lateRoomReads` counts the room reads whose answer came a second or more after they were sent to the database, so that
-  it let no signal pass.
+  it let no message pass; fast messages share those reads.
+  `fastMessages.counts` is the same for the messages applications sent as fast (`reliability: 'fast'`): one message goes to
+  many recipients, so `written`, `notHere`, `lease-not-valid`, `not-written` and `recipient-not-here` count recipients, and
+  `accepted`, `received`, `not-members`, `process-full`, `invalid` and `failed` count messages. `expired` counts a message that waited
+  a second for a read of its room, or a recipient here when the deadline passed on a link. `link-full` starts at 4 MiB. There is no
+  `pair-full` for them, and no line behind another message: `waiting` is for a read of the room alone.
   `replicaLinks` is this process's links to the other API processes, which carry those signals: `mode` is
   `disabled` when the deployment gave none of the `RALLAR_REPLICA_LINK_*` settings, which `RALLAR_DB_PUBSUB=postgres`
   requires, otherwise `mutual-tls`;

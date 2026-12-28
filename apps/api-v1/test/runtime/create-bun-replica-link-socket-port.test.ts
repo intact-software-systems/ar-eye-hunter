@@ -9,9 +9,9 @@ import {
     REPLICA_LINK_RECONNECT_BACKOFF
 } from '@shared-server/rallar-system/replica-link/replica-link-default-timing.ts';
 import {
-    encodeReplicaLinkSignal,
+    encodeReplicaLinkDirectMessage,
     REPLICA_LINK_MAX_FRAME_BYTES,
-    type ReplicaLinkSignal
+    type ReplicaLinkDirectMessage
 } from '@shared-server/rallar-system/replica-link/replica-link-frame.ts';
 import { ReplicaLinkService } from '@shared-server/rallar-system/replica-link/replica-link-service.ts';
 import type {
@@ -137,7 +137,7 @@ async function spawnPeer(input: { streamId: string; port: number; own: LinkEnd; 
 }
 
 /** A signal of about 60 KB, named by its trace id. The links read nothing of the message, so its payload is free. */
-function signalOf(traceId: string, senderId: string): ReplicaLinkSignal {
+function signalOf(traceId: string, senderId: string): ReplicaLinkDirectMessage {
     const message = newALUnicastMessage({
         createdAtEpochMs: Date.now(),
         senderId,
@@ -147,7 +147,12 @@ function signalOf(traceId: string, senderId: string): ReplicaLinkSignal {
         resource: { sdp: 'x'.repeat(60_000) },
         options: { traceId, ttlMs: 30_000 }
     });
-    return { scope: { applicationId: 'app', workspaceId: 'workspace' }, message };
+    return {
+        kind: 'signal',
+        scope: { applicationId: 'app', workspaceId: 'workspace' },
+        recipientSessionIds: ['recipient'],
+        message
+    };
 }
 
 const addressOf = (port: number): string => `wss://127.0.0.1:${port}`;
@@ -251,7 +256,7 @@ describe('replica links over the native Bun WebSocket with mutual TLS', () => {
         test(`the ${role} end holds at most the bound for a frozen peer, and all it reported as sent arrives in order`, async () => {
             const own = await startEnd(ownStreamId);
             const returned: string[] = [];
-            own.service.onSignalDo(({ message }) => {
+            own.service.onDirectMessageDo('signal', ({ message }) => {
                 returned.push(Object(message['id']).traceId);
             });
             const peerPort = readFreePort();
@@ -268,8 +273,8 @@ describe('replica links over the native Bun WebSocket with mutual TLS', () => {
             // Two senders: one alone would be refused at its own share, before the bound of the link.
             for (let index = 0; index < 400; index += 1) {
                 const signal = signalOf(`signal-${index}`, `sender-${index % 2}`);
-                signalBytes = encodeReplicaLinkSignal(signal).length;
-                const outcomes = own.service.sendSignal(signal);
+                signalBytes = encodeReplicaLinkDirectMessage(signal).length;
+                const outcomes = own.service.sendDirectMessage(signal);
                 refusals += outcomes['link-full'];
                 if (outcomes.sent === 1) {
                     sent.push(signal.message.id.traceId!);

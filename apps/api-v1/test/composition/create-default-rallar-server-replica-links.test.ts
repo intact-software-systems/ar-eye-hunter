@@ -1,6 +1,6 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 
-import { NO_RTC_SIGNAL_COUNTS } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
+import { NO_DIRECT_MESSAGE_COUNTS, NO_RTC_SIGNAL_COUNTS } from '../../../../packages/tests/shared-server/rallar-system/communication/rtc-signaling-fixture.ts';
 import { createDefaultRallarServer } from '../../src/composition/create-default-rallar-server.ts';
 import { decodeApiV1Configuration } from '../../src/configuration/decode-api-v1-configuration.ts';
 import { myRtcTopologyStreamId } from '../../src/runtime/runtime-identity.ts';
@@ -66,6 +66,7 @@ describe('the default server with the six replica link settings', () => {
         expect(response.status).toBe(200);
         const realtime = await response.json();
         expect(realtime.rtcSignals).toEqual({ counts: NO_RTC_SIGNAL_COUNTS, processLocal: true });
+        expect(realtime.fastMessages).toEqual({ counts: NO_DIRECT_MESSAGE_COUNTS, processLocal: true });
         expect(realtime.replicaLinks).toEqual({
             mode: 'mutual-tls',
             links: [],

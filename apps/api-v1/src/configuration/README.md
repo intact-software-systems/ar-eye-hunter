@@ -182,10 +182,11 @@ maps server secrets. The notes below explain selected settings. See the
   live sessions of principals granted `subscribe` that subscribed to the topic receive, and an invalid entry rejects
   startup.
 - Room-scoped WS topics: `RALLAR_ROOM_SCOPED_WS_TOPICS_JSON`, overriding the top-level `roomScopedWsTopics` (empty by
-  default). Each entry is exactly `{ topicId, typeId?, fanout }`, decoded as a granted entry is. api-v1 installs each
-  with `scope: 'room'` and `participation: 'members'`: every member of the room publishes, and a send whose targets name
-  no room `GroupRef` is refused `unauthorized`. A topic id the granted list also names, or an invalid entry, rejects
-  startup.
+  default). Each entry is exactly `{ topicId, typeId?, fanout, allowsFast? }`, the first three decoded as a granted
+  entry's are. api-v1 installs each with `scope: 'room'` and `participation: 'members'`: every member of the room
+  publishes, and a send whose targets name no room `GroupRef` is refused `unauthorized`. `allowsFast: true` lets a page
+  send with `reliability: 'fast'` on the topic, straight to the recipients and stored nowhere (D1425), and is taken only
+  beside `fanout: 'live-only'`. A topic id the granted list also names, or an invalid entry, rejects startup.
 - WS capacity figures: `RALLAR_WS_CAPACITY_LIMITS_JSON`, overriding the top-level `wsCapacityLimits` (`{}` by
   default). The override replaces the whole `wsCapacityLimits` value of the configuration source, and that value is
   then merged over the defaults: a figure the source named and the override leaves out goes back to its default. The value is sparse over the WS server's limits contract: `{ connection?: {...}, sender?: {...} }`, exact
