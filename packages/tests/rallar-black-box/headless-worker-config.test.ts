@@ -104,7 +104,7 @@ describe('rallar-black-box headless worker config', () => {
                 RALLAR_BLACK_BOX_AGENT_COUNT: '2',
                 RALLAR_BLACK_BOX_USERNAME: 'alice',
                 RALLAR_BLACK_BOX_PASSWORD: 'secret',
-                RALLAR_BLACK_BOX_CONTROL_TOKEN: 'run-token',
+                RALLAR_BLACK_BOX_AGENT_1_CONTROL_TOKEN: 'run-token',
                 RALLAR_BLACK_BOX_STATS_INTERVAL_MS: '2000',
                 RALLAR_BLACK_BOX_HEARTBEAT_INTERVAL_MS: '3000',
                 RALLAR_BLACK_BOX_ENVIRONMENT: 'hetzner-fsn1',
@@ -359,14 +359,12 @@ describe('rallar-black-box headless worker config', () => {
                 RALLAR_BLACK_BOX_AGENT_COUNT: '2',
                 RALLAR_BLACK_BOX_USERNAME: 'alice',
                 RALLAR_BLACK_BOX_PASSWORD: 'secret',
-                RALLAR_BLACK_BOX_CONTROL_TOKEN: 'legacy-registration-token',
                 RALLAR_BLACK_BOX_CONTROL_READ_TOKEN: 'operator-read-token',
                 RALLAR_BLACK_BOX_AGENT_1_CONTROL_TOKEN: 'agent-run-token-1',
                 RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN: 'agent-run-token-2'
             }
         });
 
-        expect(config.controlToken).toBe('legacy-registration-token');
         expect(config.controlReadToken).toBe('operator-read-token');
         expect(config.agents.map((agent) => agent.controlToken)).toEqual([
             'agent-run-token-1',

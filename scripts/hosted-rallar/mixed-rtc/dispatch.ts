@@ -20,6 +20,8 @@ import {
 interface DispatchSettings extends DispatchPlan {
     readonly evidenceDirectory: string | undefined;
     readonly runs: Set<string>;
+    /** The control server's operator token, which issues each agent its own. */
+    readonly operatorToken: string;
 }
 
 async function dispatch(
@@ -49,7 +51,7 @@ async function dispatch(
             return { stopReason };
         }
         plan.runs.add(id);
-        const trial = new HostedTrial(id, fleet, signal);
+        const trial = new HostedTrial(id, fleet, plan.operatorToken, signal);
         return await trial.run(qualification?.commit, plan.evidenceDirectory);
     }
     catch {
@@ -72,8 +74,14 @@ async function initEvidenceDirectory(directory: string): Promise<boolean> {
 
 const plan = decodeDispatchPlan(process.argv.slice(2));
 const evidenceDirectory = process.env.RALLAR_MIXED_RTC_EVIDENCE_DIR;
+const operatorToken = process.env.RALLAR_CONTROL_READ_TOKEN;
+if (!operatorToken) {
+    console.error(JSON.stringify({ passed: false, stopReason: 'missing-RALLAR_CONTROL_READ_TOKEN' }));
+    process.exit(2);
+}
 if (
-    !plan || (plan.qualification?.repeat15 === 3 && !evidenceDirectory) || !process.env.CLOUDFLARE_ACCOUNT_ID ||
+    !plan || (plan.qualification?.repeat15 === 3 && !evidenceDirectory) ||
+    !process.env.CLOUDFLARE_ACCOUNT_ID ||
     evidenceDirectory !== undefined && (!plan.qualification || !await initEvidenceDirectory(evidenceDirectory))
 ) {
     console.error(JSON.stringify({ passed: false, stopReason: 'invalid-settings-or-budget' }));
@@ -85,7 +93,7 @@ process.once('SIGTERM', () => cancellation.abort());
 
 const attempts: TrialEvidence[] = [];
 let cloudflareMinutes = 0;
-const settings: DispatchSettings = { ...plan, evidenceDirectory, runs: new Set() };
+const settings: DispatchSettings = { ...plan, evidenceDirectory, operatorToken, runs: new Set() };
 for (const fleet of plan.fleets) {
     cloudflareMinutes += fleet.budget.cloudflareMinutes;
     const signal = AbortSignal.any([cancellation.signal, AbortSignal.timeout(840000)]);

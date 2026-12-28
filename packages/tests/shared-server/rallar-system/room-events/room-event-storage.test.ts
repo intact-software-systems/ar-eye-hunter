@@ -14,7 +14,8 @@ it('commits an event once across competing creators and keeps its courts scoped 
         expect(before).toBeNull();
         const event = createRoomEvent({ lobby: RETENTION_REF, organizerId: 'owner', nowEpochMs: fixture.nowEpochMs,
             command: {action: 'create', courts: [{groupId: 'court', capacity: 2}], closesAt: fixture.nowEpochMs + 120_000} });
-        const publication = repository.prepare(before, event, [], {
+        const publication = repository.prepare({
+            before, after: event, fences: [],
             serviceId: 'rallar', traceId: 'trace', createdAtEpochMs: fixture.nowEpochMs, retentionMs: 60_000,
             audience: ['owner','guest']
         });

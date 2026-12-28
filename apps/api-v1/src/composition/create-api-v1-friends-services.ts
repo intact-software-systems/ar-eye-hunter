@@ -20,9 +20,14 @@ export interface ApiV1FriendsServicesInput {
     readonly timing: RallarTimingSink | undefined;
 }
 
+export interface ApiV1FriendsServices extends Omit<FriendsRouteDependencies, 'requireSession'> {
+    readonly service: FriendsService;
+    readonly profiles: FriendsRepository;
+}
+
 export function createApiV1FriendsServices(
     input: ApiV1FriendsServicesInput
-): Omit<FriendsRouteDependencies, 'requireSession'> {
+): ApiV1FriendsServices {
     const { configuration, runtime, authUserRepository, runtimeStateRepository, nowEpochMs } = input;
     const accounts = new FriendsAccountDirectory(
         authUserRepository,
@@ -47,6 +52,8 @@ export function createApiV1FriendsServices(
         finishedRetentionMs: configuration.appInbox.finishedRetentionMs
     });
     return {
+        service,
+        profiles,
         mutation: service.mutate,
         reader: new FriendsReader({ profiles, accounts, clients: runtime.clientStateService, nowEpochMs }),
         mutationQuota: new RateLimiterPolicy(

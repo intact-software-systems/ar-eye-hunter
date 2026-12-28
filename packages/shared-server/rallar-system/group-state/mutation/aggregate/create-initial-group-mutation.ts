@@ -75,7 +75,10 @@ export function createInitialGroup({
         archived: null,
         deleted: null,
         ...(eventBinding && { eventRoom: eventBinding }),
-        ...(command.input.temporaryCreator && { ...(!eventBinding && { temporaryPlayerRoom: true as const }), guestInvitation: toRoomGuestInvitation(command.input.temporaryCreator.invitationVerifier, audit.atEpochMs) }),
+        ...(command.input.temporaryCreator && !eventBinding?.opposing && {
+            ...(!eventBinding && { temporaryPlayerRoom: true as const }),
+            guestInvitation: toRoomGuestInvitation(command.input.temporaryCreator.invitationVerifier, audit.atEpochMs)
+        }),
         expiresAtEpochMs: command.input.temporaryCreator ? audit.atEpochMs + command.input.temporaryCreator.lifetimeMs : command.input.expiresAtEpochMs,
         emptySinceEpochMs: null,
         purgeAfterEpochMs: command.input.purgeAfterEpochMs,
@@ -96,11 +99,13 @@ export function createInitialGroup({
 
 export function createInitialOwner(
     command: Extract<GroupMutationCommand, { operation: 'createGroup'; }>,
-    audit: AuditStamp
+    audit: AuditStamp,
+    matchSide: GroupMember['matchSide']
 ): GroupMember {
     return {
         ...command.aggregateRef,
         principalId: command.input.createdByPrincipalId,
+        ...(matchSide && { matchSide }),
         role: 'owner',
         ...(command.input.temporaryCreator && { guestLease: {
             temporaryManager: true, admittedAtEpochMs: audit.atEpochMs, expiresAtEpochMs: audit.atEpochMs + ROOM_GUEST_LIFETIME_MS
@@ -203,7 +208,7 @@ export function computeCreate({ command, read, facts, eventBinding }: ComputeCre
         return rejected({ command, read, facts, rejectionCode: 'group-mutation-rejected', message: 'A lobby requires a room with finite player capacity.' });
     }
     const group = policy ? { ...initial, maxMembers: capacity, metadata: { ...initial.metadata, [ROOM_LOBBY_METADATA_KEY]: { ...policy }, [ROOM_LOBBY_REGISTRATION_METADATA_KEY]: { revision: 0, atEpochMs: null } } } : initial;
-    const owner = createInitialOwner(command, audit);
+    const owner = createInitialOwner(command, audit, facts.matchSide);
     const summary = createInitialPresenceSummary({ command, read, facts, snapshotVersion });
     return computeGroupMutationWriteResult({
         command,
