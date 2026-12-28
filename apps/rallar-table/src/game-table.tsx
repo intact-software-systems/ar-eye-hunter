@@ -122,31 +122,30 @@ export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | '
             setAsking(false);
         }
     }
-    const result = props.match.result;
+    const confirmation = (
+        <>
+            <button onClick={dismiss}>Cancel</button>
+            <button
+                disabled={props.pending}
+                onClick={() => {
+                    accepted.current = true;
+                    dismiss();
+                }}
+            >
+                Confirm resignation
+            </button>
+        </>
+    );
     return (
         <div className="actions">
-            {result
+            {props.match.result
                 ? (
                     <button className="primary" disabled={props.pending} onClick={props.onRematch}>
                         Rematch
                     </button>
                 )
-                : confirm
+                : !confirm
                 ? (
-                    <>
-                        <button onClick={dismiss}>Cancel</button>
-                        <button
-                            disabled={props.pending}
-                            onClick={() => {
-                                accepted.current = true;
-                                dismiss();
-                            }}
-                        >
-                            Confirm resignation
-                        </button>
-                    </>
-                )
-                : (
                     <button
                         ref={opener}
                         disabled={props.pending}
@@ -154,7 +153,27 @@ export function MatchActions(props: Pick<GameTableProps, 'match' | 'pending' | '
                     >
                         Resign
                     </button>
-                )}
+                )
+                : local
+                ? (
+                    <dialog
+                        ref={showResignation}
+                        aria-labelledby="resign-prompt"
+                        onCancel={(event) => {
+                            event.preventDefault();
+                            dismiss();
+                        }}
+                    >
+                        <h2 id="resign-prompt">Resign this game?</h2>
+                        {confirmation}
+                    </dialog>
+                )
+                : confirmation}
         </div>
     );
+}
+
+function showResignation(dialog: HTMLDialogElement | null) {
+    dialog?.showModal();
+    return () => dialog?.close();
 }
