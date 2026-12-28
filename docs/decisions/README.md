@@ -11,6 +11,7 @@ says why, and where it is carried out.
 | Game assets                                | [game-assets.md](game-assets.md) | [`game-assets/`](game-assets/) | `GA1` onwards             |
 | Tournaments                                | [tournaments.md](tournaments.md) | [`tournaments/`](tournaments/) | `TN1` onwards             |
 | Black-box testing                          | [black-box.md](black-box.md)     | [black-box.md](black-box.md)   | `BB1` onwards             |
+| Rallar Table                               | [rallar-table.md][table]         | [rallar-table.md][table]       | `RT1` onwards             |
 | WebRTC                                     | [rtc.md](rtc.md)                 | [rtc.md](rtc.md)               | `RTC1` onwards            |
 | Repository tooling                         | [tooling.md](tooling.md)         | [tooling.md](tooling.md)       | `TOOL1` onwards           |
 | Rooms                                      | [rooms.md](rooms.md)             | [rooms.md](rooms.md)           | `RM1` onwards             |
@@ -133,3 +134,5 @@ appear in some files as `D1` to `D16`. The ALM index maps them under "Other numb
 - **D1096 onwards** are added one at a time, each by the pull request that records it.
 - From D795 on, each quoted answer was checked, by script, to occur word for word in the source
   lines the entry cites, or for D1060 to D1067 to equal the answer the maintainer gave.
+
+[table]: rallar-table.md
