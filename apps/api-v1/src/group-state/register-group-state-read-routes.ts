@@ -1,6 +1,6 @@
 import { availableGuestSnapshot } from '@shared-server/http/available-guest-snapshot.ts';
 import { authorizationDenied } from '@shared-server/http/request-auth-service.ts';
-import { readRoomGuestRequest, assertRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
+import { readRoomGuestRequest, requireRoomGuestSeat } from '@shared-server/http/room-guest-request.ts';
 import { readRoomLobbyPolicy } from '@shared/api/room-lobbies/room-lobby-policy.ts';
 import {
     Hono,
@@ -290,7 +290,12 @@ async function readAuthorizedGroupSnapshot(
         if (!await availableGuestSnapshot(result.snapshot, dependencies.nowEpochMs(), dependencies.isTemporaryGroupAvailable)) {
             throw authorizationDenied('Event access has ended.');
         }
-        assertRoomGuestSeat(guest, result.snapshot, dependencies.nowEpochMs());
+        requireRoomGuestSeat({
+            request: context.req,
+            guest,
+            snapshot: result.snapshot,
+            nowEpochMs: dependencies.nowEpochMs()
+        });
     }
     else {
         authorization.assertAuthenticatedCanReadGroupState(authSession, result.snapshot);

@@ -1,5 +1,12 @@
 import type { ApiJsonValue } from '../../../../packages/shared/api/api-json-value.ts';
 
+export const gameNightCapacity = 6;
+export const matchedNight = { game: 'checkers', layout: 'double', timed: false } as const;
+
+export function supportsNightActivity(matchedActivity: string | undefined) {
+    return matchedActivity === undefined || matchedActivity === matchedNight.game;
+}
+
 export const tableLayouts = {
     single: { capacities: [2], label: 'one table' },
     double: { capacities: [2, 2], label: 'two tables' },

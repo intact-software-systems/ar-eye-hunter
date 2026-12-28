@@ -5685,7 +5685,7 @@ The question and its options, word for word as put to the maintainer:
 ### D1256
 
 - Date: 2026-12-24
-- Status: In force
+- Status: In force; amended by D1278
 - Other entries: amends D1254 (the relay makes one room read for each signal before it asks the session route;
   D1254's rule for the route, which reads nothing, stands); D1235 (its stated window for a room message on its way
   holds for a signal as well); D1252 (no public result name is added).
@@ -5781,8 +5781,8 @@ The question and its options, word for word as put to the maintainer:
   - Order ruled by the maintainer, 2026-12-26, shown the figures below beside "the check and the follow-up at once" and
     "the check without a follow-up": "A: check now, then memory (Recommended)". The check is merged first and the
     follow-up is built directly after it.
-  - The follow-up is not built. It belongs to [#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380).
-    A member that just left would pass for up to that second.
+  - The follow-up is D1278 ([#1380](https://github.com/intact-software-systems/ar-eye-hunter/issues/1380)).
+    A member that just left passes for up to that second.
   - Its reason to exist is a mass reconnect, measured on 2026-12-26: every member of one room lost its connection for 25 s
     and came back at once. One API process and one PostgreSQL 16 shared a 4-core machine with the pages, which a script
     played: ten links for each member, an offer or an answer with three candidates each, unanswered offers sent again as
@@ -18055,6 +18055,25 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/shared-web/group-topology-read-through.test.ts`.
 - Source: the orchestrating session's message of 2026-12-27 with the maintainer's answer.
 
+### D1405
+
+- Date: 2026-12-26
+- Status: In force
+- Question: When is an AppInbox command that is too large for one queue message refused?
+- Options: Before its row is stored, or when a worker reads the row.
+- Decision: Before it is stored. Every writer of an AppInbox row passes the message through
+  `toStorableAppInboxMessage`, which holds it to the limits the reader decodes it under, by the reader's own
+  function. A command above them is refused with 400 and the code `app-inbox-command-too-large`, no row of it stays,
+  and its request id is free again. This also holds for a command that grows too large only when the server's facts
+  are added to it.
+- Reason: The reader takes no message above these limits, so no command that can run is refused. Measured at the edge: a
+  command one byte below the limit was stored and ran.
+- Code and tests: `packages/shared-server/rallar-system/app-inbox/app-inbox-queue-entry.ts`,
+  `packages/tests/shared-server/rallar-server/rallar-server-app-inbox.test.ts`,
+  `apps/api-v1/test/app-inbox-command-size.test.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-group-lifecycle-policy.json`
+- Source: the pull request "A command too large for the queue is refused before it is stored"
+
 ### D1416
 
 - Date: 2026-12-27
@@ -18346,6 +18365,45 @@ Card G, a dead tab's message, asked on its own after the six:
   `packages/tests/hetzner/bun-server-units-script.test.ts`
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
+
+### D1394
+
+- Date: 2026-12-26
+- Status: In force. The maintainer ordered the work; its form was decided by the coordinating session under delegation.
+- Question: by what is a call to `/api/state/*` counted?
+- Options: by the login a check accepted, or by the client that login was accepted for.
+- Decision: by the client. The form:
+  - A server process remembers for which client a check accepted a login, by a hash of the token, until ten minutes after
+    the last accepted call. All logins of a client share its quota. A guest's client is that of its checked credential,
+    which is read only in the exact text that was issued. A process remembers at most 50,000 logins; a further one is
+    served as a login not known yet.
+  - A call without a login is counted by the address the proxy sets, as the open room calls are.
+  - A call whose login is not known yet takes from an allowance of its address first
+    (`stateApi.rateLimits.refusedLogin`) and gives it back when a check accepts the login and the client's quota pays.
+    Past the allowance such a call reads 429 without a session read.
+  - A known account login that reads 401 under its own client's id is forgotten, so its next calls are its address's and not the client's.
+  - The login check itself records the client it accepted. The response status cannot say so: a guest without a seat
+    reads 403, and some routes answer before any check.
+  - The allowance is 6,000 a minute, 2,000 for each of three replicas. It also bounds the first calls in flight, and a
+    restarted replica knows no login: the first number, 600, was too low for 200 players behind one address who return
+    together. That each of them makes ten calls at once is an assumption.
+  - Each kind of counter holds at most 50,000 per server process. A full store drops only counters that have refilled,
+    which answer as new ones do, and does so at most once a second. While it is full, new keys share one counter.
+- What stays: 300 calls a minute for a client and 60 for event lists, the open room calls, and the 429 answers, those of
+  mutations included. No quota reads the database.
+- What it costs: a new login behind an address that is over its allowance reads 429 until the allowance refills. The
+  first calls of a client's new login can pass its quota, those in flight included; the address then pays for them. A
+  page whose login has ended signs out on 401, so behind such an address it does so only once a call gets through.
+  Where the configuration leaves state reads unchecked, as the default and dev profiles do, a login used only for such
+  reads stays on the address allowance.
+- Reason, as the coordinating session gives it: a quota is counted by something the server has checked, players behind
+  one address do not share a quota for signed-in calls, and a client's logins share one quota.
+- Database writes outside AppInbox: none.
+- Code and tests: `apps/api-v1/src/services/state-api/state-api-request-quota.ts`,
+  `packages/shared-server/http/rate-limit-service.ts`, `packages/shared-server/http/request-auth-service.ts`,
+  `packages/shared-server/http/room-guest-request.ts`, `apps/api-v1/test/services/state-api/state-api-login-quota.test.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-state-quota.json`
+- Source: the coordinating session's messages of 2026-12-26 to the working session.
 
 ### D1395
 
