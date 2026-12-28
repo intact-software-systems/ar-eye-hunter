@@ -7,83 +7,99 @@ the comparison: ruling 4 of the plan and D1346, which keeps today's limit for AL
 
 **This page was committed before any product code.** A later change is dated here and says why.
 
+- 2026-12-28, before any product code: an independent review found a counting fault in the reader (it dropped charges that a receipt followed: 317 for
+  seed 1, where 360 is right), harm that no limit saw, limits that the instruments could not judge, and two thresholds for one choice. The tables, B's window, the limits, the
+  void rule and place H4 are corrected.
+
 ## What is known
 
-One run of a seed says what happens and proves no size. "Poor" over `rtc`, three players, `main` at 664c41f6, one development machine,
-2026-12-28. The commands of the bad minute:
+"Poor" over `rtc`, three players, `main` at 664c41f6, one development machine, 2026-12-28, one run of each seed. The commands of
+the bad minute:
 
-| Seed                                                         | 1        | 3        |
-| ------------------------------------------------------------ | -------- | -------- |
-| Commands sent, and copies due                                | 118, 236 | 118, 236 |
-| Copies that never arrived                                    | 6        | 8        |
-| Told `failed`, 8 to 15 s after sending                       | 67       | 72       |
-| of these, every player had it when the sender was told       | 43       | 48       |
-| of these, the last player got it later, inside its 30 s      | 18       | 16       |
-| of these, a player never got it                              | 6        | 8        |
-| Tries charged                                                | 317      | 325      |
-| of these, no copy left the page for any player still waiting | 117      | 149      |
-| of these, a copy left for some of them only                  | 80       | 78       |
+| Seed                                                                        | 1        | 2        | 3        | 4        | 5        |
+| --------------------------------------------------------------------------- | -------- | -------- | -------- | -------- | -------- |
+| Commands sent; copies due                                                   | 118; 236 | 118; 236 | 118; 236 | 118; 236 | 118; 236 |
+| Copies missed                                                               | 6        | 14       | 8        | 10       | 27       |
+| Copies that arrived within 5 s                                              | 133      | 132      | 151      | 115      | 115      |
+| Told `failed`                                                               | 67       | 78       | 72       | 56       | 61       |
+| of these, every player had it when the sender was told                      | 43       | 48       | 48       | 28       | 18       |
+| of these, the last player got it later, inside its 30 s                     | 18       | 16       | 16       | 18       | 16       |
+| of these, a player missed it                                                | 6        | 14       | 8        | 10       | 27       |
+| Tries charged                                                               | 360      | 369      | 365      | 297      | 317      |
+| of these, no copy had left for any player still owed, since the last charge | 128      | 162      | 159      | 98       | 116      |
+| of these, a copy had left for some of them only                             | 80       | 72       | 76       | 85       | 91       |
+
+- **Both weaknesses show in every seed.** In all, 269 of 590 commands (46 %) were told `failed` although every player got them in time, and 65 of
+  1,180 copies were missed. Of 1,708 tries charged, 39 % had no copy behind them for any player still owed, and 24 % only for some of them.
+- **What five runs can show.** The copies missed lie between 6 and 27, a standard deviation of about 8 around a mean of 13. If B missed none at all, the difference would be
+  13 with an interval of about 10 to each side: just clear. A smaller gain probably needs the second run of each seed, or stays not shown. The false word varies less, 34 to 64, and is easy to see.
 
 - **The cause of the charges, read in code.** The rule "a try whose copy is still queued charges nothing" exists
   (`computeALOutboundAttemptDeadline`). It holds only while _every_ copy of the _first_ try is queued
   (`readALOutboundReceiptDeadline`). So one copy that left for a healthy player makes each deadline charge the player
   whose channel is full too, and from the second try on every deadline charges, whether or not a copy left.
-- **The receipts were late, not lost.** In the two runs 46 receipts missing at a false `failed` still waited in the receiver's full
-  channel, 47 were under way, and for 4 the receiver's page records no more than that they came later. None failed to
-  come. Their age was 0.8 to 1.0 s at the median, 10.5 to 11.4 s at the 95th percentile and 16 s at most.
-- So a wait of about 8 s in all is too short for this path, and a second copy cannot make a receipt come sooner that waits in a queue.
+- **The receipts were late, not lost.** When a sender was told a false `failed`, 208 receipts were missing: 106 still waited in the receiver's
+  full channel, 88 were under way, and 14 came later from the page that does not record when they left. None was lost. A receipt came
+  0.7 to 1.0 s after the message at the median, 10.5 to 13.5 s at the 95th percentile and 24 s at most.
+- So a wait of about 8 s in all is too short for this path. A receipt that waits in a queue does not come sooner for a second copy.
 
 ## The ways compared
 
 Built in this order. A later one is built only for what the earlier ones leave over, on top of B.
 
-| Name | What the sender's page does with a receipted send over `rtc`                                                                                                                                           |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A    | Today                                                                                                                                                                                                  |
-| B    | The plain correction. A deadline charges a try only if, since the last deadline, a copy left the page for a player it still waits for. No second copy is queued for a neighbour while one waits for it |
-| L    | B, and after the last try has ended the page sends nothing more but goes on listening for the receipt until the message's deadline, and tells the sender then                                          |
-| T    | B with a longer, fixed receipt wait: 7.5 s, the 30 s lifetime over the first copy and three tries                                                                                                      |
-| P    | B with a receipt wait that follows the measured path, between 2 s and 7.5 s                                                                                                                            |
+| Name | What the sender's page does with a receipted send over `rtc`                                                                                                                                                                                                                                                                |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | Today                                                                                                                                                                                                                                                                                                                       |
+| B    | The plain correction. The wait for a player's receipt runs from the moment a copy left the page for that player. A deadline charges a try only when such a wait has run out. No second copy is queued for a neighbour while one waits for it, and the message is not given up while a copy waits for a player it still owes |
+| L    | B, and after the last try has ended the page sends nothing more but goes on listening for the receipt until the message's deadline, and tells the sender then, without being asked                                                                                                                                          |
+| T    | B with a longer, fixed receipt wait: 7.5 s, the 30 s lifetime over the first copy and three tries                                                                                                                                                                                                                           |
+| P    | B with a receipt wait that follows the measured path, between 2 s and 7.5 s                                                                                                                                                                                                                                                 |
 
+- "Left the page" means handed to the browser's channel, which can hold up to 64 KiB before the network takes it. The page cannot see further.
 - **Not changed by any way:** the deadline, the number of tries, the receipt mode, and that a sender whose message was not confirmed is
-  told so in a typed value (ruling 3). A way that tells a sender `acknowledged` when a player did not confirm is out.
+  told so in a typed value (ruling 3).
 - L and T move the time at which a sender learns of a true failure, from about 8 s to at most 30 s. That is a price. It is measured, and the
   maintainer's to weigh.
 - With fallback, today's end of the tries is what hands a message to the server. L, T and P leave that time as it is, so they act on sends over `rtc` alone.
   For B it is an open question of the build, and the fallback rows judge it.
 - P is adaptive. D262 found no gain for an adaptive retry and #1415 none for anything adaptive, so P is built only if neither L
   nor T reaches the gain below, or if both do harm that P can avoid.
-- **The simpler way wins.** In the order B, L, T, P, a later way is chosen only when it is better on a named measure by at least 5 points
-  of the commands, clearly, than the one before it.
 
 ## What is measured
 
 **Named measure of the charge (B against A): `command` copies that did not reach a player within their 30 s,** of the copies due
 in the bad time. **Smallest gain worth having: half of what A misses.**
 
-**Named measure of the false word (each later way against B, and the chosen one against A): commands whose sender was told `failed` or
-`expired` although every player got the message within its 30 s,** of all commands of the bad time. **Smallest gain worth having: half
-of what the way it is compared with has.** In the profile the word is derived from the page's own log: the receipt's timer ran past its last try and the
-receipt was not complete. The derived number of seed 1 is that of the page's own counter, 67. In the room runs the message's handle says it.
+**Named measure of the false word (L, T and P, each against B): commands whose sender was told `failed` or `expired` although every
+player got the message within its 30 s,** of all commands of the bad time. **Smallest gain worth having: half of what B has.** In the
+profile the word is derived from the page's own log: the receipt's timer ran past its last try and the receipt was not complete by then. For seed 1
+that gives 67, which is the page's own counter. In the room runs the message's handle says it.
 
-**What may not get worse.** A limit is broken when the difference is clear and larger than the figure here. A difference
-beyond the figure that is not clear gets the second run of section 7 of the plan. If its interval still reaches past the figure, "no harm" is not shown,
-and that is said.
+- A command that the page refused to take counts as sent, and its copies as missed.
+- **The simpler way wins.** Of the ways that reach their gain and break no limit, the first of B, L, T, P is chosen, unless a later one has at least 5 points of
+  the commands fewer false words, clearly.
 
-| No. | What                                                                                                         | Limit                            |
-| --- | ------------------------------------------------------------------------------------------------------------ | -------------------------------- |
-| 1   | A sender told `acknowledged` for a message a player did not confirm; a message handed to an app twice        | None, in any run                 |
-| 2   | Share of `command` copies that arrive within 5 s; a copy that never arrives counts as late                   | 3 points                         |
-| 3   | Share of `live` copies that arrive in time, all pairs; in rooms with one weak player the healthy pairs apart | 2 points; healthy pairs 5 points |
-| 4   | `command` copies missed between healthy players                                                              | None that A does not have too    |
-| 5   | With fallback: copies missed, and the 95th percentile of the age of a `command`                              | None missed; 500 ms              |
-| 6   | On the good network: any command not `acknowledged`, and the 95th percentile of its age                      | None; 25 ms                      |
-| 7   | Runs of the page's outbound work a second, and its time                                                      | 20 % more                        |
-| 8   | Bytes on the peer links                                                                                      | 10 % more                        |
-| 9   | Hop-ordered commands: lost, handed over out of order, or skipped as given up                                 | None that A does not have too    |
+**What may not get worse, at every place.** Against A:
+
+| No. | What                                                                                                   | Limit                                            |
+| --- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| 1   | A sender told `acknowledged` for a message that a player did not get; a message handed to an app twice | None, in any run                                 |
+| 2   | Share of `command` copies that arrive within 5 s; one that never arrives counts as late                | 3 points                                         |
+| 3   | Share of `live` copies that arrive in time; where one player is weak, the healthy pairs apart          | 2 points; healthy pairs 5 points                 |
+| 4   | `command` copies missed between healthy players, or on the good network, or with fallback              | No more than A in all runs of the place together |
+| 5   | Commands the page refused to take                                                                      | No more than A in all runs of the place together |
+| 6   | On the good network: commands not `acknowledged`                                                       | None                                             |
+| 7   | Runs of the page's outbound work a second, and its time                                                | 20 % more                                        |
+| 8   | Bytes on the peer links                                                                                | 10 % more                                        |
+| 9   | Hop-ordered commands: missed, handed over out of order, or skipped as given up                         | No more than A in all runs of the place together |
+| 10  | Over `ws`: copies missed, and second copies sent by the server                                         | No more than A's highest run                     |
+
+- Limits given as a count are plain counts. The others are broken when the difference is clear and larger than the figure.
+- A difference beyond the figure that is not clear gets the second run of section 7 of the plan. If the interval then still reaches past the figure,
+  "no harm" is **not shown**. A way with a harm not shown is not proposed for merging: it goes to the maintainer as open, with the interval.
 
 Reported beside them: tries charged with and without a copy that left, second copies received, when the sender was told, how late
-the word was for a message truly lost, and the copies held at the worst moment.
+the word was for a message truly missed, the 95th percentile of the age, and the copies held at the worst moment.
 
 ## The places
 
@@ -91,12 +107,12 @@ the word was for a message truly lost, and the copies held at the worst moment.
 | -- | ---------------------------------------------------------------------------------------------------- | ------- | ---------- | ---------------- | ------------------------------- |
 | D1 | "Poor" over `rtc`                                                                                    | 3       | Profile    | 5 seeds          | **Decides both named measures** |
 | D2 | A lossy network with stalls for every player, over `rtc`: a tree, with relays                        | 5       | Room       | 5 blocks         | Named for both; not deciding    |
-| D3 | One player with a narrow path, the others healthy, over `rtc`: does one full channel hold up others? | 5       | Room       | 5 blocks         | Limits 2, 3, 4, 7, 8            |
+| D3 | One player with a narrow path, the others healthy, over `rtc`: does one full channel hold up others? | 5       | Room       | 5 blocks         | Limits                          |
 | D4 | D3 with a hop-ordered `command` a second from the weak player and from a healthy one                 | 5       | Room       | 3 blocks         | Limit 9                         |
-| H1 | Good, over `rtc`                                                                                     | 3       | Profile    | 5 seeds          | Limits 1, 3, 6                  |
-| H2 | "Poor" with fallback                                                                                 | 3       | Profile    | 5 seeds          | Limit 5                         |
+| H1 | Good, over `rtc`                                                                                     | 3       | Profile    | 5 seeds          | Limits                          |
+| H2 | "Poor" with fallback                                                                                 | 3       | Profile    | 5 seeds          | Limits                          |
 | H3 | "Narrow" over `rtc`, "narrow" with fallback, "mobile-like" over `rtc`                                | 3       | Profile    | 3 seeds each     | Described as a range            |
-| H4 | "Poor" over `ws`                                                                                     | 3       | Profile    | 1 seed           | Shows that `ws` is untouched    |
+| H4 | "Narrow" over `ws`, whose server shares the code                                                     | 3       | Profile    | 3 seeds          | Limit 10                        |
 | H5 | The ALM conformance lane, full scope, `rtc` and fallback                                             | 2 to 4  | Lane       | once             | Must pass, for the chosen way   |
 
 - **D1 decides.** D2 is named because three players form a star: from five on the server builds a tree, and only there does a page pass on
@@ -106,7 +122,7 @@ the word was for a message truly lost, and the copies held at the worst moment.
   packets,** because this kernel has no `netem`; what delay there is comes from the capped path's own queue. Its loss is drawn at random and not
   seeded, so its pairs are blocks run one after the other and share no schedule but the stalls'.
 - The figures of D2 to D4 are set by a calibration of A alone, and written here before the first counted run: D2 has to show both weaknesses under A, and in D3
-  the weak channel has to be full.
+  the weak channel has to be full. A room run goes on for 30 s after the network has returned, so that every command ends.
 
 ## The runs
 
@@ -115,8 +131,9 @@ the word was for a message truly lost, and the copies held at the worst moment.
 - **Clear** is as section 7 of the plan has it: the mean of the five differences is further from zero than 2.78 times their standard
   deviation divided by the square root of 5. Where a named measure is close, or a limit looks broken, each seed is run once more in
   reversed order, its two differences are averaged, and that judgement is final.
-- **Void:** a run the profile refuses, a room that did not form, or a machine more than 85 % busy. The seed is then run again for all its
-  ways. A page that crashes after the room has formed is a result.
+- **Void:** a run the profile refuses, a room that did not form, or a disturbance from outside the run. The seed is then run again for all its
+  ways. A page that crashes after the room has formed is a result, and so is a processor that a way itself keeps more than 85 % busy: the share is given for each way.
+  Voids are listed for each way.
 - The runs above and the calibrations are not counted. A is run again beside the others.
 - The machine is a container with 4 processors (Intel Xeon, 2.1 GHz). The browser is Chromium 1243, and not the 1254 that the repository's
   Playwright names. It is the same for every way.

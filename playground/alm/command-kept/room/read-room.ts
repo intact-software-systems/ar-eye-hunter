@@ -7,8 +7,13 @@ import type { Kind } from './page.ts';
  * a receiver: `weak` when one of them has the weak path, `healthy` when neither has.
  * Usage: tsx read-room.ts <run file>...
  */
-const LIFETIME_MS: Readonly<Record<Kind, number>> = { live: 1000, notification: 30_000, command: 30_000 };
-const RECEIPTED: readonly Kind[] = ['command', 'notification'];
+const LIFETIME_MS: Readonly<Record<Kind, number>> = {
+    live: 1000,
+    notification: 30_000,
+    command: 30_000,
+    ordered: 30_000
+};
+const RECEIPTED: readonly Kind[] = ['command', 'notification', 'ordered'];
 
 for (const file of process.argv.slice(2)) {
     console.log(JSON.stringify(readRoom(file)));
@@ -26,7 +31,7 @@ function readRoom(file: string) {
             arrivedAt.set(key, Math.min(at, arrivedAt.get(key) ?? Infinity));
         }
     }
-    const pairs: Record<string, { copies: number; inTime: number; ages: number[]; }> = {};
+    const pairs: Record<string, { copies: number; inTime: number; within5s: number; ages: number[]; }> = {};
     const words: Record<string, number> = {};
     const add = (name: string) => words[name] = (words[name] ?? 0) + 1;
     for (const [sender, log] of logs.entries()) {
@@ -42,10 +47,16 @@ function readRoom(file: string) {
             );
             for (const [index, receiver] of receivers.entries()) {
                 const isWeak = run.weak.includes(sender) || run.weak.includes(receiver);
-                const pair = pairs[`${kind}/${isWeak ? 'weak' : 'healthy'}`] ??= { copies: 0, inTime: 0, ages: [] };
+                const pair = pairs[`${kind}/${isWeak ? 'weak' : 'healthy'}`] ??= {
+                    copies: 0,
+                    inTime: 0,
+                    within5s: 0,
+                    ages: []
+                };
                 const age = arrivals[index]! - due;
                 pair.copies += 1;
                 pair.inTime += age <= LIFETIME_MS[kind] ? 1 : 0;
+                pair.within5s += age <= 5000 ? 1 : 0;
                 pair.ages.push(age);
             }
             if (!RECEIPTED.includes(kind)) {
@@ -57,13 +68,20 @@ function readRoom(file: string) {
                 continue;
             }
             const [state] = log.states[handle];
-            const toldAt = log.states[handle][2];
-            add(`${kind}:${state}`);
-            if (state === 'acknowledged') {
-                continue;
-            }
             const deadline = at + LIFETIME_MS[kind];
             const last = Math.max(...arrivals);
+            // A message nobody was told the end of ends when it is read; its deadline is then the end.
+            const toldAt = log.states[handle][2] || deadline;
+            add(`${kind}:${state}`);
+            if (log.states[handle][2] === 0) {
+                add(`${kind}:endNotTold`);
+            }
+            if (state === 'acknowledged') {
+                if (last > deadline) {
+                    add(`${kind}:acknowledgedThoughMissed`);
+                }
+                continue;
+            }
             add(`${kind}:${last <= toldAt ? 'wronglyTold' : last <= deadline ? 'arrivedAfterTold' : 'trulyMissed'}`);
         }
     }
@@ -82,21 +100,36 @@ function readRoom(file: string) {
         readyPeers: trial.readyPeers,
         processorBusy: round(trial.processorBusy),
         pairs: Object.fromEntries(
-            Object.entries(pairs).map(([name, { copies, inTime, ages }]) => [name, {
+            Object.entries(pairs).map(([name, { copies, inTime, within5s, ages }]) => [name, {
                 copies,
                 missed: copies - inTime,
                 inTime: round(inTime / copies),
+                within5s: round(within5s / copies),
                 p50: quantile(ages, 0.5),
                 p95: quantile(ages, 0.95)
             }])
         ),
         words: Object.fromEntries(Object.entries(words).sort(([a], [b]) => a.localeCompare(b))),
         handedOverTwice,
+        outOfOrder: countOutOfOrder(logs),
+        skips: logs.map((log: any) => log.skips.length),
         work,
         upBytesASecond: trial.bytes.map(({ up }: { up: number; }) => Math.round(up / badSeconds)),
         connectionsLost: logs.map((log: any) => log.lifecycle.filter(([, kind]: any) => kind === 'app-away').length),
         errors: logs.flatMap((log: any) => log.errors).slice(0, 3)
     };
+}
+
+/** Ordered messages that a page handed to the application after a later one of the same sender. */
+function countOutOfOrder(logs: readonly any[]): number {
+    return logs.reduce((sum, log) => {
+        const highest = new Map<string, number>();
+        return sum + log.arrivals.filter(([kind, from, seq]: [Kind, string, number]) => {
+            const isLate = kind === 'ordered' && seq < (highest.get(from) ?? -1);
+            highest.set(from, kind === 'ordered' ? Math.max(seq, highest.get(from) ?? -1) : highest.get(from) ?? -1);
+            return isLate;
+        }).length;
+    }, 0);
 }
 
 function quantile(values: readonly number[], share: number): number | null {

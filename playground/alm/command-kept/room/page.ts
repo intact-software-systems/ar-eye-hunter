@@ -3,7 +3,8 @@ import type { RallarMessageHandle } from '@shared-web/browser/messages/rallar-me
 import { rallar } from '@shared-web/browser/rallar.ts';
 
 /** One player of the room: offers its streams by the clock, and keeps in memory everything it sees. */
-export type Kind = 'live' | 'notification' | 'command';
+/** `ordered` is a `command` on one hop-ordered track of its sender. */
+export type Kind = 'live' | 'notification' | 'command' | 'ordered';
 export type Carrier = 'ws' | 'rtc' | 'rtc-with-ws-fallback';
 
 export interface PlayerConfig {
@@ -28,7 +29,8 @@ interface Payload {
     readonly filler: string;
 }
 
-const KINDS: readonly Kind[] = ['live', 'notification', 'command'];
+const KINDS: readonly Kind[] = ['live', 'notification', 'command', 'ordered'];
+const TERMINAL_STATES: readonly string[] = ['acknowledged', 'failed', 'expired', 'rejected', 'cancelled', 'superseded'];
 const APP = 'command-room';
 const WORKSPACE = 'default';
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -49,6 +51,8 @@ const log = {
     congestion: {} as Record<string, number>,
     /** By second, then `<work kind>/<outcome>`: the runs of the page's outbound work, and the milliseconds they took. */
     work: {} as Record<number, Record<string, [number, number]>>,
+    /** Every message of a track that this page gave up waiting for. */
+    skips: [] as [number, string][],
     errors: [] as [number, string][],
     /** By second, then `<carrier>/<direction>/<class>`: the bytes handed over at the page's sockets and channels. */
     frames: {} as Record<number, Record<string, number>>,
@@ -186,7 +190,7 @@ const channelOf = Object.fromEntries(KINDS.map((kind) => [
     rallar.messages.room<Payload>({
         topicId: `room.command-room`,
         typeId: `command-room.${kind}.v1`,
-        purpose: kind,
+        purpose: kind === 'ordered' ? 'command' : kind,
         access: 'members',
         ...(kind === 'live'
             ? { publication: { cadenceMs: 100, retainNewest: 1, drain: { messages: 8, bytes: 65_536 } } }
@@ -230,6 +234,7 @@ const trial = {
             }
         });
         rallar.ws.onLifecycle((event) => void log.lifecycle.push([Date.now(), event.kind, event.reason ?? '']));
+        rallar.messages.onOrderingTrackBreak((skip) => void log.skips.push([Date.now(), JSON.stringify(skip)]));
         for (const kind of KINDS) {
             const onArrival = (carrier: string) => (payload: Payload) =>
                 void log.arrivals.push([payload.kind, payload.from, payload.seq, payload.at, Date.now(), carrier]);
@@ -348,13 +353,17 @@ function offer(kind: Kind, seq: number, due: number, bytes: number): void {
         scope: 'room',
         strategy: config.carrier,
         ...(kind === 'live' ? { resourceId: 'pose' } : {}),
-        ...(kind === 'command' ? { ack: 'all-logical-recipients' as const } : {}),
+        ...(kind === 'command' || kind === 'ordered' ? { ack: 'all-logical-recipients' as const } : {}),
+        ...(kind === 'ordered' ? { orderingKey: 'orders' } : {}),
         ...(kind === 'live' ? {} : { qos: toQos() })
     }).then((handle) => {
         const index = handles.push(handle) - 1;
         row[4] = index;
-        handle.onEvent((event) => {
-            ends[index] = [Date.now(), JSON.stringify(event).slice(0, 60)];
+        handle.onEvent(() => {
+            const { state } = handle.lifecycle();
+            if (ends[index] === undefined && TERMINAL_STATES.includes(state)) {
+                ends[index] = [Date.now(), state];
+            }
         });
     }, (error) => void log.errors.push([Date.now(), `${kind}: ${String(error)}`]));
 }
