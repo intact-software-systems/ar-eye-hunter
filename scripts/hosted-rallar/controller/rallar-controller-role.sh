@@ -20,8 +20,7 @@ RALLAR_CONTROL_PORT_DEFAULT="5180"
 # Multi-instance correctness (cross-instance WS fanout) relies on RALLAR_DB_PUBSUB=postgres; RTC signals between the
 # replicas go over the replica links, not through the store.
 RALLAR_API_REPLICA_PORTS_DEFAULT=(8080 8081 8082)
-# Caddy reaches the API replicas and the game servers over loopback, so they bind only loopback and nothing reaches
-# them around Caddy.
+# Caddy reaches every Bun server over loopback, so they bind only loopback and nothing reaches them around Caddy.
 RALLAR_LOOPBACK_SERVER_HOSTNAME="127.0.0.1"
 RALLAR_API_REPLICA_SERVICES_DEFAULT=(rallar-api-v1.service rallar-api-v1-2.service rallar-api-v1-3.service)
 
@@ -285,6 +284,10 @@ EOF
 }
 
 # Writes the role's Caddyfile: each server only serves the hosts its role owns.
+# The api host compresses only the answers to the client and group session heartbeats, which it finds by {uri}: the
+# request target as Caddy forwards it, with encoded slashes still encoded and the query included. So the expression needs
+# its ^ and excludes ?, or a query could make another answer match. An answer to any other request is compressed only
+# once it is added here, and one that gives access must not be: its compressed size can reveal the credential (BREACH).
 write_rallar_role_caddyfile() {
 	local caddyfile caddy_dir tmp_file spa_origin
 	caddyfile="${RALLAR_CADDYFILE:-/etc/caddy/Caddyfile}"
@@ -303,6 +306,11 @@ write_rallar_role_caddyfile() {
 		api)
 			cat <<EOF
 ${RALLAR_API_HOST:-${RALLAR_API_HOST_DEFAULT}} {
+	@heartbeats {
+		method POST
+		vars_regexp {uri} ^/api/state/apps/[^/?]+/workspaces/[^/?]+/(groups/[^/?]+|clients/[^/?]+/instances/[^/?]+)/sessions/[^/?]+/heartbeat/requests/[^/?]+$
+	}
+	encode @heartbeats zstd gzip
 	reverse_proxy ${RALLAR_API_REPLICA_PORTS_UPSTREAMS} {
 		lb_policy round_robin
 		lb_try_duration 5s
@@ -322,7 +330,7 @@ EOF
 		control)
 			cat <<EOF
 ${RALLAR_CONTROL_HOST:-${RALLAR_CONTROL_HOST_DEFAULT}} {
-	reverse_proxy 127.0.0.1:${RALLAR_CONTROL_PORT:-${RALLAR_CONTROL_PORT_DEFAULT}}
+	reverse_proxy ${RALLAR_LOOPBACK_SERVER_HOSTNAME}:${RALLAR_CONTROL_PORT:-${RALLAR_CONTROL_PORT_DEFAULT}}
 	handle_errors {
 		header Access-Control-Allow-Origin "${spa_origin}"
 		header Access-Control-Allow-Methods "GET,POST,DELETE,OPTIONS"

@@ -129,6 +129,12 @@ const sameLogicalActionRequestIdentityReuse: readonly SameLogicalActionRequestId
         requestId: 'bb-login-disposable-user-002-{runId}'
     },
     {
+        actionNames: ['bannedConnectReplayAnswersTheReadRefusal', 'offenderConnects'],
+        file: `${apiV1RecipeDirectory}/api-v1-group-ban-governance.json`,
+        kind: 'sequential-replay',
+        requestId: 'bangov-connect-{runId}'
+    },
+    {
         actionNames: ['replayWatch', 'watchFullPlayerRoom'],
         file: `${apiV1RecipeDirectory}/api-v1-group-spectating.json`,
         kind: 'sequential-replay',

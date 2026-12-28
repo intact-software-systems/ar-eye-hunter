@@ -375,9 +375,9 @@ games   rallar-relic-hunter-server-v1.service
         rallar-ar-eye-hunter-server-v1.service
 ```
 
-The API replicas and the game servers bind only `127.0.0.1`
-(`RALLAR_HTTP_HOSTNAME`), so nothing reaches them around Caddy. Their limits per
-client address use the address Caddy sees on the connection: it sets `X-Real-IP`
+The API replicas, the game servers and the control server bind only `127.0.0.1`
+(`RALLAR_HTTP_HOSTNAME`), so nothing reaches them around Caddy. The limits per
+client address of the API and the games use the address Caddy sees on the connection: it sets `X-Real-IP`
 itself and removes `Cf-Connecting-Ip` and `Forwarded`. This is right
 while callers connect to Caddy directly, as they do on the games hosts. If a
 proxy is ever put in front of a host, look at these Caddy lines again: Caddy
@@ -393,6 +393,13 @@ therefore approximate. Round-robin spreads one client's requests evenly only on
 average, so a client can be refused somewhat before the fleet limit when its
 requests cluster on one replica, and rounding up lets the fleet admit up to one
 request fewer than the replica count beyond the limit.
+
+On the api host Caddy compresses (`zstd`, `gzip`) the answers to two requests
+and nothing else: the `POST` heartbeat of a client session and the `POST`
+heartbeat of a group session (`.../sessions/{sessionId}/heartbeat/requests/{requestId}`).
+Any other answer is compressed only once it is added to the matcher in
+`write_rallar_role_caddyfile`. An answer that gives access must not be
+added, because its compressed size can reveal the credential (BREACH).
 
 Caddy is left running so HTTPS/static SPA stays available. To include Caddy:
 
@@ -899,7 +906,8 @@ browser. The worker opens the public SPA with `provider=browser-rallar`,
 `workspaceId`, `roomId`, `runId`, and `agentId` in the bootstrap query string.
 The SPA pre-fills the login form from those values, the worker clicks `Sign in`,
 and only after a real browser auth session exists does the SPA connect to the
-control WebSocket as a remote agent. If login or CORS fails, the agent never
+control WebSocket as a remote agent. The page must be built with the API, control
+and report addresses it is given. If login or CORS fails, the agent never
 appears as connected and the start script times out while printing recent
 service logs.
 
@@ -946,19 +954,18 @@ Prefer production secrets for long-lived credentials. The workflow inputs are
 useful for temporary runs, but GitHub workflow inputs are not repository
 secrets.
 
-If `RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1` is enabled on the control server,
-the GitHub Actions headless browser workflow mints per-agent run tokens for
-`action=start` and `action=restart` before copying the remote worker env. For
-direct script usage, pass per-agent run tokens to the headless worker rather
-than a permanent admin token:
+The control server asks every agent for a run token. The script issues one for
+each agent of the worker, with `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` or, when
+that is not set, the admin token in `/etc/rallar/control-server.env`. See
+[Access to the Control Server](#access-to-the-control-server).
 
-```sh
-RALLAR_BLACK_BOX_AGENT_1_CONTROL_TOKEN=<issued-run-token-for-local-agent-1>
-RALLAR_BLACK_BOX_AGENT_2_CONTROL_TOKEN=<issued-run-token-for-local-agent-2>
-```
+Run tokens last a day, or as long as the distributed run they were issued for. An
+agent that is connected stays connected after that, but cannot join again: a worker
+that has to start later stops after five starts within an hour, as after any other
+failure. `11-restart-headless-workers.sh`
+issues new run tokens.
 
-If `RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1` is enabled, also pass an
-admin/operator token for Node-side control-server reads:
+The worker process reads its run with an admin or operator token of its own:
 
 ```sh
 RALLAR_BLACK_BOX_CONTROL_READ_TOKEN=<admin-or-operator-token>
@@ -1398,6 +1405,12 @@ Run workflow
 commit: the full 40-character commit, which must be on main
 ```
 
+Before a rollout, `action=check-access` of `Manage Hetzner Headless Browsers` says
+whether the control server accepts the operator's key.
+
+A rollout uses the unit of the commit it rolls out. Go back to an older commit only while
+no run is active.
+
 What differs from the games server:
 
 - The running commit is read from `build.id` in
@@ -1522,28 +1535,24 @@ the dispatch inputs `rallar_black_box_username` and `rallar_black_box_password`
 are provided for the run. For `action=start`, the workflow fails before opening
 SSH if neither inputs nor production secrets provide both values.
 
-Optional GitHub secrets when control-server hardening is enabled:
+GitHub secrets for the control server:
 
 ```text
 RALLAR_BLACK_BOX_CONTROL_READ_TOKEN
 RALLAR_BLACK_BOX_CONTROL_TOKEN
 ```
 
-Prefer `RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` for the admin/operator token used
-by GitHub workflows to mint short-lived per-agent run tokens and poll protected
-read endpoints. `RALLAR_BLACK_BOX_CONTROL_TOKEN` remains a legacy fallback for
-older deployments.
-
-For `action=start` and `action=restart`, the headless browser workflow appends
-`RALLAR_BLACK_BOX_AGENT_<N>_CONTROL_TOKEN` values to the remote worker env. When
-the `run_id` input is blank, the workflow generates a stable run id before token
-minting so the issued tokens match the worker registration run.
+`RALLAR_BLACK_BOX_CONTROL_READ_TOKEN` holds the control server's admin token. The
+GitHub agents' run tokens are issued with it, and workers read their run with it.
+`RALLAR_BLACK_BOX_CONTROL_TOKEN` is used only when the first is not set. To check
+the secret, start this workflow with `action=check-access`: it says whether the
+control server accepts the key and until when, prints no key and changes nothing.
 
 For normal browser operation, do not paste the permanent
-`RALLAR_BLACK_BOX_ADMIN_TOKEN` into public Black Box URLs. The Recipes tab now
+`RALLAR_BLACK_BOX_ADMIN_TOKEN` into public Black Box URLs. The page
 requests a short-lived operator token from API-v1 when the operator is logged
-in, the manual Control Token field is empty, and a distributed recipe is
-started. The brokered token is kept in browser memory only and defaults to 24
+in, the manual Control Token field is empty, and the control server asks for a
+token. The brokered token is kept in browser memory only and defaults to 24
 hours.
 
 Use `action=start` with the desired `agent_count` to launch browsers. Use
@@ -1553,8 +1562,8 @@ and connected agents.
 By default `action=start` and `action=restart` first stop the existing headless
 worker service, run `08-rollout-controller.sh` for the selected `ref`, refresh
 API/control CORS policy from the public SPA URL, and then start the headless
-worker service. The scripts then come from `ref` too, so an older commit is rolled
-out and started by its own scripts. Set `rollout_before_start=false` when you only want to reuse the
+worker service. The scripts then come from `ref` too, except those that
+start the workers, which come from the workflow's own commit. Set `rollout_before_start=false` when you only want to reuse the
 already-deployed build and restart browsers from the existing VM files.
 
 Use the optional `control_cors_origins` input only when you need additional
@@ -1609,7 +1618,8 @@ Use `control_url` and `control_http_url` to point the workflow at a staging
 control server or another public Hetzner control plane. The reusable runner
 forwards them to the remote `RALLAR_BLACK_BOX_CONTROL_URL` and
 `RALLAR_CONTROL_HTTP_URL` values used by the headless workers and
-distributed-run admin calls.
+distributed-run admin calls. The page of the workers must be built with that
+control server: it uses only its own addresses from a link.
 
 The reusable recipe runner also accepts `preserve_public_settings`, default
 `false`. GitHub Free uses its existing `rollout_control_plane` choice to stay
@@ -1642,13 +1652,22 @@ before distributed artifacts exist. No AI analysis is required to distinguish
 those failures.
 
 For the `run` and `full` phases the same artifact also carries `api-journal.log`
-and `control-journal.log`: the redacted raw journals of every API replica unit
+and `control-journal.log`: this run's lines of the redacted raw journals of every API replica unit
 the api role installs (`rallar-api-v1.service`, `rallar-api-v1-2.service`,
 `rallar-api-v1-3.service`, interleaved in one file, each line naming its replica
 in its syslog identifier) and of `rallar-black-box-control.service` since the
 run phase began on the controller, each file capped at its last 50 000 lines. The remote run phase records
-its start and exports both through `17-export-run-journals.sh` when it exits,
-whatever the recipe's outcome. The agents disconnect after the recipe reports
+its start and exports both through `22-export-own-run-journals.sh` when it exits,
+whatever the recipe's outcome. That script keeps the lines that name the run or a
+user registered for its own room. Of a line that names only the room, or shares a
+request or trace with a kept one, of a sample of the process and of a service's own failure, it keeps
+what names nobody. It takes only a run id and a room that the workflow made: a run
+in a room given by hand, or of the manifest, has only the lines that name the
+distributed run. The servers serve other people too, so everything else stays on the
+host: root reads the full journals in `/var/lib/rallar-run-journals/<distributed-run-id>`
+until the first export a week later, or older lines with
+`rallar-logs --raw --services api --since <time>`. The three artifacts of a run are
+kept for 7 days. The server's part of `rtc-signaling.json` is therefore incomplete. The agents disconnect after the recipe reports
 its terminal state, so the export re-reads the API journal every 5 s until every
 WS connect it logged since the run start has its end, a disconnect or the abandon
 of a connect whose outcome the API never saw, for at most 120 s,
@@ -1746,11 +1765,35 @@ stores it in `/etc/rallar/control-server.env`.
 distributed-run admin calls. Keep this on the public HTTPS control origin in
 Hetzner runs; the control server rejects plain HTTP distributed-run mutations.
 
+### Access to the Control Server
+
+The control server for test runs asks for an access key: an admin or operator
+token to read runs and to change them, and a run token to join a run as an agent.
+`GET /health` and the API description need none. The systemd unit says so, so every
+deploy and rollout applies it, and it lets the server listen on `127.0.0.1` only.
+
+- A run token is for one agent of one run. It lasts as long as the run may take (a
+  day at most, and a day for a worker that no run ends), also over a restart of the
+  server. Deleting the run ends it. Resetting the run does not, because
+  the run and its connected agents stay.
+- A single run token cannot be withdrawn. Changing
+  `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` ends all run and operator tokens at once:
+  running agents cannot join again, and a signed-in operator's page asks API-v1 for
+  a new token, which works once both servers have the new secret.
+- `11-restart-headless-workers.sh` issues new run tokens. A worker that systemd
+  starts again keeps the ones it has.
+
+To check the admin token on a controller host, without printing it:
+
+```sh
+source ./rallar-control-server.sh && check_rallar_operator_token
+```
+
 The deploy and rollout scripts also generate or preserve
 `RALLAR_BLACK_BOX_OPERATOR_TOKEN_SECRET` and write the same value to
 `/etc/rallar/api-v1.env` and `/etc/rallar/control-server.env`. API-v1 uses it
 for `POST /api/black-box/control-token`; the control server uses it to accept
-the signed operator token for distributed-run admin operations. Override
+the signed operator token and to sign the agents' run tokens. Override
 `RALLAR_BLACK_BOX_OPERATOR_TOKEN_TTL_MS` to change the default 24 hour TTL; later
 rollouts preserve the effective persisted TTL when the override is omitted. Set
 `RALLAR_BLACK_BOX_OPERATOR_CLIENT_IDS` to the authenticated client IDs that

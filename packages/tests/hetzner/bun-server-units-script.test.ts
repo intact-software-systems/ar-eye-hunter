@@ -11,7 +11,7 @@ const repoRoot = path.resolve(__dirname, '../../..');
 const rolloutScriptPath = path.join(repoRoot, 'scripts/hosted-rallar/controller/08-rollout-controller.sh');
 const controlStateDir = '/var/lib/rallar-black-box-control';
 
-// Caddy fronts the API replicas and the game servers and gives them the caller's address, so none is reachable around it.
+// Caddy fronts every Bun server, so none is reachable around it.
 const loopbackBind = ['Environment=RALLAR_HTTP_HOSTNAME=127.0.0.1'];
 
 // The systemd sandbox that replaces Deno's --allow-net/--allow-env/--allow-read flags on every Bun server.
@@ -96,7 +96,8 @@ describe('Bun server systemd units', () => {
                 app: 'apps/rallar-black-box-control-server',
                 replicas: [],
                 bind: [],
-                execStart: 'ExecStart=/usr/local/bin/bun run src/main.ts',
+                execStart: 'ExecStart=/usr/bin/env RALLAR_HTTP_HOSTNAME=127.0.0.1 RALLAR_BLACK_BOX_REQUIRE_READ_TOKEN=1 ' +
+                    'RALLAR_BLACK_BOX_REQUIRE_RUN_TOKEN=1 /usr/local/bin/bun run src/main.ts',
                 environment: ['EnvironmentFile=/etc/rallar/control-server.env'],
                 writes: [`ReadWritePaths=${controlStateDir}`]
             }]

@@ -110,7 +110,7 @@ test('a passive Relic producer admits new work and pending/completed replay whil
             );
             assert.equal(producerWorkerStarts, 0);
             const [durable] = await database<{ status: string; }[]>`
-                select ris_status as status from resource_inbox_results where ris_resource_id = 'cold-initialize'
+                select ris_status as status from resource_inbox_results where ris_topic_id = 'app:relic-hunters:mutate'
             `;
             assert.equal(durable.status, 'COMPLETED');
             const saves = new PSqlAppDataRepository(database);

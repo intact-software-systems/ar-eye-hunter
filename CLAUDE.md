@@ -33,7 +33,7 @@ Detailed workflows live in `.agents/skills/**` (a repo-local skill tree, also pa
 
 Why the code is as it is lives in the decision record, `docs/decisions/` (`AGENTS.md`, "Start
 Here"). A decision id the code cites, such as `D515`, is found with
-`grep -rn '^### D515$' docs/decisions/`; `docs/decisions/alm.md` indexes the ALM entries.
+`grep -rn '^### D515$' docs/decisions/`. A new decision is a file of its own (`docs/decisions/README.md`).
 
 ## Branch development: draft → ready → wait
 

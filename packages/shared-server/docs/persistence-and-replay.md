@@ -203,8 +203,8 @@ authorised socket generation. Its owner is
   rooms from the pass until then and is present again once its page declares it.
   After an ordered stop the same holds for the delayed closes, 20 s after the stop
   or at the replacement's start, whichever is later.
-- **Stated limits:** presence declared without a socket ends by the lease its
-  client named, 24 h when it named none; a pushed change whose queued work the
+- **Stated limits:** room presence declared without a socket ends by the lease its
+  client named, 24 h when it named none and never later than that; a pushed change whose queued work the
   lost server had claimed can lag by the outbox lease, five minutes; once a
   socket's close is recorded, a delayed presence naming its generation that the
   generation policy admits is refused whatever its stamp (D793), and a replay of

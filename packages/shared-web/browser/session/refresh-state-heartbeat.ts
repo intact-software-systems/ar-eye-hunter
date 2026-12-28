@@ -48,7 +48,8 @@ export interface RefreshStateHeartbeatOptions {
 }
 
 export interface RoomHeartbeatFailure {
-    readonly groupId: string;
+    /** The room as the page held it when it asked for the renewal. */
+    readonly observed: GroupSnapshot;
     readonly error: Error;
 }
 
@@ -57,7 +58,7 @@ export interface RefreshStateHeartbeatResult {
     readonly client: ClientSnapshot | undefined;
     /** The renewed rooms only. */
     readonly groups: GroupSnapshot[];
-    /** The rooms the server will not renew, which are left to the page's next room list. */
+    /** The rooms the server will not renew. */
     readonly refusals: readonly RoomHeartbeatFailure[];
     /** The first room failure that another attempt may cure. */
     readonly retryableFailure: Error | undefined;
@@ -202,7 +203,7 @@ async function renewGroup(input: RenewGroupInput): Promise<Either<RoomHeartbeatF
         if ((error instanceof ApiHttpError && error.status === 401) || error instanceof CommandCancelledError) {
             throw error;
         }
-        return Either.ofLeft({ groupId, error: toError(error) });
+        return Either.ofLeft({ observed: input.snapshot, error: toError(error) });
     }
 }
 

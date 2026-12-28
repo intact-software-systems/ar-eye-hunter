@@ -1,0 +1,97 @@
+# Rooms
+
+| Decision    | Title                                           | Status   |
+| ----------- | ----------------------------------------------- | -------- |
+| [RM1](#rm1) | Discovery is a temporary view of a private room | In force |
+| [RM2](#rm2) | Guest consent belongs to group membership       | In force |
+| [RM3](#rm3) | A shared destination has one consent decision   | In force |
+| [RM4](#rm4) | Commit before the earliest admission deadline   | In force |
+
+### RM1
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can someone find a local gathering quickly without publishing a private room?
+- Options: Public listing, a same-network hint, WebRTC reachability or private invitation.
+- Decision: Let a present temporary-room manager or guest event organizer opt into a renewable
+  advertisement. Only configured application and workspace pairs participate. Derive the lookup
+  key from the trusted request address at ingress. Return only a label, handle, availability and
+  expiry during discovery. Require explicit selection before disclosing a scoped room reference.
+  Keep invitation links independently usable.
+- Reason, as the plan states it: Shared exits can group strangers, and peers on the same network
+  can have different addresses. Discovery has no standing to authorize membership.
+- Code and tests: `apps/api-v1/src/nearby/`, `packages/shared-server/rallar-system/nearby/`,
+  `packages/shared-web/browser/rooms/nearby/`, `packages/tests/shared-server/rallar-system/nearby/`,
+  `tests/playwright/rallar-black-box/full-stack-nearby-pickup.spec.ts`
+- Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431), first increment.
+
+### RM2
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can an uninvited guest request a place and recover an approval?
+- Options: Redeem a guest invitation, grant general guest administration, or use the pending member
+  with a private proof binding.
+- Decision: The pending group member owns consent. AppInbox commits the pending row and a
+  short-lived private binding to the application, advertisement, visitor and transport digest.
+  The issuing host can approve or decline that exact request. The guest can cancel. A grant
+  rechecks the room, host generation, advertisement, request and capacity and writes the normal
+  membership, lease and transport in the same transaction. An independently verified private
+  invitation may supersede the transient request. The guest can recover an approved seat with
+  the original browser proof after the advertisement ends.
+- Reason, as the plan states it: Invitation redemption already includes consent. An applicant
+  needs no seat or transport. Reusing group admission preserves its capacity and moderation rules
+  without adding another roster or general management rights.
+- Code and tests: `packages/shared-server/rallar-system/group-state/mutation/membership/guest-admission-change.ts`,
+  `packages/shared-server/rallar-system/nearby/nearby-admission-service.ts`,
+  `packages/tests/shared-server/rallar-system/group-state/mutation/guest-admission-change.test.ts`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-nearby-rooms.ts`
+- Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431), second increment.
+
+### RM3
+
+- Date: 2026-12-26
+- Status: In force
+- Question: What does accepting a Game Night invitation on behalf of a party authorize?
+- Options: Move an entire group, send invitations per member, or share a destination with two
+  existing rosters and admit each willing member separately.
+- Decision: Keep one active invitation per participating source. An organizer who also leads the
+  sending party selects the destination. Guests use a private pairing fragment, a single offer
+  and a matching code checked by the sender. Account leaders use existing friend delivery.
+  Both paths require the receiving leader's consent. Recheck both roster terms, organizer term,
+  sharing session, moderation and available places. Invalidate unused permissions on a changed
+  roster. A claim binds the member once, with a separate credential for a guest destination.
+  Commit the claim, membership and private refresh notices together through AppInbox.
+  Revoke unused entry without evicting an admitted player. The exact friend delivery must
+  still exist. Restoring a friendship cannot revive a dismissed invitation. Guest claims live
+  privately on the event and follow guest transfers. A new invitation to the same lobby cannot
+  give the same source member a second active place or override an organizer removal.
+- Reason, as the plan states it: A household can stay together while individual members play or
+  sit out. Ordinary friend delivery shares a destination. Matchmaking chooses opponents. Neither
+  a move nor a queue registration expresses voluntary entry into an already chosen event.
+- Code and tests: `packages/shared-server/rallar-system/room-events/invitations/`,
+  `packages/shared-web/browser/rooms/events/event-invitations.ts`,
+  `packages/tests/shared-server/rallar-system/room-events/invitations/`,
+  `packages/shared-test/black-box-runner/cluster-proofs/room-events/prove-event-invitations.ts`
+- Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431) and
+  [Table #1437](https://github.com/intact-software-systems/ar-eye-hunter/pull/1437).
+
+### RM4
+
+- Date: 2026-12-26
+- Status: In force
+- Question: How can an approval stay valid when an AppInbox write waits past its deadline?
+- Options: Check when the worker reads the request, or also guard completion in the transaction.
+- Decision: Supply the earliest applicable deadline alongside a conditional write. After writing
+  the guarded changes and receipt, compare that deadline with both the existing completion time
+  and the database clock. A missed deadline rolls back the whole attempt. QueueBox redelivers
+  for a fresh read. Retained results stay replayable. Commands without deadlines keep their
+  existing transaction path.
+- Reason, as the tests show: A request or session can expire while its revision stays unchanged.
+  Reading an application clock before the transaction missed that case. The database can also
+  reach the deadline ahead of the application clock.
+- Code and tests: `packages/shared-server/rallar-system/app-inbox/handler/app-inbox-transaction-writer.ts`,
+  `packages/tests/shared-server/rallar-system/app-inbox/handler/app-inbox-write-deadline.test.ts`,
+  `packages/tests/shared-server/rallar-system/nearby/nearby-admission-races.test.ts`,
+  `packages/tests/shared-server/rallar-system/room-events/invitations/invitation-consent.test.ts`
+- Source: [PR #1431](https://github.com/intact-software-systems/ar-eye-hunter/pull/1431), deadline review.

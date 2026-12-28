@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/rallar-control-server.sh"
+
 RALLAR_BLACK_BOX_CONTROL_URL="${RALLAR_BLACK_BOX_CONTROL_URL:-wss://control.rallar.intactss.com/control}"
 RALLAR_BLACK_BOX_RUN_ID="${RALLAR_BLACK_BOX_RUN_ID:-}"
 RALLAR_BLACK_BOX_AGENT_PREFIX="${RALLAR_BLACK_BOX_AGENT_PREFIX:-controller}"
@@ -33,33 +35,6 @@ validate_required_value() {
 	fi
 }
 
-control_run_snapshot_url() {
-	local control_url="$1"
-	local run_id="$2"
-	local scheme rest host encoded_run_id
-
-	if [[ "${control_url}" == ws://* ]]; then
-		scheme="http"
-		rest="${control_url#ws://}"
-	elif [[ "${control_url}" == wss://* ]]; then
-		scheme="https"
-		rest="${control_url#wss://}"
-	elif [[ "${control_url}" == http://* ]]; then
-		scheme="http"
-		rest="${control_url#http://}"
-	elif [[ "${control_url}" == https://* ]]; then
-		scheme="https"
-		rest="${control_url#https://}"
-	else
-		echo "Unsupported control URL: ${control_url}" >&2
-		return 1
-	fi
-
-	host="${rest%%/*}"
-	encoded_run_id="$(jq -nr --arg v "${run_id}" '$v|@uri')"
-	printf '%s://%s/runs/%s' "${scheme}" "${host}" "${encoded_run_id}"
-}
-
 connected_agent_count() {
 	local snapshot="$1"
 	local prefix="$2"
@@ -88,22 +63,21 @@ validate_positive_integer RALLAR_BLACK_BOX_AGENT_COUNT "${RALLAR_BLACK_BOX_AGENT
 validate_positive_integer RALLAR_BLACK_BOX_AGENT_START_INDEX "${RALLAR_BLACK_BOX_AGENT_START_INDEX}"
 validate_positive_integer RALLAR_HEADLESS_READY_TIMEOUT_SECONDS "${RALLAR_HEADLESS_READY_TIMEOUT_SECONDS}"
 
-snapshot_url="$(control_run_snapshot_url "${RALLAR_BLACK_BOX_CONTROL_URL}" "${RALLAR_BLACK_BOX_RUN_ID}")"
+RALLAR_CONTROL_HTTP_URL="$(to_rallar_control_http_url "${RALLAR_BLACK_BOX_CONTROL_URL}")"
 expected="${RALLAR_BLACK_BOX_AGENT_COUNT}"
 prefix="${RALLAR_BLACK_BOX_AGENT_PREFIX}-"
 agent_start="${RALLAR_BLACK_BOX_AGENT_START_INDEX}"
 agent_end="$((agent_start + expected - 1))"
 last_state="no snapshot yet"
-RALLAR_BLACK_BOX_CONTROL_READ_TOKEN="${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN:-${RALLAR_BLACK_BOX_CONTROL_TOKEN:-}}"
-curl_args=(-fsS)
-if [[ -n "${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN:-}" ]]; then
-	curl_args+=(-H "Authorization: Bearer ${RALLAR_BLACK_BOX_CONTROL_READ_TOKEN}")
-fi
+deadline="$((SECONDS + RALLAR_HEADLESS_READY_TIMEOUT_SECONDS))"
 
-echo "==> Waiting for ${expected} external control agent(s) ${prefix}${agent_start}..${prefix}${agent_end} in ${snapshot_url}"
-for _ in $(seq 1 "${RALLAR_HEADLESS_READY_TIMEOUT_SECONDS}"); do
-	snapshot="$(curl "${curl_args[@]}" "${snapshot_url}" 2>/dev/null || true)"
-	if [[ -n "${snapshot}" ]]; then
+echo "==> Waiting for ${expected} external control agent(s) ${prefix}${agent_start}..${prefix}${agent_end} in run ${RALLAR_BLACK_BOX_RUN_ID} at ${RALLAR_CONTROL_HTTP_URL}"
+while ((SECONDS < deadline)); do
+	read_failed=0
+	snapshot="$(read_control_run "${RALLAR_BLACK_BOX_RUN_ID}" 2>&1)" || read_failed=1
+	if [[ "${read_failed}" == 1 ]]; then
+		last_state="${snapshot}"
+	elif [[ -n "${snapshot}" ]]; then
 		connected="$(connected_agent_count "${snapshot}" "${prefix}" "${agent_start}" "${agent_end}")"
 		total="$(jq '[.agents[]?] | length' <<<"${snapshot}" 2>/dev/null || echo 0)"
 		last_state="connected=${connected}/${expected}, totalAgents=${total}"
