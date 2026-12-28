@@ -25,3 +25,7 @@ The Anything, Anywhere run uses production bundle `index-D-WSOwD6.js` from 9887c
 All four fish players explicitly kept a home within 7 m. Three still chose the trout through Ideas. On the blank paper only Ideas had a visible button background. Draw mine looked like a caption. The next revision gives the drawing choice that background. It keeps Ideas available.
 
 All four bird players placed a stationary drawing and flew the camera. None reached the guidance inside Fly preview. At the decision point, the tiny word Stay under Powers was the only indication of the consequence. The revision explains how to choose Fly when a stationary creation is over a treetop. Placement alone never changes its powers. The compact browser check covers the tree surface and 2 m above it, then verifies the chosen power and coordinates after saving.
+
+## A swimming label during a drive
+
+On the landscape phone the player chose Drive now. The save screen showed a submerged car with “Swimming copy · 75%”. The saved car drove correctly. The default swim preview had replaced the greeting during the save. Reproducing the wait with a held world save and an already visible preview exposed the same message. The revised screen shows the drawing while the quick launch saves. The selected swimming editor retains its size readout.

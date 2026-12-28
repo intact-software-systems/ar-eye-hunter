@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { button, worldFile } from './studio-controls.ts';
+import { button, holdWorldSave, worldFile } from './studio-controls.ts';
 
 test('Powers points to swimming and the trout highlights Swim now in the starting fjord', async ({ page }) => {
     await page.goto('/');
@@ -40,6 +40,25 @@ test('a car can still swim without a swimming recommendation', async ({ page }) 
     await expect(swim).toBeEnabled();
     await expect(swim).not.toHaveCSS('background-color', 'rgb(96, 237, 195)');
     await expect(button(page, 'Drive now')).toBeEnabled();
+});
+
+test('a car can swim but Drive now never shows a swimming preview while saving', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    for (
+        const name of ['Choose world', 'Archipelago', 'Draw', 'Ideas', 'Car', 'Use starter', 'Make 3D', 'Bring to life']
+    ) {
+        await button(page, name).click();
+    }
+    await button(page, 'See preview').click();
+    await expect(page.getByText(/Swimming copy/)).toBeVisible();
+    await page.evaluate(holdWorldSave, false);
+    await button(page, 'Drive now').click();
+    await expect(page.getByRole('dialog').getByText(/Saving copy for launch/)).toBeVisible();
+    await expect(page.getByText(/Swimming copy/)).toHaveCount(0, { timeout: 1200 });
+    await page.evaluate(() => document.dispatchEvent(new Event('release-save')));
+    await button(page, 'Edit world').click();
+    expect((await worldFile(page)).world.objects).toMatchObject([{ abilities: { enabled: ['Drive'] } }]);
 });
 
 for (const move of ['Drive', 'Walk', 'Crawl', 'Swim']) {
