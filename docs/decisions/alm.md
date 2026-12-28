@@ -1,12 +1,15 @@
 # ALM decisions
 
-The decision record for ALM (application-level multicast): the index of its entries. The entries
-themselves are in [`docs/decisions/alm/`](alm/), split by id range so that each file stays readable
-on GitHub. The format, the statuses and the rule for adding an entry are in
+The decision record for ALM (application-level multicast). The entries are in
+[`docs/decisions/alm/`](alm/). A new one has a file of its own there, and `grep -rn '^# ' docs/decisions/alm/`
+lists their titles. The format, the statuses and the rule for adding an entry are in
 [the record's README](README.md).
 
+The list below is closed (TOOL6). It gives the titles of the entries that share a file by id range, with
+their statuses as of 2026-12-27; the entry's own status line is the current one.
+
 Find an entry by its id with `grep -rn '^### D515$' docs/decisions/`; its anchor is `#d515` in the
-file that holds it, and the list below links each id to that file.
+file that holds it.
 
 - D1 to D794 are the rows of the ALM decision ledger in
   [`playground/alm/alm-improvement-plan.md`](../../playground/alm/alm-improvement-plan.md), moved with their ids and text
@@ -20,13 +23,13 @@ file that holds it, and the list below links each id to that file.
 - D1096 onwards are added one at a time, each by the pull request that records it.
 - An id never moves, so each later batch does not sit in date order with the one before it.
 
-| File                                         | Ids              |
-| -------------------------------------------- | ---------------- |
-| [`alm/d1-d476.md`](alm/d1-d476.md)           | D1 to D476       |
-| [`alm/d477-d681.md`](alm/d477-d681.md)       | D477 to D681     |
-| [`alm/d682-d851.md`](alm/d682-d851.md)       | D682 to D851     |
-| [`alm/d852-d961.md`](alm/d852-d961.md)       | D852 to D961     |
-| [`alm/d962-onwards.md`](alm/d962-onwards.md) | D962 to the last |
+| File                                         | Ids                    |
+| -------------------------------------------- | ---------------------- |
+| [`alm/d1-d476.md`](alm/d1-d476.md)           | D1 to D476             |
+| [`alm/d477-d681.md`](alm/d477-d681.md)       | D477 to D681           |
+| [`alm/d682-d851.md`](alm/d682-d851.md)       | D682 to D851           |
+| [`alm/d852-d961.md`](alm/d852-d961.md)       | D852 to D961           |
+| [`alm/d962-onwards.md`](alm/d962-onwards.md) | D962 to D1418, not all |
 
 ## Other numberings in the code
 
@@ -54,7 +57,7 @@ resend judges its sender by membership"); the caps' ids from section 8 of the re
 ## Index
 
 Each line: the id, linked to its entry; a one-line title (the row's bold lead-in, its first
-sentence, or the question); its status.
+sentence, or the question); its status when the list was closed.
 
 - [D1](alm/d1-d476.md#d1): Target is the full general product, conformance-driven. Status: In force.
 - [D2](alm/d1-d476.md#d2): A typed send with no options is reliable, receipted, and volatile. Status: In force.
@@ -111,7 +114,7 @@ sentence, or the question); its status.
 - [D53](alm/d1-d476.md#d53): S3: `receiver` on a WS unicast addressed to a session is supported — the logical audience is that one … Status: In force.
 - [D54](alm/d1-d476.md#d54): S3: each outbound carrier runtime holds a memory and an IndexedDB store pair and routes each admission by its … Status: In force.
 - [D55](alm/d1-d476.md#d55): S3: the zero-IndexedDB volatile pin is zero `al-admission` operations and zero non-probe `al-work` operations … Status: In force.
-- [D56](alm/d1-d476.md#d56): S3: delivery-level fallback for `rtc-with-ws-fallback` triggers on the declared retryable outcomes — an RTC … Status: In force; amended by D1421.
+- [D56](alm/d1-d476.md#d56): S3: delivery-level fallback for `rtc-with-ws-fallback` triggers on the declared retryable outcomes — an RTC … Status: In force.
 - [D57](alm/d1-d476.md#d57): S3: Relic commands move to a `command` channel addressed to the server through a new `server` target kind … Status: In force.
 - [D58](alm/d1-d476.md#d58): S3: server-originated outbox publishes freeze the room's current sessions at publish, carry the server peer … Status: In force; amended by D104.
 - [D59](alm/d1-d476.md#d59): S3 owns the volatile store's per-session count and byte bound, a typed `refused/capacity` admission verdict … Status: In force.
@@ -135,7 +138,7 @@ sentence, or the question); its status.
 - [D77](alm/d1-d476.md#d77): S3c-i: Relic snapshots gain `groupRef`, the server peer id as sender and `receiver` at-least-once receipts … Status: In force.
 - [D78](alm/d1-d476.md#d78): S3c-ii: a new refusal reason `capacity` and drop code `refused/capacity` end a send over the bound as … Status: In force.
 - [D79](alm/d1-d476.md#d79): D57 continued (S3c-i). Status: In force.
-- [D80](alm/d1-d476.md#d80): D66 continued (S3c-i). Status: In force; amended by D1421.
+- [D80](alm/d1-d476.md#d80): D66 continued (S3c-i). Status: In force.
 - [D81](alm/d1-d476.md#d81): D71 continued (S3c-i). Status: In force.
 - [D82](alm/d1-d476.md#d82): S3c-i: the router refuses a room unicast whose `route.contextId` names another room than its … Status: In force; amended by D788.
 - [D83](alm/d1-d476.md#d83): The persistence and performance QoS plan (alm-qos-product-plan.md) is part of ALM. Status: In force.
@@ -1407,7 +1410,6 @@ sentence, or the question); its status.
 - [D1399](alm/d962-onwards.md#d1399): One extra hosted run with Firefox after the campaign's 16? "One run with Firefox", reported only. Status: In force.
 - [D1401](alm/d962-onwards.md#d1401): A page that came back read a newer layout before its room state named it, and passed nothing on meanwhile: repair or limit? "A: Repair it first": it keeps the layout it holds until the room state names the new one. Status: In force.
 - [D1416](alm/d962-onwards.md#d1416): Should the test allow 50 players more time to sign in? "A: Allow the test about 2 minutes": every start limit that waits behind the other pages grows with the number of all pages; 15 pages keep theirs. The limits after the sign-in were decided by the orchestrating session under delegation. Status: In force.
-- [D1421](alm/d962-onwards.md#d1421): When RTC does not get every confirmation in time, whom does the server send the message to? Those who have not confirmed; a stored, ordered or granted message goes to the whole room. "Finish it in a draft PR"; a page that confirmed and closed before its application had the message counts as delivered: "Accept it as a limit". Status: In force.
 - [D1417](alm/d962-onwards.md#d1417): A link that failed once is wanted again minutes later and is refused for 30 s: repair for 1.0? "A: Repair it for 1.0": after 30 s without an attempt the next one begins a new record. Amends the attempt budget of RTC1 and D1321. Status: In force.
 - [D1418](alm/d962-onwards.md#d1418): Should a live message that was provably overtaken by a newer one count as overtaken instead of lost? "A": also where a page took it in and then dropped it, but only if its log proves that a newer one was there already. The test was changed after a run failed by it. Amends D1181 and D1313. Status: In force.
 - [D1389](alm/d962-onwards.md#d1389): The game reads the RTC status at almost every message, about 10 % of a busy page's time; where is that repaired? The connection keeps the one expensive value and reads it once after each applied description; the status has the same content. Decided by the orchestrating session under delegation. Status: In force.
@@ -1416,6 +1418,7 @@ sentence, or the question); its status.
 - [D1388](alm/d962-onwards.md#d1388): Is the duplicate filter by an application's own key removed for 1.0? "Yes": the dedup mode `semantic-key` is gone; an application puts an id into its payload. Status: In force.
 - [D1390](alm/d962-onwards.md#d1390): For which messages does a recipient give a receipt? "Repair it for 1.0": only for a message it took in. Status: In force.
 - [D1393](alm/d962-onwards.md#d1393): Who states the caller's address to the games servers? Caddy, for Relic and AR Eye as for the API, and both servers listen on `127.0.0.1` only. Status: In force.
+- [D1394](alm/d962-onwards.md#d1394): By what is a call to `/api/state/*` counted? By the client a login check accepted it for, and by address without one. Decided by the coordinating session under delegation. Status: In force.
 - [D1395](alm/d962-onwards.md#d1395): How does a Grumpy Town page behave during and after a long outage? It returns by itself for 15 minutes with the way back shared with the other games, and after 7 s says that the connection is lost, and offers "Reconnect" as soon as a press has an effect. Carries out D1376. Status: In force.
 - [D1396](alm/d962-onwards.md#d1396): What does the access key of the control server for test runs cover? An operator's key to read runs, a signed run token for each agent that outlasts a restart, and the server behind Caddy only. Status: In force.
 - [D1398](alm/d962-onwards.md#d1398): Which addresses may a link to the black-box pages name? Only an origin the page was built with, or a loopback address on a loopback page. Status: In force.

@@ -86,6 +86,96 @@ moved or changed test.
   "version": 1,
   "contracts": [
     {
+      "id": "matchmaking-reject-foreign-scope",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "No command may leave the browser for an out-of-scope party.",
+      "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#rejects a party from a different workspace before dropping its scope from the command",
+      "coverageRelation": "A leader submits a party whose workspace differs from the active one.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Search mutation HTTP client",
+        "observableEffect": "A leader submits a party whose workspace differs from the active one.",
+        "requiredConstraint": "No command may leave the browser for an out-of-scope party.",
+        "failureRationale": "Sending the bare party ID would target the active workspace without the original scope."
+      }
+    },
+    {
+      "id": "matchmaking-refused-opponent-retry",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Send only the original search and its identical retry.",
+      "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#retries the same opponent request and explains a size refusal without falling back to ordinary seats",
+      "coverageRelation": "A lost response leads to explicit retry and a definitive size refusal.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Search mutation HTTP client",
+        "observableEffect": "A lost response leads to explicit retry and a definitive size refusal.",
+        "requiredConstraint": "Send only the original search and its identical retry.",
+        "failureRationale": "An extra search could silently enroll the party in ordinary matchmaking."
+      }
+    },
+    {
+      "id": "matched-event-host-consent",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Rendering the proposal must never start hosting.",
+      "semanticCoverage": "packages/tests/shared-react/event-matchmaking-panel.test.ts#only offers hosting to the chosen manager and requires explicit consent for the proposed activity",
+      "coverageRelation": "The selected host views a proposal before deciding whether to accept it.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Host event action",
+        "observableEffect": "The selected host views a proposal before deciding whether to accept it.",
+        "requiredConstraint": "Rendering the proposal must never start hosting.",
+        "failureRationale": "Calling the hosting action before a click would commit a shared event without consent."
+      }
+    },
+    {
+      "id": "matched-event-host-recovery",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Only the initial request and the matching retry may reach the service.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#recovers the exact host request with the source credential on its original endpoint after a lost response",
+      "coverageRelation": "Reloading recovers the original host request after a lost response.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Temporary event creation POST",
+        "observableEffect": "Reloading recovers the original host request after a lost response.",
+        "requiredConstraint": "Only the initial request and the matching retry may reach the service.",
+        "failureRationale": "A changed proposal or private invitation must not replace a pending event."
+      }
+    },
+    {
+      "id": "matched-event-private-recovery",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Only the first private request may reach the server.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#cannot silently resume an ordinary creation as a matched event",
+      "coverageRelation": "An ordinary request loses its response and the caller then proposes a matched event.",
+      "interactionRequirement": {
+        "interactionKind": "count",
+        "ownedPort": "Temporary event creation POST",
+        "observableEffect": "An ordinary request loses its response and the caller then proposes a matched event.",
+        "requiredConstraint": "Only the first private request may reach the server.",
+        "failureRationale": "Replaying a different format would change the invitation without host consent."
+      }
+    },
+    {
+      "id": "matched-event-credential-scope",
+      "domain": "Party matchmaking",
+      "owner": "Rallar room maintainers",
+      "summary": "Send no request without a credential for the requested scope.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#sends nothing when the gathering credential is missing or the specified source is outside the scope",
+      "coverageRelation": "The requested gathering has no local credential and a different workspace has one.",
+      "interactionRequirement": {
+        "interactionKind": "absence",
+        "ownedPort": "Temporary event creation POST",
+        "observableEffect": "The requested gathering has no local credential and a different workspace has one.",
+        "requiredConstraint": "Send no request without a credential for the requested scope.",
+        "failureRationale": "A cross-workspace credential disclosure is harmful even if the server refuses the event."
+      }
+    },
+    {
       "id": "hosted-api-compresses-only-heartbeats",
       "domain": "Hosted API answers",
       "owner": "Rallar platform maintainers",
@@ -7013,6 +7103,72 @@ moved or changed test.
   ],
   "entries": [
     {
+      "id": "test-structure-coupling-e94d8e51dd3edd8b",
+      "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matchmaking-reject-foreign-scope",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Sending the bare party ID would target the active workspace without the original scope.",
+      "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#rejects a party from a different workspace before dropping its scope from the command"
+    },
+    {
+      "id": "test-structure-coupling-4d6bf15258f70094",
+      "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matchmaking-refused-opponent-retry",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "An extra search could silently enroll the party in ordinary matchmaking.",
+      "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#retries the same opponent request and explains a size refusal without falling back to ordinary seats"
+    },
+    {
+      "id": "test-structure-coupling-8b2913860e149721",
+      "path": "packages/tests/shared-react/event-matchmaking-panel.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matched-event-host-consent",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Calling the hosting action before a click would commit a shared event without consent.",
+      "semanticCoverage": "packages/tests/shared-react/event-matchmaking-panel.test.ts#only offers hosting to the chosen manager and requires explicit consent for the proposed activity"
+    },
+    {
+      "id": "test-structure-coupling-6cd7cafb1ab226d0",
+      "path": "packages/tests/shared-web/rooms/matched-event-creation.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matched-event-host-recovery",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "A changed proposal or private invitation must not replace a pending event.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#recovers the exact host request with the source credential on its original endpoint after a lost response"
+    },
+    {
+      "id": "test-structure-coupling-b535964c9b6a8469",
+      "path": "packages/tests/shared-web/rooms/matched-event-creation.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matched-event-private-recovery",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "Replaying a different format would change the invitation without host consent.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#cannot silently resume an ordinary creation as a matched event"
+    },
+    {
+      "id": "test-structure-coupling-b670c3135394c4ff",
+      "path": "packages/tests/shared-web/rooms/matched-event-creation.test.ts",
+      "kind": "mock-invocation-count-or-order",
+      "contract": "matched-event-credential-scope",
+      "disposition": "durable-boundary",
+      "boundary": "interaction",
+      "owner": "Rallar room maintainers",
+      "rationale": "A cross-workspace credential disclosure is harmful even if the server refuses the event.",
+      "semanticCoverage": "packages/tests/shared-web/rooms/matched-event-creation.test.ts#sends nothing when the gathering credential is missing or the specified source is outside the scope"
+    },
+    {
       "id": "test-structure-coupling-759b8e78b9964a59",
       "path": "packages/tests/hetzner/hosted-api-compression.test.ts",
       "kind": "production-source-read",
@@ -13525,7 +13681,7 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#recovers confirmation, binds commands to the recovered search, and enters only a committed destination"
     },
     {
-      "id": "test-structure-coupling-4d6bf15258f70094",
+      "id": "test-structure-coupling-e21badfde30dee8f",
       "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "matchmaking-ambiguous-command-blocks-replacement",
@@ -13536,7 +13692,7 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#keeps the exact command after an ambiguous response and blocks a replacement search until retry resolves"
     },
     {
-      "id": "test-structure-coupling-e21badfde30dee8f",
+      "id": "test-structure-coupling-bdf4179a445b4f3b",
       "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "matchmaking-timeout-never-auto-requeues",
@@ -13591,7 +13747,7 @@ moved or changed test.
       "semanticCoverage": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts#ignores background invalidations, refreshes on return and stops without cancelling the durable search"
     },
     {
-      "id": "test-structure-coupling-e94d8e51dd3edd8b",
+      "id": "test-structure-coupling-8833aae7f5093abe",
       "path": "packages/tests/shared-web/matchmaking/rallar-matchmaking.test.ts",
       "kind": "mock-invocation-count-or-order",
       "contract": "matchmaking-invalidation-lifecycle",

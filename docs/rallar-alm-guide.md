@@ -342,7 +342,7 @@ A typed channel's `send` takes `rtc-with-ws-fallback` unless the send names anot
   `principal` too), under the checks `ws` applies (ruled 2026-12-09). The handle states a hand-over of an admitted message in `evidence.carrierFallback`.
   A message handed over after its admission goes to the recipients that have not confirmed. One that is stored,
   hop-ordered or on a granted topic goes to its whole audience
-  ([A hand-over to WS](./rallar-api-reference.md#ws-and-rtc-messages); [D1421](decisions/alm/d962-onwards.md#d1421)).
+  ([A hand-over to WS](./rallar-api-reference.md#ws-and-rtc-messages); [D1438](decisions/alm/d1438.md)).
 
 Some differences between carriers are by design. The maintainer ruled on 2026-11-27 that they are
 confirmed as written, that a unit test or a documented limit may prove a cell the lane cannot

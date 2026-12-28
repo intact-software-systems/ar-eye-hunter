@@ -26,7 +26,7 @@ const TRACK_TASK_MAX_HOLD_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.
  * admission of the message on WS, so the dispatch stays the one place that admits (Q2).
  */
 export interface BrowserMessageFallbackCandidate {
-    /** The envelope the RTC admission returned: its deadline travels to WS unchanged, its audience whole or in part (D1421). */
+    /** The envelope the RTC admission returned: its deadline travels to WS unchanged, its audience whole or in part (D1438). */
     readonly message: ALMessage;
     /** The middleware whose RTC owner hands the message over. */
     readonly context: ApiMiddleware;

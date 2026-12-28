@@ -10,7 +10,7 @@ const MSG_ID = 'msg-1';
 const TRACE_ID = 'trace-handed-over';
 const AT_MS = 2_000;
 
-describe('the receipt of a message handed over for its missing recipients (D1421)', () => {
+describe('the receipt of a message handed over for its missing recipients (D1438)', () => {
     const toHandedOver = () =>
         [
             toReceiverReceipt(['b', 'c'], false),

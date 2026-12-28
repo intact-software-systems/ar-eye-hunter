@@ -1,8 +1,8 @@
-import { stageGroupLobbyRead } from '../../lobby/stage-group-lobby-read.ts';
-import type { GroupPolicyReasonCode } from '@shared/api/group-policy-types.ts';
+import type { GroupPolicyDenied, GroupPolicyReasonCode } from '@shared/api/group-policy-types.ts';
 import type { GroupMember } from '@shared/api/group-types.ts';
-import { validateGroupCohortReads } from './validate-group-cohort-reads.ts';
 
+import type { RuntimeStateEntryValue } from '../../../../runtime-state/runtime-state-json-store.ts';
+import { stageGroupLobbyRead } from '../../lobby/stage-group-lobby-read.ts';
 import { GroupPolicyDeniedError } from '../../policy/group-policy-result.ts';
 import type {
     GroupMutationCommand,
@@ -11,6 +11,7 @@ import type {
     GroupMutationRead
 } from '../group-mutation-contracts.ts';
 import { computeGroupMutation } from '../orchestration/compute-group-mutation.ts';
+import { validateGroupCohortReads } from './validate-group-cohort-reads.ts';
 
 export interface GroupCohortAdmissionFailure {
     readonly principalId: string;
@@ -68,7 +69,11 @@ function stageAdmissions(
     let sessionReservations = first.read.sessionReservations;
     let lobbyState = first.read.lobbyState;
     if (lobbyState) {
-        const accounts = new Map(participants.flatMap(participant => participant.read.lobbyState?.accounts ?? []).map(account => [account.principalId, account]));
+        const accounts = new Map(
+            participants
+                .flatMap((participant) => participant.read.lobbyState?.accounts ?? [])
+                .map((account) => [account.principalId, account])
+        );
         lobbyState = { ...lobbyState, accounts: [...accounts.values()] };
     }
     const admittedPrincipals = new Set<string>();
@@ -91,35 +96,39 @@ function stageAdmissions(
         if (computed.guard.kind !== 'group') {
             throw new TypeError('Group admission must guard its group');
         }
-        const value = computed.guard.value;
-        group = {
-            value,
-            entry: {
-                ...group.entry,
-                value: JSON.stringify(value),
-                revision: group.entry.revision + 1,
-                updatedTimestamp: new Date(participant.facts.nowEpochMs).toISOString()
-            }
-        };
+        group = stageAdmissionEntry(group, computed.guard.value, new Date(participant.facts.nowEpochMs).toISOString());
         if (computed.sessionReservationWrite !== null) {
             if (sessionReservations === null) {
                 throw new TypeError('Scheduled move admission requires reservation state');
             }
-            const value = computed.sessionReservationWrite.value;
-            sessionReservations = {
-                value,
-                entry: {
-                    ...sessionReservations.entry,
-                    value: JSON.stringify(value),
-                    revision: sessionReservations.entry.revision + 1
-                }
-            };
+            sessionReservations = stageAdmissionEntry(
+                sessionReservations,
+                computed.sessionReservationWrite.value,
+                sessionReservations.entry.updatedTimestamp
+            );
         }
         lobbyState = stageGroupLobbyRead(lobbyState, computed.lobbyEffects, participant.facts.nowEpochMs);
         activeMembers = replaceActiveMembers(activeMembers, computed.members);
         mutations.push(computed);
     }
     return { status: 'admitted', mutations };
+}
+
+/** The next participant observes the preceding guarded write at its successor revision. */
+function stageAdmissionEntry<T>(
+    current: RuntimeStateEntryValue<T>,
+    value: T,
+    updatedTimestamp: string
+): RuntimeStateEntryValue<T> {
+    return {
+        value,
+        entry: {
+            ...current.entry,
+            value: JSON.stringify(value),
+            revision: current.entry.revision + 1,
+            updatedTimestamp
+        }
+    };
 }
 
 /** The active members the next write of one transaction meets after this one changed some of them. */
@@ -168,6 +177,9 @@ function computeParticipantAdmission(
     const principalId = participant.command.targetPrincipalId;
     try {
         const computed = computeGroupMutation({ ...participant, read });
+        if (computed.outcome === 'rejected' && computed.rejectionCode === 'group-policy-denied') {
+            return deniedParticipant(principalId, computed.policyDenial);
+        }
         if (computed.outcome === 'no-op' && read.targetMember?.status === 'active') {
             return { status: 'admitted', mutations: [] };
         }
@@ -183,15 +195,19 @@ function computeParticipantAdmission(
                 message: 'Every player needs destination approval before the group can move.'
             };
         }
-        if (computed.outcome !== 'write' || computed.guard.kind !== 'group') {
+        if (computed.outcome !== 'write') {
             throw new TypeError(`Unexpected group cohort admission outcome: ${computed.outcome}`);
         }
         return { status: 'admitted', mutations: [computed] };
     }
     catch (error) {
         if (error instanceof GroupPolicyDeniedError) {
-            return { status: 'denied', principalId, code: error.denial.code, message: error.denial.message };
+            return deniedParticipant(principalId, error.denial);
         }
         throw error;
     }
+}
+
+function deniedParticipant(principalId: string, denial: GroupPolicyDenied): GroupCohortAdmissionResult {
+    return { status: 'denied', principalId, code: denial.code, message: denial.message };
 }

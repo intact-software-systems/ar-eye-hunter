@@ -4,12 +4,14 @@ import { readNewGroupCohortAdmission } from '../group-state/mutation/membership/
 import type { GroupStateRepository } from '../group-state/persistence/group-state-repository.ts';
 import { computeSha256CanonicalJson } from '../protocol/compute-sha256-canonical-json.ts';
 import type { MatchmakingCommand } from './matchmaking-command.ts';
+import { matchSidesBySearch, type MatchmakingPartySearch } from './matchmaking-party-search.ts';
 import type { MatchmakingProposal } from './matchmaking-pool.ts';
 
 export interface MatchmakingAdmissionReadInput {
     readonly lobbyDefault?: RoomLobby.Policy;
     readonly groups: GroupStateRepository;
     readonly proposal: MatchmakingProposal;
+    readonly partySearches: readonly MatchmakingPartySearch[];
     readonly command: MatchmakingCommand;
     readonly nowEpochMs: number;
     readonly attemptCount: number;
@@ -26,6 +28,7 @@ export async function readMatchmakingAdmission(
         throw new TypeError('Matchmaking admission requires captured facts');
     }
     const { roomRef } = input.proposal;
+    const sides = matchSidesBySearch(input.proposal, input.partySearches);
     return await readNewGroupCohortAdmission({
         groups: input.groups,
         lobbyDefault: input.lobbyDefault,
@@ -41,6 +44,7 @@ export async function readMatchmakingAdmission(
         finishedRetentionMs: input.finishedRetentionMs,
         participants: input.proposal.participants.map((actor, index) => ({
             principalId: actor.principalId,
+            matchSide: sides.get(actor.searchId),
             sessionId: actor.sessionId,
             requestId: index === 0
                 ? `match-create:${roomRef.groupId}`

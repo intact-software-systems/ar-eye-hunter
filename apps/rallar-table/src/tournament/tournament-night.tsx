@@ -15,7 +15,7 @@ interface TournamentNightProps {
     readonly lobbyId: string;
     readonly organizer: boolean;
     readonly name: string;
-    readonly invitationSecret: string;
+    readonly invitationSecret: string | null;
     back(): void;
 }
 

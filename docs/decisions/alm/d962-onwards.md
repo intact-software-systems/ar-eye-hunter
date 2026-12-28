@@ -1,6 +1,6 @@
 # ALM decisions, D962 to later
 
-Part of the ALM decision record. The index, with every id's title and status, is [`docs/decisions/alm.md`](../alm.md); the format and the rule are in [the README](../README.md).
+Part of the ALM decision record. Their titles are listed in [`docs/decisions/alm.md`](../alm.md), and this file takes no new entry; the format and the rule are in [the README](../README.md).
 
 ### D962
 
@@ -18347,55 +18347,44 @@ Card G, a dead tab's message, asked on its own after the six:
 - Source: the maintainer's answers of 2026-12-26, relayed by the coordinating session;
   [PR #1433](https://github.com/intact-software-systems/ar-eye-hunter/pull/1433)
 
-### D1421
+### D1394
 
-- Date: 2026-12-27
-- Status: In force
-- Other entries: amends D56 (the message handed over is no longer always the same envelope) and D80 (the server's copy no
-  longer always carries the whole frozen audience)
-- Question: "Shall I have "missing players only" finished in its own draft PR, with nothing merged?"
-- Options: not recorded
-- Decision: "Finish it in a draft PR". This approves the work and the draft pull request, and not the shipping.
-- Rule: if RTC does not get every confirmation in time, the server gets the message for those who have not confirmed; a
-  message that is stored, ordered or on a granted topic goes to the whole room, as before. It holds for the carrier
-  `rtc-with-ws-fallback`. "Ordered" is built as hop-ordered (`orderingKey`), the order the server keeps and needs
-  every message for. An edge-ordered message travels without it, its receivers order it themselves, and it is narrowed. Built
-  beside the rule, and stated in the API reference: the whole audience is also named under a `hop` or `subtree` receipt, on a
-  topic the server sends to nobody, when the page holds no state of the room, and when nobody has confirmed.
-- Reason: a page that has the message is not asked again, so the server sends fewer copies, and a page that confirmed and
-  left no longer makes a message read undelivered that everybody had.
-- Kept: the RTC leg's three resends. With one, three tests of #1399 fail.
-- Second question, 2026-12-27: "Is it acceptable that such a message counts as delivered?" The case is a player's page
-  that confirms a message and closes before its application has it, while somebody else was missing and the server took over.
-- Options: "Accept it as a limit"; "Don't accept it".
-- Decision: "Accept it as a limit". `docs/rallar-alm-limits.md` states it.
-- Found after that answer, and closed: a page that is loaded again keeps its session and loses what it had in memory. The copy
-  for everybody reached it anew; the copy for the missing recipients left it out, and the player missed the message. So the
-  hand-over also names a confirmed recipient that is in the room under another stay (`generationId` and `generationVersion`)
-  than at the send. The orchestrating session proposed this. A recipient that left and is not back stays confirmed.
-- The accepted limit is a page that confirmed and is not back in the room at the hand-over. When RTC gets every confirmation
-  there is no hand-over, and a page loaded again after it confirmed gets nothing again; that was so before as well.
-- What it does not do: delivery gets no faster, 99.9 % of the pairs within 3 s is not reached, and the confirmations that
-  load a page in large rooms stay as they are.
-- Measured on this code in Chromium on one machine, `main` against this change, live topic, marks set before the first counted
-  round, the server's copies a message: 7 pages, good network, 0.306 to 0.104 (-66 %, 7 rounds, p = 0.008); 15 pages, good
-  network, 0.910 to 0.101 (-89 %, 7 rounds, p = 0.008); 7 pages, poor network, 3.956 to 2.737 (-31 %, 6 rounds, p = 0.016).
-  Messages told undelivered though everybody had them fell from 51 to 0, 98 to 0 and 48 to 31 (the last at p = 0.08). No counted pair was missed,
-  nothing was given twice, and lateness did not differ (p > 0.05). No page was loaded again in these rounds, so naming such a
-  page anew added no copy; it adds one for each page loaded again between its confirmation and the hand-over.
-- Code and tests: `packages/shared/al-contracts/al-frozen-multicast-audience.ts`,
-  `packages/shared/alm/delivery/compute-al-delivery-lifecycle.ts`,
-  `packages/shared/alm/delivery/resolve-al-confirmed-before-hand-over.ts`,
-  `packages/shared/api/ws-topic-policy/is-rallar-server-ws-live-only-message.ts`,
-  `packages/shared-web/browser/messages/browser-rallar-message-dispatch.ts`,
-  `packages/shared/api/group-presence/to-room-stays.ts`,
-  `packages/tests/shared-web/messages/browser-message-cross-carrier-receiver-receipts.test.ts`,
-  `packages/tests/shared-web/messages/browser-message-fallback-identity.test.ts`,
-  `packages/tests/shared/alm/delivery/al-delivery-hand-over-receipt.test.ts`,
-  `tests/playwright/rallar-black-box/full-stack-room-hand-over-reload.spec.ts`.
+- Date: 2026-12-26
+- Status: In force. The maintainer ordered the work; its form was decided by the coordinating session under delegation.
+- Question: by what is a call to `/api/state/*` counted?
+- Options: by the login a check accepted, or by the client that login was accepted for.
+- Decision: by the client. The form:
+  - A server process remembers for which client a check accepted a login, by a hash of the token, until ten minutes after
+    the last accepted call. All logins of a client share its quota. A guest's client is that of its checked credential,
+    which is read only in the exact text that was issued. A process remembers at most 50,000 logins; a further one is
+    served as a login not known yet.
+  - A call without a login is counted by the address the proxy sets, as the open room calls are.
+  - A call whose login is not known yet takes from an allowance of its address first
+    (`stateApi.rateLimits.refusedLogin`) and gives it back when a check accepts the login and the client's quota pays.
+    Past the allowance such a call reads 429 without a session read.
+  - A known account login that reads 401 under its own client's id is forgotten, so its next calls are its address's and not the client's.
+  - The login check itself records the client it accepted. The response status cannot say so: a guest without a seat
+    reads 403, and some routes answer before any check.
+  - The allowance is 6,000 a minute, 2,000 for each of three replicas. It also bounds the first calls in flight, and a
+    restarted replica knows no login: the first number, 600, was too low for 200 players behind one address who return
+    together. That each of them makes ten calls at once is an assumption.
+  - Each kind of counter holds at most 50,000 per server process. A full store drops only counters that have refilled,
+    which answer as new ones do, and does so at most once a second. While it is full, new keys share one counter.
+- What stays: 300 calls a minute for a client and 60 for event lists, the open room calls, and the 429 answers, those of
+  mutations included. No quota reads the database.
+- What it costs: a new login behind an address that is over its allowance reads 429 until the allowance refills. The
+  first calls of a client's new login can pass its quota, those in flight included; the address then pays for them. A
+  page whose login has ended signs out on 401, so behind such an address it does so only once a call gets through.
+  Where the configuration leaves state reads unchecked, as the default and dev profiles do, a login used only for such
+  reads stays on the address allowance.
+- Reason, as the coordinating session gives it: a quota is counted by something the server has checked, players behind
+  one address do not share a quota for signed-in calls, and a client's logins share one quota.
 - Database writes outside AppInbox: none.
-- Source: the maintainer's answers of 2026-12-27, relayed by the orchestrating session of
-  [PR #1373](https://github.com/intact-software-systems/ar-eye-hunter/pull/1373), whose branch holds the plan and the trial's page.
+- Code and tests: `apps/api-v1/src/services/state-api/state-api-request-quota.ts`,
+  `packages/shared-server/http/rate-limit-service.ts`, `packages/shared-server/http/request-auth-service.ts`,
+  `packages/shared-server/http/room-guest-request.ts`, `apps/api-v1/test/services/state-api/state-api-login-quota.test.ts`,
+  `packages/shared-test/black-box-runner/tests/api-v1/api-v1-state-quota.json`
+- Source: the coordinating session's messages of 2026-12-26 to the working session.
 
 ### D1395
 

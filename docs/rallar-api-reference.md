@@ -1412,7 +1412,7 @@ deadline, even if the WS leg recovers. A handed-over send on an ordered track
 keeps the track's order (Ordering, Repair And Resynchronization, below).
 
 **Whom the server's copy names.** The recipients that have not confirmed to the
-sender when the hand-over runs (D1421). The handle still lists the whole frozen
+sender when the hand-over runs (D1438). The handle still lists the whole frozen
 audience: who confirmed over RTC stays confirmed, beside those the server
 answers for. A recipient that confirmed and whose page was loaded again since the
 send, or joined the room again, is named too: its session is the same, and what
@@ -2469,7 +2469,7 @@ a later `ws` or `rtc` send to that peer comes after it. A send to any other peer
 admitted on RTC, refused there, and its handle ends `rejected` with refusal
 `unsupported`. An RTC leg handed to WS never reaches beyond its audience (D80): once
 the RTC origin has frozen it, WS carries the frozen multicast, whole or less the
-recipients that have confirmed (D1421, A hand-over to WS, above); handed over
+recipients that have confirmed (D1438, A hand-over to WS, above); handed over
 before its freeze, it goes as the principal broadcast naming its room or the
 listed room broadcast it was sent as.
 

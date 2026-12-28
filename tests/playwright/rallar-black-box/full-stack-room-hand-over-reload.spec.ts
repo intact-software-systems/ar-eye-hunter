@@ -31,7 +31,7 @@ test.describe('a room message the server takes over from RTC', () => {
     test.skip(!config.enabled, config.skipReason);
 
     // The page keeps its session and loses what it had in memory. The third page has the message and never says so over
-    // RTC, so the server takes over after the RTC receipt has run out (D1421).
+    // RTC, so the server takes over after the RTC receipt has run out (D1438).
     test('reaches a page that confirmed it over RTC and was loaded again', async ({ browser, request }) => {
         test.setTimeout(120_000);
         await expectFullStackApiReady(request, config);
