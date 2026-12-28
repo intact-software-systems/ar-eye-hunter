@@ -280,7 +280,8 @@ error is rethrown.
 previous current room, so use it when multi-room membership is intentional.
 Object input can include `groupId`, `displayName`, `description`, `joinMode`,
 `directoryListing`, `maxMembers`, `maxSpectators`, `maxSessionsPerMember`, `metadata`, `expiresAtEpochMs`,
-`purgeAfterEpochMs`, and `lifecyclePolicy`. `joinMode` is one of `open`,
+`purgeAfterEpochMs`, and `lifecyclePolicy`. A `displayName` holds at most 256 characters, a
+`description` 4,096, and a `slug` given in an update 128. `joinMode` is one of `open`,
 `invite-only`, or `code`. `lifecyclePolicy` is the sparse `GroupLifecyclePolicyInput`
 described in `docs/rallar-group-formation-architecture.md`; omitting it creates the
 group with the `optimistic` preset, exactly as before.

@@ -16244,7 +16244,11 @@ Card G, a dead tab's message, asked on its own after the six:
   - A frame whose first store write fails three times while the layout is missing is shown later from its stored row, and
     is not passed on if the layout is still missing then. Nobody is told: the page's diagnostics say only that the frame
     was stored for later (`pending-admission`). With a receipt from all recipients the author sends it again to those who
-    did not confirm it; without one it is lost. Found by reading.
+    did not confirm it; without one it is lost. Shown by running on 2026-12-28, one page in a test whose store answered
+    simulated conflicts, a frame without a receipt: with none or two lost writes it was passed on, with three it was not.
+    How often, counted the same day in 20 runs with 10 real pages on a busy machine: in 617 natural cases of a volatile
+    message it never happened, and once in 3,044 with those of the runs whose layouts were held 200 ms on purpose. Stored
+    messages were not judged, since they are slow or lost for another reason. Left as it is.
   - When a stored frame comes again after it was passed on, and no neighbour's link is open, the page takes it for never
     passed on. The store answers that it was, so nothing is sent twice; only the diagnostic is wrong.
 - Why a page that reconnects takes its layout away and accepts the same version again: the server plans again, finds the
@@ -18470,8 +18474,7 @@ Card G, a dead tab's message, asked on its own after the six:
   lobby lost sight of it, while the test server stalled beside a style check. It was looked into with a server for each run
   that was stopped on purpose, one run at a time. The same 20 minutes went well in 13 of 13 further runs, 5 of them with one
   stall of 2 s at "Start round". Five stalls of 1.8 s in a row bring the failure back, on `main` (1 of 11) as here (4 of 11;
-  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby
-  and not of the way back: `plans/backlog.md`.
+  so few runs do not tell the two apart), and no connection closed or opened in any of these 22. It is a limit of the lobby and not of the way back: D1411.
 - The same with a guest's page that nobody looks at, shown again 60 s after the network's return. Seconds from then: a page
   that reports itself hidden 0.1 to 1.4 (5 minutes, 3 runs) and 0.1 (18 minutes, 1 run). A browser whose processes are all
   stopped, as on a sleeping device, and which hears nothing when it wakes: 0.2 to 0.4 (5 minutes, 3 runs), 0.3 (20 minutes,

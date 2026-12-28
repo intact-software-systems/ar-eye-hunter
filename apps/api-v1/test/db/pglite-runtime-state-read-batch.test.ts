@@ -179,6 +179,13 @@ test('PGlite filters a prefix range by stored-value containment and an expiry fl
         namespace,
         keyPrefix: 'presence:',
         expiringAfterTimestamp: FLOOR_MS
+    }, {
+        selectorId: 'ended-presence',
+        kind: 'prefix-expiring-within',
+        namespace,
+        keyPrefix: 'presence:',
+        expiringAfterTimestamp: FLOOR_MS,
+        expiringByTimestamp: FLOOR_MS + 1
     }];
 
     try {
@@ -205,14 +212,16 @@ test('PGlite filters a prefix range by stored-value containment and an expiry fl
         });
         await seed.upsert({ namespace, key: 'presence:at-floor', value: '{}', expireAtTimestamp: FLOOR_MS });
         await seed.upsert({ namespace, key: 'presence:after-floor', value: '{}', expireAtTimestamp: FLOOR_MS + 1 });
+        await seed.upsert({ namespace, key: 'presence:past-ceiling', value: '{}', expireAtTimestamp: FLOOR_MS + 2 });
 
         const selections = await repository.readRuntimeStateBatch(selectors);
 
         assert.deepEqual(toSelectionKeys(selections), [
             { selectorId: 'live-sessions', keys: ['principal=alice:session=open'] },
-            { selectorId: 'unpurged-presence', keys: ['presence:after-floor'] }
+            { selectorId: 'unpurged-presence', keys: ['presence:after-floor', 'presence:past-ceiling'] },
+            { selectorId: 'ended-presence', keys: ['presence:after-floor'] }
         ]);
-        assert.deepEqual(driverRowCounts, [2]);
+        assert.deepEqual(driverRowCounts, [4]);
         const stored = (await seed.findAllEntries(namespace)).map((entry) => ({ namespace, entry }));
         assert.deepEqual(selectRuntimeStateReadBatch(stored, selectors), selections);
     }

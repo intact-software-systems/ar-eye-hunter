@@ -12,6 +12,7 @@ import {
 import { ROOM_CLOCKS_METADATA_KEY } from '@shared/api/group-deadlines/room-clock.ts';
 import { ROOM_DEADLINES_METADATA_KEY } from '@shared/api/group-deadlines/room-deadline.ts';
 import { GROUP_DIRECTORY_LISTING_METADATA_KEY } from '@shared/api/group-directory/group-directory-listing.ts';
+import { GROUP_TEXT_LIMITS } from '@shared/api/group-directory/group-text-limits.ts';
 import type { GroupLayoutIdentity } from '@shared/api/group-lifecycle/group-layout-identity.ts';
 import type { GroupLifecycleCommand } from '@shared/api/group-lifecycle/group-lifecycle-commands.ts';
 import type {
@@ -243,7 +244,7 @@ export function toCreateGroupStateRequest(
     const { room } = input;
     return {
         groupId: input.groupId,
-        slug: toRoomGroupStateSlug(room.displayName),
+        ...toRoomSlugField(room.displayName),
         displayName: room.displayName,
         kind: 'room',
         ...(room.description === undefined ? {} : { description: room.description }),
@@ -595,10 +596,18 @@ function toMutationAuditFields(
     return request.reason === undefined ? {} : { reason: request.reason };
 }
 
+/** A name without a Latin letter or digit gives no slug. A blank name keeps the empty one, which the server refuses. */
+function toRoomSlugField(displayName: string): Pick<CreateStateGroupBody, 'slug'> {
+    const slug = toRoomGroupStateSlug(displayName);
+    return slug === '' && displayName.trim() !== '' ? {} : { slug };
+}
+
 function toRoomGroupStateSlug(displayName: string): string {
     return displayName
         .trim()
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
+        .replace(/^-+/, '')
+        .slice(0, GROUP_TEXT_LIMITS.slug)
+        .replace(/-+$/, '');
 }

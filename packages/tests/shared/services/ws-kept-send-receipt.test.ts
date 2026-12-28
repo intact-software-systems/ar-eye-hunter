@@ -33,6 +33,16 @@ import {
 /** An ACK for a send no admission committed yet: the record holds no head, and no admission row proves its sender. */
 const NOT_ADMITTED = 'names no message its origin admitted to this sender';
 
+/**
+ * When a list whose admission read keeps failing gives up and ends failed, counted from its send. The sender retries its
+ * own hop every ack timeout (`2_000` ms for an at-least-once send) and spends its retry budget (`maxAttempts` `3`), so
+ * the first-hop wait is exhausted on the attempt after the last retry: `2_000 * (3 + 1)`. See the ack and retry QoS in
+ * `packages/shared/al-contracts/normalize-al-qos-policy.ts` and the wait budget in
+ * `packages/shared/alm/outbound/first-hop/compute-al-outbound-first-hop-wait.ts`. Held fixed here on purpose: the test
+ * must break if the production schedule changes.
+ */
+const LIST_READ_GIVE_UP_MS = 2_000 * (3 + 1);
+
 describe('a WS sender\'s reading of a room send its server kept', () => {
     beforeEach(() => {
         vi.useFakeTimers({ toFake: ['Date'] });
@@ -199,26 +209,65 @@ describe('a WS sender\'s reading of a room send its server kept', () => {
         expect(readHandleState(link, list)).toBe('rejected');
     });
 
-    it('a list whose admission read fails once is judged again by its next copy: rejected when nobody is there (D1433)', async () => {
-        const link = await createWsReceiptedSendLink('peer-b-left');
-        const reads = failListReads({ forMs: 0 });
-        const sent = await link.send(toListedRoomNotice(['peer-b']));
-        await advanceInSecondsTo(link, 4_000);
+    // The admission-read retry schedule resends every ACK_TIMEOUT_MS and gives up after the send's retry budget, so a
+    // read that fails and works again on any try within that window still judges the copy; see LIST_READ_GIVE_UP_MS.
+    it.each([
+        { name: 'the first retry', failReadsForMs: 0, stillFailingAtMs: 1_000, judgedWithinWindowAtMs: 3_000 },
+        { name: 'the last retry before the send gives up', failReadsForMs: 5_000, stillFailingAtMs: 5_000, judgedWithinWindowAtMs: 7_000 }
+    ])(
+        'a list whose admission read fails and works again on $name is judged by that copy: rejected when nobody is there (D1433)',
+        async ({ failReadsForMs, stillFailingAtMs, judgedWithinWindowAtMs }) => {
+            const link = await createWsReceiptedSendLink('peer-b-left');
+            failListReads({ forMs: failReadsForMs });
+            const sent = await link.send(toListedRoomNotice(['peer-b']));
 
-        expect(reads.mock.calls.length).toBe(2);
-        expect(toControlsOf(link, sent)).toEqual([{ control: 'nack:unauthorized', admission: 'committed' }]);
-        expect(readHandleState(link, sent)).toBe('rejected');
+            // While the read keeps failing the copy is unjudged: neither refused nor yet given up for good.
+            await advanceInSecondsTo(link, stillFailingAtMs);
+            expect(toControlsOf(link, sent)).toEqual([]);
+            expect(readHandleState(link, sent)).toBe('transport-accepted');
+
+            // The retry whose read works again, still before the give-up deadline, judges the copy: nobody is there, so
+            // it is refused. The number of tries it took does not matter, only that one within the window succeeded.
+            await advanceInSecondsTo(link, judgedWithinWindowAtMs);
+            expect(toControlsOf(link, sent)).toEqual([{ control: 'nack:unauthorized', admission: 'committed' }]);
+            expect(readHandleState(link, sent)).toBe('rejected');
+        }
+    );
+
+    it('a receipted list whose named session is in the room when it is read is admitted and, once acked, reads acknowledged (D1433)', async () => {
+        const link = await createWsReceiptedSendLink('in-sync');
+        const sent = await link.send(toListedRoomNotice(['peer-b']));
+        await link.advance(200);
+        expect(link.deliveredToPeer(sent)).toBe(1);
+
+        expect((await link.acknowledge(sent)).left).toBeUndefined();
+        await link.advance(200);
+
+        // The other edge of the same judgement: a reachable list is admitted and, once its one recipient acks, read
+        // acknowledged, never refused. Only the nobody-there list above is refused.
+        expect(toControlsOf(link, sent)).toEqual([
+            { control: 'receipt:admitted', admission: 'committed' },
+            { control: 'receipt:complete', admission: 'committed' }
+        ]);
+        expect(readHandleState(link, sent)).toBe('acknowledged');
     });
 
-    it('a list whose admission reads fail for 10 s ends failed, as a room send whose receipt cannot be stored does (D1433)', async () => {
+    it('a list whose admission reads fail past the give-up deadline ends failed, as a room send whose receipt cannot be stored does (D1433)', async () => {
         const link = await createWsReceiptedSendLink('peer-b-left');
-        const reads = failListReads({ forMs: 10_000 });
+        // Fail every admission read well past the deadline, so no copy is ever judged and the send can only give up.
+        failListReads({ forMs: LIST_READ_GIVE_UP_MS * 2 });
         const sent = await link.send(toListedRoomNotice(['peer-b']));
-        await advanceInSecondsTo(link, 12_000);
 
-        expect(reads.mock.calls.length).toBe(4);
-        expect(toControlsOf(link, sent)).toEqual([]);
+        // Just before the deadline the send has not given up: its reads are still being retried.
+        await advanceInSecondsTo(link, LIST_READ_GIVE_UP_MS - 1_000);
+        expect(readHandleState(link, sent)).not.toBe('failed');
+        await link.advance(999);
+        expect(readHandleState(link, sent)).not.toBe('failed');
+
+        // At the deadline the exhausted send ends failed; nothing was ever judged, so no control reached its sender.
+        await link.advance(1);
         expect(readHandleState(link, sent)).toBe('failed');
+        expect(toControlsOf(link, sent)).toEqual([]);
     });
 
     it.each([{ name: 'once', forMs: 0 }, { name: 'for 10 s', forMs: 10_000 }])(
