@@ -6,8 +6,8 @@ import { setAbility } from '../../../../apps/fjordfall/src/abilities/ability.ts'
 import { createTrout } from '../../../../apps/fjordfall/src/drawing/create-trout.ts';
 import { idleInput, SoloPlay } from '../../../../apps/fjordfall/src/play/solo-play.ts';
 import { displayCreations } from '../../../../apps/fjordfall/src/scene/editing/display-creations.ts';
-import { groundPoint, placement } from '../../../../apps/fjordfall/src/scene/editing/scene-picking.ts';
-import { edit } from '../../../../apps/fjordfall/src/scene/editing/stage-editor.ts';
+import { groundPoint, pick, placement } from '../../../../apps/fjordfall/src/scene/editing/scene-picking.ts';
+import { edit, focus } from '../../../../apps/fjordfall/src/scene/editing/stage-editor.ts';
 import { GraphicsQuality } from '../../../../apps/fjordfall/src/scene/graphics-quality.ts';
 import { applyQuality } from '../../../../apps/fjordfall/src/scene/rendering/apply-quality.ts';
 import { SceneStage } from '../../../../apps/fjordfall/src/scene/rendering/scene-stage.ts';
@@ -235,6 +235,39 @@ it('shows the painted side of a fish on a portrait placement screen near the bri
         edit(stage, { worldId: 'portrait', purpose: 'placement', mode: 'Build', item });
         const view = stage.camera.getWorldDirection(new THREE.Vector3());
         expect(Math.abs(view.z)).toBeGreaterThan(.45);
+    }
+    finally {
+        stage.dispose();
+    }
+});
+
+it('focuses the chosen swimmer past a neighbour without moving either home or replacing a manual view', () => {
+    const stage = new SceneStage(document.createElement('canvas'), new GraphicsQuality());
+    stage.renderer.domElement.getBoundingClientRect = () => new DOMRect(0, 0, 390, 269);
+    stage.camera.aspect = 390 / 269;
+    const center = { x: 195, z: 134.5 };
+    const behind = { ...fish, id: 'other', z: -15 };
+    function select(item: WorldObject) {
+        displayCreations(stage, [fish, behind], { selected: item.id, preview: false });
+        edit(stage, { worldId: 'neighbours', mode: 'Build', item });
+    }
+    try {
+        stage.build.open({ worldId: 'neighbours', mode: 'Build', item: behind, cove: true, floor: stage.base(behind) });
+        select(fish);
+        expect(pick(stage, center)?.id).toBe(fish.id);
+        select(behind);
+        expect.soft(pick(stage, center)?.id).toBe(behind.id);
+        expect.soft(pick(stage, { x: 195, z: 169 })?.id).toBe(behind.id);
+        stage.build.orbit(-stage.lens.rotation.y, .33 - stage.build.angles.elevation, 1);
+        expect(pick(stage, center)?.id).toBe(fish.id);
+        const position = stage.lens.position.clone();
+        select(fish);
+        select(behind);
+        expect(stage.lens.position.distanceTo(position)).toBeLessThan(1e-8);
+        focus(stage, behind);
+        expect.soft(pick(stage, center)?.id).toBe(behind.id);
+        expect.soft(pick(stage, { x: 195, z: 169 })?.id).toBe(behind.id);
+        expect([...stage.objects.values()].map((entry) => entry.root.position.z)).toEqual([-14, -15]);
     }
     finally {
         stage.dispose();

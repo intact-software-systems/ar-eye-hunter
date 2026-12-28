@@ -6,6 +6,7 @@ import type { BuildCamera } from '../camera/build-camera.ts';
 import type { CameraView } from '../camera/camera-framing.ts';
 import type { SceneStage } from '../rendering/scene-stage.ts';
 import { stream } from '../rendering/stage-terrain.ts';
+import { pickSurface } from './scene-picking.ts';
 import { Workshop } from './workshop.ts';
 
 interface MotionStage extends Pick<SceneStage, 'animation' | 'settle' | 'draw'> {
@@ -40,6 +41,9 @@ export function edit(
         companions: options.companions?.map((member) => ({ item: member, floor: stage.base(member) }))
     });
     if (mode === 'Build') {
+        if (opened !== 'unchanged') {
+            clearSelectionView(stage);
+        }
         stage.scene.fog = stage.build.terrainPlacement ? null : stage.daylight.fog;
     }
     if (mode === 'Create' && item) {
@@ -115,12 +119,40 @@ export function snap(stage: SceneStage, view: CameraView) {
 export function focus(stage: SceneStage, item: WorldObject | undefined) {
     finishMotion(stage);
     stage.build.focus(item, item && stage.scene.background !== stage.workshop?.sky ? stage.base(item) : 0);
+    clearSelectionView(stage);
     stream(stage, stage.build.center);
     stage.scene.fog = item && !stage.build.terrainPlacement && stage.scene.background !== stage.workshop?.sky
         ? stage.daylight.fog
         : null;
     stage.draw();
 }
+
+function clearSelectionView({ build, objects, preview }: SceneStage) {
+    const item = build.focusedItem;
+    if (!item || preview || objects.size < 2) {
+        return;
+    }
+    // Use the same surface a tap would pick, stopping at the focused drawing.
+    function centerHit() {
+        const origin = build.camera.position;
+        const direction = build.center.clone().sub(origin);
+        const distance = direction.length();
+        return pickSurface(new THREE.Raycaster(origin, direction.normalize(), 0, distance), objects)?.id;
+    }
+    const hit = centerHit();
+    if (!hit || hit === item.id) {
+        return;
+    }
+    // Look back along the same line so the neighbour is behind the selected drawing.
+    build.reverseFocus();
+    if (centerHit() === item.id) {
+        build.flush();
+    }
+    else {
+        build.reverseFocus();
+    }
+}
+
 export function survey(stage: SceneStage, point: GroundPoint) {
     const height = stage.terrain ? groundLevel(stage.terrain, point) : 0;
     stage.build.center.set(point.x, Math.max(0, height) * .6, point.z);

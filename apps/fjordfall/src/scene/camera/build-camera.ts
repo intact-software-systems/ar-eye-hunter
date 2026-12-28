@@ -252,6 +252,13 @@ export class BuildCamera {
         this.project();
         this.flush();
     }
+    get focusedItem() {
+        return this.view === '3D' && this.bounds && this.center.equals(this.bounds) ? this.item : undefined;
+    }
+    reverseFocus() {
+        this.yaw = signedTurn(this.yaw + Math.PI);
+        this.project();
+    }
     reveal(progress: number) {
         if (!this.item) {
             return;
@@ -314,33 +321,35 @@ export class BuildCamera {
             this.flush();
         }
     }
+    private fitLens(camera: THREE.PerspectiveCamera | THREE.OrthographicCamera) {
+        if (!this.bounds) {
+            return this.elevation;
+        }
+        const aspect = this.perspective.aspect;
+        const projection = { yaw: this.yaw, elevation: this.elevation, aspect };
+        if (camera instanceof THREE.OrthographicCamera) {
+            const fit = fitFrame(this.bounds, projection);
+            camera.top = fit.halfHeight * this.zoom;
+            camera.bottom = -camera.top;
+            camera.right = camera.top * aspect;
+            camera.left = -camera.right;
+            camera.updateProjectionMatrix();
+            this.distance = 15;
+            return this.elevation;
+        }
+        const fit = fitPerspective(this.bounds, {
+            ...projection,
+            zoom: this.zoom,
+            center: this.center,
+            cove: this.cove,
+            floor: this.floor
+        });
+        this.distance = fit.distance;
+        return fit.elevation;
+    }
     private project() {
         const camera = this.camera;
-        let elevation = this.elevation;
-        if (this.bounds) {
-            const aspect = this.perspective.aspect;
-            const projection = { yaw: this.yaw, elevation, aspect };
-            if (camera instanceof THREE.OrthographicCamera) {
-                const fit = fitFrame(this.bounds, projection);
-                camera.top = fit.halfHeight * this.zoom;
-                camera.bottom = -camera.top;
-                camera.right = camera.top * aspect;
-                camera.left = -camera.right;
-                camera.updateProjectionMatrix();
-                this.distance = 15;
-            }
-            else {
-                const fit = fitPerspective(this.bounds, {
-                    ...projection,
-                    zoom: this.zoom,
-                    center: this.center,
-                    cove: this.cove,
-                    floor: this.floor
-                });
-                this.distance = fit.distance;
-                elevation = fit.elevation;
-            }
-        }
+        const elevation = this.fitLens(camera);
         camera.rotation.set(-elevation, this.yaw, 0, 'YXZ');
         camera.position.set(0, 0, this.distance).applyQuaternion(camera.quaternion).add(this.center);
         camera.updateMatrixWorld();

@@ -260,6 +260,7 @@ Building	quiet-build.spec.ts
 Building	repeat.spec.ts
 Building	rule-reuse.spec.ts
 Building	rule-steps.spec.ts
+Building	selection-visibility.spec.ts
 Building	signal-draft.spec.ts
 Building	singing-cove.spec.ts
 Building	teach-joint.spec.ts
