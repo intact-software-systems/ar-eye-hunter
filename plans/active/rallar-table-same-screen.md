@@ -114,10 +114,10 @@ would bring room and identity dependencies into offline play.
 
 ### 1. Make Tabletop the default in the two existing games
 
-- [ ] In `browser/local/pass-and-play.spec.ts`, first reproduce the absent
+- [x] In `browser/local/pass-and-play.spec.ts`, first reproduce the absent
   Same Screen choice. Expect a second player to move immediately on a fixed
   board by default. Select Pass and play explicitly in existing Ready tests.
-- [ ] Update `src/game-setup.tsx` and `src/local/pass-and-play.tsx` to expose
+- [x] Update `src/game-setup.tsx` and `src/local/pass-and-play.tsx` to expose
   one local entry and the three layouts. Retain default names, duplicate-name
   checks, rematch and Checkers rotation. Style the seat labels and focus
   indicators in `src/local/pass-and-play.css`.
@@ -126,7 +126,7 @@ would bring room and identity dependencies into offline play.
   Test in `tests/local/handover.test.ts` with initial turns, forced jumps,
   actor changes and a draw. Bind Ready and board callbacks to round, actor
   and revision. Reject stale events, including callbacks from a prior rematch.
-- [ ] Play Four in a Row to a win and draw, then rematch. Check forced
+- [x] Play Four in a Row to a win and draw, then rematch. Check forced
   captures and rotated input in Checkers. Switch from Tabletop to Couch and
   finish by keyboard. Verify 18-character labels at 320 px and opposing seats
   on a landscape tablet. Commit when both games pass in all layouts.
