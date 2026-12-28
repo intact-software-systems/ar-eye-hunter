@@ -98,7 +98,7 @@ interface PresenceWriteInput {
 
 /**
  * The group as the appointed director's presence or loss leaves it; undefined when its metadata does not change. A
- * renewal that only moves the lease end keeps the revision, so nothing is published: members learn the later end from
+ * renewal that only moves the lease end keeps the revision, so the later end is not published: members learn it from
  * their own heartbeat answers. A loss and a recovery raise it.
  */
 function computeDirectorPresenceGroup({ command, facts, session, current }: PresenceWriteInput): Group | undefined {
