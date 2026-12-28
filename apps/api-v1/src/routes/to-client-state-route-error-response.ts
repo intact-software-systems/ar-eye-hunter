@@ -1,3 +1,4 @@
+import { toDatabaseFailureResponse } from '@shared-server/http/database-failure-response.ts';
 interface ClientStateRouteErrorResponseWriter {
     json(value: ClientStateRouteErrorBody, status?: number): Response;
 }
@@ -25,6 +26,10 @@ export function toClientStateRouteErrorResponse(
     response: ClientStateRouteErrorResponseWriter,
     error: Error
 ): Response {
+    const databaseFailure = toDatabaseFailureResponse(response, error);
+    if (databaseFailure !== undefined) {
+        return databaseFailure;
+    }
     const message = error.message;
     const serialized = readSerializedRouteError(message);
     const explicitStatus = readErrorStatus(error) ?? serialized?.status;

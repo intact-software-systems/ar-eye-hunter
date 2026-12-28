@@ -139,6 +139,7 @@ function createHopAcceptanceFixture(readyPeerIds: readonly string[]): HopAccepta
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     return {

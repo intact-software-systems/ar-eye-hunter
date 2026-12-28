@@ -358,8 +358,11 @@ test('a written connect claims its session from the process that still holds an 
     }]);
 });
 
-test('a written connect whose predecessors cannot be read upgrades nothing, claims nothing and is disconnected', async () => {
-    const other = createOtherProcess(() => Promise.reject(new Error('the database is away')));
+test.each<[failure: string, error: Error, status: number]>([
+    ['the read fails', new Error('the read failed'), 500],
+    ['the database cannot be reached', Object.assign(new Error('Connection refused'), { code: 'ECONNREFUSED' }), 503]
+])('a written connect whose predecessors stay unread because %s upgrades nothing, claims nothing and is disconnected', async (_failure, error, status) => {
+    const other = createOtherProcess(() => Promise.reject(error));
     const route = createConnectRouteApp({
         writeConnect: toWrittenConnect,
         upgrade: () => Promise.reject(new Error('A connect with unread predecessors must not upgrade')),
@@ -369,7 +372,7 @@ test('a written connect whose predecessors cannot be read upgrades nothing, clai
     try {
         const response = await route.app.request('http://localhost/api/ws/session-1?ticket=ticket-1', { headers: { upgrade: 'websocket' } });
 
-        assert.equal(response.status, 500);
+        assert.equal(response.status, status);
         assert.deepEqual(route.upgrades, []);
         assert.deepEqual(other.published, []);
         assert.deepEqual(route.ends.map((end) => end.reason), ['websocket-predecessors-unread']);
