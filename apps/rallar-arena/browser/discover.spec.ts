@@ -1,0 +1,72 @@
+import { expect, test } from '@playwright/test';
+
+const table = 'https://rallar-table.intact-software-systems.workers.dev/';
+const relic = 'https://relic-hunters-v1.intact-software-systems.workers.dev/';
+
+test(
+    'anonymous discovery stays local, launches only approved roots and restores the filtered link',
+    async ({ page }, testInfo) => {
+        const unexpected: string[] = [];
+        page.on('websocket', (socket) => unexpected.push(socket.url()));
+        await page.route('**/*', async (route) => {
+            const request = route.request();
+            const url = new URL(request.url());
+            if (url.href === table || url.href === relic) {
+                expect(request.headers().referer).toBeUndefined();
+                return route.fulfill({ contentType: 'text/html', body: 'Game landing page' });
+            }
+            if (
+                url.origin !== testInfo.project.use.baseURL ||
+                !['document', 'script', 'stylesheet', 'image'].includes(request.resourceType())
+            ) {
+                unexpected.push(url.href);
+                return route.abort();
+            }
+            return route.continue();
+        });
+        await page.goto('/?redirect=https://example.org&token=private');
+        await expect(page.getByRole('link', { name: 'Open Table' })).toHaveAttribute('href', table);
+        await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
+        await expect(page.locator('img')).toHaveCount(2);
+        await page.screenshot({ path: testInfo.outputPath('discover.png'), fullPage: true });
+        const search = page.getByRole('searchbox');
+        await expect(page.getByRole('heading', { name: 'Checkers' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Relic Hunters' })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        await search.fill('nothing here');
+        await expect(page.getByText('No games found')).toBeVisible();
+        await page.getByRole('button', { name: 'Clear search' }).click();
+        await expect(search).toBeFocused();
+
+        for (const [filter, label, href] of [['CHECK', 'Open Table', table], ['relic', 'Open Relic Hunters', relic]]) {
+            await search.fill(filter);
+            await expect(page.getByRole('article')).toHaveCount(1);
+            await expect(page).toHaveURL('/?q=' + filter);
+            const launch = page.getByRole('link', { name: label });
+            if (testInfo.project.use.hasTouch) {
+                await launch.tap();
+            }
+            else {
+                await search.press('Tab');
+                await expect(launch).toBeFocused();
+                await page.keyboard.press('Enter');
+            }
+            await expect(page).toHaveURL(href);
+            await page.goBack();
+            await expect(search).toHaveValue(filter);
+            await expect(launch).toBeFocused();
+        }
+        expect(unexpected).toEqual([]);
+    }
+);
+
+test('a disabled app and failed artwork leave both descriptions and the other action available', async ({ page }) => {
+    await page.route(/\.(png|webp)$/, (route) => route.abort());
+    await page.goto('http://127.0.0.1:5484/');
+    const checkers = page.getByRole('article').filter({ hasText: 'Checkers' });
+    await expect(checkers).toContainText('Currently unavailable');
+    await expect(checkers).toContainText('crown your kings');
+    await expect(checkers.getByRole('link')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Open Relic Hunters' })).toHaveAttribute('href', relic);
+    await expect(page.locator('img')).toHaveCount(0);
+});
