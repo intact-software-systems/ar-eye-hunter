@@ -116,7 +116,7 @@ describe('a none-kept NACK', () => {
     it.each<[string, number]>([
         ['before its deadline', -1],
         ['by part of a millisecond', 0.5],
-        ['by more than a minute', 60_001]
+        ['by more than an integer can hold', 2 ** 53]
     ])('is refused when it says that the value came late %s', (_, lateByMs) => {
         expect(() => toControl({ ...REPORT, refusedChannel: { ...CHANNEL, origins: [{ peerId: 'origin', lateByMs }] } })).toThrow(
             'NACK refused channel origin lateByMs is invalid'

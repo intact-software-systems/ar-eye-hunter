@@ -28,8 +28,6 @@ export function toALUnreceiptedLiveStream(msg: ALMessage, selfPeerId: string): A
     };
 }
 
-/** An expired copy, unless the store still knew that its value or a newer one was kept. */
-export function isALExpiredUnkeptCopy(admission: ALInboundMessageRuntime.Admission): boolean {
-    return admission.kind === 'not-admitted' && admission.reason === 'expired' &&
-        admission.dropReasonCode === undefined;
+export function isALExpiredCopy(admission: ALInboundMessageRuntime.Admission): boolean {
+    return admission.kind === 'not-admitted' && admission.reason === 'expired';
 }

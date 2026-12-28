@@ -74,7 +74,6 @@ import { NonRetryableException } from '../queuebox/resource-inbox/create-default
 import type { ResourceInboxResilience } from '../queuebox/resource-inbox/resource-inbox-resilience.ts';
 import type { ResourceEntry } from '../queuebox/ResourceEntry.ts';
 import { Either } from '../resilience/Either.ts';
-import { createDefaultTimers, type Timers } from '../resilience/timers.ts';
 import {
     createPassThroughWebSocketSubmissionReadinessFaultPort,
     type WebSocketSubmissionReadinessFaultPort
@@ -218,8 +217,6 @@ export namespace WsQueueBoxClientService {
         readonly onResyncRequired: ((resync: ALInboundResyncRequired) => void) | undefined;
         readonly onOrderingSkip: (skip: ALInboundOrderingSkip) => void;
         readonly appHandOvers: ALSessionAppHandOvers;
-        /** Runs the turns of this session's none-kept reports. */
-        readonly schedule: Timers['schedule'];
         readonly newConnectionRequestId: (() => string) | undefined;
         readonly reconnect: ReconnectOptions;
     }
@@ -268,7 +265,7 @@ export class WsQueueBoxClientService {
         this.outboundRuntime = this.createOutboundRuntime(dependencies.outboundRuntime);
         this.noneKeptReporter = new ALNoneKeptReporter({
             selfPeerId: this.sessionId,
-            timers: { nowMs: () => dependencies.inboundRuntime.workClock.nowMs(), schedule: dependencies.schedule },
+            clock: dependencies.inboundRuntime.workClock,
             newControlId: dependencies.inboundRuntime.effectPreparation.newControlId,
             random: dependencies.inboundRuntime.random,
             send: (report) => this.sendLive(report) === 'sent'
@@ -537,7 +534,6 @@ export class WsQueueBoxClientService {
 
     async close(code?: number, reason?: string): Promise<void> {
         this.closed = true;
-        this.noneKeptReporter.dispose();
         this.disableReconnect();
         const disposals = [this.outboundRuntime.dispose(), this.inboundRuntime.dispose()];
         const failures: Error[] = [];
@@ -921,7 +917,6 @@ export function createDefaultWsQueueBoxClientService(input: WsQueueBoxClientServ
         onResyncRequired: input.onResyncRequired,
         onOrderingSkip: input.onOrderingSkip,
         appHandOvers: input.appHandOvers ?? AL_SESSION_NO_APP_HAND_OVERS,
-        schedule: createDefaultTimers().schedule,
         newConnectionRequestId: input.newConnectionRequestId,
         reconnect: input.reconnect ?? DEFAULT_WS_QUEUE_BOX_CLIENT_RECONNECT_OPTIONS
     });

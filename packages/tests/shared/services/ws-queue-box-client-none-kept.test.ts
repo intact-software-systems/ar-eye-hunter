@@ -68,33 +68,17 @@ describe('a session\'s none-kept reports', () => {
         expect(native.sent).toEqual([]);
     });
 
-    it('are none for second copies of kept values that come after their deadline', async () => {
+    it('are none while the values of a sender are kept though second copies come late, and one once those trailed in for 3 s after it stopped', async () => {
         const { service, native } = await createSession();
-        service.onAnyInboxMessageDo('test', { onMessage: async () => {} });
-        const values = Array.from({ length: 40 }, (_, index) => toLiveValue(`value-${index}`, START_MS + index * 100));
-        for (let elapsedMs = 0; elapsedMs <= 7_400; elapsedMs += 100) {
-            vi.setSystemTime(START_MS + elapsedMs);
-            const [first, second] = [values[elapsedMs / 100], values[elapsedMs / 100 - 35]];
-            if (first !== undefined) {
-                expect((await service.acceptIncomingMessage(first)).right).toEqual({ kind: 'admitted' });
-            }
-            if (second !== undefined) {
-                expect((await service.acceptIncomingMessage(second)).right).toMatchObject({ kind: 'not-admitted', reason: 'expired' });
-            }
-        }
+        expect(await receiveTwice(service, { values: 100, secondCopyLagMs: 3_500 })).toEqual({ kept: 100, refused: 100 });
 
-        expect(native.sent).toEqual([]);
+        // The last value is kept at 9.9 s, and the late copy that comes after it at the same time begins the 3 s.
+        expect(native.sent.map((frame) => readALNoneKeptReport(decodePersistedALMessage(frame))?.observedAtEpochMs)).toEqual([START_MS + 12_900]);
     });
 
-    it('are none for values that come after their deadline and after a newer one was kept', async () => {
+    it('are none for second copies that trail in for less than 3 s after their sender stopped', async () => {
         const { service, native } = await createSession();
-        service.onAnyInboxMessageDo('test', { onMessage: async () => {} });
-        expect((await service.acceptIncomingMessage(toLiveValue('newest', START_MS))).right).toEqual({ kind: 'admitted' });
-        for (let elapsedMs = 100; elapsedMs <= 4_000; elapsedMs += 100) {
-            vi.setSystemTime(START_MS + elapsedMs);
-            expect((await service.acceptIncomingMessage(toLiveValue(`older-${elapsedMs}`, START_MS - 5_000 + elapsedMs))).right)
-                .toMatchObject({ kind: 'not-admitted', reason: 'expired' });
-        }
+        expect(await receiveTwice(service, { values: 40, secondCopyLagMs: 2_900 })).toEqual({ kept: 40, refused: 40 });
 
         expect(native.sent).toEqual([]);
     });
@@ -108,6 +92,19 @@ describe('a session\'s none-kept reports', () => {
         expect((await service.acceptIncomingMessage(toReport('someone-else'))).left?.code).toBe('unauthorized');
 
         expect(heard.map((report) => [report.fromPeerId, report.msgId])).toEqual([['receiver', 'my-value']]);
+        expect(native.sent).toEqual([]);
+    });
+
+    it('end with the session', async () => {
+        const { service, native } = await createSession();
+        const refuse = (elapsedMs: number) => {
+            vi.setSystemTime(START_MS + elapsedMs);
+            service.recordDataAdmission(toExpiredValue(`value-${elapsedMs}`), { kind: 'not-admitted', reason: 'expired' });
+        };
+        [0, 1_000, 2_000].forEach(refuse);
+        await service.close();
+        [3_000, 4_000].forEach(refuse);
+
         expect(native.sent).toEqual([]);
     });
 
@@ -180,6 +177,25 @@ function toLiveValue(msgId: string, sentAtMs: number): ALMessage {
         constraints: { expiresAtMs: sentAtMs + 250 },
         qos: { ...value.qos, supersedence: { algo: 'latest-wins', opts: { supersedenceKey: 'avatar' } } }
     };
+}
+
+/** Values sent 100 ms apart that each come in time, and again `secondCopyLagMs` later, when they have expired. */
+async function receiveTwice(
+    service: WsQueueBoxClientService,
+    input: Readonly<{ values: number; secondCopyLagMs: number; }>
+): Promise<Readonly<{ kept: number; refused: number; }>> {
+    service.onAnyInboxMessageDo('test', { onMessage: async () => {} });
+    const values = Array.from({ length: input.values }, (_, index) => toLiveValue(`value-${index}`, START_MS + index * 100));
+    const outcome = { kept: 0, refused: 0 };
+    for (let step = 0; step < values.length + input.secondCopyLagMs / 100; step += 1) {
+        vi.setSystemTime(START_MS + step * 100);
+        for (const value of [values[step], values[step - input.secondCopyLagMs / 100]]) {
+            const answer = value === undefined ? undefined : (await service.acceptIncomingMessage(value)).right;
+            outcome.kept += answer?.kind === 'admitted' ? 1 : 0;
+            outcome.refused += answer?.kind === 'not-admitted' && answer.reason === 'expired' ? 1 : 0;
+        }
+    }
+    return outcome;
 }
 
 function toReport(toPeerId: string): ALMessage {

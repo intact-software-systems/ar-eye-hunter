@@ -1,4 +1,4 @@
-import { AL_NONE_KEPT_DEFAULT_LIMITS, ALNoneKeptStreams } from '@shared/alm/inbound/none-kept/al-none-kept-streams.ts';
+import { ALNoneKeptStreams } from '@shared/alm/inbound/none-kept/al-none-kept-streams.ts';
 import {
     createWsQueueBoxServerRateLimiter,
     WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS
@@ -12,6 +12,8 @@ export interface NoneKeptRoomInput {
     readonly senders: 'all' | 'one';
     /** The players that are far away: they lose everybody, and everybody loses them. Absent, every value is lost. */
     readonly farPlayers?: number;
+    /** The live channels each sender sends on; absent, one. */
+    readonly channels?: number;
     readonly cadenceMs: number;
     readonly seed: number;
     readonly durationMs: number;
@@ -20,12 +22,16 @@ export interface NoneKeptRoomInput {
 /** Times are from the first refused copy anywhere in the room. */
 export interface NoneKeptRoomRun {
     readonly shortestReportSpacingMs: number;
+    /** The most reports one page sent in the whole run. */
+    readonly mostReportsOfOnePage: number;
+    /** A pair is a sender, a receiver and one of the sender's channels. */
     readonly toldPairs: number;
-    /** When the last sender hears of its first lost receiver. */
+    /** When the last sender hears of its first lost receiver, on whichever channel. */
     readonly lastSenderHearsFirstMs: number;
     readonly lastPairToldAtMs: number;
     /** The pairs whose report the server handed on, at least once. */
     readonly heardPairs: number;
+    readonly lastPairHeardAtMs: number;
     /** The most reports one sender's page sends get to the server, and the most it is written, in any window of one second. */
     readonly mostAboutOneSenderInOneSecond: number;
     readonly mostHeardInOneSecond: number;
@@ -35,72 +41,84 @@ interface Told {
     readonly atMs: number;
     readonly sender: number;
     readonly receiver: number;
+    readonly topicId: string;
 }
 
 /**
- * Every sender sends at the cadence from a random phase, every copy takes 350 ms to 450 ms by its pair, and every
- * receiver refuses it. A receiver looks at each refused copy, and when its last look told it to. The server writes a
- * sender its reports at the rate it writes a connection.
+ * Every sender sends on each channel at the cadence from a random phase, every copy takes 350 ms to 450 ms by its pair,
+ * and every receiver refuses it. The server writes a sender its reports at the rate it writes a connection.
  */
-export function runNoneKeptRoom({ players, senders, farPlayers = players, cadenceMs, seed, durationMs }: NoneKeptRoomInput): NoneKeptRoomRun {
+export function runNoneKeptRoom({
+    players,
+    senders,
+    farPlayers = players,
+    channels = 1,
+    cadenceMs,
+    seed,
+    durationMs
+}: NoneKeptRoomInput): NoneKeptRoomRun {
     const random = createSeededRandom(seed);
-    const phases = Array.from({ length: senders === 'all' ? players : 1 }, () => Math.floor(random() * cadenceMs));
+    const senderCount = senders === 'all' ? players : 1;
+    const values = Array.from({ length: senderCount * channels }, (_, index) => ({
+        sender: index % senderCount,
+        topicId: `live.${Math.floor(index / senderCount)}`,
+        phaseMs: Math.floor(random() * cadenceMs)
+    }));
     const far = new Set(Array.from({ length: players }, (_, player) => player).sort(() => random() - 0.5).slice(0, farPlayers));
-    const told = Array.from({ length: players }, (_, receiver) => runReceiver({ receiver, far, cadenceMs, phases, random, durationMs })).flat();
-    const heard = phases.flatMap((_, sender) => toHeard(told.filter((report) => report.sender === sender)));
-    const firstCopyAtMs = Math.min(...phases) + 350;
+    const told = Array.from({ length: players }, (_, receiver) => runReceiver({ receiver, far, cadenceMs, values, random, durationMs })).flat();
+    const heardBySender = Array.from({ length: senderCount }, (_, sender) => toHeard(told.filter((report) => report.sender === sender)));
+    const heard = heardBySender.flat();
+    const firstCopyAtMs = Math.min(...values.map(({ phaseMs }) => phaseMs)) + 350;
     const toldAtByPair = toFirstTimeByPair(told);
-    const lastPairToldAtMs = Math.max(...toldAtByPair.values());
+    const heardAtByPair = toFirstTimeByPair(heard);
     return {
         shortestReportSpacingMs: Math.min(
             ...Array.from({ length: players }, (_, receiver) => toShortestSpacing(told.filter((report) => report.receiver === receiver)))
         ),
+        mostReportsOfOnePage: Math.max(
+            ...Array.from({ length: players }, (_, receiver) => new Set(told.filter((report) => report.receiver === receiver).map(({ atMs }) => atMs)).size)
+        ),
         toldPairs: toldAtByPair.size,
-        lastSenderHearsFirstMs: Math.max(
-            ...phases.map((_, sender) => Math.min(...heard.filter((report) => report.sender === sender).map(({ atMs }) => atMs)))
-        ) - firstCopyAtMs,
-        lastPairToldAtMs: lastPairToldAtMs - firstCopyAtMs,
-        heardPairs: toFirstTimeByPair(heard).size,
-        mostAboutOneSenderInOneSecond: toMostInOneSecond(phases.length, told),
-        mostHeardInOneSecond: toMostInOneSecond(phases.length, heard)
+        lastSenderHearsFirstMs: Math.max(...heardBySender.map((reports) => Math.min(...reports.map(({ atMs }) => atMs)))) - firstCopyAtMs,
+        lastPairToldAtMs: Math.max(...toldAtByPair.values()) - firstCopyAtMs,
+        heardPairs: heardAtByPair.size,
+        lastPairHeardAtMs: Math.max(...heardAtByPair.values()) - firstCopyAtMs,
+        mostAboutOneSenderInOneSecond: toMostInOneSecond(senderCount, told),
+        mostHeardInOneSecond: toMostInOneSecond(senderCount, heard)
     };
+}
+
+/** The values of one sender on one channel. */
+interface SentValues {
+    readonly sender: number;
+    readonly topicId: string;
+    readonly phaseMs: number;
 }
 
 interface ReceiverInput {
     readonly receiver: number;
     readonly far: ReadonlySet<number>;
     readonly cadenceMs: number;
-    readonly phases: readonly number[];
+    readonly values: readonly SentValues[];
     readonly random: () => number;
     readonly durationMs: number;
 }
 
-function runReceiver({ receiver, far, cadenceMs, phases, random, durationMs }: ReceiverInput): readonly Told[] {
-    const streams = new ALNoneKeptStreams({ limits: AL_NONE_KEPT_DEFAULT_LIMITS, selfPeerId: toStream(receiver).originPeerId, random });
-    const senders = phases.flatMap((phase, sender) =>
+function runReceiver({ receiver, far, cadenceMs, values, random, durationMs }: ReceiverInput): readonly Told[] {
+    const streams = new ALNoneKeptStreams(random);
+    const lost = values.flatMap(({ sender, topicId, phaseMs }) =>
         sender === receiver || !(far.has(sender) || far.has(receiver))
             ? []
-            : [{ firstAtMs: phase + 350 + Math.floor(random() * 100), stream: toStream(sender) }]
+            : [{ firstAtMs: phaseMs + 350 + Math.floor(random() * 100), stream: toStream(sender, topicId) }]
     ).sort((left, right) => left.firstAtMs - right.firstAtMs);
     const told: Told[] = [];
-    let lookAtMs: number | undefined;
-    const look = (nowMs: number): void => {
-        const { report, lookAgainAtMs } = streams.takeDueReport(nowMs);
-        lookAtMs = lookAgainAtMs;
-        if (report !== undefined) {
-            streams.recordTold(report, nowMs);
-            told.push(...report.origins.map(({ peerId }) => ({ atMs: nowMs, sender: Number(peerId.slice(1)), receiver })));
-        }
-    };
     for (let round = 0; round * cadenceMs <= durationMs; round += 1) {
-        for (const { firstAtMs, stream } of senders) {
-            const nowMs = firstAtMs + round * cadenceMs;
-            if (lookAtMs !== undefined && lookAtMs <= nowMs) {
-                look(lookAtMs);
-            }
-            const copy = { refusedAtMs: nowMs, lateByMs: 110 };
-            if (streams.recordRefused(stream, copy)) {
-                look(nowMs);
+        for (const { firstAtMs, stream } of lost) {
+            const atMs = firstAtMs + round * cadenceMs;
+            const report = streams.recordRefused(stream, { refusedAtMs: atMs, lateByMs: 110 });
+            if (report !== undefined) {
+                streams.recordTold(report, atMs);
+                told.push(...report.origins.map(({ peerId }) => ({ atMs, sender: Number(peerId.slice(1)), receiver, topicId: report.topicId })));
             }
         }
     }
@@ -116,15 +134,15 @@ function toHeard(aboutOneSender: readonly Told[]): readonly Told[] {
 
 function toFirstTimeByPair(reports: readonly Told[]): ReadonlyMap<string, number> {
     const firstByPair = new Map<string, number>();
-    reports.forEach(({ atMs, receiver, sender }) => {
-        const key = `${receiver}/${sender}`;
+    reports.forEach(({ atMs, receiver, sender, topicId }) => {
+        const key = `${receiver}/${sender}/${topicId}`;
         firstByPair.set(key, Math.min(atMs, firstByPair.get(key) ?? atMs));
     });
     return firstByPair;
 }
 
-function toStream(sender: number): ALNoneKeptStreams.Stream {
-    return { originPeerId: `p${String(sender).padStart(3, '0')}`, channel: { groupRef: ROOM, topicId: 'live.pose', typeId: 'pose' } };
+function toStream(sender: number, topicId: string): ALNoneKeptStreams.Stream {
+    return { originPeerId: `p${String(sender).padStart(3, '0')}`, channel: { groupRef: ROOM, topicId, typeId: 'pose' } };
 }
 
 function toShortestSpacing(reports: readonly Told[]): number {
@@ -139,7 +157,7 @@ function toMostInOneSecond(senders: number, reports: readonly Told[]): number {
     }));
 }
 
-function createSeededRandom(seed: number): () => number {
+export function createSeededRandom(seed: number): () => number {
     let state = seed * 0x9E3779B1 >>> 0;
     return () => {
         state = state + 0x6D2B79F5 >>> 0;

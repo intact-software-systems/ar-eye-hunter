@@ -22,7 +22,7 @@ import {
 import { toALRtcPeerSource } from '../alm/inbound/al-inbound-source-validation.ts';
 import { createDefaultALInboundRuntimeResources } from '../alm/inbound/create-default-al-inbound-runtime-resources.ts';
 import {
-    isALExpiredUnkeptCopy,
+    isALExpiredCopy,
     toALUnreceiptedLiveStream
 } from '../alm/inbound/none-kept/to-al-unreceipted-live-stream.ts';
 import type { ALInboundOrderingSkip } from '../alm/inbound/session-conversation/al-inbound-ordering-skip.ts';
@@ -331,7 +331,7 @@ export class WebRtcRxStreamerService {
      * signature holds. No other copy costs a check.
      */
     private async tellDataAdmission(message: ALMessage, admission: ALInboundMessageRuntime.Admission): Promise<void> {
-        const isLost = isALExpiredUnkeptCopy(admission) &&
+        const isLost = isALExpiredCopy(admission) &&
             toALUnreceiptedLiveStream(message, this.sessionId) !== undefined;
         if (!isLost || await this.multicast.isSignedByItsOrigin(message)) {
             this.dependencies.onDataAdmission?.(message, admission);

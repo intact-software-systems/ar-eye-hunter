@@ -152,16 +152,6 @@ function resolveALInboundDuplicateCause(read: ALInboundPlannerSnapshot): ALInbou
     return toALInboundFirstAdmission(read.observations) === undefined ? undefined : 'live-id';
 }
 
-/** The drop code of a copy whose value, or a newer one, the store still records as admitted; empty for any other copy. */
-export function toALInboundKeptValueCode(
-    observations: ALInboundArrivalPlanningObservations
-): Readonly<{ dropReasonCode?: 'duplicate' | 'superseded'; }> {
-    if (observations.duplicateCause !== undefined) {
-        return { dropReasonCode: 'duplicate' };
-    }
-    return observations.supersedenceObservation?.status === 'superseded' ? { dropReasonCode: 'superseded' } : {};
-}
-
 /** `copy` is the caller's: a stored copy is admitted for its local delivery, and arriving for a relay's forward of it. */
 export function computeALInboundStoredPlanningObservations(
     read: ALInboundStoredPlannerSnapshot,

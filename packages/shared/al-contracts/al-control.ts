@@ -83,8 +83,8 @@ export interface ALAckPayload {
 export interface ALNackRefusedOrigin {
     readonly peerId: string;
     /**
-     * How long after its deadline the newest refused value came, `AL_NONE_KEPT_MAX_LATE_MS` at most. The receiver measured it and
-     * no one can check it: a member of the room can state a false figure, about its own copies only.
+     * How long after its deadline the newest refused value came. The receiver measured it and no one can check it: a
+     * member of the room can state a false figure, about its own copies only.
      */
     readonly lateByMs: number;
 }

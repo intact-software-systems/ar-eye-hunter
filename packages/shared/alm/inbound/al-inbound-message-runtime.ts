@@ -101,11 +101,7 @@ export namespace ALInboundMessageRuntime {
         | {
             readonly kind: 'not-admitted';
             readonly reason: string;
-            /**
-             * The plan's drop code; absent for a refusal before any plan (storage, a terminated retention). An expired copy
-             * states `duplicate` or `superseded` while the store still holds the record of its value or of a
-             * newer one, whatever its plan said, and no other code.
-             */
+            /** The plan's drop code; absent for a refusal before any plan (expiry, storage, a terminated retention). */
             readonly dropReasonCode?: ALMessageDropReasonCode;
         }
         | { readonly kind: 'control'; readonly handled: boolean; };

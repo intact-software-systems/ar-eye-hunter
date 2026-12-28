@@ -8,11 +8,6 @@ import { ALNoneKeptReporter } from '@shared/alm/inbound/none-kept/al-none-kept-r
 const ROOM = { applicationId: 'app', workspaceId: 'workspace', groupId: 'room-1' };
 const EXPIRED: ALInboundMessageRuntime.Admission = { kind: 'not-admitted', reason: 'expired' };
 
-interface PendingRun {
-    readonly atMs: number;
-    readonly run: () => void | Promise<void>;
-}
-
 describe('a page\'s reports of the live values it keeps none of', () => {
     it('name the channel and each origin with how late its newest refused value came, under an id of their own', () => {
         const page = createPage();
@@ -41,41 +36,36 @@ describe('a page\'s reports of the live values it keeps none of', () => {
         const page = createPage();
         page.refuse(['a', 'self', 'b'], 0, 4_000);
 
-        expect(page.sent.map((report) => readALNoneKeptReport(report)?.refusedChannel.origins.map(({ peerId }) => peerId))).toEqual([['a'], ['b']]);
+        expect(page.sent.map(readNames)).toEqual([['a'], ['b']]);
     });
 
     it('leave out a sender whose id no report can name, and tell the others', () => {
         const page = createPage();
         page.refuse(['a', 'x'.repeat(129), 'b'], 0, 4_000);
 
-        expect(page.sent.map((report) => readALNoneKeptReport(report)?.refusedChannel.origins.map(({ peerId }) => peerId))).toEqual([['a'], ['b']]);
+        expect(page.sent.map(readNames)).toEqual([['a'], ['b']]);
     });
 
-    it('say a minute of a value that came later than that', () => {
+    it('say how late a value came, however late', () => {
         const page = createPage();
         for (let nowMs = 0; nowMs <= 3_000; nowMs += 1_000) {
             page.clock.nowMs = nowMs;
             page.reporter.recordAdmission({ ...toValue('a', nowMs), constraints: { expiresAtMs: nowMs - 90_000 } }, EXPIRED);
         }
 
-        expect(page.sent.map((report) => readALNoneKeptReport(report)?.refusedChannel.origins[0].lateByMs)).toEqual([60_000]);
+        expect(page.sent.map((report) => readALNoneKeptReport(report)?.refusedChannel.origins[0].lateByMs)).toEqual([90_000]);
     });
 
-    it('wait their turn on one timer, and none is armed while nothing waits', () => {
+    it('that wait their turn go with the next refused copy that is due after it, and not with any other', () => {
         const page = createPage();
-        page.refuse(['a'], 0, 2_900);
-        expect(page.pending).toHaveLength(0);
-        page.refuse(['a', 'b', 'c'], 3_000, 3_000);
-        page.refuse(['b', 'c'], 3_100, 5_900);
-        page.refuse(['b'], 6_000, 6_000);
-        expect(page.pending).toHaveLength(0);
-        page.refuse(['c'], 6_000, 6_000);
-        expect(page.pending).toHaveLength(1);
+        page.refuse(['a', 'b'], 0, 3_000);
+        page.refuse(['a'], 3_100, 4_500);
+        page.reporter.recordAdmission(toValue('c', 4_550), EXPIRED);
+        expect(page.sent.map(readNames)).toEqual([['a']]);
 
-        page.runDue(7_000);
-        expect(page.pending).toHaveLength(0);
-        expect(page.sent.map((report) => [report.id.ts, readALNoneKeptReport(report)?.refusedChannel.origins.map(({ peerId }) => peerId)]))
-            .toEqual([[3_000, ['a']], [6_000, ['b']], [7_000, ['c']]]);
+        page.refuse(['b'], 4_600, 4_600);
+        expect(page.sent.map(readNames)).toEqual([['a'], ['b']]);
+        expect(page.sent.at(-1)?.id.ts).toBe(4_600);
     });
 
     it('count a copy over either carrier as the same stream, and a kept one ends it', () => {
@@ -132,46 +122,20 @@ describe('a page\'s reports of the live values it keeps none of', () => {
         expect(page.tried.slice(3)).toEqual([6_000, 36_000]);
         expect(page.sent).toHaveLength(2);
     });
-
-    it('arm no timer for a report that cannot be handed over once its copies stopped', () => {
-        const page = createPage();
-        page.socket.isOpen = false;
-        page.refuse(['a'], 0, 3_500);
-        page.runDue(60_000);
-
-        expect(page.pending).toHaveLength(0);
-        expect(page.tried.length).toBeLessThanOrEqual(5);
-    });
-
-    it('end with the page\'s connection', () => {
-        const page = createPage();
-        page.refuse(['a', 'b'], 0, 3_000);
-        page.reporter.dispose();
-        page.refuse(['a', 'b'], 3_100, 6_000);
-
-        expect(page.pending).toHaveLength(0);
-        expect(page.sent).toHaveLength(1);
-    });
 });
+
+function readNames(report: ALMessage): readonly string[] | undefined {
+    return readALNoneKeptReport(report)?.refusedChannel.origins.map(({ peerId }) => peerId);
+}
 
 function createPage() {
     const clock = { nowMs: 0 };
-    const pending: PendingRun[] = [];
     const sent: ALMessage[] = [];
     const tried: number[] = [];
     const socket = { isOpen: true };
     const reporter = new ALNoneKeptReporter({
         selfPeerId: 'self',
-        timers: {
-            nowMs: () => clock.nowMs,
-            schedule: (run, delayMs) => {
-                const entry = { atMs: clock.nowMs + delayMs, run };
-                pending.push(entry);
-                return () => {
-                    pending.splice(pending.indexOf(entry), 1);
-                };
-            }
-        },
+        clock: { nowMs: () => clock.nowMs },
         newControlId: () => `control-${sent.length + 1}`,
         random: () => 0,
         send: (report) => {
@@ -182,21 +146,13 @@ function createPage() {
             return socket.isOpen;
         }
     });
-    const runDue = (nowMs: number): void => {
-        for (const due of pending.filter(({ atMs }) => atMs <= nowMs)) {
-            pending.splice(pending.indexOf(due), 1);
-            clock.nowMs = due.atMs;
-            void due.run();
-        }
-        clock.nowMs = nowMs;
-    };
     const refuse = (origins: readonly string[], fromMs: number, toMs: number): void => {
         for (let nowMs = fromMs; nowMs <= toMs; nowMs += 100) {
-            runDue(nowMs);
+            clock.nowMs = nowMs;
             origins.forEach((origin) => reporter.recordAdmission(toValue(origin, nowMs), EXPIRED));
         }
     };
-    return { clock, pending, sent, tried, socket, reporter, runDue, refuse };
+    return { clock, sent, tried, socket, reporter, refuse };
 }
 
 /** A value that came 110 ms after its deadline. */

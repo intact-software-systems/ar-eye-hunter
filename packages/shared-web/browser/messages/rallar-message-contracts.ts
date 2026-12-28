@@ -70,8 +70,8 @@ export interface RallarLiveNoneKept {
     /** The player's session, as `RallarMessage.senderId` gives a sender's. */
     readonly peerId: string;
     /**
-     * How far past its deadline the newest value it refused came, 60 000 at most: a `ttlMs` longer by more than this would
-     * have kept that value, and says nothing of the next one. The player measured it, and nobody checks it.
+     * How far past its deadline the newest value it refused came: a `ttlMs` longer by more than this would have kept
+     * that value, and says nothing of the next one. The player measured it, and nobody checks it.
      */
     readonly lateByMs: number;
 }

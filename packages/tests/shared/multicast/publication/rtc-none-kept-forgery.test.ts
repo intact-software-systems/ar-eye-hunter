@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { ALNoneKeptReporter } from '@shared/alm/inbound/none-kept/al-none-kept-reporter.ts';
-import { createDefaultTimers } from '@shared/resilience/timers.ts';
 
 import { ROOM_PUBLICATION_CRYPTO, ROOM_PUBLICATION_KEY } from '../../signature/publication-crypto-fixtures.ts';
 import { createFrozenGrantedMulticast, createPublicationRoomSnapshot, signPublication } from '../rtc-publication-proof-fixtures.ts';
@@ -44,26 +43,14 @@ describe('the none-kept reports of a page whose RTC copies come after their dead
         expect(reasons).toEqual(Array(9).fill('expired'));
     });
 
-    it('are none for second copies of kept values, which cost no signature check', async () => {
-        // The second copies go on for more than 3 s after the last kept value, so they would be told of if they counted.
-        const values = await signEach(Array.from({ length: 10 }, (_, index) => ({ value: toValue('a', index * 400), atMs: index * 400 + 20 })));
-        const onTime = await receiveOverRtc(values);
+    it('are none for second copies of kept values while the sender goes on', async () => {
+        const values = await signEach(Array.from({ length: 12 }, (_, index) => ({ value: toValue('a', index * 400), atMs: index * 400 + 20 })));
+        // The last second copy comes 1 s after the last kept value.
         const run = await receiveOverRtc(
-            [...values, ...values.map(({ value, atMs }) => ({ value, atMs: atMs + 3_500 }))].sort((left, right) => left.atMs - right.atMs)
+            [...values, ...values.map(({ value, atMs }) => ({ value, atMs: atMs + 1_000 }))].sort((left, right) => left.atMs - right.atMs)
         );
 
-        expect(run.reasons.filter((reason) => reason === 'admitted')).toHaveLength(10);
-        expect(run.reasons.filter((reason) => reason === 'expired')).toHaveLength(10);
-        expect(run.told).toEqual([]);
-        expect(run.signatureChecks).toBe(onTime.signatureChecks);
-    });
-
-    it('are none for values that come late after a newer one was kept', async () => {
-        const newest = { value: toValue('a', 0), atMs: 20 };
-        const older = Array.from({ length: 40 }, (_, index) => ({ value: toValue('a', index * 100 - 5_000), atMs: index * 100 + 100 }));
-        const run = await receiveOverRtc(await signEach([newest, ...older]));
-
-        expect(run.reasons).toEqual(['admitted', ...Array(40).fill('expired')]);
+        expect(run.reasons.toSorted()).toEqual([...Array(12).fill('admitted'), ...Array(12).fill('expired')]);
         expect(run.told).toEqual([]);
     });
 
@@ -120,7 +107,7 @@ async function receiveOverRtc(arrivals: readonly Arrival[]): Promise<RtcRun> {
     vi.setSystemTime(START_MS);
     const reporter = new ALNoneKeptReporter({
         selfPeerId: 'self',
-        timers: createDefaultTimers(),
+        clock: { nowMs: () => Date.now() },
         newControlId: () => crypto.randomUUID(),
         random: () => 0,
         send: (report) => told.push(report.targets?.mode === 'unicast' ? report.targets.toPeerId : '') > 0
@@ -143,6 +130,5 @@ async function receiveOverRtc(arrivals: readonly Arrival[]): Promise<RtcRun> {
         await vi.waitFor(() => expect(readReasons()).toHaveLength(index + 1));
         await new Promise((resolve) => setTimeout(resolve, 0));
     }
-    reporter.dispose();
     return { told, reasons: readReasons(), signatureChecks: verify.mock.calls.length };
 }

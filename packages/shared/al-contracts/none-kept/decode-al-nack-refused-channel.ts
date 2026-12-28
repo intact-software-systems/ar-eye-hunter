@@ -3,9 +3,6 @@ import { decodeExactGroupRef } from '../../encoding/decode-exact-group-ref.ts';
 import type { ALNackPayload, ALNackRefusedChannel, ALNackRefusedOrigin } from '../al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../al-message-resource-limits.ts';
 
-/** Whatever came later than this is stated as this late. */
-export const AL_NONE_KEPT_MAX_LATE_MS = 60_000;
-
 /**
  * The refused channel a `none-kept` NACK names, and any other NACK must not. No relay forwards a `none-kept`, so it also
  * speaks for its own sender, and is addressed to the first origin it names. Throws a `TypeError` for a NACK that breaks
@@ -61,10 +58,7 @@ function decodeRefusedOrigin(value: unknown): ALNackRefusedOrigin {
     const origin = requireRecord(value, 'NACK refused channel origin');
     requireExactKeys(origin, ['peerId', 'lateByMs'], 'NACK refused channel origin');
     const { lateByMs } = origin;
-    if (
-        typeof lateByMs !== 'number' || !Number.isInteger(lateByMs) || lateByMs < 0 ||
-        lateByMs > AL_NONE_KEPT_MAX_LATE_MS
-    ) {
+    if (typeof lateByMs !== 'number' || !Number.isSafeInteger(lateByMs) || lateByMs < 0) {
         throw new TypeError('NACK refused channel origin lateByMs is invalid');
     }
     return { peerId: decodeRouteId(origin.peerId, 'NACK refused channel origin'), lateByMs };
