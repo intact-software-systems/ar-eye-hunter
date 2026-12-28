@@ -69,6 +69,33 @@ describe('auth reservation preparation', () => {
         expect(hashObservations.every((insideWrite) => !insideWrite)).toBe(true);
     });
 
+    it('logs a command the database refuses before its row exists, by its codes', async () => {
+        const auth = createAuthInboxTestHarness(new FakeRuntimeStateRepository());
+        vi.spyOn(auth.queue, 'writeMaterializedIfAbsentOrReplaceExpired').mockRejectedValue(
+            Object.assign(new Error('invalid byte sequence'), { code: '22021', parameters: ['secret-token'] })
+        );
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const result = await auth.service.logoutSession({
+            requestId: 'refused-logout',
+            traceId: 'trace-auth-test',
+            session: {
+                clientId: 'client-1',
+                username: 'alice',
+                sessionId: 'session-1',
+                accessToken: 'secret-token',
+                issuedAtEpochMs: 500,
+                expiresAtEpochMs: 2_000
+            }
+        });
+
+        expect(result.left).toMatchObject({ code: 'app-inbox-value-refused', status: 400 });
+        const logged = JSON.stringify(errorLog.mock.calls);
+        expect(logged).toContain('refused-logout');
+        expect(logged).toContain('22021');
+        expect(logged).not.toContain('secret-token');
+    });
+
     it.each(['issue-ws-ticket', 'consume-agent-ticket'] as const)(
         'looks up the %s row by its whole key',
         async (kind) => {
