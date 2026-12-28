@@ -857,6 +857,22 @@ So checking less gives about a tenth at best, and the page still falls behind at
 
 **My advice:** do not build it for the size of rooms. Confirmations that end with their sender's wait, and one frame for all confirmations of an answer, remove work and not only make it cheaper. It is worth doing only as a tidy-up.
 
+**The recorder on both patches together, 60 s over `rtc` alone** (2026-12-28, 00:37 UTC; one run each for seeds 5 and 4, by the switch session, not reviewed). Neither run jammed for long this time, so a bad run is still not recorded.
+
+|                                                        | Seed 5                                | Seed 4                         |
+| ------------------------------------------------------ | ------------------------------------- | ------------------------------ |
+| Well again after                                       | 20 s                                  | 15 s                           |
+| Most copies held                                       | 999                                   | 405                            |
+| New held confirmations a second, steps of 2 s          | 30, 138, 220, 153, 135, 72, 66, 27, 0 | 14, 100, 122, 87, 95, 31, 7, 0 |
+| Confirmations the busiest page wrote in the first 16 s | 2,319                                 | 1,580                          |
+| Of these, content it had written before                | 1,345 (58 %)                          | 548 (35 %)                     |
+| Of these, while the earlier one still waited           | 643                                   | 221                            |
+
+- **No confirmation was tried after its end,** in a browser too. The last try of those that never left came 3 ms or more before the end.
+- **The new ones come as fast as the amount held asked for:** 135 to 220 a second for 8 s in seed 5. My 54 was too low.
+- **Repeats fill the lane.** The returning page sends each message about three times, and each copy draws the whole round again: at the median 22 frames for 7 different contents in seed 5. A frame has 1,350 bytes; these were 77 and 38 % of what that page sent.
+- **What follows for the ways, calculated and not run:** leaving out a confirmation while the same one still waits (way 2) would save 28 and 14 % of those written. One frame for each answer (way 3) would send about 3 frames for a message in seed 5 and not 22; how large such a frame gets, with a signature for each recipient, is open.
+
 ### Ended rows that stay in memory: bounded, on `main` too
 
 Asked for by the coordinating session; `main` 1ee562edc without browsers, own runs, not reviewed. **Nothing grows without end, so there is no failing test and no backlog entry.**
