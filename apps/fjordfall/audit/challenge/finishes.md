@@ -1,0 +1,75 @@
+# What hides the drawing?
+
+[Overview](README.md) · [All 24 creations](creations.md)
+
+## Six paper comparisons
+
+Two reviewers flagged weak dark strokes on the original grid. I repeated six
+recipes and changed **Options → Light paper → Done** without drawing again.
+The [switch already exists](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bicycle-options.jpg). It sits below the
+brush options and live preview. A person trying to fix a wheel first has
+to realise that changing the paper will help.
+
+| Subject | Dark                                                                                                                                                                                                      | Light                                                                                                                                                                                                 | What changed                                                                                          |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Bicycle | [Frame seemingly without wheels](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bicycle-paper.jpg)         | [Both wheels and saddle visible](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bicycle-light.jpg)     | The two wheel outlines reappear. A child might redraw both on top of the originals.                   |
+| Rocket  | [Cream outline in the neck of the rocket](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/rocket-paper.jpg) | [Cream fuselage merges into the page](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/rocket-light.jpg) | The pale fuselage disappears into the lighter paper. A global switch to light would move the problem. |
+| Lantern | [Dark](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/lantern-paper.jpg)                                   | [Light](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/lantern-light.jpg)                              | Both vertical rails and the crossbars become clear.                                                   |
+| Car     | [Dark](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/car-paper.jpg)                                       | [Light](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/car-light.jpg)                                  | The apparently cut-off semicircles are filled wheels.                                                 |
+| Bat     | [Dark](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bat-paper.jpg)                                       | [Light](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bat-light.jpg)                                  | The dark ears and head become a single readable silhouette.                                           |
+| Crab    | [Dark](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/crab-paper.jpg)                                      | [Light](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/crab-light.jpg)                                 | Dark pupils stand out but the pale eye stalks blend into the page. Test mixed inks.                   |
+
+Using the solid [ink values](../../src/drawing/palette.ts) and
+[paper values](../../src/drawing/board/board-view.ts), the relative
+luminance contrast of Navy is **1.07∶1** on dark and **13.11∶1** on light.
+Cream gives **14.16∶1** and **1.01∶1** respectively. These are calculated
+from linearised sRGB with 0.05 added to each luminance before division.
+They exclude grid lines and screen lighting.
+
+**Try next.** Put a reversible paper swatch beside the ink. Prototype
+a subtle edge on the paper side of low-contrast strokes. Leave ink,
+holes and exported pixels unchanged. Avoid switching papers mid-stroke.
+Test the crab before settling on either design.
+
+## Eight matched finish comparisons
+
+I replayed the recipes, accepted Round and captured its built-in surface.
+Then I applied the finish shown below, hid the Paint tray, reopened it
+and applied Plain. The last three shots use the same rounded model in
+one run. Default comes from the original run at the same viewport and
+camera preset. The view fits the object, so compare marks and contours
+rather than measuring physical size from these images.
+
+| Drawing              | Default                                                                                                                                                                                    | Round                                                                                                                                                                                  | Chosen finish                                                                                                                                                                            | Plain                                                                                                                                                                                  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| flower · Magical     | [flower · default](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/flower-default.jpg)       | [flower · round](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/flower-round.jpg)       | [flower · closed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/flower-closed.jpg)       | [flower · plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/flower-plain.jpg)       |
+| mushroom · Magical   | [mushroom · default](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/mushroom-default.jpg)   | [mushroom · round](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/mushroom-round.jpg)   | [mushroom · closed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/mushroom-closed.jpg)   | [mushroom · plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/mushroom-plain.jpg)   |
+| imaginary · Magical  | [imaginary · default](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/imaginary-default.jpg) | [imaginary · round](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/imaginary-round.jpg) | [imaginary · closed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/imaginary-closed.jpg) | [imaginary · plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/imaginary-plain.jpg) |
+| jellyfish · Magical  | [jellyfish · default](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/jellyfish-default.jpg) | [jellyfish · round](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/jellyfish-round.jpg) | [jellyfish · closed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/jellyfish-closed.jpg) | [jellyfish · plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/jellyfish-plain.jpg) |
+| lantern · Magical    | [lantern · default](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/lantern-default.jpg)     | [lantern · round](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/lantern-round.jpg)     | [lantern · closed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/lantern-closed.jpg)     | [lantern · plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/lantern-plain.jpg)     |
+| elephant · Fur       | [elephant · default](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/elephant-default.jpg)   | [elephant · round](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/elephant-round.jpg)   | [elephant · closed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/elephant-closed.jpg)   | [elephant · plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/elephant-plain.jpg)   |
+| bicycle · Mechanical | [bicycle · default](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bicycle-default.jpg)     | [bicycle · round](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bicycle-round.jpg)     | [bicycle · closed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bicycle-closed.jpg)     | [bicycle · plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/bicycle-plain.jpg)     |
+| chair · Wooden       | [chair · default](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/chair-default.jpg)         | [chair · round](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/chair-round.jpg)         | [chair · closed](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/chair-closed.jpg)         | [chair · plain](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/chair-plain.jpg)         |
+
+The flower centre, mushroom spots, moon pupil, jellyfish smile and
+lantern flame are all easier to distinguish in Plain. The orange speck
+above the moon survives. This is a readability problem. The pictures
+do not establish lost paint data. Fur on the elephant still separates
+the ear and trunk. Wooden makes the chair look tactile, but the seat
+still needs depth. The bicycle keeps its open wheels through every pass.
+
+**Try next.** Keep the sparkle option, offer a low-density version and
+let the maker preview it on one colour before applying it everywhere.
+Put a hold-to-compare action in the preview. Compare against the rounded
+model with Plain, so a texture choice cannot be mistaken for a shape edit.
+
+## Why a selected button can still feel broken
+
+[Soft is selected while Keep finish is disabled](https://github.com/intact-software-systems/ar-eye-hunter/blob/69e66fb09e694fd20473caad8321aa86f57d0721/apps/fjordfall/audit/challenge/gallery/dragon-soft.jpg).
+This happened on both dragon and chair in the pilot. The existing
+[shape picker](../../src/controls/outline-tools.tsx) maps Round to Plush,
+and [Soft](../../src/materials/finishes/finish-drawing.tsx) also uses Plush.
+[Applying the current style](../../src/materials/finishes/finish-area.ts) leaves
+it unchanged. Mark the current finish on entry, explain “Already soft”
+and keep an obvious Done action. Preserve the ability to back out
+without adding an undo step.

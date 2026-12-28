@@ -1,0 +1,45 @@
+.neighbour-game > span {
+    min-width: 104px;
+    max-width: min(160px, 46vw);
+    overflow-wrap: anywhere;
+    font-size: .875rem;
+}
+.pair-toy {
+    display: grid;
+    place-items: center;
+    color: #ffca59;
+    font-size: 24px;
+    line-height: 1;
+    height: 26px;
+}
+.neighbour-game .pair-toy svg {
+    width: 26px;
+    height: 26px;
+    background: transparent;
+}
+.pair-toy[data-visitor=true] { transform: translateX(-40%) rotate(-12deg); }
+.pair-toy[data-visitor=false] { transform: translateX(40%) rotate(12deg); }
+@media (prefers-reduced-motion: no-preference) {
+    .pair-toy { transition: transform .45s ease-in-out; }
+}
+.new-idea .stage-guide .quick-paper::after {
+    content:"";
+    position:absolute;
+    inset:52% 21% 28%;
+    border:2px dashed #ffe1a1;
+    border-radius:50%;
+    pointer-events:none;
+}
+.new-idea[open] {display:grid;gap:6px;overflow:auto;max-height:94dvh;}
+.play-navigation .neighbour-game[data-exchange=true] {
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    width:min(94vw,350px);
+    gap:4px;
+}
+.neighbour-game[data-exchange=true] > span {grid-column:1/-1;max-width:none;display:flex; align-items:center; justify-content:center; gap:8px; }
+.neighbour-game[data-exchange=true] svg { width:28px; height:28px; }
+.neighbour-game[data-exchange=true] button {padding:3px;font-size:14px;}
+.new-idea [data-idea=Hideout] .quick-paper::after {inset:25% 25% 20%;border-radius:50% 50% 0 0;}
+.new-idea [data-idea=Perch] .quick-paper::after {inset:44% 22%;border-radius:4px;}
+.new-idea [data-idea=Crossing] .quick-paper::after,.new-idea [data-idea=Delivery] .quick-paper::after {inset:45% 10%;border-radius:4px;}

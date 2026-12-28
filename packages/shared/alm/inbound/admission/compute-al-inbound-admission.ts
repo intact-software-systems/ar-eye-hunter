@@ -3,6 +3,7 @@ import type { ALAckStatus } from '../../../al-contracts/al-control.ts';
 import { AL_MESSAGE_RESOURCE_LIMITS } from '../../../al-contracts/al-message-resource-limits.ts';
 import type { ALMessageHandlingPlan } from '../../../al-contracts/al-policy.ts';
 import { resolveALMessageExpireAtMs } from '../../../al-contracts/expiry/resolve-al-message-expire-at-ms.ts';
+import { toALMessageCreatedAtMs } from '../../../al-contracts/expiry/to-al-message-created-at-ms.ts';
 import { isALLogicalReceiptMode } from '../../../al-contracts/validate-al-ack-support.ts';
 import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts';
 import {
@@ -112,7 +113,7 @@ function computeALInboundMessageRead(
             msgId: read.msg.id.msgId,
             replacesMsgId: plan.supersedence.replacesMsgId,
             seq: read.msg.ordering?.seq,
-            ts: read.msg.audit?.createdTs ?? read.msg.id.ts
+            ts: toALMessageCreatedAtMs(read.msg)
         }
         : undefined;
     return {

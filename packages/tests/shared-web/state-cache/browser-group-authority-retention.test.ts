@@ -85,6 +85,7 @@ describe('browser group authority retention', () => {
     afterEach(() => {
         stopHeartbeat();
         vi.unstubAllGlobals();
+        vi.restoreAllMocks();
         vi.useRealTimers();
     });
 
@@ -696,6 +697,7 @@ async function runSuccessfulHeartbeat(group: GroupSnapshot): Promise<string[]> {
     const heartbeatAtEpochMs = Date.now();
     const firstRenewalMs = BROWSER_STATE_CACHE_TTL_MS - SESSION_HEARTBEAT_RENEWAL_MARGIN_MS;
     vi.setSystemTime(heartbeatAtEpochMs - firstRenewalMs);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     const heartbeat = await initHeartbeat(clientData, {
         creationEpochMs: Date.now,
         expiryEpochMs: Date.now,

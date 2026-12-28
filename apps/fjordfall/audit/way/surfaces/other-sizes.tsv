@@ -1,0 +1,278 @@
+Project	Example	Reason	Observed sizes	Input events	Journey
+desktop	adventure-return.spec.ts	Every input sampled outside 1366×768	480×320	6	Rescue in a car keeps the pickup when returning from Home
+desktop	attachment-fit.spec.ts	Every input sampled outside 1366×768	320×568	9	the wing hint leaves room for the original drawing reminder when editing
+desktop	badge-photo.spec.ts	Every input sampled outside 1366×768	320×568	36	choose whether my boot badge signs a photo and recover the signed PNG offline
+desktop	basket-wave.spec.ts	Every input sampled outside 1366×768	320×568	3	the resident invitation leaves the basket and crossing visible at 320
+desktop	build-intents.spec.ts	Every input sampled outside 1366×768	390×844	8	read walking controls below the path and find usable shots before locked ones
+desktop	build-selection.spec.ts	Every input sampled outside 1366×768	320×480	13	keep selected Build actions aligned and the world clear at 320x480
+desktop	choice.spec.ts	Every input sampled outside 1366×768	320×568	20	Fjordfall starts with Pip and keeps visibility separate from play and exported work
+desktop	clay.spec.ts	Every input sampled outside 1366×768	320×568	18	inspect a raised patch from above without sculpting or losing it
+desktop	companion-notice.spec.ts	Every input sampled outside 1366×768	390×844, 844×390	27	a curious friend notices an invention but leaves it alone
+desktop	companion-shell.spec.ts	Every input sampled outside 1366×768	390×844	48	a walk with my drawing earns one shell for its home and keeps its tricks offline
+desktop	companion-tap.spec.ts	Every input sampled outside 1366×768	480×320	18	open care from the visible Ground trout and return to the paw
+desktop	contextual-help.spec.ts	Every input sampled outside 1366×768	320×568	34	current tool hints and skipping the tour preserve a handmade drawing
+desktop	contextual-tools.spec.ts	Every input sampled outside 1366×768	320×568	14	draw with a wider brush beside colour without moving Make 3D
+desktop	creation-journey.spec.ts	Every input sampled outside 1366×768	320×568	11	return from swimming and placement without losing the drawing
+desktop	discovery-trails.spec.ts	Every input sampled outside 1366×768	390×844	14	back out of the mill or walk to the waterwheel on Low
+desktop	discovery.spec.ts	Every input sampled outside 1366×768	480×320	4	find Worlds from the guide before scrolling on a short phone
+desktop	drawing-table.spec.ts	Every input sampled outside 1366×768	320×568	14	Draw keeps the tools, chosen colour and Make 3D in reach at 320
+desktop	explorer-gestures.spec.ts	Every input sampled outside 1366×768	320×568	24	see my explorer gesture on foot with reduced motion and return to the Play menu
+desktop	fallen-branch.spec.ts	Every input sampled outside 1366×768	390×844	8	on foot the branch stops a direct walk but leaves a route around the end
+desktop	field-controls.spec.ts	Every input sampled outside 1366×768	390×844	11	Drive is legible before hover in the action drawer
+desktop	finish-comparison.spec.ts	Every input sampled outside 1366×768	390×844	19	try five distinct textures on a turned smooth trout and keep the metal plates
+desktop	finish-drawing.spec.ts	Every input sampled outside 1366×768	320×568, 568×320	21	compare five finishes under the same light then place the toy with its own colours
+desktop	full-body.spec.ts	Every input sampled outside 1366×768	320×568	43	keep the racing stripe and two separate tyre tracks on a broad car
+desktop	highland-wind.spec.ts	Every input sampled outside 1366×768	390×844	8	a silent walk in the Highlands sends seeds towards the sail without opening a task
+desktop	home-view.spec.ts	Every input sampled outside 1366×768	320×568	45	a world keeps its own landmark and private portrait offline, even beside a namesake
+desktop	invitation.spec.ts	Every input sampled outside 1366×768	320×568	26	host choices survive a trip to Join and clearing the code cannot host
+desktop	keep-launch.spec.ts	Every input sampled outside 1366×768	320×568	18	keep the selected swim spot once and steer immediately
+desktop	library-play.spec.ts	Every input sampled outside 1366×768	390×844	34	drive a saved creation and return to a different draft without changing either
+desktop	library-portraits.spec.ts	Every input sampled outside 1366×768	390×844	1	an empty library explains how to keep a drawing
+desktop	living-gallery.spec.ts	Every input sampled outside 1366×768	320×568	18	browse one moving exhibit at a time offline and return to the same library
+desktop	loose-toys.spec.ts	Every input sampled outside 1366×768	320×568	7	aim a toy toss, undo and put it down directly on a phone
+desktop	machine-trace.spec.ts	Every input sampled outside 1366×768	390×844, 480×320, 320×480, 844×390	27	follow a saved switch to a crane and back before lifting its parcel
+desktop	outing.spec.ts	Every input sampled outside 1366×768	320×568	27	remember a walking place offline until the player forgets it
+desktop	paint-edge.spec.ts	Every input sampled outside 1366×768	390×844	19	navy tyres stay darker than grass on low graphics
+desktop	park-creation.spec.ts	Every input sampled outside 1366×768	320×568	31	sink stationary treasure, reposition and cancel without changing its saved depth
+desktop	part-pairs.spec.ts	Every input sampled outside 1366×768	320×568	40	correct a wheel pair then animate one shifted wheel offline
+desktop	phone-workspace.spec.ts	Every input sampled outside 1366×768	390×844, 844×390	19	turn, shape and paint a draft, undo the paint and return from Bring to life after rotation
+desktop	polish-3d.spec.ts	Every input sampled outside 1366×768	320×568, 480×320	24	polish on a small phone, compare the original and place a smooth copy offline
+desktop	profile.spec.ts	Every input sampled outside 1366×768	320×568, 568×320	68	taper the nose of a car without losing side paint or the wheel gap
+desktop	projection-hints.spec.ts	Every input sampled outside 1366×768	320×568	7	return from Focus to the painted side and enlarge the Reshape drawing
+desktop	quiet-explore.spec.ts	Every input sampled outside 1366×768	390×780, 568×320	14	explore without editing tools then return at the same vehicle
+desktop	quiet-keyboard.spec.ts	Every input sampled outside 1366×768	390×780	41	keyboard and larger text leave room to back out and place a drawing
+desktop	rearrange-and-preview.spec.ts	Every input sampled outside 1366×768	320×568, 568×320	25	rotate and resize a triangular copy without duplicating a mark outside the lasso
+desktop	reef-visibility.spec.ts	Every input sampled outside 1366×768	390×844	13	recognise a single gold block, charcoal cross and pearl on a moonlit reef
+desktop	reshape.spec.ts	Every input sampled outside 1366×768	320×568	41	raise one patch, undo it and reopen both drafts offline
+desktop	rider.spec.ts	Every input sampled outside 1366×768	320×568	18	choose the seat and grip before boarding
+desktop	rule-steps.spec.ts	Every input sampled outside 1366×768	480×320	41	missing targets follow the numbered steps through reordering and repair
+desktop	save-identity.spec.ts	Every input sampled outside 1366×768	320×568	40	a resting friend identifies its home beside a namesake paper draft after a delivery
+desktop	sculpt.spec.ts	Every input sampled outside 1366×768	320×568	21	pull a local snout and undo an entire drag
+desktop	shallows.spec.ts	Every input sampled outside 1366×768	844×390, 320×568, 480×320, 568×320	35	Keep here in shallow water offers a nearby home that survives reopening
+desktop	shape-family.spec.ts	Every input sampled outside 1366×768	320×568	22	try two bodies on the same drawing, cancel and undo without changing its paint
+desktop	shape-in-play.spec.ts	Every input sampled outside 1366×768	320×568	29	shape a stationary creation in Play and undo only the change
+desktop	shore-life.spec.ts	Every input sampled outside 1366×768	390×844	13	swim from Wake into the archipelago and leave the trail freely
+desktop	short-workshop.spec.ts	Every input sampled outside 1366×768	320×568	20	leave room for a first drawing and both next steps at 320
+desktop	space.spec.ts	Every input sampled outside 1366×768	320×568	43	draw a curved handle into depth offline
+desktop	then-and-now.spec.ts	Every input sampled outside 1366×768	320×568	11	compare my first drawing, an earlier version and today before restoring a copy
+desktop	tool-trays.spec.ts	Every input sampled outside 1366×768	320×568	5	Create expanded tray fits above a visual viewport keyboard and recovers
+desktop	top-width.spec.ts	Every input sampled outside 1366×768	320×568, 568×320	88	taper a sailboat from above with two width strokes or four freehand trims
+desktop	travel-ashore.spec.ts	Every input sampled outside 1366×768	320×568	22	one swimmer can walk, rise and return to the lake
+desktop	try-shapes.spec.ts	Every input sampled outside 1366×768	320×568	15	compare body profiles on a phone and keep the source offline
+desktop	turntable.spec.ts	Every input sampled outside 1366×768	320×568, 480×320	22	turn a single saved drawing offline, choose lighting and keep a private portrait
+desktop	visit-creation.spec.ts	Every input sampled outside 1366×768	390×844	20	Play from an edited swimmer frames the placed fish and keeps unapplied changes
+desktop	wake-arrival.spec.ts	Every input sampled outside 1366×768	320×568	19	Wake and Swim with one moving copy after cancelling a first attempt
+desktop	wake-postcard.spec.ts	Every input sampled outside 1366×768	320×568	28	wake postcards survive replay, a changed drawing and an offline return
+desktop	water-destination.spec.ts	Every input sampled outside 1366×768	320×568	23	choose an island preview from dry ground and keep the drawing on water without adding movement
+desktop	wayfinding.spec.ts	Every input sampled outside 1366×768	480×320	3	short lagoon keeps fish controls clear of sound
+desktop	wear.spec.ts	Every input sampled outside 1366×768	390×844	45	try wearing my boot drawing and keep it on my explorer offline
+desktop	what-if.spec.ts	Every input sampled outside 1366×768	320×568	14	preview a flying trout and dismiss the experiment without disturbing the drawing
+desktop	wilderness.spec.ts	Every input sampled outside 1366×768	390×844	13	Build a sled beneath the northern lights
+desktop	workshop-destination.spec.ts	Every input sampled outside 1366×768	320×568, 568×320	11	choose a world by its name or stay here without starting animation
+desktop	workshop-fit.spec.ts	Every input sampled outside 1366×768	480×320	4	Paint keeps name, strokes and Try it available at 480
+desktop	world-file-recovery.spec.ts	Every input sampled outside 1366×768	568×320	10	export unsaved edits from Worlds without scrolling and import them after reload
+desktop	world-navigation.spec.ts	Every input sampled outside 1366×768	480×320	15	Worlds and Design keep the selected list and design through both Back actions
+desktop	worth-showing-performance.spec.ts	Every input sampled outside 1366×768	390×844	46	offline wake and busy shore timing at 390 × 844
+desktop	wrap.spec.ts	Every input sampled outside 1366×768	320×568	35	stripe a smooth trout offline
+phone	adventure-return.spec.ts	Every input sampled outside 390×844	480×320	7	Rescue in a car keeps the pickup when returning from Home
+phone	attachment-fit.spec.ts	Every input sampled outside 390×844	320×568	9	the wing hint leaves room for the original drawing reminder when editing
+phone	badge-photo.spec.ts	Every input sampled outside 390×844	320×568	36	choose whether my boot badge signs a photo and recover the signed PNG offline
+phone	basket-wave.spec.ts	Every input sampled outside 390×844	320×568	3	the resident invitation leaves the basket and crossing visible at 320
+phone	build-selection.spec.ts	Every input sampled outside 390×844	320×480	13	keep selected Build actions aligned and the world clear at 320x480
+phone	choice.spec.ts	Every input sampled outside 390×844	320×568	20	Fjordfall starts with Pip and keeps visibility separate from play and exported work
+phone	clay.spec.ts	Every input sampled outside 390×844	320×568	18	inspect a raised patch from above without sculpting or losing it
+phone	companion-tap.spec.ts	Every input sampled outside 390×844	480×320	18	open care from the visible Ground trout and return to the paw
+phone	contextual-help.spec.ts	Every input sampled outside 390×844	320×568	34	current tool hints and skipping the tour preserve a handmade drawing
+phone	contextual-tools.spec.ts	Every input sampled outside 390×844	320×568	14	draw with a wider brush beside colour without moving Make 3D
+phone	creation-journey.spec.ts	Every input sampled outside 390×844	320×568	11	return from swimming and placement without losing the drawing
+phone	discovery.spec.ts	Every input sampled outside 390×844	480×320	4	find Worlds from the guide before scrolling on a short phone
+phone	drawing-table.spec.ts	Every input sampled outside 390×844	320×568	14	Draw keeps the tools, chosen colour and Make 3D in reach at 320
+phone	explorer-gestures.spec.ts	Every input sampled outside 390×844	320×568	24	see my explorer gesture on foot with reduced motion and return to the Play menu
+phone	finish-drawing.spec.ts	Every input sampled outside 390×844	320×568, 568×320	21	compare five finishes under the same light then place the toy with its own colours
+phone	full-body.spec.ts	Every input sampled outside 390×844	320×568	43	keep the racing stripe and two separate tyre tracks on a broad car
+phone	home-view.spec.ts	Every input sampled outside 390×844	320×568	45	a world keeps its own landmark and private portrait offline, even beside a namesake
+phone	invitation.spec.ts	Every input sampled outside 390×844	320×568	25	host choices survive a trip to Join and clearing the code cannot host
+phone	keep-launch.spec.ts	Every input sampled outside 390×844	320×568	18	keep the selected swim spot once and steer immediately
+phone	living-gallery.spec.ts	Every input sampled outside 390×844	320×568	18	browse one moving exhibit at a time offline and return to the same library
+phone	loose-toys.spec.ts	Every input sampled outside 390×844	320×568	7	aim a toy toss, undo and put it down directly on a phone
+phone	outing.spec.ts	Every input sampled outside 390×844	320×568	27	remember a walking place offline until the player forgets it
+phone	park-creation.spec.ts	Every input sampled outside 390×844	320×568	31	sink stationary treasure, reposition and cancel without changing its saved depth
+phone	part-pairs.spec.ts	Every input sampled outside 390×844	320×568	39	correct a wheel pair then animate one shifted wheel offline
+phone	polish-3d.spec.ts	Every input sampled outside 390×844	320×568, 480×320	24	polish on a small phone, compare the original and place a smooth copy offline
+phone	profile.spec.ts	Every input sampled outside 390×844	320×568, 568×320	67	taper the nose of a car without losing side paint or the wheel gap
+phone	projection-hints.spec.ts	Every input sampled outside 390×844	320×568	7	return from Focus to the painted side and enlarge the Reshape drawing
+phone	quiet-explore.spec.ts	Every input sampled outside 390×844	390×780, 568×320	14	explore without editing tools then return at the same vehicle
+phone	quiet-keyboard.spec.ts	Every input sampled outside 390×844	390×780	40	keyboard and larger text leave room to back out and place a drawing
+phone	rearrange-and-preview.spec.ts	Every input sampled outside 390×844	320×568, 568×320	24	rotate and resize a triangular copy without duplicating a mark outside the lasso
+phone	reshape.spec.ts	Every input sampled outside 390×844	320×568	41	raise one patch, undo it and reopen both drafts offline
+phone	rider.spec.ts	Every input sampled outside 390×844	320×568	18	choose the seat and grip before boarding
+phone	rule-steps.spec.ts	Every input sampled outside 390×844	480×320	41	missing targets follow the numbered steps through reordering and repair
+phone	save-identity.spec.ts	Every input sampled outside 390×844	320×568	40	a resting friend identifies its home beside a namesake paper draft after a delivery
+phone	sculpt.spec.ts	Every input sampled outside 390×844	320×568	21	pull a local snout and undo an entire drag
+phone	shallows.spec.ts	Every input sampled outside 390×844	844×390, 320×568, 480×320, 568×320	35	Keep here in shallow water offers a nearby home that survives reopening
+phone	shape-family.spec.ts	Every input sampled outside 390×844	320×568	22	try two bodies on the same drawing, cancel and undo without changing its paint
+phone	shape-in-play.spec.ts	Every input sampled outside 390×844	320×568	29	shape a stationary creation in Play and undo only the change
+phone	short-workshop.spec.ts	Every input sampled outside 390×844	320×568	20	leave room for a first drawing and both next steps at 320
+phone	space.spec.ts	Every input sampled outside 390×844	320×568	44	draw a curved handle into depth offline
+phone	then-and-now.spec.ts	Every input sampled outside 390×844	320×568	11	compare my first drawing, an earlier version and today before restoring a copy
+phone	tool-trays.spec.ts	Every input sampled outside 390×844	320×568	5	Create expanded tray fits above a visual viewport keyboard and recovers
+phone	top-width.spec.ts	Every input sampled outside 390×844	320×568, 568×320	87	taper a sailboat from above with two width strokes or four freehand trims
+phone	travel-ashore.spec.ts	Every input sampled outside 390×844	320×568	22	one swimmer can walk, rise and return to the lake
+phone	try-shapes.spec.ts	Every input sampled outside 390×844	320×568	15	compare body profiles on a phone and keep the source offline
+phone	turntable.spec.ts	Every input sampled outside 390×844	320×568, 480×320	22	turn a single saved drawing offline, choose lighting and keep a private portrait
+phone	wake-arrival.spec.ts	Every input sampled outside 390×844	320×568	19	Wake and Swim with one moving copy after cancelling a first attempt
+phone	wake-postcard.spec.ts	Every input sampled outside 390×844	320×568	28	wake postcards survive replay, a changed drawing and an offline return
+phone	water-destination.spec.ts	Every input sampled outside 390×844	320×568	23	choose an island preview from dry ground and keep the drawing on water without adding movement
+phone	wayfinding.spec.ts	Every input sampled outside 390×844	480×320	3	short lagoon keeps fish controls clear of sound
+phone	what-if.spec.ts	Every input sampled outside 390×844	320×568	14	preview a flying trout and dismiss the experiment without disturbing the drawing
+phone	workshop-destination.spec.ts	Every input sampled outside 390×844	320×568, 568×320	11	choose a world by its name or stay here without starting animation
+phone	workshop-fit.spec.ts	Every input sampled outside 390×844	480×320	4	Paint keeps name, strokes and Try it available at 480
+phone	world-file-recovery.spec.ts	Every input sampled outside 390×844	568×320	10	export unsaved edits from Worlds without scrolling and import them after reload
+phone	world-navigation.spec.ts	Every input sampled outside 390×844	480×320	15	Worlds and Design keep the selected list and design through both Back actions
+phone	wrap.spec.ts	Every input sampled outside 390×844	320×568	35	stripe a smooth trout offline
+wide	adventure-return.spec.ts	Every input sampled outside 844×390	480×320	7	Rescue in a car keeps the pickup when returning from Home
+wide	attachment-fit.spec.ts	Every input sampled outside 844×390	320×568	9	the wing hint leaves room for the original drawing reminder when editing
+wide	badge-photo.spec.ts	Every input sampled outside 844×390	320×568	36	choose whether my boot badge signs a photo and recover the signed PNG offline
+wide	basket-wave.spec.ts	Every input sampled outside 844×390	320×568	3	the resident invitation leaves the basket and crossing visible at 320
+wide	build-intents.spec.ts	Every input sampled outside 844×390	390×844	8	read walking controls below the path and find usable shots before locked ones
+wide	build-selection.spec.ts	Every input sampled outside 844×390	320×480	13	keep selected Build actions aligned and the world clear at 320x480
+wide	choice.spec.ts	Every input sampled outside 844×390	320×568	20	Fjordfall starts with Pip and keeps visibility separate from play and exported work
+wide	clay.spec.ts	Every input sampled outside 844×390	320×568	18	inspect a raised patch from above without sculpting or losing it
+wide	companion-shell.spec.ts	Every input sampled outside 844×390	390×844	48	a walk with my drawing earns one shell for its home and keeps its tricks offline
+wide	companion-tap.spec.ts	Every input sampled outside 844×390	480×320	18	open care from the visible Ground trout and return to the paw
+wide	contextual-help.spec.ts	Every input sampled outside 844×390	320×568	34	current tool hints and skipping the tour preserve a handmade drawing
+wide	contextual-tools.spec.ts	Every input sampled outside 844×390	320×568	14	draw with a wider brush beside colour without moving Make 3D
+wide	creation-journey.spec.ts	Every input sampled outside 844×390	320×568	11	return from swimming and placement without losing the drawing
+wide	discovery-trails.spec.ts	Every input sampled outside 844×390	390×844	14	back out of the mill or walk to the waterwheel on Low
+wide	discovery.spec.ts	Every input sampled outside 844×390	480×320	4	find Worlds from the guide before scrolling on a short phone
+wide	drawing-table.spec.ts	Every input sampled outside 844×390	320×568	14	Draw keeps the tools, chosen colour and Make 3D in reach at 320
+wide	explorer-gestures.spec.ts	Every input sampled outside 844×390	320×568	24	see my explorer gesture on foot with reduced motion and return to the Play menu
+wide	fallen-branch.spec.ts	Every input sampled outside 844×390	390×844	8	on foot the branch stops a direct walk but leaves a route around the end
+wide	field-controls.spec.ts	Every input sampled outside 844×390	390×844	10	Drive is legible before hover in the action drawer
+wide	finish-comparison.spec.ts	Every input sampled outside 844×390	390×844	19	try five distinct textures on a turned smooth trout and keep the metal plates
+wide	finish-drawing.spec.ts	Every input sampled outside 844×390	320×568, 568×320	21	compare five finishes under the same light then place the toy with its own colours
+wide	full-body.spec.ts	Every input sampled outside 844×390	320×568	43	keep the racing stripe and two separate tyre tracks on a broad car
+wide	highland-wind.spec.ts	Every input sampled outside 844×390	390×844	8	a silent walk in the Highlands sends seeds towards the sail without opening a task
+wide	home-view.spec.ts	Every input sampled outside 844×390	320×568	45	a world keeps its own landmark and private portrait offline, even beside a namesake
+wide	invitation.spec.ts	Every input sampled outside 844×390	320×568	26	host choices survive a trip to Join and clearing the code cannot host
+wide	keep-launch.spec.ts	Every input sampled outside 844×390	320×568	18	keep the selected swim spot once and steer immediately
+wide	library-play.spec.ts	Every input sampled outside 844×390	390×844	34	drive a saved creation and return to a different draft without changing either
+wide	library-portraits.spec.ts	Every input sampled outside 844×390	390×844	1	an empty library explains how to keep a drawing
+wide	living-gallery.spec.ts	Every input sampled outside 844×390	320×568	18	browse one moving exhibit at a time offline and return to the same library
+wide	loose-toys.spec.ts	Every input sampled outside 844×390	320×568	7	aim a toy toss, undo and put it down directly on a phone
+wide	outing.spec.ts	Every input sampled outside 844×390	320×568	27	remember a walking place offline until the player forgets it
+wide	paint-edge.spec.ts	Every input sampled outside 844×390	390×844	19	navy tyres stay darker than grass on low graphics
+wide	park-creation.spec.ts	Every input sampled outside 844×390	320×568	31	sink stationary treasure, reposition and cancel without changing its saved depth
+wide	part-pairs.spec.ts	Every input sampled outside 844×390	320×568	38	correct a wheel pair then animate one shifted wheel offline
+wide	polish-3d.spec.ts	Every input sampled outside 844×390	320×568, 480×320	24	polish on a small phone, compare the original and place a smooth copy offline
+wide	profile.spec.ts	Every input sampled outside 844×390	320×568, 568×320	67	taper the nose of a car without losing side paint or the wheel gap
+wide	projection-hints.spec.ts	Every input sampled outside 844×390	320×568	7	return from Focus to the painted side and enlarge the Reshape drawing
+wide	quiet-explore.spec.ts	Every input sampled outside 844×390	390×780, 568×320	14	explore without editing tools then return at the same vehicle
+wide	quiet-keyboard.spec.ts	Every input sampled outside 844×390	390×780	35	keyboard and larger text leave room to back out and place a drawing
+wide	rearrange-and-preview.spec.ts	Every input sampled outside 844×390	320×568, 568×320	25	rotate and resize a triangular copy without duplicating a mark outside the lasso
+wide	reef-visibility.spec.ts	Every input sampled outside 844×390	390×844	13	recognise a single gold block, charcoal cross and pearl on a moonlit reef
+wide	reshape.spec.ts	Every input sampled outside 844×390	320×568	41	raise one patch, undo it and reopen both drafts offline
+wide	rider.spec.ts	Every input sampled outside 844×390	320×568	18	choose the seat and grip before boarding
+wide	rule-steps.spec.ts	Every input sampled outside 844×390	480×320	41	missing targets follow the numbered steps through reordering and repair
+wide	save-identity.spec.ts	Every input sampled outside 844×390	320×568	40	a resting friend identifies its home beside a namesake paper draft after a delivery
+wide	sculpt.spec.ts	Every input sampled outside 844×390	320×568	21	pull a local snout and undo an entire drag
+wide	shape-family.spec.ts	Every input sampled outside 844×390	320×568	22	try two bodies on the same drawing, cancel and undo without changing its paint
+wide	shape-in-play.spec.ts	Every input sampled outside 844×390	320×568	29	shape a stationary creation in Play and undo only the change
+wide	shore-life.spec.ts	Every input sampled outside 844×390	390×844	13	swim from Wake into the archipelago and leave the trail freely
+wide	short-workshop.spec.ts	Every input sampled outside 844×390	320×568	20	leave room for a first drawing and both next steps at 320
+wide	space.spec.ts	Every input sampled outside 844×390	320×568	44	draw a curved handle into depth offline
+wide	then-and-now.spec.ts	Every input sampled outside 844×390	320×568	11	compare my first drawing, an earlier version and today before restoring a copy
+wide	tool-trays.spec.ts	Every input sampled outside 844×390	320×568	5	Create expanded tray fits above a visual viewport keyboard and recovers
+wide	top-width.spec.ts	Every input sampled outside 844×390	320×568, 568×320	88	taper a sailboat from above with two width strokes or four freehand trims
+wide	travel-ashore.spec.ts	Every input sampled outside 844×390	320×568	22	one swimmer can walk, rise and return to the lake
+wide	try-shapes.spec.ts	Every input sampled outside 844×390	320×568	15	compare body profiles on a phone and keep the source offline
+wide	turntable.spec.ts	Every input sampled outside 844×390	320×568, 480×320	22	turn a single saved drawing offline, choose lighting and keep a private portrait
+wide	visit-creation.spec.ts	Every input sampled outside 844×390	390×844	20	Play from an edited swimmer frames the placed fish and keeps unapplied changes
+wide	wake-arrival.spec.ts	Every input sampled outside 844×390	320×568	19	Wake and Swim with one moving copy after cancelling a first attempt
+wide	wake-postcard.spec.ts	Every input sampled outside 844×390	320×568	28	wake postcards survive replay, a changed drawing and an offline return
+wide	water-destination.spec.ts	Every input sampled outside 844×390	320×568	23	choose an island preview from dry ground and keep the drawing on water without adding movement
+wide	wayfinding.spec.ts	Every input sampled outside 844×390	480×320	3	short lagoon keeps fish controls clear of sound
+wide	wear.spec.ts	Every input sampled outside 844×390	390×844	45	try wearing my boot drawing and keep it on my explorer offline
+wide	what-if.spec.ts	Every input sampled outside 844×390	320×568	14	preview a flying trout and dismiss the experiment without disturbing the drawing
+wide	wilderness.spec.ts	Every input sampled outside 844×390	390×844	13	Build a sled beneath the northern lights
+wide	workshop-destination.spec.ts	Every input sampled outside 844×390	320×568, 568×320	11	choose a world by its name or stay here without starting animation
+wide	workshop-fit.spec.ts	Every input sampled outside 844×390	480×320	4	Paint keeps name, strokes and Try it available at 480
+wide	world-file-recovery.spec.ts	Every input sampled outside 844×390	568×320	10	export unsaved edits from Worlds without scrolling and import them after reload
+wide	world-navigation.spec.ts	Every input sampled outside 844×390	480×320	15	Worlds and Design keep the selected list and design through both Back actions
+wide	worth-showing-performance.spec.ts	Every input sampled outside 844×390	390×844	46	offline wake and busy shore timing at 390 × 844
+wide	wrap.spec.ts	Every input sampled outside 844×390	320×568	35	stripe a smooth trout offline
+tablet	adventure-return.spec.ts	Every input sampled outside 820×1180	480×320	7	Rescue in a car keeps the pickup when returning from Home
+tablet	attachment-fit.spec.ts	Every input sampled outside 820×1180	320×568	9	the wing hint leaves room for the original drawing reminder when editing
+tablet	badge-photo.spec.ts	Every input sampled outside 820×1180	320×568	36	choose whether my boot badge signs a photo and recover the signed PNG offline
+tablet	basket-wave.spec.ts	Every input sampled outside 820×1180	320×568	3	the resident invitation leaves the basket and crossing visible at 320
+tablet	build-intents.spec.ts	Every input sampled outside 820×1180	390×844	8	read walking controls below the path and find usable shots before locked ones
+tablet	build-selection.spec.ts	Every input sampled outside 820×1180	320×480	13	keep selected Build actions aligned and the world clear at 320x480
+tablet	choice.spec.ts	Every input sampled outside 820×1180	320×568	20	Fjordfall starts with Pip and keeps visibility separate from play and exported work
+tablet	clay.spec.ts	Every input sampled outside 820×1180	320×568	18	inspect a raised patch from above without sculpting or losing it
+tablet	companion-notice.spec.ts	Every input sampled outside 820×1180	390×844, 844×390	27	a curious friend notices an invention but leaves it alone
+tablet	companion-shell.spec.ts	Every input sampled outside 820×1180	390×844	48	a walk with my drawing earns one shell for its home and keeps its tricks offline
+tablet	companion-tap.spec.ts	Every input sampled outside 820×1180	480×320	18	open care from the visible Ground trout and return to the paw
+tablet	contextual-help.spec.ts	Every input sampled outside 820×1180	320×568	34	current tool hints and skipping the tour preserve a handmade drawing
+tablet	contextual-tools.spec.ts	Every input sampled outside 820×1180	320×568	14	draw with a wider brush beside colour without moving Make 3D
+tablet	creation-journey.spec.ts	Every input sampled outside 820×1180	320×568	11	return from swimming and placement without losing the drawing
+tablet	discovery-trails.spec.ts	Every input sampled outside 820×1180	390×844	14	back out of the mill or walk to the waterwheel on Low
+tablet	discovery.spec.ts	Every input sampled outside 820×1180	480×320	4	find Worlds from the guide before scrolling on a short phone
+tablet	drawing-table.spec.ts	Every input sampled outside 820×1180	320×568	14	Draw keeps the tools, chosen colour and Make 3D in reach at 320
+tablet	explorer-gestures.spec.ts	Every input sampled outside 820×1180	320×568	24	see my explorer gesture on foot with reduced motion and return to the Play menu
+tablet	fallen-branch.spec.ts	Every input sampled outside 820×1180	390×844	8	on foot the branch stops a direct walk but leaves a route around the end
+tablet	field-controls.spec.ts	Every input sampled outside 820×1180	390×844	11	Drive is legible before hover in the action drawer
+tablet	finish-comparison.spec.ts	Every input sampled outside 820×1180	390×844	19	try five distinct textures on a turned smooth trout and keep the metal plates
+tablet	finish-drawing.spec.ts	Every input sampled outside 820×1180	320×568, 568×320	21	compare five finishes under the same light then place the toy with its own colours
+tablet	full-body.spec.ts	Every input sampled outside 820×1180	320×568	43	keep the racing stripe and two separate tyre tracks on a broad car
+tablet	highland-wind.spec.ts	Every input sampled outside 820×1180	390×844	8	a silent walk in the Highlands sends seeds towards the sail without opening a task
+tablet	home-view.spec.ts	Every input sampled outside 820×1180	320×568	45	a world keeps its own landmark and private portrait offline, even beside a namesake
+tablet	invitation.spec.ts	Every input sampled outside 820×1180	320×568	26	host choices survive a trip to Join and clearing the code cannot host
+tablet	keep-launch.spec.ts	Every input sampled outside 820×1180	320×568	18	keep the selected swim spot once and steer immediately
+tablet	library-play.spec.ts	Every input sampled outside 820×1180	390×844	34	drive a saved creation and return to a different draft without changing either
+tablet	library-portraits.spec.ts	Every input sampled outside 820×1180	390×844	1	an empty library explains how to keep a drawing
+tablet	living-gallery.spec.ts	Every input sampled outside 820×1180	320×568	18	browse one moving exhibit at a time offline and return to the same library
+tablet	loose-toys.spec.ts	Every input sampled outside 820×1180	320×568	7	aim a toy toss, undo and put it down directly on a phone
+tablet	machine-trace.spec.ts	Every input sampled outside 820×1180	390×844, 480×320, 320×480, 844×390	27	follow a saved switch to a crane and back before lifting its parcel
+tablet	outing.spec.ts	Every input sampled outside 820×1180	320×568	27	remember a walking place offline until the player forgets it
+tablet	paint-edge.spec.ts	Every input sampled outside 820×1180	390×844	19	navy tyres stay darker than grass on low graphics
+tablet	park-creation.spec.ts	Every input sampled outside 820×1180	320×568	31	sink stationary treasure, reposition and cancel without changing its saved depth
+tablet	part-pairs.spec.ts	Every input sampled outside 820×1180	320×568	39	correct a wheel pair then animate one shifted wheel offline
+tablet	phone-workspace.spec.ts	Every input sampled outside 820×1180	390×844, 844×390	19	turn, shape and paint a draft, undo the paint and return from Bring to life after rotation
+tablet	polish-3d.spec.ts	Every input sampled outside 820×1180	320×568, 480×320	24	polish on a small phone, compare the original and place a smooth copy offline
+tablet	profile.spec.ts	Every input sampled outside 820×1180	320×568, 568×320	68	taper the nose of a car without losing side paint or the wheel gap
+tablet	projection-hints.spec.ts	Every input sampled outside 820×1180	320×568	7	return from Focus to the painted side and enlarge the Reshape drawing
+tablet	quiet-explore.spec.ts	Every input sampled outside 820×1180	390×780, 568×320	14	explore without editing tools then return at the same vehicle
+tablet	quiet-keyboard.spec.ts	Every input sampled outside 820×1180	390×780	41	keyboard and larger text leave room to back out and place a drawing
+tablet	rearrange-and-preview.spec.ts	Every input sampled outside 820×1180	320×568, 568×320	24	rotate and resize a triangular copy without duplicating a mark outside the lasso
+tablet	reef-visibility.spec.ts	Every input sampled outside 820×1180	390×844	13	recognise a single gold block, charcoal cross and pearl on a moonlit reef
+tablet	reshape.spec.ts	Every input sampled outside 820×1180	320×568	41	raise one patch, undo it and reopen both drafts offline
+tablet	rider.spec.ts	Every input sampled outside 820×1180	320×568	18	choose the seat and grip before boarding
+tablet	rule-steps.spec.ts	Every input sampled outside 820×1180	480×320	41	missing targets follow the numbered steps through reordering and repair
+tablet	save-identity.spec.ts	Every input sampled outside 820×1180	320×568	40	a resting friend identifies its home beside a namesake paper draft after a delivery
+tablet	sculpt.spec.ts	Every input sampled outside 820×1180	320×568	21	pull a local snout and undo an entire drag
+tablet	shallows.spec.ts	Every input sampled outside 820×1180	844×390, 320×568, 480×320, 568×320	35	Keep here in shallow water offers a nearby home that survives reopening
+tablet	shape-family.spec.ts	Every input sampled outside 820×1180	320×568	22	try two bodies on the same drawing, cancel and undo without changing its paint
+tablet	shape-in-play.spec.ts	Every input sampled outside 820×1180	320×568	29	shape a stationary creation in Play and undo only the change
+tablet	shore-life.spec.ts	Every input sampled outside 820×1180	390×844	13	swim from Wake into the archipelago and leave the trail freely
+tablet	short-workshop.spec.ts	Every input sampled outside 820×1180	320×568	20	leave room for a first drawing and both next steps at 320
+tablet	space.spec.ts	Every input sampled outside 820×1180	320×568	43	draw a curved handle into depth offline
+tablet	then-and-now.spec.ts	Every input sampled outside 820×1180	320×568	11	compare my first drawing, an earlier version and today before restoring a copy
+tablet	tool-trays.spec.ts	Every input sampled outside 820×1180	320×568	5	Create expanded tray fits above a visual viewport keyboard and recovers
+tablet	top-width.spec.ts	Every input sampled outside 820×1180	320×568, 568×320	81	taper a sailboat from above with two width strokes or four freehand trims
+tablet	travel-ashore.spec.ts	Every input sampled outside 820×1180	320×568	22	one swimmer can walk, rise and return to the lake
+tablet	try-shapes.spec.ts	Every input sampled outside 820×1180	320×568	15	compare body profiles on a phone and keep the source offline
+tablet	turntable.spec.ts	Every input sampled outside 820×1180	320×568, 480×320	22	turn a single saved drawing offline, choose lighting and keep a private portrait
+tablet	visit-creation.spec.ts	Every input sampled outside 820×1180	390×844	20	Play from an edited swimmer frames the placed fish and keeps unapplied changes
+tablet	wake-arrival.spec.ts	Every input sampled outside 820×1180	320×568	19	Wake and Swim with one moving copy after cancelling a first attempt
+tablet	wake-postcard.spec.ts	Every input sampled outside 820×1180	320×568	28	wake postcards survive replay, a changed drawing and an offline return
+tablet	water-destination.spec.ts	Every input sampled outside 820×1180	320×568	23	choose an island preview from dry ground and keep the drawing on water without adding movement
+tablet	wayfinding.spec.ts	Every input sampled outside 820×1180	480×320	3	short lagoon keeps fish controls clear of sound
+tablet	wear.spec.ts	Every input sampled outside 820×1180	390×844	45	try wearing my boot drawing and keep it on my explorer offline
+tablet	what-if.spec.ts	Every input sampled outside 820×1180	320×568	14	preview a flying trout and dismiss the experiment without disturbing the drawing
+tablet	wilderness.spec.ts	Every input sampled outside 820×1180	390×844	13	Build a sled beneath the northern lights
+tablet	workshop-destination.spec.ts	Every input sampled outside 820×1180	320×568, 568×320	11	choose a world by its name or stay here without starting animation
+tablet	workshop-fit.spec.ts	Every input sampled outside 820×1180	480×320	4	Paint keeps name, strokes and Try it available at 480
+tablet	world-file-recovery.spec.ts	Every input sampled outside 820×1180	568×320	10	export unsaved edits from Worlds without scrolling and import them after reload
+tablet	world-navigation.spec.ts	Every input sampled outside 820×1180	480×320	15	Worlds and Design keep the selected list and design through both Back actions
+tablet	worth-showing-performance.spec.ts	Every input sampled outside 820×1180	390×844	46	offline wake and busy shore timing at 390 × 844
+tablet	wrap.spec.ts	Every input sampled outside 820×1180	320×568	34	stripe a smooth trout offline
