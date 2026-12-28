@@ -37,6 +37,7 @@ import {
 import type { GroupSnapshot } from '../api/group-types.ts';
 import type { RtcCarrierGapAdmission } from '../multicast/compute-rtc-outbound-carrier-availability.ts';
 import { RtcReceiptProofSigner } from '../multicast/receipt-proof/rtc-receipt-proof-signer.ts';
+import { isRtcRouteNeed } from '../multicast/route-need/rtc-route-need.ts';
 import type { WebRtcOverlayMulticastManager } from '../multicast/web-rtc-overlay-multicast-manager.ts';
 import { NonRetryableException } from '../queuebox/resource-inbox/create-default-resource-inbox-dequeuer.ts';
 import type { ResourceEntry } from '../queuebox/ResourceEntry.ts';
@@ -222,6 +223,7 @@ export class WebRtcRxStreamerService {
                 forwardRetriedCopy: async (copy) => {
                     await this.multicast.forwardRetriedCopy(copy);
                 },
+                readHeldRouteServedPeerIds: (msg) => this.multicast.readHeldRouteServedPeerIds(msg),
                 ...this.multicast.toInboundRoutes(),
                 isRoomPeerPresent: (msg, peerId) => this.multicast.isRoomPeerPresent(msg, peerId),
                 onResyncRequired: dependencies.onResyncRequired,
@@ -259,7 +261,7 @@ export class WebRtcRxStreamerService {
     }
 
     private async admitPeerMessage(peer: WebRtcConnectionService.Peer, value: unknown): Promise<void> {
-        if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value)) {
+        if (!this.isCurrentPeer(peer) || isHeartbeatMessage(value) || isRtcRouteNeed(value)) {
             return;
         }
         const decoded = decodeALMessageValue(value);
@@ -280,7 +282,11 @@ export class WebRtcRxStreamerService {
         // A copy that waited is judged also when its connection has ended since, and then waits no more.
         while (!this.disposed) {
             const authorityBefore = refresh?.readRoomAuthority(message);
+            const arrivalContext = this.multicast.readArrivalContext(message);
             const { right: acceptance } = await this.admitObservedRtcMessage({ message, source, observation, pass });
+            if (acceptance?.kind === 'admitted') {
+                this.multicast.acceptAdmission(message, arrivalContext);
+            }
             if (
                 !refresh || !authorityBefore || !this.isCurrentPeer(peer) ||
                 !await refresh.afterInboundAdmission({

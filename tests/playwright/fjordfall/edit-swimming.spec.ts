@@ -104,7 +104,7 @@ test('cancel a mode change, apply nearby and switch to free swimming on the same
     await expect(button(page, 'Follow path')).toHaveAttribute('aria-pressed', 'true');
     await button(page, 'Stay nearby').click();
     await button(page, 'Done').click();
-    await button(page, 'Cancel').click();
+    await button(page, 'Discard edits').click();
     expect((await worldFile(page)).world).toEqual(before);
     await button(page, 'Close').click();
     for (const mode of ['Stay nearby', 'Free swim']) {

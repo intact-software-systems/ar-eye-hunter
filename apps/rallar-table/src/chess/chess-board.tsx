@@ -16,18 +16,22 @@ const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: '
 const symbols = { p: '♟︎', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
 const blackOrder = SQUARES.toReversed();
 
-export function ChessBoard({ position, seat, disabled, ended, onTurn }: BoardProps<Position, string>) {
+export function ChessBoard(
+    { position, seat, orientation = seat, disabled, ended, onTurn, onActionPending }: BoardProps<Position, string>
+) {
     const [from, select] = useState<Square>();
     const [promotion, offer] = useState<readonly Move[]>([]);
     const game = useMemo(() => new Chess(position.fen), [position.fen]);
-    const order = seat === 0 ? SQUARES : blackOrder;
-    const pieces = useMemo(() => order.map((square) => game.get(square)), [game, order]);
-    const { canvas, visible } = useBoardScene(pieces, loadScene);
-    const moves = disabled ? [] : legalMoves(position);
-    const choosing = !disabled && promotion.length > 0;
+    const order = orientation === 0 ? SQUARES : blackOrder;
+    const moves = disabled || ended ? [] : legalMoves(position);
+    const choosing = !disabled && !ended && promotion.length > 0;
     const check = game.inCheck();
+    function updateSelection(square: Square | undefined) {
+        select(square);
+        onActionPending?.(square !== undefined);
+    }
     function submit(move: Move) {
-        select(undefined);
+        updateSelection(undefined);
         offer([]);
         onTurn(move.san);
     }
@@ -40,35 +44,59 @@ export function ChessBoard({ position, seat, disabled, ended, onTurn }: BoardPro
             submit(choices[0]);
         }
         else {
-            select(from === square ? undefined : square);
+            updateSelection(from === square ? undefined : square);
         }
     }
     return (
         <div className="chess">
-            <div className="board-frame">
-                <div className="board">
-                    <canvas hidden={!visible} ref={canvas} aria-hidden="true" />
-                    <div className="squares" aria-label="Chess board" role="group">
-                        {order.map((square, index) => (
-                            <ChessSquare
-                                key={square}
-                                square={square}
-                                index={index}
-                                piece={pieces[index]}
-                                moves={choosing ? [] : moves}
-                                from={disabled ? undefined : from}
-                                visible={visible}
-                                check={check && pieces[index]?.color === game.turn()}
-                                onClick={click}
-                            />
-                        ))}
-                    </div>
-                </div>
-            </div>
+            <ChessGrid
+                game={game}
+                order={order}
+                moves={choosing ? [] : moves}
+                from={disabled ? undefined : from}
+                check={check}
+                click={click}
+            />
             <div className="chess-check" aria-live="polite">
                 {check && !ended && colours[position.side] + ' in check'}
             </div>
             {choosing && <Promotion moves={promotion} submit={submit} cancel={() => offer([])} />}
+        </div>
+    );
+}
+
+interface ChessGridProps {
+    readonly game: Chess;
+    readonly order: readonly Square[];
+    readonly moves: readonly Move[];
+    readonly from: Square | undefined;
+    readonly check: boolean;
+    click(square: Square): void;
+}
+
+function ChessGrid({ game, order, moves, from, check, click }: ChessGridProps) {
+    const pieces = useMemo(() => order.map((square) => game.get(square)), [game, order]);
+    const { canvas, visible } = useBoardScene(pieces, loadScene);
+    return (
+        <div className="board-frame">
+            <div className="board">
+                <canvas hidden={!visible} ref={canvas} aria-hidden="true" />
+                <div className="squares" aria-label="Chess board" role="group">
+                    {order.map((square, index) => (
+                        <ChessSquare
+                            key={square}
+                            square={square}
+                            index={index}
+                            piece={pieces[index]}
+                            moves={moves}
+                            from={from}
+                            visible={visible}
+                            check={check && pieces[index]?.color === game.turn()}
+                            onClick={click}
+                        />
+                    ))}
+                </div>
+            </div>
         </div>
     );
 }

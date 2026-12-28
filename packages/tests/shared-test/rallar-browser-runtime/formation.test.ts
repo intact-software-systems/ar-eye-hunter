@@ -849,7 +849,7 @@ function createCapturedRoomRuntime(harness: FormationHarness, accepted: boolean)
         subscribeRtcStatus: () => () => {},
         subscribeRoomTransportTarget: () => () => {},
         isInRoom: () => true,
-        resolveRoomTransportTarget: () => ({ acceptedLayoutCoversCurrentPresence: accepted, peerIds: ['b', 'c'] }),
+        resolveRoomTransportTarget: () => ({ acceptedLayoutCoversCurrentPresence: accepted, peerIds: ['b', 'c'], sendPeerIds: ['b', 'c'] }),
         resolveRoomRef: () => roomRef,
         toRoomId: () => roomRef.groupId,
         resolveWaitTimeoutMs: (timeoutMs) => timeoutMs,

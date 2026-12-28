@@ -1,27 +1,27 @@
 import * as THREE from 'three';
 
+import type { Terrain } from '../../terrain/landscapes.ts';
+import type { WorldObject } from '../../world/fjord-world.ts';
 import {
+    clearFocusYaws,
+    computePreviewBounds,
+    fitFrame,
+    fitPerspective
+} from './camera-fit.ts';
+import {
+    computeDrawingFrame,
+    computeObjectFocus,
+    computePan,
     direction,
-    followDrawing,
     frameBounds,
-    matchingView,
-    needsViewUpdate,
     overview,
     perspectiveView,
     quarter,
     signedTurn,
     type CameraView
 } from './camera-framing.ts';
+import { CameraPoses, shouldRefocus, type CameraPose } from './camera-poses.ts';
 import { captureCamera } from './capture-camera.ts';
-
-import type { WorldObject } from '../../world/fjord-world.ts';
-import {
-    computePreviewBounds,
-    fitFrame,
-    fitPerspective,
-    tangent
-} from './camera-fit.ts';
-import { CameraPoses, type CameraPose } from './camera-poses.ts';
 
 export namespace BuildCamera {
     export interface Workspace {
@@ -32,6 +32,7 @@ export namespace BuildCamera {
         readonly item?: WorldObject;
         readonly floor?: number;
         readonly cove?: boolean;
+        readonly terrain?: Terrain;
         readonly companions?: readonly { item: WorldObject; floor: number; }[];
     }
 }
@@ -48,7 +49,9 @@ export class BuildCamera {
     private item?: WorldObject;
     private floor = 0;
     private cove = false;
-    terrainPlacement = false;
+    private placement = false;
+    private terrain?: Terrain;
+    private fixedInspection = false;
     private companions?: BuildCamera.Workspace['companions'];
     private bounds?: ReturnType<typeof frameBounds>;
     private mode: 'Create' | 'Build' = 'Build';
@@ -64,15 +67,20 @@ export class BuildCamera {
     get camera() {
         return perspectiveView(this.view) ? this.perspective : this.parallel;
     }
+    get terrainPlacement() {
+        return this.placement && !this.cove;
+    }
     get angles() {
         const front = this.item ? (this.item.turns + this.item.forward) * quarter + Math.PI : 0;
         return { yaw: signedTurn(this.yaw - front), elevation: this.elevation };
     }
     open(workspace: BuildCamera.Workspace): 'fresh' | 'restored' | 'unchanged' {
         const { mode, purpose, item, floor = 0 } = workspace;
+        const leavingCovePlacement = this.cove && this.placement && this.item?.id === item?.id;
         this.companions = workspace.companions;
         this.cove = !!workspace.cove;
-        this.terrainPlacement = purpose === 'placement' && !this.cove;
+        this.placement = purpose === 'placement';
+        this.terrain = workspace.terrain;
         const pose = this.poses.open(workspace);
         if (pose === 'unchanged') {
             this.refresh(item, floor);
@@ -80,6 +88,7 @@ export class BuildCamera {
             return 'unchanged';
         }
         this.mode = mode;
+        this.fixedInspection = false;
         this.item = item;
         this.floor = floor;
         this.start = undefined;
@@ -90,6 +99,10 @@ export class BuildCamera {
             this.bounds = { ...size, x: item.x, y: floor + size.bottom + size.height / 2, z: item.z };
             this.snap('3D');
             return 'fresh';
+        }
+        if (pose && item && shouldRefocus(workspace, pose, leavingCovePlacement)) {
+            this.focus(item, floor, pose.zoom);
+            return 'restored';
         }
         if (pose) {
             this.restorePose(pose);
@@ -111,9 +124,8 @@ export class BuildCamera {
         return 'fresh';
     }
     private restorePose(pose: CameraPose) {
-        this.bounds = pose.framing === 'object' && this.item
-            ? frameBounds(this.item, this.floor, this.companions)
-            : undefined;
+        const item = pose.framing === 'object' ? this.item : undefined;
+        this.bounds = item && frameBounds(item, this.floor, this.companions);
         this.view = pose.view;
         this.yaw = pose.yaw;
         this.elevation = pose.elevation;
@@ -122,7 +134,7 @@ export class BuildCamera {
         this.mapVisible = pose.framing === 'map';
         this.center.set(pose.x, pose.y, pose.z);
         if (this.bounds) {
-            this.center.add(new THREE.Vector3(this.bounds.x, this.bounds.y, this.bounds.z));
+            this.center.add(this.bounds);
         }
         this.resize();
     }
@@ -131,19 +143,26 @@ export class BuildCamera {
         if (!item || !previous) {
             return;
         }
-        this.bounds = followDrawing({
+        const frame = computeDrawingFrame({
             previous,
             item,
             floor,
             previousFloor: this.floor,
             companions: this.companions,
             bounds: this.bounds,
-            center: this.center
+            center: this.center,
+            fixed: this.fixedInspection,
+            placementLens: this.placement && !this.mapVisible ? this.camera : undefined,
+            elevation: this.elevation,
+            yaw: this.yaw,
+            view: this.view
         });
         this.item = item;
         this.floor = floor;
-        if (needsViewUpdate(previous, item, this.view)) {
-            this.view = matchingView(item, this.elevation, this.yaw) ?? this.view;
+        this.bounds = frame.bounds;
+        this.center.copy(frame.center);
+        this.view = frame.view;
+        if (frame.poseChanged) {
             this.flush();
         }
     }
@@ -173,37 +192,57 @@ export class BuildCamera {
         }
     }
     pan(dx: number, dy: number, height: number) {
-        const halfHeight = this.camera === this.parallel ? this.parallel.top : this.distance * tangent;
-        const scale = 2 * halfHeight / height;
-        if (this.mode === 'Build' && this.camera !== this.parallel) {
-            const right = -dx * scale;
-            const back = -dy * scale / Math.sin(this.elevation);
-            this.center.x += right * Math.cos(this.yaw) + back * Math.sin(this.yaw);
-            this.center.z += back * Math.cos(this.yaw) - right * Math.sin(this.yaw);
-        }
-        else {
-            this.center.add(new THREE.Vector3(-dx * scale, dy * scale, 0).applyQuaternion(this.camera.quaternion));
-        }
+        this.center.add(computePan({
+            dx,
+            dy,
+            height,
+            camera: this.camera,
+            mode: this.mode,
+            distance: this.distance,
+            elevation: this.elevation,
+            yaw: this.yaw
+        }));
         this.mapVisible = false;
         this.project();
         this.flush();
     }
     releaseFrame() {
-        if (this.mode === 'Build' && this.camera === this.perspective) {
-            this.bounds = undefined;
-            if (this.terrainPlacement) {
-                this.mapVisible = false;
-            }
-            this.view = 'Free';
+        if (!this.placement) {
+            return;
         }
+        if (this.camera === this.parallel) {
+            this.fixedInspection = true;
+            return;
+        }
+        this.bounds = undefined;
+        if (this.terrainPlacement) {
+            this.mapVisible = false;
+        }
+        this.view = 'Free';
     }
-    focus(item: WorldObject | undefined, floor = 0) {
+    focus(item: WorldObject | undefined, floor = 0, restoredZoom?: number) {
+        this.fixedInspection = false;
         if (item) {
             this.item = item;
             this.floor = floor;
             this.bounds = frameBounds(item, floor, this.companions);
-            this.view = 'Free';
-            this.snap('3D');
+            const focus = computeObjectFocus({
+                item,
+                placement: this.placement,
+                cove: this.cove,
+                terrain: this.mode === 'Build' ? this.terrain : undefined,
+                companions: this.companions,
+                bounds: this.bounds,
+                aspect: this.perspective.aspect
+            });
+            this.mapVisible = false;
+            this.center.set(this.bounds.x, this.bounds.y, this.bounds.z);
+            this.view = focus.view;
+            this.yaw = focus.yaw;
+            this.elevation = focus.elevation;
+            this.zoom = restoredZoom ?? focus.zoom;
+            this.project();
+            this.flush();
             return;
         }
         this.bounds = undefined;
@@ -216,6 +255,27 @@ export class BuildCamera {
         this.mapVisible = true;
         this.project();
         this.flush();
+    }
+    get selectionView() {
+        if (this.view !== '3D' || !this.bounds || !this.item || !this.center.equals(this.bounds)) {
+            return;
+        }
+        return {
+            item: this.item,
+            yaw: this.yaw,
+            alternatives: clearFocusYaws({
+                yaw: signedTurn(this.yaw + Math.PI),
+                elevation: this.elevation,
+                zoom: this.zoom,
+                bounds: this.bounds,
+                aspect: this.perspective.aspect,
+                terrain: this.terrain
+            })
+        };
+    }
+    previewYaw(yaw: number) {
+        this.yaw = yaw;
+        this.project();
     }
     reveal(progress: number) {
         if (!this.item) {
@@ -230,6 +290,7 @@ export class BuildCamera {
         if (!this.item) {
             return;
         }
+        this.fixedInspection = false;
         const start = this.start ?? {
             yaw: this.yaw,
             elevation: this.elevation,
@@ -244,66 +305,68 @@ export class BuildCamera {
             this.mapVisible = false;
             this.zoom = 1;
             this.center.set(this.bounds.x, this.bounds.y, this.bounds.z);
+            const angles = direction(view, this.item, this.cove);
+            this.yaw = angles.yaw;
+            this.elevation = angles.elevation;
         }
-        const angles = start.previous ?? direction(view, this.item, this.cove);
-        this.yaw = angles.yaw;
-        this.elevation = angles.elevation;
         if (!this.start || progress === 1) {
             this.flush();
         }
         this.start = progress < 1 ? start : undefined;
         if (progress < 1) {
-            this.yaw = start.yaw + signedTurn(angles.yaw - start.yaw) * progress;
-            this.elevation = start.elevation + (angles.elevation - start.elevation) * progress;
+            this.yaw = start.yaw + signedTurn(this.yaw - start.yaw) * progress;
+            this.elevation = start.elevation + (this.elevation - start.elevation) * progress;
         }
         this.project();
     }
     orbit(horizontal: number, vertical: number, zoom: number) {
         const rotate = horizontal || vertical;
-        const changed = rotate || zoom !== 1;
+        if (!rotate && zoom === 1) {
+            this.project();
+            return;
+        }
         if (rotate) {
+            this.fixedInspection = false;
             this.view = 'Free';
             const lower = this.mode === 'Create' ? -quarter : 0.07;
             this.elevation = THREE.MathUtils.clamp(this.elevation + vertical, lower, quarter);
             this.yaw += horizontal;
         }
-        if (changed) {
-            this.mapVisible = false;
-            this.zoom = THREE.MathUtils.clamp(this.zoom * zoom, 0.05, 30);
-            this.distance = THREE.MathUtils.clamp(this.distance * zoom, 0.3, 210);
-        }
+        this.mapVisible = false;
+        this.zoom = THREE.MathUtils.clamp(this.zoom * zoom, 0.05, 30);
+        this.distance = THREE.MathUtils.clamp(this.distance * zoom, 0.3, 210);
         this.project();
-        if (changed) {
-            this.flush();
+        this.flush();
+    }
+    private fitLens(camera: THREE.PerspectiveCamera | THREE.OrthographicCamera) {
+        if (!this.bounds) {
+            return this.elevation;
         }
+        const aspect = this.perspective.aspect;
+        const projection = { yaw: this.yaw, elevation: this.elevation, aspect };
+        if (camera instanceof THREE.OrthographicCamera) {
+            const fit = fitFrame(this.bounds, projection);
+            camera.top = fit.halfHeight * this.zoom;
+            camera.bottom = -camera.top;
+            camera.right = camera.top * aspect;
+            camera.left = -camera.right;
+            camera.updateProjectionMatrix();
+            this.distance = 15;
+            return this.elevation;
+        }
+        const fit = fitPerspective(this.bounds, {
+            ...projection,
+            zoom: this.zoom,
+            center: this.center,
+            cove: this.cove,
+            floor: this.floor
+        });
+        this.distance = fit.distance;
+        return fit.elevation;
     }
     private project() {
         const camera = this.camera;
-        let elevation = this.elevation;
-        if (this.bounds) {
-            const aspect = this.perspective.aspect;
-            const projection = { yaw: this.yaw, elevation, aspect };
-            if (camera instanceof THREE.OrthographicCamera) {
-                const fit = fitFrame(this.bounds, projection);
-                camera.top = fit.halfHeight * this.zoom;
-                camera.bottom = -camera.top;
-                camera.right = camera.top * aspect;
-                camera.left = -camera.right;
-                camera.updateProjectionMatrix();
-                this.distance = 15;
-            }
-            else {
-                const fit = fitPerspective(this.bounds, {
-                    ...projection,
-                    zoom: this.zoom,
-                    center: this.center,
-                    cove: this.cove,
-                    floor: this.floor
-                });
-                this.distance = fit.distance;
-                elevation = fit.elevation;
-            }
-        }
+        const elevation = this.fitLens(camera);
         camera.rotation.set(-elevation, this.yaw, 0, 'YXZ');
         camera.position.set(0, 0, this.distance).applyQuaternion(camera.quaternion).add(this.center);
         camera.updateMatrixWorld();

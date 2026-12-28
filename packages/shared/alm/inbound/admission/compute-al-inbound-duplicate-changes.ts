@@ -11,7 +11,6 @@ import { resolveExpireAtTimestampWithFallback } from '../../ALStoreRetention.ts'
 import { isALRecipientConfirmationAck } from '../../delivery/is-al-recipient-confirmation-ack.ts';
 import { isALCountedRecipient } from '../../delivery/resolve-al-counted-recipient-peer-ids.ts';
 import type { ALInboundAdmissionMutation, ALInboundMessageReadDto } from '../al-inbound-admission-store.ts';
-import { toALInboundMessageReference } from '../al-inbound-canonical-message.ts';
 import { toALInboundAckEffect, type ALInboundEffectIntent } from '../al-inbound-effect-intent.ts';
 import { toALDeliveryCarrier } from '../al-inbound-source-validation.ts';
 import { toALInboundEffectId } from '../al-inbound-work-entry.ts';
@@ -23,6 +22,10 @@ import {
     toALInboundWidenedHopsRow
 } from '../control/to-al-inbound-widened-hops-row.ts';
 import { toALInboundFirstAdmission } from '../lane/al-inbound-live-id-marker.ts';
+import {
+    toALInboundRetriedEffectId,
+    toALInboundRetriedForward
+} from '../retried-copy/to-al-inbound-retried-forward.ts';
 import { isALPendingAckComplete, isALPendingAckUpwardRecipient } from '../transition-al-pending-ack.ts';
 import {
     isALInboundHeldMessage,
@@ -121,7 +124,7 @@ function computeUnreceiptedParentCopyChanges(
     return isALInboundCopyFromFirstAdmissionPeer(read) &&
             read.msg.forwarding?.nextHopPeerIds?.includes(selfPeerId) === true &&
             nextHopPeerIds.length > 0 && retainUntilMs !== undefined
-        ? { mutations: [], effects: [toRetriedForward(read, nextHopPeerIds, retainUntilMs)] }
+        ? { mutations: [], effects: [toALInboundRetriedForward(read, nextHopPeerIds, retainUntilMs)] }
         : NO_DUPLICATE_CHANGES;
 }
 
@@ -323,7 +326,7 @@ function toParentAnswer(
             : []),
         ...(owedPeerIds.length === 0 || retainUntilMs === undefined
             ? []
-            : [toRetriedForward(read, owedPeerIds, retainUntilMs)])
+            : [toALInboundRetriedForward(read, owedPeerIds, retainUntilMs)])
     ];
 }
 
@@ -444,7 +447,7 @@ function toRepeatedForward(
         control.payload.logicalRecipientPeerId
     ]);
     return {
-        effectId: toRetriedEffectId(effectId, read.nowMs),
+        effectId: toALInboundRetriedEffectId(effectId, read.nowMs),
         expireAtTimestamp: resolveALMessageExpireAtMs(read.msg, read.plan.effective),
         carrier: toALDeliveryCarrier(read.source),
         payload: { kind: 'forward-control', toPeerId, control }
@@ -459,37 +462,5 @@ function toRepeatedAck(read: ALInboundMessageReadDto, repeated: ALInboundRepeate
         expireAtTimestamp: resolveALMessageExpireAtMs(read.msg, read.plan.effective),
         carrier: toALDeliveryCarrier(read.source)
     });
-    return { ...ack, effectId: toRetriedEffectId(ack.effectId, read.nowMs) };
-}
-
-/** A retried forward reads the stored envelope, which the lane's sweep may have released while the owner row lives. */
-function toRetriedForward(
-    read: ALInboundMessageReadDto,
-    owedPeerIds: readonly string[],
-    envelopeRetainUntilMs: number
-): ALInboundEffectIntent {
-    const { msg } = read;
-    return {
-        effectId: toRetriedEffectId(
-            ['forward', msg.id.senderId, msg.id.msgId, read.fromPeerId].map(encodeURIComponent).join(':'),
-            read.nowMs
-        ),
-        // It reads the first copy's envelope, so it ends no later than that, whatever deadline this copy names.
-        expireAtTimestamp: Math.min(
-            resolveALMessageExpireAtMs(msg, read.plan.effective) ?? envelopeRetainUntilMs,
-            envelopeRetainUntilMs
-        ),
-        carrier: toALDeliveryCarrier(read.source),
-        payload: {
-            kind: 'forward-message',
-            message: toALInboundMessageReference(msg),
-            fromPeerId: read.fromPeerId,
-            retryPeerIds: owedPeerIds
-        }
-    };
-}
-
-/** Each retried copy is its own arrival, so its work never collides with the rows the first copy wrote. */
-function toRetriedEffectId(effectId: string, nowMs: number): string {
-    return `${effectId}:retried:${nowMs}`;
+    return { ...ack, effectId: toALInboundRetriedEffectId(ack.effectId, read.nowMs) };
 }
