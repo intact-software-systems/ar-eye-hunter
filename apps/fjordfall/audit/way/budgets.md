@@ -51,3 +51,5 @@ Chromium touch emulation at 390 × 844 and 820 × 1180 on the production build o
 - Home from shore or editing, Edit world, Enter world, Resume play after applying a change and Cancel in Shape by touch each took one tap. More tools followed by Advanced exposed X in two taps.
 
 The checks used four separate sessions per layout. The exports and their Close actions were measurement steps. The counts describe routes a tester already knows. See the [independent replay](simplicity/replay.md) for first attempts.
+
+On the production build of 7ccf7338d, all four sessions per size passed again, covering all 13 budgets. The three [first-visit checks](../../../../tests/playwright/fjordfall/first-visit.spec.ts) passed in Chromium at 390 × 844. The initial response bodies totalled 1,954,062 gzip bytes, leaving 45,938 bytes below the 2,000,000 limit.
