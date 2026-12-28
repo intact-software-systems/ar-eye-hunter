@@ -44,7 +44,7 @@ The [second challenge](repeat.md#attempts) captured whole tasks, including decis
 
 ## Simplicity replay
 
-Chromium touch emulation at 390 × 844 and 820 × 1180 on the production build of `afa2f1eec`. All 13 categories met their targets again. The table above preserves the earlier words and engines. Here is what changed on the current route.
+Chromium touch emulation at 390 × 844 and 820 × 1180 on the production build of `afa2f1eec` and again on [the integrated replay](simplicity/full.md). All 13 categories met their targets again. The table above preserves the earlier words and engines. Here is what changed on the current route.
 
 - Make 3D revealed Shape, Paint, Parts and Powers. From there, Place preview took one tap. It offered Place here for the default spot. After saving, Draw another and Edit creation were each one direct tap in separate attempts.
 - A mark took on the blank page after both Start drawing and Draw another. The first mark disappeared from export on Undo. The second drawing left Creation 1 in the exported world. My library from Home showed that name after one tap.

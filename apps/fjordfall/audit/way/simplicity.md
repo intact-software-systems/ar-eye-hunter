@@ -4,7 +4,7 @@
 
 [Cold baseline and paired journeys](simplicity/baseline.md) · [Live surface inventory](surfaces/README.md) · [Scripted route comparisons](simplicity/route-comparisons.md)
 
-[Revised walkthrough and remaining choices](simplicity/walkthrough.md) · [Independent replay in progress](simplicity/replay.md)
+[Revised walkthrough and remaining choices](simplicity/walkthrough.md) · [First independent replay](simplicity/replay.md) · [Integrated challenge](simplicity/full.md)
 
 This is the starting review and the protocol for the full live audit. It uses recorded screenshots and journeys. It does not claim a new walkthrough of every branch. The Atlas previously sampled 951 phone and 1,013 tablet transition groups. Those are observations of label changes, not counts of distinct screens or duplicate actions. A button can change a drawing without changing the screen at all.
 
