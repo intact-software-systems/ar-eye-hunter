@@ -44,7 +44,12 @@ export function Court({ view, game, event, index, selection, select, ...actions 
             {occupied > 0 && (
                 <div className="night-actions">
                     {!seated && !visible && (
-                        <button onClick={() => select({ groupId, occurrence, watch: true })}>Watch</button>
+                        <button
+                            disabled={actions.disabled}
+                            onClick={() => select({ groupId, occurrence, watch: true })}
+                        >
+                            Watch
+                        </button>
                     )}
                     {view.isOrganizer && <ReleaseTable court={court} interrupted={interrupted} {...actions} />}
                 </div>
