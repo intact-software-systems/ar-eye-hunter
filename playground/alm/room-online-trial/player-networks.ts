@@ -58,6 +58,13 @@ export function weakenPath(namespace: string, { bytesPerSecond, queueMs }: WeakP
     run('tc', 'qdisc', 'replace', 'dev', `${namespace}h`, ...shape);
 }
 
+/** Both directions drop every packet, and nothing closes. */
+export function silencePath(namespace: string): void {
+    const shape = ['root', 'tbf', 'rate', '8bit', 'burst', '10', 'limit', '10'];
+    inside(namespace, 'tc', 'qdisc', 'replace', 'dev', 'path', ...shape);
+    run('tc', 'qdisc', 'replace', 'dev', `${namespace}h`, ...shape);
+}
+
 export function restorePath(namespace: string): void {
     inside(namespace, 'tc', 'qdisc', 'del', 'dev', 'path', 'root');
     run('tc', 'qdisc', 'del', 'dev', `${namespace}h`, 'root');

@@ -43,6 +43,8 @@ const log = {
     /** Each second: at, unsent on ws, unsent on each rtc channel, rtc peers ready */
     seconds: [] as [number, number, number[], number][],
     congestion: {} as Record<string, number>,
+    /** Each second while the page knows a time: at, and whether it calls 5 ms ago still to come or 5 ms ahead past. */
+    clockClaims: [] as [number, boolean][],
     /** By way, direction and type of frame: each frame's instant, bytes and, for an answer, how long it took. */
     wire: {} as Record<string, [number, number, number][]>,
     errors: [] as [number, string][]
@@ -236,6 +238,11 @@ const trial = {
         setInterval(() => {
             const socket = sockets.findLast((candidate) => candidate.readyState === 1);
             const open = channels.filter((channel) => channel.readyState === 'open' && channel.bufferedAmount > 0);
+            const now = Date.now();
+            const [ago, ahead] = [rallar.compareDeadline(now - 5), rallar.compareDeadline(now + 5)];
+            if (ago !== 'unavailable') {
+                log.clockClaims.push([now, ago === 'before' || ahead === 'at-or-after']);
+            }
             log.seconds.push([
                 Date.now(),
                 socket?.bufferedAmount ?? -1,

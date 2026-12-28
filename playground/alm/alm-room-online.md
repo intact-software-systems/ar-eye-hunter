@@ -127,3 +127,26 @@ Read in the code on `main` 664c41f6f. Every reader gets the same thing: the earl
 
 - **What a page that stays really loses** is what it loses in the first 50 s today: `live` in and out arrives too late. That is the network's doing, and it was 0 to 13 % in time before the repair too.
 - **What the rule does protect** is the other players: a slow host is replaced because its connection ends. That is what the slow-host runs measure.
+
+## The slow host: K1 is out, K2 goes on
+
+Dropworks, two players, 18 counted runs on 2026-12-28, the builds in turn. From a good start every answer to the host takes longer, over its WebSocket and over HTTP; its direct link stays fast. Lowest to highest of three runs, in seconds.
+
+| Round trip of the host | Build  | The guest hosts after | Two pages host for                        | The old host's connection ends after |
+| ---------------------- | ------ | --------------------- | ----------------------------------------- | ------------------------------------ |
+| 1.5 s                  | `main` | 61.8 to 62.2          | 0                                         | 52.5 to 52.9                         |
+| 1.5 s                  | K1     | 66.3 to 66.4          | **47.6 to 48.1**                          | not                                  |
+| 1.5 s                  | K2     | 62.2 to 62.3          | 0                                         | 52.9 to 53.1                         |
+| 2.5 s                  | `main` | 25.9 to 27.3          | 29.3 to 30.8                              | 56.3 to 56.4                         |
+| 2.5 s                  | K1     | 25.8 to 27.3          | **132.7 to 134.2**, to the end of the run | not                                  |
+| 2.5 s                  | K2     | 27.3 to 27.4          | 28.8 to 29.9                              | 55.8 to 56.8                         |
+
+- **K1 fails rule 2b** in both cases; 5 s more than `main` were allowed. It passes rule 2.
+- **K2 passes both.**
+- **The guest takes over without the 50 s rule too.** The server ends the slow host's presence first. In D1199's runs of 2026-12-23 it had not. Why is not known.
+- **Two pages host for about 30 s on `main` as well,** at 2.5 s. That is not new, and no form here repairs it.
+- **The old host does not come back while it stays this slow,** neither on `main` nor under K2: a new connection needs an answer within 0.875 s. So for a slow host K2 changes nothing.
+
+K1 is kept as `alm-room-online-patches/k1-the-rule-goes-main-664c41f6f.patch`.
+
+**Added to the instrument before the judged runs:** a path that drops everything without closing, a check each second that the page's time is true to within 5 ms, and loads for 5 and 8 players that fill the weak download as with 3 (`live` every 250 and 437 ms). In rooms of 5 and 8 its upload is therefore less full.

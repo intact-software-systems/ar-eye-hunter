@@ -13,6 +13,7 @@ import {
     openPlayerNetworks,
     readPathBytes,
     restorePath,
+    silencePath,
     toNamespace,
     weakenPath
 } from './player-networks.ts';
@@ -28,6 +29,8 @@ interface TrialRun {
     readonly weak: readonly number[];
     readonly bytesPerSecond: number;
     readonly queueMs: number;
+    /** The weak paths drop everything instead. */
+    readonly dead?: boolean;
     readonly carrier: Carrier;
     readonly streams: readonly Stream[];
     /** The players that send; every player receives. */
@@ -103,7 +106,9 @@ try {
     const processorBefore = readProcessor();
     await sleepUntil(badAt);
     const weakPath = { bytesPerSecond: run.bytesPerSecond, queueMs: run.queueMs };
-    run.weak.forEach((player) => weakenPath(toNamespace(lane, player), weakPath));
+    run.weak.forEach((player) =>
+        run.dead ? silencePath(toNamespace(lane, player)) : weakenPath(toNamespace(lane, player), weakPath)
+    );
     const bytesBefore = pages.map((_, player) => readPathBytes(toNamespace(lane, player)));
     const badStartedAt = Date.now();
     await sleepUntil(goodAt);
