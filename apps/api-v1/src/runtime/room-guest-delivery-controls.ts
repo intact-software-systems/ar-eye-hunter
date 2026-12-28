@@ -28,7 +28,7 @@ export class RoomGuestDeliveryControls {
         }
         const msgId = control.type === 'ack' ? control.payload.ackedMsgId : control.payload.msgId;
         const body = control.payload;
-        // It names its room itself and answers a live value, which no socket remembers.
+        // A `none-kept` NACK is about a channel and no message, so its authority is the room it names itself.
         if ('refusedChannel' in body && body.refusedChannel !== undefined) {
             return isSameGroupRef(body.refusedChannel.groupRef, this.guest.roomRef) &&
                 (direction === 'inbound'

@@ -18,7 +18,7 @@ export namespace WsQueueBoxServerNoneKeptReports {
             WsQueueBoxServerConnectionCapacity,
             'admitSentNoneKeptReport' | 'admitHeardNoneKeptReport'
         >;
-        readonly targetResolution: Pick<WsQueueBoxServerTargetResolution, 'resolveOpenPeerGenerations'>;
+        readonly targetResolution: Pick<WsQueueBoxServerTargetResolution, 'getConnectionGeneration'>;
         readonly liveDelivery: Pick<WsQueueBoxServerLiveDelivery, 'sendToResolvedPeer'>;
     }
 }
@@ -62,20 +62,18 @@ export class WsQueueBoxServerNoneKeptReports {
         return isHandedOn;
     }
 
-    /** The origin's own rate comes last before the write, so a report that is not written costs it nothing. */
+    /** A session's peer id is its connection's id. Its own rate comes last before the write. */
     private handOnTo(
         origin: ALNackRefusedOrigin,
         report: ALNoneKeptReport,
         { message, proof }: WsQueueBoxServerInboundAuthority.AuthorizedMessage
     ): boolean {
         const { clock, connectionCapacity, liveDelivery, targetResolution } = this.#dependencies;
-        const { peerId } = origin;
-        const nowMs = clock.nowMs();
-        const generations = targetResolution.resolveOpenPeerGenerations(message, peerId);
-        return generations.length > 0 &&
-            generations.every((generation) => connectionCapacity.admitHeardNoneKeptReport(generation, nowMs)) &&
+        const generation = targetResolution.getConnectionGeneration(origin.peerId);
+        return generation !== undefined &&
+            connectionCapacity.admitHeardNoneKeptReport(generation, clock.nowMs()) &&
             liveDelivery.sendToResolvedPeer({
-                    peerId,
+                    peerId: origin.peerId,
                     message: toALNoneKeptReportFor({ id: message.id, report, origin }),
                     inboundScope: proof.scope
                 }) > 0;

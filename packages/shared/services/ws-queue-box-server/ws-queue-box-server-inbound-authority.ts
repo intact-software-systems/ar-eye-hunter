@@ -343,7 +343,7 @@ export class WsQueueBoxServerInboundAuthority {
         return { authorization, proof, nowMs };
     }
 
-    /** A refused `none-kept` report is never answered, so its sender learns nothing of the origin it names. */
+    /** A refused `none-kept` report is never answered, so its sender learns nothing of the origins it names. */
     private answersRefusal(message: ALMessage): boolean {
         return this.#authorizer?.sendNacks === true && !isALRoomAddressedNack(message);
     }

@@ -78,8 +78,9 @@ export namespace WsQueueBoxServerSocketIngress {
  * message, the inbound authority decides it, the sender gate judges it, the inbound runtime admits or retains what they
  * let through, and an attached receipt observer records the decision the sender is answered with. A gate's refusal is
  * answered at once with the `capacity` rejection and one `overloaded` NACK attempt: nothing is stored, delivered or
- * receipted for it. A receiver's `none-kept` NACK never reaches the inbound runtime: it is handed to its origin's socket
- * here or dropped. A frame refused past the connection's read allowance is not decoded, so no NACK can name its message.
+ * receipted for it. A receiver's `none-kept` NACK never reaches the inbound runtime: each origin it names is handed its
+ * part here, or it is dropped. A frame refused past the connection's read allowance is not decoded, so no NACK can name
+ * its message.
  */
 export class WsQueueBoxServerSocketIngress {
     readonly #serverPeerId: string;
