@@ -69,9 +69,10 @@ async function readAuthorizedRoomEvidence<Request, Result>(
         return context.json(await operation.read(request.right!));
     }
     catch (error) {
-        return error instanceof RequestAuthFailure
-            ? toAuthErrorResponse(context, error)
-            : context.json({ error: 'Room inspection is unavailable' }, 500);
+        if (error instanceof RequestAuthFailure) {
+            return toAuthErrorResponse(context, error);
+        }
+        throw error;
     }
 }
 

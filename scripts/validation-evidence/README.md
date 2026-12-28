@@ -45,7 +45,7 @@ produces one stable Branch Release Gate result for either successful route.
   [read-github-workflow-runs.mjs#readGithubWorkflowRuns](../github-actions/read-github-workflow-runs.mjs#readGithubWorkflowRuns)
   with the successful pull-request runs of the branch, and
   [github-validation-evidence.mjs#readGithubValidationEvidenceArtifact](./github-validation-evidence.mjs#readGithubValidationEvidenceArtifact)
-  downloads only the named v2 artifact. Then
+  downloads only the named v3 artifact. Then
   [validation-evidence-selection.mjs#selectReusableValidationEvidence](./validation-evidence-selection.mjs#selectReusableValidationEvidence)
   checks the exact pull request, base, source branch, repository, workflow run, lifetime, ancestry,
   and digest facts.
@@ -53,9 +53,13 @@ produces one stable Branch Release Gate result for either successful route.
   [joined-main-tree.ts#readJoinedMainTree](./joined-main-tree.ts#readJoinedMainTree) then computes the digest that Git's own
   merge of the green head and the merged `main` commit gives. Only an equal digest counts, which means that a person
   resolved nothing but documents (TOOL7).
+- A run whose tree counts must also have run every lane the candidate selects. The artifact names the lanes the run selected,
+  and [read-lane-selection.ts#readLaneSelection](../lane-selection/read-lane-selection.ts#readLaneSelection) selects those of
+  the candidate (TOOL9). An artifact of an earlier version names no lanes and does not count.
 - Evidence production starts at
   [validation-evidence-record.mjs#createValidationEvidence](./validation-evidence-record.mjs#createValidationEvidence).
-  The PR workflow uploads the transient artifact only after its broad Release Gate succeeds.
+  The PR workflow uploads the transient artifact only after the lane selection and both gates succeed, with the
+  lanes that selection gave to the gates.
 - Branch-workflow convergence ends at
   [branch-release-result.mjs#validateBranchReleaseConclusion](./branch-release-result.mjs#validateBranchReleaseConclusion).
   It accepts either trusted reuse with broad jobs skipped and the documentation tests and type
@@ -63,7 +67,7 @@ produces one stable Branch Release Gate result for either successful route.
   fresh evidence publication, giving branch protection one unambiguous result. It accepts no App,
   receipt, or external deviation input.
 
-The v2 artifact lifetime is seven days and reuse is limited to earlier successful runs of the same
+The v3 artifact lifetime is seven days and reuse is limited to earlier successful runs of the same
 PR. Missing, malformed, expired, untrusted, cross-PR, non-ancestor, or digest-mismatched evidence
 never skips broad validation. The artifact stays in GitHub Actions and is never copied into the PR,
 branch, plan, or agent input. Deterministic tests inject GitHub run envelopes and downloaded

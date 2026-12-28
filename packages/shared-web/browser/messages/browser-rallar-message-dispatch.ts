@@ -5,11 +5,13 @@ import {
 import type { ApiMiddleware } from '@shared-web/browser/rallar-connection-facade.ts';
 import { readALTargetGroupRef, type ALMessage } from '@shared/al-contracts/al-contract.ts';
 import type { ALDeliveryCarrier } from '@shared/al-contracts/al-control-value-codec.ts';
+import { toALMissingRecipientsMessage } from '@shared/al-contracts/al-frozen-multicast-audience.ts';
 import { decodeALMessageValue } from '@shared/al-contracts/al-message-persistence-validation.ts';
 import type { ALAckAlgo, ALDurabilityAlgo } from '@shared/al-contracts/al-policy.ts';
 import { toALSequenceTrackKey } from '@shared/al-contracts/al-runtime.ts';
 import { normalizeALQosPolicy } from '@shared/al-contracts/normalize-al-qos-policy.ts';
 import { toALMessageTrace } from '@shared/al-contracts/trace/to-al-message-trace.ts';
+import { isALLogicalReceiptMode } from '@shared/al-contracts/validate-al-ack-support.ts';
 import type {
     ALDeliveryAdmissionVerdict,
     ALDeliveryDurabilityDowngrade,
@@ -28,11 +30,13 @@ import {
     type ALOutboundEnqueueResult
 } from '@shared/alm/outbound/al-outbound-message-runtime.ts';
 import type { ALStorageUnavailable } from '@shared/alm/storage/al-storage-unavailable.ts';
+import { toRoomStays } from '@shared/api/group-presence/to-room-stays.ts';
 import type { GroupPublicationTopicPermissions } from '@shared/api/group-publication/group-publication-grants.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupPresenceSession, GroupRef } from '@shared/api/group-types.ts';
 import type { RallarValidationIssue } from '@shared/api/rallar-validation.ts';
 import { isRallarServerWsCarriedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-carried-topic.ts';
 import { isRallarServerWsGrantedTopic } from '@shared/api/ws-topic-policy/is-rallar-server-ws-granted-topic.ts';
+import { isRallarServerWsLiveOnlyMessage } from '@shared/api/ws-topic-policy/is-rallar-server-ws-live-only-message.ts';
 import { isRallarServerWsOversizedPayload } from '@shared/api/ws-topic-policy/is-rallar-server-ws-oversized-payload.ts';
 import { isRallarServerWsRefusedLivePublication } from '@shared/api/ws-topic-policy/is-rallar-server-ws-refused-live-publication.ts';
 import { isRallarServerWsRoomlessRoomTopicSend } from '@shared/api/ws-topic-policy/is-rallar-server-ws-roomless-room-topic-send.ts';
@@ -116,6 +120,8 @@ export namespace BrowserRallarMessageDispatch {
         readonly publicationStages: BrowserPublicationStages;
         /** The session principal's effective permissions on a topic in the room's cached snapshot; none cached, undefined. */
         readPublicationPermissions(roomRef: GroupRef, topicId: string): GroupPublicationTopicPermissions | undefined;
+        /** The active sessions of the room's cached snapshot; none cached, undefined. */
+        readRoomSessions(roomRef: GroupRef): readonly GroupPresenceSession[] | undefined;
     }
 }
 
@@ -501,13 +507,55 @@ export class BrowserRallarMessageDispatch {
             canFallback: false,
             admittedCopy: true
         };
+        const sessionsAtSend = this.readTargetRoomSessions(result.message);
         this.input.deliveries.watchFallback({
             message: result.message,
             context: delivery.context,
             readmit: async (turn) => {
-                await this.writeTurnLeg(wsLeg, { lifetime, turn }, this.readAdmissionRefusal(wsLeg));
+                const missing = {
+                    ...wsLeg,
+                    message: this.readMissingRecipientsCopy(delivery.context, result.message, sessionsAtSend)
+                };
+                await this.writeTurnLeg(missing, { lifetime, turn }, this.readAdmissionRefusal(missing));
             }
         });
+    }
+
+    /**
+     * What the server gets of a handed-over message: a copy for the recipients that did not confirm it to this sender, and
+     * for those that confirmed and are in the room under another stay than at the send, whose page may be a new one.
+     *
+     * The whole audience is named of a message this page stores, since one that dies between the saves of its two carriers
+     * hands it over again whole and its WS store refuses a copy that differs; of one the server does not send live only,
+     * whose stored receipt completes only by a confirmation it saw itself; and while no room is cached to tell the stays.
+     */
+    private readMissingRecipientsCopy(
+        { middleware }: ApiMiddleware,
+        message: ALMessage,
+        sessionsAtSend: readonly GroupPresenceSession[] | undefined
+    ): ALMessage {
+        const { wsTopicPolicy, webSocketQueueBox } = middleware;
+        const isLiveOnly = toRequestedDurability(message) === 'volatile' &&
+            isRallarServerWsLiveOnlyMessage(wsTopicPolicy, message, webSocketQueueBox.serverPeerId ?? '');
+        const evidence = this.input.deliveries.getHandle(message.id.msgId)?.lifecycle().evidence;
+        const sessions = this.readTargetRoomSessions(message);
+        if (
+            !isLiveOnly || sessions === undefined || evidence?.receiptMode === undefined ||
+            !isALLogicalReceiptMode(evidence.receiptMode)
+        ) {
+            return message;
+        }
+        const staysAtSend = toRoomStays(sessionsAtSend ?? []);
+        const stays = toRoomStays(sessions);
+        const confirmedPeerIds = evidence.confirmedRecipientPeerIds.filter((peerId) =>
+            !stays.has(peerId) || stays.get(peerId) === staysAtSend.get(peerId)
+        );
+        return toALMissingRecipientsMessage(message, confirmedPeerIds);
+    }
+
+    private readTargetRoomSessions(message: ALMessage): readonly GroupPresenceSession[] | undefined {
+        const roomRef = readALTargetGroupRef(message);
+        return roomRef && this.input.readRoomSessions(roomRef);
     }
 
     private readAdmissionRefusal(

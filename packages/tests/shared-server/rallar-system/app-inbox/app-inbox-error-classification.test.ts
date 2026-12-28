@@ -134,6 +134,29 @@ describe('AppInbox error classification', () => {
         });
     });
 
+    it.each(['22003', '22021', '54000'])('ends a command whose value the database refuses with %s', (code) => {
+        const refused = Object.assign(new Error('invalid byte sequence for encoding "UTF8"'), { code });
+
+        expect(classifyAppInboxError(refused)).toEqual({
+            kind: 'terminal',
+            queueFailure: 'operational',
+            code: 'app-inbox-value-refused',
+            result: {
+                type: 'app-inbox-failure',
+                code: 'app-inbox-value-refused',
+                status: 400,
+                message: 'The command holds a value that cannot be stored',
+                issues: null,
+                denial: null,
+                retry: null
+            }
+        });
+    });
+
+    it.each(['22012', '23505', '23514', '42P01', '57014', 'ECONNREFUSED'])('still retries a command that failed with %s', (code) => {
+        expect(classifyAppInboxError(Object.assign(new Error('failed'), { code }))).toMatchObject({ kind: 'retryable', code });
+    });
+
     it.each([...GROUP_CONNECT_REJECTION_CODES])('maps the %s connect conflict to its own 409', (code) => {
         expect(classifyAppInboxError(new GroupConnectDeniedError(code, `Rejected: ${code}`))).toEqual({
             kind: 'terminal',

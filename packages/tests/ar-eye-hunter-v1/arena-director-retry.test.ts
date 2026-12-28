@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { RoomDirectorOperations } from '@shared-web/browser/director/room-director-operations.ts';
 import type { RallarDirectorStatus } from '@shared-web/browser/rallar.ts';
-import type { RallarGameEnvelope } from '@shared-web/game/mod.ts';
+import { createRallarGameEnvelope, type RallarGameEnvelope } from '@shared-web/game/mod.ts';
 import type { ApiJsonObject } from '@shared/api/api-json-value.ts';
 import type { GroupRole, GroupSnapshot } from '@shared/api/group-types.ts';
 import {
@@ -580,12 +580,16 @@ describe('an AR Eye room on director succession whose director tab closes', () =
         expect(arena.current?.directorAttempt).toMatchObject({ source: 'auto', resultStatus: 'appointed' });
     });
 
-    it('has a page holding none of the room\'s state claim the seat only one reconnect window later', async () => {
+    it.each([
+        { page: 'holding none of the room\'s state', receive: async () => {} },
+        { page: 'that heard only the match start (D1430)', receive: deliverMatchStart }
+    ])('has a page $page claim the seat only one reconnect window later', async ({ receive }) => {
         const reconnectUntilEpochMs = Date.now() + 2 * DIRECTOR_POLL_MS;
         setLostSuccessionRoom(createLostDirectorSuccession(reconnectUntilEpochMs));
         await arena.render();
         await waitForState(() => arena.current?.connectionState === 'connected');
         expect(arena.current?.arenaSnapshot).toBeUndefined();
+        await receive();
         await advance(4 * DIRECTOR_POLL_MS);
         expect(arena.current?.directorAttempt).toMatchObject({
             source: 'auto',
@@ -679,6 +683,32 @@ describe('an AR Eye room on director succession whose director tab closes', () =
     });
 });
 
+/** The room's director tells this page of a match's start, and sends it no arena. */
+async function deliverMatchStart(): Promise<void> {
+    const nowEpochMs = Date.now();
+    const started = startArenaMatch(
+        createInitialArenaState(undefined, nowEpochMs),
+        { matchId: 'match', directorSessionId: appointment.sessionId, durationMs: 60_000, sentAtEpochMs: nowEpochMs },
+        nowEpochMs
+    );
+    if (!started.accepted) {
+        throw new Error(`The match start was refused: ${started.reason}`);
+    }
+    const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
+    await act(async () => {
+        await config?.onEvent?.(createRallarGameEnvelope({
+            protocol: 'ar-eye-hunter.v1',
+            kind: 'event',
+            roomRef: arenaRoomRef,
+            senderId: appointment.sessionId,
+            senderGenerationId: 'director-generation',
+            seq: 1,
+            directorEpoch: appointment.epoch,
+            payload: { protocol: 'ar-eye-hunter.v1', kind: 'director-match-started', accepted: started.acceptedMatch }
+        }));
+    });
+}
+
 /** The room's director publishes its arena to this page (`createArenaMatchRuntime`'s snapshot handler). */
 async function deliverDirectorSnapshot(snapshot: ArenaSnapshot): Promise<void> {
     const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
@@ -718,6 +748,7 @@ describe('an AR Eye page without a match runtime, as a tournament room has', () 
             holder.attempt = useArenaDirectorAppointment({
                 arenaMatchRef: { current: undefined },
                 arenaSnapshotRef: { current: undefined },
+                holdsOwnArenaRef: { current: false },
                 offerAnswers,
                 stateRecovery,
                 isCurrentNetworkGeneration: () => true,

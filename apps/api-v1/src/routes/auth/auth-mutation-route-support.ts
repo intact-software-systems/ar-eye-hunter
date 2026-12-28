@@ -20,7 +20,7 @@ export interface AuthMutationRequest {
 export async function readAuthMutationRequest(
     context: Context
 ): Promise<AuthMutationRequest> {
-    const text = await context.req.raw.text();
+    const text = await context.req.text();
     const value: ApiMutationFailureJsonValue = text.length === 0 ? {} : JSON.parse(text);
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
         throw new TypeError('API mutation request body must be a JSON object');
