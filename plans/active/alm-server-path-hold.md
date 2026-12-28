@@ -307,6 +307,9 @@ are there, none failed, and the orders are as written. The review corrected conc
   | 1.0 Mbit/s | 31 % | 96 % | 94 % | 100 % | 96 %  |
   | 1.25       | 53 % | 95 % | 95 % | 100 % | 100 % |
 
+  Correction of 2026-12-28: R's 96 % at 1.0 Mbit/s holds for a busy machine that sends below the game's full rate. At the full rate R needs the whole upload, so "within 10 points" is not shown there
+  ([the edge](../../playground/alm/alm-server-path-hold-comparison.md#the-game-rows-ran-on-a-busy-machine)).
+
   The share flatters R, which sends about half as many frames. At 1.0 Mbit/s the frames in time a second and receiver are A 2.4, H 7.5, W 7.7 and R 4.1, and the
   median age is 503 ms under R against 271 ms under H.
 - **Rule 4 by totals:** more messages were told `failed` though everyone had them under H than under A in C1 at 7 players (436 to 559), C6 at 7

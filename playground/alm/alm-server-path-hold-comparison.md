@@ -6,9 +6,9 @@ and then have a fair comparison." The rules were committed before any code and a
 
 ## In short
 
-1. **AR Eye Hunter does not need the platform for this.** When its director sends less, 96 to 100 % of its positions arrive within a second on a full
-   upload; today it is 31 to 53 %. The best way of all reaches 100 %. **The price:** every player gets about 4 positions a second instead of 8, on every network. On an
-   upload of 1.0 Mbit/s they are also half a second old, against a quarter of a second with the switch.
+1. **AR Eye Hunter may not need the platform for this, but at 1.0 Mbit/s sending less only just fits.** When its director sends less, all of its positions arrive within a second on an upload of 1.25 Mbit/s. At 1.0 Mbit/s it was 91 to 100 %, mean 96 %,
+   on a busy machine that sent below the game's full rate. On a machine with time to spare it is less: see [the edge](#the-game-rows-ran-on-a-busy-machine). Today it is 31 % and 53 %. The best way of all reaches 100 %. **The price:** every player gets about 4 positions a second
+   instead of 8 (at the full rate 5 instead of 10), on every network. On an upload of 1.0 Mbit/s they are also half a second old, against a quarter of a second with the switch.
 2. **The switch works where it was meant to.** With one full upload and three players, `live` in time goes from 35 % to 96 %.
 3. **The switch as built must not merge.** It breaks rules set beforehand. It starts on a good network, after one large message or when one player vanishes. And it loses more
    `command` copies when the weak player's own connection to the server is silent. A correction looks possible for both; none is built or measured.
@@ -44,6 +44,7 @@ A player sends each message once for every neighbour, so the need grows with nei
 | The same when it sends less (R)    | 0.9 Mbit/s, measured                                                         | 2.3 Mbit/s                   |
 | The same over the server           | 0.04 Mbit/s, measured. Another 0.5 stays on `rtc`, so the links are not free | not calculated               |
 
+- The figures of the game were measured below its full rate; at the full rate they are about 2.0 and 1.0 Mbit/s, calculated.
 - Below those speeds the upload is full all the time. That happens on a weak mobile signal, on a slow home line, and on any line that something else fills: a video call, a backup, another player in the house.
 - Ofcom reports that 20 % of 4G upload tests were below 1 Mbit/s (Mobile Matters 2024, from a search extract; the report itself was not opened).
 - How often the players of these games meet it is **not known**. Nothing in the product records it.
@@ -75,12 +76,38 @@ runs of A came out as before, but for the small messages (56 and 63 %).
 | AR Eye Hunter, 1.0 Mbit/s                                                     | 31 %       | 96 %  | 94 % | 100 % | +66 ±11    |
 | AR Eye Hunter, 1.25 Mbit/s                                                    | 53 %       | 95 %  | 95 % | 100 % | +42 ±5     |
 
+- The two rows of the game hold for a busy machine only: see [below](#the-game-rows-ran-on-a-busy-machine).
 - **S is out.** It is nowhere clearly better than H by 5 points, and it is more to understand.
 - **A peer link that falls silent is bad today, also for a healthy sender.** After 5 to 8 s the page stops using the silent link, and nothing sends the missing copies another way. So of the
   other publisher's `live` 33 % reached the weak player in time under A, and 97 % under H. Half of its `command` copies to that player took over 8 s under A, and none under H.
   H helped because the silent link filled before it was dropped, which started the hold. The run ended before the hold did, so what happens after it is not known; by the code nothing starts it again.
 - **At 7 players the switch does not solve it.** A player's hold covers its own sends. What it passes on for others still fills its upload, and a sender cannot see
   that a relay's link is full. To one weak receiver behind a relay 1 to 3 % arrived under H in 8 of 10 runs, as under A, and about 65 % in the two others.
+
+## The game rows ran on a busy machine
+
+Found on 2026-12-28 by the session that builds the smaller director for AR Eye Hunter, and checked here in the recorded runs. No run was added.
+
+- **How the pages ran:** three pages that painted the game in software, 960 by 540, all on one machine with the servers. Where it was recorded (E0, second round and later) the machine was 79 to 82 % busy over the whole run; for the capped rows it was not recorded.
+- **So the director sent below its full rate:** 7.4 to 8.0 position frames a second, not 10, under every way but R (one run of S: 6.7), and 4.2 to 4.5, not 5, under R. Its own position left about 10 times a second, not 20.
+- **R stands on the edge at 1.0 Mbit/s, which is 125 kB a second.** It sent 114 to 122 kB a second there, and the more it sent the less came in time:
+
+  | Sent, kB a second | 113.7 | 117.3 | 118.6 | 119.8 | 121.9 |
+  | ----------------- | ----- | ----- | ----- | ----- | ----- |
+  | Positions in time | 98 %  | 100 % | 98 %  | 94 %  | 91 %  |
+
+  That session's own runs, not checked here: 93 to 100 % on a machine 92 % busy, 65 to 92 % on one 49 % busy (121 to 125 kB a second), and in five counted runs without painting 51 to 87 %, mean 74 %.
+- **At the full rate, calculated from the bytes of each kind of message:** A about 250 kB a second, R about 127, W about 100, H about 100 to 105. Not run.
+
+| Conclusion                                     | Flattered by the busy machine?                                                                                                                                                                                 |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R at 1.0 Mbit/s: 96 %                          | **Yes.** At the full rate it needs all of the upload                                                                                                                                                           |
+| R at 1.25 Mbit/s: 100 %                        | Not by the calculation: 127 of 156 kB a second. The margin is a fifth, not a quarter                                                                                                                           |
+| A: 31 and 53 %                                 | Yes, it would be worse                                                                                                                                                                                         |
+| The switch (H, S) and W in the game            | Their room was larger than it should be: they used 56 to 78 kB of 125 at 1.0 Mbit/s and would use about 100. By the calculation they still fit, but that was not run. H - A would not be smaller for A's part  |
+| H and W against R at 1.0 Mbit/s                | R came out too well against them. "Within 10 points of the best way" is not shown there                                                                                                                        |
+| The age limit and "comes on on a good network" | Taken at the lower rate. At the full rate links fill sooner, so the switch would not come on less often                                                                                                        |
+| The server's work, and every row of the bench  | No. The bench does not paint, and its weak player sent its 5 `live` messages a second as planned in every row, but for the ones that stall the page (4.3), 7 and 15 players (4.9 at the least) and the void 30 |
 
 ## The rules, one by one
 
@@ -180,17 +207,17 @@ These are for today's code. None is changed here.
 - **The layouts at 7** were made with about 83 % of the links measured, by the calculation of #1415; this is the same for all ways.
 - **Today's `main`.** All ways were built from the `main` of 2026-12-26 (49f0f46690). Later changes to `live` streams (D1381), to receipts (D1390), to late room state (D1373) and to AR Eye Hunter's shots
   and hits (D1391) are in none of them. They touch every way, and what they change in these figures was not measured.
-- **Real phones and networks.** Every network is simulated on one machine. The first round of the game rows does not record how busy it was.
+- **Real phones and networks.** Every network is simulated on one machine. The first round of the game rows does not record how busy it was, and the game sent below its full rate.
 - **Other games.** The bench stands for an app with `live`, `command` and `rtc`-only messages; the games besides AR Eye Hunter send no `live` message of ALM.
 
 ## What can be decided
 
-| Choice                                                     | What it brings                                                                                                         | What it costs or leaves open                                                                                                                                                                                                                                                                                                                                                            |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1. AR Eye Hunter sends less** (recommended first)        | 96 to 100 % of positions in time at the uploads measured                                                               | About 4 positions a second instead of 8, on every network, and half a second old at 1.0 Mbit/s. How it looks in play was not judged. On a good network they are also older: 174 ms at the median, not 125; that is more than the 20 ms allowed to the platform's ways. No platform change, no rows                                                                                      |
-| **2. A switch for `live` alone, as a follow-up trial**     | Expected: the gain at 3 players, for any app that sends `live`                                                         | Not built and not measured. At 7 players the switch showed no clear gain for the weak player. It must not start after one short burst. Rows outside AppInbox: about 25 inserted a second for each weak player while it holds                                                                                                                                                            |
-| **3. Name `ws` for a purpose where delivery matters most** | 99 to 100 % on a full upload, unless a page sends more than the server accepts or the upload is too narrow for any way | The server carries the room all the time: 4 to 7 times the work, and for two senders 80 to 88 rows inserted a second. When one player's connection to the server is silent, no `live` reaches or leaves that player in time, and of the `command` copies sent in that time 40 % of those from that player and 87 % of those to it are lost; the others are not affected. Possible today |
-| **4. Nothing**                                             | No cost                                                                                                                | A full upload keeps losing two thirds of `live`                                                                                                                                                                                                                                                                                                                                         |
+| Choice                                                     | What it brings                                                                                                            | What it costs or leaves open                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **1. AR Eye Hunter sends less** (recommended first)        | 100 % of positions in time at 1.25 Mbit/s. At 1.0 Mbit/s it only just fits: 96 % on a busy machine, less at the full rate | About 4 positions a second instead of 8, on every network, and half a second old at 1.0 Mbit/s. How it looks in play was not judged. On a good network they are also older: 174 ms at the median, not 125; that is more than the 20 ms allowed to the platform's ways. No platform change, no rows                                                                                      |
+| **2. A switch for `live` alone, as a follow-up trial**     | Expected: the gain at 3 players, for any app that sends `live`                                                            | Not built and not measured. At 7 players the switch showed no clear gain for the weak player. It must not start after one short burst. Rows outside AppInbox: about 25 inserted a second for each weak player while it holds                                                                                                                                                            |
+| **3. Name `ws` for a purpose where delivery matters most** | 99 to 100 % on a full upload, unless a page sends more than the server accepts or the upload is too narrow for any way    | The server carries the room all the time: 4 to 7 times the work, and for two senders 80 to 88 rows inserted a second. When one player's connection to the server is silent, no `live` reaches or leaves that player in time, and of the `command` copies sent in that time 40 % of those from that player and 87 % of those to it are lost; the others are not affected. Possible today |
+| **4. Nothing**                                             | No cost                                                                                                                   | A full upload keeps losing two thirds of `live`                                                                                                                                                                                                                                                                                                                                         |
 
 The switch as built is not among the choices, because it broke its rules.
 
