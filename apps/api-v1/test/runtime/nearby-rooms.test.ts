@@ -13,8 +13,7 @@ test('guest hosts advertise privately to one network until withdrawal', async ()
         const envFile = join(directory, '.env');
         writeFileSync(
             envFile,
-            'RALLAR_EVENT_INVITATION_SCOPES_JSON=[{"applicationId":"pickup-event","workspaceId":"nearby-proof"}]\nRALLAR_TEMPORARY_ROOM_POLICIES_BY_APPLICATION_JSON={"pickup-event":{}}\nRALLAR_NEARBY_JSON=' +
-                nearbyProofEnvironment() + '\n',
+            Object.entries(nearbyProofEnvironment()).map(([name, value]) => name + '=' + value + '\n').join(''),
             { mode: 0o600 }
         );
         const api = await startInMemoryApiProcess({ envFile });

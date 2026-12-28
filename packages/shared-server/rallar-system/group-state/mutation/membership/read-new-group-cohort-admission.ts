@@ -1,6 +1,6 @@
 import { readGroupLobbyState } from '../../lobby/group-lobby-storage.ts';
 import type { RoomLobby } from '@shared/api/room-lobbies/room-lobby.ts';
-import type { GroupRef } from '@shared/api/group-types.ts';
+import type { GroupMember, GroupRef } from '@shared/api/group-types.ts';
 import { computeMutationCommandDigest, decodeJsonWireValue } from '../../../protocol/json-wire-identity.ts';
 import { mutationDescriptor, toGroupMutationEventId } from '../../group-mutation-authority.ts';
 import {
@@ -13,6 +13,7 @@ import { readGroupMutation } from '../read/read-group-mutation.ts';
 import type { NewGroupCohortAdmissionInput } from './compute-new-group-cohort-admission.ts';
 
 export interface NewGroupCohortMember {
+    readonly matchSide?: GroupMember['matchSide'];
     readonly principalId: string;
     readonly sessionId: string;
     readonly requestId: string;
@@ -52,7 +53,7 @@ export async function readNewGroupCohortAdmission(
     }) : null;
     const creation = {
         command: create,
-        facts: admissionFacts(input, create),
+        facts: admissionFacts(input, create, leader.matchSide),
         read: { ...groupRead, lobbyState }
     };
     const participants = await Promise.all(
@@ -60,7 +61,7 @@ export async function readNewGroupCohortAdmission(
             const command = toCohortJoinCommand(input, actor);
             return {
                 command,
-                facts: admissionFacts(input, command),
+                facts: admissionFacts(input, command, actor.matchSide),
                 read: (await readGroupMutation({ repository: input.groups, command, authSessionId: actor.sessionId })).read
             };
         })
@@ -122,7 +123,11 @@ function toCohortJoinCommand(
     return command;
 }
 
-function admissionFacts(input: NewGroupCohortAdmissionReadInput, command: GroupMutationCommand): GroupMutationFacts {
+function admissionFacts(
+    input: NewGroupCohortAdmissionReadInput,
+    command: GroupMutationCommand,
+    matchSide: GroupMember['matchSide']
+): GroupMutationFacts {
     const { capturedAtEpochMs, serviceId } = input;
     if (
         command.input.actorPrincipalId === null ||
@@ -133,6 +138,7 @@ function admissionFacts(input: NewGroupCohortAdmissionReadInput, command: GroupM
     const commandHash = computeMutationCommandDigest(decodeJsonWireValue(command, 'Cohort group command'));
     return {
         ...(command.operation === 'createGroup' && input.lobbyDefault ? { lobbyDefault: input.lobbyDefault } : {}),
+        ...(matchSide && { matchSide }),
         nowEpochMs: capturedAtEpochMs,
         expireAtEpochMs: capturedAtEpochMs + input.finishedRetentionMs,
         serviceId,
