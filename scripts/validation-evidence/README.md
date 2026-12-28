@@ -53,6 +53,9 @@ produces one stable Branch Release Gate result for either successful route.
   [joined-main-tree.ts#readJoinedMainTree](./joined-main-tree.ts#readJoinedMainTree) then computes the digest that Git's own
   merge of the green head and the merged `main` commit gives. Only an equal digest counts, which means that a person
   resolved nothing but documents (TOOL7).
+- A run whose tree counts must also have run every lane the candidate selects.
+  [read-lane-selection.ts#readLaneSelection](../lane-selection/read-lane-selection.ts#readLaneSelection) selects the lanes of
+  both heads (TOOL9).
 - Evidence production starts at
   [validation-evidence-record.mjs#createValidationEvidence](./validation-evidence-record.mjs#createValidationEvidence).
   The PR workflow uploads the transient artifact only after its broad Release Gate succeeds.

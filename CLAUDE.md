@@ -383,7 +383,7 @@ requests (`opened`, `synchronize`, `reopened`, `ready_for_review`, `converted_to
 intentional awaiting-handoff refusal. Ready runs admit broad suites under the existing validation
 selection policy; converting back to draft cancels superseded broad work. The main-push deploy
 calls only `release-gate.yml`. An earlier green run of the same pull request counts for a ready head
-whose build-affecting files are unchanged, or are exactly what Git's own merge with `main` gives, so
+that selects no lane the run left out (TOOL9), and whose build-affecting files are unchanged, or are exactly what Git's own merge with `main` gives, so
 that a person resolved nothing but documents (TOOL7). Then only the Governance Gate, the
 documentation tests and `typecheck` run. For a broad ready run, the platform gate's blocking lanes run in
 parallel:
@@ -407,20 +407,22 @@ A broad ready run starts only the lanes the pull request can change (TOOL9). `br
 `lane-selection` job looks up each path changed since the merge base with `main`, never with the pull
 request's own base branch, in the one table `scripts/lane-selection/lanes-by-changed-path.ts`, and passes the
 union to both gates. A path without a row runs every lane, `checks`, `unit-tooling` and `docs` always run,
-and a skipped lane that was not selected counts as success. A selection that fails runs every lane and fails
-`Branch Release Gate result`. When a test says that a lane reads a file whose row leaves the lane out, add the
+and a skipped lane that was not selected counts as success. When the selection fails, no lane runs and
+`Branch Release Gate result` fails. When a test says that a lane reads a file whose row leaves the lane out, add the
 lane to that row (`scripts/lane-selection/README.md`).
 
-The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks` and `grumpy-town`)
+The games (`ar-eye-hunter-v1` and `relic-hunters-v1` with their Bun servers, `dropworks`, `grumpy-town`
+and `rallar-table`)
 validate in `games-release-gate.yml`: required for broad ready-PR validation when the selection names one of
 its lanes, skipped in draft or when the diff is exclusively platform, and never run on the deploy path.
 Its lanes run in parallel:
 
-| Lane             | Runs                                                                                                                                                                                                                             |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `checks-games`   | game app builds and game Bun server checks                                                                                                                                                                                       |
-| `bun-games`      | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
-| `e2e-game-rooms` | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
+| Lane               | Runs                                                                                                                                                                                                                             |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `checks-games`     | game app builds and game Bun server checks                                                                                                                                                                                       |
+| `bun-games`        | `test:bun:games` (relic-hunter-server-v1 + ar-eye-hunter-server-v1)                                                                                                                                                              |
+| `e2e-rallar-table` | the browser tests of Rallar Table, as three Playwright shards                                                                                                                                                                    |
+| `e2e-game-rooms`   | the nine game-room browser lanes: `dropworks`, `ar-eye`, `relic`, `relic-continuity`, `move-together`, `matchmaking`, `ar-eye-tournaments`, `relic-tournaments`, `grumpy-town` (six shared-round files; two more, observed only) |
 
 `npm run check:test-reachability` fails when a tracked test file is run by no CI workflow and is not
 owned by an entry (owner, command, reason) in `tests/manual-suites.json`.

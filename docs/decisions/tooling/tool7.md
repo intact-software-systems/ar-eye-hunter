@@ -3,7 +3,7 @@
 ### TOOL7
 
 - Date: 2026-12-27
-- Status: In force
+- Status: In force; amended by TOOL9
 - Question: "Shall I start a session that builds both?" It was put with a proposal of two parts, and this entry carries the
   second: "Your docs lane: the documentation tests get their own short lane. If the only conflicts with main are in documents,
   the PR's earlier green build still counts; only the docs lane, the governance check and a quick type check run. The second
@@ -16,9 +16,11 @@
 - When an earlier green run counts: the build-affecting files of the candidate are, byte for byte, those that Git's own merge
   of the green head and the newest `main` commit in the candidate gives (`git merge-tree`). So a person resolved nothing but
   documents, and changed no code beside it. The run must still be a successful run of the same pull request, at most seven
-  days old, with its own evidence; a run that reused another one leaves no evidence, so reuse does not chain. Then the
+  days old, with its own evidence; a run that reused another one leaves no evidence, so reuse does not chain. It must also have run
+  every lane the candidate selects (TOOL9). Then the
   Governance Gate, the lane `docs` and `npm run typecheck` run on the candidate, and `Branch Release Gate result` needs all three.
-- When the broad gate runs: a code line changed by hand in the merge commit or after it; a conflict in a build-affecting file,
+- When the broad gate runs: a candidate that undoes what `main` changed, and so changes more on `main` than the green run
+  covered; a code line changed by hand in the merge commit or after it; a conflict in a build-affecting file,
   a build-affecting document included; a merged commit that is not on `main`; a `main` that changed a lockfile or `.nvmrc`; an
   expired, failed or missing earlier run; and whenever the merge cannot be computed.
 - What this gate no longer proves: that `main`'s new code and the pull request's code pass the broad suites together. Each has
