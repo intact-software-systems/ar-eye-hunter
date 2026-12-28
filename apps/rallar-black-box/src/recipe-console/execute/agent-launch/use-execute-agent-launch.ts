@@ -75,7 +75,9 @@ export function useExecuteAgentLaunch(
     });
     runIdRef.current = runId;
     useEffect(() => {
-        if (input.controlRunSource === 'url' || !isRunIdHeldByPerson()) {
+        const isPersonsChoice = input.controlRunSource === 'url';
+        const isSelectionGone = input.controlRunId === undefined;
+        if (isPersonsChoice || isSelectionGone || !isRunIdHeldByPerson()) {
             adoptSelectedRunId();
         }
     }, [input.controlRunId]);

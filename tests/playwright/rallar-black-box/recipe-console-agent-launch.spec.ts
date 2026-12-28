@@ -124,6 +124,26 @@ test('follows the selected control run while nobody chose an ID, and always when
     await expect(runId).toHaveValue('second-run');
 });
 
+test('takes a control run a person selects again after no run was selected', async ({ context, page }) => {
+    await installAgentLaunchControl(context, Date.now, {
+        initialAgents: [
+            { runId: 'first-run', agentId: 'first-agent' },
+            { runId: 'second-run', agentId: 'second-agent' }
+        ]
+    });
+    await page.goto(EXECUTE_ROUTE);
+    const runId = page.getByLabel('Control run ID for new agents');
+    await chooseControlRun(page, 'first-run');
+    await runId.fill('my-run');
+    await page.goBack();
+    await expect(page).not.toHaveURL(/controlRunId=/);
+    await expect(runId).toHaveValue('my-run');
+
+    await chooseControlRun(page, 'first-run');
+
+    await expect(runId).toHaveValue('first-run');
+});
+
 test('holds lifecycle actions while a new cohort registers beside existing agents', async ({ context, page }) => {
     const control = await installAgentLaunchControl(context, Date.now, {
         registerOnToken: false,
