@@ -486,6 +486,11 @@ it('keeps a restored host paused until a fresh director heartbeat and then accep
     await vi.advanceTimersByTimeAsync(1000);
     original.play(7);
     expect(room.view(guest).match?.history).toEqual(['7']);
+    friend.play(4);
+    const accepted = room.sent.find((envelope) => envelope.senderId === guest && envelope.payload.kind === 'turn');
+    if (!accepted) {
+        throw new Error('Guest did not send a turn');
+    }
     original.saveForReload();
     original.stop();
     room.fresh = false;
@@ -494,9 +499,13 @@ it('keeps a restored host paused until a fresh director heartbeat and then accep
     expect(room.view(host)).toMatchObject({ ended: false, connected: false, canPlay: false });
     room.fresh = true;
     await vi.advanceTimersByTimeAsync(3000);
-    friend.play(4);
+    await room.ports.get(host)?.onIntent?.(accepted);
+    const restored = await room.ports.get(host)?.readSnapshot?.();
+    expect(restored?.acknowledgements).toContainEqual(expect.objectContaining({ id: accepted.payload.id, accepted: true }));
     expect(room.view(host).match?.history).toEqual(['7', '4']);
     expect(room.view(host).canPlay).toBe(true);
+    reloaded.play(6);
+    expect(room.view(guest).match?.history).toEqual(['7', '4', '6']);
     reloaded.stop();
     friend.stop();
 });
