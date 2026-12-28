@@ -11426,7 +11426,8 @@ Record, the question as it was put and the answer, word for word:
 ### D1352
 
 - Date: 2026-12-25
-- Status: In force; amended by D1369
+- Status: In force; amended by D1369 and D1439 (a page keeps the layout it holds until the named one works, for its own
+  live updates and for other pages' alike, without the end after 7.5 s)
 - Other entries: supersedes D1230; amends D645 (the record of the replaced layout is no longer cleared when a newer layout
   than the named one arrives, or when a later snapshot names a newer one), D648 (an own volatile send may leave while no
   accepted layout is held; the same record) and D96 (a volatile `rtc` send in one kind of gap has a route). Found
@@ -16141,7 +16142,8 @@ Card G, a dead tab's message, asked on its own after the six:
 ### D1354
 
 - Date: 2026-12-25
-- Status: In force
+- Status: In force; amended by D1439 (a page now holds no layout only before its first one; otherwise it passes the frame
+  on at once over the one it holds)
 - Other entries: D1326 (a frame waits for its room; it named this case as not covered), D1355 (the turns in which waiting
   frames are judged), D1353 (a relay's copy for a child whose link is still opening)
 - Question: A page holds no accepted layout for a moment, because its room names one that has not arrived or that the page

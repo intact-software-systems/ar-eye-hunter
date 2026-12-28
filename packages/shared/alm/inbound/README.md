@@ -854,11 +854,15 @@ expected set. A targeted repair copy inherits the repaired dispatch's own copy
 for its peer, so a requester owns no sibling but the hops that copy carries
 (D1126). Unicast copies carry no visited list.
 
-A group snapshot can name the new layout before it arrives: the session then
-drops the layout it holds and records it as replaced from that instant. The
-record stays, from the same instant, when a newer layout of the room arrives in
-the named one's place; an older or incomparable layout, another room's, a removal
-and a tombstone clear it
+A group snapshot can name the new layout before it arrives. The session then keeps
+the layout it holds and goes on admitting, forwarding and sending its live updates
+over it until the new one is there (D1439,
+[`isHeldUntilNamedLayoutArrives`](../../repository/is-accepted-room-layout-overlay.ts)):
+the news of a layout carries no route. It gives its layout up without a new one only
+when it leaves the room or is removed from it, or when the room names no layout, a
+removed one or an older one. The layout that arrives records the held one as replaced
+from that instant; an older layout, another room's, a removal and a tombstone clear
+the record
 ([`computeAcceptedLayoutTransitions`](../../repository/compute-accepted-layout-transitions.ts)).
 A layout that arrives with the number and the adjacency of the one it takes over
 from is that layout stated again, not a replacement: the layout replaced before
@@ -1579,7 +1583,8 @@ judges it again in full after a change of its room, however the change arrives
 ([`rtc-group-snapshot-refresh.ts`](../../../shared-web/browser/state-read/rtc-group-snapshot-refresh.ts)). Every accepted
 layout lets the room's copies in, also one newer than the layout the page's snapshot names. A changed snapshot lets them
 in when it names no accepted layout or exactly the one the page holds; one that names a layout the page does not hold
-lets no copy in, and that layout does when it is accepted.
+judges them over the layout it still holds, where that one has the copy's relay, and that layout lets the rest in when it
+is accepted.
 
 The receiver also has the room read for the copy, up to the snapshot version the copy asks for, and judges it again when
 that read succeeds, whatever the read left missing. It runs one read of a room at a time. A read that succeeds serves
@@ -1601,12 +1606,16 @@ waits; once the room's copies are being let in, a further one is dropped unanswe
 acknowledged once. Another neighbour's copy waits beside it. An ordered lane delivers its messages in the order of their
 sequence, those that waited before those that came after the layout.
 
-A copy that comes straight from its author needs no layout to be admitted, so a page that lacks the layout its room names
-delivers it at once. It knows no neighbour to pass it on to, so it keeps that copy as well, and once the layout is accepted
-judges it again: the app gets it once, and the duplicate that was never forwarded gets its first forward, which also waits
-for a neighbour whose channel opens late. The copy waits again while the room names yet another layout, and it stays when
-its author's connection ends, to be judged once more. When its author has left the room it is not passed on. A page whose
-own presence drains still routes over the layout it holds and keeps nothing.
+While a page holds one layout and its room names another that has not arrived, the page delivers a copy and passes it on
+over the layout it holds, and keeps the copy as well. Once the named layout is accepted the copy is judged again: the app
+gets it once, and it goes only to the neighbours that layout adds and the page has not served
+([`RtcHeldRouteForwards`](../../multicast/dispatch-plan/rtc-held-route-forwards.ts), D1439), also to one whose channel opens
+late. A copy from a relay that only the named layout gives the page waits for that layout.
+
+A copy that comes straight from its author needs no layout to be admitted, so a page that holds none at all delivers it at
+once, keeps it, and gives it its first forward when a layout is accepted. The copy waits again while the room names yet
+another layout, and it stays when its author's connection ends, to be judged once more. When its author has left the room
+it is not passed on. A page whose own presence drains never receives the layout planned without it, so it keeps nothing.
 Under a `hop` or `subtree` receipt a copy waits undelivered instead, as a relayed one does: once admitted under one it is
 only acknowledged again and never passed on.
 

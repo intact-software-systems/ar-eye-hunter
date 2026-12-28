@@ -21,12 +21,8 @@ import {
 import type { RepositoryManager } from '@shared/cache/RepositoryManager.ts';
 import { RepositoryToken } from '@shared/cache/RepositoryToken.ts';
 
-import {
-    computeAcceptedLayoutTransitions,
-    type AcceptedLayoutChange,
-    type AcceptedLayoutTaker
-} from './compute-accepted-layout-transitions.ts';
-import { isRoomLayoutOverlay } from './is-accepted-room-layout-overlay.ts';
+import { computeAcceptedLayoutTransitions } from './compute-accepted-layout-transitions.ts';
+import { isRoomLayoutOverlay, isRoutedRoomLayoutOverlay } from './is-accepted-room-layout-overlay.ts';
 import { emitOverlayAdoption, type OverlayAdoptionOutcome } from './overlay-adoption-diagnostics.ts';
 import type { OverlayLayoutTransition } from './overlay-layout-transition.ts';
 import {
@@ -230,16 +226,6 @@ export function findPlannedOverlayById(
     return findRoleOverlayById(plannedOverlayRepositoryToken, overlayId, manager);
 }
 
-/** The active layout of this identity that the session has received and not accepted yet. */
-export function findReceivedLayoutByIdentity(
-    overlayId: string,
-    identity: GroupLayoutIdentity,
-    manager?: RepositoryManager
-): OverlayInfo | undefined {
-    const received = readReceivedLayout(overlayId, identity, manager);
-    return received?.state === 'removed' ? undefined : received;
-}
-
 export function findAcceptedOverlayById(
     overlayId: string,
     manager?: RepositoryManager
@@ -390,11 +376,14 @@ export function removePlannedOverlayByIdIfReachedBy(
     );
 }
 
-/** Accepts the layout the group snapshot names when the session holds it. */
+/**
+ * Accepts the layout the group snapshot names when the session has received it. The held one stays until then, unless
+ * the snapshot ends it.
+ */
 export function reconcileAcceptedOverlayIdentity(
     input: ReconcileAcceptedOverlayIdentityInput
 ): boolean {
-    let changed = removeMismatchedAcceptedOverlayAndRecordTransition(input);
+    let changed = removeEndedAcceptedOverlay(input);
     if (input.acceptedIdentity === undefined) {
         return changed;
     }
@@ -545,27 +534,12 @@ function adoptOverlay(
     repository: ObservableLatestRepository<string, OverlayInfo>,
     outcome: OverlayAdoptionOutcome
 ): OverlayAdoptionOutcome {
-    const acceptedChange: AcceptedLayoutChange | undefined = input.token === acceptedOverlayRepositoryToken
-        ? {
-            overlayId: input.overlayId,
-            held: repository.read(input.overlayId),
-            recorded: readRecordedLayoutTransitions(input.overlayId, input.manager),
-            taker: isRoomLayoutOverlay(input.overlay, input.overlay.groupRef)
-                ? {
-                    roomRef: input.overlay.groupRef,
-                    identity: toOverlayLayoutIdentity(input.overlay),
-                    layout: input.overlay
-                }
-                : null,
-            nowEpochMs: readOverlayRepositoryNow(input.manager),
-            manager: input.manager
-        }
-        : undefined;
-    keepOvertakenPlannedLayout(input, repository.read(input.overlayId));
+    const held = repository.read(input.overlayId);
+    keepOvertakenPlannedLayout(input, held);
     emitOverlayAdoption(input.overlayId, outcome);
     repository.set(input.overlayId, input.overlay);
-    if (acceptedChange !== undefined) {
-        setLayoutTransitionsForAcceptedChange(acceptedChange);
+    if (input.token === acceptedOverlayRepositoryToken) {
+        setLayoutTransitionsAfterReplacement(input, held);
     }
     return outcome;
 }
@@ -605,16 +579,21 @@ function readOvertakenPlannedLayouts(overlayId: string, manager?: RepositoryMana
     return requireObservableLatestRepository(overtakenPlannedLayoutsRepositoryToken, manager).read(overlayId) ?? [];
 }
 
-function setLayoutTransitionsForAcceptedChange(change: AcceptedLayoutChange): void {
-    const transitions = computeAcceptedLayoutTransitions(change);
+function setLayoutTransitionsAfterReplacement(
+    { overlayId, overlay, manager }: SetOverlayInput,
+    held: OverlayInfo | undefined
+): void {
+    const transitions = computeAcceptedLayoutTransitions({
+        held,
+        recorded: readRecordedLayoutTransitions(overlayId, manager),
+        taker: overlay,
+        nowEpochMs: readOverlayRepositoryNow(manager)
+    });
     if (transitions === null) {
-        clearLayoutTransitions(change.overlayId, change.manager);
+        clearLayoutTransitions(overlayId, manager);
         return;
     }
-    requireObservableLatestRepository(layoutTransitionsRepositoryToken, change.manager).set(
-        change.overlayId,
-        transitions
-    );
+    requireObservableLatestRepository(layoutTransitionsRepositoryToken, manager).set(overlayId, transitions);
 }
 
 function readRecordedLayoutTransitions(
@@ -640,32 +619,11 @@ function reportOverlayDrop(
     return outcome;
 }
 
-function removeMismatchedAcceptedOverlayAndRecordTransition(
-    input: ReconcileAcceptedOverlayIdentityInput
-): boolean {
-    const repository = requireObservableLatestRepository(acceptedOverlayRepositoryToken, input.manager);
-    const held = repository.read(input.overlayId);
-    if (held !== undefined && input.acceptedIdentity !== undefined && isOverlayIdentity(held, input.acceptedIdentity)) {
-        return false;
-    }
-    const recorded = readRecordedLayoutTransitions(input.overlayId, input.manager);
-    const removal: AcceptedLayoutChange = {
-        overlayId: input.overlayId,
-        held,
-        recorded,
-        taker: resolveSnapshotAcceptedLayoutTaker(input),
-        nowEpochMs: readOverlayRepositoryNow(input.manager),
-        manager: input.manager
-    };
-    const removed = held !== undefined && repository.delete(input.overlayId);
-    setLayoutTransitionsForAcceptedChange(removal);
-    return removed;
-}
-
-function resolveSnapshotAcceptedLayoutTaker(input: ReconcileAcceptedOverlayIdentityInput): AcceptedLayoutTaker | null {
-    return input.acceptedIdentity?.state === 'active'
-        ? { roomRef: input.roomRef, identity: input.acceptedIdentity, layout: undefined }
-        : null;
+/** Removes the held layout, and the history of its room, once it is no layout the session still routes over. */
+function removeEndedAcceptedOverlay(input: ReconcileAcceptedOverlayIdentityInput): boolean {
+    const held = readObservableLatestRepositoryValue(acceptedOverlayRepositoryToken, input.overlayId, input.manager);
+    const room = { ...input.roomRef, acceptedLayoutIdentity: input.acceptedIdentity ?? null };
+    return !isRoutedRoomLayoutOverlay(held, room) && removeAcceptedOverlayById(input.overlayId, input.manager);
 }
 
 function toOverlayRepositoryChange(

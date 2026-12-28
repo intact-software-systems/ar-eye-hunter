@@ -48,7 +48,7 @@ export function toRtcAcceptedOverlayAdjacency(
 ): ALOverlayAdjacency | undefined {
     return toALOverlayAdjacency(
         selfPeerId,
-        toRoutedOverlayContext(observation, selfPeerId)?.overlay.nextHopsBySessionId
+        toRoutedOverlayContext(observation)?.overlay.nextHopsBySessionId
     );
 }
 
@@ -88,7 +88,7 @@ export function isRtcLayoutChildPeer(
  * over that one: the old relay a reshape's overlap still routes through.
  */
 export function isRtcRoutedPeerReady(observation: RtcOutboundObservation, selfPeerId: string, peerId: string): boolean {
-    const context = toRoutedOverlayContext(observation, selfPeerId);
+    const context = toRoutedOverlayContext(observation);
     if (context === undefined || !observation.connectedPeerIds.includes(peerId)) {
         return false;
     }
@@ -121,7 +121,7 @@ export function resolveRtcRelayParent(
 ): RtcRelayParent | undefined {
     const parents = routes.acceptedOverlays.readAllValues().flatMap((overlay) => {
         const room = readRtcGroupSnapshotByRef(routes.rooms, overlay.groupRef);
-        const adjacency = room !== undefined && isRoutedRoomLayoutOverlay(overlay, room, routes.selfPeerId)
+        const adjacency = room !== undefined && isRoutedRoomLayoutOverlay(overlay, room.group)
             ? toALOverlayAdjacency(routes.selfPeerId, overlay.nextHopsBySessionId)
             : undefined;
         const peerId = resolveALUpstreamPeerId(adjacency, originPeerId, routes.connectedPeerIds);

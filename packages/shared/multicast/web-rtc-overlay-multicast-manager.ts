@@ -81,6 +81,7 @@ import {
     type RtcOutboundCarrierAvailability
 } from './compute-rtc-outbound-carrier-availability.ts';
 import { toRtcChildCopy } from './dispatch-plan/rtc-child-copy-order.ts';
+import { RtcHeldRouteForwards } from './dispatch-plan/rtc-held-route-forwards.ts';
 import {
     NO_RTC_LATE_CHILDREN,
     RtcLateChildCopies,
@@ -274,6 +275,7 @@ export class WebRtcOverlayMulticastManager {
     private readonly submission: RtcOutboundSubmission;
     private readonly lateChildCopies: RtcLateChildCopies;
     readonly #ownLateChildren: RtcOwnLateChildren;
+    readonly #heldRouteForwards: RtcHeldRouteForwards;
     readonly #repairs: RtcRepairPlanner;
     readonly #originDispatches: RtcOriginDispatchPlanner;
     readonly #dispatchAuthority: RtcDispatchAuthority;
@@ -320,6 +322,7 @@ export class WebRtcOverlayMulticastManager {
             qosProvider: dependencies.qosProvider,
             diagnostics: dependencies.outboundDiagnostics
         });
+        this.#heldRouteForwards = new RtcHeldRouteForwards(dependencies.outboundRuntime.workClock);
         this.#ownLateChildren = new RtcOwnLateChildren({
             selfPeerId: dependencies.connectionService.input.sessionId,
             clock: dependencies.outboundRuntime.workClock,
@@ -724,6 +727,7 @@ export class WebRtcOverlayMulticastManager {
         if (forwarding === undefined) {
             return [];
         }
+        this.#heldRouteForwards.acceptForward(msg, this.readRoutedOverlayContext(msg), forwarding);
         const result = await this.lateChildCopies.admitForward(
             { plan: forwarding, readyPeerIds: this.connectionService.readyPeerIdsForLane() },
             async () => await this.outboundRuntime.enqueueIfAbsent(forwarding.msg, forwarding)
@@ -735,9 +739,19 @@ export class WebRtcOverlayMulticastManager {
         return result.entries;
     }
 
-    /** A copy that found no route when it was admitted was never forwarded: this is its first forward. */
+    /**
+     * A copy that found no route when it was admitted was never forwarded: this is its first forward. One that went over
+     * a layout the session has replaced since is owed only to the sessions the new one adds.
+     */
     async forwardRetriedCopy(copy: ALInboundMessageRuntime.RetriedCopy): Promise<void> {
         await this.verifyPublicationProof(copy.msg);
+        const context = this.readRoutedOverlayContext(copy.msg);
+        const servedPeerIds = context && this.#heldRouteForwards.readServedPeerIds(copy.msg, context.overlay);
+        if (servedPeerIds !== undefined) {
+            const toPeerIds = copy.toPeerIds.filter((peerId) => !servedPeerIds.includes(peerId));
+            await this.forwardToAddedChildren({ ...copy, toPeerIds }, context);
+            return;
+        }
         const forwarding = this.planForwarding(copy.msg, copy.fromPeerId, 'left-out');
         if (forwarding && !await this.outboundRuntime.hasAdmitted(copy.msg.id.msgId, forwarding)) {
             await this.forwardIfRequired(copy.msg, copy.fromPeerId);
@@ -747,6 +761,23 @@ export class WebRtcOverlayMulticastManager {
             toRtcRetriedCopyRetransmission(copy, forwarding)
         );
         writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, copy.msg, retried.verdict);
+    }
+
+    private async forwardToAddedChildren(
+        copy: ALInboundMessageRuntime.RetriedCopy,
+        context: OverlayMulticasterContext | undefined
+    ): Promise<void> {
+        const forwarding = this.planForwarding(copy.msg, copy.fromPeerId, 'awaited');
+        const retransmission = toRtcRetriedCopyRetransmission(copy, forwarding);
+        const { plan } = retransmission;
+        this.#heldRouteForwards.acceptForward(copy.msg, context, plan);
+        if (plan.preparedMessages.length > 0) {
+            const result = await this.lateChildCopies.admitForward(
+                { plan, readyPeerIds: this.connectionService.readyPeerIdsForLane() },
+                async () => await this.outboundRuntime.retransmitAdmittedMessage(retransmission)
+            );
+            writeALOutboundRelayForwardDiagnostic(this.outboundDiagnostics, copy.msg, result.verdict);
+        }
     }
 
     /** A peer is present while it is a member of the room of the message and ready on this lane. */
@@ -916,7 +947,7 @@ export class WebRtcOverlayMulticastManager {
     }
 
     private readRoutedOverlayContext(msg: ALMessage): OverlayMulticasterContext | undefined {
-        return toRoutedOverlayContext(this.readOutboundObservation(msg), this.connectionService.input.sessionId);
+        return toRoutedOverlayContext(this.readOutboundObservation(msg));
     }
 
     private readCarrierAvailability(
