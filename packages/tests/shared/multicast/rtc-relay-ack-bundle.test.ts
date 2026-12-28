@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toALAckBundles } from '@shared/al-contracts/al-ack-bundle.ts';
 import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
 import { parseALControlMessage } from '@shared/al-contracts/al-control.ts';
+import { createDefaultInMemoryALInboundRuntimeStores } from '@shared/alm/al-runtime-stores.ts';
+import type { ALInboundRuntimeStores } from '@shared/alm/inbound/al-inbound-message-runtime.ts';
 import { WebRtcOverlayMulticastManager } from '@shared/multicast/web-rtc-overlay-multicast-manager.ts';
 
 import { signTestALReceiptControl, toTestSignatureProof } from '../../al-control-test-payloads.ts';
@@ -140,6 +142,34 @@ describe('a relay that puts the ACKs of one answer in one frame', () => {
             .toContain('identity-conflict');
     });
 
+    it('offers its sending side a parked frame again when its retry was interrupted, so its own copy ends confirmed', async () => {
+        const inboundStores = createDefaultInMemoryALInboundRuntimeStores();
+        const { origin, relay, message, frame } = await createRelayAboveRelay(inboundStores);
+        const { admissionStore } = inboundStores;
+        const commitBundle = admissionStore.commitBundle.bind(admissionStore);
+        vi.spyOn(admissionStore, 'commitBundle').mockResolvedValueOnce('conflict').mockImplementation(commitBundle);
+        const accept = WebRtcOverlayMulticastManager.prototype.acceptControlMessage;
+        const offered = vi.spyOn(WebRtcOverlayMulticastManager.prototype, 'acceptControlMessage')
+            .mockRejectedValueOnce(new Error('interrupted'))
+            .mockRejectedValueOnce(new Error('interrupted'))
+            .mockRejectedValueOnce(new Error('interrupted'))
+            .mockImplementation(async function (this: WebRtcOverlayMulticastManager, msg) {
+                return await accept.call(this, msg);
+            });
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        await relay.receive(frame, 'b');
+        await vi.advanceTimersByTimeAsync(MARK_MS);
+        await acceptEach(origin, await relay.readSent('a'));
+        // What the frame says went up with the commit, so the interruption never reaches the author.
+        expect(origin.settlements.at(-1)).toMatchObject({ msgId: message.id.msgId, kind: 'acknowledgement', complete: true });
+        await vi.advanceTimersByTimeAsync(12_000);
+
+        expect(offered.mock.calls.filter(([msg]) => msg.id.senderId === 'b')).toHaveLength(6);
+        expect(relay.outboundSettlements.map(({ kind }) => kind)).not.toContain('receipt-exhausted');
+        expect(relay.outboundSettlements).toContainEqual(expect.objectContaining({ kind: 'acknowledgement', complete: true }));
+    });
+
     it('takes nothing from a frame that names another sender than its channel', async () => {
         const { relay, leafAcks: [own, other] } = await createAnsweringRelay();
         const [frame] = toALAckBundles([own!, toReadressed(other!, 'b')]);
@@ -175,6 +205,27 @@ async function createAnsweringRelay() {
         )
     ));
     return { origin, relay, message, leafAcks };
+}
+
+/** `r` between the origin `a` and a relay `b`, whose one frame ends its hop and speaks for `c` and `d` below it. */
+async function createRelayAboveRelay(inboundStores: ALInboundRuntimeStores) {
+    const { origin, keys, snapshot } = await createOriginRelayChain({}, ['a', ...COUNTED]);
+    const relay = createRtcRelayOverlayFixture({
+        selfPeerId: 'r',
+        snapshot,
+        neighbourPeerIds: ['a', 'b'],
+        publicationCrypto: keys.r,
+        inboundStores
+    });
+    const message = await sendFrozenReceipted(origin, 'above', COUNTED);
+    await relay.receive(origin.channels.r!.sent[0]!, 'a');
+    const acks = await Promise.all((['c', 'd', 'b'] as const).map(async (recipient) => {
+        const { payload } = toChildAckControl({ msgId: message.id.msgId, fromPeerId: recipient, logicalRecipientPeerId: recipient });
+        const control = { type: 'ack', payload: { ...payload, status: recipient === 'b' ? 'subtree-complete' : 'delivered' } };
+        const signed = await signTestALReceiptControl(keys[recipient]!, control as ReturnType<typeof toChildAckControl>);
+        return toReadressed(toControlMessage(signed, 'own'), 'b');
+    }));
+    return { origin, relay, message, frame: toALAckBundles(acks)[0]! };
 }
 
 /** The leaf's ACK as `viaPeerId` passes it on to `r`. */
