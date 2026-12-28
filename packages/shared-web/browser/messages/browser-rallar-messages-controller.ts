@@ -75,6 +75,7 @@ export namespace BrowserRallarMessagesController {
         resolveRoomSendFence(room: string | GroupRef | undefined, explicitMinSnapshotVersion?: number): RoomSendFence;
         readMessageMaxPayloadBytes(): number;
         readPublicationPermissions: BrowserRallarMessageDispatch.Input['readPublicationPermissions'];
+        readRoomSessions: BrowserRallarMessageDispatch.Input['readRoomSessions'];
         /** The session's port, read when a reply is dropped. */
         readInboundDiagnostics(): ALInboundRuntimeDiagnosticsSink;
     }
@@ -100,7 +101,8 @@ export class BrowserRallarMessagesController {
             deliveries: input.deliveries,
             sessionDeliveries: input.sessionDeliveries,
             publicationStages: input.publicationStages,
-            readPublicationPermissions: input.readPublicationPermissions
+            readPublicationPermissions: input.readPublicationPermissions,
+            readRoomSessions: input.readRoomSessions
         });
         const sender = createMessageSender(input, { dispatch: this.dispatch, inputValidator, edgeOrderStreams });
         this.sender = sender;

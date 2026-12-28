@@ -35,6 +35,7 @@ import type {
 } from '@shared-server/rallar-system/topology/planning/group-topology-planning-authority.ts';
 import type { StateScope } from '@shared/api/state-types.ts';
 import type { Either } from '@shared/resilience/Either.ts';
+import { toError } from '@shared/resilience/to-error.ts';
 import type { GroupStateRouteDependencies } from '../group-state/group-state-route-contracts.ts';
 import { readApiRequestTraceId } from '../services/read-api-request-trace-id.ts';
 import { toApiMutationRouteFailure } from './api-mutation-route-failure.ts';
@@ -199,7 +200,7 @@ async function readGlobalGraphDiagnosticRoute(
         return toGraphDiagnosticResponse(c, result);
     }
     catch (error) {
-        return toErrorResponse(c, error);
+        return toErrorResponse(c, toError(error));
     }
 }
 
@@ -217,7 +218,7 @@ async function readGroupGraphDiagnosticRoute(
         );
     }
     catch (error) {
-        return toErrorResponse(c, error);
+        return toErrorResponse(c, toError(error));
     }
 }
 
@@ -241,7 +242,7 @@ async function readGroupTopologyViewRoute(
         return c.json(await deps.topologyQuery.readTopologyView(groupRef));
     }
     catch (error) {
-        return toErrorResponse(c, error);
+        return toErrorResponse(c, toError(error));
     }
 }
 
@@ -256,7 +257,7 @@ async function readGroupFormationRoute(
         return c.json(await readGroupFormationView(groupRef, snapshot, deps));
     }
     catch (error) {
-        return toErrorResponse(c, error);
+        return toErrorResponse(c, toError(error));
     }
 }
 
@@ -271,7 +272,7 @@ async function readGroupTopologyConfigRoute(
         return c.json(await deps.topologyQuery.readConfig(groupRef));
     }
     catch (error) {
-        return toErrorResponse(c, error);
+        return toErrorResponse(c, toError(error));
     }
 }
 
@@ -340,7 +341,7 @@ async function readGroupTopologyOverrideRoute(
         return c.json(await deps.topologyQuery.readOverride(groupRef) ?? {});
     }
     catch (error) {
-        return toErrorResponse(c, error);
+        return toErrorResponse(c, toError(error));
     }
 }
 

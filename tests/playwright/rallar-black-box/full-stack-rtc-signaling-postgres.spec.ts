@@ -4,7 +4,6 @@ import { createReadStream, existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { setTimeout as wait } from 'node:timers/promises';
 
 import {
     readFullStackApiBaseUrl,
@@ -12,41 +11,28 @@ import {
 } from '../../../apps/rallar-black-box/playwright-full-stack-api-server.ts';
 import { readFullStackControlBaseUrl } from '../../../apps/rallar-black-box/playwright-full-stack-control-server.ts';
 import { readCloseEvidence } from '../../../apps/rallar-black-box/scripts/headless-worker-close.ts';
-import {
-    readAnswerDelayMode,
-    verifyAnswerDelay
-} from '../../../apps/rallar-black-box/scripts/postgres-observation/answer-delay.ts';
 import { readRetryReplayMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/create-browser-claim-probe.ts';
-import {
-    agentsPerBrowser,
-    verifyGroupReadReplay
-} from '../../../apps/rallar-black-box/scripts/postgres-observation/delay-group-reads.ts';
 import {
     FORMATION_PRESSURE_MS,
     formationLoadBounds,
     readFormationPressure
 } from '../../../apps/rallar-black-box/scripts/postgres-observation/formation-pressure.ts';
 import { HEARTBEAT_DELAY_MS } from '../../../apps/rallar-black-box/scripts/postgres-observation/heartbeat/heartbeat-delay.ts';
-import {
-    readRtcDispatchFloors,
-    resolveMinimumRtcDispatches
-} from '../../../apps/rallar-black-box/scripts/postgres-observation/observe-rtc-dispatch.ts';
 import { readLivenessCapture } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-liveness-capture.ts';
+import { agentsPerBrowser } from '../../../apps/rallar-black-box/scripts/postgres-observation/read-local-fleet-storage.ts';
 import { readReservationMode } from '../../../apps/rallar-black-box/scripts/postgres-observation/renewal-pool-reservation.ts';
 import { measureClosingStalls } from '../../../apps/rallar-black-box/scripts/postgres-observation/replay-closing-stalls.ts';
 import { startPostgresWaitSampling } from '../../../apps/rallar-black-box/scripts/postgres-observation/start-postgres-wait-sampling.ts';
-import { successfulEnqueueTime } from '../../../apps/rallar-black-box/scripts/postgres-observation/successful-enqueue-time.ts';
 import { readRestartC } from '../../../apps/rallar-black-box/scripts/postgres-observation/topology-health/renewal-hold.ts';
 import { toSafeApiTimingRecord } from '../../../apps/rallar-black-box/scripts/to-safe-api-timing-record.ts';
 import { writeDistributedRunArtifactAnalysis } from '../../../apps/rallar-black-box/scripts/write-distributed-run-artifact-analysis.ts';
+import { ManagedAdminRealtimeReader } from '../../../packages/shared-test/black-box-runner/cluster-proofs/replica-link/managed-admin-realtime-reader.mts';
 import { computeRtcPoolPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-pool-pressure.ts';
 import type { RtcSignalingTrace } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-signaling-trace.ts';
 import { computeRtcTeardownReport } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/compute-rtc-teardown-report.ts';
 import { computeFormationPressure } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-formation-pressure.ts';
 import { computeHeartbeatCompletions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-heartbeat-completions.ts';
 import { computeHeartbeatWaits } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-heartbeat-waits.ts';
-import { computePublisherPool } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-publisher-pool.ts';
-import { computePublisherReplay } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-publisher-replay.ts';
 import { computeRetryFleet } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-retry-fleet.ts';
 import {
     computeSocketClosures,
@@ -54,8 +40,7 @@ import {
 } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-socket-closures.ts';
 import { computeTopologyHealth } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/compute-topology-health.ts';
 import { computeRtcTransactions } from '../../../packages/shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/transactions/compute-rtc-transactions.ts';
-import { AL_VOLATILE_STORE_EVICTION_INTERVAL_MS } from '../../../packages/shared/alm/ALStoreRetention.ts';
-import { isApiJsonObject, type ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
+import type { ApiJsonValue } from '../../../packages/shared/api/api-json-value.ts';
 
 import { computeAllLocalAlmObservationDeadlines } from './compute-all-local-alm-observation-deadlines.ts';
 import { stopWorkersWithRtcConfirmation } from './confirm-rtc-teardown.ts';
@@ -102,12 +87,10 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         readFullStackApiBaseUrl({ VITE_RALLAR_API_BASE_URL: process.env.VITE_RALLAR_API_BASE_URL_C })
     ];
     const variant = process.env.RALLAR_BLACK_BOX_SIGNALING_VARIANT ?? 'coordinated';
-    const dispatchFloors = apiUrls.map((url) => readRtcDispatchFloors(process.env, url));
     const reservation = readReservationMode(process.env);
     const restart = readRestartC(process.env);
     const capture = readLivenessCapture(process.env);
     const formation = readFormationPressure(process.env);
-    const answerDelay = readAnswerDelayMode();
     const replay = readRetryReplayMode(process.env);
     expect(new Set(apiUrls).size, 'Replica rotation requires three distinct API endpoints').toBe(3);
     const injectClosingFailure = process.env.RALLAR_BLACK_BOX_INJECT_CLOSING_FAILURE === '1';
@@ -161,7 +144,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         const intervention = await startRtcIntervention({
             runId: manifest.controlRunId,
             storage,
-            timingPath: timingPaths[0],
             expectedAgents,
             signal
         });
@@ -192,8 +174,14 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             // Keep the fleet evidence even when the intervention missed its trigger or lock deadline.
             observations = await Promise.allSettled([intervention.stop(), sampler.stop()]);
         });
-        // Let the volatile store report pre-claim expirations after browser teardown.
-        await wait(AL_VOLATILE_STORE_EVICTION_INTERVAL_MS, undefined, { signal });
+        // Of the process each URL names now: one that was restarted counts from its start.
+        const realtime = new ManagedAdminRealtimeReader();
+        const rtcSignals = await Promise.all(
+            apiUrls.map(async (url) => {
+                const port = Number(new URL(url).port);
+                return (await realtime.read({ baseUrl: url, port })).rtcSignals.counts;
+            })
+        );
         const apiJournal = join(storage, 'api-journal.log');
         const timings = await Promise.all(
             timingPaths.map((path) => readFile(path, 'utf8'))
@@ -216,6 +204,9 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         await writeFile(join(storage, 'analysis', 'rtc-teardown.json'), JSON.stringify(teardown, null, 2), {
             mode: 0o600
         });
+        await writeFile(join(storage, 'analysis', 'rtc-signals.json'), JSON.stringify(rtcSignals, null, 2), {
+            mode: 0o600
+        });
         const pools = await Promise.all(apiUrls.map(async (url) => {
             const path = join(storage, 'api-' + new URL(url).port, 'pool.jsonl');
             return readJournal(path);
@@ -223,10 +214,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         const trace: RtcSignalingTrace = JSON.parse(
             await readFile(join(storage, 'analysis', 'rtc-signaling.json'), 'utf8')
         );
-        const publishers = computePublisherReplay(trace);
-        await writeFile(join(storage, 'analysis', 'rtc-publisher.json'), JSON.stringify(publishers, null, 2), {
-            mode: 0o600
-        });
         const transactions = computeRtcTransactions({
             pools,
             replicaByAgent,
@@ -241,16 +228,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         );
         const pressure = pools.map((pool, index) => computeRtcPoolPressure(records[index], pool));
         await writeFile(join(storage, 'analysis', 'rtc-pool.json'), JSON.stringify(pressure, null, 2), { mode: 0o600 });
-        const publisherPools = computePublisherPool({
-            trace,
-            records,
-            pressure,
-            pools,
-            firstCleanupAtEpochMs: teardown.firstCleanupAtEpochMs
-        });
-        await writeFile(join(storage, 'analysis', 'rtc-publisher-pool.json'), JSON.stringify(publisherPools, null, 2), {
-            mode: 0o600
-        });
         const journals = new Set(await readdir(storage));
         if (capture || formation) {
             const markerFile = 'formation-pressure-start.json';
@@ -450,17 +427,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             }
         }
         expect(expectedAgents.filter((id) => !journals.has('browser-claims-' + id + '.jsonl'))).toEqual([]);
-        const selected = trace.answerReceivers.filter((row) => row.inbound?.claim?.firstSelectorDelayAtEpochMs != null);
-        expect(selected.length, 'Unexpected number of selected answers').toBe(answerDelay ? 1 : 0);
-        if (answerDelay) {
-            const negotiation = trace.negotiations[selected[0].negotiationIndex];
-            if (!negotiation.offerer) {
-                throw new Error('Missing selected answer receiver');
-            }
-            await verifyAnswerDelay(storage, answerDelay, negotiation.offerer);
-        }
-        const delayMode = process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY;
-        if (delayMode === 'dispatch-control' || delayMode === 'sustained') {
+        if (process.env.RALLAR_BLACK_BOX_SCHEDULING_DELAY === 'dispatch-control') {
             expect(
                 trace.answerReceivers.some((row) =>
                     row.receiverCreatedAtEpochMs !== null && row.receiverAdmittedAtEpochMs !== null
@@ -473,77 +440,6 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
                 ),
                 'Missing browser selector and claim evidence'
             ).toBe(true);
-            if (process.env.RALLAR_BLACK_BOX_GROUP_READ_REPLAY === '1') {
-                await verifyGroupReadReplay(storage, expectedAgents);
-            }
-            for (const [index, replica] of publisherPools.entries()) {
-                const enabled = index === 0 || delayMode === 'dispatch-control';
-                const dequeues = records[index].filter((row) =>
-                    row.component === 'rtc-signaling-queue' && row.operation === 'dequeued'
-                );
-                expect(replica.dispatches).toBe(enabled ? dequeues.length : 0);
-                if (!enabled) {
-                    expect(
-                        pools[index].some((row) =>
-                            isApiJsonObject(row) && row.kind === 'query' &&
-                            (row.assignmentMs != null || row.ahead != null || row.transactionPick != null)
-                        )
-                    ).toBe(false);
-                    continue;
-                }
-                expect(replica.publisher, 'No unique publisher for replica ' + index).not.toBeNull();
-                const queue = trace.observedQueue.find((row) => row.publisher === replica.publisher);
-                const rows = queue?.dispatches.toSorted((a, b) => a.ordinal - b.ordinal) ?? [];
-                expect(rows.length).toBe(replica.dispatches);
-                const floors = dispatchFloors[index];
-                expect(rows.length).toBeGreaterThanOrEqual(resolveMinimumRtcDispatches(index, floors));
-                const { assignments } = pressure[index];
-                expect(assignments.length, 'Missing assignment boundaries on replica ' + index).toBeGreaterThan(0);
-                const waiting = assignments.filter((row) => row.waiting !== null);
-                expect(waiting.every((row) => row.ahead !== null), 'Missing queue snapshot for waiting query').toBe(
-                    true
-                );
-                const blocked = waiting.filter((row) => row.ahead?.head === 'transaction');
-                if (index === 0) {
-                    expect(blocked.length, 'No waits behind a transaction on A').toBeGreaterThan(0);
-                }
-                expect(blocked.every((row) => row.transactionPick !== null), 'Missing transaction eligibility').toBe(
-                    true
-                );
-                for (const [position, row] of rows.entries()) {
-                    const target = floors[position] ?? 0;
-                    expect(row.ordinal).toBe(position + 1);
-                    expect(row.requestedMs).toBe(target);
-                    if (target === 0) {
-                        expect(row.heldMs).toBe(0);
-                    }
-                    expect(row.resumedAtEpochMs - row.startedAtEpochMs).toBeGreaterThanOrEqual(target - 2);
-                }
-            }
-        }
-        else if (delayMode !== undefined) {
-            const trigger = timings[0].split('\n').map(successfulEnqueueTime).find((time) => time !== undefined);
-            expect(trigger).toBeDefined();
-            const reports = await Promise.all(apiUrls.map(async (url) => {
-                const file = join(storage, 'api-' + new URL(url).port, 'rtc-scheduling-delay.json');
-                return readFile(file, 'utf8').then((text) => JSON.parse(text), (error) => {
-                    if (error.code === 'ENOENT') {
-                        return null;
-                    }
-                    throw error;
-                });
-            }));
-            expect(reports).toMatchObject([
-                { mode: delayMode, status: 'completed', triggerAtEpochMs: trigger },
-                null,
-                null
-            ]);
-            if (delayMode === 'stall') {
-                expect(reports[0].heldMs).toBeGreaterThanOrEqual(999);
-            }
-            else {
-                expect(reports[0].heldMs).toBeLessThan(100);
-            }
         }
         for (const observation of observations) {
             if (observation.status === 'rejected') {
@@ -562,8 +458,7 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
             ).toBe(true);
         }
         for (const replica of pressure) {
-            expect(replica.overall.correlated).toBeGreaterThan(0);
-            expect(replica.overall.eventLoopMaxLagMs.measured).toBeGreaterThan(0);
+            expect(replica.eventLoopMaxLagMs.measured).toBeGreaterThan(0);
         }
         const evidence = await Promise.all(expectedAgents.map((id) => readCloseEvidence(evidenceDir, id)));
         expect(evidence.filter((row) => row.status !== 'acknowledged')).toEqual([]);
@@ -583,27 +478,22 @@ test('measures 75-agent signaling across three API replicas sharing PostgreSQL',
         expect(await readRtcResultCoverage(results, distributed.commandLinks)).toEqual({ missing: 0, overflow: false });
         const { passedRecipes, failedRecipes } = distributed.rollup.summary;
         expect(passedRecipes + failedRecipes).toBe(credentials.length);
-        expect(trace.observedQueue).toHaveLength(apiUrls.length);
-        for (const queue of trace.observedQueue) {
-            expect(queue.worker?.batches).toBeGreaterThan(0);
-        }
         expect(trace.matchedServerRows).toBeGreaterThan(0);
         const nativeAttemptObserved = trace.negotiations.some(({ answerTiming }) =>
             answerTiming?.answerer?.startedAtEpochMs != null
         );
         expect(nativeAttemptObserved, 'Missing native answering peer evidence').toBe(true);
         const signals = Object.values(trace.summary);
-        expect(signals.some((signal) => signal.localSends.attempts > 0)).toBe(true);
+        expect(signals.some((signal) => signal.localSends > 0)).toBe(true);
         for (const signal of signals) {
-            expect(signal.socketSendMs.measured).toBe(signal.relayDurationMs.measured);
-            // A local send goes by the room its signal names (D1256): a read of the last second (D1278) or a new one of
-            // one query, or two when the room's row changed.
-            const { attempts, byRoomReadQueryCount, withQueriesBesideRoomRead } = signal.localSends;
-            const { 0: remembered = 0, 1: probed = 0, 2: readAgain = 0 } = byRoomReadQueryCount;
-            expect(remembered + probed + readAgain).toBe(attempts);
-            // The session route decides it from memory, without a query (D1254).
-            expect(withQueriesBesideRoomRead).toBe(0);
+            // A signal that goes over a link is written by the process at its other end.
+            expect(signal.socketSendMs.measured).toBe(signal.localSends);
         }
+        for (const { dropped } of rtcSignals) {
+            expect(dropped.failed + dropped.invalid).toBe(0);
+        }
+        expect(rtcSignals.some(({ accepted }) => accepted > 0)).toBe(true);
+        expect(rtcSignals.some(({ received }) => received > 0), 'No signal crossed the links').toBe(true);
         expect(result.right, 'See the distributed run and trace for the recipe outcome').toBe(true);
         if (variant === 'immediate') {
             expect(teardown.layout.closingControl?.unknownReadinessAgents).toBe(0);

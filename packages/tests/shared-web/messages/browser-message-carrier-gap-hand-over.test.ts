@@ -177,6 +177,7 @@ function createDispatchFixture(enqueueRtcLeg: EnqueueRtcLeg): DispatchFixture {
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => undefined
     });
     return {

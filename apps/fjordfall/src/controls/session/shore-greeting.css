@@ -1,0 +1,22 @@
+.resident-tip.shore-greeting {
+    gap: 8px;
+    color: var(--mint);
+}
+.resident-tip.shore-greeting svg { width: 44px; }
+.shore-greeting button { margin-left: auto; padding-inline: 8px; }
+
+@media (min-width: 480px) and (max-height: 420px) and (orientation: landscape) {
+    dialog.first-friend[open] {
+        display: grid;
+        width: min(96vw, 600px);
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: center;
+    }
+    .first-friend > :is(.row, p, small) { grid-column: 1/-1; }
+    .first-friend:not(:has(.shore-greeting)) .companion-profile { grid-column: 1/-1; }
+}
+
+.first-friend .companion-profile input { min-width: 0; width: 100%; height: 44px; }
+
+.first-friend .companion-profile label { display: grid; gap: 3px; font-size: 14px; }
+.first-friend .companion-profile input::placeholder { color: var(--soft); opacity: 1; }

@@ -263,16 +263,14 @@ describe('SessionRouteHandover', () => {
         cluster.publishFailure = new Error('database gone');
         await b.connect(2);
         await cluster.timers.advance(1_000);
-        expect(b.failures.map((failure) => failure.message)).toEqual([
-            'session-route-claim notice was not published',
-            'Session route claim repeat failed'
-        ]);
+        expect(b.failures.map((failure) => failure.message)).toEqual(['session-route-claim notice was not published']);
         expect(b.failures[0]?.cause).toBe(cluster.publishFailure);
 
         cluster.publishFailure = undefined;
         await cluster.timers.advance(4_000);
         await cluster.deliverAll();
 
+        expect(b.failedCounts).toEqual([2]);
         expect(older?.closedWith).toEqual(REPLACED);
         expect(b.route(2)).toBe('here');
     });
@@ -340,7 +338,8 @@ describe('SessionRouteHandover', () => {
             onDeliveryRefused: () => undefined,
             onFailure: (error) => {
                 throw error;
-            }
+            },
+            onPublishedAgain: () => undefined
         });
         const stop = handover.start();
 

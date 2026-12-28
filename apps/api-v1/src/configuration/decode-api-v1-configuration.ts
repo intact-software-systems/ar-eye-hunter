@@ -10,6 +10,7 @@ import { API_MUTATION_COMPLETION_WAIT_MAX_ELAPSED_MS } from '@shared/api/mutatio
 import { decodeRallarCrdtDocumentTypePolicies } from '@shared/crdt/mod.ts';
 import { InboxQueueReader } from '@shared/services/inbox-queue-reader.ts';
 import { WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS } from '@shared/services/ws-queue-box-server/capacity/ws-queue-box-server-capacity-limits.ts';
+import { orderCrdtDocumentPolicies } from '../crdt/order-crdt-document-policies.ts';
 import { decodeApiV1Nearby } from '../nearby/decode-api-v1-nearby.ts';
 import { decodeApiV1Group } from './decode-api-v1-group.ts';
 import { decodeApiV1Matchmaking } from './decode-api-v1-matchmaking.ts';
@@ -100,13 +101,14 @@ export function decodeApiV1Configuration(
         hardwareConcurrency: input.hardwareConcurrency
     });
     const roomWsTopics = decodeApiV1RoomWsTopics(decoder);
+    const database = decodeDatabase(decoder, secrets);
     const configuration: ApiV1Configuration = {
         nearby: decodeApiV1Nearby(secrets.nearby, decoder),
         webPush: readWebPush(secrets.webPushVapid, decoder),
         profile: decodeProfile(decoder, structuredValues, input),
         http: decodeHttp(decoder, structuredValues),
         publicApi: decodePublicApi(decoder),
-        database: decodeDatabase(decoder, secrets),
+        database,
         authentication,
         clientSessions: decodeClientSessions(decoder, authentication),
         stateApi: decodeStateApi(decoder),
@@ -124,7 +126,7 @@ export function decodeApiV1Configuration(
         wsCapacityLimits: decodeWsCapacityLimits(decoder),
         blackBox: decodeBlackBox(decoder, structuredValues, secrets),
         observability: decodeObservability(decoder),
-        replicaLink: decodeReplicaLink(decoder)
+        replicaLink: decodeReplicaLink(decoder, database.pubSub)
     };
     validateApiV1ConfigurationInvariants(decoder, {
         ...configuration,
@@ -668,19 +670,16 @@ function decodeCrdt(
     const value = decoder.sourceValue('crdt.documentTypePolicies');
     try {
         const policies = decodeRallarCrdtDocumentTypePolicies(value);
-        const keys = policies.map(toCrdtPolicyKey);
-        if (new Set(keys).size !== keys.length) {
+        const documentTypePolicies = orderCrdtDocumentPolicies(policies);
+        if (!documentTypePolicies) {
             decoder.sourceIssue(
                 'crdt.documentTypePolicies',
                 'duplicate-policy',
                 'CRDT document type policies must not contain duplicate scopes.'
             );
+            return { documentTypePolicies: [] };
         }
-        return {
-            documentTypePolicies: [...policies].sort((left, right) =>
-                toCrdtPolicyKey(left).localeCompare(toCrdtPolicyKey(right))
-            )
-        };
+        return { documentTypePolicies };
     }
     catch {
         decoder.sourceIssue(
@@ -705,22 +704,6 @@ function decodeWsCapacityLimits(
         return WS_QUEUE_BOX_SERVER_DEFAULT_CAPACITY_LIMITS;
     }
     return decoded.right!;
-}
-
-function toCrdtPolicyKey(
-    policy: Readonly<{
-        applicationId?: string;
-        workspaceId?: string;
-        scope?: string;
-        documentType: string;
-    }>
-): string {
-    return [
-        policy.applicationId ?? '*',
-        policy.workspaceId ?? '*',
-        policy.scope ?? 'any',
-        policy.documentType
-    ].join('\u0000');
 }
 
 function decodeBlackBox(
@@ -810,16 +793,23 @@ function decodeParties(decoder: ApiV1ConfigurationValueDecoder): ApiV1PartiesCon
 }
 
 /**
- * None of the six settings leaves the links off. Any of them asks for the links, and then each one missing is an
- * issue of its own: a process must not start half a link, and never one without its certificate.
+ * PostgreSQL pub/sub and any of the six settings ask for the links, and then each one missing is an issue of its own:
+ * a process that others run beside must not start without its links, which alone carry an RTC signal to them.
  */
-function decodeReplicaLink(decoder: ApiV1ConfigurationValueDecoder): ApiV1ReplicaLinkConfiguration {
+function decodeReplicaLink(
+    decoder: ApiV1ConfigurationValueDecoder,
+    pubSub: ApiV1DatabaseConfiguration['pubSub']
+): ApiV1ReplicaLinkConfiguration {
     const given = REPLICA_LINK_SETTING_PATHS.filter((path) => decoder.hasValue(path));
-    if (given.length === 0) {
+    if (given.length === 0 && pubSub !== 'postgres') {
         return { mode: 'disabled' };
     }
     for (const path of REPLICA_LINK_SETTING_PATHS.filter((candidate) => !given.includes(candidate))) {
-        decoder.invariant(path, 'incomplete-replica-link', 'Replica links need all six of their settings, or none.');
+        decoder.invariant(
+            path,
+            'incomplete-replica-link',
+            'Replica links need all six of their settings, which RALLAR_DB_PUBSUB=postgres requires.'
+        );
     }
     if (given.length < REPLICA_LINK_SETTING_PATHS.length) {
         return { mode: 'disabled' };

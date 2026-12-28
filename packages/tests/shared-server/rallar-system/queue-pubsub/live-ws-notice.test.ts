@@ -257,7 +257,7 @@ describe('live WS notice codec', () => {
         }
     });
 
-    it('recovers a peer key by its sender\'s scope for an RTC signal and a unicast that names no room, by its admitted audience for a room unicast', () => {
+    it('recovers a peer key by its sender\'s scope for a unicast that names no room, by its admitted audience for a room unicast', () => {
         // Pins the publisher's rule and the receiving process's rule as the one classifier both read.
         const appNotice = (targets: ALMessage['targets'], topicId = 'app.notice'): ALMessage => ({
             ...message(),
@@ -267,12 +267,11 @@ describe('live WS notice codec', () => {
         });
 
         expect([
-            appNotice({ mode: 'unicast', toPeerId: 'session-1' }, 'rtc-signaling'),
             appNotice({ mode: 'unicast', toPeerId: 'session-1' }),
             appNotice({ mode: 'unicast', toPeerId: 'session-1', groupRef }),
             appNotice({ mode: 'unicast', toPeerId: 'session-1' }, 'room.match'),
             appNotice({ mode: 'broadcast', scope: 'world' })
-        ].map(resolvePeerKeyRecovery)).toEqual(['sender-scope', 'sender-scope', 'room-admitted', undefined, undefined]);
+        ].map(resolvePeerKeyRecovery)).toEqual(['sender-scope', 'room-admitted', undefined, undefined]);
     });
 
     it('uses a canonical key for an oversized unicast that names no room', () => {
@@ -292,16 +291,16 @@ describe('live WS notice codec', () => {
         expect(encoded).toMatchObject({ kind: 'inbound-key', notice: { delivery: 'inbound-key', audienceMode: 'peer', scope } });
     });
 
-    it('uses a canonical key at the exact RTC peer notice boundary', () => {
-        const rtcMessage: ALMessage = {
+    it('uses a canonical key at the exact peer notice boundary', () => {
+        const large: ALMessage = {
             ...message('x'.repeat(8_000)),
-            route: { ...message().route, topicId: 'rtc-signaling' },
-            payload: { ...message('x'.repeat(8_000)).payload, typeId: 'rtc-signaling' },
+            route: { ...message().route, topicId: 'app.notice' },
+            payload: { ...message('x'.repeat(8_000)).payload, typeId: 'app.notice' },
             targets: { mode: 'unicast', toPeerId: 'session-1' }
         };
         const input = {
             ...publication(),
-            message: rtcMessage,
+            message: large,
             audience: { mode: 'peer' as const, recipientSessionIds: ['session-1'] },
             inbound: { namespace: 'ws', reference: { senderId: 'sender', msgId: 'message-1' } }
         };
@@ -313,7 +312,7 @@ describe('live WS notice codec', () => {
         }
         const empty = encodeLiveWsNotice({
             ...input,
-            message: { ...rtcMessage, payload: { ...rtcMessage.payload, resource: JSON.stringify('') } }
+            message: { ...large, payload: { ...large.payload, resource: JSON.stringify('') } }
         });
         expect(empty.kind).toBe('inline');
         if (empty.kind !== 'inline') {
@@ -323,7 +322,7 @@ describe('live WS notice codec', () => {
         const withResource = (length: number) =>
             encodeLiveWsNotice({
                 ...input,
-                message: { ...rtcMessage, payload: { ...rtcMessage.payload, resource: JSON.stringify('x'.repeat(length)) } }
+                message: { ...large, payload: { ...large.payload, resource: JSON.stringify('x'.repeat(length)) } }
             });
         expect(withResource(7_999 - baselineBytes)).toMatchObject({ kind: 'inline' });
         expect(withResource(8_000 - baselineBytes)).toMatchObject({ kind: 'inbound-key' });

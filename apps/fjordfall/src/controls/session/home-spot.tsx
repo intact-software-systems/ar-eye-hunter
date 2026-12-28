@@ -1,0 +1,80 @@
+import { useEffect, useState } from 'react';
+
+import type { WorldObject } from '../../world/fjord-world.ts';
+import { canSwitchWorld } from '../../world/studio-view.ts';
+import type { PlayControls } from '../play-session.tsx';
+import { useHomePosition } from './use-home-position.ts';
+import './home-spot.css';
+
+export function HomeSpot(controls: PlayControls & { readonly occupied: WorldObject | undefined; }) {
+    const { occupied, mode, swimmer } = controls;
+    const rider = occupied?.abilities?.enabled.some((name) => name === 'Drive' || name === 'Fly');
+    const item = mode === 'Become' ? swimmer : !mode && rider ? occupied : undefined;
+    return item ? <HomeActions key={item.id} controls={controls} item={item} /> : null;
+}
+
+function KeepNearby({ distance, disabled, keep }: { distance: number; disabled: boolean; keep: () => void; }) {
+    const [ready, enable] = useState(false);
+    useEffect(() => {
+        // A double tap on Keep here must not confirm a different spot.
+        const timer = setTimeout(() => enable(true), 500);
+        return () => clearTimeout(timer);
+    }, []);
+    return (
+        <button className="primary" disabled={disabled || !ready} onClick={keep}>
+            Keep nearby · {Math.ceil(distance * 10) / 10}&nbsp;m from your chosen spot
+        </button>
+    );
+}
+
+const saveMessages = {
+    Conflict: 'Changed in another tab',
+    Retry: 'Could not save',
+    Saving: 'Saving…'
+};
+
+function HomeActions({ controls, item }: { readonly controls: PlayControls; readonly item: WorldObject; }) {
+    const { studio } = controls.props;
+    const view = studio.snapshot();
+    const { world, status } = view;
+    const saved = status === 'Saved';
+    const disabled = !canSwitchWorld(view);
+    const { accepted, away, issue, choose, confirm, distance } = useHomePosition(controls, item);
+    const location = accepted ? item.name + ' lives here · Saved' : away ? 'Away from home' : 'Lives here';
+    const hint = saved ? issue || location : saveMessages[status];
+    return (
+        <div className="home-spot">
+            <small role="status" aria-label={item.name}>{hint} · {world.name}</small>
+            {accepted && saved
+                ? (
+                    <>
+                        <button onClick={() => confirm(undefined)}>Keep playing</button>
+                        <button className="primary" disabled={disabled} onClick={() => void studio.freshPaper()}>
+                            Draw another
+                        </button>
+                        <button
+                            disabled={disabled}
+                            onClick={() => {
+                                studio.mode('Build');
+                                studio.history(false);
+                            }}
+                        >
+                            Undo
+                        </button>
+                    </>
+                )
+                : (away || issue) && (
+                    <>
+                        {distance !== undefined
+                            ? <KeepNearby distance={distance} disabled={disabled} keep={() => choose(true)} />
+                            : (
+                                <button className="primary" disabled={disabled} onClick={() => choose(true)}>
+                                    Keep here
+                                </button>
+                            )}
+                        <button disabled={disabled} onClick={() => choose(false)}>Return home</button>
+                    </>
+                )}
+        </div>
+    );
+}

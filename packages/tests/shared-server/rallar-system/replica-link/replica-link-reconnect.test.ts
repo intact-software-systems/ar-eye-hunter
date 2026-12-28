@@ -211,7 +211,7 @@ describe('what a replica link reports of itself', () => {
         accepted[0]!.socket.send(hello(B, A));
         await cluster.sockets.settle();
         await advance(cluster, REPLICA_LINK_DEFAULT_TIMING.heartbeatIntervalMs);
-        const ping = accepted[0]!.texts.find((text) => text.includes('"ping"'));
+        const ping = accepted[0]!.texts.findLast((text) => text.includes('"ping"'));
 
         await a.timers.advance(50);
         accepted[0]!.socket.send(ping!.replace('"ping"', '"pong"'));

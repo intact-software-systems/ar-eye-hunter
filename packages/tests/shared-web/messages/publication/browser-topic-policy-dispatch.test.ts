@@ -566,6 +566,7 @@ function createTopicPolicyDispatchFixture(input: TopicPolicyFixtureInput): Topic
         deliveries,
         sessionDeliveries,
         publicationStages: new BrowserPublicationStages(),
+        readRoomSessions: () => [],
         readPublicationPermissions: () => input.permissions
     });
     return { dispatch, deliveries, context, admitted };

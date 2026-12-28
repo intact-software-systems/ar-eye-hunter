@@ -1,0 +1,247 @@
+.drawing > .swatches .paper-toggle {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    background: #f6f0de;
+    color: #172330;
+}
+.drawing > .swatches .paper-toggle[aria-pressed=true] {
+    color: #f6f0de;
+    background: #172330;
+}
+
+/* Width shares the Material slot so changing tools never moves a colour. */
+.drawing > .swatches:has(.paper-toggle) {
+    display: grid;
+    grid-template-columns: 108px 72px 44px minmax(132px, auto) 44px;
+}
+.drawing > .swatches:has(.paper-toggle) select {
+    width: 100%;
+    min-width: 0;
+}
+.drawing > .swatches:has(.paper-toggle):not(:has(.brush-width)) select { grid-column: span 2; }
+.drawing > .swatches:has(.paper-toggle) .colour-strip { min-width: 132px; }
+@media (max-width: 520px) {
+    .drawing > .swatches:has(.paper-toggle) {
+        width: 100%;
+        gap: 0;
+        padding-inline: 0;
+        grid-template-columns: clamp(52px, 100% - 308px, 100px) 44px 44px minmax(132px,1fr) 44px;
+    }
+    .drawing > .swatches:has(.paper-toggle) select:is(.brush-width,[aria-label=Material]) {
+        appearance: none;
+        background-image: none;
+        padding: 1px;
+        text-align: center;
+        font-size: 13px;
+    }
+}
+@media (max-width: 361px) and (orientation: portrait) {
+    /* On the narrowest paper, use the start of the navigation row to keep two colours visible. */
+    .studio.draw:has(.paper-action) > header > nav { padding-left: 60px; }
+    .studio.draw:has(.paper-action) .drawing > .swatches {
+        grid-template-columns: minmax(52px,1fr) 44px 176px 44px;
+    }
+    .studio.draw:has(.paper-action) .paper-toggle {
+        position: absolute;
+        left: env(safe-area-inset-left);
+        bottom: env(safe-area-inset-bottom);
+        width: 60px;
+        z-index: 2;
+    }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+    .drawing > .swatches:has(.open-materials):has(.paper-toggle) {
+        grid-template-columns: minmax(0,1fr) 44px 44px 44px;
+        gap: 2px;
+        padding-inline: 0;
+    }
+    .drawing > .swatches:has(.paper-toggle):has(.open-materials) .open-materials { grid-column: 4; }
+    .drawing > .swatches:has(.paper-toggle):has(.brush-width) select {
+        appearance: none;
+        background-image: none;
+        padding: 1px;
+        text-align: center;
+        font-size: 13px;
+    }
+}
+
+.studio.draw > header > nav:has(> .paper-action) {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--tool-gap);
+    margin-left: auto;
+    flex-wrap: wrap;
+}
+.studio.draw > header > nav:has(.paper-action) > button[aria-pressed] { flex-basis: 68px; }
+.studio.draw > header:has(.paper-action) { padding-right: 4px; }
+.studio.draw > header:has(.paper-action) .save { margin-left: 0; }
+.studio.draw:has(.tools[data-folded=true]) > header > nav > .paper-shortcut,
+.drawing .tools[data-folded=true] button[data-shape=true]:not([aria-pressed=true]),
+.drawing .tools[data-folded=true]:has([data-shape=true][aria-pressed=true]) button[data-tool=Brush],
+.drawing:has(.tools[data-folded=true]) .drawing-actions > button:not(.primary,.wake,.hide-guide),
+.drawing .drawing-actions > span {
+    display: none;
+}
+@media (max-width: 700px), (max-height: 560px) and (orientation: landscape) {
+    .studio.draw > header:has(.paper-action) .save { margin-left: auto; }
+    .studio.draw > header > nav:has(.paper-action) > button {
+        padding-inline: 1px;
+        font-size: 12px;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .studio.draw > header:has(.paper-action) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0;
+        padding: 0;
+        border: none;
+    }
+    .studio.draw > header:has(.paper-action) .studio-bar {
+        flex: 1;
+        padding: 0;
+        gap: 0;
+    }
+    .studio.draw > header > nav:has(.paper-action) {
+        width: auto;
+        min-width: 188px;
+        gap: 0;
+    }
+    .studio.draw > header > nav:has(.paper-action) > button[aria-pressed] { flex-basis:44px; }
+}
+
+.studio .drawing {
+    grid-template-columns: repeat(7, minmax(44px, 124px));
+    grid-template-rows: minmax(0,1fr) auto auto auto;
+    justify-content: center;
+    row-gap: 4px;
+    column-gap: clamp(0px, 100vw - 334px, 4px);
+    padding: 4px;
+}
+.drawing .board {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: center;
+    width: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right) - 8px);
+}
+.drawing > .swatches {
+    grid-column: 1 / -1;
+    grid-row: 2;
+}
+.drawing .tools, .drawing .drawing-actions {
+    display: contents;
+}
+.drawing .tools button, .drawing .drawing-actions > button {
+    width: 100%;
+    grid-row: 3;
+    gap: 0;
+    padding: 0;
+    line-height: 1.1;
+    white-space: normal;
+    font-size: 12px;
+}
+.drawing .tools button[data-shape=false],
+.drawing .tools[data-folded=true] button,
+.drawing .tools .fold-tools,
+.drawing .drawing-actions > :is(.wake,.primary) {
+    grid-row: 4;
+}
+.drawing .tools .fold-tools { color: var(--mint); }
+.drawing .drawing-actions > button.wake { grid-column: 6; }
+.drawing .drawing-actions > button.primary { grid-column: 7; }
+.drawing .drawing-actions > .wake:disabled { visibility: hidden; }
+.drawing .drawing-actions .try-ideas span { display: none; }
+.drawing .drawing-actions > button.hide-guide { width: auto; }
+
+@media (max-width: 440px) {
+    .drawing .tools button, .drawing .drawing-actions > button { font-size: 11px; overflow-wrap: anywhere; }
+    .drawing .tools button[data-tool=Rectangle] { font-size: 10px; letter-spacing: -.5px; }
+    .drawing .tools .fold-tools svg { display: none; }
+    .drawing .drawing-actions > button.primary { padding: 1px; }
+}
+@media (max-width: 390px) and (orientation: portrait) {
+    .studio .drawing { padding-inline: 0; }
+    .drawing .board { width: calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+    .drawing .drawing-actions > button.primary { width: calc(100% - 4px); }
+}
+@media (max-width: 340px) and (orientation: portrait) {
+    .studio .drawing {
+        gap: 2px 0;
+        grid-template-columns: 44px 48px 44px 44px 44px 48px minmax(48px,1fr);
+    }
+    .drawing .drawing-actions > button.wake { width: 44px; }
+    .drawing > .swatches { padding-block: 0; }
+    .drawing .drawing-actions > .drawing-options { letter-spacing: -.4px; }
+    .studio .drawing:has(.tools[data-folded=true]) {
+        grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    .drawing .tools[data-folded=true] {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0;
+        grid-column: 1;
+        grid-row: 4;
+    }
+    .drawing .tools[data-folded=true] button { flex: 1 0 max(44px, 3.8em); }
+    .drawing .tools[data-folded=true] .fold-tools { flex-grow: 0; }
+    .drawing:has(.tools[data-folded=true]) .drawing-actions > button.wake {
+        grid-column: 2;
+        width: max(44px, 3.4em);
+        margin-right: 4px;
+    }
+    .drawing:has(.tools[data-folded=true]) .drawing-actions > button.primary {
+        grid-column: 3;
+        width: max(44px, 3.4em);
+        margin-right: 4px;
+    }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+    .studio .drawing {
+        grid-template-columns: minmax(0,1fr) repeat(4,48px);
+        grid-template-rows: 1fr auto auto minmax(44px,auto) auto auto 1fr;
+        gap: 0;
+        padding: 0;
+    }
+    .drawing .board { width: 100%; grid-column: 1; grid-row: 1 / -1; }
+    .drawing > .swatches:has(.paper-toggle) { grid-column: 2 / -1; grid-row: 5; padding-block: 2px; }
+    .drawing .tools button, .drawing .drawing-actions > button { grid-row: auto; font-size: 11px; }
+    .drawing .tools button[data-tool=Rectangle] { font-size: 10px; letter-spacing: -.4px; }
+    .drawing .tools button[data-shape=false], .drawing .tools[data-folded=true] button[data-shape=true][aria-pressed=true] { grid-row: 2; }
+    .drawing .tools[data-folded] :is(button[data-shape=true],.fold-tools) { grid-row: 3; }
+    .drawing .tools .fold-tools { grid-column: 5; }
+    .drawing .tools .fold-tools svg { display: none; }
+    .drawing .drawing-actions > button { grid-row: 4; }
+    .drawing .drawing-actions > button.wake { grid-column: 2 / 4; grid-row: 6; width: 92px; }
+    .drawing .drawing-actions > button.primary { grid-column: 4 / 6; grid-row: 6; width: 92px; }
+}
+
+.paper-invitation {
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    top: clamp(0px, 25cqh - 25cqw - 34px, 5%);
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 10px;
+    border-radius: 12px;
+    color: white;
+    background: #173549ec;
+    font-size: 13px;
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    width: max-content;
+    max-width: 100%;
+    line-height: 1.35;
+}
+.ink-area:has(.drawing-board:focus-visible) .paper-invitation { display: none; }
+.paper-invitation strong { font-size: 17px; color: #80ffe1; }
+.paper-invitation .short-invitation { display: none; }
+@container (height < 450px) {
+    .paper-invitation { top: 0; padding: 3px 6px; }
+    .paper-invitation > :not(.short-invitation) { display: none; }
+    .paper-invitation .short-invitation { display: block; font-size: 13px; }
+}

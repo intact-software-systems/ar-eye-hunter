@@ -1622,6 +1622,10 @@ and it has no status list.
 - AR Eye Hunter can show the arena its player just left again until the next connection, when the platform reports its
   rooms between Leave without a connection and the page's change to "rejoining" (`rooms.onChange` in
   `start-arena-session-subscriptions.ts`). Forced in a test on 2026-12-25, not seen in a browser.
+- A leave of a room could name the stay it means. Today it belongs to the account: someone who left on a device without a
+  network, and then entered the same room on another one, is taken out of it when the first device tells its leave
+  (D1415). The page keeps such a leave for AR Eye Hunter and Relic Hunters (D1205). A repair gives the leave the stay it
+  ends, and the server ends no later one; it concerns every game, and starts with a red test on the route.
 - Grumpy Town goes on reading a room that is gone about once a second, for all of the 240 s watched
   (2026-12-24, on `main` and with D1202). `OnlineMatch.reconcile` stops the match only when
   `rooms.selected()` is empty, and that still names an archived room after `rooms.current()` is empty.
@@ -1760,19 +1764,27 @@ and it has no status list.
   expiry does not decode. Latent, so not a stated limit. Dropworks' own transport
   was not traced. A repair keeps the row's existing end on a rewrite, and starts
   with a red test.
-- A registered player who presses "Leave town" in Grumpy Town without a connection reads a raw error such as "Failed to
-  fetch", and the page then returns to that town (`online-session.ts`, `leaveTown`; `track-account-town-recovery.ts`).
-  AR Eye Hunter and Relic Hunters keep such a leave and tell the server later (D1205). Found in a review by code and unit
-  probes on 2026-12-26 (D1395). During a round the error is behind the game.
 - In a Grumpy Town lobby a player whom the host loses sight of for a moment must press "Ready" again, and the host "Start
   round" again; nobody is told so. The lobby takes the player out and forgets the choice (`round-roster.ts`,
   `computeTownMatchRoster`). Brought about by five server stalls of 1.8 s in a row: `main` 1 of 11 runs, #1439 4 of 11.
   In 3 of these 5 the round started once both had pressed again, one started without that, and in one the guest's "Ready"
   did not arrive. One stall of 2 s did it in 0 of 15 runs. A repair keeps the choice of a session that comes back, and
   starts with a red test. Found on 2026-12-27 (D1395).
+- A player of Grumpy Town whose session has ended and who presses "Join town" gets the sign-in form without a reason:
+  room entry takes the server's 401 as a failed entry. Found with a scratch test in the review of D1410 on 2026-12-27;
+  by reading it is older than that change.
 - Grumpy Town does not say why it cannot connect (`town-connection-notice.ts`): a player
   refused for a slow connection reads "Grumpy Town could not be
   reached." and not that the connection is too slow. Read in code (D1199, #1268).
+- Should AR Eye Hunter bring a player back into their arena after a reload when they also have a scheduled session open in
+  the panel? Creating a session opens it too. The page then keeps the session's preview as its destination and not the
+  arena. The player stands outside; the page tells them only about the session ("You are a room member. Enter the lobby when
+  it opens…") and not about the arena. "Return" under "Recent rooms" brings them back in one press. Seen in Chromium on
+  `main` without any outage: 3 of 3 reloads, "Return" tried once. Relic Hunters enters its room again in the same case, 2 of
+  2. Found on 2026-12-27 while testing #1456.
+- Dropworks, as decided by the coordinating session and not as a defect (D1412): a page opened while the server is down
+  tries its first connect once (`enter-workshop.ts`, `startWorkshopSession`, read in code and not run). The other three
+  games go on trying.
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199, #1268).

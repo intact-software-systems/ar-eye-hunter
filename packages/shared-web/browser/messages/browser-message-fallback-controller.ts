@@ -23,10 +23,10 @@ const TRACK_TASK_MAX_HOLD_MS = AL_MESSAGE_RESOURCE_LIMITS.gapRenewalIntervalsMs.
 
 /**
  * The admitted RTC leg of an `rtc-with-ws-fallback` send: what a hand-over needs, and the dispatch's own
- * admission of the same envelope on WS, so the dispatch stays the one place that admits (Q2).
+ * admission of the message on WS, so the dispatch stays the one place that admits (Q2).
  */
 export interface BrowserMessageFallbackCandidate {
-    /** The envelope the RTC admission returned: its frozen audience and its deadline travel to WS unchanged. */
+    /** The envelope the RTC admission returned: its deadline travels to WS unchanged, its audience whole or in part (D1440). */
     readonly message: ALMessage;
     /** The middleware whose RTC owner hands the message over. */
     readonly context: ApiMiddleware;
@@ -79,7 +79,7 @@ export namespace BrowserMessageFallbackController {
  * Post-admission fallback for `rtc-with-ws-fallback` (D56). The registry hands it every settlement it
  * records; on a declared retryable outcome of a watched RTC leg inside the unchanged deadline it hands the
  * message to WS once: the RTC owner ends its own work without a `cancelled`, and the dispatch admits the
- * same envelope on WS. A durable message resumed after a reload is watched once its page owns the session's durable
+ * message on WS. A durable message resumed after a reload is watched once its page owns the session's durable
  * work, with a WS re-admission rebuilt from its stored envelope (P4).
  *
  * The WS pair admits an ordering track's sequences in ascending order (ruling 9): the WS server reads a sequence
@@ -100,7 +100,7 @@ export class BrowserMessageFallbackController {
         this.trackRuns = new KeyedSerialRuns({ timers, maxHoldMs: TRACK_TASK_MAX_HOLD_MS });
     }
 
-    /** The first registration of a msgId wins: a fallback re-sends the same envelope. */
+    /** The first registration of a msgId wins: a fallback re-sends the same message. */
     watch(candidate: BrowserMessageFallbackCandidate): void {
         const msgId = candidate.message.id.msgId;
         if (!this.watches.has(msgId)) {

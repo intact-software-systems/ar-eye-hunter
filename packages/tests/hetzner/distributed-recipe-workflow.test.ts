@@ -9,6 +9,7 @@ import {
     readFile,
     rename,
     rm,
+    stat,
     writeFile
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -131,6 +132,7 @@ interface RemoteRecipeScenario {
     /** Server timing selection and the API env file the controller reads it back from. */
     readonly serverTiming?: Readonly<{ requested: string; apiEnvFile: string; }>;
     /** Absent when the control server accepts the run's manifest. */
+    readonly rolloutExit?: number;
     readonly manifestCheckExit?: number;
 }
 
@@ -463,6 +465,7 @@ async function deliverOlderControllerScripts(context: TestContext, fixture: Remo
     await mkdir(path.dirname(checkedOutController), { recursive: true });
     await rename(fixture.controllerDirectory, checkedOutController);
     await rm(path.join(checkedOutController, 'rallar-api-rollout-cause.sh'));
+    await rm(path.join(checkedOutController, 'rallar-public-rollout.sh'));
     await rm(path.join(checkedOutController, 'rallar-control-server.sh'));
     for (const step of steps.filter(({ uses, with: input }) => uses?.startsWith('actions/checkout@') && input?.path !== undefined)) {
         const checkedOutPath = String(step.with?.['sparse-checkout']);
@@ -514,7 +517,8 @@ async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): P
     const scripts = {
         '10-stop-headless-workers.sh': 'printf "stop\\n" >> "${OWNED_EFFECTS}"',
         '08-rollout-controller.sh':
-            'printf "rollout|%s|%s|%s|%s\\n" "${RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT}" "${RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE}" "${RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE}" "${RALLAR_RTC_TOPOLOGY_MESH_PARAM_K}" >> "${OWNED_EFFECTS}"',
+            'printf "rollout|%s|%s|%s|%s\\n" "${RALLAR_RTC_TOPOLOGY_DEGREE_LIMIT}" "${RALLAR_RTC_TOPOLOGY_TREE_MIN_SIZE}" "${RALLAR_RTC_TOPOLOGY_MESH_MIN_SIZE}" "${RALLAR_RTC_TOPOLOGY_MESH_PARAM_K}" >> "${OWNED_EFFECTS}"; ' +
+            'printf "==> Service status\\nprivate journal line\\nRollout complete: old -> new\\n"; exit "${OWNED_ROLLOUT_EXIT}"',
         '09-start-headless-workers.sh': 'printf "start|%s|%s\\n" "${RALLAR_WRITE_HEADLESS_ENV}" "${RALLAR_INSTALL_PLAYWRIGHT}" >> "${OWNED_EFFECTS}"',
         '16-wait-for-control-agents.sh': 'printf "wait\\n" >> "${OWNED_EFFECTS}"',
         '14-run-distributed-recipe.sh': 'printf "recipe\\n" >> "${OWNED_EFFECTS}"; exit "${OWNED_RECIPE_EXIT}"',
@@ -526,11 +530,10 @@ async function writeRemoteRecipeControllerPorts(fixture: RemoteRecipeFixture): P
     for (const [name, body] of Object.entries(scripts)) {
         await writeFile(path.join(fixture.controllerDirectory, name), `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`);
     }
-    // The rule under test, not a boundary: the remote body reads the one the workflow copies to the host.
-    await copyFile(
-        path.join(repoRoot, 'scripts/hosted-rallar/controller/rallar-api-rollout-cause.sh'),
-        path.join(fixture.controllerDirectory, 'rallar-api-rollout-cause.sh')
-    );
+    // The rules under test, not boundaries: the remote body reads the ones the workflow copies to the host.
+    for (const name of ['rallar-api-rollout-cause.sh', 'rallar-controller-lock.sh', 'rallar-public-rollout.sh']) {
+        await copyFile(path.join(repoRoot, 'scripts/hosted-rallar/controller', name), path.join(fixture.controllerDirectory, name));
+    }
 }
 
 function toRemoteRecipeEnvironment(fixture: RemoteRecipeFixture, scenario: RemoteRecipeScenario): Readonly<Record<string, string>> {
@@ -571,6 +574,9 @@ async function runRemoteRecipe(context: TestContext, fixture: RemoteRecipeFixtur
             cwd: repoRoot,
             env: {
                 ...process.env,
+                HOME: fixture.directory,
+                RALLAR_CONTROLLER_LOCK_ROOT: fixture.directory,
+                OWNED_ROLLOUT_EXIT: String(scenario.rolloutExit ?? 0),
                 PATH: `${fixture.directory}${path.delimiter}${process.env.PATH ?? ''}`,
                 RUNNER_TEMP: fixture.directory,
                 GITHUB_OUTPUT: path.join(fixture.directory, 'run-output.txt'),
@@ -749,6 +755,40 @@ describe('Hetzner workflow contracts and effects', () => {
             'exit_code=0',
             'exit_code=1'
         ]);
+    });
+
+    it('keeps the servers\' own log lines out of the public log of a rollout, and in a private file on the host', async (context) => {
+        const fixture = await createRemoteRecipeFixture(context);
+        const outcome = await runRemoteRecipe(context, fixture, {
+            phase: 'prepare',
+            agentSource: 'external',
+            rollout: true,
+            sourceHash: 'owned-source-hash',
+            recipeExit: 0,
+            topology: {}
+        });
+        const publicText = outcome.stdout + outcome.stderr + await readFile(path.join(fixture.directory, 'hetzner-operation.log'), 'utf8');
+        expect(publicText).not.toContain('private journal line');
+        expect(publicText).toContain('Rollout complete: old -> new');
+        const hostLog = path.join(fixture.directory, 'rallar-controller-rollout.log');
+        expect(await readFile(hostLog, 'utf8')).toContain('private journal line');
+        expect((await stat(hostLog)).mode & 0o777).toBe(0o600);
+    });
+
+    it('ends the preparation when the rollout fails, and names the file with its full output', async (context) => {
+        const fixture = await createRemoteRecipeFixture(context);
+        const outcome = await runRemoteRecipe(context, fixture, {
+            phase: 'prepare',
+            agentSource: 'external',
+            rollout: true,
+            rolloutExit: 5,
+            sourceHash: 'owned-source-hash',
+            recipeExit: 0,
+            topology: {}
+        });
+        expect(await readFile(path.join(fixture.directory, 'run-output.txt'), 'utf8')).toContain('exit_code=5\n');
+        await expect(readFile(fixture.markerPath)).rejects.toMatchObject({ code: 'ENOENT' });
+        expect(outcome.stdout + outcome.stderr).toContain('~/rallar-controller-rollout.log');
     });
 
     // A diagnostic run leaves the API instrumented; a later prepare without a rollout must not inherit that.
@@ -1443,6 +1483,7 @@ describe('Hetzner workflow contracts and effects', () => {
                     const name of [
                         ...startScripts,
                         'rallar-api-rollout-cause.sh',
+                        'rallar-public-rollout.sh',
                         '17-export-run-journals.sh',
                         '22-export-own-run-journals.sh'
                     ]
@@ -1475,7 +1516,7 @@ describe('Hetzner workflow contracts and effects', () => {
             });
 
             expect(steps.map((step) => step.with?.path)).toContain('.rallar-workflow');
-            for (const name of startScripts) {
+            for (const name of [...startScripts, 'rallar-public-rollout.sh']) {
                 expect(await readFile(path.join(directory, 'host/rallar-controller', name), 'utf8')).toBe('own');
             }
         }

@@ -1,8 +1,13 @@
+import { isApiJsonObject, type ApiJsonValue } from '@shared/api/api-json-value.ts';
+
 import { createMatch, playTurn, resign, type Seat, type TableRules, type TurnState } from '../table-match.ts';
 import type { TableParticipant } from '../table-participants.ts';
 import {
+    isAcknowledgement,
+    isTableSnapshot,
     sameParticipant,
     seatOf,
+    type PositionDecoder,
     type TableAcknowledgement,
     type TableIntent,
     type TableSnapshot
@@ -37,6 +42,53 @@ export class TableAuthority<P extends TurnState, A> {
             phase: 'lobby',
             match: createMatch(config.rules, config.newId())
         };
+    }
+
+    saveForReload(key: string): void {
+        try {
+            sessionStorage.removeItem(key);
+            sessionStorage.setItem(
+                key,
+                JSON.stringify({
+                    snapshot: this.current,
+                    decisions: Array.from(this.decisions.values())
+                })
+            );
+        }
+        catch {
+            // Storage may be unavailable. A missing checkpoint must never start a replacement match.
+        }
+    }
+
+    restore(key: string, isPosition: PositionDecoder<P>): boolean {
+        try {
+            const saved = sessionStorage.getItem(key);
+            sessionStorage.removeItem(key);
+            if (!saved) {
+                return false;
+            }
+            const value: ApiJsonValue = JSON.parse(saved);
+            if (!isApiJsonObject(value)) {
+                return false;
+            }
+            const { snapshot, decisions } = value;
+            if (
+                !isTableSnapshot(snapshot, this.config.rules, isPosition) ||
+                snapshot.epoch !== this.config.epoch ||
+                (snapshot.phase !== 'lobby' && seatOf(snapshot, this.config.owner) === undefined) ||
+                !Array.isArray(decisions) || !decisions.every(isAcknowledgement)
+            ) {
+                return false;
+            }
+            for (const ack of decisions) {
+                this.decisions.set(JSON.stringify([ack.principalId, ack.matchId, ack.id]), ack);
+            }
+            this.current = snapshot;
+            return true;
+        }
+        catch {
+            return false;
+        }
     }
 
     snapshot(): TableSnapshot<P> {

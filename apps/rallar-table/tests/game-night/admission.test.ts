@@ -29,6 +29,35 @@ const access = {
     expiresAtEpochMs: issuedAtEpochMs + ROOM_GUEST_LIFETIME_MS
 };
 
+it('resumes the current friend series until the player explicitly leaves', () => {
+    const query = new URLSearchParams();
+    const first = { groupId: 'table', principalId: 'alex', series: '' };
+    gameNightNavigation.rememberFriendTable(first);
+    expect(gameNightNavigation.shortcut(query, false, false)).toEqual({ mode: 'friend', link: '' });
+    expect(activeVisit).toEqual({ friendTable: first });
+
+    const switched = { ...first, series: 'second' };
+    gameNightNavigation.rememberFriendTable(switched);
+    expect(activeVisit).toEqual({ friendTable: switched });
+    gameNightNavigation.rememberFriendTable(undefined);
+    expect(gameNightNavigation.shortcut(query, false, false)).toBeUndefined();
+    expect(activeVisit).toEqual({});
+});
+
+it('keeps friend play and leaving available when the browser refuses history writes', () => {
+    const denied = vi.spyOn(window.history, 'replaceState').mockImplementation(() => {
+        throw new DOMException('History unavailable', 'SecurityError');
+    });
+    try {
+        gameNightNavigation.rememberFriendTable({ groupId: 'table', principalId: 'alex', series: '' });
+        gameNightNavigation.rememberFriendTable(undefined);
+        expect(gameNightNavigation.friendTable).toBeUndefined();
+    }
+    finally {
+        denied.mockRestore();
+    }
+});
+
 it('resumes the host’s party only from the original Game Night visit after returning to the library', async () => {
     const lobby = { ...scope, groupId: 'hosted' };
     gameNightNavigation.hostFromParty('blue-house');

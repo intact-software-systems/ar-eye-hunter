@@ -5,6 +5,7 @@ import type { ALMessageRejection } from '../../../al-contracts/al-message-persis
 import type { ALInboundMessageRuntime } from '../../../alm/inbound/al-inbound-message-runtime.ts';
 import { Either } from '../../../resilience/Either.ts';
 import type { ConnectionContext } from '../../../websocket/json-web-socket-server.ts';
+import type { OnDirectWebSocketServerMessageCallback } from '../../queue-message-callbacks.ts';
 import type { WsQueueBoxServerFrame } from '../capacity/compute-ws-queue-box-server-frame-admission.ts';
 import type { WsQueueBoxServerCapacityRefusal } from '../capacity/ws-queue-box-server-capacity-limits.ts';
 import type {
@@ -39,6 +40,8 @@ export namespace WsQueueBoxServerSocketIngress {
         readonly isCurrentConnection: (connection: ConnectionContext) => boolean;
         readonly senderCapacity: WsQueueBoxServerSenderCapacity;
         readonly capacityNack: WsQueueBoxServerCapacityNack;
+        /** The topics whose messages skip the inbound runtime, read for each authorized message. */
+        readonly directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
     }
 
     /** A socket frame the connection gate judged: the connection it came in on, and the gate's hold on it. */
@@ -76,6 +79,7 @@ export namespace WsQueueBoxServerSocketIngress {
  * let through, and an attached receipt observer records the decision the sender is answered with. A gate's refusal is
  * answered at once with the `capacity` rejection and one `overloaded` NACK attempt: nothing is stored, delivered or
  * receipted for it. A frame refused past the connection's read allowance is not decoded, so no NACK can name its message.
+ * A message whose topic has a direct callback goes to it in place of the inbound runtime, past the same gates and authority.
  */
 export class WsQueueBoxServerSocketIngress {
     readonly #serverPeerId: string;
@@ -88,6 +92,7 @@ export class WsQueueBoxServerSocketIngress {
     readonly #isCurrentConnection: (connection: ConnectionContext) => boolean;
     readonly #senderCapacity: WsQueueBoxServerSenderCapacity;
     readonly #capacityNack: WsQueueBoxServerCapacityNack;
+    readonly #directCallbacks: ReadonlyMap<string, OnDirectWebSocketServerMessageCallback>;
 
     constructor(dependencies: WsQueueBoxServerSocketIngress.Dependencies) {
         this.#serverPeerId = dependencies.serverPeerId;
@@ -100,6 +105,7 @@ export class WsQueueBoxServerSocketIngress {
         this.#isCurrentConnection = dependencies.isCurrentConnection;
         this.#senderCapacity = dependencies.senderCapacity;
         this.#capacityNack = dependencies.capacityNack;
+        this.#directCallbacks = dependencies.directCallbacks;
     }
 
     /**
@@ -269,10 +275,16 @@ export class WsQueueBoxServerSocketIngress {
         input: WsQueueBoxServerInboundAuthority.AuthorizedMessage
     ): Promise<Either<ALMessageRejection, ALInboundMessageRuntime.Acceptance>> {
         const { message, fromPeerId, authorization, proof } = input;
+        const scope = { applicationId: proof.scope.applicationId, workspaceId: proof.scope.workspaceId };
+        const direct = this.#directCallbacks.get(message.route.topicId);
+        if (direct !== undefined) {
+            await direct.onMessage(message, scope);
+            return Either.ofRight({ kind: 'admitted' });
+        }
         const admitted = await this.#inboundRuntime.admitIncomingMessage(message, {
             kind: 'ws-client',
             peerId: fromPeerId,
-            authenticatedScope: { applicationId: proof.scope.applicationId, workspaceId: proof.scope.workspaceId },
+            authenticatedScope: scope,
             ...(authorization.roomAudience === undefined
                 ? {}
                 : { groupRecipientPeerIds: [...authorization.roomAudience.recipientPeerIds] })

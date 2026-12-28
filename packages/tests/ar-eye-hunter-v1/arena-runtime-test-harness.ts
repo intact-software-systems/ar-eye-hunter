@@ -353,10 +353,10 @@ export async function emitSocketLifecycle(event: Pick<RallarWsLifecycleEvent, 'k
 }
 
 /**
- * Every other player in the room's presence answers the page's latest director offer holding none of the room's
- * arena, so a page that became the director stops holding its arena back at its next read (`ArenaDirectorStateRecovery`).
+ * Every other player in the room's presence answers the page's latest director offer with the arena it holds, or with
+ * none, so a page that became the director stops holding its arena back at its next read (`ArenaDirectorStateRecovery`).
  */
-export async function answerDirectorOfferWithoutArena(): Promise<void> {
+export async function answerDirectorOffer(snapshot: ArenaSnapshot | null): Promise<void> {
     const offer = mockMatch.publishEvent.mock.calls.map(([event]) => event)
         .findLast((event) => event.kind === 'director-hand-over-offer');
     const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
@@ -374,7 +374,7 @@ export async function answerDirectorOfferWithoutArena(): Promise<void> {
             seq: 1,
             sentAtEpochMs: Date.now(),
             directorEpoch: 1,
-            payload: { protocol: 'ar-eye-hunter.v1', kind: 'player-hand-over-answer', sessionId, offerId: offer.offerId, snapshot: null }
+            payload: { protocol: 'ar-eye-hunter.v1', kind: 'player-hand-over-answer', sessionId, offerId: offer.offerId, snapshot }
         };
         await act(async () => {
             await config.onIntent?.(envelope);
@@ -387,15 +387,15 @@ const DIRECTOR_OFFER_READ_MS = 250;
 
 /**
  * A page that became the director asks its players for the room's arena at its first read of its arena; every other
- * player answers holding none, and the page's next read of the answers ends its hold (`ArenaDirectorStateRecovery`).
+ * player answers with `answer`, by default holding none, and the page's next read of the answers ends its hold (`ArenaDirectorStateRecovery`).
  */
-export async function settleDirectorStateRecovery(): Promise<void> {
+export async function settleDirectorStateRecovery(answer: ArenaSnapshot | null = null): Promise<void> {
     const config = vi.mocked(createArenaRallarGameMatch).mock.calls.at(-1)?.[0];
     await act(async () => {
         config?.readSnapshot?.();
     });
     await waitForState(() => mockMatch.publishEvent.mock.calls.some(([event]) => event.kind === 'director-hand-over-offer'));
-    await answerDirectorOfferWithoutArena();
+    await answerDirectorOffer(answer);
     await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 2 * DIRECTOR_OFFER_READ_MS));
     });

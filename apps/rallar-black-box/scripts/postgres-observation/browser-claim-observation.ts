@@ -1,19 +1,8 @@
 import type { BrowserClaimEvent } from '@shared-test/rallar-bb-test/distributed-artifact-analysis/rtc-signaling/receiver/browser-claim-event.ts';
-import type { ALMessage } from '@shared/al-contracts/al-contract.ts';
-import { toALInboundLocalDeliveryEffectId } from '@shared/alm/inbound/al-inbound-effect-intent.ts';
 import { decodeALInboundWorkEntry } from '@shared/alm/inbound/al-inbound-work-entry.ts';
-import { AppTopics } from '@shared/api/api-config.ts';
 import type { InMemoryQueueBox } from '@shared/queuebox/in-memory-queue-box.ts';
 import { toKeyAsString, type ResourceEntry } from '@shared/queuebox/ResourceEntry.ts';
-import { decodeRtcSignalingEnvelope } from '@shared/webrtc/decode-rtc-signaling-message.ts';
 import { RetryReplay } from './retry-replay.ts';
-
-declare global {
-    interface Window {
-        __answerDelay(effectId: string): Promise<number | null>;
-        __answerHeld(effectId: string, heldMs: number): Promise<void>;
-    }
-}
 
 interface PendingDispatch {
     readonly queued: Pick<BrowserClaimEvent, 'atEpochMs' | 'effectId' | 'expiresAtMs'>;
@@ -32,50 +21,6 @@ export class BrowserClaimObservation {
     private readonly events: BrowserClaimEvent[] = [];
     private readonly pending = new Map<string, PendingDispatch>();
     private active = false;
-    private target?: { effectId: string; requestedMs: number; };
-    private armedNamespace?: string;
-    private readonly holds = new Map<string, Promise<void>>();
-
-    beforeAdmission(msg: ALMessage): Promise<void> | undefined {
-        if (
-            msg.payload.typeId === AppTopics.rtcSignaling &&
-            decodeRtcSignalingEnvelope(msg).right?.signalType === 'Answer'
-        ) {
-            return this.prepare(toALInboundLocalDeliveryEffectId(msg));
-        }
-    }
-
-    async prepare(effectId: string): Promise<void> {
-        const requestedMs = await window.__answerDelay(effectId);
-        if (requestedMs !== null) {
-            this.target = { effectId, requestedMs };
-        }
-    }
-
-    // Delay only after the selected effect was committed, before the selector samples its clock.
-    beforePage(namespace: string, lane: string): Promise<void> | undefined {
-        if (lane !== 'volatile') {
-            return;
-        }
-        // A commit can start a head read while the rotation's dropped read is still waiting.
-        const active = this.holds.get(namespace);
-        if (active || this.armedNamespace !== namespace || !this.target) {
-            return active;
-        }
-        const { effectId, requestedMs } = this.target;
-        this.target = undefined;
-        this.armedNamespace = undefined;
-        for (const pending of this.pending.values()) {
-            if (pending.queued.effectId === effectId) {
-                this.recordFirst(pending, 'selector-delay');
-                const hold = holdSelector(effectId, requestedMs).finally(() => {
-                    this.holds.delete(namespace);
-                });
-                this.holds.set(namespace, hold);
-                return hold;
-            }
-        }
-    }
 
     // The queue publishes after the admission commit. Only the first reservation matters here.
     observe(queue: InMemoryQueueBox, namespace: string, workNowMs: () => number): void {
@@ -93,9 +38,6 @@ export class BrowserClaimObservation {
                     atEpochMs: workNowMs()
                 };
                 this.events.push({ ...queued, stage: 'queued' });
-                if (this.target?.effectId === queued.effectId) {
-                    this.armedNamespace = namespace;
-                }
                 this.pending.set(key, {
                     queue,
                     queued,
@@ -159,7 +101,6 @@ export class BrowserClaimObservation {
     private recordFirst(
         pending: PendingDispatch,
         stage:
-            | 'selector-delay'
             | 'page-start'
             | 'new-page-start'
             | 'row-visit'
@@ -192,14 +133,6 @@ export const browserClaims = new BrowserClaimObservation();
 
 if (browserClaims.retry) {
     Object.defineProperty(globalThis, '__readRetryReplay', { value: () => browserClaims.retry?.snapshot() });
-}
-
-async function holdSelector(effectId: string, requestedMs: number): Promise<void> {
-    const start = performance.now();
-    if (requestedMs) {
-        await new Promise((resolve) => setTimeout(resolve, requestedMs));
-    }
-    await window.__answerHeld(effectId, requestedMs ? performance.now() - start : 0);
 }
 
 Object.defineProperty(globalThis, '__readBrowserClaims', { value: () => browserClaims.snapshot() });

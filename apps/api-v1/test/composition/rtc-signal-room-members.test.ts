@@ -44,7 +44,7 @@ const proofApi = new ApiV1RtcTopologyProofApi({
 });
 
 test.each(['left', 'removed', 'banned'] as const)(
-    'the composed API relays a signal between the members the store held a second ago or later, after one was stored as %s',
+    'the composed API delivers a signal between the members the store held a second ago or later, after one was stored as %s',
     async (status) => {
         const fixture = await createNativeSessionTestFixture();
         const sockets: SessionOwnershipProofSocket[] = [];
@@ -59,7 +59,7 @@ test.each(['left', 'removed', 'banned'] as const)(
             await waitOutRoomMemory();
             const toDeparted = sendSignal(owner, departing);
             const fromDeparted = sendSignal(departing, owner);
-            // One lane relays the process's signals: a second round is sent once the first arrived, after both above.
+            // The room's signals wait for one read together and are judged in turn: after these two, the ones above were.
             for (let round = 0; round < 2; round += 1) {
                 await expectDelivered(sendSignal(owner, staying), staying);
                 await expectDelivered(sendSignal(staying, owner), owner);

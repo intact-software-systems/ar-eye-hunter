@@ -1,0 +1,56 @@
+.hud dialog.context-actions[open] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--tool-gap);
+    align-items: center;
+    width: min(100%, 30rem);
+    max-width: 100%;
+    max-height: 49dvh;
+    margin: auto auto 0;
+    padding: var(--group-gap) max(var(--group-gap), env(safe-area-inset-right))
+        max(var(--group-gap), env(safe-area-inset-bottom)) max(var(--group-gap), env(safe-area-inset-left));
+    border-radius: var(--group-radius) var(--group-radius) 0 0;
+    overflow: auto;
+    background: var(--panel);
+    border: 1px solid var(--line);
+}
+.context-actions::backdrop { background: #070e1733; }
+.context-actions strong small { display: block; }
+.context-actions strong { overflow-wrap: anywhere; }
+.hud .context-actions button {
+    overflow-wrap: anywhere;
+    min-height: var(--tool-size);
+    padding: 2px;
+    font-size: 14px;
+    justify-content: center;
+}
+.context-actions > :is(.creation-option, form, [role=alert]) { grid-column: 1 / -1; }
+.hud .context-actions button.primary {
+    background: var(--ui-primary, var(--mint));
+    color: #102532;
+}
+@media (orientation: landscape), (min-width: 800px) {
+    .hud dialog.context-actions[open] {
+        width: min(48vw, 22rem);
+        max-height: 100dvh;
+        margin: auto 0 auto auto;
+        border-radius: var(--group-radius) 0 0 var(--group-radius);
+    }
+}
+.context-actions form { display: grid; gap: 10px; min-width: 0; }
+.context-actions form label { justify-content: space-between; }
+.context-actions form input { width: 56%; }
+.context-actions form select {
+    appearance: none;
+    font-size: 20px;
+    height: 44px;
+    text-align: center;
+    width: 56%;
+}
+.context-actions form label:has(select) { position: relative; }
+.context-actions form label:has(select)::after {
+    content: '⌄';
+    position: absolute;
+    right: 12px;
+    pointer-events: none;
+}
