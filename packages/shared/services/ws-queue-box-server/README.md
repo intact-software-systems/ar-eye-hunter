@@ -414,7 +414,9 @@ knows it by its envelope, the only NACK addressed in a room, and takes it off th
 4. [`WsQueueBoxServerNoneKeptReports`](./ingress/ws-queue-box-server-none-kept-reports.ts) writes each of those origins
    a report that names it alone with `liveDelivery.sendToResolvedPeer`, or drops it. Each origin's connection has a rate of its own, spent just
    before the write, of the figure and limiter of the refusal NACKs written to a connection
-   (`connection.refusalNackRate`, 10 a second, burst 10). The report never reaches the inbound runtime, a store, the
+   (`connection.refusalNackRate`, 10 a second, burst 10). Each reporting session has a share of it, three at once and one
+   more every five seconds (`NONE_KEPT_REPORTER_SHARE`). It is judged first, and held with the origin's connection until
+   it is refilled, so a new connection of the reporter finds it as it was. The report never reaches the inbound runtime, a store, the
    outbox or another instance, so it writes no row.
 
 The ingress's own answer says only whether it was handed on (`handled`). Nothing counts it and no one sends the answer to

@@ -861,10 +861,10 @@ test or a documented limit may prove a cell the lane cannot stage.
   - Applies to: every carrier, as the report always goes over `ws`; rooms with many players, whether or not a channel declares `onNoneKept`.
   - Removed by: Nothing planned. Fewer names in a report would lower both.
   - Source: [the rules, section 5](../playground/alm/alm-live-none-kept-signal.md); `AL_MESSAGE_RESOURCE_LIMITS.collectionEntries` in [`al-message-resource-limits.ts`](../packages/shared/al-contracts/al-message-resource-limits.ts); [`ws-queue-box-server-none-kept-reports.ts`](../packages/shared/services/ws-queue-box-server/ingress/ws-queue-box-server-none-kept-reports.ts); [D1432](decisions/alm/d1432.md#d1432).
-- **Stated; not ruled.** The server does not check whether a report is true, since it keeps nothing it could compare it with, and all reports to one sender share that sender's rate. False reports by members of the room can therefore hold back true ones, which repeat after 30 to 60 s.
+- **Stated; not ruled.** The server does not check whether a report is true, since it keeps nothing it could compare it with. Each reporting session has a share of its own at one sender, three reports at once and one more every five seconds, so a few cannot use up the sender's rate. About fifty sessions in one room still can, and then true reports are dropped until they repeat after 30 to 60 s. A page that loses three channels of a sender but keeps a value of each every 10 s or oftener reports more than its share: the sender still hears of that player, but hardly on one of the channels.
   - Applies to: every carrier, as the report always goes over `ws`; `live` channels with `onNoneKept`. It takes members of the same room.
-  - Removed by: Nothing planned. It would take a share of a sender's rate for each reporter.
-  - Source: [`ws-queue-box-server-connection-capacity.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-connection-capacity.ts); [D1432](decisions/alm/d1432.md#d1432).
+  - Removed by: Nothing planned.
+  - Source: `NONE_KEPT_REPORTER_SHARE` in [`ws-queue-box-server-connection-capacity.ts`](../packages/shared/services/ws-queue-box-server/capacity/ws-queue-box-server-connection-capacity.ts); [D1432](decisions/alm/d1432.md#d1432).
 - **Stated; not ruled.** A sender does not hear of a player that keeps none of its live values when the two are connected to different API processes. The player's process drops the report, and nothing counts it.
   - Applies to: `live` channels with `onNoneKept`, every carrier, as the report always goes over `ws`; two or more API processes.
   - Removed by: Nothing planned. It would take a live notice from one process to the other for each report.

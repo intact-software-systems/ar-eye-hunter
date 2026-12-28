@@ -16,7 +16,7 @@ It was built and measured in three steps. The first form named one sender a repo
 
 - A NACK with the reason `none-kept`, over `ws`, whatever carried the values. It names the room, topic and type, and each sender with `lateByMs`: how far past its deadline the newest refused value came. The sender set that deadline and the receiver judged by it, so no other clock enters.
 - The server judges each named sender by the authority that admits a live value: only a sender whose value on that topic in that room would reach the reporter now is told. It reads the room once a report. Each sender gets a copy that names it alone.
-- One connection may send two reports a second, four at once. One connection is written ten a second, ten at once. What is over is dropped. Nothing is answered, so a refusal shows nothing about who exists.
+- One connection may send two reports a second, four at once. One connection is written ten a second, ten at once, and of these each reporting session has a share: three at once, and one more every five seconds. What is over is dropped. Nothing is answered, so a refusal shows nothing about who exists.
 - **Writes outside AppInbox: none.** Neither the server nor a page stores a report. In a session with 69 reports on the present code, PostgreSQL's whole statement log, 2.8 million lines with all parameters, holds none of their ids and not the word `none-kept`. The same was found for 1,936 reports of the second form.
 
 ## 3. What counts as success
@@ -87,7 +87,7 @@ Each is an entry on [the limits page](../../docs/rallar-alm-limits.md#carriers),
 
 - **Behind an `rtc` relay that drops the expired copy, the player sees nothing and reports nothing:** 60 of 100 lost pairs at 350 ms with a lifetime of 250 ms, and 16 of 29 with 1,000 ms.
 - A sender on another API process is not told.
-- The server cannot tell whether a report is true. False ones can hold back true ones, which repeat after 30 to 60 s.
+- The server cannot tell whether a report is true. The share of each reporter keeps a few false ones from holding back true ones; about fifty sessions in one room still can.
 - One member can make the server write up to 256 messages with one report.
 
 ## 8. The plainer alternative: the app sets a longer lifetime itself
