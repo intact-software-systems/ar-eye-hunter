@@ -1,0 +1,12 @@
+.drawing-source {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.drawing-source svg {
+    width: 32px;
+    height: 32px;
+    background: #536b80;
+    border-radius: 6px;
+}

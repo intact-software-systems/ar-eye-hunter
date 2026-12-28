@@ -20,6 +20,7 @@ export type ArenaAppointResult = Pick<RallarGameHostAppointResult, 'status' | 'r
 
 export interface ArenaDirectorSuccessionSeatInput {
     readonly arenaSnapshotRef: Readonly<RefObject<ArenaSnapshot | undefined>>;
+    readonly holdsOwnArenaRef: Readonly<RefObject<boolean>>;
     readonly roomIdRef: RefObject<string | undefined>;
     readonly setDirectorStatus: Dispatch<SetStateAction<RallarDirectorStatus>>;
 }
@@ -77,7 +78,7 @@ export class ArenaDirectorSuccessionSeat {
      * passed, so a room whose players all lack the state gets a director.
      */
     private create(roomRef: GroupRef, session: AuthSession): RoomDirectorSuccessionRuntime {
-        const { arenaSnapshotRef, roomIdRef, setDirectorStatus } = this.input;
+        const { arenaSnapshotRef, holdsOwnArenaRef, roomIdRef, setDirectorStatus } = this.input;
         return new RoomDirectorSuccessionRuntime({
             rooms: rallar.rooms,
             session: {
@@ -91,7 +92,7 @@ export class ArenaDirectorSuccessionSeat {
             policy: PLAYER_HOSTED_ROOM_DIRECTOR_POLICY,
             compareDeadline: (deadlineEpochMs) =>
                 rallar.compareDeadline(
-                    arenaSnapshotRef.current !== undefined
+                    arenaSnapshotRef.current !== undefined && !holdsOwnArenaRef.current
                         ? deadlineEpochMs
                         : deadlineEpochMs + PLAYER_HOSTED_ROOM_DIRECTOR_POLICY.reconnectWindowMs
                 ),

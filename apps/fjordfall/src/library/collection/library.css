@@ -1,0 +1,323 @@
+.library {
+    overflow-wrap: anywhere;
+    flex-shrink: 0;
+}
+.library :is(section, article, fieldset, form) {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    border: none;
+    padding: 0;
+}
+.library article {
+    background: var(--ui-surface, #15222d);
+    border: 1px solid #3c565b;
+    border-radius: 14px;
+    padding: 12px;
+}
+.library :is(input, select, button, label) {
+    min-width: 0;
+    max-width: 100%;
+}
+.library .row {
+    flex-wrap: wrap;
+}
+.library summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.library[open] > summary, .library h3 {
+    color: var(--ui-accent, #91f3c9);
+}
+.library article svg {
+    width: 52px;
+    height: 52px;
+    background: var(--ui-control, #28394a);
+    border-radius: 10px;
+}
+.library p, .library h3 {
+    margin: 0;
+}
+.library .backup-entries {
+    max-height: 8rem;
+    overflow: auto;
+    margin: 0;
+    padding-left: 1.5rem;
+}
+.library summary[hidden] {
+    display: none;
+}
+.library .library-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+    align-items: start;
+}
+.library-grid > :not(.folded) {
+    grid-column: 1 / -1;
+}
+.library-grid .folded {
+    padding: 0;
+    align-self: stretch;
+}
+.library .library-toggle {
+    display: grid;
+    gap: 8px;
+    padding: 8px;
+    height: 100%;
+    grid-template-rows: 1fr auto;
+    align-items: start;
+    justify-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    white-space: normal;
+}
+.library-preview {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+.library-preview > span:not(.library-portrait) {
+    flex: 1 1 100px;
+}
+.library-preview small {
+    display: block;
+}
+.library .library-portrait {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    background: var(--ui-control, #28394a);
+    border-radius: 12px;
+}
+.library .library-portrait svg {
+    width: 128px;
+    height: 100px;
+    shape-rendering: crispEdges;
+}
+.library-preview .gallery-number {
+    display: inline-block;
+    border-radius: 6px;
+    background: var(--ui-control, #28394a);
+    padding: 2px 6px;
+    margin: 3px 0;
+    font-weight: 600;
+}
+.folded .library-portrait svg:only-child {
+    max-width: 108px;
+}
+.drawing-location {
+    color: var(--ui-accent, #91f3c9);
+}
+.library-actions p button {
+    display: block;
+    margin-top: 6px;
+    width: 100%;
+}
+.library .library-portrait svg:not(:only-child) {
+    width: 44px;
+    height: 44px;
+}
+.folded .library-preview {
+    flex-direction: column;
+}
+.folded .library-preview > span {
+    flex: none;
+}
+@media (max-height: 420px) {
+    .library .library-portrait svg {
+        width: 64px;
+        height: 64px;
+    }
+}
+.library-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.library-actions > button {
+    flex: 1 1 auto;
+    min-height: 48px;
+    white-space: normal;
+}
+@media (max-width: 520px) {
+    /* Let world names wrap inside each action instead of splitting every pair. */
+    .library-actions > button {
+        flex-basis: calc(50% - 4px);
+        padding: 4px;
+        line-height: 1.2;
+    }
+}
+.library .library-actions > :is(section, fieldset, small), .library-actions p {
+    flex-basis: 100%;
+}
+
+dialog:has(.worlds-heading) {
+    scroll-padding-top: 52px;
+}
+.worlds-heading {
+    position: sticky;
+    top: -16px;
+    background: var(--ui-panel, #121c26);
+    z-index: 1;
+}
+.worlds-actions {
+    flex-wrap: wrap;
+}
+.worlds-actions button {
+    flex: auto;
+}
+.worlds-saves {
+    display: grid;
+    flex: none;
+    gap: 8px;
+    max-height: 196px;
+    overflow: auto;
+    margin: -4px;
+    padding: 4px;
+}
+.worlds-saves .world-entry > button:first-child {
+    font-size: 14px; padding: 5px; gap: 6px;
+    text-align: left;
+    justify-content: flex-start;
+}
+.worlds-saves .world-entry > button:first-child:disabled {
+    opacity: .8;
+}
+.world-files {
+    display: grid;
+    gap: 8px;
+    flex: none;
+    overflow-wrap: anywhere;
+    background: var(--ui-surface, #15222d);
+    border: 1px solid #3c565b;
+    border-radius: 14px;
+    padding: 12px;
+}
+.world-files input {
+    min-width: 0;
+    flex: 1;
+}
+
+.library .library-files > section, .library section.library-files {
+    background: var(--ui-surface, #15222d);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px;
+    grid-template-columns: minmax(0, 1fr);
+}
+.library-files :is(input, select, button, .library-picker) {
+    min-height: 48px;
+    white-space: normal;
+}
+.library-files label:not(.library-picker) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+}
+.library-files input {
+    width: 100%;
+}
+.library-picker {
+    position: relative;
+    background: var(--ui-control, #1c2834);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-weight: 600;
+    text-align: center;
+}
+.library-picker input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    height: 100%;
+    min-height: 0;
+}
+.library-picker:focus-within {
+    outline: 3px solid var(--focus, #ffb751);
+    outline-offset: 1px;
+}
+.library-picker:has(:disabled) {
+    opacity: .5;
+}
+.library-files bdi {
+    display: block;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.library-portrait canvas {
+    position: static;
+    pointer-events: none;
+    width: min(100%, 118px);
+    height: auto;
+    border-radius: 8px;
+}
+
+.variation-family {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,92px),1fr));
+    gap: 6px;
+    min-width: 0;
+}
+.variation-family legend { overflow-wrap: anywhere; }
+.variation-family button {
+    justify-content: flex-start;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+}
+.variation-family svg {
+    width: 72px;
+    height: 62px;
+    border-radius: 8px;
+    background: #91b1c6;
+}
+
+.then-and-now {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: 4px;
+    text-align: center;
+}
+.then-and-now small { min-width: 0; }
+.library .then-and-now svg {
+    display: block;
+    width: 100%;
+    height: 72px;
+    background: #91b1c6;
+    border-radius: 8px;
+}
+
+.library-tools {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.library-tools > :is(section, button) { flex: 1; }
+.library-tools > .library-heading { flex: 1 0 100%; }
+@media (max-height: 420px) {
+    .library-tools { flex-wrap: nowrap; }
+    .library-tools > .library-heading {
+        flex: 2;
+        font-size: 13px;
+        text-wrap: balance;
+    }
+    .library-tools > section > button svg { display: none; }
+    .library-tools > button, .library-tools > :is(section, .library-heading) > button {
+        font-size: 13px;
+        white-space: normal;
+        padding: 4px;
+    }
+    .library-toggle[aria-expanded=true] .library-preview {
+        flex-wrap: nowrap;
+        width: 100%;
+    }
+}
