@@ -51,8 +51,8 @@ describe('a live channel\'s onNoneKept', () => {
     });
 
     it('is called for each report, and what it throws is logged and stops nothing', () => {
-        const logged: unknown[] = [];
-        const consoleError = vi.spyOn(console, 'error').mockImplementation((_, error) => {
+        const logged: Error[] = [];
+        const consoleError = vi.spyOn(console, 'error').mockImplementation((_, error: Error) => {
             logged.push(error);
         });
         onTestFinished(() => consoleError.mockRestore());
