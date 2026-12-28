@@ -53,7 +53,7 @@ replace that check. Since #1229 the relay asks the session route before it write
 reads nothing ([D1254](../../docs/decisions/alm/d962-onwards.md#d1254)). The relay's one read is the
 room's: a signal names its room and is relayed only between current members of that room
 ([D1256](../../docs/decisions/alm/d962-onwards.md#d1256)). One room read answers for the signals of
-the next second ([D1278](../../docs/decisions/alm/d962-onwards.md#d1278), #1380). The worker
+the next second ([D1278](../../docs/decisions/alm/d1278.md#d1278), #1380). The worker
 stays, and a recipient with no connection on the relay's process still goes through PostgreSQL
 publication.
 
