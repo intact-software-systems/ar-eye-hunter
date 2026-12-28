@@ -12,8 +12,8 @@ lost nothing either, the [follow-up runs](#follow-up-runs) show a shorter tail a
 ([third check](#2-contract-and-cutover-design)). A [cheaper fix](alm-edge-reliable-rtc-early-handover.md) removes the long tail too. Rooms of 2 to 200 or more have to work, and nothing is measured above 30.
 This design is now one candidate in a [wider search](#the-search-for-the-best-way-proposed), of which step 1 is done.
 
-**Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1406). The trial covered `volatile` only. It is a track after ALM
-1.0 and changes none of the exit criteria in [the readiness plan](alm-v1-production-readiness.md).
+**Scope.** RTC room sends with a `receiver` receipt, `volatile` or `local-checkpoint` (D1406). The trial covered `volatile` only. It changes none of the exit
+criteria in [the readiness plan](alm-v1-production-readiness.md), and does not wait for ALM 1.0 (the maintainer, 2026-12-28).
 WebSocket receipts stay as they are: the server is a good place to count there. The plan adds no
 database write.
 
@@ -704,7 +704,7 @@ so "no problem on the bench" does not rule a collapse out, and step 4 needs roun
 
 **Late messages come from joins and leaves.** Today's late pairs were sent before their sender held the layout that places a new player, or within about a second after a player left. So how often players come and go decides the first figure of mark 2, 99.9 % within 3 s, at least as much as the size of the room.
 The trial replaces one of 7 players every 13 s, so a player stays about 90 s. **The maintainer on 2026-12-28: "10 minutes or more is the typical. 1-2 minutes, we don't have example apps with this behavior at the moment."** So lateness is judged with a mean stay of 10 minutes: one join and one leave about every 20 s at 30 players and every 3 s at 200. The maintainer then asked for three paces ("low dynamics, medium dynamics and high dynamics"). Claude set them as mean stays of 30 minutes, 10 minutes and 90 seconds. Medium is judged; low and high are reported apart.
-Every late share in this plan before that date is of the restless pace, and so worse than typical rooms would show.
+Every run in this plan before that date had one join or one leave every 6.5 s, whatever the size of the room. That is a mean stay of 90 s at 7 players only; at 30 it is 6.5 minutes, at 50 11 and at 100 22. So the late shares at 7 and 15 are of a restless room, and those from 30 up are near the typical pace.
 
 **Every browser figure in this plan shows players who vanish like a crash, not players who close the tab.** The runner closed the leaver's browser context, and Chromium then tells the page nothing: in a check of five closes each, no `pagehide` came with the context and one came every time with the page.
 Lateness after an ordinary close has not been measured in a browser. Step 4 closes some of the leavers each way.
