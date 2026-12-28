@@ -1583,6 +1583,15 @@ fault that was only read before building its repair.
   reads "Grumpy Town could not be reached." and not that the connection is too slow (D1199, #1268). [read in code, not run]
   Before D1395 the guest page dropped the reason too: at a round trip of 1.0 and 1.4 s the guest read "Your seat is saved.
   Reconnect to play." in 9 of 9 connections on `main` 3e44a1507, 2026-12-26. [run: this entry]
+- Should AR Eye Hunter bring a player back into their arena after a reload when they also have a scheduled session open in
+  the panel? Creating a session opens it too. The page then keeps the session's preview as its destination and not the
+  arena. The player stands outside; the page tells them only about the session ("You are a room member. Enter the lobby when
+  it opens…") and not about the arena. "Return" under "Recent rooms" brings them back in one press. Seen in Chromium on
+  `main` without any outage: 3 of 3 reloads, "Return" tried once. Relic Hunters enters its room again in the same case, 2 of
+  2. Found on 2026-12-27 while testing #1456. [run: this entry]
+- Dropworks, as decided by the coordinating session and not as a defect (D1412): a page opened while the server is down
+  tries its first connect once (`enter-workshop.ts`, `startWorkshopSession`, read in code and not run). The other three
+  games go on trying.
 - Dropworks shows "Waiting for the host to reconnect…" also when the player's own
   connection is the lost one. It should name the player's own connection. Seen in
   slow-network browser runs on 2026-12-23 (D1199). [run: #1268]

@@ -42,7 +42,7 @@ export function renderMatchmaking(root: HTMLElement, resource: AuthenticatedReso
     }<button data-action="retry-search" ${disabled}>Refresh matchmaking</button>`;
 }
 
-export function renderFriends(root: HTMLElement, state: OnlineSession.State): void {
+export function renderFriends(root: HTMLElement, state: Pick<OnlineSession.State, 'friends' | 'rooms'>): void {
     if (!root.childElementCount) {
         root.innerHTML =
             `<h2>Friends</h2><form id="add-friend"><label>Friend username<input name="friend" required maxlength="64"></label><button>Send friend request</button></form><div id="friend-results"></div>`;
@@ -52,8 +52,6 @@ export function renderFriends(root: HTMLElement, state: OnlineSession.State): vo
         return;
     }
     const { view, busy, error, retryPending } = state.friends;
-    const friends =
-        view?.contacts.map((person) => toFriendHtml(person, Boolean(state.rooms.currentRoomRef))).join('') ?? '';
     const invitations = view?.invitations.map((invite) => {
         const sender = view.contacts.find((person) => person.principalId === invite.senderPrincipalId);
         return `<li>${
@@ -64,9 +62,9 @@ export function renderFriends(root: HTMLElement, state: OnlineSession.State): vo
             toLobbyHtml(invite.invitationId)
         }">Dismiss</button></li>`;
     }).join('') ?? '';
-    results.innerHTML = `<p role="alert">${toLobbyHtml(error ?? '')}</p><ul>${
-        friends || '<li>No friends yet.</li>'
-    }</ul><ul>${invitations}</ul><button data-action="visibility">${
+    results.innerHTML = `<p role="alert">${toLobbyHtml(error ?? '')}</p>${
+        toFriendListHtml(state)
+    }<ul>${invitations}</ul><button data-action="visibility">${
         view?.shareOnline ? 'Hide online status' : 'Share online status with friends'
     }</button><button data-action="refresh-social">Refresh friends</button>${
         retryPending
@@ -76,6 +74,14 @@ export function renderFriends(root: HTMLElement, state: OnlineSession.State): vo
     for (const button of root.querySelectorAll('button')) {
         button.disabled = busy || (retryPending && button.dataset.action !== 'retry-friend-action');
     }
+}
+
+function toFriendListHtml({ friends: { view, error }, rooms }: Pick<OnlineSession.State, 'friends' | 'rooms'>): string {
+    if (!view) {
+        return error ? '' : '<p role="status">Loading friends…</p>';
+    }
+    const people = view.contacts.map((person) => toFriendHtml(person, Boolean(rooms.currentRoomRef))).join('');
+    return `<ul>${people || '<li>No friends yet.</li>'}</ul>`;
 }
 
 function toFriendHtml(person: FriendPerson, hasRoom: boolean): string {
