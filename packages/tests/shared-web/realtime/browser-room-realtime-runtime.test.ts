@@ -158,13 +158,37 @@ describe('Rallar room realtime channel', () => {
     describe('after a layout replaced another', () => {
         afterEach(() => vi.useRealTimers());
 
-        it('sends to the old neighbour at once while the new one\'s lane is closed, and counts the send as partial', async () => {
+        it('sends to the old neighbour at once, and to the new one as soon as its lane opens', async () => {
+            const { lanes, channel, openNew } = await openAfterLayoutChange({ isNewOpen: false });
+
+            const sending = channel.send({ x: 1 });
+            await vi.waitUntil(() => lanes.old.native.sent.length > 0);
+            expect(lanes.new.native.sent).toEqual([]);
+            await openNew();
+
+            expect(await sending).toMatchObject({ status: 'sent', peerIds: ['peer-new', 'peer-old'], desiredPeerIds: ['peer-new'] });
+            expect([lanes.old.native.sent, lanes.new.native.sent]).toEqual([[JSON.stringify({ x: 1 })], [JSON.stringify({ x: 1 })]]);
+        });
+
+        it('sends the new neighbour only the newest value of a key that waited for it', async () => {
+            const { lanes, channel, openNew } = await openAfterLayoutChange({ isNewOpen: false });
+
+            const sends = [channel.send({ x: 1 }, { key: 'pose' }), channel.send({ x: 2 }, { key: 'pose' })];
+            await vi.waitUntil(() => lanes.old.native.sent.length === 2);
+            await openNew();
+            await Promise.all(sends);
+
+            expect(lanes.old.native.sent).toEqual([JSON.stringify({ x: 1 }), JSON.stringify({ x: 2 })]);
+            expect(lanes.new.native.sent).toEqual([JSON.stringify({ x: 2 })]);
+        });
+
+        it('counts a send that only the old neighbour took as partial, and waits for no closed lane of an old one', async () => {
             const { lanes, channel } = await openAfterLayoutChange({ isNewOpen: false });
 
-            const result = await channel.send({ x: 1 });
-
-            expect([result.status, result.peerIds, result.desiredPeerIds]).toEqual(['partial', ['peer-old'], ['peer-new']]);
-            expect(lanes.old.native.sent).toEqual([JSON.stringify({ x: 1 })]);
+            expect(await channel.send({ x: 1 }, { waitForReady: false }))
+                .toMatchObject({ status: 'partial', peerIds: ['peer-old'], desiredPeerIds: ['peer-new'] });
+            await lanes.old.native.close();
+            expect(await channel.send({ x: 2 }, { waitForReady: false })).toMatchObject({ status: 'not-ready', peerIds: [] });
         });
 
         it('sends to both while the old layout is served, and to the new neighbour alone after that', async () => {
@@ -468,8 +492,8 @@ async function openAfterLayoutChange({ isNewOpen }: { readonly isNewOpen: boolea
     configureOverlayRepositories({ plannedOverlays: { ttlMs: 60_000 }, acceptedOverlays: { ttlMs: 60_000 }, nowEpochMs: Date.now });
     const { createRallarFacade } = await import('@shared-web/browser/rallar.ts');
     const lanes = {
-        old: await createNativeRealtimeLaneFixture('peer-old', 'motion'),
-        new: await createNativeRealtimeLaneFixture('peer-new', 'motion', { open: isNewOpen })
+        old: await createNativeRealtimeLaneFixture('peer-old', 'motion', { flowControl: { overflow: 'replace-by-key' } }),
+        new: await createNativeRealtimeLaneFixture('peer-new', 'motion', { open: isNewOpen, flowControl: { overflow: 'replace-by-key' } })
     };
     const sessionIds = ['session-1', 'peer-old', 'peer-new'];
     for (const acceptedPeerIds of [['peer-old'], ['peer-new']]) {
@@ -478,14 +502,21 @@ async function openAfterLayoutChange({ isNewOpen }: { readonly isNewOpen: boolea
     }
     const toLane = (peerId: string) => peerId === 'peer-old' ? lanes.old : lanes.new;
     connection.knownPeerIds.mockReturnValue(['peer-old', 'peer-new']);
+    connection.activePeerIds.mockReturnValue(['peer-old', 'peer-new']);
     connection.readyPeerIdsForLane.mockReturnValue(isNewOpen ? ['peer-old', 'peer-new'] : ['peer-old']);
     // The fixture opens the room's lane alone; the connection's own channel opens with it.
     connection.readPeer.mockImplementation((peerId) => ({ ...toLane(peerId).peer, channel: toLane(peerId).channel }));
-    connection.ensurePeerLaneOpen.mockImplementation(async (peerId, laneId = 'motion') => ({
-        status: 'open',
-        peerId,
-        laneId,
-        channel: toLane(peerId).channel
-    }));
-    return { lanes, channel: createRallarFacade().realtime.room<PositionUpdate>({ roomId: 'room-1', laneId: 'motion' }) };
+    const newOpened = Promise.withResolvers<void>();
+    connection.ensurePeerLaneOpen.mockImplementation(async (peerId, laneId = 'motion') => {
+        if (!toLane(peerId).channel.isOpen()) {
+            await newOpened.promise;
+        }
+        return { status: 'open', peerId, laneId, channel: toLane(peerId).channel };
+    });
+    const openNew = async () => {
+        await lanes.new.native.open();
+        connection.readyPeerIdsForLane.mockReturnValue(['peer-old', 'peer-new']);
+        newOpened.resolve();
+    };
+    return { lanes, openNew, channel: createRallarFacade().realtime.room<PositionUpdate>({ roomId: 'room-1', laneId: 'motion' }) };
 }

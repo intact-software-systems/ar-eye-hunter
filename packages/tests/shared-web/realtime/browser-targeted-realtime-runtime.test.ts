@@ -139,6 +139,7 @@ describe('the peers of a room a call or a fixed list is made of', () => {
         const roomRef = { applicationId: 'app-1', workspaceId: 'workspace-1', groupId: 'room-1' };
 
         expect(runtime.resolvePeerIds({ roomRef })).toEqual(['new']);
+        expect(runtime.create({ roomRef, membership: 'fixed' }, true).peerIds()).toEqual(['new']);
         expect(runtime.create({ roomRef }, true).peerIds()).toEqual(['new', 'old']);
     });
 });

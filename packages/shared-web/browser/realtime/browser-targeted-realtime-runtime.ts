@@ -42,12 +42,19 @@ export class BrowserTargetedRealtimeRuntime {
 
     /** Whom a call or a fixed list is made of: a neighbour of a replaced layout only gets the sends of its overlap. */
     resolvePeerIds(input: RallarTargetSelector = {}): readonly string[] {
-        const { roomRef, peerIds } = this.resolveTarget(input, false);
-        if (roomRef === undefined) {
-            return peerIds;
+        return this.resolveLayoutTarget(input, false).peerIds;
+    }
+
+    private resolveLayoutTarget(
+        selector: RallarTargetSelector,
+        roomScoped: boolean
+    ): BrowserTargetedRealtimeRuntime.Target {
+        const target = this.resolveTarget(selector, roomScoped);
+        if (target.roomRef === undefined) {
+            return target;
         }
-        const layoutPeerIds = this.input.resolveRoomTransportTarget(roomRef).peerIds;
-        return peerIds.filter((peerId) => layoutPeerIds.includes(peerId));
+        const layoutPeerIds = this.input.resolveRoomTransportTarget(target.roomRef).peerIds;
+        return { ...target, peerIds: target.peerIds.filter((peerId) => layoutPeerIds.includes(peerId)) };
     }
 
     private resolveTarget(
@@ -127,7 +134,7 @@ export class BrowserTargetedRealtimeRuntime {
         const fixedMembership = definition.membership
             ? definition.membership === 'fixed'
             : !roomScoped;
-        const fixedTarget = fixedMembership ? this.resolveTarget(definition, roomScoped) : undefined;
+        const fixedTarget = fixedMembership ? this.resolveLayoutTarget(definition, roomScoped) : undefined;
         return (options: RallarTargetSelector = {}) => {
             const selector = toTargetSelector(definition, options);
             if (fixedTarget && !hasTargetSelectorOverride(options)) {
