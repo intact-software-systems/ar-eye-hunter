@@ -148,3 +148,10 @@ The figures are in [the runs' folder](alm-edge-reliable-rtc-bundled-confirmation
 2. **The same with every row in IndexedDB**, 30 pages, B and O, until each has failed twice in a row, in steps of about 14, as the store is slower.
 3. **The bench**, B and O on the same seeds: 30 pages every 45 s, rounds 21300 to 21302; 50 pages every 45 s, 21310 and 21311; 50 pages with one sender every 4 s, 21320 and 21321. T is run on the first round of each. **A dropout:** 30 pages every 45 s with the busiest link closed for 60 s, 21330 to 21332, all three ways.
 4. **Browsers, 15 pages**, every 2.5 s: 8 rounds from 21400, each with B, B again and O, O first, second and third in turn; void rounds are replaced by the next, up to 21415. O is compared with B twice as B was with today: the same three measures and test.
+
+**Added after set 1 and 2, before these ran:**
+
+- **IndexedDB again**, B and O at 30 pages. In the first round both ways failed the lowest rate, 14 a second, only because 13 of 14 rounds to less than 95 %. The new round starts at 28 a second, in steps of 14, and compares unrounded counts of confirmations.
+- **How often a frame is parked and its retry cut off**, on the bench: the three dropout rounds with O again, counting every parked control, every retry and every hand-over that did not finish.
+- **The code of set 1 to 4 is `e546972a`.** A later change only touches the retry of a parked control (hand it over again when it was cut off), so those runs are not repeated. The two rounds above run with it.
+- **All three ways have the hand-over to the server as it was before `f52696030` on main**, which now sends only what is missing. That is fair between them, and none of them is today's main.
